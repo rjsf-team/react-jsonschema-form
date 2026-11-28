@@ -3392,6 +3392,27 @@ describe('option selection as form state', () => {
     expect(node.querySelector('#root_p_b')).not.toBeInTheDocument();
   });
 
+  // The `allOf` entry of the branch's declaration of `p` sees only `c`, so the validator rejects the field's `a`
+  it("renders none of the keys the allOf of a parent's then declaring the property's list closes", () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { p: { type: 'object', anyOf: [{ title: 'A', properties: { a: { type: 'string' } } }] } },
+      if: true,
+      then: {
+        properties: {
+          p: {
+            anyOf: [{ title: 'C', properties: { c: { type: 'string' } } }],
+            allOf: [{ properties: { c: {} }, unevaluatedProperties: false }],
+          },
+        },
+      },
+    };
+    const { node } = createFormComponent({ schema, formData: { p: {} } });
+
+    expect(node.querySelector('#root_p_c')).toBeInTheDocument();
+    expect(node.querySelector('#root_p_a')).not.toBeInTheDocument();
+  });
+
   // Matching passes over the pairs' missing `required` keys and the typed values differ from the defaults, so every
   // pair holding `b` or `d` scores alike, and the first, A×D, would fill `a`'s default and hide `b`
   it("shows the pair of a then's list with the field's own whose required keys saved data holds, where their properties have defaults (#5930)", async () => {

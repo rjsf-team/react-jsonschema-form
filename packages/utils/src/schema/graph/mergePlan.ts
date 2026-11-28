@@ -1376,19 +1376,15 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     let merged = rest.length === 0 ? first : this.conjoin(empty, [first, ...rest]);
     for (let index = over.length - 1; index >= 0; index -= 1) {
       const [step, branch] = over[index];
-      const next = mergeOver(merged, branch);
+      const field = merged;
       // A parent's `then`, `else` or `dependencies` schema declaring the field is met as one on the field is, the
-      // field's own `allOf` members, merged in already, closing a pair as they do there
-      if (step.startsWith('b') && !this.context.customMergeAllOf) {
-        this.mergeListsOver(
-          merged.schema,
-          branch.schema,
-          next.schema,
-          [],
-          [branch.schema, ...merged.chains.flatMap((chain) => this.allOfOthers(chain.get(ALL_OF_KEY)))],
-        );
-      }
-      merged = next;
+      // `allOf` members of the field and of the branch's declaration, merged in already, closing a pair as they do there
+      merged = step.startsWith('b')
+        ? this.mergeBranchListsOver(field, branch, () => [
+            branch.schema,
+            ...[...field.chains, ...branch.chains].flatMap((chain) => this.allOfOthers(chain.get(ALL_OF_KEY))),
+          ])
+        : mergeOver(field, branch);
     }
     return entries.length === 0 ? merged : this.conjoin(empty, [merged, ...entries]);
   }
@@ -1581,13 +1577,26 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
    * `else`, can close a pair's own keys too
    */
   private mergeBranchOver(part: Part<S>, branch: Part<S>, node: NodeId, allOf?: Provider<S>): Part<S> {
-    const merged = mergeBranch(part, branch, 'b', node);
+    return this.mergeBranchListsOver(
+      part,
+      scopedPart(branch, `b${node}`),
+      () => [branch.schema, ...this.allOfOthers(allOf), ...this.closing],
+      this.enclosing,
+    );
+  }
+
+  /** Returns `branch` merged over `part`, with the lists both hold merged too, see `mergeListsOver()`. `closers` gives
+   * the schemas that can close a pair, read only where a pair is built
+   */
+  private mergeBranchListsOver(
+    part: Part<S>,
+    branch: Part<S>,
+    closers: () => readonly object[],
+    enclosing: readonly object[] = [],
+  ): Part<S> {
+    const merged = mergeOver(part, branch);
     if (!this.context.customMergeAllOf) {
-      this.mergeListsOver(part.schema, branch.schema, merged.schema, this.enclosing, [
-        branch.schema,
-        ...this.allOfOthers(allOf),
-        ...this.closing,
-      ]);
+      this.mergeListsOver(part.schema, branch.schema, merged.schema, closers, enclosing);
     }
     return merged;
   }
@@ -1600,8 +1609,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     own: object,
     branch: object,
     merged: object,
-    enclosing: readonly object[],
-    closers: readonly object[],
+    closers: () => readonly object[],
+    enclosing: readonly object[] = [],
   ): void {
     for (const keyword of [ANY_OF_KEY, ONE_OF_KEY]) {
       const ownList: unknown = Reflect.get(own, keyword);
@@ -1611,12 +1620,12 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       if (
         Array.isArray(ownList) &&
         Array.isArray(other) &&
-        !deepEquals(ownList, other) &&
-        !this.choices.some(({ list, selected }) => selected !== undefined && (list === ownList || list === other))
+        !this.choices.some(({ list, selected }) => selected !== undefined && (list === ownList || list === other)) &&
+        !deepEquals(ownList, other)
       ) {
         // Built only for a keyword both hold, since this runs for each property both declare
         const [beside, resolve] = besideLists(this.graph, keyword, [own, branch], enclosing);
-        const options = recorded(mergeOptionLists(ownList, [other], beside, branchPair, false, resolve, closers));
+        const options = recorded(mergeOptionLists(ownList, [other], beside, branchPair, false, resolve, closers()));
         if (
           options !== undefined &&
           !sharesDiscriminator(
@@ -1638,16 +1647,15 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     // shortcut: a subschema's own `allOf` entries close a pair as written, so a `$ref` among them isn't followed to a
     // closing definition, which the field's own plan, retrieving it again, follows; upgrade if this merge's result has to
     // close such a pair itself
-    const meet = (holders: readonly object[], key: string) => {
-      const [subschema, declared, mergedSubschema] = holders.map((holder): unknown => Reflect.get(holder, key));
+    const meet = (holder: object, other: object, mergedHolder: object, key: string) => {
+      const [subschema, declared, mergedSubschema] = [holder, other, mergedHolder].map((schema): unknown =>
+        Reflect.get(schema, key),
+      );
       if (isObject(subschema) && isObject(declared) && isObject(mergedSubschema)) {
-        this.mergeListsOver(
-          subschema,
+        this.mergeListsOver(subschema, declared, mergedSubschema, () => [
           declared,
-          mergedSubschema,
-          [],
-          [declared, ...ownAllOf([subschema]).filter(isObject)],
-        );
+          ...ownAllOf([subschema, declared]).filter(isObject),
+        ]);
       }
     };
     for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY]) {
@@ -1656,12 +1664,12 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       );
       if (isObject(holders) && isObject(others) && isObject(mergedHolders)) {
         for (const key of Object.keys(others).filter((name) => Object.hasOwn(holders, name))) {
-          meet([holders, others, mergedHolders], key);
+          meet(holders, others, mergedHolders, key);
         }
       }
     }
     for (const keyword of [ADDITIONAL_PROPERTIES_KEY, UNEVALUATED_PROPERTIES_KEY, ITEMS_KEY]) {
-      meet([own, branch, merged], keyword);
+      meet(own, branch, merged, keyword);
     }
   }
 

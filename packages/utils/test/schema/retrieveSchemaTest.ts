@@ -1526,6 +1526,25 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       };
       expect(retrieved(schema).properties?.p).toHaveProperty('oneOf', [{}]);
     });
+    // The `allOf` entry of the branch's declaration sees only `c` and `d`, so it rejects the field's option's `a`
+    it("leaves a property's pair without the keys the allOf of a parent's then declaring its list closes", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { p: { type: 'object', oneOf: [A, B] } },
+        if: true,
+        then: {
+          properties: {
+            p: { oneOf: [C, D], allOf: [{ properties: { c: {}, d: {} }, unevaluatedProperties: false }] },
+          },
+        },
+      };
+      expect(retrieved(schema).properties?.p).toHaveProperty('oneOf', [
+        { properties: { c: { type: 'string' } } },
+        { properties: { d: { type: 'string' } } },
+        { properties: { c: { type: 'string' } } },
+        { properties: { d: { type: 'string' } } },
+      ]);
+    });
     it("offers the options of an array's items and of a parent's then declaring their list merged", () => {
       const schema: RJSFSchema = {
         type: 'object',
