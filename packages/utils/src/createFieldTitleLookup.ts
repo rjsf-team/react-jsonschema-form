@@ -3,12 +3,14 @@ import getFieldLabel from './getFieldLabel.ts';
 import { selectOptionUiSchema } from './getOptionUiSchema.ts';
 import getStaticItemsUiSchema, { getItemsUiSchemaKey } from './getStaticItemsUiSchema.ts';
 import getUiOptions from './getUiOptions.ts';
+import { getFieldTypeForUiSchema } from './getWidget.tsx';
 import { isSchemaObject } from './isObject.ts';
 import { getByPath } from './pathUtils.ts';
 import resolveUiSchema, { definitionRef, mergeOptionDefinitions } from './resolveUiSchema.ts';
 import { renderedOptionsUiSchema } from './schema/fieldShownOption.ts';
 import { findChildField, retrieveParent } from './schema/findFieldInSchema.ts';
 import type { RetrievedParent, SelectedOption } from './schema/findFieldInSchema.ts';
+import { rendersAsOneField } from './schema/getDisplayLabel.ts';
 import { retrievedRootOf } from './schema/retrieveSchema.ts';
 import type { FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema, UiSchema } from './types.ts';
 
@@ -164,9 +166,19 @@ export default function createFieldTitleLookup<
     return child;
   };
 
+  // A root `SchemaField` renders as an object or an array is titled by a heading over its fields, which titles the
+  // form, not by a label on one field, as a root it renders as a string, a number, a boolean or one select is
+  const headsForm = ({ retrieved: { schema }, uiSchema: fieldUiSchema }: FieldRead<S, F>) => {
+    const type = getFieldTypeForUiSchema<unknown, S, F>(schema, fieldUiSchema, context.widgets);
+    return (
+      (type === 'object' || type === 'array') &&
+      !rendersAsOneField<unknown, S, F>(context, schema, type, fieldUiSchema, rootSchema)
+    );
+  };
+
   const titleOf = (step: FieldStep<S, F>): string | undefined => {
     const read = readOf(step);
-    if (step.isExtraKey || !read) {
+    if (step.isExtraKey || !read || (step === root && headsForm(read))) {
       return undefined;
     }
     const label = getFieldLabel<unknown, S, F>(
@@ -186,9 +198,6 @@ export default function createFieldTitleLookup<
       if (step === null) {
         return undefined;
       }
-    }
-    if (step === root) {
-      return undefined;
     }
     step.title ??= { value: titleOf(step) };
     return step.title.value;

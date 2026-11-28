@@ -57,8 +57,22 @@ describe('getFieldTitle()', () => {
     expect(titleOf(schema, ['own'], undefined, { own: { 'ui:title': '' } })).toEqual('Own');
   });
 
-  it("gives the root no title, since the root's title titles the form", () => {
+  it("gives a root the form renders as an object or an array no title, since the root's title heads the form", () => {
     expect(titleOf({ type: 'object', title: 'Form' }, [], {}, { 'ui:title': 'UI form' })).toBeUndefined();
+    expect(titleOf({ type: 'array', title: 'List', items: { type: 'string' } }, [], [])).toBeUndefined();
+  });
+
+  it('reads the title of a root the form renders as one labelled field', () => {
+    expect(titleOf({ type: 'string', title: 'Name' }, [], 'x', { 'ui:title': 'UI name' })).toEqual('UI name');
+    expect(titleOf({ type: 'boolean', title: 'Flag' }, [], true)).toEqual('Flag');
+    const tags: RJSFSchema = {
+      type: 'array',
+      title: 'Tags',
+      items: { type: 'string', enum: ['a'] },
+      uniqueItems: true,
+    };
+    expect(titleOf(tags, [], [])).toEqual('Tags');
+    expect(titleOf({ type: 'object', title: 'Pick', enum: [{ a: 1 }] }, [], {})).toEqual('Pick');
   });
 
   it('reads an array item under items, a tuple position under its own entry', () => {

@@ -6,9 +6,10 @@ import { createFormComponent, submitForm } from './testUtils.tsx';
 
 const user = userEvent.setup();
 
-/** The text of the label the form renders for the field with the given id, without the required marker */
+/** The text of the label the form renders for the field with the given id, without the required marker. A checkbox's
+ * label wraps its input rather than naming it */
 function renderedLabel(node: Element, id: string): string {
-  const label = node.querySelector(`label[for="${id}"]`);
+  const label = node.querySelector(`label[for="${id}"]`) ?? node.querySelector(`#${id}`)?.closest('label');
   if (!label) {
     throw new Error(`No label is rendered for #${id}`);
   }
@@ -234,4 +235,38 @@ describe('an error is titled by the label the form renders for its field', () =>
     expect(label).not.toBe('');
     expect(errors.map((error) => error.title)).toEqual(errors.map(() => label));
   });
+});
+
+describe("an error on the root is titled by the root's label where the form renders it as one labelled field", () => {
+  it.each<[string, RJSFSchema, unknown]>([
+    ['a string', { type: 'string', title: 'Name', minLength: 3 }, 'x'],
+    ['a number', { type: 'number', title: 'Num', minimum: 5 }, 1],
+    ['a boolean', { type: 'boolean', title: 'Flag', const: true }, false],
+    [
+      'a multi-select',
+      { type: 'array', title: 'Tags', items: { type: 'string', enum: ['a', 'b'] }, uniqueItems: true, minItems: 2 },
+      [],
+    ],
+  ])('takes the label of %s', async (_, schema, initialFormData) => {
+    const submitted = await submittedErrors({ schema, initialFormData, noHtml5Validate: true });
+    const errors = submitted.errors.filter((error) => error.property === '');
+    expect(errors).not.toEqual([]);
+    const label = renderedLabel(submitted.node, 'root');
+    expect(label).not.toBe('');
+    expect(errors.map((error) => error.title)).toEqual(errors.map(() => label));
+  });
+
+  it.each<[string, RJSFSchema, unknown]>([
+    ['an object', { type: 'object', title: 'Form', minProperties: 2 }, {}],
+    ['an array', { type: 'array', title: 'List', items: { type: 'string' }, minItems: 2 }, []],
+  ])(
+    'takes no title for %s, whose title heads its fields rather than labelling one',
+    async (_, schema, initialFormData) => {
+      const submitted = await submittedErrors({ schema, initialFormData, noHtml5Validate: true });
+      const errors = submitted.errors.filter((error) => error.property === '');
+      expect(errors).not.toEqual([]);
+      expect(submitted.node.querySelector('label[for="root"]')).toBeNull();
+      expect(errors.map((error) => error.title)).toEqual(errors.map(() => ''));
+    },
+  );
 });

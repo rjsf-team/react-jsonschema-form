@@ -602,6 +602,80 @@ export default function errorPropertyTests(buildValidator: () => ValidatorType) 
     });
   });
 
+  describe('an error on the root', () => {
+    const rootErrorsOf = (formData: unknown, schema: RJSFSchema, uiSchema?: UiSchema) => {
+      const { errors } = buildValidator().validateFormData(formData, schema, undefined, undefined, uiSchema);
+      const rootErrors = errors.filter((error) => error.property === '');
+      expect(rootErrors).not.toEqual([]);
+      return rootErrors;
+    };
+
+    it.each<[string, RJSFSchema, unknown, UiSchema | undefined, string]>([
+      ['a string', { type: 'string', title: 'Name', minLength: 3 }, 'x', undefined, 'Name'],
+      ['a number', { type: 'number', title: 'Num', minimum: 5 }, 1, undefined, 'Num'],
+      ['a boolean', { type: 'boolean', title: 'Flag', const: true }, false, undefined, 'Flag'],
+      ['a string, by its ui:title', { type: 'string', title: 'Name', minLength: 3 }, 'x', { 'ui:title': 'UI' }, 'UI'],
+      [
+        'a type list naming a string',
+        { type: ['string', 'null'], title: 'Name', minLength: 3 },
+        'x',
+        undefined,
+        'Name',
+      ],
+      [
+        'a $ref to a string',
+        { $defs: { S: { type: 'string', minLength: 3 } }, title: 'Name', $ref: '#/$defs/S' },
+        'x',
+        undefined,
+        'Name',
+      ],
+      [
+        'oneOf options with no type of its own',
+        { title: 'Choice', oneOf: [{ type: 'string', minLength: 3 }, { type: 'number' }] },
+        'x',
+        undefined,
+        'Choice',
+      ],
+      [
+        'a multi-select',
+        { type: 'array', title: 'Tags', items: { type: 'string', enum: ['a', 'b'] }, uniqueItems: true, minItems: 2 },
+        [],
+        undefined,
+        'Tags',
+      ],
+      [
+        'a select of whole objects',
+        { type: 'object', title: 'Pick', enum: [{ a: 1 }, { a: 2 }] },
+        { a: 3 },
+        undefined,
+        'Pick',
+      ],
+    ])(
+      'is named by its title when the form renders %s as one labelled field',
+      (_, schema, formData, uiSchema, title) => {
+        const rootErrors = rootErrorsOf(formData, schema, uiSchema);
+        expect(rootErrors.map((error) => [error.title, error.stack])).toEqual(
+          rootErrors.map((error) => [title, `'${title}' ${error.message}`]),
+        );
+      },
+    );
+
+    it.each<[string, RJSFSchema, unknown]>([
+      ['an object', { type: 'object', title: 'Form', minProperties: 2 }, {}],
+      ['an array', { type: 'array', title: 'List', items: { type: 'string' }, minItems: 2 }, []],
+      [
+        'a $ref to an object',
+        { $defs: { O: { type: 'object', minProperties: 2 } }, title: 'Form', $ref: '#/$defs/O' },
+        {},
+      ],
+    ])("is untitled when the form renders %s, whose title heads the form's fields", (_, schema, formData) => {
+      const rootErrors = rootErrorsOf(formData, schema, { 'ui:title': 'UI' });
+      expect(rootErrors.map((error) => [error.title, error.stack])).toEqual(
+        rootErrors.map((error) => ['', error.message]),
+      );
+    });
+  });
+
   describe('an error under a $ref a ui:definitions entry names', () => {
     const schema: RJSFSchema = {
       definitions: {
