@@ -21,13 +21,22 @@ import retrieveSchema, { joinOptionExtraKeys } from './retrieveSchema.ts';
 
 const NOT_FOUND = { field: undefined, isRequired: undefined };
 
+/** The `anyOf`/`oneOf` option a field renders for its data: the keyword offering it, the options it offers, each
+ * retrieved for the data, and the option's index among them */
+export interface SelectedOption<S extends StrictRJSFSchema = RJSFSchema> {
+  xxxOf: 'anyOf' | 'oneOf';
+  options: S[];
+  option: S;
+  index: number;
+}
+
 /** Where `findChildField()` found a key's field, which says where the form reads the field's uiSchema from: the
- * parent's own `properties`, the `properties` of the `anyOf`/`oneOf` option at `index`, the item of `array`, under the
- * uiSchema entry of the option at `option` when that option renders the array, or the parent's extra keys */
+ * parent's own `properties`, the `properties` of the `anyOf`/`oneOf` option `selected`, the item of `array`, under the
+ * uiSchema entry of the option `option` when that option renders the array, or the parent's extra keys */
 type FieldOrigin<S extends StrictRJSFSchema = RJSFSchema> =
   | { kind: 'property' }
-  | { kind: 'option'; xxxOf: 'anyOf' | 'oneOf'; index: number }
-  | { kind: 'item'; array: S; option?: { xxxOf: 'anyOf' | 'oneOf'; index: number } }
+  | { kind: 'option'; selected: SelectedOption<S> }
+  | { kind: 'item'; array: S; option?: SelectedOption<S> }
   | { kind: 'additional' };
 
 /** Returns the schema `holder` declares for `key`. A stub `retrieveSchema()` made for an extra key the data holds is no
@@ -54,6 +63,43 @@ function declaredField<S extends StrictRJSFSchema, F extends FormContextType>(
   return hasSchemaMarker(field, ADDITIONAL_PROPERTY_FLAG) ? undefined : (field ?? undefined);
 }
 
+/** A field's schema as the form renders it, with the option it renders picked the first time a key is looked for among
+ * the option's, so that the keys looked up in one field share both
+ */
+export interface RetrievedParent<S extends StrictRJSFSchema = RJSFSchema> {
+  /** The field's schema, with its `$ref`, `allOf` and the `if`/`then` its data meets merged in */
+  schema: S;
+  /** Returns the `anyOf`/`oneOf` option the field renders for its data, if it has one */
+  selected(): SelectedOption<S> | undefined;
+}
+
+/** Returns the field of `rawParent` as `findChildField()` reads its keys
+ *
+ * @param context - The `SchemaContext` that will be forwarded to all the APIs
+ * @param rootSchema - The root schema that will be forwarded to all the APIs
+ * @param rawParent - The field's schema
+ * @param data - The form data of the field, which picks its branches and option
+ * @returns - The field, retrieved for its data
+ */
+export function retrieveParent<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  rootSchema: S,
+  rawParent: S,
+  data: T | undefined,
+): RetrievedParent<S> {
+  const schema = retrieveSchema<T, S, F>(context, rawParent, rootSchema, data);
+  let picked: { value: ReturnType<RetrievedParent<S>['selected']> } | undefined;
+  const selected = () => {
+    if (picked === undefined) {
+      const xxxOf = getXxxOfKey<S>(schema);
+      const found = xxxOf && findSelectedOption<T, S, F>(context, rootSchema, schema, xxxOf, data);
+      picked = { value: xxxOf && found ? { xxxOf, ...found } : undefined };
+    }
+    return picked.value;
+  };
+  return { schema, selected };
+}
+
 /** Used by `findFieldInSchema()` and `createFieldTitleLookup()` to find the schema of `key` in `parent`. A property
  * `parent` declares comes first, then the array item an index key names, then one of the option rendered for `data`
  * when `parent` has an `anyOf` or `oneOf`, since a form renders both. Only then is `key` an extra key, described by the
@@ -62,7 +108,7 @@ function declaredField<S extends StrictRJSFSchema, F extends FormContextType>(
  *
  * @param context - The `SchemaContext` that will be forwarded to all the APIs
  * @param rootSchema - The root schema that will be forwarded to all the APIs
- * @param rawParent - The schema in which to find `key`, if there is one
+ * @param retrieved - The field in which to find `key`, as `retrieveParent()` returns it, if it is a schema object
  * @param key - The key to find
  * @param data - The form data of `parent`, used to determine which anyOf/oneOf option is rendered
  * @returns - The schema of `key`, its required state and where it was found, or `NOT_FOUND`
@@ -70,16 +116,15 @@ function declaredField<S extends StrictRJSFSchema, F extends FormContextType>(
 export function findChildField<T, S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
   rootSchema: S,
-  rawParent: S | undefined,
+  retrieved: RetrievedParent<S> | undefined,
   key: string,
   data: T | undefined,
 ): FoundFieldType<S> & { origin?: FieldOrigin<S> } {
   // A boolean subschema has no keys to find
-  if (!isSchemaObject<S>(rawParent)) {
+  if (retrieved === undefined) {
     return NOT_FOUND;
   }
-  // Read as the form renders it, with its `$ref`, `allOf` and the `if`/`then` its data meets merged in
-  const parent = retrieveSchema<T, S, F>(context, rawParent, rootSchema, data);
+  const parent = retrieved.schema;
   const foundIn = (field: S, origin: FieldOrigin<S>, ...holders: (S | undefined)[]) => ({
     field,
     isRequired: holders.some((holder) => Array.isArray(holder?.required) && holder.required.includes(key)),
@@ -89,8 +134,7 @@ export function findChildField<T, S extends StrictRJSFSchema, F extends FormCont
   if (own !== undefined) {
     return foundIn(own, { kind: 'property' }, parent);
   }
-  const xxxOfKey = getXxxOfKey<S>(parent);
-  const selected = xxxOfKey ? findSelectedOption<T, S, F>(context, rootSchema, parent, xxxOfKey, data) : undefined;
+  const selected = retrieved.selected();
   const option = selected?.option;
   // The item the array renders at the index, as the `ui:required` check walks it, its options' `items` met in; an item
   // is never required. Object data holds an extra key there, as a type list naming both `object` and `array` can
@@ -107,13 +151,13 @@ export function findChildField<T, S extends StrictRJSFSchema, F extends FormCont
       origin: {
         kind: 'item',
         array,
-        option: xxxOfKey && selected && option ? { xxxOf: xxxOfKey, index: selected.index } : undefined,
+        option: selected,
       },
     };
   }
   const field = option && declaredField<S, F>(context, rootSchema, option, key);
-  if (xxxOfKey && selected && field !== undefined) {
-    return foundIn(field, { kind: 'option', xxxOf: xxxOfKey, index: selected.index }, parent, option);
+  if (selected && field !== undefined) {
+    return foundIn(field, { kind: 'option', selected }, parent, option);
   }
   const keySchema = getAdditionalPropertySchema<S>(option ? joinOptionExtraKeys<S>(parent, option) : parent, key);
   // `true` is also the answer for a schema with no extra-key keywords, and describes no field either way
@@ -156,7 +200,10 @@ export default function findFieldInSchema<
     return { ...NOT_FOUND };
   }
   for (const key of keys) {
-    found = findChildField<T, S, F>(context, rootSchema, parent, key, data);
+    const retrieved = isSchemaObject<S>(parent)
+      ? retrieveParent<T, S, F>(context, rootSchema, parent, data)
+      : undefined;
+    found = findChildField<T, S, F>(context, rootSchema, retrieved, key, data);
     parent = found.field;
     data = getByPath<T>(data, key);
   }

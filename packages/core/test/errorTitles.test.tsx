@@ -189,6 +189,42 @@ describe('an error is titled by the label the form renders for its field', () =>
       '.arr.0.name',
       'root_arr_0_name',
     ],
+    [
+      'the ui:title a ui:definitions entry gives a property of the field whose $ref names it',
+      {
+        definitions: {
+          address: { type: 'object', properties: { city: { type: 'string', minLength: 3 } }, required: ['city'] },
+        },
+        type: 'object',
+        properties: { billing: { $ref: '#/definitions/address' } },
+      },
+      { billing: { city: 'x' } },
+      { 'ui:definitions': { '#/definitions/address': { city: { 'ui:title': 'City' } } } },
+      '.billing.city',
+      'root_billing_city',
+    ],
+    [
+      'the ui:title a ui:definitions entry gives the field whose $ref names it',
+      { definitions: { short: { type: 'string', minLength: 3 } }, ...field({ $ref: '#/definitions/short' }) },
+      { p: 'x' },
+      { 'ui:definitions': { '#/definitions/short': { 'ui:title': 'Short' } } },
+      '.p',
+      'root_p',
+    ],
+    [
+      'the ui:title a ui:definitions entry gives a property of the oneOf option whose $ref names it',
+      {
+        definitions: {
+          a: { type: 'object', properties: { a: { type: 'string' } }, required: ['a'] },
+          b: { type: 'object', properties: { b: { type: 'number', minimum: 5 } }, required: ['b'] },
+        },
+        ...field({ type: 'object', oneOf: [{ $ref: '#/definitions/a' }, { $ref: '#/definitions/b' }] }),
+      },
+      { p: { b: 1 } },
+      { 'ui:definitions': { '#/definitions/b': { b: { 'ui:title': 'Bee' } } } },
+      '.p.b',
+      'root_p_b',
+    ],
   ])('takes %s', async (_, schema, initialFormData, uiSchema, property, id) => {
     const submitted = await submittedErrors({ schema, initialFormData, uiSchema, noHtml5Validate: true });
     const { node } = submitted;

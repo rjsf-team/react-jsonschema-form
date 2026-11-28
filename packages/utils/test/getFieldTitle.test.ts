@@ -1,6 +1,12 @@
 import type { RJSFSchema, UiSchema } from '../src/index.ts';
 import { createFieldTitleLookup, getFieldTitle } from '../src/index.ts';
+import * as SelectedOption from '../src/schema/findSelectedOptionInXxxOf.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';
+
+vi.mock('../src/schema/findSelectedOptionInXxxOf.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof SelectedOption>();
+  return { ...original, findSelectedOption: vi.fn(original.findSelectedOption) };
+});
 
 const context = { validator: getTestValidator({}) };
 
@@ -116,27 +122,27 @@ describe('getFieldTitle()', () => {
     expect(titleOf(list, ['arr', '1', 'name'], { arr: [{}, { name: 'b' }] }, { arr: { items } })).toEqual(
       '{"name":"b"} 1',
     );
-    expect(items).toHaveBeenCalledWith({ name: 'b' }, 1, undefined);
+    expect(items).toHaveBeenCalledWith({ name: 'b' }, 1);
   });
 
-  it("reports a function-form items that throws under the item's field path, as the form reports it", () => {
+  it("names no title and logs nothing for a function-form items that throws without the form's formContext", () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const error = new Error('items');
-    const nested: RJSFSchema = {
+    const list: RJSFSchema = {
       type: 'object',
-      properties: { o: { type: 'object', properties: { arr: { type: 'array', title: 'Arr', items: {} } } } },
+      properties: { arr: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' } } } } },
     };
-    const uiSchema: UiSchema = {
-      o: {
-        arr: {
-          items: () => {
-            throw error;
-          },
-        },
-      },
+    // As `(_, index, ctx) => ({ name: { 'ui:title': ctx.names[index] } })` throws without a `formContext`, which only
+    // the form passes, and which reports a function throwing in it itself
+    const items = (_: unknown, index: number, formContext?: { names: string[] }) => {
+      if (formContext === undefined) {
+        throw new TypeError("Cannot read properties of undefined (reading 'names')");
+      }
+      return { name: { 'ui:title': formContext.names[index] } };
     };
-    expect(titleOf(nested, ['o', 'arr', '2'], { o: { arr: [1, 2, 3] } }, uiSchema)).toEqual('Arr-3');
-    expect(consoleError).toHaveBeenCalledWith('Error executing dynamic uiSchema.items function for o.arr[2]:', error);
+    const formData = { arr: [{ name: 'a' }, { name: 'b' }, { name: 'c' }] };
+    const lookup = createFieldTitleLookup(context, list, formData, { arr: { items } });
+    expect(['0', '1', '2'].map((index) => lookup(['arr', index, 'name']))).toEqual([undefined, undefined, undefined]);
+    expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();
   });
 
@@ -224,5 +230,25 @@ describe('createFieldTitleLookup()', () => {
     const expected = ['A', 'B', 'List-2', 'B', 'A', undefined];
     expect(paths.map((path) => titleAt(path))).toEqual(expected);
     expect(paths.map((path) => titleOf(schema, path, formData, uiSchema))).toEqual(expected);
+  });
+
+  it("retrieves a field and picks its option once for the errors of many of its keys, as many option fields' errors", () => {
+    const keys = Array.from({ length: 12 }, (_, index) => `k${index}`);
+    const option = (title: string): RJSFSchema => ({
+      title,
+      type: 'object',
+      properties: Object.fromEntries(keys.map((key) => [key, { type: 'string', title: `${title} ${key}` }])),
+    });
+    const options: RJSFSchema = {
+      type: 'object',
+      properties: { p: { type: 'object', oneOf: [option('A'), { ...option('B'), required: ['b'] }] } },
+    };
+    const formData = { p: Object.fromEntries(keys.map((key) => [key, 'x'])) };
+    const uiSchema: UiSchema = { p: { oneOf: [{ k0: { 'ui:title': 'UI A k0' } }, {}] } };
+    const picks = vi.mocked(SelectedOption.findSelectedOption);
+    picks.mockClear();
+    const titleAt = createFieldTitleLookup(context, options, formData, uiSchema);
+    expect(keys.map((key) => titleAt(['p', key]))).toEqual(keys.map((key) => (key === 'k0' ? 'UI A k0' : `A ${key}`)));
+    expect(picks).toHaveBeenCalledTimes(1);
   });
 });

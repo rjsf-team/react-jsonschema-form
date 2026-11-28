@@ -39,14 +39,14 @@ export default function findSelectedOptionInXxxOf<
 }
 
 /** Returns the option `findSelectedOptionInXxxOf()` finds, with its index in the list, which picks the option's entry of
- * a `uiSchema.anyOf`/`oneOf` list
+ * a `uiSchema.anyOf`/`oneOf` list, and the options it was picked among, each retrieved for the data
  *
  * @param context - The `SchemaContext` that will be forwarded to all the APIs
  * @param rootSchema - The root schema that will be forwarded to all the APIs
  * @param schema - The schema element in which to search for the selected anyOf/oneOf option
  * @param xxx - Either `anyOf` or `oneOf`, defines which value is being sought
  * @param [formData] - The form data that is used to determine which anyOf/oneOf option to descend
- * @returns - The option and its index, or undefined if nothing is selected
+ * @returns - The option, its index and the options, or undefined if nothing is selected
  */
 export function findSelectedOption<
   T = unknown,
@@ -58,7 +58,7 @@ export function findSelectedOption<
   schema: S,
   xxx: 'anyOf' | 'oneOf',
   formData?: T,
-): { option: S; index: number } | undefined {
+): { options: S[]; option: S; index: number } | undefined {
   const ownOptions = schema[xxx];
   if (Array.isArray(ownOptions)) {
     // The options as the field's retrieved schema hands them out, so one beside an object rendering its own field leaves
@@ -68,7 +68,8 @@ export function findSelectedOption<
     const xxxOfs = (Array.isArray(listed) ? listed : ownOptions).map((xxxOf) =>
       retrieveSchema<T, S, F>(context, xxxOf as S, rootSchema, formData),
     );
-    const pick = (index: number) => (xxxOfs[index] === undefined ? undefined : { option: xxxOfs[index], index });
+    const pick = (index: number) =>
+      xxxOfs[index] === undefined ? undefined : { options: xxxOfs, option: xxxOfs[index], index };
     const discriminator = getDiscriminatorFieldFromSchema<S>(schema);
     if (!discriminator) {
       // A tie goes to the first option the data matches (the first option when it matches none), and each read picks

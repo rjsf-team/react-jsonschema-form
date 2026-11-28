@@ -1,42 +1,52 @@
-import { ADDITIONAL_PROPERTIES_KEY } from './constants.ts';
-import { ROOT_FIELD_PATH, toFieldPath } from './fieldPath.ts';
+import { ADDITIONAL_PROPERTIES_KEY, ITEMS_KEY, UI_DEFINITIONS_KEY } from './constants.ts';
 import getFieldLabel from './getFieldLabel.ts';
-import getItemUiSchemaForItem from './getItemUiSchemaForItem.ts';
-import getOptionUiSchema from './getOptionUiSchema.ts';
+import { selectOptionUiSchema } from './getOptionUiSchema.ts';
+import getStaticItemsUiSchema, { getItemsUiSchemaKey } from './getStaticItemsUiSchema.ts';
 import getUiOptions from './getUiOptions.ts';
 import { isSchemaObject } from './isObject.ts';
 import { getByPath } from './pathUtils.ts';
-import { findChildField } from './schema/findFieldInSchema.ts';
-import retrieveSchema from './schema/retrieveSchema.ts';
-import type { FieldPath, FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema, UiSchema } from './types.ts';
+import resolveUiSchema, { definitionRef, mergeOptionDefinitions } from './resolveUiSchema.ts';
+import { renderedOptionsUiSchema } from './schema/fieldShownOption.ts';
+import { findChildField, retrieveParent } from './schema/findFieldInSchema.ts';
+import type { RetrievedParent, SelectedOption } from './schema/findFieldInSchema.ts';
+import { retrievedRootOf } from './schema/retrieveSchema.ts';
+import type { FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema, UiSchema } from './types.ts';
 
-/** The field the form renders at a data path, as the walk from the root reached it */
-interface FieldStep<T, S extends StrictRJSFSchema, F extends FormContextType> {
+/** A field as its `SchemaField` reads it, worked out once for its title and the keys looked up in it */
+interface FieldRead<S extends StrictRJSFSchema, F extends FormContextType> {
+  /** The field's schema retrieved for its data, with the option it renders */
+  retrieved: RetrievedParent<S>;
+  /** The field's uiSchema, with the `ui:definitions` entry its schema's `$ref` names merged in */
+  uiSchema: UiSchema<unknown, S, F>;
+}
+
+/** The field the form renders at a data path, as the walk from the root reached it. Its data is read by key, so its
+ * uiSchema is typed by data of no known type
+ */
+interface FieldStep<S extends StrictRJSFSchema, F extends FormContextType> {
   /** The field's schema as its parent declares it, if it declares one */
   field: S | undefined;
-  /** The field's uiSchema */
-  uiSchema?: UiSchema<T, S, F>;
+  /** The field's uiSchema, as its parent's hands it down */
+  uiSchema?: UiSchema<unknown, S, F>;
   /** The field's data */
   data: unknown;
-  /** The field's `FieldPath`, which a function-form `items` is called under */
-  fieldPath: FieldPath;
   /** The title `ArrayField` hands the field, an item's */
   handedTitle?: string;
   /** Whether the field is an extra key, which the form labels by its key */
   isExtraKey: boolean;
   /** The field of each key below this one walked so far, `null` where the form renders none */
-  children: Map<string, FieldStep<T, S, F> | null>;
+  children: Map<string, FieldStep<S, F> | null>;
   /** The field's title, once read */
   title?: { value: string | undefined };
 }
 
 /** Used by the validator packages to name the fields of the errors of one validation. Returns a function that returns
- * the title the form labels the field at a data `path` with, as `getFieldTitle()` reads it. Each field is walked to
- * once, so the paths of errors that share an ancestor share its walk, and an `anyOf`/`oneOf` above many errors picks
- * its option once rather than once per error.
+ * the title the form labels the field at a data `path` with, as `getFieldTitle()` reads it. Each field is retrieved,
+ * and its option picked, once, so the paths of errors that share an ancestor share its walk, and an `anyOf`/`oneOf`
+ * above many errors picks its option once rather than once per error.
  *
  * @param context - The `SchemaContext` of the form
- * @param rootSchema - The form's root schema
+ * @param givenRootSchema - The form's root schema, or that root as `retrieveSchema()` resolved it for the data
  * @param [formData] - The form's data, which picks the branches and options the form renders
  * @param [uiSchema] - The form's uiSchema
  * @returns - A function returning the title of the field at the data `path`, such as `['arr', '0', 'name']`, or
@@ -48,91 +58,129 @@ export default function createFieldTitleLookup<
   F extends FormContextType = FormContextType,
 >(
   context: SchemaContext<S, F>,
-  rootSchema: S,
+  givenRootSchema: S,
   formData?: T,
   uiSchema?: UiSchema<T, S, F>,
 ): (path: string[]) => string | undefined {
-  const root: FieldStep<T, S, F> = {
+  // A form's root resolved for its data is read as the root itself, which the validator checks against already: read
+  // as a root of its own, it would be compiled against in turn, each time the data resolves it differently
+  const rootSchema = retrievedRootOf<S>(givenRootSchema) ?? givenRootSchema;
+  const registry = { rootSchema, uiSchemaDefinitions: uiSchema?.[UI_DEFINITIONS_KEY] };
+  const root: FieldStep<S, F> = {
     field: rootSchema,
     uiSchema,
     data: formData,
-    fieldPath: ROOT_FIELD_PATH,
     isExtraKey: false,
     children: new Map(),
   };
 
-  const childOf = (parent: FieldStep<T, S, F>, key: string): FieldStep<T, S, F> | null => {
+  // Each field as its `SchemaField` reads it, once read: `null` for a boolean subschema or a field behind a `$ref`
+  // `retrieveSchema()` can't resolve, such as one to a schema only the validator was given, which names no field
+  const reads = new Map<FieldStep<S, F>, FieldRead<S, F> | null>();
+  const readOf = (step: FieldStep<S, F>): FieldRead<S, F> | null => {
+    let read = reads.get(step);
+    if (read === undefined) {
+      read = null;
+      if (isSchemaObject<S>(step.field)) {
+        try {
+          const retrieved = retrieveParent<unknown, S, F>(context, rootSchema, step.field, step.data);
+          read = { retrieved, uiSchema: resolveUiSchema<unknown, S, F>(step.field, step.uiSchema, registry) };
+        } catch {
+          // Such a field is `null`, as above
+        }
+      }
+      reads.set(step, read);
+    }
+    return read;
+  };
+
+  // The uiSchema entry of each `anyOf`/`oneOf` option of a field, as its `MultiSchemaField` reads them, once read
+  const optionEntries = new Map<FieldRead<S, F>, UiSchema<unknown, S, F>[]>();
+  // The uiSchema the option `selected` reads, as its `MultiSchemaField` picks it
+  const optionUiSchemaOf = (read: FieldRead<S, F>, { options, index }: SelectedOption<S>) => {
+    let entries = optionEntries.get(read);
+    if (entries === undefined) {
+      entries = mergeOptionDefinitions<unknown, S, F>(
+        options.map(definitionRef),
+        renderedOptionsUiSchema<unknown, S, F>(read.uiSchema, read.retrieved.schema, rootSchema) ?? [],
+        registry,
+      );
+      optionEntries.set(read, entries);
+    }
+    return selectOptionUiSchema<unknown, S, F>(entries, read.uiSchema, index);
+  };
+
+  const childOf = (parent: FieldStep<S, F>, key: string): FieldStep<S, F> | null => {
     const known = parent.children.get(key);
     if (known !== undefined) {
       return known;
     }
-    let child: FieldStep<T, S, F> | null = null;
-    try {
-      const { origin, field } = findChildField<unknown, S, F>(context, rootSchema, parent.field, key, parent.data);
-      if (origin !== undefined) {
-        const index = Number(key);
-        const { data, fieldPath, handedTitle } = parent;
-        let fieldUiSchema: UiSchema<T, S, F> | undefined;
-        if (origin.kind === 'item') {
-          const arrayUiSchema: UiSchema<T, S, F> | undefined = origin.option
-            ? getOptionUiSchema<T, S, F>(parent.uiSchema, origin.option.xxxOf, origin.option.index)
-            : parent.uiSchema;
-          // The function form of `items` is called as `ArrayField` calls it, but with no `formContext`, which only the
-          // form has, and under the array's path, so a function that throws is reported once for the form and the error
-          fieldUiSchema = getItemUiSchemaForItem<T, S, F>(
-            arrayUiSchema,
-            getByPath<T>(data, [key]),
-            index,
-            undefined,
-            fieldPath,
-            origin.array,
-          );
-        } else if (origin.kind === 'option') {
-          fieldUiSchema = getByPath(getOptionUiSchema<T, S, F>(parent.uiSchema, origin.xxxOf, origin.index), [key]);
-        } else {
-          fieldUiSchema = getByPath(parent.uiSchema, [origin.kind === 'additional' ? ADDITIONAL_PROPERTIES_KEY : key]);
+    const read = readOf(parent);
+    let child: FieldStep<S, F> | null = null;
+    if (read) {
+      try {
+        const { origin, field } = findChildField<unknown, S, F>(context, rootSchema, read.retrieved, key, parent.data);
+        if (origin !== undefined) {
+          const index = Number(key);
+          const { data, handedTitle } = parent;
+          let fieldUiSchema: UiSchema<unknown, S, F> | undefined;
+          if (origin.kind === 'item') {
+            const { array, option } = origin;
+            const arrayUiSchema = option ? optionUiSchemaOf(read, option) : read.uiSchema;
+            const items = arrayUiSchema?.items;
+            if (typeof items === 'function' && getItemsUiSchemaKey<S>(array, index) === ITEMS_KEY) {
+              // Called as `ArrayField` calls it, but with no `formContext`, which only the form has. One that throws
+              // without it gives no title, and one that throws in the form is reported by the form
+              try {
+                fieldUiSchema = items(getByPath(data, [key]), index);
+              } catch {
+                // As described above
+              }
+            } else {
+              fieldUiSchema = getStaticItemsUiSchema<unknown, S, F>(arrayUiSchema, index, array);
+            }
+          } else if (origin.kind === 'option') {
+            fieldUiSchema = getByPath(optionUiSchemaOf(read, origin.selected), [key]);
+          } else {
+            fieldUiSchema = getByPath(read.uiSchema, [origin.kind === 'additional' ? ADDITIONAL_PROPERTIES_KEY : key]);
+          }
+          // `ArrayField` hands an item a title after the array's schema title, then the title handed to the array, then
+          // the array's key. One after the key labels the item by the key, no title, as the key's own label isn't one
+          const arrayTitle = origin.kind === 'item' && (origin.array.title || handedTitle);
+          child = {
+            field,
+            uiSchema: fieldUiSchema,
+            data: getByPath(data, [key]),
+            handedTitle: arrayTitle ? `${arrayTitle}-${index + 1}` : undefined,
+            isExtraKey: origin.kind === 'additional',
+            children: new Map(),
+          };
         }
-        // `ArrayField` hands an item a title after the array's schema title, then the title handed to the array, then
-        // the array's key. One after the key labels the item by the key, no title, as the key's own label isn't one
-        const arrayTitle = origin.kind === 'item' && (origin.array.title || handedTitle);
-        child = {
-          field,
-          uiSchema: fieldUiSchema,
-          data: getByPath(data, [key]),
-          fieldPath: toFieldPath(origin.kind === 'item' ? index : key, fieldPath),
-          handedTitle: arrayTitle ? `${arrayTitle}-${index + 1}` : undefined,
-          isExtraKey: origin.kind === 'additional',
-          children: new Map(),
-        };
+      } catch {
+        // As for a field read, for a `$ref` below the field
       }
-    } catch {
-      // A `$ref` `retrieveSchema()` can't resolve, such as one to a schema only the validator was given, names no field
     }
     parent.children.set(key, child);
     return child;
   };
 
-  const titleOf = (step: FieldStep<T, S, F>): string | undefined => {
-    if (step.isExtraKey || !isSchemaObject<S>(step.field)) {
+  const titleOf = (step: FieldStep<S, F>): string | undefined => {
+    const read = readOf(step);
+    if (step.isExtraKey || !read) {
       return undefined;
     }
-    try {
-      const label = getFieldLabel<T, S, F>(
-        retrieveSchema<unknown, S, F>(context, step.field, rootSchema, step.data),
-        getUiOptions<T, S, F>(step.uiSchema),
-        // An error names the field, not its deprecation, so the marker's one parameter, the label, is taken as it is
-        (_, params) => String(params),
-        { title: step.handedTitle, unresolvedSchema: step.field },
-      );
-      return label || undefined;
-    } catch {
-      // As above, a field behind a `$ref` `retrieveSchema()` can't resolve has no title
-      return undefined;
-    }
+    const label = getFieldLabel<unknown, S, F>(
+      read.retrieved.schema,
+      getUiOptions<unknown, S, F>(read.uiSchema),
+      // An error names the field, not its deprecation, so the marker's one parameter, the label, is taken as it is
+      (_, params) => String(params),
+      { title: step.handedTitle, unresolvedSchema: step.field },
+    );
+    return label || undefined;
   };
 
   return (path) => {
-    let step: FieldStep<T, S, F> | null = root;
+    let step: FieldStep<S, F> | null = root;
     for (const key of path) {
       step = childOf(step, key);
       if (step === null) {

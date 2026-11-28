@@ -4483,6 +4483,33 @@ describe('AJV8Validator naming the errors of a form root resolved for the data, 
     }
     expect(removeSchema).not.toHaveBeenCalled();
   });
+
+  it("keeps the form's root, a root without an $id, while a root-level if resolves it differently between keystrokes", () => {
+    const validator = new AJV8Validator({});
+    const other: RJSFSchema = { type: 'object', properties: { y: { type: 'number' } }, required: ['y'] };
+    const root: RJSFSchema = {
+      type: 'object',
+      if: { properties: { a: { const: 'x' } }, required: ['a'] },
+      then: { properties: { t: { type: 'string' } } },
+      else: { properties: { e: { type: 'string' } } },
+      properties: { a: { type: 'string' }, p: { oneOf: [option, other] } },
+    };
+    const removeSchema = vi.spyOn(validator.ajv, 'removeSchema');
+    const addSchema = vi.spyOn(validator.ajv, 'addSchema');
+    const round = (a: string) => {
+      const formData = { a, p: { x: 'x' } };
+      validator.isValid(option, formData.p, root);
+      validator.isValid(other, formData.p, root);
+      const { errors } = validator.validateFormData(formData, retrieveSchema({ validator }, root, root, formData));
+      expect(errors).toContainEqual(expect.objectContaining({ property: '.p.x', title: 'X' }));
+    };
+    round('x');
+    round('y');
+    addSchema.mockClear();
+    ['x', 'y', 'x', 'y', 'x', 'y'].forEach(round);
+    expect(removeSchema).not.toHaveBeenCalled();
+    expect(addSchema).not.toHaveBeenCalled();
+  });
 });
 
 describe('package surface', () => {

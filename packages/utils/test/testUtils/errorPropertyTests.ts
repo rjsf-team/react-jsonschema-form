@@ -602,6 +602,41 @@ export default function errorPropertyTests(buildValidator: () => ValidatorType) 
     });
   });
 
+  describe('an error under a $ref a ui:definitions entry names', () => {
+    const schema: RJSFSchema = {
+      definitions: {
+        address: { type: 'object', properties: { city: { type: 'string', minLength: 3 } }, required: ['city'] },
+      },
+      type: 'object',
+      properties: { billing: { $ref: '#/definitions/address' } },
+    };
+    const uiSchema: UiSchema = { 'ui:definitions': { '#/definitions/address': { city: { 'ui:title': 'City' } } } };
+
+    it("is named by the entry's ui:title, which the form merges into the field's uiSchema", () => {
+      const { errors } = buildValidator().validateFormData(
+        { billing: { city: 'x' } },
+        schema,
+        undefined,
+        undefined,
+        uiSchema,
+      );
+      expect(errors.filter((error) => error.name === 'minLength')).toEqual([
+        expect.objectContaining({ property: '.billing.city', title: 'City' }),
+      ]);
+    });
+
+    it("names a missing property by the entry's ui:title", () => {
+      const { errors } = buildValidator().validateFormData({ billing: {} }, schema, undefined, undefined, uiSchema);
+      expect(errors.filter((error) => error.name === 'required')).toEqual([
+        expect.objectContaining({
+          property: '.billing.city',
+          title: 'City',
+          message: expect.stringContaining("'City'"),
+        }),
+      ]);
+    });
+  });
+
   describe('the errors of one validation', () => {
     // Only the root's options declare `list`, so the walk to each item picks the option shown for the data. The items
     // are checked outside the options, so the option matches and each validator reports each item's error
