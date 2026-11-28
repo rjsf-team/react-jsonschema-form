@@ -96,7 +96,7 @@ export function transformRJSFValidationErrors(
       ...(typeof params?.deps === 'string' ? params.deps.split(', ') : []),
       params?.missingProperty,
       params?.property,
-    ].filter((item): item is string => typeof item === 'string' && item !== '');
+    ].filter((item): item is string => typeof item === 'string');
 
     if (rawPropertyNames.length > 0) {
       const applied = titleOf

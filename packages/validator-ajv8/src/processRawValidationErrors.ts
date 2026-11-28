@@ -110,7 +110,7 @@ export function transformRJSFValidationErrors(
     let uiTitle = '';
     const depNames = dependencyNames(e);
     const rawPropertyNames = [...depNames, params.missingProperty, params.property].filter(
-      (item): item is string => typeof item === 'string' && item !== '',
+      (item): item is string => typeof item === 'string',
     );
 
     if (rawPropertyNames.length > 0) {

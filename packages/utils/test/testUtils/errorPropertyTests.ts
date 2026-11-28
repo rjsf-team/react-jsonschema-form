@@ -776,3 +776,29 @@ export default function errorPropertyTests(buildValidator: () => ValidatorType) 
     });
   });
 }
+
+/** Runs the case of a missing property keyed `''`, which is filed on that property and named by its title like an error
+ * of any other kind on it. Each validator package that reports the empty name runs it against its validator.
+ *
+ * @param buildValidator - Returns the package's validator
+ */
+export function emptyRequiredKeyTests(buildValidator: () => ValidatorType) {
+  it("names a missing property keyed '' by its own title, not its parent's", () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        p: {
+          type: 'object',
+          title: 'Parent',
+          properties: { '': { type: 'string', title: 'Empty' } },
+          required: [''],
+        },
+      },
+    };
+    const { errors, errorSchema } = buildValidator().validateFormData({ p: {} }, schema);
+    expect(errors.filter((error) => error.name === 'required')).toEqual([
+      expect.objectContaining({ property: ".p['']", title: 'Empty', stack: expect.stringContaining("'Empty'") }),
+    ]);
+    expect(errorSchema).toEqual({ p: { '': { __errors: [expect.stringContaining("'Empty'")] } } });
+  });
+}
