@@ -167,18 +167,33 @@ export default function createFieldTitleLookup<
   };
 
   // A root `SchemaField` renders as an object or an array is titled by a heading over its fields, which titles the
-  // form, not by a label on one field, as a root it renders as a string, a number, a boolean or one select is
-  const headsForm = ({ retrieved: { schema }, uiSchema: fieldUiSchema }: FieldRead<S, F>) => {
-    const type = getFieldTypeForUiSchema<unknown, S, F>(schema, fieldUiSchema, context.widgets);
-    return (
-      (type === 'object' || type === 'array') &&
-      !rendersAsOneField<unknown, S, F>(context, schema, type, fieldUiSchema, rootSchema)
-    );
+  // form, not by a label on one field, as a root it renders as a string, a number, a boolean or one select is. A
+  // container value keeps its type's field, which drops a widget that names another type, as `SchemaField` does
+  const headsForm = ({ retrieved: { schema }, uiSchema: fieldUiSchema }: FieldRead<S, F>, data: unknown) => {
+    const type = getFieldTypeForUiSchema<unknown, S, F>(schema, fieldUiSchema, context.widgets, data);
+    if (type !== 'object' && type !== 'array') {
+      return false;
+    }
+    const widgetIsAnotherTypes =
+      type !== getFieldTypeForUiSchema<unknown, S, F>(schema, fieldUiSchema, context.widgets);
+    // The checks read the root's `items` or options, whose `$ref` can fail to resolve as a field read's can; the root
+    // is then left untitled, as the form's heading titles a root it renders as an object or an array
+    try {
+      return !rendersAsOneField<unknown, S, F>(
+        context,
+        schema,
+        type,
+        widgetIsAnotherTypes ? undefined : fieldUiSchema,
+        rootSchema,
+      );
+    } catch {
+      return true;
+    }
   };
 
   const titleOf = (step: FieldStep<S, F>): string | undefined => {
     const read = readOf(step);
-    if (step.isExtraKey || !read || (step === root && headsForm(read))) {
+    if (step.isExtraKey || !read || (step === root && headsForm(read, step.data))) {
       return undefined;
     }
     const label = getFieldLabel<unknown, S, F>(

@@ -62,6 +62,19 @@ describe('getFieldTitle()', () => {
     expect(titleOf({ type: 'array', title: 'List', items: { type: 'string' } }, [], [])).toBeUndefined();
   });
 
+  it('gives an array root no title when its items are a $ref that resolves to nothing, rather than throwing', () => {
+    expect(titleOf({ type: 'array', title: 'List', items: { $ref: '#/$defs/Missing' } }, [], [])).toBeUndefined();
+  });
+
+  it("gives a type list's container root holding a container no title, dropping a widget that names another type", () => {
+    const uiSchema: UiSchema = { 'ui:widget': 'textarea' };
+    expect(titleOf({ type: ['object', 'string'], title: 'Value' }, [], { a: 1 }, uiSchema)).toBeUndefined();
+    expect(
+      titleOf({ type: ['array', 'string'], title: 'List', items: { type: 'string' } }, [], ['a'], uiSchema),
+    ).toBeUndefined();
+    expect(titleOf({ type: ['object', 'string'], title: 'Value' }, [], 'x', uiSchema)).toEqual('Value');
+  });
+
   it('reads the title of a root the form renders as one labelled field', () => {
     expect(titleOf({ type: 'string', title: 'Name' }, [], 'x', { 'ui:title': 'UI name' })).toEqual('UI name');
     expect(titleOf({ type: 'boolean', title: 'Flag' }, [], true)).toEqual('Flag');

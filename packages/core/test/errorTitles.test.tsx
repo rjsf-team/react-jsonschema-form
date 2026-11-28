@@ -238,7 +238,7 @@ describe('an error is titled by the label the form renders for its field', () =>
 });
 
 describe("an error on the root is titled by the root's label where the form renders it as one labelled field", () => {
-  it.each<[string, RJSFSchema, unknown]>([
+  it.each<[string, RJSFSchema, unknown, UiSchema?]>([
     ['a string', { type: 'string', title: 'Name', minLength: 3 }, 'x'],
     ['a number', { type: 'number', title: 'Num', minimum: 5 }, 1],
     ['a boolean', { type: 'boolean', title: 'Flag', const: true }, false],
@@ -247,8 +247,14 @@ describe("an error on the root is titled by the root's label where the form rend
       { type: 'array', title: 'Tags', items: { type: 'string', enum: ['a', 'b'] }, uniqueItems: true, minItems: 2 },
       [],
     ],
-  ])('takes the label of %s', async (_, schema, initialFormData) => {
-    const submitted = await submittedErrors({ schema, initialFormData, noHtml5Validate: true });
+    [
+      "a type list's string, holding a string, by the widget it names",
+      { type: ['object', 'string'], title: 'Value', minLength: 3 },
+      'x',
+      { 'ui:widget': 'textarea' },
+    ],
+  ])('takes the label of %s', async (_, schema, initialFormData, uiSchema) => {
+    const submitted = await submittedErrors({ schema, uiSchema, initialFormData, noHtml5Validate: true });
     const errors = submitted.errors.filter((error) => error.property === '');
     expect(errors).not.toEqual([]);
     const label = renderedLabel(submitted.node, 'root');
@@ -256,13 +262,25 @@ describe("an error on the root is titled by the root's label where the form rend
     expect(errors.map((error) => error.title)).toEqual(errors.map(() => label));
   });
 
-  it.each<[string, RJSFSchema, unknown]>([
+  it.each<[string, RJSFSchema, unknown, UiSchema?]>([
     ['an object', { type: 'object', title: 'Form', minProperties: 2 }, {}],
     ['an array', { type: 'array', title: 'List', items: { type: 'string' }, minItems: 2 }, []],
+    [
+      "a type list's object, holding an object, for which it drops another type's widget",
+      { type: ['object', 'string'], title: 'Value', maxProperties: 0 },
+      { a: 1 },
+      { 'ui:widget': 'textarea' },
+    ],
+    [
+      "a type list's array, holding an array, for which it drops another type's widget",
+      { type: ['array', 'string'], title: 'List', items: { type: 'string' }, minItems: 2 },
+      ['a'],
+      { 'ui:widget': 'textarea' },
+    ],
   ])(
     'takes no title for %s, whose title heads its fields rather than labelling one',
-    async (_, schema, initialFormData) => {
-      const submitted = await submittedErrors({ schema, initialFormData, noHtml5Validate: true });
+    async (_, schema, initialFormData, uiSchema) => {
+      const submitted = await submittedErrors({ schema, uiSchema, initialFormData, noHtml5Validate: true });
       const errors = submitted.errors.filter((error) => error.property === '');
       expect(errors).not.toEqual([]);
       expect(submitted.node.querySelector('label[for="root"]')).toBeNull();

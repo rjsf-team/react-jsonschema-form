@@ -4214,6 +4214,23 @@ describe('AJV8Validator naming a property a branch requires in a $ref target Ajv
 pointerValidationTests(() => customizeValidator());
 requiredTitleTests(() => customizeValidator());
 errorPropertyTests(() => customizeValidator());
+describe('an error on an array root whose items are a $ref only Ajv holds', () => {
+  it('is returned untitled rather than thrown', () => {
+    const validator = customizeValidator({
+      additionalMetaSchemas: [{ $id: 'https://example.com/item.json', type: 'string' }],
+    });
+    const schema: RJSFSchema = {
+      type: 'array',
+      title: 'List',
+      minItems: 1,
+      items: { $ref: 'https://example.com/item.json' },
+    };
+    const { errors } = validator.validateFormData([], schema);
+    expect(errors).toEqual([
+      expect.objectContaining({ name: 'minItems', property: '', title: '', stack: 'must NOT have fewer than 1 items' }),
+    ]);
+  });
+});
 absoluteRefValidationTests(() => customizeValidator());
 sharedObjectValidationTests(() => customizeValidator());
 sharedSubschemaValidationTests(() => customizeValidator());

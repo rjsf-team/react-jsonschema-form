@@ -660,7 +660,7 @@ export default function errorPropertyTests(buildValidator: () => ValidatorType) 
       },
     );
 
-    it.each<[string, RJSFSchema, unknown]>([
+    it.each<[string, RJSFSchema, unknown, UiSchema?]>([
       ['an object', { type: 'object', title: 'Form', minProperties: 2 }, {}],
       ['an array', { type: 'array', title: 'List', items: { type: 'string' }, minItems: 2 }, []],
       [
@@ -668,12 +668,38 @@ export default function errorPropertyTests(buildValidator: () => ValidatorType) 
         { $defs: { O: { type: 'object', minProperties: 2 } }, title: 'Form', $ref: '#/$defs/O' },
         {},
       ],
-    ])("is untitled when the form renders %s, whose title heads the form's fields", (_, schema, formData) => {
-      const rootErrors = rootErrorsOf(formData, schema, { 'ui:title': 'UI' });
-      expect(rootErrors.map((error) => [error.title, error.stack])).toEqual(
-        rootErrors.map((error) => ['', error.message]),
-      );
-    });
+      [
+        'an array whose items are a $ref to an $anchor',
+        {
+          type: 'array',
+          title: 'List',
+          minItems: 1,
+          items: { $ref: '#it' },
+          $defs: { i: { $anchor: 'it', type: 'string' } },
+        },
+        [],
+      ],
+      [
+        "a type list's object, holding an object, for which the form drops another type's widget",
+        { type: ['object', 'string'], title: 'Value', maxProperties: 0 },
+        { a: 1 },
+        { 'ui:title': 'UI', 'ui:widget': 'textarea' },
+      ],
+      [
+        "a type list's array, holding an array, for which the form drops another type's widget",
+        { type: ['array', 'string'], title: 'List', items: { type: 'string' }, minItems: 2 },
+        ['a'],
+        { 'ui:title': 'UI', 'ui:widget': 'textarea' },
+      ],
+    ])(
+      "is untitled when the form renders %s, whose title heads the form's fields",
+      (_, schema, formData, uiSchema = { 'ui:title': 'UI' }) => {
+        const rootErrors = rootErrorsOf(formData, schema, uiSchema);
+        expect(rootErrors.map((error) => [error.title, error.stack])).toEqual(
+          rootErrors.map((error) => ['', error.message]),
+        );
+      },
+    );
   });
 
   describe('an error under a $ref a ui:definitions entry names', () => {
