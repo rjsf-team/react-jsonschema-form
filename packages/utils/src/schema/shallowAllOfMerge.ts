@@ -455,9 +455,11 @@ function withoutRejected(open: JSONSchema7Definition, closers: readonly JSONSche
         Object.hasOwn(subschema.properties ?? {}, key) ||
         Object.keys(subschema.patternProperties ?? {}).some((pattern) => patternRegExp(pattern).test(key)),
     ),
-    patternProperties: unrejected(patternProperties, closers, (subschema, pattern) =>
-      Object.hasOwn(subschema.patternProperties ?? {}, pattern),
-    ),
+    // A pattern meets each closer as `meeting()` meets one, so a key it shares with a closer's pattern keeps its schema
+    patternProperties: closers.reduce<JSONSchema7['patternProperties']>((patterns, closer) => {
+      const met = patterns && meeting({ patternProperties: patterns }, closer).patternProperties;
+      return met && Object.keys(met).length > 0 ? met : undefined;
+    }, patternProperties),
     // A `false` closes what the entry does, and says so to a reader that knows no `unevaluatedProperties`
     additionalProperties:
       additionalProperties !== false && closers.some((entry) => rejects(entry, () => false))
@@ -478,21 +480,30 @@ function meeting(open: JSONSchema7, closer: JSONSchema7): JSONSchema7 {
   }
   const declared = (keyword: 'properties' | 'patternProperties') =>
     Object.fromEntries(seen.flatMap((subschema) => Object.keys(subschema[keyword] ?? {})).map((key) => [key, {}]));
-  const closing: JSONSchema7 = { properties: declared('properties'), patternProperties: declared('patternProperties') };
+  const closerPatterns = declared('patternProperties');
+  const closing: JSONSchema7 = { properties: declared('properties'), patternProperties: closerPatterns };
   Reflect.set(closing, 'unevaluatedProperties', Reflect.get(closer, 'unevaluatedProperties'));
   // An `unevaluatedProperties` the schema keeps as a keyword stays one, rather than being read as closing its keys
   const { unevaluatedProperties, ...bare } = open as JSONSchema7 & { unevaluatedProperties?: JSONSchema7Definition };
   const merged = mergeArrayOfSchemaDefinitions([bare, closing]) as JSONSchema7;
-  // The merge adds the keys the closer declares and the schema it holds, which stay the closer's
-  const own = (keyword: 'properties' | 'patternProperties') =>
-    open[keyword] && {
-      [keyword]: Object.fromEntries(Object.keys(open[keyword]).map((key) => [key, getByPath(merged, [keyword, key])])),
-    };
+  // The merge adds the keys the closer declares and the schema it holds, which stay the closer's, and the patterns it
+  // builds from one of `open` and one of the closer, which are `open`'s
+  const properties =
+    open.properties &&
+    Object.fromEntries(Object.keys(open.properties).map((key) => [key, getByPath(merged, ['properties', key])]));
+  const ownPatterns = open.patternProperties;
+  const patternProperties =
+    ownPatterns &&
+    Object.fromEntries(
+      Object.entries(merged.patternProperties ?? {}).filter(
+        ([pattern]) => !Object.hasOwn(closerPatterns, pattern) || Object.hasOwn(ownPatterns, pattern),
+      ),
+    );
   const { properties: _properties, patternProperties: _patterns, additionalProperties, ...rest } = merged;
   return {
     ...rest,
-    ...own('properties'),
-    ...own('patternProperties'),
+    ...(properties && { properties }),
+    ...(patternProperties && { patternProperties }),
     ...(open.additionalProperties !== undefined && { additionalProperties }),
     ...(unevaluatedProperties !== undefined && { unevaluatedProperties }),
   };

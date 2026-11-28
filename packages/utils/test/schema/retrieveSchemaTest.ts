@@ -510,6 +510,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         ],
         ['an if beside a $ref', { ...condition, $ref: '#/definitions/D' }, ['kind', 'x', 'y']],
       ])('in %s', (_, entry, expected) => {
+        testValidator.reset?.();
         const schema: RJSFSchema = {
           type: 'object',
           definitions: { D: { properties: { y: { type: 'string' } } } },
@@ -534,7 +535,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       };
       expect(shallowAllOfMerge(schema)).toEqual({
         type: 'object',
-        patternProperties: { '^y': string },
+        patternProperties: { '(?=[\\s\\S]*(?:^x))(?=[\\s\\S]*(?:^y))': string, '^y': string },
         anyOf: [{ properties: { a: string }, patternProperties: { '^y': string } }],
         unevaluatedProperties: false,
       });
@@ -619,6 +620,19 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         };
         expect(shallowAllOfMerge(schema)).toHaveProperty('properties', { b: number });
       });
+      it('reaches the keys of a pattern outside the patterns of the entry that overlap it', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          patternProperties: { '^x': number },
+          allOf: [{ anyOf: [{}], patternProperties: { '^x-': {} }, unevaluatedProperties: string }],
+        };
+        // As a plain merge of the two leaves them, the keys `^x` matches outside `^x-` can't be numbers
+        expect(shallowAllOfMerge(schema)).toHaveProperty('patternProperties', {
+          '^x': number,
+          '(?=[\\s\\S]*(?:^x))(?=[\\s\\S]*(?:^(?!(?:[\\s\\S]*(?:^x-)))))': false,
+          '^x-': true,
+        });
+      });
     });
     it.each<[string, RJSFSchema]>([
       ['an additionalProperties: false', { properties: { x: {} }, additionalProperties: false }],
@@ -634,6 +648,27 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         expect(shallowAllOfMerge(schema)).toHaveProperty('properties', { x: { type: 'string' } });
       },
     );
+    it("keeps a pattern's schema for the keys an entry's kept unevaluatedProperties: false sees through a pattern overlapping it", () => {
+      const enumerated: RJSFSchema = { type: 'string', enum: ['p', 'q'] };
+      const schema: RJSFSchema = {
+        type: 'object',
+        patternProperties: { '^x': enumerated },
+        allOf: [{ anyOf: [{}], patternProperties: { '^x-': {} }, unevaluatedProperties: false }],
+      };
+      // As a plain merge of the two leaves them, the keys both patterns match keep `^x`'s schema
+      expect(shallowAllOfMerge(schema)).toHaveProperty('patternProperties', {
+        '(?=[\\s\\S]*(?:^x))(?=[\\s\\S]*(?:^x-))': enumerated,
+        '^x-': true,
+      });
+    });
+    it("leaves out every pattern where an entry's kept unevaluatedProperties: false sees no pattern", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        patternProperties: { '^x': { type: 'number' } },
+        allOf: [{ anyOf: [{}], properties: { a: {} }, unevaluatedProperties: false }],
+      };
+      expect(shallowAllOfMerge(schema)).not.toHaveProperty('patternProperties');
+    });
     it('rejects the pairs of a merge of lists beside a closer holding a pattern that is no regular expression', () => {
       const own: RJSFSchema[] = [{ properties: { b: { type: 'number' } }, additionalProperties: true }];
       const schema: RJSFSchema = {
