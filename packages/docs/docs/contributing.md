@@ -75,6 +75,7 @@ A change to a package's peer dependency range goes under that package, and so do
 Tests, CI, refactors, docs changes, playground changes and dependency bumps users can't notice need no entry, and neither does a change to something that isn't released yet: edit that change's entry instead, keeping its PR link and adding yours after it.
 While a major version is only out as prereleases, such as `7.0.0-beta.1`, judge whether a change is breaking against the last stable release, such as `6.11.1`.
 A change to an API or behavior only a prerelease has, including one that goes back to the stable release's behavior, edits or removes that change's entry, even under a dated prerelease heading, rather than adding a breaking one, and the upgrade guide covers the move from the stable release only.
+Where prerelease users have to redo something, such as regenerating precompiled code, a plain entry under the new heading can still say so, with no upgrade guide section.
 
 Write the entry for someone deciding whether to upgrade, who won't open the PR:
 
