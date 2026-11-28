@@ -925,21 +925,24 @@ function scoreOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
       return score;
     };
   };
-  const simpleMatch = simpleDiscriminatorMatch(optionNodes, formData, discriminatorField);
-  if (simpleMatch !== undefined) {
-    return { index: simpleMatch, score: scoreOfMatch(simpleMatch) };
+  // Options sharing the data's discriminator value, such as those a merge of lists builds from one option, are matched
+  // and scored by the whole option, the discriminator having matched each
+  const shared = simpleDiscriminatorMatch(optionNodes, formData, discriminatorField);
+  if (shared?.length === 1) {
+    return { index: shared[0], score: scoreOfMatch(shared[0]) };
   }
   const validIndexes =
     formData === undefined
       ? []
-      : optionNodes.flatMap((option, index) =>
-          optionMatches<S, F>(context, formData, option, relax, discriminatorField) ? [index] : [],
+      : (shared ?? [...optionNodes.keys()]).filter((index) =>
+          optionMatches<S, F>(context, formData, optionNodes[index], relax, shared ? undefined : discriminatorField),
         );
   if (validIndexes.length === 1) {
     return { index: validIndexes[0], score: scoreOfMatch(validIndexes[0]) };
   }
-  // With no option matching, every option is a candidate, and the pick is always one of the candidates
-  const candidates = validIndexes.length > 0 ? validIndexes : [...options.keys()];
+  // With no option matching, every option is a candidate, or each sharing the discriminator value, and the pick is
+  // always one of the candidates
+  const candidates = validIndexes.length > 0 ? validIndexes : (shared ?? [...options.keys()]);
   // A tie keeps the selected option where it is a candidate
   const first = candidates.includes(selectedOption) ? selectedOption : candidates[0];
   let best = { index: first, score: optionScore(first) };
@@ -969,7 +972,7 @@ function scoreOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
     const ranks = tied.map((index) => tieRank<S>(formData, optionNodes[index], scored[index]?.schema));
     best = { index: tied[ranks.indexOf(Math.max(...ranks))], score: best.score };
   }
-  const score = (validIndexes.includes(best.index) ? 1 : 0) + best.score;
+  const score = (shared !== undefined || validIndexes.includes(best.index) ? 1 : 0) + best.score;
   return { index: best.index, score: () => score };
 }
 

@@ -2129,6 +2129,35 @@ describe('option selection as form state', () => {
     expect(node.querySelector('#root_p_y')).toHaveValue('yy');
   });
 
+  // An allOf entry builds the pairs, as a parent's `then` declaring `p`'s list replaces `p`'s own instead (#5953)
+  it("shows the pair of an allOf list with the field's own that the data matches, where the pairs share a discriminator value (#5957)", () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        p: {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            { title: 'A', properties: { kind: { const: 'a' }, aa: { type: 'string' } }, required: ['kind'] },
+            { title: 'B', properties: { kind: { const: 'b' }, bb: { type: 'string' } }, required: ['kind'] },
+          ],
+          allOf: [
+            {
+              oneOf: [
+                { title: 'X', properties: { x: { type: 'string' } }, required: ['x'] },
+                { title: 'Y', properties: { y: { type: 'string' } }, required: ['y'] },
+              ],
+            },
+          ],
+        },
+      },
+    };
+    const { node } = createFormComponent({ schema, initialFormData: { p: { kind: 'a', y: 'yy' } } });
+    expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('A, Y');
+    expect(node.querySelector('#root_p_y')).toHaveValue('yy');
+    expect(node.querySelector('#root_p_x')).toBeNull();
+  });
+
   // Matching passes over the pairs' missing `required` keys and the typed values differ from the defaults, so every
   // pair holding `b` or `d` scores alike, and the first, A×D, would fill `a`'s default and hide `b`
   it("shows the pair of a then's list with the field's own whose required keys saved data holds, where their properties have defaults (#5930)", async () => {

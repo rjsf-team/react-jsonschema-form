@@ -1101,11 +1101,10 @@ function pairConflicts(left: object, right: object): boolean {
 }
 
 /** Returns whether two of the `options` a `schema` naming a `discriminator` offers pin its property to a value in
- * common, its `const` or else one of its `enum`, or both by neither, so the discriminator, which picks the first option
- * holding the data's value, can't tell them apart for that value. shortcut: two options pinning it by neither count as
- * alike even where neither declares the property, which the validator tells apart, since a pin through a `$ref` or a
- * `pattern` reads as neither too; upgrade by reading the declarations through `declaredProperties()` if such a field
- * needs its merged options
+ * common, its `const` or else one of its `enum`, or both by neither, so its value alone can't tell them apart.
+ * shortcut: two options pinning it by neither count as alike even where neither declares the property, which the
+ * validator tells apart, since a pin through a `$ref` or a `pattern` reads as neither too; upgrade by reading the
+ * declarations through `declaredProperties()` if such a field needs its merged options
  */
 function sharesDiscriminator(schema: object, options: readonly unknown[]): boolean {
   const name: unknown = getByPath(schema, DISCRIMINATOR_PATH);
@@ -1551,8 +1550,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
    * of the part's merged with each of the branch's, see `branchPair()`, where the branch's list would otherwise
    * replace the part's. A pair equal to one already kept is kept too, since the branch's annotations can make pairs
    * built from options differing only in theirs equal, which would leave one of them unoffered. The branch's list
-   * replaces the part's where a `discriminator` couldn't tell two merged options apart, see `sharesDiscriminator()`,
-   * since the field would only ever show the first. A list the plan chose an option of stays as the merge leaves it,
+   * replaces the part's where a `discriminator`'s value alone can't tell two merged options apart, as 6.11.1 did, see
+   * `sharesDiscriminator()`. A list the plan chose an option of stays as the merge leaves it,
    * since the fold tells the lists it chose from by the list. shortcut: under a `customMergeAllOf` the branch's list
    * replaces the part's, since that merge reads its first entry as winning where the branch's annotations win; upgrade
    * if such a field needs both lists offered. The members of `allOf`, the part's own, which is merged after a `then` or

@@ -10,6 +10,7 @@ import {
   declaredPropertyTarget,
   holdsDeclaredKey,
   scoringTarget,
+  targetOf,
 } from './graph/validationTargets.ts';
 import { constrainsValue } from './schemaKeywords.ts';
 
@@ -94,23 +95,25 @@ function statesValue<S extends StrictRJSFSchema = RJSFSchema>(
   return stated.length > 0 && stated.every((values) => values.includes(value));
 }
 
-/** Returns the index of the first option whose discriminator property says by its `const` or `enum` alone that it holds
+/** Returns the indexes of the options whose discriminator property says by its `const` or `enum` alone that it holds
  * the data's value for `discriminatorField`, which needs no validator: at least one declaration `declaredProperties()`
  * finds states a `const` or `enum`, each one that does holds the value, and every other one holds no keyword
  * constraining a value but a `type` allowing it. An option with a declaration that is a boolean, is of type `object` or
  * `array`, or constrains the value otherwise, such as by a `pattern`, a `$ref` or an `allOf`, is left for the validator,
- * and so are the options after it, since the first option that matches is the one wanted.
+ * and so are the options after it where it comes before the first that says so, since the first option that matches is
+ * the one wanted. Every later option saying so is returned too, as options sharing the value, such as those a merge of
+ * lists builds from one option, are told apart by the rest of the data.
  *
  * @param options - The options
  * @param formData - The data being matched
  * @param [discriminatorField] - The name of the property the options are told apart by
- * @returns - The index of the option, or undefined when no option says so
+ * @returns - The indexes of the options, in their order, or undefined when no option says so
  */
 export function simpleDiscriminatorMatch<S extends StrictRJSFSchema = RJSFSchema>(
   options: readonly OptionNode<S>[],
   formData: unknown,
   discriminatorField?: string,
-): number | undefined {
+): number[] | undefined {
   if (!formData || !discriminatorField) {
     return undefined;
   }
@@ -123,7 +126,16 @@ export function simpleDiscriminatorMatch<S extends StrictRJSFSchema = RJSFSchema
     // An option only the validator can tell holds the value or not comes before any later option matching by its
     // `const` or `enum` alone, and the first option that matches is the one wanted
     if (states !== false) {
-      return states ? index : undefined;
+      return states
+        ? [
+            index,
+            ...options.flatMap((later, at) =>
+              at > index && typeof later !== 'boolean' && statesValue(later, discriminatorField, value) === true
+                ? [at]
+                : [],
+            ),
+          ]
+        : undefined;
     }
   }
   return undefined;
@@ -210,9 +222,19 @@ export function firstMatchingOption<
   if (formData === undefined) {
     return 0;
   }
+  const shared = simpleDiscriminatorMatch(options, formData, discriminatorField);
+  // Options sharing the data's discriminator value are told apart by validating the data against each as written, since
+  // the copy matching scores passes over a missing `required` key; the first of them where none holds the data
   const index =
-    simpleDiscriminatorMatch(options, formData, discriminatorField) ??
-    options.findIndex((option) => optionMatches<S, F>(context, formData, option, false, discriminatorField));
+    shared === undefined
+      ? options.findIndex((option) => optionMatches<S, F>(context, formData, option, false, discriminatorField))
+      : (shared.find((at) => {
+          const option = options[at] as AdoptedSchema<S>;
+          return (
+            shared.length === 1 ||
+            context.validator.isValid(targetOf(option.graph, option.node), formData, option.graph.rawRoot)
+          );
+        }) ?? shared[0]);
   return Math.max(index, 0);
 }
 

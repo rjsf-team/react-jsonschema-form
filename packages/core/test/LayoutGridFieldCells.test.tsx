@@ -882,6 +882,41 @@ describe('a discriminated cell of a layout grid', () => {
     expect(screen.getByLabelText('B')).toBeInTheDocument();
     expect(screen.queryByLabelText('A')).not.toBeInTheDocument();
   });
+
+  // The `allOf` list merges into A×X and A×Y, which both pin `kind: 'a'`, so the rest of the data tells them apart
+  it('renders the cells of the option the data matches among options sharing the discriminator value (#5957)', () => {
+    createFormComponent({
+      schema: {
+        type: 'object',
+        properties: {
+          thing: {
+            type: 'object',
+            discriminator: { propertyName: 'kind' },
+            oneOf: [
+              { title: 'Option A', properties: { kind: { type: 'string', const: 'a' } }, required: ['kind'] },
+              { title: 'Option B', properties: { kind: { type: 'string', const: 'b' } }, required: ['kind'] },
+            ],
+            allOf: [
+              {
+                oneOf: [
+                  { title: 'X', properties: { x: { type: 'string', title: 'X' } }, required: ['x'] },
+                  { title: 'Y', properties: { y: { type: 'string', title: 'Y' } }, required: ['y'] },
+                ],
+              },
+            ],
+          },
+        },
+      },
+      uiSchema: {
+        'ui:field': 'LayoutGridField',
+        'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.x', 'thing.y'] }] },
+      },
+      initialFormData: { thing: { kind: 'a', y: 'yy' } },
+    });
+
+    expect(screen.getByLabelText(/^Y/)).toHaveValue('yy');
+    expect(screen.queryByLabelText(/^X/)).not.toBeInTheDocument();
+  });
 });
 
 describe('a cell in options with no discriminator', () => {

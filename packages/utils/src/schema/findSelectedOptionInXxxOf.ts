@@ -11,7 +11,8 @@ import retrieveSchema from './retrieveSchema.ts';
  * the data hands out, each retrieved for that data. With a discriminator, it is the option whose
  * `properties[discriminator].default` or `.const` matches the `formData[discriminator]` value, making this faster than
  * `getFirstMatchingOption()` for the `LayoutGridField`, which works directly with schemas in a recursive manner, and no
- * matching value has nothing selected. With none, it is the option `getClosestMatchingOption()` picks for the data, as
+ * matching value has nothing selected. Among several options holding that value, it is the one
+ * `getClosestMatchingOption()` picks for the data. With none, it is the option `getClosestMatchingOption()` picks for the data, as
  * `MultiSchemaField` picks it, since no one property's value can tell the options apart.
  *
  * @param context - The `SchemaContext` that will be forwarded to all the APIs
@@ -79,18 +80,24 @@ export function findSelectedOption<
     }
     const data = getByPath(formData, discriminator);
     if (data !== undefined) {
+      const holding = xxxOfs.flatMap((option, index) => {
+        // An option without a selector has no value to match
+        const selector = getOptionSelectorSchema<S>(option, discriminator, (written) =>
+          retrieveSchema<unknown, S, F>(context, written, rootSchema, data),
+        );
+        if (selector === undefined) {
+          return [];
+        }
+        const constValue = getByPath(selector, CONST_KEY);
+        return deepEquals(getByPath(selector, DEFAULT_KEY, constValue), data) ? [index] : [];
+      });
+      // Options sharing the value, such as those a merge of lists builds from one option, are told apart by the rest of
+      // the data, as `MultiSchemaField` tells them apart
+      const shared = holding.map((index) => xxxOfs[index]);
       return pick(
-        xxxOfs.findIndex((option) => {
-          // An option without a selector has no value to match
-          const selector = getOptionSelectorSchema<S>(option, discriminator, (written) =>
-            retrieveSchema<unknown, S, F>(context, written, rootSchema, data),
-          );
-          if (selector === undefined) {
-            return false;
-          }
-          const constValue = getByPath(selector, CONST_KEY);
-          return deepEquals(getByPath(selector, DEFAULT_KEY, constValue), data);
-        }),
+        holding.length > 1
+          ? holding[getClosestMatchingOption<T, S, F>(context, rootSchema, formData, shared, -1, discriminator)]
+          : (holding[0] ?? -1),
       );
     }
   }
