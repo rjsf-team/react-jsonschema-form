@@ -18,6 +18,7 @@ import {
   RJSF_REF_CYCLE_KEY,
   RJSF_REF_KEY,
   noop,
+  renderedOptionsUiSchema,
 } from '../../src/index.ts';
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
 import {
@@ -1053,7 +1054,8 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           {
             ...base,
             $defs: { A: { properties: { p: closed } } },
-            allOf: [list, { anyOf: [{ $ref: '#/$defs/A' }], allOf: [{ anyOf: [{ $ref: '#/$defs/A' }] }] }],
+            // The inner list differs by a `title`, since a list repeating another isn't paired with it
+            allOf: [list, { anyOf: [{ $ref: '#/$defs/A' }], allOf: [{ anyOf: [{ $ref: '#/$defs/A', title: 'A' }] }] }],
           },
         ],
         [
@@ -1422,6 +1424,30 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         retrieved({ type: 'object', oneOf: [{ type: 'string' }], allOf: [{ oneOf: [{ type: 'number' }] }] }),
       ).toEqual([{ type: 'string' }]);
     });
+    // A list repeating the field's own adds no constraint, and its mixed pairs would need both options of a `oneOf`
+    describe('an allOf entry repeating a list', () => {
+      const A: RJSFSchema = { properties: { a: { type: 'string' } } };
+      const B: RJSFSchema = { properties: { b: { type: 'string' } } };
+      const C: RJSFSchema = { properties: { c: { type: 'string' } } };
+      it("leaves the field's own list as it is where an entry repeats it", () => {
+        expect(retrieved({ type: 'object', oneOf: [A, B], allOf: [{ oneOf: [A, B] }] })).toEqual([A, B]);
+      });
+      // Recording a written option as built from itself would send every trace of it round in a loop
+      it("traces the field's own options to themselves where an entry repeats its list", () => {
+        const schema: RJSFSchema = { type: 'object', oneOf: [A, B], allOf: [{ oneOf: [A, B] }] };
+        const view = retrieveSchema({ validator: testValidator }, schema, schema);
+        expect(renderedOptionsUiSchema({ oneOf: [{ 'ui:title': 'A' }, {}] }, view, schema)).toEqual([
+          { 'ui:title': 'A' },
+          {},
+        ]);
+      });
+      it('pairs the list only with the other lists where an entry repeats it beside another', () => {
+        expect(retrieved({ type: 'object', oneOf: [A, B], allOf: [{ oneOf: [A, B] }, { oneOf: [C] }] })).toEqual([
+          { properties: { a: { type: 'string' }, c: { type: 'string' } } },
+          { properties: { b: { type: 'string' }, c: { type: 'string' } } },
+        ]);
+      });
+    });
   });
   describe("the options a then, else or dependencies schema holding a list beside the field's own offers (#5930)", () => {
     const A: RJSFSchema = { properties: { a: { type: 'string' } } };
@@ -1443,6 +1469,106 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       ['an else', { if: false, else: { oneOf: [C, D] } }],
     ])('offers the options of the field and of %s merged', (_, branch) => {
       expect(retrieved({ type: 'object', oneOf: [A, B], ...branch }).oneOf).toEqual(product);
+    });
+    // `mergeSchemas()` would let the parent's branch replace the property's own list (#5953)
+    it.each<[string, RJSFSchema]>([
+      ["a parent's then", { if: true, then: { properties: { p: { oneOf: [C, D] } } } }],
+      ["a parent's else", { if: false, else: { properties: { p: { oneOf: [C, D] } } } }],
+    ])("offers the options of a property and of %s declaring the property's list merged", (_, branch) => {
+      const schema: RJSFSchema = { type: 'object', properties: { p: { type: 'object', oneOf: [A, B] } }, ...branch };
+      expect(retrieved(schema).properties?.p).toEqual({ type: 'object', oneOf: product });
+    });
+    // Pairing a list with itself would offer A×B and B×A, which no data meeting the `oneOf` once can match
+    it.each<[string, RJSFSchema]>([
+      [
+        "a parent's then repeating the property's declaration",
+        {
+          properties: { p: { oneOf: [A, B] } },
+          if: true,
+          then: { properties: { p: { oneOf: [{ ...A }, { ...B }] } } },
+        },
+      ],
+      [
+        "the property's own then",
+        { properties: { p: { oneOf: [A, B], if: true, then: { oneOf: [{ ...A }, { ...B }] } } } },
+      ],
+    ])('keeps the list as it is where %s repeats it', (_, schema) => {
+      expect(retrieved({ type: 'object', ...schema }).properties?.p).toHaveProperty('oneOf', [A, B]);
+    });
+    it("offers the options of a nested property and of a parent's then declaring its list merged", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { q: { type: 'object', properties: { p: { oneOf: [A, B] } } } },
+        if: true,
+        then: { properties: { q: { properties: { p: { oneOf: [C, D] } } } } },
+      };
+      expect(retrieved(schema).properties?.q).toEqual({ type: 'object', properties: { p: { oneOf: product } } });
+    });
+    // The branch's declaration of the property sees only its own option, so it rejects `b` and every extra key (#5967)
+    it("leaves a property's pair without the keys a parent's then declaring its list closes", () => {
+      const open: RJSFSchema = { properties: { b: { type: 'string' } }, additionalProperties: true };
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { p: { type: 'object', oneOf: [open] } },
+        if: true,
+        then: { properties: { p: { oneOf: [C], unevaluatedProperties: false } } },
+      };
+      expect(retrieved(schema).properties?.p).toHaveProperty('oneOf', [{ properties: { c: { type: 'string' } } }]);
+    });
+    // The property's own `allOf` entry sees only its own keys, so it rejects every key of the pair
+    it("leaves a property's pair without the keys its own allOf closes, beside a parent's then declaring its list", () => {
+      const open: RJSFSchema = { properties: { b: { type: 'string' } }, additionalProperties: true };
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { p: { type: 'object', oneOf: [open], allOf: [{ unevaluatedProperties: false }] } },
+        if: true,
+        then: { properties: { p: { oneOf: [C] } } },
+      };
+      expect(retrieved(schema).properties?.p).toHaveProperty('oneOf', [{}]);
+    });
+    it("offers the options of an array's items and of a parent's then declaring their list merged", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { arr: { type: 'array', items: { type: 'object', oneOf: [A, B] } } },
+        if: true,
+        then: { properties: { arr: { items: { oneOf: [C, D] } } } },
+      };
+      expect(retrieved(schema).properties?.arr).toEqual({ type: 'array', items: { type: 'object', oneOf: product } });
+    });
+    // An extra key is rendered from what the merge leaves here, which has to offer the pairs its defaults are filled from
+    it.each<[string, (list: RJSFSchema) => RJSFSchema]>([
+      ['an additionalProperties', (list) => ({ additionalProperties: list })],
+      ['an unevaluatedProperties', (list) => ({ unevaluatedProperties: list })],
+      ['a pattern', (list) => ({ patternProperties: { '^k': list } })],
+    ])("offers the options of %s and of a parent's then declaring its list merged", (_, holding) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        ...holding({ type: 'object', oneOf: [A, B] }),
+        if: true,
+        then: holding({ oneOf: [C, D] }),
+      };
+      expect(retrieved(schema, { k: {} }).properties?.k).toHaveProperty('oneOf', product);
+    });
+    it("offers the options of a property and of a parent's dependencies schema declaring its list merged", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { x: { type: 'string' }, p: { type: 'object', oneOf: [A, B] } },
+        dependencies: { x: { properties: { p: { oneOf: [C, D] } } } },
+      };
+      expect(retrieved(schema, { x: '1' }).properties?.p).toEqual({ type: 'object', oneOf: product });
+    });
+    it("leaves a parent's then list in place of a property's own where two pairs would pin its discriminator alike", () => {
+      const p: RJSFSchema = {
+        discriminator: { propertyName: 'kind' },
+        oneOf: [{ properties: { kind: { const: 'a' } } }, { properties: { kind: { const: 'b' } } }],
+      };
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { p },
+        if: true,
+        then: { properties: { p: { oneOf: [C, D] } } },
+      };
+      expect(retrieved(schema).properties?.p).toEqual({ ...p, oneOf: [C, D] });
     });
     // A×C and A×D pin the discriminator alike, so the branch's list is offered alone, as in 6.11.1
     it("offers the branch's list in place of the field's own where two pairs would pin its discriminator alike", () => {

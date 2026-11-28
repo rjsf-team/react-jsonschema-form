@@ -3348,6 +3348,50 @@ describe('option selection as form state', () => {
     },
   );
 
+  // The parent's `then` declares `p`'s list, which would replace `p`'s own and drop the picked option's data (#5953)
+  it("keeps the picked option and its data where a parent's then declaring the property's list applies", async () => {
+    const option = (key: string): RJSFSchema => ({
+      title: key.toUpperCase(),
+      properties: { [key]: { type: 'string' } },
+    });
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { x: { type: 'string' }, p: { type: 'object', oneOf: [option('a'), option('b')] } },
+      if: { properties: { x: { const: 'on' } }, required: ['x'] },
+      then: { properties: { p: { oneOf: [option('c'), option('d')] } } },
+    };
+    const { node, onChange } = createFormComponent({ schema });
+    await user.selectOptions(selectOf(node, 'root_p__oneof_select'), 'B');
+    await user.type(elementOf(node, '#root_p_b'), 'bee');
+    await user.type(elementOf(node, '#root_x'), 'on');
+
+    const select = selectOf(node, 'root_p__oneof_select');
+    expect([...select.options].map(({ text }) => text)).toEqual(['A, C', 'A, D', 'B, C', 'B, D']);
+    expect(getSelectedOptionValue(select)).toBe('B, C');
+    expect(node.querySelector('#root_p_b')).toHaveValue('bee');
+    expectToHaveBeenCalledWithFormData(onChange, { x: 'on', p: { b: 'bee' } }, 'root_x');
+  });
+
+  // `p`'s own `allOf` entry sees only its own keys, so the validator rejects every key the merged option declares
+  it("renders none of the keys the property's own allOf closes, beside a parent's then declaring its list", () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        p: {
+          type: 'object',
+          oneOf: [{ title: 'B', properties: { b: { type: 'string' } }, additionalProperties: true }],
+          allOf: [{ unevaluatedProperties: false }],
+        },
+      },
+      if: true,
+      then: { properties: { p: { oneOf: [{ title: 'A', properties: { a: { type: 'string' } } }] } } },
+    };
+    const { node } = createFormComponent({ schema, formData: { p: {} } });
+
+    expect(node.querySelector('#root_p_a')).not.toBeInTheDocument();
+    expect(node.querySelector('#root_p_b')).not.toBeInTheDocument();
+  });
+
   // Matching passes over the pairs' missing `required` keys and the typed values differ from the defaults, so every
   // pair holding `b` or `d` scores alike, and the first, A×D, would fill `a`'s default and hide `b`
   it("shows the pair of a then's list with the field's own whose required keys saved data holds, where their properties have defaults (#5930)", async () => {
