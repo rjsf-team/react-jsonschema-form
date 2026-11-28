@@ -1,4 +1,8 @@
-import { allowsAdditionalProperties, readsAbsentAsAllowed } from '../additionalPropertiesUtils.ts';
+import {
+  allowsAdditionalProperties,
+  getAdditionalPropertySchema,
+  readsAbsentAsAllowed,
+} from '../additionalPropertiesUtils.ts';
 import {
   ADDITIONAL_PROPERTY_FLAG,
   ALL_OF_KEY,
@@ -845,9 +849,9 @@ function builtByMerge<S extends StrictRJSFSchema>(option: OptionNode<S>): boolea
 }
 
 /** Ranks a tied option first by whether `formData` holds each key the scope of `option` requires whatever the data, see
- * `scopeOf()`, then by how many of the data's keys it declares, there or in `schema`, the option as given, such as a
- * view `retrieveSchema()` handed out with the branches the data applies: what matching and scoring pass over, read
- * without the validator, whose check of a whole option grows with each recursive choice in it
+ * `scopeOf()`, then by how many of the data's keys it takes, there or in `schema`, the option as `scoredOption()`
+ * reads it, whose `properties` stub each extra key it takes: what matching and scoring pass over, read without the
+ * validator, whose check of a whole option grows with each recursive choice in it
  */
 function tieRank<S extends StrictRJSFSchema>(
   formData: GenericObjectType,
@@ -855,7 +859,7 @@ function tieRank<S extends StrictRJSFSchema>(
   schema: unknown,
 ): number {
   const held = Object.keys(formData).filter((key) => formData[key] !== undefined);
-  // Holding every required key outranks any count of declared keys, which is at most `held.length`
+  // Holding every required key outranks any count of taken keys, which is at most `held.length`
   const whole = held.length + 1;
   // Only a `true` option ties: a `false` one matches no data
   if (typeof option === 'boolean') {
@@ -867,14 +871,19 @@ function tieRank<S extends StrictRJSFSchema>(
     const required: unknown = raw[REQUIRED_KEY];
     return !Array.isArray(required) || required.every((key) => held.includes(key));
   });
-  // shortcut: keys taken through `patternProperties` or `additionalProperties` don't count; upgrade per #5961
-  const declarers = [schema, ...scope.map(({ raw }) => raw)];
-  const declared = held.filter((key) =>
-    declarers.some(
-      (each) => isObject(each) && isObject(each[PROPERTIES_KEY]) && Object.hasOwn(each[PROPERTIES_KEY], key),
-    ),
+  const takers = [schema, ...scope.map(({ raw }) => raw)].filter((each) => isSchemaObject<S>(each));
+  // A stub for a key the option forbids holds no value, so it takes nothing
+  const taken = held.filter((key) =>
+    takers.some((taker) => {
+      const properties = taker.properties ?? {};
+      return (
+        Object.hasOwn(properties, key) &&
+        (!hasSchemaMarker(properties[key], ADDITIONAL_PROPERTY_FLAG) ||
+          getAdditionalPropertySchema<S>(taker, key) !== false)
+      );
+    }),
   ).length;
-  return (holdsRequired ? whole : 0) + declared;
+  return (holdsRequired ? whole : 0) + taken;
 }
 
 /** Picks the option for `bestOption()`, see `getClosestMatchingOption()` */
@@ -890,18 +899,22 @@ function scoreOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
   declaredAt: (index: number, option: S) => Where<S> | undefined,
   readsAbsent: readonly boolean[],
 ): BestOption {
+  // Kept so a tie ranks each option by the keys the copy it scored takes
+  const scored: (Scored<S> | undefined)[] = [];
   const optionScore = (index: number) => {
     const option = options[index];
     if (!isSchemaObject<S>(option)) {
       return 0;
     }
-    return scopeScore<T, S, F>(
+    scored[index] = scoredOption<S, F>(
       context,
+      option,
       rootSchema,
-      scoredOption<S, F>(context, option, rootSchema, formData, declaredAt(index, option), readsAbsent[index]),
       formData,
-      new Set(),
+      declaredAt(index, option),
+      readsAbsent[index],
     );
+    return scopeScore<T, S, F>(context, rootSchema, scored[index], formData, new Set());
   };
   // The score a list of options nested under a property contributes: what the picked option scores, plus one where the
   // data matches it, as the option picked here without scoring does
@@ -944,7 +957,7 @@ function scoreOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
   }
   // Matching and scoring both pass over a missing `required` key, and a typed value differing from a `default` scores
   // as a missing one, so options such as the pairs a `then` list merges with the field's own can tie where only one
-  // holds every key it requires, or declares every key the data holds
+  // holds every key it requires, or takes every key the data holds
   // The selected option is the first tied one where it ties. A pair a merge of lists built keeps a tie only where it
   // ranks as well, while a written option keeps it, as an explicit pick stands
   if (
@@ -953,7 +966,7 @@ function scoreOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
     tied.length > 1 &&
     (tied[0] !== selectedOption || builtByMerge(optionNodes[selectedOption]))
   ) {
-    const ranks = tied.map((index) => tieRank<S>(formData, optionNodes[index], options[index]));
+    const ranks = tied.map((index) => tieRank<S>(formData, optionNodes[index], scored[index]?.schema));
     best = { index: tied[ranks.indexOf(Math.max(...ranks))], score: best.score };
   }
   const score = (validIndexes.includes(best.index) ? 1 : 0) + best.score;
