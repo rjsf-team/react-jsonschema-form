@@ -303,7 +303,7 @@ export function FancySelect({
           item.disabled && 'opacity-50 cursor-not-allowed',
         )}
       >
-        <span>{item.label}</span>
+        <span className='[overflow-wrap:anywhere]'>{item.label}</span>
         <span className='flex h-3.5 w-3.5 items-center justify-center'>
           {item.value === selected && <Check className='h-4 w-4' />}
         </span>
@@ -381,13 +381,16 @@ export function FancySelect({
           e.preventDefault();
           e.stopPropagation();
         }}
+        // A grid whose label column has no minimum width, unlike a flex row, where the label's full width counts
+        // toward the narrowest the trigger can be: a label too long for the trigger is cut short rather than widening
+        // it and every box around it that fits its content
         className={cn(
-          'flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+          'grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
           disabled && 'opacity-50 cursor-not-allowed',
           className,
         )}
       >
-        <span className={cn('flex-1 line-clamp-1', !selectedItem && 'text-muted-foreground')}>
+        <span className={cn('truncate', !selectedItem && 'text-muted-foreground')}>
           {selectedItem ? selectedItem.label : placeholder}
         </span>
         <ChevronDown className='h-4 w-4 opacity-50' />

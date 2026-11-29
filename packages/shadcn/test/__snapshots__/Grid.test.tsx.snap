@@ -533,13 +533,13 @@ exports[`Complex grid > renders person and address and employment in a complex g
                             aria-expanded="false"
                             aria-haspopup="listbox"
                             aria-required="true"
-                            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                             id="root_person_address_state"
                             role="combobox"
                             type="button"
                           >
                             <span
-                              class="flex-1 line-clamp-1 text-muted-foreground"
+                              class="truncate text-muted-foreground"
                             >
                               Select ...
                             </span>
@@ -914,13 +914,13 @@ exports[`Complex grid > renders person and address and employment in a complex g
                     aria-expanded="false"
                     aria-haspopup="listbox"
                     aria-required="true"
-                    class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                     id="root_employment_location_state"
                     role="combobox"
                     type="button"
                   >
                     <span
-                      class="flex-1 line-clamp-1 text-muted-foreground"
+                      class="truncate text-muted-foreground"
                     >
                       Select ...
                     </span>
@@ -1499,13 +1499,13 @@ exports[`Complex grid > renders person and address and employment in a complex g
                             aria-expanded="false"
                             aria-haspopup="listbox"
                             aria-required="true"
-                            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                             id="root_person_address_state"
                             role="combobox"
                             type="button"
                           >
                             <span
-                              class="flex-1 line-clamp-1 text-muted-foreground"
+                              class="truncate text-muted-foreground"
                             >
                               Select ...
                             </span>
@@ -1911,13 +1911,13 @@ exports[`Complex grid > renders person and address and employment in a complex g
                     aria-expanded="false"
                     aria-haspopup="listbox"
                     aria-required="true"
-                    class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                     id="root_employment_location_state"
                     role="combobox"
                     type="button"
                   >
                     <span
-                      class="flex-1 line-clamp-1 text-muted-foreground"
+                      class="truncate text-muted-foreground"
                     >
                       Select ...
                     </span>
@@ -2496,13 +2496,13 @@ exports[`Complex grid > renders person and address and employment in a complex g
                             aria-expanded="false"
                             aria-haspopup="listbox"
                             aria-required="true"
-                            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                             id="root_person_address_state"
                             role="combobox"
                             type="button"
                           >
                             <span
-                              class="flex-1 line-clamp-1 text-muted-foreground"
+                              class="truncate text-muted-foreground"
                             >
                               Select ...
                             </span>
@@ -3316,13 +3316,13 @@ exports[`Complex grid > renders person and address and employment in a complex g
                             aria-expanded="false"
                             aria-haspopup="listbox"
                             aria-required="true"
-                            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                             id="root_person_address_state"
                             role="combobox"
                             type="button"
                           >
                             <span
-                              class="flex-1 line-clamp-1 text-muted-foreground"
+                              class="truncate text-muted-foreground"
                             >
                               Select ...
                             </span>
@@ -3697,13 +3697,13 @@ exports[`Complex grid > renders person and address and employment in a complex g
                     aria-expanded="false"
                     aria-haspopup="listbox"
                     aria-required="true"
-                    class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                     id="root_employment_location_state"
                     role="combobox"
                     type="button"
                   >
                     <span
-                      class="flex-1 line-clamp-1 text-muted-foreground"
+                      class="truncate text-muted-foreground"
                     >
                       Select ...
                     </span>
@@ -4265,13 +4265,13 @@ exports[`Three even column grid > renders person and address in three columns, n
                   aria-expanded="false"
                   aria-haspopup="listbox"
                   aria-required="true"
-                  class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                  class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                   id="root_person_address_state"
                   role="combobox"
                   type="button"
                 >
                   <span
-                    class="flex-1 line-clamp-1 text-muted-foreground"
+                    class="truncate text-muted-foreground"
                   >
                     Select ...
                   </span>
@@ -4836,13 +4836,13 @@ exports[`Two even column grid > renders person and address in two columns, no em
                   aria-expanded="false"
                   aria-haspopup="listbox"
                   aria-required="true"
-                  class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                  class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                   id="root_person_address_state"
                   role="combobox"
                   type="button"
                 >
                   <span
-                    class="flex-1 line-clamp-1 text-muted-foreground"
+                    class="truncate text-muted-foreground"
                   >
                     Select ...
                   </span>

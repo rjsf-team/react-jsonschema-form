@@ -623,6 +623,31 @@ describe('SelectWidget', () => {
     );
     expect(screen.getByRole('listbox')).toHaveAttribute('aria-label', '');
   });
+
+  // jsdom lays nothing out, so these check the classes that keep a long label inside the select's boxes
+  describe('holding a label with nowhere to break, longer than the select is wide', () => {
+    const label = `com.example.${'VeryLongEnumerationValueWithoutAnySpace'.repeat(3)}`;
+    const schema: RJSFSchema = { type: 'string', enum: [label, 'short'] };
+
+    test('cuts the label short with an ellipsis, in a trigger column that can shrink to nothing', () => {
+      render(<Form schema={schema} formData={label} validator={validator} />);
+
+      const trigger = screen.getByRole('combobox');
+      expect(trigger).toHaveClass('grid', 'grid-cols-[minmax(0,1fr)_auto]');
+      expect(within(trigger).getByText(label)).toHaveClass('truncate');
+    });
+
+    test('wraps the label inside the open list', async () => {
+      const user = userEvent.setup();
+      render(<Form schema={schema} formData={label} validator={validator} />);
+
+      await user.click(screen.getByRole('combobox'));
+
+      expect(within(screen.getByRole('option', { name: label })).getByText(label)).toHaveClass(
+        '[overflow-wrap:anywhere]',
+      );
+    });
+  });
 });
 
 describe('multiple SelectWidget options', () => {

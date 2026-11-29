@@ -42,6 +42,11 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix `Form` showing the first of the `oneOf`/`anyOf` options that share the data's `discriminator` value, such as the options an `allOf` list merges with the field's own, where the data matches a later one, hiding the fields the data fills, or where the user picks a later one, in a `LayoutGridField`'s cells too, and a `LayoutGridField` showing none of the options' cells where the value is pinned by an `enum` ([#5975](https://github.com/rjsf-team/react-jsonschema-form/pull/5975), [#5957](https://github.com/rjsf-team/react-jsonschema-form/issues/5957))
 - Fix a `LayoutGridField`'s option selector dropping the `discriminator` value from the data, and showing none of the option's cells, when the user picks an option whose discriminator is pinned by an `enum` of one value rather than a `const` or `default` ([#5983](https://github.com/rjsf-team/react-jsonschema-form/pull/5983), [#5981](https://github.com/rjsf-team/react-jsonschema-form/issues/5981))
 
+## @rjsf/shadcn
+
+- Fix the single `SelectWidget`'s trigger cutting off a label too long for it mid-character, or, in a flex item or other box sized to its content, widening the form to the whole label; it now ends the label with an ellipsis ([#5987](https://github.com/rjsf-team/react-jsonschema-form/pull/5987))
+- Fix the single `SelectWidget`'s open list cutting off a long unbroken option label, such as an identifier, and the option's check mark; it now wraps the label inside the list ([#5987](https://github.com/rjsf-team/react-jsonschema-form/pull/5987))
+
 ## @rjsf/utils
 
 - Fix `retrieveSchema()` dropping an `additionalProperties` of `true` or `{}`, the object's own, an `allOf` entry's or an option's, when it merges the object's `allOf`, including the options it merges with those of an `allOf` entry, unless another entry's `unevaluatedProperties` other than `true` or `{}` closes the object to the keys it takes, the keywords beside a `$ref` reading as the object's own rather than as an entry ([#5926](https://github.com/rjsf-team/react-jsonschema-form/pull/5926), [#5886](https://github.com/rjsf-team/react-jsonschema-form/issues/5886))
