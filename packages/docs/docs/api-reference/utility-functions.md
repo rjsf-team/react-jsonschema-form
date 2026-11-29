@@ -2957,7 +2957,7 @@ Extracts the range spec information `{ step?: number, min?: number, max?: number
 ### ratingStarValues&lt;S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the values of the stars a rating widget draws, no more than the `stars` option, or the default 5 for a `stars` that isn't a number, and within 1-5.
-They are the numbers the schema's `enum` or `const` lists that its bounds allow, leaving out, where its `type` decides whether a star writes a string or a number, those listed as the other. Where it lists none, they are each whole step the bounds allow, from its `minimum`, or the first whole number or multiple of `multipleOf` above its `exclusiveMinimum`, or from 1 if it has neither, or from the highest value its upper bound allows where that is less than 1. A step is 1, or the first multiple of `multipleOf` that is no less.
+They are the numbers the schema's `enum` or `const` lists that its bounds allow, leaving out, where its `type` decides whether a star writes a string or a number, those listed as the other. Where it lists none, they are each whole step the bounds allow, starting at its `minimum`, or the first whole number above its `exclusiveMinimum`, or 1 if it has neither. With a `multipleOf`, and for an `integer`, which takes whole multiples, they start at the first multiple the lower bound allows, or the first that is no less than 1 if there is no lower bound. Where there is none and the upper bound is below that, they start at the highest whole number or multiple the upper bound allows. A step is 1, or the first multiple of `multipleOf` that is no less.
 At least one star is drawn, so a schema no such value meets draws one it rejects. A numeric string counts as its number.
 
 #### Parameters
