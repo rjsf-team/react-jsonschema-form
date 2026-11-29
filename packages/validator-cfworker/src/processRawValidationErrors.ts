@@ -53,11 +53,11 @@ function instanceLocationToPath(instanceLocation: string): string[] {
  */
 function extractPropertyNames(error: CFWorkerValidationError): [missingProperty?: string, presentProperty?: string] {
   if (error.keyword === 'required') {
-    return [error.error.match(/^Instance does not have required property "(.+)"\.$/s)?.[1]];
+    return [error.error.match(/^Instance does not have required property "(.*)"\.$/s)?.[1]];
   }
   if (error.keyword === 'dependentRequired' || error.keyword === 'dependencies') {
     const [, presentProperty, missingProperty] =
-      error.error.match(/^Instance has "(.+)" but does not have "(.+)"\.$/s) ?? [];
+      error.error.match(/^Instance has "(.*)" but does not have "(.*)"\.$/s) ?? [];
     return [missingProperty, presentProperty];
   }
   return [];
@@ -120,12 +120,12 @@ export function transformRJSFValidationErrors(
     let uiTitle = '';
     const [missingProperty, presentProperty] = extractPropertyNames(error);
 
-    if (missingProperty) {
+    if (missingProperty !== undefined) {
       const applied = titleOf
         ? applyValidatorErrorTitles({
             titleOf,
             message,
-            names: presentProperty ? [missingProperty, presentProperty] : [missingProperty],
+            names: presentProperty === undefined ? [missingProperty] : [missingProperty, presentProperty],
             quote: '"',
             property,
           })
@@ -149,7 +149,7 @@ export function transformRJSFValidationErrors(
       name: keyword,
       property,
       message,
-      params: missingProperty ? { missingProperty } : {},
+      params: missingProperty === undefined ? {} : { missingProperty },
       stack,
       schemaPath: keywordLocation,
       title: uiTitle,

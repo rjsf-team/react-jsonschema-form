@@ -9,7 +9,8 @@ const requiredDirectly: RJSFSchema = { required: ['name'] };
 const requiredByAllOf: RJSFSchema = { allOf: [{ required: ['name'] }] };
 
 /** Runs the cases where an error's field is found from its `property` without splitting a key holding a `.` and an
- * array item's field is found in the uiSchema under `items`. Each validator package runs them against its validator.
+ * array item's field is found in the uiSchema under `items`, and a missing property keyed `''` is filed on itself. Each
+ * validator package runs them against its validator.
  *
  * @param buildValidator - Returns the package's validator
  */
@@ -775,30 +776,28 @@ export default function errorPropertyTests(buildValidator: () => ValidatorType) 
       expect(rootReadsFor(12)).toEqual(rootReadsFor(2));
     });
   });
-}
 
-/** Runs the case of a missing property keyed `''`, which is filed on that property and named by its title like an error
- * of any other kind on it. Each validator package that reports the empty name runs it against its validator.
- *
- * @param buildValidator - Returns the package's validator
- */
-export function emptyRequiredKeyTests(buildValidator: () => ValidatorType) {
-  it("names a missing property keyed '' by its own title, not its parent's", () => {
-    const schema: RJSFSchema = {
-      type: 'object',
-      properties: {
-        p: {
-          type: 'object',
-          title: 'Parent',
-          properties: { '': { type: 'string', title: 'Empty' } },
-          required: [''],
+  describe("a missing property keyed ''", () => {
+    it("is filed on that property and named by its own title, not its parent's", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          p: {
+            type: 'object',
+            title: 'Parent',
+            properties: { '': { type: 'string', title: 'Empty' } },
+            required: [''],
+          },
         },
-      },
-    };
-    const { errors, errorSchema } = buildValidator().validateFormData({ p: {} }, schema);
-    expect(errors.filter((error) => error.name === 'required')).toEqual([
-      expect.objectContaining({ property: ".p['']", title: 'Empty', stack: expect.stringContaining("'Empty'") }),
-    ]);
-    expect(errorSchema).toEqual({ p: { '': { __errors: [expect.stringContaining("'Empty'")] } } });
+      };
+      const { errors, errorSchema } = buildValidator().validateFormData({ p: {} }, schema);
+      expect(errors.filter((error) => error.name === 'required')).toEqual([
+        expect.objectContaining({ property: ".p['']", title: 'Empty', stack: expect.stringContaining("'Empty'") }),
+      ]);
+      const { __errors: rootErrors = [], ...fieldErrors } = errorSchema;
+      expect(fieldErrors).toEqual({ p: { '': { __errors: [expect.stringContaining("'Empty'")] } } });
+      // cfworker also reports at the root that `p` doesn't match its schema
+      expect(rootErrors.filter((message) => message !== 'Property "p" does not match schema.')).toEqual([]);
+    });
   });
 }

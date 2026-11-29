@@ -140,6 +140,43 @@ describe('transformRJSFValidationErrors()', () => {
     ]);
   });
 
+  it('reads an empty required or dependency property name', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { '': { type: 'string', title: 'Empty' }, c: { type: 'string', title: 'C' } },
+      required: [''],
+      dependentRequired: { c: [''], '': ['d'] },
+    };
+    const read = (formData: unknown) =>
+      customizeValidator()
+        .validateFormData(formData, schema)
+        .errors.map(({ property, message, params }) => ({ property, message, params }));
+    expect(read({ c: 'x' })).toEqual([
+      {
+        property: "['']",
+        message: "Instance does not have required property 'Empty'.",
+        params: { missingProperty: '' },
+      },
+      { property: "['']", message: "Instance has 'C' but does not have 'Empty'.", params: { missingProperty: '' } },
+    ]);
+    expect(read({ '': 'x' })).toEqual([
+      { property: 'd', message: `Instance has 'Empty' but does not have "d".`, params: { missingProperty: 'd' } },
+    ]);
+
+    const { properties } = schema;
+    const { errors } = customizeValidator({ draft: '7' }).validateFormData(
+      { c: 'x' },
+      { type: 'object', properties, dependencies: { c: [''] } },
+    );
+    expect(errors).toEqual([
+      expect.objectContaining({
+        property: "['']",
+        message: "Instance has 'C' but does not have 'Empty'.",
+        params: { missingProperty: '' },
+      }),
+    ]);
+  });
+
   it('uses uiSchema and schema titles for non-required errors', () => {
     const schema: RJSFSchema = { properties: { value: { title: 'Schema value' } } };
     const uiSchema: UiSchema = { value: { 'ui:title': 'UI value' } };
