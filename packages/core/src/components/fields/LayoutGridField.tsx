@@ -422,7 +422,7 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
     if (key !== discriminator && optionsMayDisagreeAbout<S>(at.options, key)) {
       uiState.release(fieldPath, at.list);
     } else {
-      uiState.keep(fieldPath, at.list, at.index, data);
+      uiState.keep(fieldPath, at.list, at.index, data, uiState.selection(fieldPath, at.list)?.pick);
     }
   };
   const ownProperty = () => ({ holder: schema, selection: readsSelection ? editOwnProperty : undefined });
@@ -448,9 +448,10 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
   if (isStubOnly) {
     return ownProperty();
   }
+  const pick = shownAt && shown?.uiState.selection(fieldPath, shownAt.list)?.pick;
   return {
     holder: !beside && selected ? getRenderedOptionSchema<S>(schema, selected) : undefined,
-    selection: shownAt && ((uiState: UiState) => uiState.keep(fieldPath, shownAt.list, shownAt.index, data)),
+    selection: shownAt && ((uiState: UiState) => uiState.keep(fieldPath, shownAt.list, shownAt.index, data, pick)),
   };
 }
 
@@ -458,9 +459,9 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
  * one the form's selection holds, as `useShownOption()` reads it, else the closest match for the data. With a
  * `discriminator`, the option `findSelectedOptionInXxxOf()` picks until a selection is made, and then the option shown
  * where it pins the data's value, see `pinsValue()`, so the cells follow the selector among options sharing the value
- * and an edit in them records the option they show. Data holding no discriminator value, or one no option pins, shows
- * the option a selection holds for it, see `heldOption()`, so clearing and retyping a discriminator cell keeps the
- * cells. Undefined for options of constants, which a select renders, or where a discriminated field shows no option
+ * and an edit in them records the option they show. Data holding no discriminator value, or one no other option names,
+ * shows the option a selection holds for it, see `heldOption()`, so clearing and retyping a discriminator cell keeps
+ * the cells. Undefined for options of constants, which a select renders, or where a discriminated field shows no option
  * pinning the value
  */
 function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType>(

@@ -978,6 +978,23 @@ describe('a discriminated cell of a layout grid', () => {
     },
   );
 
+  it('keeps the option a retyped discriminator cell switched to while the user edits it again (#5982)', async () => {
+    createFormComponent({
+      schema: kindCellSchema,
+      uiSchema: kindCellUiSchema,
+      initialFormData: { thing: { kind: 'alpha' } },
+    });
+    const kindCell = () => document.getElementById('root_thing_kind');
+    await user.clear(kindCell()!);
+    await user.type(kindCell()!, 'beta');
+    await user.type(screen.getByLabelText('BB'), 'bb');
+
+    await user.type(kindCell()!, '{Backspace}');
+
+    expect(screen.getByLabelText('BB')).toHaveValue('bb');
+    expect(screen.queryByLabelText('AA')).not.toBeInTheDocument();
+  });
+
   it('keeps the option shown while a user clears and retypes a discriminator the object declares beside its options (#5982)', async () => {
     const thing = kindCellSchema.properties?.thing as RJSFSchema;
     const schema: RJSFSchema = {

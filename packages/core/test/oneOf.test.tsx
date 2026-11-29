@@ -7181,4 +7181,27 @@ describe('oneOf with a precompiled validator', () => {
       'root_v_id',
     );
   });
+  it.each([
+    ['on the object', true],
+    ['in each option', false],
+  ])(
+    'switches to the option whose declaration accepts a discriminator retyped %s, no option pinning it (#5982)',
+    async (_, own) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        ...(own && { properties: { kind: { type: 'string' } } }),
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          { title: 'A', properties: { kind: { type: 'string', pattern: '^a' }, x: { type: 'string' } } },
+          { title: 'B', properties: { kind: { type: 'string', pattern: '^b' }, y: { type: 'string' } } },
+        ],
+      };
+      const { node } = createFormComponent({ schema, initialFormData: { kind: 'a1' } }, precompiledValidator(schema));
+      await user.clear(input(node, 'root_kind'));
+
+      await user.type(input(node, 'root_kind'), 'b1');
+
+      expect(node.querySelector('#root_y')).toBeInTheDocument();
+    },
+  );
 });

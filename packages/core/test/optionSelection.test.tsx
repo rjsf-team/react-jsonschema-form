@@ -9,7 +9,7 @@ import type {
 } from '@rjsf/utils';
 import { isPlainObject, ROOT_FIELD_PATH } from '@rjsf/utils';
 import { customizeValidator } from '@rjsf/validator-ajv8';
-import { act, render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 import { useOptionSelection } from '../src/index.ts';
@@ -1157,6 +1157,86 @@ describe('option selection as form state', () => {
 
       expect(selectOf(node, 'root__oneof_select')).toHaveValue('0');
       expect(ids(node, 'input, select')).toEqual(['root_kind', 'root__oneof_select', 'root_kind', 'root_x']);
+    });
+
+    const optionKindSchema: RJSFSchema = {
+      type: 'object',
+      discriminator: { propertyName: 'kind' },
+      oneOf: [
+        { title: 'A', properties: { kind: { type: 'string', default: 'alpha' }, x: { type: 'string' } } },
+        { title: 'B', properties: { kind: { type: 'string', default: 'beta' }, y: { type: 'string' } } },
+      ],
+    };
+
+    // The selection follows the option the retyped value switched to, so a later value no option pins keeps that one
+    it.each([
+      ['on the object', ownKindSchema],
+      ['in each option', optionKindSchema],
+    ])('keeps the option a retyped discriminator %s switched to while the user edits it again', async (_, schema) => {
+      const { node } = createFormComponent({ schema, initialFormData: { kind: 'alpha' } });
+      await user.clear(elementOf(node, '#root_kind'));
+      await user.type(elementOf(node, '#root_kind'), 'beta');
+      await user.type(elementOf(node, '#root_y'), 'yy');
+
+      await user.type(elementOf(node, '#root_kind'), '{Backspace}');
+
+      expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
+      expect(elementOf(node, '#root_y')).toHaveValue('yy');
+
+      await user.clear(elementOf(node, '#root_kind'));
+
+      expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
+      expect(elementOf(node, '#root_y')).toHaveValue('yy');
+    });
+
+    // No option pins the retyped value, but B's declaration of the discriminator accepts it where A's doesn't. Nested
+    // constants render the options' own declaration as a select, so they're typed into the object's own only
+    it.each<[string, boolean, RJSFSchema, RJSFSchema]>([
+      ['patterns', true, { pattern: '^a' }, { pattern: '^b' }],
+      ['patterns', false, { pattern: '^a' }, { pattern: '^b' }],
+      ['a const and a not', true, { const: 'a1' }, { not: { const: 'a1' } }],
+      ['a const and a not', false, { const: 'a1' }, { not: { const: 'a1' } }],
+      ['nested oneOf constants', true, { oneOf: [{ const: 'a1' }, { const: 'a2' }] }, { oneOf: [{ const: 'b1' }] }],
+    ])(
+      'switches to the option whose declaration accepts a retyped discriminator, told apart by %s, on the object: %s',
+      async (_, own, a, b) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          ...(own && { properties: { kind: { type: 'string' } } }),
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            { title: 'A', properties: { kind: { type: 'string', ...a }, x: { type: 'string' } } },
+            { title: 'B', properties: { kind: { type: 'string', ...b }, y: { type: 'string' } } },
+          ],
+        };
+        const { node } = createFormComponent({ schema, initialFormData: { kind: 'a1' } });
+        await user.clear(elementOf(node, '#root_kind'));
+
+        await user.type(elementOf(node, '#root_kind'), 'b1');
+
+        expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
+        expect(node.querySelector('#root_y')).toBeInTheDocument();
+      },
+    );
+
+    // Without a discriminator, an edit to the object as a whole is matched again however the field is told apart
+    it('matches the options again when a key is added to an object with no discriminator', async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { n: { type: 'string' } },
+        additionalProperties: { type: 'string' },
+        oneOf: [
+          { title: 'A', properties: { x: { type: 'string' } }, maxProperties: 2 },
+          { title: 'B', properties: { x: { type: 'string' }, y: { type: 'string' } }, minProperties: 3 },
+        ],
+      };
+      const { node } = createFormComponent({ schema, initialFormData: { n: 'n', x: 'q' } });
+      await user.type(elementOf(node, '#root_x'), 'q');
+
+      await user.click(screen.getByRole('button', { name: 'Add Item' }));
+
+      expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
+      expect(node.querySelector('#root_y')).toBeInTheDocument();
     });
 
     it('keeps the option that data edited in a property of the object itself fits as well as another', async () => {

@@ -68,7 +68,8 @@ export function optionListKey<S extends StrictRJSFSchema>(options: readonly S[],
 }
 
 /** The option `selection` holds a field at for `formData`, see `shownOption()`, -1 for a cleared one where the
- * data holds no `discriminator` value or one no option pins, or undefined where the data is matched again
+ * data holds no `discriminator` value, or one no option pins that the selected option's declaration of it accepts, or
+ * no option's does, or undefined where the data is matched again
  *
  * @param schemaUtils - The schema utilities to retrieve a selector written as a `$ref` with
  * @param selection - The stored selection, if any
@@ -98,8 +99,23 @@ export function heldOption<T, S extends StrictRJSFSchema, F extends FormContextT
   }
   const value: unknown = getByPath(formData, discriminator);
   const pins = (option: S | undefined) => pinsValue<T, S, F>(schemaUtils, option, discriminator, value);
-  // A value no option pins, as a user retyping one leaves it on the way, names no other option to switch to
-  return value === undefined || pins(options[selection.index]) || !options.some(pins) ? selection.index : undefined;
+  if (value === undefined || pins(options[selection.index])) {
+    return selection.index;
+  }
+  if (options.some(pins)) {
+    return undefined;
+  }
+  // A value no option pins, as a user retyping one leaves it on the way, names another option only where that option's
+  // declaration of the discriminator accepts it and the selected option's doesn't, as a `pattern` or a `not` tells them
+  const accepts = (option: S | undefined) => {
+    const selector = option && getOptionSelectorSchema<S>(option, discriminator, (written) => written);
+    const rootSchema = schemaUtils.getRootSchema();
+    // By its place in the root, which a precompiled validator holds a function for
+    return (
+      !selector || schemaUtils.getValidator().isValid(getValidationTarget<S>(selector, rootSchema), value, rootSchema)
+    );
+  };
+  return accepts(options[selection.index]) || !options.some(accepts) ? selection.index : undefined;
 }
 
 /** Whether `option`'s `discriminator` property pins `value`, read as `findSelectedOptionInXxxOf()` reads it. No option,
@@ -138,9 +154,9 @@ export function pinsValue<T, S extends StrictRJSFSchema, F extends FormContextTy
  * any data unless the selection is released. Other data, from outside the field or from an edit to a property of the
  * object's own that the options can disagree about, is matched again, with the selection preferred where it fits the
  * data as well as any other option. Data holding a value for the declared `discriminator` is matched again unless the
- * selected option pins that value or no option does: the discriminator names the option, so an edit to it is a switch,
- * while a pick among options sharing the value, as a merge of lists builds them from one option, stands as it does
- * among undiscriminated options.
+ * selected option pins that value, or no option pins it and the selected option's declaration of it accepts it, or none
+ * does: the discriminator names the option, so an edit to it is a switch, while a pick among options sharing the value,
+ * as a merge of lists builds them from one option, stands as it does among undiscriminated options.
  *
  * @param schemaUtils - The schema utilities to match with
  * @param selection - The stored selection, if any
@@ -511,11 +527,13 @@ export function createUiState() {
       notify();
     },
     /** Records the option shown for `data` before an edit inside the field, unless the selection already holds for that
-     * data: the edit must not change which option the data is shown under
+     * data at that option: the edit must not change which option the data is shown under. A selection that holds for
+     * the data at another option, as one an edit to the discriminator switched away from does, is replaced while its
+     * pick is still the `pick` the render showed, so a pick made since stands
      */
-    keep: (path: FieldPath, list: string, index: number, data: unknown) => {
+    keep: (path: FieldPath, list: string, index: number, data: unknown, pick?: number) => {
       const current = selectionAt(path, list);
-      if (current === undefined || !isHeldFor(current, data)) {
+      if (current === undefined || !isHeldFor(current, data) || (current.pick === pick && current.index !== index)) {
         setSelection(path, list, { index, pick: current?.pick ?? 0, holdsFor: [data], isReleased: false });
       }
     },
