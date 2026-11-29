@@ -389,6 +389,13 @@ export default function formDataForNewOption<
     { renderedOldOption, renderedNewOption },
     parentSchema,
   );
+  // `''` is what a cleared `additionalProperties` entry holds for nothing and `null` what a cleared array item does, see
+  // `storedValue()`, and a declared field holding either is read the same, so neither is a value the new option keeps
+  // for its type holding it: a field holding nothing carries nothing, and takes the new option's defaults
+  const heldNothing = formData === undefined || formData === null || (formData as unknown) === '';
+  if (heldNothing && (newFormData === null || (newFormData as unknown) === '')) {
+    newFormData = undefined;
+  }
   const isDeclared = (key: string) =>
     declaresProperty<S>(renderedNewOption?.properties ?? {}, key) ||
     declaresProperty<S>(parentSchema?.properties ?? {}, key);
@@ -531,10 +538,9 @@ export default function formDataForNewOption<
       }
     } else if (
       // An option that is not an object declares its value on the option itself, so the same rules apply to the
-      // whole value rather than per key. In practice that means an array: `sanitizeDataForNewSchema()` carries
-      // nothing else across, so a switch between two options of any other type arrives here already cleared and
-      // is refilled below. The value has to stop matching more often than the fill has nothing to write, so it
-      // is tested first
+      // whole value rather than per key: an array, or a scalar the new option's type holds, which is all
+      // `sanitizeDataForNewSchema()` carries across. The value has to stop matching more often than the fill has
+      // nothing to write, so it is tested first
       newFormData !== undefined &&
       oldOptionForDefaults &&
       declaresOwnValue<S>(newOptionForDefaults) &&
@@ -544,9 +550,6 @@ export default function formDataForNewOption<
     ) {
       newFormData = undefined;
     }
-    // `''` is what a cleared `additionalProperties` entry holds for nothing, see `storedValue()`, and a declared field
-    // holding it is read the same
-    const heldNothing = formData === undefined || formData === null || (formData as unknown) === '';
     const fieldDefaults = heldNothing ? fieldDefaultsForNewOption(newFormData) : undefined;
     if (fieldDefaults !== undefined) {
       return { formData: fieldDefaults };

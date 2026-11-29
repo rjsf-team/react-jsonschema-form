@@ -5244,6 +5244,160 @@ describe('oneOf', () => {
       expect(node.querySelector<HTMLInputElement>('input#root_opt_1')).toHaveValue('y');
     });
 
+    describe('a switch of a field holding a scalar (#5944)', () => {
+      const DATE: RJSFSchema = { title: 'B', format: 'date' };
+      it.each<[string, RJSFSchema, unknown, unknown]>([
+        ['keeps a string', { type: 'string', anyOf: [{ title: 'A', maxLength: 9 }, { title: 'B' }] }, 'abcd', 'abcd'],
+        [
+          'keeps a string both options type',
+          {
+            oneOf: [
+              { title: 'A', type: 'string' },
+              { title: 'B', type: 'string', minLength: 2 },
+            ],
+          },
+          'abcd',
+          'abcd',
+        ],
+        [
+          'keeps a string an option the type of which is wider takes',
+          {
+            anyOf: [
+              { title: 'A', type: 'string' },
+              { title: 'B', type: ['string', 'null'] },
+            ],
+          },
+          'abcd',
+          'abcd',
+        ],
+        ['keeps a boolean', { type: 'boolean', anyOf: [{ title: 'A' }, { title: 'B' }] }, true, true],
+        ['keeps false', { type: 'boolean', anyOf: [{ title: 'A' }, { title: 'B' }] }, false, false],
+        ['keeps 0', { type: 'number', anyOf: [{ title: 'A' }, { title: 'B' }] }, 0, 0],
+        [
+          'clears a string the new type cannot hold',
+          {
+            anyOf: [
+              { title: 'A', type: 'string' },
+              { title: 'B', type: 'number' },
+            ],
+          },
+          'abcd',
+          undefined,
+        ],
+        [
+          'keeps a string the new enum lists',
+          { type: 'string', anyOf: [{ title: 'A' }, { title: 'B', enum: ['x', 'y'] }] },
+          'x',
+          'x',
+        ],
+        [
+          'clears a string the new enum leaves out',
+          { type: 'string', anyOf: [{ title: 'A' }, { title: 'B', enum: ['x', 'y'] }] },
+          'q',
+          undefined,
+        ],
+        [
+          'keeps the value over the default of the new option',
+          { type: 'string', anyOf: [{ title: 'A' }, { title: 'B', default: 'b' }] },
+          'x',
+          'x',
+        ],
+        [
+          'replaces the default of the old option',
+          {
+            type: 'string',
+            anyOf: [
+              { title: 'A', default: 'a' },
+              { title: 'B', default: 'b' },
+            ],
+          },
+          'a',
+          'b',
+        ],
+        [
+          'clears a string a date input cannot show',
+          { type: 'string', anyOf: [{ title: 'A' }, DATE] },
+          'abcd',
+          undefined,
+        ],
+        [
+          'keeps a string a date input shows',
+          { type: 'string', anyOf: [{ title: 'A' }, DATE] },
+          '2026-01-02',
+          '2026-01-02',
+        ],
+      ])('%s', async (_, v, value, expected) => {
+        const { node, getFormData } = createFormComponent({
+          schema: { type: 'object', properties: { v } },
+          initialFormData: { v: value },
+        });
+
+        await user.selectOptions(elementOf(node, 'select[id^="root_v__"]'), 'B');
+
+        expect(getFormData()).toEqual({ v: expected });
+      });
+
+      it.each<[string, RJSFSchema, unknown, unknown]>([
+        ['property', { type: 'object', properties: { p: { type: 'string' } } }, { p: 'abcd' }, {}],
+        ['array item', { type: 'array', items: { type: 'string' } }, ['abcd', '2026-01-02'], ['2026-01-02']],
+      ])('clears a string a date input cannot show from a %s', async (_, option, value, expected) => {
+        const dated: RJSFSchema = option.properties
+          ? { ...option, properties: { p: { type: 'string', format: 'date' } } }
+          : { ...option, items: { type: 'string', format: 'date' } };
+        const { node, getFormData } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: {
+              v: {
+                oneOf: [
+                  { ...option, title: 'A' },
+                  { ...dated, title: 'B' },
+                ],
+              },
+            },
+          },
+          initialFormData: { v: value },
+        });
+        expect(node.querySelector('select')).toHaveDisplayValue('A');
+
+        await user.selectOptions(elementOf(node, 'select[id^="root_v__"]'), 'B');
+
+        expect(getFormData()).toEqual({ v: expected });
+      });
+    });
+
+    it('should keep a string and an array across a switch between options that only narrow the field (#5944)', async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          s: {
+            type: 'string',
+            anyOf: [
+              { title: 'Short', maxLength: 10 },
+              { title: 'Long', minLength: 2 },
+            ],
+          },
+          a: {
+            type: 'array',
+            items: { type: 'string' },
+            anyOf: [
+              { title: 'Some', minItems: 1 },
+              { title: 'Few', maxItems: 3 },
+            ],
+          },
+        },
+      };
+      const { node, onChange } = createFormComponent({ schema, initialFormData: { s: 'abcd', a: ['x', 'y'] } });
+
+      await user.selectOptions(node.querySelector<HTMLSelectElement>('#root_s__anyof_select')!, 'Long');
+      await user.selectOptions(node.querySelector<HTMLSelectElement>('#root_a__anyof_select')!, 'Few');
+
+      expect(onChange.mock.lastCall![0].formData).toEqual({ s: 'abcd', a: ['x', 'y'] });
+      expect(node.querySelector<HTMLInputElement>('input#root_s')).toHaveValue('abcd');
+      expect(getSelectedOptionValue(node.querySelector<HTMLSelectElement>('#root_s__anyof_select')!)).toBe('Long');
+      expect(getSelectedOptionValue(node.querySelector<HTMLSelectElement>('#root_a__anyof_select')!)).toBe('Few');
+    });
+
     it.each<[string, RJSFSchema, unknown]>([
       ['keep', { maxItems: 3 }, { opt: { 0: { __errors: ['Custom error'] } } }],
       ['drop', { items: { maxLength: 5 } }, {}],

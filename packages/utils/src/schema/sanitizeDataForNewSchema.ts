@@ -29,6 +29,7 @@ import type {
   SchemaContext,
   StrictRJSFSchema,
 } from '../types.ts';
+import utcToLocal from '../utcToLocal.ts';
 import { ownValue } from './getDefaultFormState.ts';
 import getFilledDefault, { childFillOf, getFieldDefault } from './getFilledDefault.ts';
 import { typeAllows } from './getFirstMatchingOption.ts';
@@ -263,6 +264,34 @@ export function typeChangeClears(oldType: unknown, newType: unknown, value: unkn
   return value === undefined || !(typeAllows(newType, value) || (value === null && isNullable));
 }
 
+const DATE_SYNTAX = /^\d{4,}-\d{2}-\d{2}$/;
+const TIME_SYNTAX = /^\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/i;
+const showsDateTime = (value: string) => Boolean(utcToLocal(value));
+/** For each `format` whose input shows nothing for a string of another syntax, what it shows a string by */
+const SHOWN_FORMATS = new Map<unknown, (value: string) => boolean>([
+  ['date', (value) => DATE_SYNTAX.test(value)],
+  ['time', (value) => TIME_SYNTAX.test(value)],
+  ['date-time', showsDateTime],
+  ['iso-date-time', showsDateTime],
+]);
+
+/** Says whether a field's `format` changing from `oldFormat` to `newFormat` clears `value`: the new one is a date or time
+ * format and the value is a string its input can't show, which the form would submit without the user seeing it. This
+ * is how `sanitizeDataForNewSchema()` and `Form` judge a property and an array item alike
+ *
+ * @param oldFormat - The `format` a schema declared before the change, if any
+ * @param newFormat - The `format` it declares after the change, if any
+ * @param value - The value the field holds
+ * @returns - Whether the format change clears the value
+ */
+export function formatChangeClears(oldFormat: unknown, newFormat: unknown, value: unknown): boolean {
+  if (oldFormat === newFormat || typeof value !== 'string' || value === '') {
+    return false;
+  }
+  const shows = SHOWN_FORMATS.get(newFormat);
+  return shows !== undefined && !shows(value);
+}
+
 /** What `formValue`, data holding no object, is sanitized to against the object schema `schema`: an empty object in
  * place of a value of another type where it declares `properties`, and otherwise nothing. Absent data stays absent, so
  * the defaults decide whether the object is added, as they do when the form mounts
@@ -397,6 +426,20 @@ function replacementForInvalidEnumValue<S extends StrictRJSFSchema = RJSFSchema>
   return enumValues.length === 1 ? enumValues[0] : undefined;
 }
 
+/** Whether `schema` holds the scalar `value` as it is: one of the types it declares allows the value, and its `const`,
+ * `enum` or constant options, where it declares any, list it. Every other constraint, such as a `maxLength` or a
+ * `minimum`, is left to validation, as an array's `minItems` is, and a `format` to `formatChangeClears()`. A schema declaring no type holds nothing as it is,
+ * since no field of its own renders the value
+ */
+function holdsScalar<S extends StrictRJSFSchema>(schema: S, rootSchema: S, value: unknown): boolean {
+  const types = getSchemaOwnTypes<S>(schema);
+  const isAllowed = types !== undefined && (typeAllows(types, value) || (value === null && schema.nullable === true));
+  if (!isAllowed || (CONST_KEY in schema && !deepEquals(schema.const, value))) {
+    return false;
+  }
+  return replacementForInvalidEnumValue<S>(resolveConstantOptions<S>(schema, rootSchema), value) === NO_VALUE;
+}
+
 /** Sanitize the `data` associated with the `oldSchema` so it is considered appropriate for the `newSchema`. If the new
  * schema does not contain any properties, then `undefined` is returned to clear all the form data. Due to the nature
  * of schemas, this sanitization happens recursively for nested objects of data. Also, any properties in the old schema
@@ -485,6 +528,8 @@ function replacementForInvalidEnumValue<S extends StrictRJSFSchema = RJSFSchema>
  *       cleared instead, rather than the elements after it moved into positions describing others. An `undefined`
  *       element there stays a hole, and one at a position both sides constrain alike (see `constrainsAlike()`), the
  *       defaults aside, is kept for validation to report
+ * - If the `data` is a scalar, return it as it is where the new schema declares a type that allows it and its `const`,
+ *   `enum` or constant options, if it declares any, list it (see `holdsScalar()`)
  * - Otherwise return `undefined`, which clears an array the new schema's `enum` or constant options do not list, where
  *   the old schema declared a different list
  * - Last, if the `data` is an object or array and the new `const` isn't the sanitized `data`, or the `data` where that
@@ -713,6 +758,8 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
           const replacement = replacementFor(isNewClear, true);
           if (replacement !== NO_VALUE) {
             replacements[key] = replacement;
+          } else if (formatChangeClears(oldKeyedSchema.format, newKeyedSchema.format, formValue)) {
+            replacements[key] = undefined;
           }
 
           const newOptionConst = getByPath(newKeyedSchema, CONST_KEY, NO_VALUE);
@@ -979,8 +1026,15 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
         // dropped, whatever the old schema listed. A hole is no option, and stays one, as `Form` keeps it
         itemValue = aValue === undefined || listedValues.some((value) => deepEquals(value, aValue)) ? aValue : NO_VALUE;
       } else if (!isContainer && newItemSchema.const === undefined) {
-        // Only a new `const` can reject a scalar item here
-        itemValue = aValue;
+        // Only a new `const` or `format` can reject a scalar item here
+        const isHidden =
+          SHOWN_FORMATS.has(newItemSchema.format) &&
+          formatChangeClears(
+            oldItemSchemaOf(oldRaw, newRaw, newItemSchema, aValue)?.format,
+            newItemSchema.format,
+            aValue,
+          );
+        itemValue = isHidden ? NO_VALUE : aValue;
       } else {
         // A `null` that `nullable: true` allows stays as it is, as it does for a property, unless the new `const`
         // below rejects it
@@ -1109,6 +1163,14 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
           ? data
           : sanitizedItems;
     }
+  } else if (
+    newSchema &&
+    data !== undefined &&
+    !isContainerValue(data) &&
+    holdsScalar<S>(newSchema, rootSchema, data) &&
+    !formatChangeClears(oldSchema?.format, newSchema.format, data)
+  ) {
+    newFormData = data;
   }
   // Checked once sanitized, since removing what only the old schema declared can leave the `const`. Data the new `const`
   // still rejects takes the new `const` where it holds the old one, as a scalar does above, and is otherwise cleared:

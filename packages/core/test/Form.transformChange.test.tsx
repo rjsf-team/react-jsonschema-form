@@ -363,7 +363,6 @@ describe('transformChange', () => {
     });
     const optionOf = (index: number) => elementOf(node, `#root_${index}__oneof_select`);
     await user.selectOptions(optionOf(0), 'B');
-    await user.type(input(node, 'root_0'), 'x');
 
     await user.click(elementOf(node, `#${buttonId('root_0', 'moveDown')}`));
 
@@ -382,16 +381,17 @@ describe('transformChange', () => {
         ],
       },
     };
-    // The reorder leaves data equal to the data before it, which `previous` still refuses. Only such an edit is
-    // refused, so the switch, which clears the item, and typing it again are taken
+    // The reorder leaves data equal to the data before it, which `previous` still refuses. The switch leaves it so too,
+    // and is to be taken
+    let refuses = false;
     const { node } = renderForm<string[]>({
       schema: choiceSchema,
       initialFormData: ['x', 'x'],
-      transformChange: (next, previous) => (JSON.stringify(next) === JSON.stringify(previous) ? previous : next),
+      transformChange: (next, previous) => (refuses ? previous : next),
     });
     const optionOf = (index: number) => elementOf(node, `#root_${index}__oneof_select`);
     await user.selectOptions(optionOf(0), 'B');
-    await user.type(input(node, 'root_0'), 'x');
+    refuses = true;
 
     await user.click(elementOf(node, `#${buttonId('root_0', 'moveDown')}`));
 

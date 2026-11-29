@@ -275,6 +275,7 @@ export {
   isTupleSchema,
   renderedOptionTitles,
   renderedOptionsUiSchema,
+  formatChangeClears,
   typeChangeClears,
 } from './schema/index.ts';
 /** @public The validator-based API that `createSchemaUtils()` binds, which consumers call directly with a validator */

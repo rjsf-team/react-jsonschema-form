@@ -2012,6 +2012,32 @@ describe('sanitize as a diff of the field trees before and after a change', () =
         expect(ref.current?.getFormData()).toStrictEqual({ nullable: true, s: 'hello', i: 3 });
       });
 
+      it.each<[string, RJSFSchema['type']]>([
+        ['alone', 'string'],
+        ['with its type', ['string', 'null']],
+      ])('clears a string a date input cannot show as its format changes %s', (_, type) => {
+        const before: RJSFSchema = {
+          type: 'object',
+          properties: {
+            p: { type: 'string' },
+            q: { type: 'string' },
+            l: { type: 'array', items: { type: 'string' } },
+          },
+        };
+        const date: RJSFSchema = { type, format: 'date' };
+        const after: RJSFSchema = {
+          type: 'object',
+          properties: { p: date, q: date, l: { type: 'array', items: date } },
+        };
+        const ref = createRef<FormRef>();
+        const props = { validator, initialFormData: { p: 'x', q: '2026-01-02', l: ['x', '2026-01-02'] } };
+        const { rerender } = render(<Form ref={ref} schema={before} {...props} />);
+
+        rerender(<Form ref={ref} schema={after} {...props} />);
+
+        expect(ref.current?.getFormData()).toStrictEqual({ q: '2026-01-02', l: ['2026-01-02'] });
+      });
+
       it('agrees with sanitizeDataForNewSchema()', () => {
         const typed = (s: RJSFSchema['type'], i: RJSFSchema['type']): RJSFSchema => ({
           type: 'object',

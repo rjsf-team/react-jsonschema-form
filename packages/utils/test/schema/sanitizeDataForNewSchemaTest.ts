@@ -989,6 +989,53 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
       });
       expect(schemaUtils.sanitizeDataForNewSchema(typed(to), typed(from), { v: value })).toEqual({ v: expected });
     });
+    it.each<[string, RJSFSchema, RJSFSchema, unknown, unknown]>([
+      ['keeps a string', { type: 'string' }, { type: 'string', minLength: 9 }, 'x', 'x'],
+      ['keeps a string a type list holds', { type: 'string' }, { type: ['string', 'null'] }, 'x', 'x'],
+      ['keeps a number', { type: 'integer' }, { type: 'number' }, 3, 3],
+      ['keeps a boolean', { type: 'boolean' }, { type: 'boolean', title: 'B' }, false, false],
+      [
+        'keeps a null nullable: true allows',
+        { type: ['string', 'null'] },
+        { type: 'string', nullable: true },
+        null,
+        null,
+      ],
+      ['clears a null the type leaves out', { type: ['string', 'null'] }, { type: 'string' }, null, undefined],
+      ['clears a string', { type: 'string' }, { type: 'number' }, 'x', undefined],
+      ['clears a string for a schema naming no type', { type: 'string' }, {}, 'x', undefined],
+      ['keeps a string the enum lists', { type: 'string' }, { type: 'string', enum: ['x'] }, 'x', 'x'],
+      ['clears a string the enum leaves out', { type: 'string' }, { type: 'string', enum: ['y'] }, 'x', undefined],
+      ['keeps a string equal to the const', { type: 'string' }, { type: 'string', const: 'x' }, 'x', 'x'],
+      ['clears a string the const rejects', { type: 'string' }, { type: 'string', const: 'y' }, 'x', undefined],
+      ['clears a string a date input hides', { type: 'string' }, { type: 'string', format: 'date' }, 'x', undefined],
+      [
+        'keeps a string a date input hides where the format is the same',
+        { type: 'string', format: 'date' },
+        { type: 'string', format: 'date', title: 'B' },
+        'x',
+        'x',
+      ],
+    ])('%s as a whole (#5944)', (_, oldSchema, newSchema, data, expected) => {
+      expect(schemaUtils.sanitizeDataForNewSchema(newSchema, oldSchema, data)).toEqual(expected);
+    });
+    it('clears a string a date input hides from a property and drops it as an item (#5944)', () => {
+      const schemaOf = (text: RJSFSchema): RJSFSchema => ({
+        type: 'object',
+        properties: { p: text, q: text, l: { type: 'array', items: text } },
+      });
+      expect(
+        schemaUtils.sanitizeDataForNewSchema(
+          schemaOf({ type: 'string', format: 'date' }),
+          schemaOf({ type: 'string' }),
+          {
+            p: 'x',
+            q: '2026-01-02',
+            l: ['x', '2026-01-02'],
+          },
+        ),
+      ).toEqual({ q: '2026-01-02', l: ['2026-01-02'] });
+    });
     it('keeps a null as the new schema adds nullable: true', () => {
       const typed = (v: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { v } });
       expect(

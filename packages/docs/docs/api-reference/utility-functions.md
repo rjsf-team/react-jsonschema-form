@@ -673,6 +673,21 @@ value `String()` throws for is spelled as its type
 
 - string: The text to label the option with
 
+### formatChangeClears()
+
+Says whether a field's `format` changing from `oldFormat` to `newFormat` clears `value`: the new one is `date`, `time`, `date-time` or `iso-date-time`, and the value is a string its input can't show, which the form would submit without the user seeing it.
+This is how `sanitizeDataForNewSchema()` and `Form` judge a property and an array item alike.
+
+#### Parameters
+
+- oldFormat: unknown - The `format` a schema declared before the change, if any
+- newFormat: unknown - The `format` it declares after the change, if any
+- value: unknown - The value the field holds
+
+#### Returns
+
+- boolean: Whether the format change clears the value
+
 ### logUnsupportedDefaultForEnum&lt;S extends StrictRJSFSchema = RJSFSchema>()
 
 Logs a warning when a single-select enum widget has a schema default that is not one of its enum options.
@@ -4157,8 +4172,9 @@ An optional object whose filtered content is all empty is pruned, and an `anyOf`
 
 Sanitize the `data` associated with the `oldSchema` so it is considered appropriate for the `newSchema`.
 If the new schema does not contain any properties, then `undefined` is returned to clear all the form data.
+Scalar `data` is returned as it is where the new schema declares a type that allows it and its `const`, `enum` or constant options, if it declares any, list it.
 Due to the nature of schemas, this sanitization happens recursively for nested objects of data.
-Also, any properties in the old schema that are non-existent in the new schema, or that hold a value the `type` it changes them to can't hold (see [`typeChangeClears()`](#typechangeclears)), are removed from the data at every level.
+Also, any properties in the old schema that are non-existent in the new schema, or that hold a value the `type` it changes them to can't hold (see [`typeChangeClears()`](#typechangeclears)) or the date or time `format` it changes them to can't show (see [`formatChangeClears()`](#formatchangeclears)), are removed from the data at every level.
 An object property the data doesn't hold, or holds as `null` where neither its type list nor `nullable: true` allows `null`, is left out, for the defaults to fill in.
 An object property under a type list is sanitized by what it holds, an object as an object where the list names `object` and an array as an array where it names `array`, whichever type the list renders as; at the top level, `data` is read through `getSchemaType()` alone.
 An object or array equal to the new schema's `const` is kept as it is. One the new `const` rejects once sanitized takes the new `const` where it holds the old one, and is otherwise cleared, or dropped as an array item, unless the old schema declared the same `const`.

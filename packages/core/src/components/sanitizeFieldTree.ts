@@ -54,6 +54,7 @@ import {
   selectOptionUiSchema,
   setOwn,
   toConstant,
+  formatChangeClears,
   typeChangeClears,
   UI_DEFINITIONS_KEY,
   UNEVALUATED_PROPERTIES_KEY,
@@ -578,8 +579,10 @@ function judge<S extends StrictRJSFSchema>(
   // A guessed stub reads as having no constraints, so an old schema that only implies its type, through `items` or
   // `properties`, would compare equal to it and keep a value the stub cannot render
   const becomesGuessed = turnsGuessed(oldLayers, newLayers);
+  // A string a new date or time input can't show would be submitted without the user seeing it
+  const isHidden = formatChangeClears(keywordOf(oldLayers, 'format'), keywordOf(newLayers, 'format'), value);
   if (!becomesGuessed && deepEquals(before, now)) {
-    return undefined;
+    return isHidden ? DROP : undefined;
   }
   // A clear is the user's for the field as it was, so once the field changes it gives way to the new field's defaults,
   // as a field that never held a value takes them. Dropping the key ends the clear the form recorded for it, and under
@@ -641,7 +644,7 @@ function judge<S extends StrictRJSFSchema>(
   }
   // A value is rejected by its type only where the new schema declares one that leaves out an old type and can't hold
   // the value itself, a property as an item, as `sanitizeDataForNewSchema()` reads it
-  if (typeChangeClears(before.type, now.type, value, keywordOf(newLayers, 'nullable') === true)) {
+  if (isHidden || typeChangeClears(before.type, now.type, value, keywordOf(newLayers, 'nullable') === true)) {
     return DROP;
   }
   if (now.const !== undefined && !deepEquals(now.const, value)) {
