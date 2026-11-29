@@ -45,9 +45,9 @@ export interface OptionSelection {
    * the form rendered other data, which the selection is then only the preference in matching
    */
   readonly holdsFor: readonly unknown[];
-  /** The data the selection was picked or recorded for, or the last edit to the field as a whole left, as a switch
-   * sends it: its discriminator value keeps the selection where the option accepts it, so an edit elsewhere in the field
-   * doesn't switch it to an option pinning the value
+  /** The data the selection was picked for, or the data the last edit inside the field since began from: its
+   * discriminator value keeps the selection where the option accepts it, so an edit elsewhere in the field doesn't
+   * switch it to an option pinning the value, while an edit to the discriminator does
    */
   readonly madeFor: readonly unknown[];
   /** Whether an edit to a property of the object's own that the options can disagree about was made since the form
@@ -77,8 +77,8 @@ export function optionListKey<S extends StrictRJSFSchema>(options: readonly S[],
 /** The option `selection` holds a field at for `formData`, see `shownOption()`, -1 for a cleared one where the
  * data holds no `discriminator` value, or one no option pins that the selected option matches the data with, see
  * `matchesOption()`, or no option does, or one the selection was made for, see `OptionSelection.madeFor`, that the
- * selected option matches. A value only one other option pins switches to that option; undefined where the data is
- * matched again
+ * selected option matches. A value only one other option pins switches to that option where the selection was not made
+ * for it; undefined where the data is matched again
  *
  * @param schemaUtils - The schema utilities to retrieve a selector written as a `$ref` with
  * @param selection - The stored selection, if any
@@ -112,15 +112,15 @@ export function heldOption<T, S extends StrictRJSFSchema, F extends FormContextT
     return selection.index;
   }
   const matches = (option: S | undefined) => matchesOption<T, S, F>(schemaUtils, option, formData, discriminator);
-  if (
-    selection.madeFor.some((data) => deepEquals(getByPath(data, discriminator), value)) &&
-    matches(options[selection.index])
-  ) {
+  const isMadeFor = selection.madeFor.some((data) => deepEquals(getByPath(data, discriminator), value));
+  if (isMadeFor && matches(options[selection.index])) {
     return selection.index;
   }
   const pinning = options.findIndex(pins);
   if (pinning >= 0) {
-    return options.findLastIndex(pins) === pinning ? pinning : undefined;
+    // Only an edit to the discriminator switches to the option pinning its value: data the selection was made for that
+    // the option doesn't match is matched again
+    return !isMadeFor && options.findLastIndex(pins) === pinning ? pinning : undefined;
   }
   // A value no option pins, as a user retyping one leaves it on the way, names another option only where that option
   // matches the data and the selected option doesn't, as a `pattern`, a `not` or a `false` tells them
@@ -206,9 +206,9 @@ export function pinsValue<T, S extends StrictRJSFSchema, F extends FormContextTy
  * data as well as any other option. Data holding a value for the declared `discriminator` shows the selected option
  * where it pins that value, or no option pins it and the selected option matches the data, see `matchesOption()`, or
  * none does, or the selection was made for that value and the option matches it, and the option pinning it where only
- * one does, and is matched again otherwise: the discriminator names the option, so an edit to it is a switch, while a
- * pick among options sharing the value, as a merge of lists builds them from one option, stands as it does among
- * undiscriminated options.
+ * one does and the selection was not made for it, and is matched again otherwise: the discriminator names the option,
+ * so an edit to it is a switch, while a pick among options sharing the value, as a merge of lists builds them from one
+ * option, stands as it does among undiscriminated options.
  *
  * @param schemaUtils - The schema utilities to match with
  * @param selection - The stored selection, if any
@@ -236,15 +236,14 @@ export function shownOption<T, S extends StrictRJSFSchema, F extends FormContext
   );
 }
 
-/** The selection once an edit left `data` at its field, made for it too where the edit was to the field as a whole, as
- * a switch sends it. One that holds for no data, or that the edit released, is left as it is, so the data the edit
- * leaves is matched again
+/** The selection once an edit left `data` at its field. One that holds for no data, or that the edit released, is left
+ * as it is, so the data the edit leaves is matched again
  */
-function heldAfterEdit(selection: OptionSelection, data: unknown, isWhole: boolean): OptionSelection {
+function heldAfterEdit(selection: OptionSelection, data: unknown): OptionSelection {
   if (selection.holdsFor.length === 0 || selection.isReleased) {
     return selection;
   }
-  return { ...selection, holdsFor: [data], madeFor: isWhole ? [data] : selection.madeFor };
+  return { ...selection, holdsFor: [data] };
 }
 
 const EMPTY_SCHEMA: StrictRJSFSchema = Object.freeze({});
@@ -588,7 +587,8 @@ export function createUiState() {
      * data at that option: the edit must not change which option the data is shown under. A selection that holds for
      * the data at another option, as one an edit to the discriminator switched away from does, is replaced while its
      * pick is still the `pick` the render showed, so a pick made since stands, and while its index is one of the `count`
-     * options rendered, so an option a custom field offers beyond the schema's list stands too
+     * options rendered, so an option a custom field offers beyond the schema's list stands too. One that holds for the
+     * data at the pick the render showed is made for that data, so an edit to the discriminator switches from it
      */
     keep: (path: FieldPath, list: string, index: number, data: unknown, pick?: number, count = Infinity) => {
       const current = selectionAt(path, list);
@@ -604,6 +604,8 @@ export function createUiState() {
           madeFor: [data],
           isReleased: false,
         });
+      } else if (current.pick === pick) {
+        setSelection(path, list, { ...current, madeFor: [data] });
       }
     },
     /** Lets the data an edit to a property of the object's own that the options can disagree about leaves be matched
@@ -626,7 +628,7 @@ export function createUiState() {
         if (isPathPrefix(atSegments, segments)) {
           const data = dataAt(atSegments);
           for (const [list, selection] of lists) {
-            lists.set(list, heldAfterEdit(selection, data, atSegments.length === segments.length));
+            lists.set(list, heldAfterEdit(selection, data));
           }
         }
       }

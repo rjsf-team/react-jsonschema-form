@@ -12,7 +12,7 @@ import { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
-import { useOptionSelection } from '../src/index.ts';
+import { MultiSchemaField, useOptionSelection } from '../src/index.ts';
 import { getTestRegistry } from '../src/testing.ts';
 import {
   createFormComponent,
@@ -1436,6 +1436,78 @@ describe('option selection as form state', () => {
       expect(onChange.mock.lastCall?.[0].formData).toEqual({ kind: 3, x: 'q@e.se@' });
     });
 
+    // The pick of Other was made for `beta`, but clearing and retyping `beta` is the user naming B again
+    it.each([
+      ['const', { const: 'beta' }, { const: 'gamma' }],
+      ['default', { default: 'beta' }, { default: 'gamma' }],
+    ])(
+      'switches to the option a discriminator retyped after a pick of another names by its %s (#5982)',
+      async (_, beta: RJSFSchema, gamma: RJSFSchema) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            { title: 'B', properties: { kind: { type: 'string', ...beta }, y: { type: 'string' } } },
+            { title: 'C', properties: { kind: { type: 'string', ...gamma }, z: { type: 'string' } } },
+            { title: 'Other', properties: { kind: { type: 'string' }, note: { type: 'string' } } },
+          ],
+        };
+        const { node } = createFormComponent({ schema, initialFormData: { kind: 'beta' } });
+        await user.selectOptions(selectOf(node, 'root__oneof_select'), 'Other');
+        await user.clear(elementOf(node, '#root_kind'));
+
+        await user.type(elementOf(node, '#root_kind'), 'beta');
+
+        expect(selectOf(node, 'root__oneof_select')).toHaveValue('0');
+        expect(node.querySelector('#root_y')).toBeInTheDocument();
+      },
+    );
+
+    // As above, through a select for `kind` on the object, set to a value only Other accepts and back
+    it('switches to the option a discriminator select names again after a pick of another (#5982)', async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { kind: { type: 'string', enum: ['beta', 'gamma', 'custom'] } },
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          { title: 'B', properties: { kind: { const: 'beta' }, y: { type: 'string' } } },
+          { title: 'C', properties: { kind: { const: 'gamma' }, z: { type: 'string' } } },
+          { title: 'Other', properties: { kind: { type: 'string' }, note: { type: 'string' } } },
+        ],
+      };
+      const { node } = createFormComponent({ schema, initialFormData: { kind: 'beta' } });
+      await user.selectOptions(selectOf(node, 'root__oneof_select'), 'Other');
+      await user.selectOptions(selectOf(node, 'root_kind'), 'custom');
+
+      await user.selectOptions(selectOf(node, 'root_kind'), 'beta');
+
+      expect(selectOf(node, 'root__oneof_select')).toHaveValue('0');
+      expect(node.querySelector('#root_y')).toBeInTheDocument();
+    });
+
+    // A rejects `beta` and B rejects `x`, so an edit to `x` matches the data again rather than switching to B
+    it('keeps the option shown for a value it rejects and another pins while the user types elsewhere (#5982)', async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          { title: 'A', properties: { kind: { type: 'string', pattern: '^a' }, x: { type: 'string' } } },
+          {
+            title: 'B',
+            properties: { kind: { type: 'string', default: 'beta' }, y: { type: 'string' } },
+            additionalProperties: false,
+          },
+        ],
+      };
+      const { node, onChange } = createFormComponent({ schema, initialFormData: { kind: 'beta', x: 'q' } });
+
+      await user.type(elementOf(node, '#root_x'), 'we');
+
+      expect(selectOf(node, 'root__oneof_select')).toHaveValue('0');
+      expect(node.querySelector('#root_x')).toHaveValue('qwe');
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ kind: 'beta', x: 'qwe' });
+    });
+
     // Without a discriminator, an edit to the object as a whole is matched again however the field is told apart
     it('matches the options again when a key is added to an object with no discriminator', async () => {
       const schema: RJSFSchema = {
@@ -2181,6 +2253,44 @@ describe('option selection as form state', () => {
     await user.type(elementOf(node, '#root_z'), 'zz');
 
     expect(elementOf(node, '#root_z')).toHaveValue('zz');
+    expect(node.querySelector('#root_x')).toBeNull();
+  });
+
+  // The change is to the field as a whole, as a switch sends it, but names B's `beta`, which A's free string accepts
+  it('switches to the option a custom OneOfField names by sending the whole object (#5982)', async () => {
+    function WithBeta(props: FieldProps & { options: RJSFSchema[] }) {
+      const { fieldPath, formData, onChange } = props;
+      return (
+        <>
+          <button
+            id='beta'
+            type='button'
+            onClick={() => onChange({ ...(formData as object), kind: 'beta' }, fieldPath)}
+          >
+            Beta
+          </button>
+          <MultiSchemaField {...props} />
+        </>
+      );
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      discriminator: { propertyName: 'kind' },
+      oneOf: [
+        { title: 'A', properties: { kind: { type: 'string', default: 'alpha' }, x: { type: 'string' } } },
+        { title: 'B', properties: { kind: { type: 'string', default: 'beta' }, y: { type: 'string' } } },
+      ],
+    };
+    const { node } = createFormComponent({
+      schema,
+      fields: { OneOfField: WithBeta },
+      initialFormData: { kind: 'alpha' },
+    });
+
+    await user.click(elementOf(node, '#beta'));
+
+    expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
+    expect(node.querySelector('#root_y')).toBeInTheDocument();
     expect(node.querySelector('#root_x')).toBeNull();
   });
 

@@ -462,11 +462,11 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
  * one the form's selection holds, as `useShownOption()` reads it, else the closest match for the data. With a
  * `discriminator`, the option `findSelectedOptionInXxxOf()` picks until a selection is made, and then the option shown
  * where it pins the data's value, see `pinsValue()`, so the cells follow the selector among options sharing the value
- * and an edit in them records the option they show, or where it matches the data, see `matchesOption()`, as
- * `MultiSchemaField` shows it. Data holding no discriminator value, or one no other option names, shows the option a
- * selection holds for it, see `heldOption()`, so clearing and retyping a discriminator cell keeps the cells. Undefined
- * for options of constants, which a select renders, or where a discriminated field shows no option pinning or matching
- * the value
+ * and an edit in them records the option they show, or, where no option pins it, the selected option the closest match
+ * keeps or an option matching the data, see `matchesOption()`, as `MultiSchemaField` shows it. Data holding no
+ * discriminator value, or one no other option names, shows the option a selection holds for it, see `heldOption()`, so
+ * clearing and retyping a discriminator cell keeps the cells. Undefined for options of constants, which a select
+ * renders, or where a discriminated field shows no option pinning or matching the value
  */
 function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schemaUtils: SchemaUtilsType<T, S, F>,
@@ -500,7 +500,8 @@ function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType
   const index = shownOption<T, S, F>(schemaUtils, selection, options, data, discriminator);
   const pins = (option: S) => pinsValue<T, S, F>(schemaUtils, option, discriminator, value);
   return pins(options[index]) ||
-    (!options.some(pins) && matchesOption<T, S, F>(schemaUtils, options[index], data, discriminator))
+    (!options.some(pins) &&
+      (index === selection.index || matchesOption<T, S, F>(schemaUtils, options[index], data, discriminator)))
     ? { options, list, index }
     : undefined;
 }

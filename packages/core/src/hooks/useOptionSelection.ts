@@ -124,11 +124,11 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
  * makes an edit that holds the option then shown.
  * Data holding a value for the declared discriminator stays under the selected option where it pins that value, or
  * no option pins it and the selected option matches the data, see `matchesOption()`, or none does, or the selection
- * was picked or shown for that value and the option matches it, switches to the option pinning it where only one does,
- * and is matched again otherwise: the discriminator names the option, so an edit to it switches, while a pick among
- * options sharing the value, as a merge of lists builds them from one option, holds. An edit to the discriminator the
- * object holds itself keeps the selection rather than releasing it, so data holding no value for it, as a user clearing
- * it leaves, stays under the option shown.
+ * was picked or shown for that value and the option matches it, switches to the option pinning it where only one does
+ * and an edit to the discriminator left it, and is matched again otherwise: the discriminator names the option, so an
+ * edit to it switches, while a pick among options sharing the value, as a merge of lists builds them from one option,
+ * holds. An edit to the discriminator the object holds itself keeps the selection rather than releasing it, so data
+ * holding no value for it, as a user clearing it leaves, stays under the option shown.
  *
  * Outside a `Form` the selection is kept by the outermost `SchemaField`, or the calling component when there is none,
  * and nothing records the data a switch or an edit leaves, so the data rendered after one counts as arriving from

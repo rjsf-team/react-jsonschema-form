@@ -1245,6 +1245,44 @@ describe('a discriminated cell of a layout grid', () => {
     expect(screen.queryByLabelText('XX')).not.toBeInTheDocument();
   });
 
+  // Other accepts any `kind` but not the `XX` the data holds, so the closest match keeps A, as `MultiSchemaField` does
+  it('keeps the cells of the selected option through a discriminator another option accepts but the data does not fit (#5982)', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            {
+              title: 'A',
+              properties: { kind: { type: 'string', title: 'Kind', const: 'a1' }, XX: { type: 'string', title: 'XX' } },
+            },
+            {
+              title: 'Other',
+              properties: { kind: { type: 'string', title: 'Kind' }, YY: { type: 'string', title: 'YY' } },
+              additionalProperties: false,
+            },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      'ui:field': 'LayoutGridField',
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.XX', 'thing.YY'] }] },
+    };
+    const { onChange } = createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a1', XX: 'q' } } });
+    const kindCell = () => document.getElementById('root_thing_kind');
+    await user.type(screen.getByLabelText('XX'), 'w');
+    await user.clear(kindCell()!);
+
+    await user.type(kindCell()!, 'zed');
+
+    expect(kindCell()).toHaveValue('zed');
+    expect(screen.getByLabelText('XX')).toHaveValue('qw');
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { kind: 'zed', XX: 'qw' } });
+  });
+
   // The `allOf` list merges into A×X and A×Y, which both pin `kind: 'a'`
   const sharedValueSchema: RJSFSchema = {
     type: 'object',
