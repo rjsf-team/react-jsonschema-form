@@ -1251,6 +1251,66 @@ describe('option selection as form state', () => {
       },
     );
 
+    // A is asked about the value of `kind` alone, so its own half-filled `x`, which B doesn't declare, can't switch it
+    it.each<[string, Record<string, unknown>]>([
+      ['the plain form', {}],
+      ['omitExtraData with liveOmit', { omitExtraData: true, liveOmit: 'onChange' }],
+    ])(
+      'keeps an option with an invalid field of its own through a retyped discriminator, %s (#5982)',
+      async (_, props) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            {
+              title: 'A',
+              properties: { kind: { type: 'string', default: 'alpha' }, x: { type: 'string', minLength: 3 } },
+            },
+            { title: 'B', properties: { kind: { type: 'string', default: 'beta' }, y: { type: 'string' } } },
+          ],
+        };
+        const { node, onChange } = createFormComponent({ schema, initialFormData: { kind: 'alpha' }, ...props });
+        await user.type(elementOf(node, '#root_x'), 'q');
+        await user.clear(elementOf(node, '#root_kind'));
+
+        await user.type(elementOf(node, '#root_kind'), 'a');
+
+        expect(selectOf(node, 'root__oneof_select')).toHaveValue('0');
+        expect(onChange.mock.lastCall?.[0].formData).toEqual({ kind: 'a', x: 'q' });
+
+        await user.type(elementOf(node, '#root_kind'), 'lpha');
+
+        expect(selectOf(node, 'root__oneof_select')).toHaveValue('0');
+        expect(node.querySelector('#root_x')).toHaveValue('q');
+        expect(node.querySelector('#root_y')).not.toBeInTheDocument();
+        expect(onChange.mock.lastCall?.[0].formData).toEqual({ kind: 'alpha', x: 'q' });
+      },
+    );
+
+    // B alone pins `beta`, so the form switches there although A, a free string, also accepts it
+    it('switches to the one option pinning a retyped discriminator by its default (#5982)', async () => {
+      const option = (title: string, kind: string, key: string): RJSFSchema => ({
+        title,
+        properties: { kind: { type: 'string', default: kind }, [key]: { type: 'string' } },
+        additionalProperties: false,
+      });
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { kind: { type: 'string' } },
+        discriminator: { propertyName: 'kind' },
+        oneOf: [option('A', 'alpha', 'x'), option('B', 'beta', 'y')],
+      };
+      const { node } = createFormComponent({ schema, initialFormData: { kind: 'alpha' } });
+      await user.type(elementOf(node, '#root_x'), 'q');
+      await user.clear(elementOf(node, '#root_kind'));
+
+      await user.type(elementOf(node, '#root_kind'), 'beta');
+
+      expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
+      expect(node.querySelector('#root_y')).toBeInTheDocument();
+      expect(node.querySelector('#root_x')).not.toBeInTheDocument();
+    });
+
     // Without a discriminator, an edit to the object as a whole is matched again however the field is told apart
     it('matches the options again when a key is added to an object with no discriminator', async () => {
       const schema: RJSFSchema = {
