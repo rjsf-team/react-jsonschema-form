@@ -42,9 +42,11 @@ declare class SlotComponentClass<P> extends Component<object> {
 export type SlotComponent<P> = Bivariant<[props: P], ReactNode | Promise<ReactNode>> | typeof SlotComponentClass<P>;
 
 /** Map the JSONSchema7 to our own type so that we can easily bump to a more recent version at some future date and only
- * have to update this one type.
+ * have to update this one type. An interface, since an alias is written out as `JSONSchema7` wherever a declaration
+ * infers it, and only `@rjsf/utils` depends on the types of `json-schema`.
  */
-export type StrictRJSFSchema = JSONSchema7;
+// oxlint-disable-next-line typescript/no-empty-object-type -- the interface only names the type it extends
+export interface StrictRJSFSchema extends JSONSchema7 {}
 
 /** The schema RJSF reads: JSON Schema draft 7 with the keywords of later drafts, OpenAPI and Ajv that RJSF supports,
  * which `jsonSchemaAugmentation.ts` declares. A schema with keywords of its own declares them by augmenting

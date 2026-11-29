@@ -45,8 +45,8 @@ import {
   UI_WIDGET_KEY,
   uiBooleanOption,
 } from '@rjsf/utils';
-import type { JSONSchema7TypeName } from 'json-schema';
 
+import type { SchemaTypeName } from '../schemaTypeName.ts';
 import { getFirstOption, getSelectorField, resolveSelectorWidget } from './layoutMultiSchemaFieldSelector.ts';
 
 /**
@@ -54,7 +54,7 @@ import { getFirstOption, getSelectorField, resolveSelectorWidget } from './layou
  * type for a schema that allows no particular one.
  * @param schema - The schema being rendered by the fallback UI.
  */
-export function getFallbackTypes<S extends StrictRJSFSchema = RJSFSchema>(schema: S): JSONSchema7TypeName[] {
+export function getFallbackTypes<S extends StrictRJSFSchema = RJSFSchema>(schema: S): SchemaTypeName[] {
   return getSchemaOwnTypes<S>(schema) ?? [...JSON_SCHEMA_TYPES];
 }
 
@@ -685,7 +685,7 @@ export function withoutUiWidget<T, S extends StrictRJSFSchema, F extends FormCon
  */
 export function fallbackValueKeepsWidget<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schema: S,
-  type: JSONSchema7TypeName,
+  type: SchemaTypeName,
   widget: UIOptionsType<T, S, F>['widget'],
   widgets: Registry<T, S, F>['widgets'],
 ): boolean {
@@ -703,7 +703,7 @@ export function fallbackValueKeepsWidget<T, S extends StrictRJSFSchema, F extend
  */
 export function fallbackValueUiSchema<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schema: S,
-  type: JSONSchema7TypeName,
+  type: SchemaTypeName,
   uiSchema: UiSchema<T, S, F>,
   widgets: Registry<T, S, F>['widgets'],
 ): UiSchema<T, S, F> {
