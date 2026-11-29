@@ -7,6 +7,18 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 # 7.0.0-beta.2
 
+## @rjsf/antd
+
+- Fix `BaseInputTemplate` drawing no `allowClearTextInputs` clear button for a value of `0` ([#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
+
+## @rjsf/bootstrap3
+
+- Fix `BaseInputTemplate` drawing no `allowClearTextInputs` clear button for a value of `0` ([#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
+
+## @rjsf/chakra-ui
+
+- Fix `BaseInputTemplate` drawing no `allowClearTextInputs` clear button for a value of `0` ([#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
+
 ## @rjsf/core
 
 - Fix `AnyOfField` and `OneOfField` ignoring a pick in the option selector of a field that declares a `discriminator`, which left the data and the selector on the option shown before, including a pick of an option that sets no `discriminator` value where the field gives that property a `default` ([#5945](https://github.com/rjsf-team/react-jsonschema-form/pull/5945))
@@ -42,6 +54,31 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix `Form` showing the first of the `oneOf`/`anyOf` options that share the data's `discriminator` value, such as the options an `allOf` list merges with the field's own, where the data matches a later one, hiding the fields the data fills, or where the user picks a later one, in a `LayoutGridField`'s cells too, and a `LayoutGridField` showing none of the options' cells where the value is pinned by an `enum` ([#5975](https://github.com/rjsf-team/react-jsonschema-form/pull/5975), [#5957](https://github.com/rjsf-team/react-jsonschema-form/issues/5957))
 - Fix a `LayoutGridField`'s option selector dropping the `discriminator` value from the data, and showing none of the option's cells, when the user picks an option whose discriminator is pinned by an `enum` of one value rather than a `const` or `default` ([#5983](https://github.com/rjsf-team/react-jsonschema-form/pull/5983), [#5981](https://github.com/rjsf-team/react-jsonschema-form/issues/5981))
 - **BREAKING CHANGE:** Fix `Form` opening an `anyOf`/`oneOf` field on another option than `reset()` shows for the same data, where an option holds an `if` or `dependencies`. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide#getclosestmatchingoption-scores-an-options-conditions-for-the-data-breaking-change) ([#5995](https://github.com/rjsf-team/react-jsonschema-form/pull/5995), [#5990](https://github.com/rjsf-team/react-jsonschema-form/issues/5990))
+- Fix `BaseInputTemplate` drawing no `allowClearTextInputs` clear button for a value of `0` ([#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
+
+## @rjsf/daisyui
+
+- Fix `BaseInputTemplate` drawing no `allowClearTextInputs` clear button for a value of `0` ([#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
+
+## @rjsf/fluentui-rc
+
+- Fix `BaseInputTemplate` drawing no `allowClearTextInputs` clear button for a value of `0` ([#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
+
+## @rjsf/mantine
+
+- Fix `BaseInputTemplate` drawing no `allowClearTextInputs` clear button for a value of `0` ([#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
+
+## @rjsf/mui
+
+- Fix `BaseInputTemplate` drawing no `allowClearTextInputs` clear button for a value of `0` ([#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
+
+## @rjsf/react-bootstrap
+
+- Fix `BaseInputTemplate` drawing no `allowClearTextInputs` clear button for a value of `0` ([#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
+
+## @rjsf/shadcn
+
+- Fix `BaseInputTemplate` drawing no `allowClearTextInputs` clear button for a value of `0` ([#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
 
 ## @rjsf/utils
 
@@ -1300,7 +1337,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Add `renderGridColumn()`, which renders a one-column layout grid with the given `ui:col` and `ui:row` props, for a theme's tests of how its `GridTemplate` reads them ([#5707](https://github.com/rjsf-team/react-jsonschema-form/pull/5707), [#5651](https://github.com/rjsf-team/react-jsonschema-form/issues/5651))
 - Add `controlNameTests()`, checking that a `SelectWidget` or a `RadioWidget`'s `radiogroup` no label names is named by its `ui:placeholder`, else the translated prompt, and that one its label names takes no `aria-label` ([#5713](https://github.com/rjsf-team/react-jsonschema-form/pull/5713), [#5711](https://github.com/rjsf-team/react-jsonschema-form/issues/5711), [#5586](https://github.com/rjsf-team/react-jsonschema-form/issues/5586))
 - Add `renamedKeyTests()`, checking that renaming an `additionalProperties` key keeps its field and sends focus on to it ([#5733](https://github.com/rjsf-team/react-jsonschema-form/pull/5733), [#5595](https://github.com/rjsf-team/react-jsonschema-form/issues/5595))
-- Add `clearButtonTests()`, which checks that a theme's `allowClearTextInputs` clear button shows for a value, `false` in a text input among them, renders nothing beside the input for `0`, and isn't offered for `false` in a number input or a string that isn't a date in a date input, which show nothing ([#5682](https://github.com/rjsf-team/react-jsonschema-form/pull/5682))
+- Add `clearButtonTests()`, which checks that a theme's `allowClearTextInputs` clear button shows for a value, `0` and, in a text input, `false` among them, and isn't offered for `false` in a number input or a string that isn't a date in a date input, which show nothing ([#5682](https://github.com/rjsf-team/react-jsonschema-form/pull/5682), [#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
 - Add `callerInputPropsTests()`, checking that a theme's `BaseInputTemplate` puts the `pattern`, `accept` and `inputMode` a widget passes on the input over the derived ones, drops the numeric title with a replaced `pattern`, accepts a decimal on the input of a `number` field a widget passes an `inputMode` or `onChangeOverride`, and puts `multiple` on the file input of an array and on no other input, and `wrapIfAdditionalCallbackTests()`, checking that a theme's `WrapIfAdditionalTemplate` disables the key input and the remove button of a property it is handed no rename or remove callback for, or of a disabled or read-only form ([#5684](https://github.com/rjsf-team/react-jsonschema-form/pull/5684))
 - Add `wrapIfAdditionalFlagTests()`, which checks that a theme's `WrapIfAdditionalTemplate` draws the key input and the remove button for a field whose `ADDITIONAL_PROPERTY_FLAG` is set, and the field alone for one whose flag is `undefined` or `false` ([#5689](https://github.com/rjsf-team/react-jsonschema-form/pull/5689))
 - Add `requiredCueTests()`, which pins that a required `anyOf`/`oneOf` field, group of checkboxes or multiple select gives one required cue in a theme, and that a `CheckboxWidget` rendered without a plan is natively `required` only where the schema demands `true` and draws no label holding only the `*` where it has no label text ([#5743](https://github.com/rjsf-team/react-jsonschema-form/pull/5743), [#5822](https://github.com/rjsf-team/react-jsonschema-form/pull/5822), [#5882](https://github.com/rjsf-team/react-jsonschema-form/pull/5882), [#5573](https://github.com/rjsf-team/react-jsonschema-form/issues/5573), [#5744](https://github.com/rjsf-team/react-jsonschema-form/issues/5744), [#5603](https://github.com/rjsf-team/react-jsonschema-form/issues/5603))
@@ -1614,7 +1651,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Add `toNumericValue()`, which reads a widget's `value`, a number or a plain decimal string, as a number, and `numericWidgetStoresString()`, which reports whether a widget that draws a number, such as a rating or a slider, writes a string ([#5682](https://github.com/rjsf-team/react-jsonschema-form/pull/5682))
 - Fix `useFileWidgetProps()` appending the next selection after a lone value of a multiple field that isn't a data URL, which the field doesn't show: the selection now replaces it ([#5682](https://github.com/rjsf-team/react-jsonschema-form/pull/5682))
 - **BREAKING CHANGE:** Change `useAltDateWidgetProps()` to read only a string value, so a number or `Date` value, which the widget can't write back, renders every alt-date widget's selects blank, where it showed that date. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide#any-members-of-the-public-types-are-specific-types-breaking-change) ([#5682](https://github.com/rjsf-team/react-jsonschema-form/pull/5682))
-- Add `offersClearButton()`, which reports whether an input with `allowClearTextInputs` offers its clear button for the value it's given, as a number, date, date-time, month, time or week input blanks a value outside its type's syntax, and offers none for a range or color input, which can't show an empty value ([#5682](https://github.com/rjsf-team/react-jsonschema-form/pull/5682), [#5752](https://github.com/rjsf-team/react-jsonschema-form/pull/5752), [#5600](https://github.com/rjsf-team/react-jsonschema-form/issues/5600))
+- Add `offersClearButton()`, which reports whether an input with `allowClearTextInputs` offers its clear button for the value it's given, as a number, date, date-time, month, time or week input blanks a value outside its type's syntax, and offers none for a range or color input, which can't show an empty value ([#5682](https://github.com/rjsf-team/react-jsonschema-form/pull/5682), [#5752](https://github.com/rjsf-team/react-jsonschema-form/pull/5752), [#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997), [#5600](https://github.com/rjsf-team/react-jsonschema-form/issues/5600))
 - Fix `useAltDateWidgetProps()` throwing during render for a string it can't parse as a date, such as `'not-a-date'`, which unmounted the form; the widget now shows every part unset ([#5682](https://github.com/rjsf-team/react-jsonschema-form/pull/5682))
 - **BREAKING CHANGE:** Change `GridTemplateProps` and `ui:submitButtonOptions.props`, whose undeclared props were `any`, to take any object, of which only the declared props read back: `GridTemplateProps` now also declares `className` and `style`, and `props` declares `disabled`, `className`, `onClick` and `onClickCapture`. `GridTemplateProps` is no longer an interface, so a props type built on it intersects it rather than extending or augmenting it, and one built with `Omit` adds `OpenProps` back. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide#any-members-of-the-public-types-are-specific-types-breaking-change) ([#5683](https://github.com/rjsf-team/react-jsonschema-form/pull/5683))
 - Change `getSubmitButtonOptions()` to always return `props`, the default ones when the uiSchema's are missing or a JSON uiSchema sets them to something other than an object ([#5683](https://github.com/rjsf-team/react-jsonschema-form/pull/5683))
