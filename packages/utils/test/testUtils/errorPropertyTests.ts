@@ -794,10 +794,10 @@ export default function errorPropertyTests(buildValidator: () => ValidatorType) 
       expect(errors.filter((error) => error.name === 'required')).toEqual([
         expect.objectContaining({ property: ".p['']", title: 'Empty', stack: expect.stringContaining("'Empty'") }),
       ]);
+      const { __errors: rootErrors = [], ...fieldErrors } = errorSchema;
+      expect(fieldErrors).toEqual({ p: { '': { __errors: [expect.stringContaining("'Empty'")] } } });
       // cfworker also reports at the root that `p` doesn't match its schema
-      expect(errorSchema).toEqual(
-        expect.objectContaining({ p: { '': { __errors: [expect.stringContaining("'Empty'")] } } }),
-      );
+      expect(rootErrors.filter((message) => message !== 'Property "p" does not match schema.')).toEqual([]);
     });
   });
 }
