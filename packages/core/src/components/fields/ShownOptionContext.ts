@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, use, useMemo } from 'react';
-import type { FieldPath, UiSchema } from '@rjsf/utils';
+import type { FieldPath } from '@rjsf/utils';
 
 /** The `anyOf`/`oneOf` options `SchemaField` renders for the field at `fieldPath`, and the one it shows, see
  * `useOptionSelection()`
@@ -11,7 +11,7 @@ export interface ShownOption {
   /** The options, each retrieved for the field's data */
   options: readonly unknown[];
   /** The `uiSchema` of the `SchemaField` rendering them, of which a `ui:field` beside them may hand on only part */
-  uiSchema: UiSchema;
+  uiSchema: object;
   /** The key the selection is stored under */
   list: string | undefined;
   selectedOption: number;
