@@ -33,14 +33,15 @@ import buildPlan, { isMergeBuilt, seedsAt, withoutKeys } from './graph/mergePlan
 import type { MergePlan, Seed, Seeding } from './graph/mergePlan.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
-import { readProvenance } from './graph/provenance.ts';
+import { childProvenance, readProvenance, rootProvenance } from './graph/provenance.ts';
 import { declaredProperties, declaresUnconditionally, scopeOf } from './graph/validationTargets.ts';
-import retrieveSchema, {
+import {
   extraKeysOf,
   fieldOf,
   fieldTypeSchema,
   optionMatchKey,
   optionNode,
+  retrieveField,
   stubExistingAdditionalProperties,
 } from './retrieveSchema.ts';
 import { EXTRA_KEY_KEYWORDS } from './schemaKeywords.ts';
@@ -498,15 +499,25 @@ function scopeScore<T, S extends StrictRJSFSchema, F extends FormContextType>(
   }, own);
 }
 
+/** Whether the schema at `node`, or one that applies wherever it applies, holds an `if` or `dependencies` */
+function isConditional<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, node: NodeId): boolean {
+  return scopeOf<S>(graph, node, 'unconditional').some(({ raw }) => IF_KEY in raw || DEPENDENCIES_KEY in raw);
+}
+
+/** Whether scoring reads `option` through the subschema it stands for, rather than as `retrieveSchema()` handed it out */
+function isReadAsWritten(option: StrictRJSFSchema): boolean {
+  return !isHandedOut(option) || typeof option[REF_KEY] === 'string';
+}
+
 /** Returns an option as scoring reads it: a schema `retrieveSchema()` handed out as it stands, and any other through
  * the plan of the subschema it stands for, where `where` says or else where `retrieveSchema()` would read it, with the
  * extra keys of `formData` it takes stubbed among its `properties`, as the option a field shows for that data holds
  * them. An option takes the keys its own `additionalProperties` or `patternProperties` takes, even handed out beside an
- * object rendering its own field, which renders the extra keys of the option it shows. Where `readsAbsent`, it also
+ * object rendering its own field, which renders the extra keys of the option it shows. Where `stubsOwnKeys`, it also
  * takes those an absent keyword takes, as `additionalPropertiesWhenAbsent` says. A key a declaration in its scope
- * names whatever the data, as its `allOf` entries can, is not stubbed, since scoring reads the `allOf` entries' own; nor,
- * for an option as written, is one a `then`, `else` or `dependencies` schema names that applies to the data, which
- * retrieval declares through it. An option `retrieveSchema()` handed out was retrieved for its data, which applied those.
+ * names whatever the data, as its `allOf` entries can, is not stubbed, since scoring reads the `allOf` entries' own. An
+ * option as written that holds an `if` or `dependencies`, itself or in an `allOf` entry, is read as `retrieveSchema()`
+ * hands it out for the data, which applies those, as the field shows it.
  */
 function scoredOption<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
@@ -514,50 +525,60 @@ function scoredOption<S extends StrictRJSFSchema, F extends FormContextType>(
   rootSchema: S,
   formData: unknown,
   where?: Where<S>,
-  readsAbsent = false,
+  stubsOwnKeys = false,
 ): Scored<S> {
   const { graph, seeds } = where ?? whereOf<S>(option, rootSchema);
   // A handed-out option is read as retrieval left it, which stubbed the keys an absent keyword takes where its field
   // leaves them to it
-  const plan =
-    isHandedOut(option) && typeof option[REF_KEY] !== 'string' ? undefined : planAt<S, F>(context, { graph, seeds });
-  let retrieved: S | undefined;
-  const retrievedOption = () => {
-    retrieved ??= retrieveSchema<unknown, S, F>(context, option, rootSchema, formData);
-    return retrieved;
-  };
-  const declaresForData = (key: string) => {
-    const declared: unknown = getByPath(retrievedOption(), [PROPERTIES_KEY, key]);
-    return isObject(declared) && !hasSchemaMarker(declared, ADDITIONAL_PROPERTY_FLAG);
+  const plan = isReadAsWritten(option) ? planAt<S, F>(context, { graph, seeds }) : undefined;
+  const retrieved = () => {
+    // An option object two resources share resolves the `$ref`s it holds where it is listed
+    const field =
+      where === undefined
+        ? fieldOf<S>(parseSchemaGraph<S>(rootSchema), option)
+        : rootProvenance<S>(where.graph, where.seeds);
+    // An option leaving the data's extra keys to the field offering it is handed out with none stubbed
+    const { chain, declared } = field;
+    return retrieveField<S, F>(
+      context,
+      stubsOwnKeys
+        ? field
+        : childProvenance<S>(field, { seeds: field.seeds, chain, declared, stubsOwnExtraKeys: false }, field.graph),
+      formData,
+    );
   };
   // Retrieval throws on a reference that resolves to nothing, so such an option is never retrieved here
   const broken = seeds.some(({ node }) => reachesBrokenRef<S>(graph, node));
+  // Nor are the `then`, `else` and `dependencies` schemas of such an option told apart by the data
   const declares = (key: string) =>
     seeds.some(({ node }) => declaresUnconditionally<S>(graph, node, key)) ||
-    (plan !== undefined &&
-      seeds.some(({ node }) => declaredProperties<S>(graph, node, key).length > 0) &&
-      (broken || declaresForData(key)));
+    (broken && plan !== undefined && seeds.some(({ node }) => declaredProperties<S>(graph, node, key).length > 0));
   const schema = plan?.schema ?? option;
-  // An `allOf` entry, `then`, `else` or `dependencies` schema can name the extra-key keywords, which retrieval merges
-  // into the option the field shows, so the keys it takes are read off that option. One reaching a reference that
-  // resolves to nothing has no merge to read them off
-  const merges =
-    isObject(formData) &&
-    !broken &&
-    plan?.chains.some((chain) => [ALL_OF_KEY, IF_KEY, DEPENDENCIES_KEY].some((keyword) => chain.has(keyword))) === true;
-  const keyed = merges
-    ? EXTRA_KEY_KEYWORDS.reduce<S>((copy, keyword) => {
-        const value: unknown = Reflect.get(retrievedOption(), keyword);
-        return value === undefined ? withoutKeys<S>(copy, keyword) : { ...copy, [keyword]: value };
-      }, schema)
-    : schema;
+  const isRetrievable = !broken && plan !== undefined;
   // An option of a list no field is known to offer, as one built in code or a copy passed without its `offeredBy`,
   // reads an absent keyword as `'forbid'`, since only the field offering it says whether it stubs those keys itself;
   // so does a handed-out option, which is read as retrieval left it whatever `offeredBy` says
   const stubContext: SchemaContext<S, F> =
-    (readsAbsent && plan !== undefined) || !readsAbsentAsAllowed<S, F>(context)
+    (stubsOwnKeys && plan !== undefined) || !readsAbsentAsAllowed<S, F>(context)
       ? context
       : { ...context, additionalPropertiesWhenAbsent: 'forbid' };
+  // What a `then`, `else` or `dependencies` schema declares for the data is the option's as the field shows it, so an
+  // option holding one is scored as it is handed out
+  if (isRetrievable && seeds.some(({ node }) => isConditional<S>(graph, node))) {
+    return scoredOption<S, F>(context, retrieved(), rootSchema, formData);
+  }
+  // An `allOf` entry can name the extra-key keywords, which retrieval merges into the option the field shows, so the
+  // keys it takes are read off that option. One reaching a reference that resolves to nothing has no merge to read them
+  // off
+  const merged =
+    isObject(formData) && isRetrievable && plan.chains.some((chain) => chain.has(ALL_OF_KEY)) ? retrieved() : undefined;
+  const keyed =
+    merged === undefined
+      ? schema
+      : EXTRA_KEY_KEYWORDS.reduce<S>((copy, keyword) => {
+          const value: unknown = Reflect.get(merged, keyword);
+          return value === undefined ? withoutKeys<S>(copy, keyword) : { ...copy, [keyword]: value };
+        }, schema);
   if (!isObject(formData) || !allowsAdditionalProperties<S, F>(stubContext, keyed)) {
     return { schema, plan };
   }
@@ -599,13 +620,13 @@ interface KeptForData<V> {
  */
 const picked = new KeyedMemo<KeptForData<BestOption>>();
 
-/** Which options of a list stub the data's extra keys an absent keyword takes, see `absentReadings()`, by the validator
- * and merge of a context reading absent keywords as taking them, the root, the field offering the list and its
- * keyword, the options and the data the field is retrieved for, with a copy of that data, as a pick keeps one
+/** Which options of a list stub the data's extra keys, see `ownKeyStubs()`, by the validator, merge and reading of absent
+ * keywords of a context, the root, the field offering the list and its keyword, the options and the data the field is
+ * retrieved for, with a copy of that data, as a pick keeps one
  */
-const absentLists = new KeyedMemo<KeptForData<readonly boolean[]>>();
+const ownKeyLists = new KeyedMemo<KeptForData<readonly boolean[]>>();
 
-/** The picks, and the readings `absentReadings()` keeps, made or found to hold for their data during the outermost
+/** The picks, and the answers `ownKeyStubs()` keeps, made or found to hold for their data during the outermost
  * `bestOption()` call running, undefined between calls
  */
 let checkedPicks: WeakSet<object> | undefined;
@@ -642,7 +663,7 @@ function bestOption<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
     listing === undefined ? undefined : listedAt<S>(listing, index, option);
   const compute = (
     whereDeclared: (index: number, option: S) => Where<S> | undefined,
-    readsAbsent: readonly boolean[],
+    stubsOwnKeys: readonly boolean[],
   ) =>
     scoreOptions<T, S, F>(
       context,
@@ -654,29 +675,38 @@ function bestOption<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
       relax,
       discriminatorField,
       whereDeclared,
-      readsAbsent,
+      stubsOwnKeys,
     );
   if (typeof formData !== 'object' || formData === null) {
+    // A field holding such data renders none of its own beside an option to leave extra keys to
     return compute(
       declaredAt,
-      options.map(() => false),
+      options.map(() => true),
     );
   }
   const isOutermost = checkedPicks === undefined;
   const checked = checkedPicks ?? new WeakSet<object>();
   checkedPicks = checked;
   try {
-    // An object rendering its own field beside an option stubs the extra keys an absent keyword takes itself; with no
-    // absent keyword taking any, there are none to stub
-    const readsAbsent =
-      isObject(formData) && readsAbsentAsAllowed<S, F>(context)
-        ? absentReadings<S, F>(context, rootSchema, formData, options, listing, offeredBy, checked)
-        : options.map(() => false);
     // What an option scores depends on where it is declared as well as on the option, since one object can sit in two
     // resources, each resolving the `$ref`s it holds against its own
     const declared = options.map((option, index) =>
       isSchemaObject<S>(option) ? declaredAt(index, option) : undefined,
     );
+    const isRetrieved = options.some((option, index) => {
+      const node = optionNodes[index];
+      if (!isSchemaObject<S>(option) || typeof node === 'boolean' || !isReadAsWritten(option)) {
+        return false;
+      }
+      const { graph, seeds } = declared[index] ?? { graph: node.graph, seeds: [node] };
+      return seeds.some((seed) => isConditional<S>(graph, seed.node));
+    });
+    // An object rendering its own field beside an option stubs the data's extra keys itself. Only an option scored as it
+    // is retrieved, and one taking the keys an absent keyword takes, score apart for that
+    const stubsOwnKeys =
+      isObject(formData) && (readsAbsentAsAllowed<S, F>(context) || isRetrieved)
+        ? ownKeyStubs<S, F>(context, rootSchema, formData, options, listing, offeredBy, checked)
+        : options.map(() => false);
     const keys = [
       context.validator,
       context.customMergeAllOf,
@@ -686,14 +716,14 @@ function bestOption<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
       relax,
       discriminatorField,
       selectedOption,
-      ...readsAbsent,
+      ...stubsOwnKeys,
       ...declared.flatMap((where) =>
         where === undefined ? [undefined] : [where.graph, ...where.seeds.map((seed) => seed.node)],
       ),
       ...options,
       formData,
     ];
-    return keptForData(picked, keys, formData, checked, () => compute((index) => declared[index], readsAbsent));
+    return keptForData(picked, keys, formData, checked, () => compute((index) => declared[index], stubsOwnKeys));
   } finally {
     if (isOutermost) {
       checkedPicks = undefined;
@@ -701,12 +731,12 @@ function bestOption<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
   }
 }
 
-/** Which of `options` stub the extra keys of `formData` an absent keyword takes, where the context reads one as taking
- * them: each but one beside which an object renders its own field, the field the list `listing` names, or else
- * `offeredBy`, or else the one the root declares it in, retrieved for the data. Kept as a pick is, see `picked`, since
- * retrieving the field is what every pick asks for, a pick made before included
+/** Which of `options` stub the extra keys of `formData` themselves: each but one beside which an object renders its own
+ * field, the field the list `listing` names, or else `offeredBy`, or else the one the root declares it in, retrieved for
+ * the data. Kept as a pick is, see `picked`, since retrieving the field is what every pick asks for, a pick made before
+ * included
  */
-function absentReadings<S extends StrictRJSFSchema, F extends FormContextType>(
+function ownKeyStubs<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
   rootSchema: S,
   formData: object,
@@ -718,13 +748,14 @@ function absentReadings<S extends StrictRJSFSchema, F extends FormContextType>(
   const keys = [
     context.validator,
     context.customMergeAllOf,
+    optionMatchKey(context),
     rootSchema,
     listing?.offeredBy ?? offeredBy,
     listing?.keyword,
     ...options,
     formData,
   ];
-  return keptForData(absentLists, keys, formData, checked, () => {
+  return keptForData(ownKeyLists, keys, formData, checked, () => {
     const offering =
       listing ??
       (offeredBy === undefined
@@ -897,7 +928,7 @@ function scoreOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
   relax: boolean,
   discriminatorField: string | undefined,
   declaredAt: (index: number, option: S) => Where<S> | undefined,
-  readsAbsent: readonly boolean[],
+  stubsOwnKeys: readonly boolean[],
 ): BestOption {
   // Kept so a tie ranks each option by the keys the copy it scored takes
   const scored: (Scored<S> | undefined)[] = [];
@@ -912,7 +943,7 @@ function scoreOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
       rootSchema,
       formData,
       declaredAt(index, option),
-      readsAbsent[index],
+      stubsOwnKeys[index],
     );
     return scopeScore<T, S, F>(context, rootSchema, scored[index], formData, new Set());
   };

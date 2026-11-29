@@ -983,8 +983,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   // An option's own extra keys are stubbed with the field offering it, which knows which option is selected
   const fieldSchema = option === undefined ? merged : withOptionExtraKeys<S>(merged, option);
   const takesExtraKeys =
-    (field.optionOf === undefined || field.stubsOwnExtraKeys === true) &&
-    allowsAdditionalProperties<S, F>(context, fieldSchema);
+    (field.stubsOwnExtraKeys ?? field.optionOf === undefined) && allowsAdditionalProperties<S, F>(context, fieldSchema);
   // An object taking extra keys whose data holds none stubs nothing, so its view holds for any data holding none:
   // under `additionalPropertiesWhenAbsent: 'allow'` that is most objects on most edits
   const holdsNoExtraKey = holdsNoExtraKeyOf<S>(merged, fieldSchema, option);
