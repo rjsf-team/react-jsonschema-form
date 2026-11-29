@@ -12,7 +12,6 @@ import {
   isConstant,
   isPlainObject,
   isWholeValueSelect,
-  namesEveryType,
   toConstant,
 } from '@rjsf/utils';
 
@@ -85,7 +84,7 @@ function rendersItemsAlike<T, S extends StrictRJSFSchema, F extends FormContextT
 
 /** Whether the `type` a schema holding options declares beside them, if any, allows `null` */
 function ownTypeAllowsNull<S extends StrictRJSFSchema>({ type, nullable }: S): boolean {
-  return type === undefined || nullable === true || namesEveryType('null', type);
+  return type === undefined || nullable === true || [type].flat().includes('null');
 }
 
 /** Returns what sends the change of a `oneOf`/`anyOf` field at `fieldPath` whose option is switched. The option's
