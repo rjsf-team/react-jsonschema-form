@@ -1612,6 +1612,50 @@ describe('option selection as form state', () => {
       },
     );
 
+    const extraKeyOptions: RJSFSchema[] = [
+      { title: 'A', properties: { d: { type: 'string', default: 'D' } } },
+      {
+        title: 'B',
+        type: 'object',
+        additionalProperties: { type: 'number' },
+        if: { required: ['z'] },
+        then: { properties: { z: { type: 'number' } } },
+      },
+    ];
+    // An option whose `properties` name nothing matches the data only where an absent keyword takes the data's keys
+    const dependencyOptions: RJSFSchema[] = [
+      { ...declared, title: 'A' },
+      {
+        title: 'B',
+        properties: { ...declared.properties, d: { type: 'string', default: 'D' } },
+        dependencies: {
+          kind: { anyOf: [{ properties: { kind: { const: 'b' }, n: { type: 'number' } } }, { properties: {} }] },
+        },
+      },
+    ];
+    it.each<[string, RJSFSchema, unknown, 'allow' | 'forbid']>([
+      ['extra keys the data holds none of', { type: 'object', anyOf: extraKeyOptions }, {}, 'forbid'],
+      ['extra keys the data holds none of, on no type', { anyOf: extraKeyOptions }, {}, 'forbid'],
+      ['dependencies options', { type: 'object', anyOf: dependencyOptions }, { kind: 'a', n: 1 }, 'allow'],
+    ])(
+      'shows after a reset what it shows at mount, the option holding %s',
+      (_, field, seed, additionalPropertiesWhenAbsent) => {
+        const ref = createFormRef();
+        const { node, getFormData } = createFormComponent({
+          ref,
+          schema: { type: 'object', properties: { v: field } },
+          initialFormData: { v: seed },
+          additionalPropertiesWhenAbsent,
+        });
+        const shown = () => [selectOf(node, 'root_v__anyof_select').value, getFormData()];
+        const atMount = shown();
+
+        act(() => handleOf(ref).reset());
+
+        expect(shown()).toEqual(atMount);
+      },
+    );
+
     it('is picked by the keys the branch that applies declares', () => {
       const { node, getFormData } = createFormComponent({
         schema: {
