@@ -10,7 +10,8 @@ import type { Assigner } from '@x0k/json-schema-merge';
 import { createDeduplicator, createIntersector } from '@x0k/json-schema-merge/lib/array';
 import type { JSONSchema7, JSONSchema7Definition } from 'json-schema';
 
-import { patternRegExp } from '../additionalPropertiesUtils.ts';
+import { additionalPropertiesKeywordName, patternRegExp } from '../additionalPropertiesUtils.ts';
+import { isSchemaObject } from '../isObject.ts';
 import { getByPath } from '../pathUtils.ts';
 
 const { compareSchemaDefinitions, compareSchemaValues } = createComparator();
@@ -38,7 +39,7 @@ const rewritten = new WeakSet<object>();
 /** Whether a `dependencies` of `schema` holds a schema, which it applies in place, rather than only lists of keys */
 function hasSchemaDependency(schema: object): boolean {
   const dependencies: unknown = Reflect.get(schema, 'dependencies');
-  return isObjectSchema(dependencies) && Object.values(dependencies).some((dependency) => !Array.isArray(dependency));
+  return isSchemaObject(dependencies) && Object.values(dependencies).some((dependency) => !Array.isArray(dependency));
 }
 
 /** Copies `schema` without `keys`, keywords whose subschemas its `unevaluatedProperties` sees. A copy that loses one,
@@ -116,7 +117,7 @@ function checkedBelow(assign: Assigner<JSONSchema7>, skips?: (schema: JSONSchema
       // can't meet it, where a property merged with one is a property like any other
       const { additionalProperties } = merged;
       if (
-        isObjectSchema(additionalProperties) &&
+        isSchemaObject(additionalProperties) &&
         additionalProperties !== left.additionalProperties &&
         additionalProperties !== right.additionalProperties &&
         [left, right].some((side) => rewritten.has(side.additionalProperties as object))
@@ -164,7 +165,7 @@ const merger = createMerger({
  */
 function mergePair(left: JSONSchema7Definition, right: JSONSchema7Definition): JSONSchema7Definition {
   // A subschema spelled `null` reads as an absent one, as the library's merge reads it
-  if (!isObjectSchema(left) || !isObjectSchema(right)) {
+  if (!isSchemaObject(left) || !isSchemaObject(right)) {
     return merger.mergeSchemaDefinitions(left, right);
   }
   const [l, r] = [rewriteUnevaluated(left), rewriteUnevaluated(right)];
@@ -173,11 +174,9 @@ function mergePair(left: JSONSchema7Definition, right: JSONSchema7Definition): J
   within += closing;
   try {
     const merged = merger.mergeSchemaDefinitions(l, r);
-    if (typeof merged === 'object') {
-      // An entry merged with a schema allowing anything is returned as it stands, and keeps the source it names
-      if (!partial.has(merged) && (partial.has(left) || partial.has(right))) {
-        partial.set(merged, undefined);
-      }
+    // An entry merged with a schema allowing anything is returned as it stands, and keeps the source it names
+    if (typeof merged === 'object' && !partial.has(merged) && (partial.has(left) || partial.has(right))) {
+      partial.set(merged, undefined);
     }
     return merged;
   } catch (error) {
@@ -282,14 +281,9 @@ function slotsOf(schema: JSONSchema7): [keyof JSONSchema7, string | undefined, S
   ];
 }
 
-/** Whether `value` is a schema object, rather than a boolean schema, a tuple or an absent keyword */
-function isObjectSchema(value: unknown): value is JSONSchema7 {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /** Returns the object subschemas of `objects` in `slot` */
 function subschemasOf(slot: Slot, objects: readonly JSONSchema7[]): JSONSchema7[] {
-  return objects.flatMap(slot).filter(isObjectSchema);
+  return objects.flatMap(slot).filter(isSchemaObject);
 }
 
 /** Returns `entry` and the subschemas it applies to its own value, its `allOf`, `anyOf`, `oneOf`, `then`, `else`,
@@ -305,7 +299,7 @@ function withInPlaceSubschemas(entry: JSONSchema7): JSONSchema7[] {
     entry.else,
     ...Object.values(entry.dependencies ?? {}),
     ...(typeof dependentSchemas === 'object' && dependentSchemas !== null ? Object.values(dependentSchemas) : []),
-  ].filter((subschema): subschema is JSONSchema7 => typeof subschema === 'object' && !Array.isArray(subschema));
+  ].filter(isSchemaObject);
   return [entry, ...inPlace.flatMap(withInPlaceSubschemas)];
 }
 
@@ -376,7 +370,7 @@ function withoutClosedAdditionalProperties(
     // A value only one subschema describes is that declaration, which the merge left as it stands, and an allow-any one
     // the merge or the strip above left out holds no keyword to strip. shortcut: a tuple of another entry that the
     // declarations merged into is skipped; upgrade if a closer under a condition has to reach its items
-    if (declared.length > 1 && isObjectSchema(subschema)) {
+    if (declared.length > 1 && isSchemaObject(subschema)) {
       // An option, or a `then`, `else`, `dependencies` or `dependentSchemas` subschema, describes the value only under a
       // choice or condition the form resolves after reading this merge, so one that closes it is read as closing it
       scope ??= [...objects.flatMap(withInPlaceSubschemas), ...outside];
@@ -407,7 +401,7 @@ function withoutClosedAdditionalProperties(
 function seenBy(entry: JSONSchema7): JSONSchema7[] | undefined {
   const subschemas = withInPlaceSubschemas(entry).flatMap((subschema) => [
     subschema,
-    ...(isObjectSchema(subschema.if) ? withInPlaceSubschemas(subschema.if) : []),
+    ...(isSchemaObject(subschema.if) ? withInPlaceSubschemas(subschema.if) : []),
   ]);
   const takesKeys = (value: unknown) => value != null && value !== false;
   return subschemas.some(
@@ -427,18 +421,6 @@ function rejects(entry: JSONSchema7, declares: (subschema: JSONSchema7) => boole
   return seenBy(entry)?.some(declares) === false;
 }
 
-/** Returns `record` without the keys one of `closers` rejects (see `rejects()`), or undefined where none is left */
-function unrejected<V>(
-  record: Record<string, V> | undefined,
-  closers: readonly JSONSchema7[],
-  declares: (subschema: JSONSchema7, key: string) => boolean,
-): Record<string, V> | undefined {
-  const kept = Object.entries(record ?? {}).filter(
-    ([key]) => !closers.some((entry) => rejects(entry, (subschema) => declares(subschema, key))),
-  );
-  return kept.length > 0 ? Object.fromEntries(kept) : undefined;
-}
-
 /** Returns `open` without the `properties`, `patternProperties` and `additionalProperties` one of `closers`, each an
  * `unevaluatedProperties: false` that sees only its own subschemas, rejects (see `rejects()`)
  */
@@ -447,14 +429,19 @@ function withoutRejected(open: JSONSchema7Definition, closers: readonly JSONSche
     return open;
   }
   const { properties, patternProperties, additionalProperties, ...rest } = open;
+  const keptProperties = Object.entries(properties ?? {}).filter(
+    ([key]) =>
+      !closers.some((entry) =>
+        rejects(
+          entry,
+          (subschema) =>
+            Object.hasOwn(subschema.properties ?? {}, key) ||
+            Object.keys(subschema.patternProperties ?? {}).some((pattern) => patternRegExp(pattern).test(key)),
+        ),
+      ),
+  );
   const seen = {
-    properties: unrejected(
-      properties,
-      closers,
-      (subschema, key) =>
-        Object.hasOwn(subschema.properties ?? {}, key) ||
-        Object.keys(subschema.patternProperties ?? {}).some((pattern) => patternRegExp(pattern).test(key)),
-    ),
+    properties: keptProperties.length > 0 ? Object.fromEntries(keptProperties) : undefined,
     // A pattern meets each closer as `meeting()` meets one, so a key it shares with a closer's pattern keeps its schema
     patternProperties: closers.reduce<JSONSchema7['patternProperties']>((patterns, closer) => {
       const met = patterns && meeting({ patternProperties: patterns }, closer).patternProperties;
@@ -518,7 +505,7 @@ function closersOf(entries: readonly JSONSchema7[]): JSONSchema7[] {
     .filter((entry) => {
       const unevaluated: unknown = Reflect.get(entry, 'unevaluatedProperties');
       return (
-        (typeof unevaluated === 'boolean' || isObjectSchema(unevaluated)) &&
+        (typeof unevaluated === 'boolean' || isSchemaObject(unevaluated)) &&
         !isAllowAnySchema(unevaluated) &&
         entry.additionalProperties == null
       );
@@ -555,7 +542,7 @@ export default function shallowAllOfMerge(schema: JSONSchema7Definition): JSONSc
   // The schema's own `unevaluatedProperties` sees the annotations of its entries, so it is set aside and put back,
   // unless an `additionalProperties` or `unevaluatedProperties` of one of them leaves it no key to see
   const { unevaluatedProperties, ...own } = schema as JSONSchema7 & { unevaluatedProperties?: JSONSchema7Definition };
-  const schemas = allOfSchemas(typeof schema === 'boolean' || unevaluatedProperties === undefined ? schema : own);
+  const schemas = allOfSchemas(unevaluatedProperties === undefined ? schema : own);
   const objects = schemas.filter((entry) => typeof entry !== 'boolean');
   const isPrefixTuple =
     objects.some((entry) => Array.isArray(entry.prefixItems)) &&
@@ -566,14 +553,14 @@ export default function shallowAllOfMerge(schema: JSONSchema7Definition): JSONSc
   const merged = isPrefixTuple
     ? swapTupleKeys(mergeArrayOfSchemaDefinitions(schemas.map((entry) => swapTupleKeys(entry))), true)
     : mergeArrayOfSchemaDefinitions(schemas);
-  const seesNothing = objects.some(
-    (entry) => entry.additionalProperties != null || Reflect.get(entry, 'unevaluatedProperties') !== undefined,
-  );
-  let open = withoutClosedAdditionalProperties(merged, objects, objects);
+  const seesNothing = objects.some((entry) => additionalPropertiesKeywordName(entry) !== undefined);
   // An entry's `unevaluatedProperties: false` the merge kept as a keyword lands on the merged schema, where it would
   // read as seeing the keys the other entries declare. An option a merge of lists builds is read the same way, see
   // `mergeOptionLists()`
-  open = closedBy(open, closersOf(objects.filter((entry) => rewriteUnevaluated(entry) === entry)));
+  const open = closedBy(
+    withoutClosedAdditionalProperties(merged, objects, objects),
+    closersOf(objects.filter((entry) => rewriteUnevaluated(entry) === entry)),
+  );
   return unevaluatedProperties === undefined || seesNothing || typeof open === 'boolean'
     ? open
     : { ...open, unevaluatedProperties };

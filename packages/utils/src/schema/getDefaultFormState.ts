@@ -2902,6 +2902,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
   // leaves the `allOf`'s properties out beside `additionalProperties: false`. Each key is asked about in several places,
   // so it is worked out once per call, from the graph first, so the field is merged only for a key its `allOf` declares
   const allOfField = ALL_OF_KEY in view.schema ? fieldOfView<S>(view) : undefined;
+  const allOfCloses = allOfField?.seeds.some(({ node }) => constFillersOf<S>(allOfField.graph, node).closes) === true;
   const allOfKeys = new Map<string, boolean>();
   let leftOutAdoptedKeys: ReadonlySet<string> | undefined;
   // A key only an option adopted from a list the `allOf` offers declares is left out where merging the field with the
@@ -2958,7 +2959,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     // that keyword
     const leftOut =
       !skipsBranchDefaults &&
-      allOfField?.seeds.some(({ node }) => constFillersOf<S>(allOfField.graph, node).closes) === true &&
+      allOfCloses &&
       getByPath(mergedSchemaOf<S, F>(context, view).properties, key) === undefined;
     const propertySchema = leftOut
       ? (false as unknown as S)

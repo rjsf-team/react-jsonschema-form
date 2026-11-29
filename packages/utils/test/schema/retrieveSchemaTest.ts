@@ -360,6 +360,17 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         unevaluatedProperties: false,
       });
     });
+    it('reads an else: null beside an unevaluatedProperties: false kept as a keyword as an absent one', () => {
+      const a: RJSFSchema = { type: 'string' };
+      const entry = {
+        properties: { a },
+        anyOf: [{}],
+        else: null,
+        unevaluatedProperties: false,
+      } as unknown as RJSFSchema;
+      const schema: RJSFSchema = { type: 'object', properties: { own: a }, allOf: [entry] };
+      expect(retrieveSchema({ validator: testValidator }, schema, schema).properties).toEqual({ a });
+    });
     it('merges an additionalProperties: null with the schema another entry names, as an absent one', () => {
       const named: RJSFSchema = { additionalProperties: { type: 'string' } };
       const nulled = { additionalProperties: null } as unknown as RJSFSchema;

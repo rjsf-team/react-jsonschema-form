@@ -1438,7 +1438,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
   /** Returns the raw members of the `allOf` at `provider`, but `except`, whose `unevaluatedProperties` can close the
    * keys an option pair's own `additionalProperties` takes, see `closing`
    */
-  private closersOf(provider: Provider<S> | undefined, except?: NodeId): object[] {
+  private allOfOthers(provider: Provider<S> | undefined, except?: NodeId): object[] {
     if (provider === undefined) {
       return [];
     }
@@ -1479,7 +1479,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
             return other !== member && node.kind === 'schema' ? [node.raw] : [];
           }),
         ];
-        this.closing = [...outerClosing, ...this.closersOf(provider, member)];
+        this.closing = [...outerClosing, ...this.allOfOthers(provider, member)];
         const expanded = this.expand(member, provider.refPath, 'allOf', dependencyKey);
         return expanded === undefined ? undefined : scopedPart(expanded, `a${member}`);
       });
@@ -1574,7 +1574,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
           ? recorded(
               mergeOptionLists(own, [other], beside, branchPair, false, resolve, [
                 branch.schema,
-                ...this.closersOf(allOf),
+                ...this.allOfOthers(allOf),
                 ...this.closing,
               ] as JSONSchema7[]),
             )
