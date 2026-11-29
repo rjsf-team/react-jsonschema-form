@@ -7,8 +7,8 @@ import { render, screen } from '@testing-library/react';
 const schema: RJSFSchema = { type: 'number', title: 'Amount' };
 const uiSchema: UiSchema = { 'ui:allowClearTextInputs': true };
 
-/** Checks a theme's `allowClearTextInputs` clear button: offered for a value there is to clear, and leaving nothing
- * beside the input for a value of `0`, which a bare `value && <ClearButton />` renders as the text `0`
+/** Checks a theme's `allowClearTextInputs` clear button: offered for a value there is to clear, `0` among them, which a
+ * bare `value && <ClearButton />` renders as the text `0` instead
  *
  * @param Form - The theme's `Form`
  * @param [clearButtonName=/clear input/i] - The accessible name of the theme's clear button
