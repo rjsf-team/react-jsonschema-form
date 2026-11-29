@@ -77,7 +77,7 @@ render(<Form<FormData> schema={schema} validator={validator} initialFormData={fo
 ### S
 
 The generic `S` is used to represent the type of the `schema` property passed into `Form`.
-It has to extend `StrictRJSFSchema`, the `JSONSchema7` of `@types/json-schema`, and defaults to `RJSFSchema`, which is the same type.
+It has to extend `StrictRJSFSchema`, an interface that extends the `JSONSchema7` of `@types/json-schema` and adds nothing to it, and defaults to `RJSFSchema`, which is the same type.
 A type of your own that extends it can declare a keyword on the root schema, and you can override this generic with it as follows:
 
 ```tsx
