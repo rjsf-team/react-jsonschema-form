@@ -679,33 +679,57 @@ export function mergeOptionLists(
   const leaves = optionLeaves();
   const start = leaves.originsOf(first);
   let { lists } = start;
-  let merged: LeafedOption[] = first.map((option, at) => ({ option, sources: [option], leaves: start.rows[at] }));
+  let merged: LeafedOption[] = first.map((option, at) => ({
+    option,
+    sources: [option],
+    leaves: start.rows[at],
+    written: start.written[at],
+  }));
   for (const list of rest) {
     const right = leaves.originsOf(list);
     const next: LeafedOption[] = [];
-    // A pair adding no leaf to the option built so far is that option again, relabelled. Each option built so far
-    // takes one such echo: the one equal to an option it was built from, else the first no other takes, else the
-    // first; an echo none takes is paired with the first it echoes, so options of one list equal but for their
-    // annotations each keep their own
+    // A pair adding no leaf to the option built so far is that option again, relabelled. The written option it repeats
+    // takes one such echo for every option built from it: the one equal to it, else the first no other takes; an echo
+    // none takes is paired with each option built from the first it echoes, so options of one list equal but for their
+    // annotations each keep their own, and one whose echoes the others took is left out, as a branch narrowing the list
+    // leaves it out
     const echoes = merged.map((left) =>
       [...list.keys()].filter((at) => right.rows[at].every((leaf) => left.leaves.includes(leaf))),
     );
-    const claims = merged.map((left, at) =>
-      echoes[at].find((echo) => left.sources.some((source) => compareSchemaDefinitions(source, list[echo]) === 0)),
+    const owners = merged.map((left, from) =>
+      list.map((_, at) =>
+        echoes[from].includes(at)
+          ? left.written[left.leaves.findIndex((leaf) => right.rows[at].includes(leaf))]
+          : undefined,
+      ),
     );
-    for (const [at, claim] of claims.entries()) {
-      claims[at] = claim ?? echoes[at].find((echo) => !claims.includes(echo)) ?? echoes[at][0];
+    const claims = new Map<JSONSchema7Definition, number>();
+    for (const takes of [
+      // An echo's constraints are its owner's, written alike or not, so it equals it where their annotations do
+      (owner: JSONSchema7Definition, at: number) =>
+        deepEquals(annotationsPart(owner, true), annotationsPart(list[at], true)),
+      (_: JSONSchema7Definition, at: number) => ![...claims.values()].includes(at),
+    ]) {
+      for (const [from, held] of owners.entries()) {
+        for (const at of echoes[from]) {
+          const owner = held[at] as JSONSchema7Definition;
+          if (!claims.has(owner) && takes(owner, at)) {
+            claims.set(owner, at);
+          }
+        }
+      }
     }
+    const taken = new Set(claims.values());
+    const firstOwners = list.map((_, at) => owners.find((held) => held[at] !== undefined)?.[at]);
     for (const [from, left] of merged.entries()) {
       for (const [at, option] of list.entries()) {
         const added = right.rows[at];
         const echo = echoes[from].includes(at);
         // An option both lists hold pairs only with itself in a `oneOf`, which data meeting it and another option of
         // the list holding both fails; an `anyOf` is met by fewer options, see `withoutSupersets()`
+        const owner = owners[from][at] as JSONSchema7Definition;
         const offered =
-          (!echo ||
-            claims[from] === at ||
-            (!claims.includes(at) && echoes.findIndex((each) => each.includes(at)) === from)) &&
+          (!echo || claims.get(owner) === at || (!taken.has(at) && firstOwners[at] === owner)) &&
           !(exclusive && crosses(left.leaves, added, lists, right.lists));
         // An echo's constraints are the option's own already, and merging them again isn't idempotent: it sorts an
         // `enum` and multiplies a list the option holds, so only its annotations are paired
@@ -722,7 +746,12 @@ export function mergeOptionLists(
         // annotations, so it records the option the echo repeats. A written option is handed back as written, so a pick
         // of it stands as a pick of a written option does; one an earlier merge built stays a copy, whose recorded
         // sources say which lists it stands for
-        const unchanged = echo && isSchemaObject(paired) && deepEquals(paired, left.option);
+        const unchanged =
+          echo &&
+          isSchemaObject(paired) &&
+          deepEquals(paired, left.option) &&
+          // A boolean echo has no title
+          [undefined, paired.title].includes((option as JSONSchema7).title);
         if (unchanged && !(isSchemaObject(left.option) && optionSources.has(left.option))) {
           paired = left.option;
         }
@@ -736,6 +765,7 @@ export function mergeOptionLists(
             option: paired,
             sources: [...left.sources, unchanged ? echoedBy(left.sources, option) : option],
             leaves: [...left.leaves, ...added],
+            written: [...left.written, ...right.written[at]],
           });
         }
       }
@@ -772,10 +802,11 @@ function echoedBy(sources: readonly unknown[], echo: JSONSchema7Definition): JSO
 /** An option the merge of option lists builds, with the written options it comes down to, see `optionLeaves()` */
 interface LeafedOption extends MergedOption {
   readonly leaves: readonly number[];
+  readonly written: readonly JSONSchema7Definition[];
 }
 
 /** The written options an option comes down to, nested as the merges that built it took them */
-type LeafTree = number | readonly LeafTree[];
+type LeafTree = JSONSchema7Definition | readonly LeafTree[];
 
 /** Returns, for the options of lists a merge of option lists meets, the written options each comes down to: an option
  * an earlier merge built is followed through the options it was built from, see `sourcesOfOption()`. Each is named by
@@ -800,28 +831,30 @@ function optionLeaves() {
   };
   const treeOf = (option: JSONSchema7Definition): LeafTree => {
     const sources = isSchemaObject(option) ? optionSources.get(option) : undefined;
-    return sources ? sources.map((source) => treeOf(source as JSONSchema7Definition)) : nameOf(option);
+    return sources ? sources.map((source) => treeOf(source as JSONSchema7Definition)) : option;
   };
   // An option a merge handed back as written stands for itself in each list the others at its place were built from
-  const rowsOf = (trees: readonly LeafTree[]): number[][] | undefined => {
-    if (trees.every((tree) => typeof tree === 'number')) {
-      return trees.map((tree) => [tree]);
+  const rowsOf = (trees: readonly LeafTree[]): JSONSchema7Definition[][] | undefined => {
+    if (!trees.some((tree) => Array.isArray(tree))) {
+      return trees.map((tree) => [tree as JSONSchema7Definition]);
     }
-    const width = Math.max(...trees.map((tree) => (typeof tree === 'number' ? 0 : tree.length)));
-    if (trees.some((tree) => typeof tree !== 'number' && tree.length !== width)) {
+    const width = Math.max(...trees.map((tree) => (Array.isArray(tree) ? tree.length : 0)));
+    if (trees.some((tree) => Array.isArray(tree) && tree.length !== width)) {
       return undefined;
     }
     const columns = Array.from({ length: width }, (_, at) =>
-      rowsOf(trees.map((tree) => (typeof tree === 'number' ? tree : tree[at]))),
+      rowsOf(trees.map((tree) => (Array.isArray(tree) ? (tree as readonly LeafTree[])[at] : tree))),
     );
     return columns.every((column) => column !== undefined)
       ? trees.map((_, row) => columns.flatMap((column) => column[row]))
       : undefined;
   };
   const originsOf = (list: readonly JSONSchema7Definition[]) => {
-    const rows = rowsOf(list.map(treeOf)) ?? list.map((o) => [nameOf(o)]);
+    const written = rowsOf(list.map(treeOf)) ?? list.map((o) => [o]);
+    const rows = written.map((row) => row.map(nameOf));
     return {
       rows,
+      written,
       lists: (rows[0] ?? []).map((_, position) => new Set(rows.map((row) => row[position]))),
     };
   };
@@ -868,8 +901,11 @@ function annotationsPart(schema: JSONSchema7Definition, annotations = false): JS
   for (const keyword of annotations ? ['properties', 'patternProperties'] : ['properties']) {
     const held: unknown = Reflect.get(schema, keyword);
     if (isSchemaObject(held)) {
+      // A `null` subschema is no schema, which the merge reads as absent
       part[keyword] = Object.fromEntries(
-        Object.entries(held).map(([key, subschema]) => [key, annotationsPart(subschema, annotations)]),
+        Object.entries(held)
+          .filter(([, subschema]) => subschema !== null)
+          .map(([key, subschema]) => [key, annotationsPart(subschema, annotations)]),
       );
     }
   }

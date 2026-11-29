@@ -239,9 +239,11 @@ function definitionTitle<S extends StrictRJSFSchema>(source: S, rootSchema: S): 
  * of the field's own list it was built from is named by its uiSchema entry's title first, see
  * `renderedOptionsUiSchema()`, and each other option by its `title`; one a later option equals but for its annotations
  * only relabels, so the later's name alone stands for both, even as the only one, unless the uiSchema names the
- * earlier. Where one of them is named, an untitled one is named by its place in its list, as
- * `TranslatableString.OptionPrefix` gives it. An option built from one, or from options naming no two names, has none, and is labelled as any other option is, as is one whose entry names it where
- * the entries describe the options at their positions, as for a field whose lists sit only in `allOf` entries
+ * earlier; an option a branch declares inline is later than an `allOf` entry's, and one of the same name only repeats
+ * the earlier. Where one of them is named, an untitled one is named by its place in its list, as
+ * `TranslatableString.OptionPrefix` gives it. An option built from one, or from options naming no two names, has none,
+ * and is labelled as any other option is, as is one whose entry names it where the entries describe the options at
+ * their positions, as for a field whose lists sit only in `allOf` entries
  *
  * @param uiSchema - The field's uiSchema
  * @param view - The field's schema as `retrieveSchema()` handed it out
@@ -303,21 +305,35 @@ export function renderedOptionTitles<
     const { own, fromUi, sources, writtenAt, writtenOption } = pair;
     // An option is numbered by where the root lists it, since a pair the merge left out shifts the order it took the
     // options in. shortcut: an option the root doesn't hold is numbered in that order; upgrade if one is mislabelled
+    const pointerOf = (source: unknown) => {
+      const declared = isSchemaObject<S>(source) ? nodeOfSchema<S>(source, rootSchema) : undefined;
+      const node = declared?.graph.node(declared.node);
+      /* v8 ignore next -- an object the root holds, or adopts beside it, is an object node */
+      return node?.kind === 'schema' ? node.pointer : '';
+    };
     const placeOf = (slot: number) => {
       const source = sources[slot];
       if (source === writtenOption && writtenAt !== undefined) {
         return writtenAt;
       }
-      const declared = isSchemaObject<S>(source) ? nodeOfSchema<S>(source, rootSchema) : undefined;
-      const node = declared?.graph.node(declared.node);
-      /* v8 ignore next -- an object the root holds, or adopts beside it, is an object node */
-      const place = /\/(?:any|one)Of\/(\d+)$/.exec(node?.kind === 'schema' ? node.pointer : '');
+      const place = /\/(?:any|one)Of\/(\d+)$/.exec(pointerOf(source));
       return place
         ? Number(place[1])
         : [...new Set<unknown>(built.map((each) => each[slot]).filter((each) => each !== undefined))].indexOf(source);
     };
     // Sources equal but for their annotations only relabel each other, so go by the name the uiSchema gives one, else
-    // the last name among them alone, or the first where none is named: an untitled one names none
+    // the last name among them alone, or the first where none is named: an untitled one names none, and one written
+    // with the same name repeats the earlier rather than relabelling it. One a branch declares relabels one an `allOf`
+    // entry or the field declares, whichever the merge took first
+    const writtenNames = sources.map((source) => optionName(source, rootSchema));
+    // A token after a keyword holding subschemas by name is a name, as a property called `then`, not a keyword
+    const ranks = sources.map(
+      (source) =>
+        pointerOf(source).match(
+          /(?<!\/(?:properties|patternProperties|definitions|\$defs|dependencies|dependentSchemas))\/(?:then|else|dependencies)(?=\/)/g,
+        )?.length ?? 0,
+    );
+    const isLater = (at: number, slot: number) => (ranks[at] === ranks[slot] ? at > slot : ranks[at] > ranks[slot]);
     const relabelled = sources.map(
       (source, slot) =>
         !fromUi[slot] &&
@@ -325,7 +341,9 @@ export function renderedOptionTitles<
           (other, at) =>
             at !== slot &&
             (fromUi[at] ||
-              (own[slot] === undefined ? own[at] !== undefined || at < slot : at > slot && own[at] !== undefined)) &&
+              (writtenNames[at] === writtenNames[slot]
+                ? at < slot
+                : own[slot] === undefined || (isLater(at, slot) && own[at] !== undefined))) &&
             equalButForAnnotations(source, other),
         ),
     );

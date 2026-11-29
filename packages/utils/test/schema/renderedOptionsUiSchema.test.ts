@@ -228,6 +228,45 @@ describe('renderedOptionTitles()', () => {
       ['A, New C'],
     ],
     [
+      'a then relabelling an option of an allOf entry describing it',
+      {
+        oneOf: [titled('A', A)],
+        allOf: [{ oneOf: [{ ...titled('C', C), description: 'An allOf entry describes C' }] }],
+        if: true,
+        then: { oneOf: [titled('New C', C)] },
+      },
+      ['A, New C'],
+    ],
+    [
+      'a nested then relabelling an option of an allOf entry its parent then holds',
+      {
+        oneOf: [titled('A', A)],
+        if: true,
+        then: {
+          allOf: [{ oneOf: [{ ...titled('C', C), description: 'An allOf entry describes C' }] }],
+          if: true,
+          then: { oneOf: [titled('New C', C)] },
+        },
+      },
+      ['A, New C'],
+    ],
+    [
+      'a then relabelling an option of an allOf entry naming a definition called then',
+      {
+        definitions: { then: { oneOf: [titled('C', C)] } },
+        oneOf: [titled('A', A)],
+        allOf: [{ $ref: '#/definitions/then' }],
+        if: true,
+        then: { oneOf: [titled('New C', C)] },
+      },
+      ['A, New C'],
+    ],
+    [
+      "an allOf entry retitling the field's option",
+      { oneOf: own, allOf: [{ oneOf: [titled('A2', A), titled('C', C)] }] },
+      ['A2', 'B, C'],
+    ],
+    [
       'an allOf entry whose options differ from the field’s only in their defaults',
       {
         anyOf: [titled('Any', { properties: { w: { type: 'number' } } })],
@@ -282,6 +321,37 @@ describe('renderedOptionTitles()', () => {
     expect(titlesOf(field)).toEqual(['A, C', 'A, D', 'Own B, C', 'Own B, D']);
   });
 
+  // An option written with the same name repeats the earlier rather than relabelling it, so the field's own entry and
+  // place stand
+  it.each<[string, RJSFSchema, UiSchema | undefined, (string | undefined)[]]>([
+    [
+      'a then describing it',
+      { oneOf: own, if: true, then: { oneOf: [{ ...own[0], description: 'x' }, own[1]] } },
+      { oneOf: [{ 'ui:title': 'UI A' }, { 'ui:title': 'UI B' }] },
+      ['UI A', undefined],
+    ],
+    [
+      "a third list repeating the field's, with a uiSchema",
+      structuredClone({ oneOf: own, allOf: [{ oneOf: other }, { oneOf: own }] }),
+      { oneOf: [{ 'ui:title': 'UI A' }, { 'ui:title': 'UI B' }] },
+      ['UI A, C', 'UI A, D', 'UI B, C', 'UI B, D'],
+    ],
+    [
+      "a third list repeating the field's",
+      structuredClone({ oneOf: own, allOf: [{ oneOf: other }, { oneOf: own }] }),
+      undefined,
+      ['A, C', 'A, D', 'B, C', 'B, D'],
+    ],
+  ])('titles an option repeated by %s by its own name in its own place', (_, rest, ui, expected) => {
+    expect(titlesOf({ type: 'object', ...rest }, ui)).toEqual(expected);
+  });
+
+  it('titles the options of a list repeating one declaring a null property', () => {
+    const U = { title: 'U', properties: { a: { type: 'string' }, b: null } } as unknown as RJSFSchema;
+    const field = structuredClone({ type: 'object', oneOf: [U, titled('B', B)], if: true, then: { oneOf: [U] } });
+    expect(titlesOf(field as RJSFSchema)).toEqual([undefined]);
+  });
+
   // The allOf entry's options repeat the field's, so the option it built names them as the field's list does
   it("titles an option written as a $ref by the title beside it, where an allOf entry repeats the field's list", () => {
     const ref: RJSFSchema = { $ref: '#/definitions/A', title: 'Mine' };
@@ -291,7 +361,7 @@ describe('renderedOptionTitles()', () => {
       oneOf: [ref, titled('B', B)],
       allOf: [{ oneOf: [titled('C', C)] }, { oneOf: [ref, titled('B', B)] }],
     };
-    expect(titlesOf(field)).toEqual(['C, Mine', 'C, B']);
+    expect(titlesOf(field)).toEqual(['Mine, C', 'B, C']);
   });
 
   // `resolveUiSchema()` doesn't merge the entry under a field whose lists a merge rebuilds, as `MultiSchemaField` does

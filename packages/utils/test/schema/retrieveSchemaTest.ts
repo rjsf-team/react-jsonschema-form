@@ -1813,10 +1813,11 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       ]);
     });
     const size = (title: string, value: number): RJSFSchema => ({ title, properties: { s: { default: value } } });
-    // The branch's annotations make the pairs equal, so a field option left without an echo of its own adds none
+    // A field option whose echoes the others took is left out, as a branch narrowing the list leaves it out
     it.each<[string, RJSFSchema[], RJSFSchema[]]>([
       ['one option', [size('M', 5)], [size('M', 5)]],
       ['fewer options', [size('S2', 1), size('L2', 3)], [size('S2', 1), size('L2', 3)]],
+      ['option equal to one of the field’s', [size('Large', 10)], [size('Large', 10)]],
     ])(
       "offers each pair the branch's %s relabelling field options differing only in their annotations makes once",
       (_, branch, expected) => {
@@ -1830,6 +1831,76 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         ).toEqual(expected);
       },
     );
+    it("pairs each field option with the branch's repeat of it, where the repeat writes its required in another order", () => {
+      const sized = (title: string, value: number, required: string[]): RJSFSchema => ({
+        ...size(title, value),
+        required,
+      });
+      expect(
+        retrieved({
+          type: 'object',
+          anyOf: [sized('Small', 1, ['a', 'b']), sized('Large', 10, ['a', 'b'])],
+          if: true,
+          then: { anyOf: [sized('Large', 10, ['b', 'a']), sized('Small', 1, ['b', 'a'])] },
+        }).anyOf?.map((option) => (option as RJSFSchema).title),
+      ).toEqual(['Small', 'Large']);
+    });
+    it("offers the branch's option alone where it narrows options differing only in their titles to one of them", () => {
+      const email: RJSFSchema = { title: 'Email', type: 'string' };
+      expect(
+        retrieved({ anyOf: [{ title: 'Phone', type: 'string' }, email], if: true, then: { anyOf: [email] } }).anyOf,
+      ).toEqual([email]);
+    });
+    // Each option built from the field's option shares the echo it takes, so each pairs with each relabelled option
+    it.each<[string, RJSFSchema, RJSFSchema[]]>([
+      [
+        'the field’s list merged with an allOf entry’s',
+        {
+          anyOf: [size('Small', 1), size('Large', 10)],
+          allOf: [{ anyOf: [C, D] }],
+          if: true,
+          then: { anyOf: [size('Small', 2), size('Large', 20)] },
+        },
+        [
+          { ...size('Small', 2), properties: { ...C.properties, s: { default: 2 } } },
+          { ...size('Small', 2), properties: { ...D.properties, s: { default: 2 } } },
+          { ...size('Large', 20), properties: { ...C.properties, s: { default: 20 } } },
+          { ...size('Large', 20), properties: { ...D.properties, s: { default: 20 } } },
+        ],
+      ],
+      [
+        'two allOf entries',
+        {
+          anyOf: [{ title: 'Any', properties: { s: {} } }],
+          allOf: [{ anyOf: [C, D] }, { anyOf: [size('Small', 1), size('Large', 10)] }],
+        },
+        [
+          { title: 'Any', properties: { ...C.properties, s: { default: 1 } } },
+          { title: 'Any', properties: { ...C.properties, s: { default: 10 } } },
+          { title: 'Any', properties: { ...D.properties, s: { default: 1 } } },
+          { title: 'Any', properties: { ...D.properties, s: { default: 10 } } },
+        ],
+      ],
+    ])('pairs each option built from %s with each option relabelling it', (_, schema, expected) => {
+      expect(retrieved({ type: 'object', ...schema }).anyOf).toEqual(expected);
+    });
+    it("pairs each option a property's list merged with an allOf entry's builds with each option a parent's then relabels", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { p: { type: 'object', anyOf: [size('Small', 1), size('Large', 10)], allOf: [{ anyOf: [C, D] }] } },
+        if: true,
+        then: { properties: { p: { anyOf: [size('Small', 2), size('Large', 20)] } } },
+      };
+      const options = retrieveProperty(testValidator, retrieved(schema, { p: {} }), 'p', schema, {}).anyOf;
+      expect(
+        options?.map((option) => [(option as RJSFSchema).title, Object.keys((option as RJSFSchema).properties ?? {})]),
+      ).toEqual([
+        ['Small', ['s', 'c']],
+        ['Small', ['s', 'd']],
+        ['Large', ['s', 'c']],
+        ['Large', ['s', 'd']],
+      ]);
+    });
     it("keeps the required of the field's option beside the branch's, so pairs built from different options stay apart", () => {
       expect(
         retrieved({
@@ -2025,6 +2096,15 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
     it('reads an option declaring an undefined property', () => {
       const U = { properties: { a: { type: 'string' }, b: undefined } } as unknown as RJSFSchema;
       expect(retrieved({ type: 'object', oneOf: [U, B], allOf: [{ oneOf: [C, D] }] }).oneOf).toHaveLength(4);
+    });
+    // Parsed JSON holds each option as its own object, so the branch's repeats the field's rather than being it
+    it.each([
+      ['itself', (schema: RJSFSchema) => schema],
+      ['a copy', (schema: RJSFSchema) => JSON.parse(JSON.stringify(schema)) as RJSFSchema],
+    ])('reads an option declaring a null property both lists hold as %s', (_, written) => {
+      const U = { title: 'U', properties: { a: { type: 'string' }, b: null } } as unknown as RJSFSchema;
+      const schema = written({ type: 'object', oneOf: [U, B], if: true, then: { oneOf: [U] } });
+      expect(retrieved(schema).oneOf).toEqual([U]);
     });
     it('leaves out a false option both lists hold, as it does any pair holding one', () => {
       expect(retrieved({ type: 'object', oneOf: [A, false], if: true, then: { oneOf: [C, false] } }).oneOf).toEqual([
