@@ -20,11 +20,11 @@ export function clearButtonTests(Form: ComponentType<FormProps>, clearButtonName
       expect(screen.getByRole('button', { name: clearButtonName })).toBeInTheDocument();
     });
 
-    test('renders nothing beside the input for a value of 0', () => {
+    test('offers the clear button and no stray text for a value of 0', () => {
       const { container } = render(
         <Form schema={schema} uiSchema={uiSchema} validator={validator} initialFormData={0} />,
       );
-      expect(screen.queryByRole('button', { name: clearButtonName })).toBeNull();
+      expect(screen.getByRole('button', { name: clearButtonName })).toBeInTheDocument();
       expect(container).not.toHaveTextContent(/0/);
     });
 

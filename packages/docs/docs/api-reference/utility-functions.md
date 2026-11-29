@@ -2665,7 +2665,7 @@ Reports whether a widget that draws a number, such as a rating or a slider, writ
 
 ### offersClearButton()
 
-Reports whether an input with `allowClearTextInputs` offers its clear button: when it shows a value that isn't the number `0`.
+Reports whether an input with `allowClearTextInputs` offers its clear button: when it shows a value.
 A `number`, `date`, `datetime-local`, `month`, `time` or `week` input shows only a value in its type's [syntax](https://html.spec.whatwg.org/multipage/common-microsyntaxes.html) and blanks anything else, `false` included.
 It reads that syntax alone, so a day past its month's end counts as shown.
 Any other input shows whatever isn't an empty string.
