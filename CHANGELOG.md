@@ -10,6 +10,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 ## @rjsf/antd
 
 - Fix `BaseInputTemplate` drawing no `allowClearTextInputs` clear button for a value of `0` ([#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
+- Fix `RangeWidget` and the number input writing a number to a field with no `type`, or one that allows both, whose `enum` or `const` lists numeric strings ([#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996))
 
 ## @rjsf/bootstrap3
 
@@ -18,6 +19,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 ## @rjsf/chakra-ui
 
 - Fix `BaseInputTemplate` drawing no `allowClearTextInputs` clear button for a value of `0` ([#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
+- Fix `RangeWidget` writing a number to a field with no `type`, or one that allows both, whose `enum` or `const` lists numeric strings ([#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996))
 
 ## @rjsf/core
 
@@ -55,22 +57,27 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix a `LayoutGridField`'s option selector dropping the `discriminator` value from the data, and showing none of the option's cells, when the user picks an option whose discriminator is pinned by an `enum` of one value rather than a `const` or `default` ([#5983](https://github.com/rjsf-team/react-jsonschema-form/pull/5983), [#5981](https://github.com/rjsf-team/react-jsonschema-form/issues/5981))
 - **BREAKING CHANGE:** Fix `Form` opening an `anyOf`/`oneOf` field on another option than `reset()` shows for the same data, where an option holds an `if` or `dependencies`. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide#getclosestmatchingoption-scores-an-options-conditions-for-the-data-breaking-change) ([#5995](https://github.com/rjsf-team/react-jsonschema-form/pull/5995), [#5990](https://github.com/rjsf-team/react-jsonschema-form/issues/5990))
 - Fix `BaseInputTemplate` drawing no `allowClearTextInputs` clear button for a value of `0` ([#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
+- Fix `RatingWidget` writing a number to a field with no `type`, or one that allows both, whose `enum` or `const` lists numeric strings ([#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996))
 
 ## @rjsf/daisyui
 
 - Fix `BaseInputTemplate` drawing no `allowClearTextInputs` clear button for a value of `0` ([#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
+- Fix `RatingWidget` writing a number to a field with no `type`, or one that allows both, whose `enum` or `const` lists numeric strings ([#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996))
 
 ## @rjsf/fluentui-rc
 
 - Fix `BaseInputTemplate` drawing no `allowClearTextInputs` clear button for a value of `0` ([#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
+- Fix `RangeWidget` writing a number to a field with no `type`, or one that allows both, whose `enum` or `const` lists numeric strings ([#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996))
 
 ## @rjsf/mantine
 
 - Fix `BaseInputTemplate` drawing no `allowClearTextInputs` clear button for a value of `0` ([#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
+- Fix `RangeWidget` and the number input writing a number to a field with no `type`, or one that allows both, whose `enum` or `const` lists numeric strings ([#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996))
 
 ## @rjsf/mui
 
 - Fix `BaseInputTemplate` drawing no `allowClearTextInputs` clear button for a value of `0` ([#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
+- Fix `RangeWidget` writing a number to a field with no `type`, or one that allows both, whose `enum` or `const` lists numeric strings ([#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996))
 
 ## @rjsf/react-bootstrap
 
@@ -79,6 +86,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 ## @rjsf/shadcn
 
 - Fix `BaseInputTemplate` drawing no `allowClearTextInputs` clear button for a value of `0` ([#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997))
+- Fix `RangeWidget` writing a number to a field with no `type`, or one that allows both, whose `enum` or `const` lists numeric strings ([#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996))
 
 ## @rjsf/utils
 
@@ -650,7 +658,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - **BREAKING CHANGE:** Change a `type` list's `rjsf-field-<type>` class to name the field rendered, so a `textarea` on a `['null', 'number', 'string']` is `rjsf-field-string`. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide#a-type-list-follows-its-uiwidget-to-the-field-and-class-it-renders-breaking-change) ([#5728](https://github.com/rjsf-team/react-jsonschema-form/pull/5728), [#5446](https://github.com/rjsf-team/react-jsonschema-form/issues/5446))
 - Fix a widget registered under a built-in alias, such as `widgets={{ textarea: MyWidget }}`, switching a `type` list to the alias's type, handing it a value and defaults of the wrong type ([#5728](https://github.com/rjsf-team/react-jsonschema-form/pull/5728), [#5446](https://github.com/rjsf-team/react-jsonschema-form/issues/5446))
 - Fix `ui:required` under a `type` list depending on the list's order: a property is now required by the field on screen, which under `useFallbackUiForUnsupportedType` is the one its type selector is on ([#5728](https://github.com/rjsf-team/react-jsonschema-form/pull/5728), [#5785](https://github.com/rjsf-team/react-jsonschema-form/pull/5785), [#5446](https://github.com/rjsf-team/react-jsonschema-form/issues/5446), [#5729](https://github.com/rjsf-team/react-jsonschema-form/issues/5729))
-- **BREAKING CHANGE:** Fix `RatingWidget` drawing stars past the schema's `maximum`, or throwing on a negative one: stars now run from `minimum` up to `maximum`, at most as many as the `stars` option, so `maximum: 3` alone draws 0 to 3. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide#ratingwidget-stars-run-from-minimum-to-maximum-breaking-change) ([#5731](https://github.com/rjsf-team/react-jsonschema-form/pull/5731), [#5598](https://github.com/rjsf-team/react-jsonschema-form/issues/5598))
+- **BREAKING CHANGE:** Fix `RatingWidget` drawing stars the schema rejects, or throwing on a negative `maximum`: stars now run from `minimum`, or 1 without one, up to `maximum`, at most as many as the `stars` option, and follow `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` and `enum`, so `maximum: 3` alone draws 1 to 3. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide#ratingwidget-stars-run-from-minimum-to-maximum-breaking-change) ([#5731](https://github.com/rjsf-team/react-jsonschema-form/pull/5731), [#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996), [#5598](https://github.com/rjsf-team/react-jsonschema-form/issues/5598))
 - Fix `RatingWidget` posting a rating of `0` as an empty value in a native submit or `new FormData(form)` ([#5731](https://github.com/rjsf-team/react-jsonschema-form/pull/5731), [#5598](https://github.com/rjsf-team/react-jsonschema-form/issues/5598))
 - Fix `RatingWidget` making every star a tab stop with no arrow keys: the group is now one tab stop, on the checked star or the first, the arrow keys move to and check the next or previous star, and Space no longer scrolls the page ([#5731](https://github.com/rjsf-team/react-jsonschema-form/pull/5731), [#5598](https://github.com/rjsf-team/react-jsonschema-form/issues/5598))
 - Fix `RatingWidget` filling its first star for a `null` value, as if it were rated ([#5731](https://github.com/rjsf-team/react-jsonschema-form/pull/5731), [#5598](https://github.com/rjsf-team/react-jsonschema-form/issues/5598))
@@ -861,7 +869,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix a `FieldTemplate`, `CheckboxWidget` or `ToggleWidget` label wider than a narrow layout grid column painting over the next column: the label now wraps, breaking a long word if it has to ([#5707](https://github.com/rjsf-team/react-jsonschema-form/pull/5707), [#5651](https://github.com/rjsf-team/react-jsonschema-form/issues/5651))
 - Fix `RadioWidget` leaving a `radiogroup` no label names, such as an untitled field's, without an accessible name; it is named by its `ui:placeholder`, else `TranslatableString.RadioGroupName` ("Choose an option") ([#5713](https://github.com/rjsf-team/react-jsonschema-form/pull/5713), [#5586](https://github.com/rjsf-team/react-jsonschema-form/issues/5586))
 - Add type-ahead to `SelectWidget`: typing moves to the first option a user can reach whose label starts with what was typed, opening the list if it was closed, and repeating one letter steps through the labels starting with it ([#5722](https://github.com/rjsf-team/react-jsonschema-form/pull/5722), [#5575](https://github.com/rjsf-team/react-jsonschema-form/issues/5575))
-- **BREAKING CHANGE:** Fix `RatingWidget` drawing stars past the schema's `maximum`, or throwing on a negative one: stars now run from `minimum` up to `maximum`, at most as many as the `stars` option, so `maximum: 3` alone draws 0 to 3. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide#ratingwidget-stars-run-from-minimum-to-maximum-breaking-change) ([#5731](https://github.com/rjsf-team/react-jsonschema-form/pull/5731), [#5598](https://github.com/rjsf-team/react-jsonschema-form/issues/5598))
+- **BREAKING CHANGE:** Fix `RatingWidget` drawing stars the schema rejects, or throwing on a negative `maximum`: stars now run from `minimum`, or 1 without one, up to `maximum`, at most as many as the `stars` option, and follow `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` and `enum`, so `maximum: 3` alone draws 1 to 3. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide#ratingwidget-stars-run-from-minimum-to-maximum-breaking-change) ([#5731](https://github.com/rjsf-team/react-jsonschema-form/pull/5731), [#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996), [#5598](https://github.com/rjsf-team/react-jsonschema-form/issues/5598))
 - Fix `RatingWidget` reporting a star with a fractional value, under a fractional `minimum`, as the whole number below it ([#5731](https://github.com/rjsf-team/react-jsonschema-form/pull/5731), [#5598](https://github.com/rjsf-team/react-jsonschema-form/issues/5598))
 - Fix renaming an `additionalProperties` key remounting its field, which lost what its widget held, such as an `alt-date`'s partly picked date ([#5733](https://github.com/rjsf-team/react-jsonschema-form/pull/5733), [#5595](https://github.com/rjsf-team/react-jsonschema-form/issues/5595))
 - Fix `RatingWidget` for a rating stored as a numeric string, which now marks its star checked, focuses it and is written back as a string ([#5682](https://github.com/rjsf-team/react-jsonschema-form/pull/5682))
@@ -1656,7 +1664,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Add `toInputValue()`, which turns a widget's `value` into what an input's `value` prop takes ([#5682](https://github.com/rjsf-team/react-jsonschema-form/pull/5682))
 - Fix `useFileWidgetProps()`'s `handleRemove` removing the wrong file when an earlier item of a multiple value isn't a readable data URL, such as the `null` stored for a file that couldn't be read: it now takes the index of the file in `filesInfo`, as every theme passes it ([#5682](https://github.com/rjsf-team/react-jsonschema-form/pull/5682))
 - Fix `useAltDateWidgetProps()` reading a date part cleared to `null`, as a select with an `emptyValue` of `null` reports it, as a picked `0`, which built a date with a day, month or year of `0`, and a part set to a value that is no number, such as `'abc'`, `false` or `[]`, as `NaN` or `0`, which threw for a date-only widget or built such a date ([#5682](https://github.com/rjsf-team/react-jsonschema-form/pull/5682))
-- Add `toNumericValue()`, which reads a widget's `value`, a number or a plain decimal string, as a number, and `numericWidgetStoresString()`, which reports whether a widget that draws a number, such as a rating or a slider, writes a string ([#5682](https://github.com/rjsf-team/react-jsonschema-form/pull/5682))
+- Add `toNumericValue()`, which reads a widget's `value`, a number or a plain decimal string, as a number, and `numericWidgetStoresString()`, which reports whether a widget that draws a number, such as a rating or a slider, writes a string ([#5682](https://github.com/rjsf-team/react-jsonschema-form/pull/5682), [#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996))
 - Fix `useFileWidgetProps()` appending the next selection after a lone value of a multiple field that isn't a data URL, which the field doesn't show: the selection now replaces it ([#5682](https://github.com/rjsf-team/react-jsonschema-form/pull/5682))
 - **BREAKING CHANGE:** Change `useAltDateWidgetProps()` to read only a string value, so a number or `Date` value, which the widget can't write back, renders every alt-date widget's selects blank, where it showed that date. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide#any-members-of-the-public-types-are-specific-types-breaking-change) ([#5682](https://github.com/rjsf-team/react-jsonschema-form/pull/5682))
 - Add `offersClearButton()`, which reports whether an input with `allowClearTextInputs` offers its clear button for the value it's given, as a number, date, date-time, month, time or week input blanks a value outside its type's syntax, and offers none for a range or color input, which can't show an empty value ([#5682](https://github.com/rjsf-team/react-jsonschema-form/pull/5682), [#5752](https://github.com/rjsf-team/react-jsonschema-form/pull/5752), [#5997](https://github.com/rjsf-team/react-jsonschema-form/pull/5997), [#5600](https://github.com/rjsf-team/react-jsonschema-form/issues/5600))
