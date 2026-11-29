@@ -2,8 +2,11 @@ import { useMemo } from 'react';
 import type { FieldProps, FormContextType, RJSFSchema, StrictRJSFSchema, UiSchema } from '@rjsf/utils';
 import {
   enumOptionsIsDisabled,
+  enumOptionsValueForIndex,
   getByPath,
   getDiscriminatorFieldFromSchema,
+  groupEnumOptions,
+  isEnumOptionsGroup,
   setByPath,
   renderedOptionTitles,
   renderedOptionsUiSchema,
@@ -161,9 +164,9 @@ export default function LayoutMultiSchemaField<
   } = allUiOptions;
   const selectedOption = getByPath(formData, selectorField);
   // Where two options share a selector value, the widget offers each by its index, since the value can't tell which
-  // was picked
+  // was picked. So does one that doesn't pin the selector, whose `undefined` value would read as clearing the selection
   const selectorValues = enumOptions.map(({ value }) => value);
-  const byIndex = selectorValues.some((value, at) => selectorValues.indexOf(value) !== at);
+  const byIndex = selectorValues.some((value, at) => value === undefined || selectorValues.indexOf(value) !== at);
   // The option the selector value names, the form's pick where options a merge of lists built from the same option
   // share that value. Offered by index, options that don't pin the selector are named by the form's pick alone
   const named = getSelectedOptionIndex<S>(enumOptions, selectorField, selectedOption, (indices) =>
@@ -252,21 +255,30 @@ export default function LayoutMultiSchemaField<
     ? {
         ...uiOptions,
         enumOptions: enumOptions.map((option, index) => ({ ...option, value: index })),
-        // `ui:enumDisabled` names selector values, so each option holding one is disabled by its index.
-        // shortcut: `ui:optgroups` still names selector values, which match no index; map it too if one is used here
+        // `ui:enumDisabled` and `ui:optgroups` name selector values, so each option holding one is named by its index
         enumDisabled: selectorValues.flatMap((value, index) =>
           enumOptionsIsDisabled(value, uiOptions.enumDisabled) ? [index] : [],
         ),
+        optgroups:
+          uiOptions.optgroups &&
+          Object.fromEntries(
+            groupEnumOptions<S>(enumOptions, uiOptions.optgroups).flatMap((entry) =>
+              isEnumOptionsGroup<S>(entry) ? [[entry.label, entry.options.map(({ index }) => index)]] : [],
+            ),
+          ),
       }
     : { enumOptions, ...uiOptions };
   let widgetValue = selectedOption;
-  // The form's `onBlur`/`onFocus` are handed the selector value, as where the widget offers the values themselves
+  // The form's `onBlur`/`onFocus` are handed the selector value, as where the widget offers the values themselves, and a
+  // cleared select's `ui:emptyValue` as it is
   let handleWidgetBlur = handleBlur;
   let handleWidgetFocus = onFocus;
   if (byIndex) {
+    const selectorValueOf = (index: unknown) =>
+      enumOptionsValueForIndex<S>(index as string | number, enumOptions, index);
     widgetValue = shownOptionIndex >= 0 ? shownOptionIndex : undefined;
-    handleWidgetBlur = (blurId, index) => handleBlur(blurId, enumOptions[Number(index)]?.value);
-    handleWidgetFocus = (focusId, index) => onFocus(focusId, enumOptions[Number(index)]?.value);
+    handleWidgetBlur = (blurId, index) => handleBlur(blurId, selectorValueOf(index));
+    handleWidgetFocus = (focusId, index) => onFocus(focusId, selectorValueOf(index));
   }
 
   return (

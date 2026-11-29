@@ -192,7 +192,8 @@ class SchemaUtils<
   }
 
   /** Finds the option of `schema['any/oneOf']` a field renders for `formData`: with a discriminator, the option whose
-   * `properties[discriminator].default` or `.const` matches the `formData[discriminator]` value, and with none, the option
+   * `properties[discriminator].default` or `.const` matches the `formData[discriminator]` value, or whose `.enum` holds
+   * it, the one `getClosestMatchingOption()` picks for the data among several holding it, and with none, the option
    * `getClosestMatchingOption()` picks for the data.
    *
    * @param schema - The schema element in which to search for the selected oneOf option

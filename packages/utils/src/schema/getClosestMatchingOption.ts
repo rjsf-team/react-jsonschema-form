@@ -925,21 +925,25 @@ function scoreOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
       return score;
     };
   };
-  const simpleMatch = simpleDiscriminatorMatch(optionNodes, formData, discriminatorField);
-  if (simpleMatch !== undefined) {
-    return { index: simpleMatch, score: scoreOfMatch(simpleMatch) };
+  // Options sharing the data's discriminator value, such as those a merge of lists builds from one option, are matched
+  // and scored by the whole option, the discriminator having matched each
+  const shared = simpleDiscriminatorMatch(optionNodes, formData, discriminatorField);
+  if (shared?.length === 1) {
+    return { index: shared[0], score: scoreOfMatch(shared[0]) };
   }
+  const pool = shared ?? [...optionNodes.keys()];
   const validIndexes =
     formData === undefined
       ? []
-      : optionNodes.flatMap((option, index) =>
-          optionMatches<S, F>(context, formData, option, relax, discriminatorField) ? [index] : [],
+      : pool.filter((index) =>
+          optionMatches<S, F>(context, formData, optionNodes[index], relax, shared ? undefined : discriminatorField),
         );
   if (validIndexes.length === 1) {
     return { index: validIndexes[0], score: scoreOfMatch(validIndexes[0]) };
   }
-  // With no option matching, every option is a candidate, and the pick is always one of the candidates
-  const candidates = validIndexes.length > 0 ? validIndexes : [...options.keys()];
+  // With no option matching, every option is a candidate, or each sharing the discriminator value, and the pick is
+  // always one of the candidates
+  const candidates = validIndexes.length > 0 ? validIndexes : pool;
   // A tie keeps the selected option where it is a candidate
   const first = candidates.includes(selectedOption) ? selectedOption : candidates[0];
   let best = { index: first, score: optionScore(first) };
@@ -969,7 +973,7 @@ function scoreOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
     const ranks = tied.map((index) => tieRank<S>(formData, optionNodes[index], scored[index]?.schema));
     best = { index: tied[ranks.indexOf(Math.max(...ranks))], score: best.score };
   }
-  const score = (validIndexes.includes(best.index) ? 1 : 0) + best.score;
+  const score = (shared !== undefined || validIndexes.includes(best.index) ? 1 : 0) + best.score;
   return { index: best.index, score: () => score };
 }
 
@@ -1017,10 +1021,13 @@ export function closestOption<S extends StrictRJSFSchema = RJSFSchema, F extends
 }
 
 /** Determines which of the given `options` provided most closely matches the `formData`. An option whose
- * discriminator property's `const` or `enum` holds the data's value wins outright. Otherwise the index of the one option
- * that matches the data, as `getFirstMatchingOption()` matches an option, is returned when exactly one does.
+ * discriminator property's `const` or `enum` holds the data's value wins outright where no later option's holds it too;
+ * where several do, such as the options a merge of lists builds from one option, only those are matched, each as a
+ * whole. Otherwise the index of the one option that matches the data, as `getFirstMatchingOption()` matches an option,
+ * is returned when exactly one does.
  *
- * Otherwise the options that match, or all of them when none does, are the candidates: each is scored by how closely
+ * Otherwise the options that match, or all of them (all those holding the discriminator value, where several do) when
+ * none does, are the candidates: each is scored by how closely
  * its properties and type match the data, and the candidate with the best score is returned. A tie among options the
  * data matches goes to the one holding each key its scope requires and declaring the most keys the data holds. A tied
  * `selectedOption` written in the list keeps the tie, and one a merge of lists built, as a `then` list merged with the
