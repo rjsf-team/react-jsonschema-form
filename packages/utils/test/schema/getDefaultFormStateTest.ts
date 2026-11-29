@@ -486,6 +486,41 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               fill({ type: 'object', properties: { o: { ...tagged, type: 'object', const: { kind: 'y' } } } }),
             ).toStrictEqual({ o: { kind: 'y' } });
           });
+
+          it.each<[string, RJSFSchema['default']]>([
+            ['an empty object', {}],
+            ["another option's value", { kind: 'x' }],
+            ['spelled out as undefined', undefined],
+          ])("as it selects the one the field's own const matches, over a default of its own that is %s", (_, own) => {
+            const o: RJSFSchema = { ...tagged, type: 'object', const: { kind: 'y' }, default: own };
+            expect(fill({ type: 'object', properties: { o } })).toStrictEqual({ o: { kind: 'y' } });
+          });
+
+          it.each<[string, RJSFSchema, RJSFSchema]>([
+            ["an ancestor's default", { default: { o: { b: 1 } } }, {}],
+            ["an ancestor's const", { const: { o: { b: 1 } } }, {}],
+            ["the field's own const", {}, { const: { b: 1 } }],
+          ])(
+            'unless a ui:initialValue takes the place of %s, which picks the option that holds it',
+            (_, root, field) => {
+              const o: RJSFSchema = {
+                ...field,
+                type: 'object',
+                [key]: ['a', 'b'].map((name) => ({ properties: { [name]: { type: 'number' } }, required: [name] })),
+              };
+              const start = (initialValue: unknown) =>
+                getDefaultFormState(
+                  { validator: testValidator },
+                  {
+                    schema: { ...root, type: 'object', properties: { o } },
+                    uiSchema: { o: { 'ui:initialValue': initialValue } },
+                  },
+                );
+
+              expect(start({ a: 5 })).toStrictEqual({ o: { a: 5 } });
+              expect(start({ b: 5 })).toStrictEqual({ o: { b: 5 } });
+            },
+          );
         },
       );
       it("hands none of an ancestor's const to the children of a field whose type can't hold the value it gives", () => {
