@@ -359,15 +359,28 @@ describe('a declared field', () => {
     });
   });
 
-  it('holds nothing on a null option its own type leaves out', async () => {
-    const { getFormData } = createFormComponent({
-      schema: { type: 'object', properties: { x: { type: 'object', oneOf: [{ ...OBJ, title: 'Obj' }, NIL] } } },
-      initialFormData: { x: { a: 'A' } },
+  describe.each(['anyOf', 'oneOf'] as const)('whose own type leaves null out, offering a null option by %s', (key) => {
+    const objectField = (none: RJSFSchema): RJSFSchema => ({
+      type: 'object',
+      definitions: nullableField(key).definitions,
+      properties: { x: { type: 'object', [key]: [{ ...OBJ, title: 'Obj' }, none] } },
     });
 
-    await user.selectOptions(selector(), 'Nil');
+    it.each(nullSpellings)('holds nothing once the user picks it, spelled as %s', async (_spelling, none) => {
+      const { node, getFormData, onSubmit, onError } = createFormComponent({
+        schema: objectField(none),
+        initialFormData: { x: { a: 'A' } },
+        noHtml5Validate: true,
+      });
 
-    expect(getFormData()).toStrictEqual({ x: undefined });
+      await user.selectOptions(selector(), 'Nil');
+
+      expect(selector()).toHaveDisplayValue('Nil');
+      expect(getFormData()).toStrictEqual({ x: undefined });
+      await submitForm(node, user);
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('holds null on a null option its own type leaves out but nullable allows', async () => {

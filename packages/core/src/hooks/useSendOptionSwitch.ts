@@ -6,6 +6,7 @@ import {
   deepEqualsUndefinedAsMissing,
   getDiscriminatorFieldFromSchema,
   getRenderedOptionSchema,
+  getSchemaType,
   getValidationTarget,
   getXxxOfKey,
   hasSchemaMarker,
@@ -151,10 +152,12 @@ export default function useSendOptionSwitch(fieldPath: FieldPath) {
       // an optional one can still be submitted
       const isNullOption =
         newOption !== undefined &&
-        (newOption.type === 'null' || (isConstant<S>(newOption) && toConstant<S>(newOption) === null));
+        (getSchemaType<S>(newOption) === 'null' || (isConstant<S>(newOption) && toConstant<S>(newOption) === null));
+      const holdsNull = isEntry || ownTypeAllowsNull(schema);
+      // `formDataForNewOption()` gives `null` or `undefined` for a `null` option depending on how it is written
       const value =
-        newFormData === undefined && isNullOption && (isEntry || ownTypeAllowsNull(schema))
-          ? (null as V)
+        isNullOption && (newFormData === undefined || newFormData === null)
+          ? storedValue(holdsNull ? (null as V) : undefined, fieldPath, isEntry)
           : storedValue(newFormData, fieldPath, isEntry);
       // The switch clears the discriminator where the option switched to writes no value for it, see
       // `formDataForNewOption()`, and the form keeps that clear rather than fill a `default` naming another option
