@@ -989,6 +989,34 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
       });
       expect(schemaUtils.sanitizeDataForNewSchema(typed(to), typed(from), { v: value })).toEqual({ v: expected });
     });
+    it('sanitizes a container whose type the new schema drops by the keys and items it declares, as Form does', () => {
+      const sanitize = (to: RJSFSchema, from: RJSFSchema, v: unknown) =>
+        schemaUtils.sanitizeDataForNewSchema(
+          { type: 'object', properties: { v: to } },
+          { type: 'object', properties: { v: from } },
+          { v },
+        );
+      const object: RJSFSchema = { type: 'object', properties: { a: { type: 'string' } } };
+      expect(sanitize({ properties: { b: { type: 'string' } } }, object, { a: 'x', b: 'y' })).toEqual({
+        v: { b: 'y' },
+      });
+      expect(sanitize({ properties: { a: { type: 'number' } } }, object, { a: 'x' })).toEqual({ v: {} });
+      const filled = { ...object, default: { a: 'x' } };
+      expect(sanitize({ properties: object.properties, default: { a: 'y' } }, filled, { a: 'x' })).toEqual({
+        v: { a: 'y' },
+      });
+      const list: RJSFSchema = { type: 'array', items: { type: ['string', 'number'] } };
+      expect(sanitize({ items: { type: 'number' } }, list, ['a', 1])).toEqual({ v: [1] });
+    });
+    it('judges the type of an item by the branch its own value picks, as Form does', () => {
+      testValidator.setReturnValues?.({ isValid: [false, true, true, false] });
+      const items = (schema: RJSFSchema): RJSFSchema => ({ type: 'array', items: schema });
+      const conditional: RJSFSchema = { if: { type: 'number' }, then: { type: 'number' }, else: { type: 'string' } };
+      expect(
+        schemaUtils.sanitizeDataForNewSchema(items(conditional), items({ type: ['number', 'string'] }), [5, 'a']),
+      ).toStrictEqual([5, 'a']);
+      testValidator.reset?.();
+    });
     it('keeps a null as the new schema adds nullable: true', () => {
       const typed = (v: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { v } });
       expect(

@@ -490,6 +490,13 @@ function judgesByItem(value: unknown, oldFieldDefault: () => unknown, isMultiSel
   return holdsObject(value) && !isMultiSelect() && !deepEquals(value, oldFieldDefault());
 }
 
+/** Whether a field or its option declares `properties` other than the stubs `retrieveSchema()` adds for the data's extra
+ * keys
+ */
+function declaresProperties<S extends StrictRJSFSchema>(layers: readonly S[]): boolean {
+  return [...propertiesOf(layers).values()].some((property) => !hasSchemaMarker(property, ADDITIONAL_PROPERTY_FLAG));
+}
+
 /** Whether the defaults fill a field's object key by key, as `sanitizeDataForNewSchema()` reads it: the field's own
  * `type` read as `getSchemaType()` reads it, so a type list renders as the type it names first, or, for an untyped item
  * alone, whether it or its option declares `properties` other than the stubs `retrieveSchema()` adds for the data's
@@ -499,10 +506,7 @@ function fillsKeyByKey<S extends StrictRJSFSchema>(layers: readonly S[], isItem:
   if (own.type !== undefined) {
     return getSchemaType<S>(own) === 'object';
   }
-  return (
-    isItem &&
-    [...propertiesOf(layers).values()].some((property) => !hasSchemaMarker(property, ADDITIONAL_PROPERTY_FLAG))
-  );
+  return isItem && declaresProperties(layers);
 }
 
 /** The values a field offers: its `enum`, or the constants of options that are all constants */
@@ -641,7 +645,9 @@ function judge<S extends StrictRJSFSchema>(
   }
   // A value is rejected by its type only where the new schema declares one that leaves out an old type and can't hold
   // the value itself, a property as an item, as `sanitizeDataForNewSchema()` reads it
-  if (typeChangeClears(before.type, now.type, value, keywordOf(newLayers, 'nullable') === true)) {
+  // One declaring none is rendered as an object by its `properties`, which can't hold another value
+  const heldType = now.type ?? (declaresProperties(newLayers) ? 'object' : undefined);
+  if (typeChangeClears(before.type, heldType, value, keywordOf(newLayers, 'nullable') === true)) {
     return DROP;
   }
   if (now.const !== undefined && !deepEquals(now.const, value)) {

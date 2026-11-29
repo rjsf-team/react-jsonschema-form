@@ -4589,6 +4589,26 @@ describe('judging a field by the value the fill writes for it (#5825)', () => {
     };
   };
 
+  it.each<[string, RJSFSchema, unknown]>([
+    ['an array', { type: 'array', items: { type: 'string' } }, ['q']],
+    ['a string', { type: 'string' }, 'abc'],
+  ])('clears %s where the new schema declares no type but renders an object', (_, v, value) => {
+    const typed = (schema: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { v: schema } });
+    const to: RJSFSchema = { properties: { x: { type: 'string', default: 'd' } } };
+    const { form, utils } = sanitizedBoth(typed(v), typed(to), { v: value });
+
+    expect(form).toEqual({ v: { x: 'd' } });
+    expect(utils).toEqual({});
+  });
+
+  it('clears a value no untyped option of the new schema holds', () => {
+    const typed = (schema: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { v: schema } });
+    const to: RJSFSchema = { anyOf: [{ type: 'object', properties: { a: { type: 'string' } } }, { type: 'number' }] };
+    const { utils } = sanitizedBoth(typed({ type: 'string' }), typed(to), { v: 'a' });
+
+    expect(utils).toEqual({});
+  });
+
   it("swaps an array item holding its array's old default at its index for the new one (#5826)", () => {
     const listWith = (d: string[]): RJSFSchema => ({
       type: 'object',
