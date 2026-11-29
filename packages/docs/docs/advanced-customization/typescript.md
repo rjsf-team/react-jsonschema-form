@@ -113,7 +113,7 @@ Type the schema as `RJSFSchema` and the data with `T` instead.
 
 #### Keywords of your own
 
-`RJSFSchema` is the `JSONSchema7` of `@types/json-schema`, which `@rjsf/utils` augments with the later-draft, OpenAPI and Ajv keywords RJSF or its validators read.
+`RJSFSchema` is an interface extending the `JSONSchema7` of `@types/json-schema`, which `@rjsf/utils` augments with the later-draft, OpenAPI and Ajv keywords RJSF or its validators read.
 Declare a keyword RJSF doesn't read the same way, so that it type-checks at every depth of a schema:
 
 ```ts

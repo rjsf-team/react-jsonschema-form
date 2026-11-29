@@ -11,10 +11,15 @@ interface Manifest {
 }
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const IMPORT = /(?:\bfrom|\bimport)\s*\(?\s*["']([^"'.][^"']*)["']/g;
-// Matches strings too, and keeps them, so a `/*` in one, as in `"image/*"`, starts no comment
-const STRING_OR_COMMENT = /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|\/\*[\s\S]*?\*\/|\/\/.*/g;
-const withoutComments = (source: string) => source.replaceAll(STRING_OR_COMMENT, (_, string?: string) => string ?? '');
+// A string or comment that isn't a module specifier is a match of its own, so its text is never read as an import
+const IMPORT_STRING_OR_COMMENT =
+  /\b(?:from|import)\s*\(?\s*["'](?<specifier>[^"'.][^"']*)["']|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?<template>(?:[^`\\]|\\.)*)`|\/\*[\s\S]*?\*\/|\/\/.*/g;
+const importsIn = (source: string): string[] =>
+  [...source.matchAll(IMPORT_STRING_OR_COMMENT)].flatMap(({ groups: { specifier, template = '' } = {} }) =>
+    specifier
+      ? [specifier]
+      : [...template.matchAll(/\$\{([^}]*)\}/g)].flatMap(([, interpolation]) => importsIn(interpolation)),
+  );
 const packageOf = (specifier: string) =>
   specifier
     .split('/')
@@ -37,9 +42,7 @@ const undeclared = published.flatMap(({ directory, manifest }) => {
   const declared = { ...manifest.dependencies, ...manifest.peerDependencies };
   const isDeclared = (name: string) => name in declared || `@types/${name.replace(/^@(.+)\//, '$1__')}` in declared;
   return globSync(join(directory, 'lib/**/*.d.ts'), { cwd: root }).flatMap((file) => {
-    const imported = [...withoutComments(readFileSync(join(root, file), 'utf8')).matchAll(IMPORT)].map(([, name]) =>
-      packageOf(name),
-    );
+    const imported = importsIn(readFileSync(join(root, file), 'utf8')).map(packageOf);
     return [...new Set(imported)].filter((name) => !isDeclared(name)).map((name) => `${file}: ${name}`);
   });
 });
