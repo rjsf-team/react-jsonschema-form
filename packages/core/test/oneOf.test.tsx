@@ -5315,6 +5315,18 @@ describe('oneOf', () => {
           'b',
         ],
         [
+          "replaces the field's own default by the default of the new option",
+          { type: 'string', default: 'p', anyOf: [{ title: 'A' }, { title: 'B', default: 'b' }] },
+          'p',
+          'b',
+        ],
+        [
+          "keeps the field's own default for an option with none",
+          { type: 'string', default: 'p', anyOf: [{ title: 'A' }, { title: 'B' }] },
+          'p',
+          'p',
+        ],
+        [
           'clears a string a date input cannot show',
           { type: 'string', anyOf: [{ title: 'A' }, DATE] },
           'abcd',
@@ -5335,6 +5347,18 @@ describe('oneOf', () => {
         await user.selectOptions(elementOf(node, 'select[id^="root_v__"]'), 'B');
 
         expect(getFormData()).toEqual({ v: expected });
+      });
+
+      it('takes the ui:initialValue of the new option where the field still holds that of the old one', async () => {
+        const { node, getFormData } = createFormComponent({
+          schema: { type: 'object', properties: { v: { type: 'string', anyOf: [{ title: 'A' }, { title: 'B' }] } } },
+          uiSchema: { v: { anyOf: [{ 'ui:initialValue': 'a' }, { 'ui:initialValue': 'b' }] } },
+        });
+        expect(getFormData()).toEqual({ v: 'a' });
+
+        await user.selectOptions(elementOf(node, 'select[id^="root_v__"]'), 'B');
+
+        expect(getFormData()).toEqual({ v: 'b' });
       });
 
       it.each<[string, RJSFSchema, unknown, unknown]>([

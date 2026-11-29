@@ -541,10 +541,11 @@ export default function formDataForNewOption<
       // whole value rather than per key: an array, or a scalar the new option's type holds, which is all
       // `sanitizeDataForNewSchema()` carries across. The value has to stop matching more often than the fill has
       // nothing to write, so it is tested first
+      // A scalar the form filled from elsewhere, the field's own `default` or a `ui:initialValue`, is no more the user's
       newFormData !== undefined &&
       oldOptionForDefaults &&
-      declaresOwnValue<S>(newOptionForDefaults) &&
-      declaresOwnValue<S>(oldOptionForDefaults) &&
+      (!Array.isArray(newFormData) ||
+        (declaresOwnValue<S>(newOptionForDefaults) && declaresOwnValue<S>(oldOptionForDefaults))) &&
       holdsOldOptionDefault() &&
       defaultsForNewOption() !== undefined
     ) {

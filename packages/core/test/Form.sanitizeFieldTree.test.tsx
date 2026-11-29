@@ -1,6 +1,6 @@
 import { createRef, useState } from 'react';
 import type { DefaultFormStateBehavior, RJSFSchema, UiSchema } from '@rjsf/utils';
-import { buttonId, createSchemaUtils, getByPath } from '@rjsf/utils';
+import { buttonId, createSchemaUtils, getByPath, isSchemaObject } from '@rjsf/utils';
 import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -2036,6 +2036,53 @@ describe('sanitize as a diff of the field trees before and after a change', () =
         rerender(<Form ref={ref} schema={after} {...props} />);
 
         expect(ref.current?.getFormData()).toStrictEqual({ q: '2026-01-02', l: ['2026-01-02'] });
+      });
+
+      it.each<[string, RJSFSchema, RJSFSchema]>([
+        ['const', { const: 'none' }, { const: '2026-01-02' }],
+        ['enum', { enum: ['none'] }, { enum: ['2026-01-02'] }],
+      ])('replaces a string a date input cannot show by the new %s', (_, old, next) => {
+        const listOf = (items: RJSFSchema): RJSFSchema => ({
+          type: 'object',
+          properties: { p: items, l: { type: 'array', items } },
+        });
+        const ref = createRef<FormRef>();
+        const props = { validator, initialFormData: { p: 'none', l: ['none'] } };
+        const before = listOf({ type: 'string', ...old });
+        const after = listOf({ type: 'string', format: 'date', ...next });
+        const { rerender } = render(<Form ref={ref} schema={before} {...props} />);
+
+        rerender(<Form ref={ref} schema={after} {...props} />);
+
+        const expected = old.const === undefined ? [] : ['2026-01-02'];
+        expect(ref.current?.getFormData()).toStrictEqual({ p: '2026-01-02', l: expected });
+        expect(
+          createSchemaUtils({ validator }, after).sanitizeDataForNewSchema(after, before, props.initialFormData),
+        ).toEqual({ p: '2026-01-02', l: expected });
+      });
+
+      it.each<[string, RJSFSchema, unknown]>([
+        ['a text input', { type: ['number', 'string'] }, 'x'],
+        ['a multi-select', { type: 'array', uniqueItems: true, items: { type: 'string', enum: ['x', 'y'] } }, ['x']],
+      ])('keeps a string %s shows as its format changes', (_, p, value) => {
+        const schemaOf = (property: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { p: property } });
+        const dated = isSchemaObject(p.items)
+          ? { ...p, items: { ...p.items, format: 'date' } }
+          : { ...p, format: 'date' };
+        const ref = createRef<FormRef>();
+        const props = { validator, initialFormData: { p: value } };
+        const { rerender } = render(<Form ref={ref} schema={schemaOf(p)} {...props} />);
+
+        rerender(<Form ref={ref} schema={schemaOf(dated)} {...props} />);
+
+        expect(ref.current?.getFormData()).toStrictEqual({ p: value });
+        expect(
+          createSchemaUtils({ validator }, schemaOf(dated)).sanitizeDataForNewSchema(
+            schemaOf(dated),
+            schemaOf(p),
+            props.initialFormData,
+          ),
+        ).toEqual({ p: value });
       });
 
       it('agrees with sanitizeDataForNewSchema()', () => {

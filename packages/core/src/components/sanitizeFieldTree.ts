@@ -553,6 +553,7 @@ function guessedStubRenders<S extends StrictRJSFSchema>(value: unknown, layers: 
  * its stub renders, see `guessedStubRenders()`, unless the value equals what the old field's defaults fill in, such as
  * its `default`, its `const` or an empty object, which no data can tell apart from a value the user chose.
  *
+ * @param isChoice - Whether the value is an item the new schema picks in a multi-select
  * @param acceptsNull - Whether the field's new schema holds `null`, asked only of a `null` item
  * @param isFilledByOldDefaults - Whether a value is what the defaults filled the old field with, asked only of a field
  *   that turns into a guessed extra key
@@ -569,6 +570,7 @@ function judge<S extends StrictRJSFSchema>(
   oldDefault: unknown,
   newDefault: unknown,
   isItem: boolean,
+  isChoice: boolean,
   acceptsNull: () => boolean,
   isFilledByOldDefaults: (value: unknown) => boolean,
   oldFillOut: (value: unknown) => unknown,
@@ -579,8 +581,16 @@ function judge<S extends StrictRJSFSchema>(
   // A guessed stub reads as having no constraints, so an old schema that only implies its type, through `items` or
   // `properties`, would compare equal to it and keep a value the stub cannot render
   const becomesGuessed = turnsGuessed(oldLayers, newLayers);
-  // A string a new date or time input can't show would be submitted without the user seeing it
-  const isHidden = formatChangeClears(keywordOf(oldLayers, 'format'), keywordOf(newLayers, 'format'), value);
+  // A string a new date or time input can't show would be submitted without the user seeing it. A multi-select shows
+  // every item it lists, whatever their `format`
+  const isHidden =
+    !isChoice &&
+    formatChangeClears(
+      keywordOf(oldLayers, 'format'),
+      keywordOf(newLayers, 'format'),
+      value,
+      newLayers[newLayers.length - 1].type,
+    );
   if (!becomesGuessed && deepEquals(before, now)) {
     return isHidden ? DROP : undefined;
   }
@@ -647,7 +657,7 @@ function judge<S extends StrictRJSFSchema>(
   // rendered as an object, by its `properties` or `additionalProperties`, which can't hold another value
   const rendersObject = newLayers.some((layer) => getSchemaType<S>(layer) === 'object');
   const heldType = now.type ?? (now.const === undefined && rendersObject ? 'object' : undefined);
-  if (isHidden || typeChangeClears(before.type, heldType, value, keywordOf(newLayers, 'nullable') === true)) {
+  if (typeChangeClears(before.type, heldType, value, keywordOf(newLayers, 'nullable') === true)) {
     return DROP;
   }
   if (now.const !== undefined && !deepEquals(now.const, value)) {
@@ -663,7 +673,8 @@ function judge<S extends StrictRJSFSchema>(
     }
     return values.length === 1 ? values[0] : DROP;
   }
-  return undefined;
+  // Last, so a hidden string a new `const` or `enum` replaces takes what replaces it
+  return isHidden ? DROP : undefined;
 }
 
 /** The subschemas the properties of a field are rendered with, an option's over the field's own. A `true` property
@@ -747,6 +758,8 @@ interface FieldPair<S> {
   fillsAlike: () => boolean;
   /** Whether the field is an array item, whose `null` or `undefined` is a placeholder the item's schema judges */
   isItem: boolean;
+  /** Whether the field is an item the new schema picks in a multi-select */
+  isChoice?: boolean;
   /** Whether the field was in the data before: a property holding a value, or an item of an array the data held */
   hasOld: boolean;
   /** `oldRaw` and `newRaw` retrieved for their values, when the caller has them */
@@ -1132,9 +1145,14 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // The new default's rows an array still holding its old filled default whole follows, see below
   let newRows: { filled: unknown[]; declaredLength: number } | undefined;
   // A multi-select's values are one choice, so no value takes its array's `default` at its position
+  let newMultiSelect: boolean | undefined;
+  const isNewMultiSelect = () => {
+    newMultiSelect ??= ctx.schemaUtils.isMultiSelect(newFillSchema);
+    return newMultiSelect;
+  };
   let multiSelect: boolean | undefined;
   const isMultiSelect = () => {
-    multiSelect ??= ctx.oldSchemaUtils.isMultiSelect(oldFillSchema) || ctx.schemaUtils.isMultiSelect(newFillSchema);
+    multiSelect ??= isNewMultiSelect() || ctx.oldSchemaUtils.isMultiSelect(oldFillSchema);
     return multiSelect;
   };
   // The edited value and the values holding it are the user's
@@ -1170,6 +1188,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
       oldDefault,
       newDefault,
       isItem,
+      pair.isChoice === true,
       acceptsNull,
       (value) => isOldFill(ctx, oldLayers, oldFieldDefault(), oldPath, shownHere, value),
       // The field filled alone reads the uiSchema, which its own fill, through the option it showed, doesn't
@@ -1468,6 +1487,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
           },
           fillsAlike: fillsAlikeBelow,
           isItem: true,
+          isChoice: isNewMultiSelect(),
           hasOld: Array.isArray(oldValue),
           oldPath: oldPath && hasPrevious ? [...oldPath, Number(previousIndex)] : undefined,
           shownAbove: shownHere,

@@ -1008,6 +1008,13 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
       ['clears a string the enum leaves out', { type: 'string' }, { type: 'string', enum: ['y'] }, 'x', undefined],
       ['keeps a string equal to the const', { type: 'string' }, { type: 'string', const: 'x' }, 'x', 'x'],
       ['clears a string the const rejects', { type: 'string' }, { type: 'string', const: 'y' }, 'x', undefined],
+      [
+        'keeps a string a type list shows in a text input',
+        { type: ['number', 'string'] },
+        { type: ['number', 'string'], format: 'date' },
+        'x',
+        'x',
+      ],
       ['clears a string a date input hides', { type: 'string' }, { type: 'string', format: 'date' }, 'x', undefined],
       [
         'keeps a string a date input hides where the format is the same',
@@ -1018,6 +1025,24 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
       ],
     ])('%s as a whole (#5944)', (_, oldSchema, newSchema, data, expected) => {
       expect(schemaUtils.sanitizeDataForNewSchema(newSchema, oldSchema, data)).toEqual(expected);
+    });
+    it('keeps a scalar a type list naming object beside properties holds (#5944)', () => {
+      const newSchema: RJSFSchema = { type: ['string', 'object'], properties: { a: { type: 'string' } } };
+      expect(schemaUtils.sanitizeDataForNewSchema(newSchema, { type: 'string' }, 'x')).toBe('x');
+      expect(schemaUtils.sanitizeDataForNewSchema({ ...newSchema, type: ['object', 'null'] }, {}, null)).toEqual({});
+    });
+    it('drops an item a date input hides though its enum lists it, as a property is cleared (#5944)', () => {
+      const schemaOf = (text: RJSFSchema): RJSFSchema => ({
+        type: 'object',
+        properties: { p: text, l: { type: 'array', items: text } },
+      });
+      expect(
+        schemaUtils.sanitizeDataForNewSchema(
+          schemaOf({ type: 'string', format: 'date', enum: ['x', '2026-01-02'] }),
+          schemaOf({ type: 'string' }),
+          { p: 'x', l: ['x', '2026-01-02'] },
+        ),
+      ).toEqual({ l: ['2026-01-02'] });
     });
     it('clears a string a date input hides from a property and drops it as an item (#5944)', () => {
       const schemaOf = (text: RJSFSchema): RJSFSchema => ({

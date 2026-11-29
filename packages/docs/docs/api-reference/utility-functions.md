@@ -675,14 +675,16 @@ value `String()` throws for is spelled as its type
 
 ### formatChangeClears()
 
-Says whether a field's `format` changing from `oldFormat` to `newFormat` clears `value`: the new one is `date`, `time`, `date-time` or `iso-date-time`, and the value is a string its input can't show, which the form would submit without the user seeing it.
+Says whether a field's `format` changing from `oldFormat` to `newFormat` clears `value`: the new one is `date`, `time`, `iso-time`, `date-time`, `datetime` or `iso-date-time`, and the value is a string its input can't show, which the form would submit without the user seeing it.
 This is how `sanitizeDataForNewSchema()` and `Form` judge a property and an array item alike.
+A tuple position whose constraints are otherwise alike keeps its string, since dropping it would clear the array, and so does an item of a multi-select, which shows it.
 
 #### Parameters
 
 - oldFormat: unknown - The `format` a schema declared before the change, if any
 - newFormat: unknown - The `format` it declares after the change, if any
 - value: unknown - The value the field holds
+- [newType]: StrictRJSFSchema['type'] - The `type` the schema declares after the change. A `type` list rendered as another of its types, as `['number', 'string']` is, has a text input, which a `format` doesn't change and which shows any string
 
 #### Returns
 

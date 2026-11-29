@@ -20,6 +20,8 @@ import isContainerValue from '../isContainerValue.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
 import isPlainObject from '../isPlainObject.ts';
 import isWholeValueSelect from '../isWholeValueSelect.ts';
+import offersClearButton from '../offersClearButton.ts';
+import offsetTimeToLocalTime from '../offsetTimeToLocalTime.ts';
 import { getByPath, hasByPath } from '../pathUtils.ts';
 import type {
   FormContextType,
@@ -262,15 +264,25 @@ export function typeChangeClears(oldType: unknown, newType: unknown, value: unkn
   return value === undefined || !(typeAllows(newType, value) || (value === null && isNullable));
 }
 
-const DATE_SYNTAX = /^\d{4,}-\d{2}-\d{2}$/;
-const TIME_SYNTAX = /^\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/i;
+/** The local time a `value` carrying an offset shows as, without the digits past its milliseconds: a native input blanks a
+ * time spelling more, as a microsecond timestamp does, but it is a valid one a theme's picker can show, so it is kept
+ */
+const localTimeOf = (value: string) => offsetTimeToLocalTime(value).replace(/(\.\d{3})\d+$/, '$1');
+const showsDate = (value: string) => offersClearButton(value, 'date');
+const showsTime = (value: string) => offersClearButton(localTimeOf(value), 'time');
 const showsDateTime = (value: string) => Boolean(utcToLocal(value));
+const showsIsoDateTime = (value: string) => {
+  const local = localTimeOf(value);
+  return showsDate(local) || offersClearButton(local, 'datetime-local');
+};
 /** For each `format` whose input shows nothing for a string of another syntax, what it shows a string by */
 const SHOWN_FORMATS = new Map<unknown, (value: string) => boolean>([
-  ['date', (value) => DATE_SYNTAX.test(value)],
-  ['time', (value) => TIME_SYNTAX.test(value)],
+  ['date', showsDate],
+  ['time', showsTime],
+  ['iso-time', showsTime],
   ['date-time', showsDateTime],
-  ['iso-date-time', showsDateTime],
+  ['datetime', showsDateTime],
+  ['iso-date-time', showsIsoDateTime],
 ]);
 
 /** Says whether a field's `format` changing from `oldFormat` to `newFormat` clears `value`: the new one is a date or time
@@ -280,10 +292,20 @@ const SHOWN_FORMATS = new Map<unknown, (value: string) => boolean>([
  * @param oldFormat - The `format` a schema declared before the change, if any
  * @param newFormat - The `format` it declares after the change, if any
  * @param value - The value the field holds
+ * @param [newType] - The `type` the schema declares after the change. A `type` list rendered as another of its types, as
+ *   `['number', 'string']` is, has a text input, which a `format` doesn't change and which shows any string
  * @returns - Whether the format change clears the value
  */
-export function formatChangeClears(oldFormat: unknown, newFormat: unknown, value: unknown): boolean {
+export function formatChangeClears(
+  oldFormat: unknown,
+  newFormat: unknown,
+  value: unknown,
+  newType?: StrictRJSFSchema['type'],
+): boolean {
   if (oldFormat === newFormat || typeof value !== 'string' || value === '') {
+    return false;
+  }
+  if (Array.isArray(newType) && getSchemaType({ type: newType }) !== 'string') {
     return false;
   }
   const shows = SHOWN_FORMATS.get(newFormat);
@@ -466,8 +488,8 @@ function replacementForInvalidEnumValue<S extends StrictRJSFSchema = RJSFSchema>
 
 /** Whether `schema` holds the scalar `value` as it is: one of the types it declares allows the value, and its `const`,
  * `enum` or constant options, where it declares any, list it. Every other constraint, such as a `maxLength` or a
- * `minimum`, is left to validation, as an array's `minItems` is, and a `format` to `formatChangeClears()`. A schema declaring no type holds nothing as it is,
- * since no field of its own renders the value
+ * `minimum`, is left to validation, as an array's `minItems` is, and a `format` to `formatChangeClears()`. A schema
+ * declaring no type holds nothing as it is, since no field of its own renders the value
  */
 function holdsScalar<S extends StrictRJSFSchema>(schema: S, rootSchema: S, value: unknown): boolean {
   const types = getSchemaOwnTypes<S>(schema);
@@ -482,9 +504,9 @@ function holdsScalar<S extends StrictRJSFSchema>(schema: S, rootSchema: S, value
  * schema does not contain any properties, then `undefined` is returned to clear all the form data. Due to the nature
  * of schemas, this sanitization happens recursively for nested objects of data. Also, any properties in the old schema
  * that are non-existent in the new schema, or that hold a value the `type` it changes them to can't hold (see
- * `typeChangeClears()`), are removed from the data at every level, as is a property whose value the new schema rejects.
- * A property the data holds as `undefined` stays so where both schemas constrain it alike, and is otherwise removed
- * unless a value replaces it. The data sanitization process has the following flow:
+ * `typeChangeClears()`) or a string the new `format` can't show (see `formatChangeClears()`), are removed from the data
+ * at every level, as is a property whose value the new schema rejects. A property the data holds as `undefined` stays so
+ * where both schemas constrain it alike, and is otherwise removed unless a value replaces it. The data sanitization process has the following flow:
  *
  * - If the `data` is an object or array equal to the new schema's `const`, return it as it is
  * - If the new schema is an object that contains a `properties` object then:
@@ -564,6 +586,8 @@ function holdsScalar<S extends StrictRJSFSchema>(schema: S, rootSchema: S, value
  *       under a type list naming object, such as a `null` the list allows
  *     - An element the new position's `const` rejects once sanitized, as below or as a scalar the `const` isn't, takes
  *       the new `const` where it holds the old one, and is dropped otherwise
+ *     - A string kept so far that a new `format` can't show (see `formatChangeClears()`) is dropped, unless the new schema
+ *       is a multi-select
  *     - Where a dropped element is at a position the new schema's `prefixItems` or tuple describes, the array is
  *       cleared instead, rather than the elements after it moved into positions describing others. An `undefined`
  *       element there stays a hole, and one at a position both sides constrain alike (see `constrainsAlike()`), the
@@ -582,7 +606,7 @@ function holdsScalar<S extends StrictRJSFSchema>(schema: S, rootSchema: S, value
  * @param [oldSchema] - The old schema from which the data originated
  * @param [data={}] - The form data associated with the schema, defaulting to an empty object when undefined
  * @returns - The new form data, without the fields uniquely associated with the old schema. Will return `undefined` if
- *      the new schema is not an object containing properties, or where its `const` rejects object or array data, and a
+ *      the new schema holds none of the data, or where its `const` rejects object or array data, and a
  *      copy of that `const` where the data holds the old schema's
  */
 export default function sanitizeDataForNewSchema<
@@ -616,10 +640,21 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
   // below doesn't judge
   let held: unknown;
   const newProperties = newSchema?.[PROPERTIES_KEY];
+  const isHeldScalar =
+    newSchema !== undefined &&
+    data !== undefined &&
+    !isContainerValue(data) &&
+    holdsScalar<S>(newSchema, rootSchema, data);
   // If the new schema is of type object and that object contains a list of properties. One whose types leave out
   // `object`, such as a nullable object's `null` option rendered with the object's `properties` (see
-  // `getRenderedOptionSchema()`), holds no object to keep them in
-  if (newSchema && newProperties && getSchemaOwnTypes<S>(newSchema)?.includes('object') !== false) {
+  // `getRenderedOptionSchema()`), holds no object to keep them in. A scalar a type list naming `object` holds too has none
+  // to keep, unless it is a `null`, which is read as an object that isn't there yet
+  if (
+    newSchema &&
+    newProperties &&
+    (!isHeldScalar || data === null) &&
+    getSchemaOwnTypes<S>(newSchema)?.includes('object') !== false
+  ) {
     // An object of the values replacing the data's own. It and `nestedData` are without a prototype, so that a
     // `__proto__` key is written as a plain key, and the spread into `newFormData` copies it as an own one
     const replacements: GenericObjectType = Object.create(null);
@@ -810,7 +845,7 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
           const replacement = replacementFor(isNewClear, true);
           if (replacement !== NO_VALUE) {
             replacements[key] = replacement;
-          } else if (formatChangeClears(oldKeyedSchema.format, newKeyedSchema.format, formValue)) {
+          } else if (formatChangeClears(oldKeyedSchema.format, newKeyedSchema.format, formValue, newKeyedSchema.type)) {
             replacements[key] = undefined;
           }
 
@@ -896,9 +931,8 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
       );
     const newPrefixLength = getPrefixLength<S>(newSchema);
     // A multi-select's values are one choice, so no value takes its array's `default` at its position
-    const isChoice =
-      isMultiSelect<unknown, S, F>(context, oldSchema, rootSchema) ||
-      isMultiSelect<unknown, S, F>(context, newSchema, rootSchema);
+    const isNewMultiSelect = isMultiSelect<unknown, S, F>(context, newSchema, rootSchema);
+    const isChoice = isNewMultiSelect || isMultiSelect<unknown, S, F>(context, oldSchema, rootSchema);
     // The position past the longer prefix stands for every item after both
     const positionCount = Math.max(getPrefixLength<S>(oldSchema), newPrefixLength) + 1;
     // A type guessed from the data describes what the data was rather than a schema, so an array holding it is cleared
@@ -1090,15 +1124,8 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
         // dropped, whatever the old schema listed. A hole is no option, and stays one, as `Form` keeps it
         itemValue = aValue === undefined || listedValues.some((value) => deepEquals(value, aValue)) ? aValue : NO_VALUE;
       } else if (!isContainer && newItemSchema.const === undefined) {
-        // Only a new `const` or `format` can reject a scalar item here
-        const isHidden =
-          SHOWN_FORMATS.has(newItemSchema.format) &&
-          formatChangeClears(
-            oldItemSchemaOf(oldRaw, newRaw, newItemSchema, aValue)?.format,
-            newItemSchema.format,
-            aValue,
-          );
-        itemValue = isHidden ? NO_VALUE : aValue;
+        // Only a new `const` can reject a scalar item here
+        itemValue = aValue;
       } else {
         // A `null` that `nullable: true` allows stays as it is, as it does for a property, unless the new `const`
         // below rejects it
@@ -1141,6 +1168,19 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
         }
         const value = replacement === NO_VALUE ? sanitizedItem : replacement;
         itemValue = value === undefined && (isContainer || replacement !== NO_VALUE) ? NO_VALUE : value;
+      }
+      // An item the rest keeps as it is, one its options list or equal to its `const` among them, as a property is judged.
+      // A multi-select shows every item it lists, whatever their `format`
+      if (
+        itemValue === aValue &&
+        typeof aValue === 'string' &&
+        SHOWN_FORMATS.has(newItemSchema.format) &&
+        !isNewMultiSelect
+      ) {
+        oldItemSchema ??= oldItemSchemaOf(oldRaw, newRaw, newItemSchema, aValue);
+        if (formatChangeClears(oldItemSchema.format, newItemSchema.format, aValue, newItemSchema.type)) {
+          itemValue = NO_VALUE;
+        }
       }
       if (itemValue !== NO_VALUE || !isPrefix) {
         return itemValue;
@@ -1222,13 +1262,7 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
           ? data
           : sanitizedItems;
     }
-  } else if (
-    newSchema &&
-    data !== undefined &&
-    !isContainerValue(data) &&
-    holdsScalar<S>(newSchema, rootSchema, data) &&
-    !formatChangeClears(oldSchema?.format, newSchema.format, data)
-  ) {
+  } else if (isHeldScalar && !formatChangeClears(oldSchema?.format, newSchema?.format, data, newSchema?.type)) {
     newFormData = data;
   }
   // Checked once sanitized, since removing what only the old schema declared can leave the `const`. Data the new `const`
