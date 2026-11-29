@@ -1948,7 +1948,8 @@ describe('sanitize as a diff of the field trees before and after a change', () =
 
     it.each([
       { from: ['string', 'number'], to: ['number', 'string', 'number'], expected: { v: 'a' }, outcome: 'keeps' },
-      { from: ['string', 'string'], to: ['string', 'number'], expected: {}, outcome: 'drops' },
+      { from: ['string', 'null'], to: ['string', 'number'], expected: { v: 'a' }, outcome: 'keeps' },
+      { from: ['string', 'null'], to: ['number', 'null'], expected: {}, outcome: 'drops' },
     ])('$outcome a value whose type list changes from $from to $to', ({ from, to, expected }) => {
       const typed = (type: string[]): RJSFSchema => ({ type: 'object', properties: { v: { type } as RJSFSchema } });
       const ref = createRef<FormRef>();
@@ -1958,6 +1959,72 @@ describe('sanitize as a diff of the field trees before and after a change', () =
       rerender(<Form ref={ref} schema={typed(to)} {...props} />);
 
       expect(ref.current?.getFormData()).toStrictEqual(expected);
+    });
+
+    describe('a type change clears a value only when the new type cannot hold it (#5944)', () => {
+      interface TypedData {
+        nullable?: boolean;
+        s?: string | null;
+        i?: number;
+        l?: (string | null)[];
+      }
+
+      it('keeps the values a new schema widens the type of, a property as an item', () => {
+        const before: RJSFSchema = {
+          type: 'object',
+          properties: {
+            s: { type: 'string' },
+            i: { type: 'integer' },
+            l: { type: 'array', items: { type: 'string' } },
+          },
+        };
+        const after: RJSFSchema = {
+          type: 'object',
+          properties: {
+            s: { type: ['string', 'null'] },
+            i: { type: 'number' },
+            l: { type: 'array', items: { type: ['string', 'null'] } },
+          },
+        };
+        const ref = createRef<FormRef<TypedData>>();
+        const props = { validator, initialFormData: { s: 'hello', i: 3, l: ['a'] } };
+        const { rerender } = render(<Form ref={ref} schema={before} {...props} />);
+
+        rerender(<Form ref={ref} schema={after} {...props} />);
+
+        expect(ref.current?.getFormData()).toStrictEqual({ s: 'hello', i: 3, l: ['a'] });
+      });
+
+      it('keeps the values a condition widens the type of', async () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { nullable: { type: 'boolean' }, s: { type: 'string' }, i: { type: 'integer' } },
+          if: { properties: { nullable: { const: true } }, required: ['nullable'] },
+          then: { properties: { s: { type: ['string', 'null'] }, i: { type: 'number' } } },
+        };
+        const ref = createRef<FormRef<TypedData>>();
+        const { container } = render(
+          <Form ref={ref} schema={schema} validator={validator} initialFormData={{ s: 'hello', i: 3 }} />,
+        );
+
+        await user.click(elementOf(container, '#root_nullable'));
+
+        expect(ref.current?.getFormData()).toStrictEqual({ nullable: true, s: 'hello', i: 3 });
+      });
+
+      it('agrees with sanitizeDataForNewSchema()', () => {
+        const typed = (s: RJSFSchema['type'], i: RJSFSchema['type']): RJSFSchema => ({
+          type: 'object',
+          properties: { s: { type: s }, i: { type: i }, l: { type: 'array', items: { type: s } } },
+        });
+        const before = typed('string', 'integer');
+        const after = typed(['string', 'null'], 'number');
+        const data = { s: 'hello', i: 3, l: ['a'] };
+
+        expect(createSchemaUtils({ validator }, after).sanitizeDataForNewSchema(after, before, data)).toStrictEqual(
+          data,
+        );
+      });
     });
 
     it('keeps a clear whose type list is only reordered, rather than refilling its default', () => {
@@ -2240,11 +2307,11 @@ describe('sanitizing an array as sanitizeDataForNewSchema() does (#5786)', () =>
       expected: [1],
     },
     {
-      name: 'drops the items whose type narrows from number to integer, as any type change does',
+      name: 'drops the items a type narrowing from number to integer cannot hold',
       from: typedItems('number'),
       to: typedItems('integer'),
       data: [1, 1.5],
-      expected: [],
+      expected: [1],
     },
     {
       name: 'drops each item past the prefix whose type changed, keeping the array',
@@ -4574,40 +4641,52 @@ describe('judging a field by the value the fill writes for it (#5825)', () => {
     },
   );
 
-  it.each<{ name: string; from: RJSFSchema; to: RJSFSchema; list: unknown[] }>(
-    (() => {
-      const row: RJSFSchema = {
-        type: 'object',
-        required: ['f'],
-        properties: { a: { type: 'string' }, f: { type: 'boolean' } },
+  describe('a row whose array takes another item type', () => {
+    const row: RJSFSchema = {
+      type: 'object',
+      required: ['f'],
+      properties: { a: { type: 'string' }, f: { type: 'boolean' } },
+    };
+    const rows = [
+      { a: 'x', f: false },
+      { a: 'u', f: false },
+    ];
+
+    it('is kept where the new type holds it, the one holding its old entry taking the new default', () => {
+      const { form, utils } = sanitizedBoth(
+        {
+          type: 'object',
+          properties: {
+            list: { type: 'array', default: [{ a: 'x' }], items: { ...row, type: ['object', 'string'] } },
+          },
+        },
+        { type: 'object', properties: { list: { type: 'array', default: [{ a: 'y' }], items: row } } },
+        { list: rows },
+      );
+      const expected = {
+        list: [
+          { a: 'y', f: false },
+          { a: 'u', f: false },
+        ],
       };
-      const rows = [
-        { a: 'x', f: false },
-        { a: 'u', f: false },
-      ];
-      return [
+      expect(form).toEqual(expected);
+      expect(utils).toEqual(expected);
+    });
+
+    it('is dropped where the new type cannot hold it, though it holds its old entry at its index', () => {
+      const { form, utils } = sanitizedBoth(
         {
-          name: 'object row the new defaults fill key by key',
-          from: { type: 'array', default: [{ a: 'x' }], items: { ...row, type: ['object', 'string'] } },
-          to: { type: 'array', default: [{ a: 'y' }], items: row },
-          list: rows,
+          type: 'object',
+          properties: {
+            list: { type: 'array', default: [[{ a: 'x' }]], items: { type: 'array', items: row } },
+          },
         },
-        {
-          name: 'array row judged item by item',
-          from: { type: 'array', default: [[{ a: 'x' }]], items: { type: 'array', items: row } },
-          to: { type: 'array', default: ['s'], items: { type: 'string' } },
-          list: [[rows[0]], [rows[1]]],
-        },
-      ];
-    })(),
-  )('drops a rejected $name, though it holds its old entry at its index', ({ from, to, list }) => {
-    const { form, utils } = sanitizedBoth(
-      { type: 'object', properties: { list: from } },
-      { type: 'object', properties: { list: to } },
-      { list },
-    );
-    expect(form).toEqual({ list: [] });
-    expect(utils).toEqual({ list: [] });
+        { type: 'object', properties: { list: { type: 'array', default: ['s'], items: { type: 'string' } } } },
+        { list: [[rows[0]], [rows[1]]] },
+      );
+      expect(form).toEqual({ list: [] });
+      expect(utils).toEqual({ list: [] });
+    });
   });
 
   // The array still equals its old filled default as a whole, but no default reached the key the fill computed
