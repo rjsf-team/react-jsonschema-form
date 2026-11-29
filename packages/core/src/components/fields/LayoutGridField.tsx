@@ -53,6 +53,7 @@ import useUiState from '../../hooks/useUiState.ts';
 import type { UiState, UiStateReader } from '../uiState.ts';
 import {
   heldOption,
+  matchesOption,
   optionListKey,
   optionsMayDisagreeAbout,
   pinsValue,
@@ -422,7 +423,7 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
     if (key !== discriminator && optionsMayDisagreeAbout<S>(at.options, key)) {
       uiState.release(fieldPath, at.list);
     } else {
-      uiState.keep(fieldPath, at.list, at.index, data, uiState.selection(fieldPath, at.list)?.pick);
+      uiState.keep(fieldPath, at.list, at.index, data, uiState.selection(fieldPath, at.list)?.pick, at.options.length);
     }
   };
   const ownProperty = () => ({ holder: schema, selection: readsSelection ? editOwnProperty : undefined });
@@ -451,7 +452,9 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
   const pick = shownAt && shown?.uiState.selection(fieldPath, shownAt.list)?.pick;
   return {
     holder: !beside && selected ? getRenderedOptionSchema<S>(schema, selected) : undefined,
-    selection: shownAt && ((uiState: UiState) => uiState.keep(fieldPath, shownAt.list, shownAt.index, data, pick)),
+    selection:
+      shownAt &&
+      ((uiState: UiState) => uiState.keep(fieldPath, shownAt.list, shownAt.index, data, pick, shownAt.options.length)),
   };
 }
 
@@ -459,10 +462,11 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
  * one the form's selection holds, as `useShownOption()` reads it, else the closest match for the data. With a
  * `discriminator`, the option `findSelectedOptionInXxxOf()` picks until a selection is made, and then the option shown
  * where it pins the data's value, see `pinsValue()`, so the cells follow the selector among options sharing the value
- * and an edit in them records the option they show. Data holding no discriminator value, or one no other option names,
- * shows the option a selection holds for it, see `heldOption()`, so clearing and retyping a discriminator cell keeps
- * the cells. Undefined for options of constants, which a select renders, or where a discriminated field shows no option
- * pinning the value
+ * and an edit in them records the option they show, or where it matches the data, see `matchesOption()`, as
+ * `MultiSchemaField` shows it. Data holding no discriminator value, or one no other option names, shows the option a
+ * selection holds for it, see `heldOption()`, so clearing and retyping a discriminator cell keeps the cells. Undefined
+ * for options of constants, which a select renders, or where a discriminated field shows no option pinning or matching
+ * the value
  */
 function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schemaUtils: SchemaUtilsType<T, S, F>,
@@ -494,7 +498,10 @@ function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType
     return at < 0 ? undefined : { options, list, index: at };
   }
   const index = shownOption<T, S, F>(schemaUtils, selection, options, data, discriminator);
-  return pinsValue<T, S, F>(schemaUtils, options[index], discriminator, value) ? { options, list, index } : undefined;
+  return pinsValue<T, S, F>(schemaUtils, options[index], discriminator, value) ||
+    matchesOption<T, S, F>(schemaUtils, options[index], data, discriminator)
+    ? { options, list, index }
+    : undefined;
 }
 
 /** Given a `dottedPath` to a field in the `initialSchema`, iterate through each individual path in the schema until

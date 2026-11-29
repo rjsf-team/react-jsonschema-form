@@ -1047,6 +1047,48 @@ describe('a discriminated cell of a layout grid', () => {
     expect(screen.queryByLabelText('AA')).not.toBeInTheDocument();
   });
 
+  // B's declaration accepts the retyped value where A's doesn't, so the cells switch to B as `MultiSchemaField` does
+  it.each<[string, RJSFSchema]>([
+    ['a not', { type: 'string', title: 'Kind', not: { const: 'a1' } }],
+    ['a free string', { type: 'string', title: 'Kind' }],
+  ])(
+    'switches the cells to the option whose declaration accepts a retyped discriminator, %s, no option pinning it (#5982)',
+    async (_, bKind) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          thing: {
+            type: 'object',
+            discriminator: { propertyName: 'kind' },
+            oneOf: [
+              {
+                title: 'Option A',
+                properties: {
+                  kind: { type: 'string', title: 'Kind', const: 'a1' },
+                  x: { type: 'string', title: 'XX' },
+                },
+              },
+              { title: 'Option B', properties: { kind: bKind, y: { type: 'string', title: 'YY' } } },
+            ],
+          },
+        },
+      };
+      const uiSchema: UiSchema = {
+        'ui:field': 'LayoutGridField',
+        'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.x', 'thing.y'] }] },
+      };
+      const { onChange } = createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a1' } } });
+      const kindCell = () => document.getElementById('root_thing_kind');
+      await user.clear(kindCell()!);
+
+      await user.type(kindCell()!, 'zed');
+
+      expect(kindCell()).toHaveValue('zed');
+      expect(screen.getByLabelText('YY')).toBeInTheDocument();
+      expect(onChange.mock.lastCall?.[0].formData.thing).toHaveProperty('kind', 'zed');
+    },
+  );
+
   // The `allOf` list merges into A×X and A×Y, which both pin `kind: 'a'`
   const sharedValueSchema: RJSFSchema = {
     type: 'object',

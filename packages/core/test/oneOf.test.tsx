@@ -7204,4 +7204,50 @@ describe('oneOf with a precompiled validator', () => {
       expect(node.querySelector('#root_y')).toBeInTheDocument();
     },
   );
+
+  // Each option's discriminator is merged from the base and the option's own declaration, which have places in the root
+  function baseMergedSchema(a: RJSFSchema, b: RJSFSchema): RJSFSchema {
+    return {
+      type: 'object',
+      definitions: {
+        Base: { type: 'object', properties: { kind: { type: 'string', title: 'Kind' } }, required: ['kind'] },
+      },
+      properties: { kind: { type: 'string' } },
+      discriminator: { propertyName: 'kind' },
+      oneOf: [
+        { title: 'A', allOf: [{ $ref: '#/definitions/Base' }, { properties: { kind: a, x: { type: 'string' } } }] },
+        { title: 'B', allOf: [{ $ref: '#/definitions/Base' }, { properties: { kind: b, y: { type: 'string' } } }] },
+      ],
+    };
+  }
+
+  it('keeps the option shown while a user retypes a discriminator merged from an allOf, no option pinning it (#5982)', async () => {
+    const schema = baseMergedSchema({ const: 'alpha' }, { const: 'beta' });
+    const { node } = createFormComponent(
+      { schema, initialFormData: { kind: 'alpha', x: 'q' } },
+      precompiledValidator(schema),
+    );
+    await user.type(input(node, 'root_x'), 'q');
+    await user.clear(input(node, 'root_kind'));
+
+    await user.type(input(node, 'root_kind'), 'be');
+
+    expect(input(node, 'root_kind')).toHaveValue('be');
+    expect(input(node, 'root_x')).toHaveValue('qq');
+  });
+
+  it('switches to the option a discriminator merged from an allOf accepts, no option pinning it (#5982)', async () => {
+    const schema = baseMergedSchema({ pattern: '^a' }, { pattern: '^b' });
+    const { node } = createFormComponent(
+      { schema, initialFormData: { kind: 'a1', x: 'q' } },
+      precompiledValidator(schema),
+    );
+    await user.type(input(node, 'root_x'), 'q');
+    await user.clear(input(node, 'root_kind'));
+
+    await user.type(input(node, 'root_kind'), 'b1');
+
+    expect(input(node, 'root_kind')).toHaveValue('b1');
+    expect(node.querySelector('#root_y')).toBeInTheDocument();
+  });
 });

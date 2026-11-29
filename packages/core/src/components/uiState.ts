@@ -68,8 +68,8 @@ export function optionListKey<S extends StrictRJSFSchema>(options: readonly S[],
 }
 
 /** The option `selection` holds a field at for `formData`, see `shownOption()`, -1 for a cleared one where the
- * data holds no `discriminator` value, or one no option pins that the selected option's declaration of it accepts, or
- * no option's does, or undefined where the data is matched again
+ * data holds no `discriminator` value, or one no option pins that the selected option matches the data with, see
+ * `matchesOption()`, or no option does, or undefined where the data is matched again
  *
  * @param schemaUtils - The schema utilities to retrieve a selector written as a `$ref` with
  * @param selection - The stored selection, if any
@@ -105,17 +105,33 @@ export function heldOption<T, S extends StrictRJSFSchema, F extends FormContextT
   if (options.some(pins)) {
     return undefined;
   }
-  // A value no option pins, as a user retyping one leaves it on the way, names another option only where that option's
-  // declaration of the discriminator accepts it and the selected option's doesn't, as a `pattern` or a `not` tells them
-  const accepts = (option: S | undefined) => {
-    const selector = option && getOptionSelectorSchema<S>(option, discriminator, (written) => written);
-    const rootSchema = schemaUtils.getRootSchema();
-    // By its place in the root, which a precompiled validator holds a function for
-    return (
-      !selector || schemaUtils.getValidator().isValid(getValidationTarget<S>(selector, rootSchema), value, rootSchema)
-    );
-  };
-  return accepts(options[selection.index]) || !options.some(accepts) ? selection.index : undefined;
+  // A value no option pins, as a user retyping one leaves it on the way, names another option only where that option
+  // matches the data and the selected option doesn't, as a `pattern`, a `not` or a `false` tells them
+  const matches = (option: S | undefined) => matchesOption<T, S, F>(schemaUtils, option, formData, discriminator);
+  return matches(options[selection.index]) || !options.some(matches) ? selection.index : undefined;
+}
+
+/** Whether `option` matches `formData` as `getFirstMatchingOption()` matches it: on the declarations of the
+ * `discriminator` as written, which a precompiled validator holds functions for, where they can tell it from others,
+ * else on the data as a whole. No option, as a cleared selection names, matches none
+ *
+ * @param schemaUtils - The schema utilities to match with
+ * @param option - The option, retrieved for the field's data
+ * @param formData - The field's data
+ * @param discriminator - The property the options are told apart by
+ * @returns - Whether the option matches the data
+ */
+export function matchesOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  option: S | undefined,
+  formData: T | undefined,
+  discriminator: string,
+): boolean {
+  // Tried before a `true` option, which matches anything, so the index says whether it matches
+  return (
+    option !== undefined &&
+    schemaUtils.getFirstMatchingOption(formData, [option, true as unknown as S], discriminator) === 0
+  );
 }
 
 /** Whether `option`'s `discriminator` property pins `value`, read as `findSelectedOptionInXxxOf()` reads it. No option,
@@ -154,9 +170,10 @@ export function pinsValue<T, S extends StrictRJSFSchema, F extends FormContextTy
  * any data unless the selection is released. Other data, from outside the field or from an edit to a property of the
  * object's own that the options can disagree about, is matched again, with the selection preferred where it fits the
  * data as well as any other option. Data holding a value for the declared `discriminator` is matched again unless the
- * selected option pins that value, or no option pins it and the selected option's declaration of it accepts it, or none
- * does: the discriminator names the option, so an edit to it is a switch, while a pick among options sharing the value,
- * as a merge of lists builds them from one option, stands as it does among undiscriminated options.
+ * selected option pins that value, or no option pins it and the selected option matches the data, see
+ * `matchesOption()`, or none does: the discriminator names the option, so an edit to it is a switch, while a pick
+ * among options sharing the value, as a merge of lists builds them from one option, stands as it does among
+ * undiscriminated options.
  *
  * @param schemaUtils - The schema utilities to match with
  * @param selection - The stored selection, if any
@@ -529,11 +546,16 @@ export function createUiState() {
     /** Records the option shown for `data` before an edit inside the field, unless the selection already holds for that
      * data at that option: the edit must not change which option the data is shown under. A selection that holds for
      * the data at another option, as one an edit to the discriminator switched away from does, is replaced while its
-     * pick is still the `pick` the render showed, so a pick made since stands
+     * pick is still the `pick` the render showed, so a pick made since stands, and while its index is one of the `count`
+     * options rendered, so an option a custom field offers beyond the schema's list stands too
      */
-    keep: (path: FieldPath, list: string, index: number, data: unknown, pick?: number) => {
+    keep: (path: FieldPath, list: string, index: number, data: unknown, pick?: number, count = Infinity) => {
       const current = selectionAt(path, list);
-      if (current === undefined || !isHeldFor(current, data) || (current.pick === pick && current.index !== index)) {
+      if (
+        current === undefined ||
+        !isHeldFor(current, data) ||
+        (current.pick === pick && current.index !== index && current.index < count)
+      ) {
         setSelection(path, list, { index, pick: current?.pick ?? 0, holdsFor: [data], isReleased: false });
       }
     },

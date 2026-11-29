@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type {
   CustomMergeAllOf,
   CustomValidator,
@@ -7,7 +7,7 @@ import type {
   RJSFSchema,
   UiSchema,
 } from '@rjsf/utils';
-import { isPlainObject, ROOT_FIELD_PATH } from '@rjsf/utils';
+import { getRenderedOptionSchema, isPlainObject, ROOT_FIELD_PATH } from '@rjsf/utils';
 import { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -1219,6 +1219,38 @@ describe('option selection as form state', () => {
       },
     );
 
+    // A declares no schema for `kind` that accepts it, so B, whose declaration does, is the option the value names
+    it.each<[string, RJSFSchema]>([
+      ['a false declaration', { properties: { kind: false, x: { type: 'string' } } }],
+      ['a not requiring it', { properties: { x: { type: 'string' } }, not: { required: ['kind'] } }],
+      ['additionalProperties: false', { properties: { x: { type: 'string' } }, additionalProperties: false }],
+      ['propertyNames leaving it out', { properties: { x: { type: 'string' } }, propertyNames: { enum: ['x'] } }],
+      [
+        'a patternProperties entry',
+        { properties: { x: { type: 'string' } }, patternProperties: { '^kind$': { type: 'string', pattern: '^a' } } },
+      ],
+    ])(
+      'switches from an option rejecting a retyped discriminator by %s to the one accepting it (#5982)',
+      async (_, a) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { kind: { type: 'string' } },
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            { title: 'A', ...a },
+            { title: 'B', properties: { kind: { type: 'string', pattern: '^b' }, y: { type: 'string' } } },
+          ],
+        };
+        const { node } = createFormComponent({ schema, initialFormData: { x: 'q' } });
+        await user.type(elementOf(node, '#root_x'), 'q');
+
+        await user.type(elementOf(node, '#root_kind'), 'b1');
+
+        expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
+        expect(node.querySelector('#root_y')).toBeInTheDocument();
+      },
+    );
+
     // Without a discriminator, an edit to the object as a whole is matched again however the field is told apart
     it('matches the options again when a key is added to an object with no discriminator', async () => {
       const schema: RJSFSchema = {
@@ -1921,6 +1953,50 @@ describe('option selection as form state', () => {
 
     expect(node.querySelector('#switch')).toHaveTextContent('0');
     expect(node.querySelector('#root_b__key')).toHaveValue('b');
+  });
+
+  // `SchemaField` matches the data among the schema's options alone, so an edit must not hand its match the selection
+  it('keeps the pick of an option a custom OneOfField offers beyond the schema while the user edits it (#5982)', async () => {
+    const other: RJSFSchema = { title: 'Other', type: 'object', properties: { z: { type: 'string' } } };
+    function WithOther(props: FieldProps & { options: RJSFSchema[] }) {
+      const { fieldPath, formData, options, registry, onChange, schema } = props;
+      const all = useMemo(() => [...options, other], [options]);
+      const { selectedOption, selectOption } = useOptionSelection(registry, fieldPath, all, formData);
+      const { SchemaField } = registry.fields;
+      return (
+        <>
+          <button
+            id='other'
+            type='button'
+            onClick={() => {
+              selectOption(2);
+              onChange(formData, fieldPath);
+            }}
+          >
+            Other
+          </button>
+          <SchemaField {...props} schema={getRenderedOptionSchema(schema, all[selectedOption])} />
+        </>
+      );
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      oneOf: [
+        { title: 'A', properties: { kind: { type: 'string', const: 'alpha' }, x: { type: 'string' } } },
+        { title: 'B', properties: { kind: { type: 'string', const: 'beta' }, y: { type: 'string' } } },
+      ],
+    };
+    const { node } = createFormComponent({
+      schema,
+      fields: { OneOfField: WithOther },
+      initialFormData: { kind: 'alpha' },
+    });
+    await user.click(elementOf(node, '#other'));
+
+    await user.type(elementOf(node, '#root_z'), 'zz');
+
+    expect(elementOf(node, '#root_z')).toHaveValue('zz');
+    expect(node.querySelector('#root_x')).toBeNull();
   });
 
   const takesExtraKeys: RJSFSchema[] = [
