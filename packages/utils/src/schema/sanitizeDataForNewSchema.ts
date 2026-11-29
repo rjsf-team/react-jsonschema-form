@@ -63,8 +63,6 @@ type ItemPosition<S> =
       newRaw: S;
       oldRaw: S;
       newItems: S;
-      /** The `type` the old side declares there, which the new one clears an item by, see `typeChangeClears()` */
-      oldType: unknown;
       schemaType: string | undefined;
       listedTypes: string[];
       isWholeSelect: boolean;
@@ -263,19 +261,44 @@ export function typeChangeClears(oldType: unknown, newType: unknown, value: unkn
   return value === undefined || !(typeAllows(newType, value) || (value === null && isNullable));
 }
 
-/** The type a schema holds a value by: the one it declares, or, for one declaring none, the `object` its `properties`
- * render it as, or the types its `anyOf`/`oneOf` options declare where each declares one
+/** The type a schema holds a value by, its `anyOf`/`oneOf` options aside: the one it declares, or the `object` it renders
+ * as. An untyped `const` or `enum` says which values it holds itself
  */
-function heldType<S extends StrictRJSFSchema>(schema: S): unknown {
-  if (schema.type !== undefined) {
-    return schema.type;
+function ownHeldType<S extends StrictRJSFSchema>(schema: S): unknown {
+  return schema.type ?? (schema.const === undefined && getSchemaType<S>(schema) === 'object' ? 'object' : undefined);
+}
+
+/** The type a schema holds `value` by: the one it declares, or, for one declaring none, the types its `anyOf`/`oneOf`
+ * options hold a value by where each says one, see `ownHeldType()`, and its own otherwise
+ *
+ * @param context - The `SchemaContext` the options are resolved under
+ * @param schema - The resolved schema
+ * @param rootSchema - The root schema, which the options are resolved against
+ * @param value - The value the schema is asked to hold
+ * @returns - A type name or a list of them, or undefined for a schema that holds a value of any type
+ */
+function heldType<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  schema: S,
+  rootSchema: S,
+  value: unknown,
+): unknown {
+  const ownType = ownHeldType<S>(schema);
+  const options: unknown[] =
+    schema.type === undefined && !isConstantSelect<S>(schema) ? (getXxxOfOptions<S>(schema)?.options ?? []) : [];
+  if (options.length === 0) {
+    return ownType;
   }
-  if (Object.values(schema.properties ?? {}).some((property) => !hasSchemaMarker(property, ADDITIONAL_PROPERTY_FLAG))) {
-    return 'object';
-  }
-  const options: unknown[] = getXxxOfOptions<S>(schema)?.options ?? [];
-  const types = options.flatMap((option) => (isSchemaObject<S>(option) ? option.type : undefined));
-  return types.length === 0 || types.includes(undefined) ? undefined : types;
+  const types = options.flatMap((option) => {
+    if (!isSchemaObject<S>(option)) {
+      return ownType;
+    }
+    const resolved = retrieveSchema<unknown, S, F>(context, option, rootSchema, value);
+    // An option of nested options counts as holding any value, since reading theirs would follow a recursive `$ref`
+    const type = getXxxOfOptions<S>(resolved) ? resolved.type : (ownHeldType<S>(resolved) ?? ownType);
+    return resolved.nullable === true && type !== undefined ? [type, 'null'].flat() : type;
+  });
+  return types.includes(undefined) ? undefined : types;
 }
 
 /** What `formValue`, data holding no object, is sanitized to against the object schema `schema`: an empty object in
@@ -477,7 +500,7 @@ function replacementForInvalidEnumValue<S extends StrictRJSFSchema = RJSFSchema>
  *     or where an element reaches a position only the new side declares `false` at, or a prefix position whose `type`
  *     changed to one that can't hold it (see `typeChangeClears()`). An element past the new prefix whose position's
  *     `type` changed so is dropped instead. A position no element reaches clears nothing. Each position's schemas are
- *     retrieved against the `data` as an element first reaches it, and against an element their `type`s reject
+ *     retrieved against the `data` as an element first reaches it, and its `type`s against each element
  *   - Otherwise, for each element in the `data`, stopping at `maxItems` where it differs from the old schema's, since
  *     data already past an unchanged one is left for validation to report, an element past it clearing nothing:
  *     - An element at a position both sides declare `false` is kept as it is, for validation to report
@@ -625,7 +648,6 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
         hasSchemaMarker(oldKeyedSchema, GUESSED_TYPE_FLAG) && hasSchemaMarker(newKeyedSchema, GUESSED_TYPE_FLAG);
       const oldSchemaTypeForKey = isUnconstrainedOnBothSides ? undefined : oldKeyedSchema.type;
       const newSchemaTypeForKey = newKeyedSchema.type;
-      const newHeldType = isUnconstrainedOnBothSides ? undefined : heldType<S>(newKeyedSchema);
       // Check if the old option has the same key, with a type that keeps its value. A `type` that changed clears the
       // value only where the new one can't hold it, see `typeChangeClears()`. A new schema declaring no type is read as
       // one that changed for a key holding no value, whose defaults refill it
@@ -633,7 +655,12 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
         !oldSchemaTypeForKey ||
         isSameType(oldSchemaTypeForKey, newSchemaTypeForKey) ||
         (formValue !== undefined &&
-          !typeChangeClears(oldSchemaTypeForKey, newHeldType, formValue, newKeyedSchema.nullable === true));
+          !typeChangeClears(
+            oldSchemaTypeForKey,
+            heldType<S, F>(context, newKeyedSchema, rootSchema, formValue),
+            formValue,
+            newKeyedSchema.nullable === true,
+          ));
       if (isTypeKept) {
         discardedKeys.delete(key);
         if (
@@ -878,13 +905,8 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
       // the old schema declares nothing at doesn't
       const oldRaw = declaredOldRaw === false ? (ANY_ITEM as S) : declaredOldRaw;
       // Resolve refs, dependencies, if/then/else and allOf against the current array, not just a direct `$ref`, so the
-      // type check below reflects an items schema whose type is only reachable through one of those keywords (#5250).
-      // The old and new raw schemas are usually the same object, so it is resolved once in that common case, and an
-      // untyped old schema's, whose type is ignored, not at all
+      // types read below reflect an items schema whose type is only reachable through one of those keywords (#5250)
       const newItems = retrieveSchema<unknown, S, F>(context, newRaw, rootSchema, data);
-      const oldType = oldIsUntyped
-        ? undefined
-        : (oldRaw === newRaw ? newItems : retrieveSchema<unknown, S, F>(context, oldRaw, rootSchema, data)).type;
       // An item a type list allows is read by what it holds, see `sanitizeItem`, so an object one holds is sanitized as
       // an object item is and a `null` it allows stays as it is. An item picked from object constants is one of them as
       // a whole, so it's checked against the options rather than sanitized property by property, which would find no
@@ -895,25 +917,28 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
         newRaw,
         oldRaw,
         newItems,
-        oldType,
         schemaType,
         listedTypes,
         isWholeSelect: isWholeValueSelect<S>(newItems),
       };
     };
-    /** Whether the type `position` changed to can't hold `aValue`, see `typeChangeClears()`. The position's types are read
-     * against the whole array, so one that rejects the item is read again against the item itself, as `Form` reads it,
-     * where a condition inside `items` picks the branch that matches it (#5250) */
+    /** Whether the type `position` changed to can't hold `aValue`, see `typeChangeClears()`. Read against the item itself,
+     * as `Form` reads it, where a condition inside `items` picks the branch that matches it (#5250) */
     const isRejectedByType = (position: ItemPosition<S> | undefined, aValue: unknown): boolean => {
-      if (
-        !position ||
-        !typeChangeClears(position.oldType, heldType<S>(position.newItems), aValue, position.newItems.nullable === true)
-      ) {
+      if (!position || oldIsUntyped || position.oldRaw === position.newRaw || position.newRaw === ANY_ITEM) {
+        return false;
+      }
+      const oldType = retrieveSchema<unknown, S, F>(context, position.oldRaw, rootSchema, aValue).type;
+      if (oldType === undefined) {
         return false;
       }
       const newItem = retrieveSchema<unknown, S, F>(context, position.newRaw, rootSchema, aValue);
-      const oldItem = retrieveSchema<unknown, S, F>(context, position.oldRaw, rootSchema, aValue);
-      return typeChangeClears(oldItem.type, heldType<S>(newItem), aValue, newItem.nullable === true);
+      return typeChangeClears(
+        oldType,
+        heldType<S, F>(context, newItem, rootSchema, aValue),
+        aValue,
+        newItem.nullable === true,
+      );
     };
     /** What `aValue` takes at `index`, a position whose types reject it: the new filled entry there where it holds the old
      * one, as `Form` swaps a default in before it checks the type (#5826), and `NO_VALUE` otherwise. An array judged

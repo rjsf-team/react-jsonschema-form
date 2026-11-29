@@ -4601,6 +4601,29 @@ describe('judging a field by the value the fill writes for it (#5825)', () => {
     expect(utils).toEqual({});
   });
 
+  it.each<[string, RJSFSchema]>([
+    ['additionalProperties', { additionalProperties: { type: 'string' } }],
+    ['patternProperties', { patternProperties: { '^x': { type: 'string' } } }],
+  ])('clears a value the object an untyped %s renders cannot show', (_, to) => {
+    const typed = (schema: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { v: schema } });
+    const { form, utils } = sanitizedBoth(typed({ type: 'string' }), typed(to), { v: 'abc' });
+
+    expect(form).toEqual({});
+    expect(utils).toEqual({});
+  });
+
+  it('keeps an item an option holds, beside the properties its untyped field declares', () => {
+    const listOf = (items: RJSFSchema): RJSFSchema => ({
+      type: 'object',
+      properties: { list: { type: 'array', items } },
+    });
+    const to = listOf({ properties: { x: { type: 'string' } }, oneOf: [{ type: 'number' }, { type: 'object' }] });
+    const { form, utils } = sanitizedBoth(listOf({ type: 'number' }), to, { list: [5] });
+
+    expect(form).toEqual({ list: [5] });
+    expect(utils).toEqual({ list: [5] });
+  });
+
   it('clears a value no untyped option of the new schema holds', () => {
     const typed = (schema: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { v: schema } });
     const to: RJSFSchema = { anyOf: [{ type: 'object', properties: { a: { type: 'string' } } }, { type: 'number' }] };
