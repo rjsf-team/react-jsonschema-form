@@ -338,6 +338,16 @@ describe('RatingWidget numeric strings', () => {
     expect(screen.getByRole('radio', { name: '1 star' })).toBeInTheDocument();
   });
 
+  it('draws the stars of the bounds for an Ajv `$data` `enum`', () => {
+    const dataEnum = { type: 'integer', maximum: 3, enum: { $data: '1/allowed' } };
+    createFormComponent({
+      schema: dataEnum as unknown as RJSFSchema,
+      uiSchema: { 'ui:widget': 'RatingWidget' },
+    });
+
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+  });
+
   it.each([
     ['a `stars` option', { type: 'number' }, { stars: 2.5 }, 2],
     ['a schema `maximum`', { type: 'number', maximum: 2.5 }, {}, 2],

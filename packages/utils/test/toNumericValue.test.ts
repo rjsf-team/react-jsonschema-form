@@ -53,6 +53,11 @@ describe('numericWidgetStoresString()', () => {
     { schema: { enum: ['1', 2] }, value: '1', expected: true },
     { schema: { enum: ['1', 2] }, value: undefined, expected: false },
     { schema: { enum: [] }, value: '1', expected: true },
+    { schema: { enum: ['1', '2', null] }, value: undefined, expected: true },
+    { schema: { enum: ['n/a', 1, 2] }, value: 'n/a', expected: false },
+    { schema: { enum: [1, 2], const: 1 }, value: '1', expected: false },
+    { schema: { type: ['string', 'number'], enum: ['1', '2'] }, value: undefined, expected: true },
+    { schema: { type: ['string', 'integer'], enum: ['1', 2] }, value: '1', expected: false },
     { schema: { const: '1' }, value: undefined, expected: true },
     { schema: { const: 1 }, value: '1', expected: false },
     { schema: { type: 'integer', enum: ['1'] }, value: undefined, expected: false },
@@ -101,6 +106,11 @@ describe('ratingStarValues()', () => {
     const schema: RJSFSchema = JSON.parse(json);
     expect(ratingStarValues(schema, 3)).toHaveLength(3);
   });
+  it('draws the bounds for a JSON schema `enum` of a `$data` reference, which lists no values', () => {
+    const schema: RJSFSchema = JSON.parse('{"enum": {"$data": "1/allowed"}, "maximum": 3}');
+    expect(ratingStarValues(schema, undefined)).toEqual([1, 2, 3]);
+    expect(numericWidgetStoresString(schema, '3')).toBe(true);
+  });
   it('reads a numeric string `minimum` and `maximum` from a JSON schema as their numbers', () => {
     const schema: RJSFSchema = JSON.parse('{"minimum": "1", "maximum": "3"}');
     expect(ratingStarValues(schema, 5)).toEqual([1, 2, 3]);
@@ -143,7 +153,20 @@ describe('ratingStarValues()', () => {
     [{ type: 'number', minimum: 0.57, maximum: 2.57 }, [0.57, 1.57, 2.57]],
     [{ multipleOf: 0 }, [1, 2, 3, 4, 5]],
     [{ minimum: 3, maximum: 1 }, [3]],
+    [{ type: ['integer', 'null'], minimum: 1.5, maximum: 4 }, [2, 3, 4]],
+    [{ type: ['integer', 'number'], minimum: 1.5, maximum: 4 }, [1.5, 2.5, 3.5]],
+    [{ type: 'integer', multipleOf: 0.003, maximum: 7 }, [3, 6]],
+    [{ type: 'number', exclusiveMinimum: 4.2, maximum: 5 }, [5]],
+    [{ multipleOf: 1e10, minimum: 0, maximum: 2e10 }, [0, 1e10, 2e10]],
     [{ enum: [1, 2, 3] }, [1, 2, 3]],
+    [{ enum: [1, 2, 3, 4, 5, 6], minimum: 2, exclusiveMaximum: 5 }, [2, 3, 4]],
+    [{ enum: [1, 2, 3], exclusiveMinimum: 1 }, [2, 3]],
+    [{ enum: [1, 2, 3, 4], multipleOf: 2 }, [2, 4]],
+    [{ type: 'integer', enum: [1, 2.5, 3] }, [1, 3]],
+    [{ type: 'string', enum: ['1', '2', '3'], minimum: 2 }, [1, 2, 3]],
+    [{ enum: [1, 2], minimum: 3 }, [1]],
+    [{ enum: [1, '1', 2] }, [1, 2]],
+    [{ enum: [1, 2, 3], const: 2 }, [2]],
     [{ enum: [8, 2, 4] }, [2, 4, 8]],
     [{ enum: ['1', '2'] }, [1, 2]],
     [{ enum: ['1', '2.0', 'x', null] }, [1]],
