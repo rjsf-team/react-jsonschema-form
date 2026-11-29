@@ -75,6 +75,8 @@ jobs:
 
       - name: Check the build kept each 'use client' directive
         run: node scripts/checkUseClientBuild.mts
+      - name: Check the declarations' imports
+        run: node scripts/checkDeclarationImports.mts
 
       - if: matrix.node-version == steps.nvmrc.outputs.node-version
         uses: actions/upload-artifact@v7

@@ -172,7 +172,7 @@ export default function BaseInputTemplate<
 
   // `NumberInput` is a text input that shows a partial number such as `5.` or `-`, which a native number input blanks
   const showsValue = isNumeric
-    ? (typeof value === 'number' || typeof value === 'string') && Boolean(inputValue)
+    ? (typeof value === 'number' || typeof value === 'string') && inputValue !== ''
     : offersClearButton(inputValue, inputProps.type);
 
   return (
