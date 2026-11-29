@@ -246,6 +246,17 @@ describe('renderedOptionTitles()', () => {
     expect(titlesOf({ type: 'object', ...rest })).toEqual(expected);
   });
 
+  // The uiSchema names the option as the field shows it, which a branch's title doesn't override
+  // An empty ui:title names nothing, so the branch's title still relabels the option
+  it.each([
+    ['Alpha', 'Alpha'],
+    ['A', 'A'],
+    ['', 'New A'],
+  ])('titles an option a then relabels, given the ui:title "%s", as "%s"', (uiTitle, expected) => {
+    const field: RJSFSchema = { type: 'object', oneOf: own, if: true, then: { oneOf: [titled('New A', A)] } };
+    expect(titlesOf(field, { oneOf: [{ 'ui:title': uiTitle }, {}] })).toEqual([expected]);
+  });
+
   // An untitled relabelling names nothing, so the option keeps the name it had
   it('titles an option a then relabels without a title by its own name', () => {
     const field: RJSFSchema = {
@@ -269,6 +280,18 @@ describe('renderedOptionTitles()', () => {
       ...rest,
     };
     expect(titlesOf(field)).toEqual(['A, C', 'A, D', 'Own B, C', 'Own B, D']);
+  });
+
+  // The allOf entry's options repeat the field's, so the option it built names them as the field's list does
+  it("titles an option written as a $ref by the title beside it, where an allOf entry repeats the field's list", () => {
+    const ref: RJSFSchema = { $ref: '#/definitions/A', title: 'Mine' };
+    const field: RJSFSchema = {
+      type: 'object',
+      definitions: { A: titled('Def A', A) },
+      oneOf: [ref, titled('B', B)],
+      allOf: [{ oneOf: [titled('C', C)] }, { oneOf: [ref, titled('B', B)] }],
+    };
+    expect(titlesOf(field)).toEqual(['C, Mine', 'C, B']);
   });
 
   // `resolveUiSchema()` doesn't merge the entry under a field whose lists a merge rebuilds, as `MultiSchemaField` does

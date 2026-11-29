@@ -595,6 +595,18 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         ['c', 'd', 'e', 'a'],
       ]);
     });
+    it('reads a list whose options were built from options built from different numbers of lists as written', () => {
+      const s = (key: string): RJSFSchema => ({ properties: { [key]: { type: 'string' } } });
+      const [two] = mergeOptionLists([s('a')], [[s('b')]], []) ?? [];
+      const [three] = mergeOptionLists([s('c')], [[s('d')], [s('e')]], []) ?? [];
+      const [twoX] = mergeOptionLists([two.option], [[s('x')]], []) ?? [];
+      const [threeX] = mergeOptionLists([three.option], [[s('x')]], []) ?? [];
+      const options = mergeOptionLists([twoX.option, threeX.option], [[s('a')]], []);
+      expect(options?.map(({ option }) => Object.keys((option as RJSFSchema).properties ?? {}))).toEqual([
+        ['a', 'b', 'x'],
+        ['c', 'd', 'e', 'x', 'a'],
+      ]);
+    });
     it('offers no option for a list holding none', () => {
       expect(mergeOptionLists([], [[{}]], [])).toBeUndefined();
     });
@@ -1800,18 +1812,24 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         { ...any, ...other },
       ]);
     });
-    // The branch's annotations make the pairs equal, but each is built from a different option of the field's own
-    it("keeps each pair built from field options differing only in the annotations the branch's option replaces", () => {
-      const size = (title: string, value: number): RJSFSchema => ({ title, properties: { s: { default: value } } });
-      expect(
-        retrieved({
-          type: 'object',
-          anyOf: [size('Small', 1), size('Large', 10)],
-          if: true,
-          then: { anyOf: [size('M', 5)] },
-        }).anyOf,
-      ).toEqual([size('M', 5), size('M', 5)]);
-    });
+    const size = (title: string, value: number): RJSFSchema => ({ title, properties: { s: { default: value } } });
+    // The branch's annotations make the pairs equal, so a field option left without an echo of its own adds none
+    it.each<[string, RJSFSchema[], RJSFSchema[]]>([
+      ['one option', [size('M', 5)], [size('M', 5)]],
+      ['fewer options', [size('S2', 1), size('L2', 3)], [size('S2', 1), size('L2', 3)]],
+    ])(
+      "offers each pair the branch's %s relabelling field options differing only in their annotations makes once",
+      (_, branch, expected) => {
+        expect(
+          retrieved({
+            type: 'object',
+            anyOf: [size('Small', 1), size('Medium', 2), size('Large', 10)],
+            if: true,
+            then: { anyOf: branch },
+          }).anyOf,
+        ).toEqual(expected);
+      },
+    );
     it("keeps the required of the field's option beside the branch's, so pairs built from different options stay apart", () => {
       expect(
         retrieved({
@@ -2077,6 +2095,34 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         expect(retrieveProperty(testValidator, retrieved(schema, { p: {} }), 'p', schema, {})).toHaveProperty('oneOf', [
           strings('b', 'c'),
         ]);
+      },
+    );
+    // `A` stands for itself in the field's list and the allOf entry's, under the pairs its own then built
+    it.each<[RJSFSchema, RJSFSchema[]]>([
+      [D, [strings('a', 'd'), strings('b', 'c', 'd')]],
+      [A, [strings('a', 'd'), strings('a', 'e')]],
+      [B, [strings('b', 'c', 'd'), strings('b', 'c', 'e')]],
+    ])(
+      "narrows a property's list merged with an allOf entry's sharing an option and its own then's by a parent's then",
+      (narrowed, expected) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: {
+            p: {
+              type: 'object',
+              oneOf: [A, B],
+              allOf: [{ oneOf: [A, C] }],
+              if: true,
+              then: { oneOf: [D, strings('e')] },
+            },
+          },
+          if: true,
+          then: { properties: { p: { oneOf: [narrowed] } } },
+        };
+        expect(retrieveProperty(testValidator, retrieved(schema, { p: {} }), 'p', schema, {})).toHaveProperty(
+          'oneOf',
+          expected,
+        );
       },
     );
     it("keeps a pair merged to false beside an allOf entry's unevaluatedProperties schema", () => {

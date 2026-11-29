@@ -718,16 +718,25 @@ export function mergeOptionLists(
           // A closer the pair can't be read against, as one holding a pattern that is no regular expression, rejects it
           paired = undefined;
         }
-        // A pair the schemas beside the lists leave as the option it repeats is that option as written, so a pick of it
-        // stands as a pick of a written option does
-        if (echo && isSchemaObject(paired) && deepEquals(paired, left.option)) {
+        // A pair the schemas beside the lists leave as the option it repeats took nothing from the echo, not even its
+        // annotations, so it records the option the echo repeats. A written option is handed back as written, so a pick
+        // of it stands as a pick of a written option does; one an earlier merge built stays a copy, whose recorded
+        // sources say which lists it stands for
+        const unchanged = echo && isSchemaObject(paired) && deepEquals(paired, left.option);
+        if (unchanged && !(isSchemaObject(left.option) && optionSources.has(left.option))) {
           paired = left.option;
         }
         if (
           paired !== undefined &&
-          !(dropEqual && next.some((kept) => compareSchemaDefinitions(kept.option, paired) === 0))
+          !(dropEqual && next.some((kept) => compareSchemaDefinitions(kept.option, paired) === 0)) &&
+          // Options of one list equal but for their annotations a branch relabels alike are offered once
+          !(echo && next.some((kept) => deepEquals(kept.option, paired)))
         ) {
-          next.push({ option: paired, sources: [...left.sources, option], leaves: [...left.leaves, ...added] });
+          next.push({
+            option: paired,
+            sources: [...left.sources, unchanged ? echoedBy(left.sources, option) : option],
+            leaves: [...left.leaves, ...added],
+          });
         }
       }
     }
@@ -746,16 +755,33 @@ export function mergeOptionLists(
   });
 }
 
+/** Returns the option among `sources`, or those they were built from, that `echo` repeats but for its annotations */
+function echoedBy(sources: readonly unknown[], echo: JSONSchema7Definition): JSONSchema7Definition {
+  for (const source of sources) {
+    // A boolean source is no key the map holds, so it reads as built from nothing
+    const built = optionSources.get(source as object);
+    const echoed = equalButForAnnotations(source, echo) ? source : built && echoedBy(built, echo);
+    if (echoed !== undefined) {
+      return echoed as JSONSchema7Definition;
+    }
+  }
+  /* v8 ignore next -- an echo's leaves are among the option's, so one of its sources repeats it */
+  return echo;
+}
+
 /** An option the merge of option lists builds, with the written options it comes down to, see `optionLeaves()` */
 interface LeafedOption extends MergedOption {
   readonly leaves: readonly number[];
 }
 
+/** The written options an option comes down to, nested as the merges that built it took them */
+type LeafTree = number | readonly LeafTree[];
+
 /** Returns, for the options of lists a merge of option lists meets, the written options each comes down to: an option
  * an earlier merge built is followed through the options it was built from, see `sourcesOfOption()`. Each is named by
  * a number equal options share, their annotations left out, since a branch relabelling an option keeps its
  * constraints. A list's origins are the lists its options were built from, each as the set of its options' numbers;
- * a list whose options come down to different numbers of options is read as written
+ * a list whose options a merge built from different numbers of options is read as written
  */
 function optionLeaves() {
   const seen: JSONSchema7Definition[] = [];
@@ -772,17 +798,28 @@ function optionLeaves() {
     }
     return name;
   };
-  const leavesOf = (option: JSONSchema7Definition): number[] => {
+  const treeOf = (option: JSONSchema7Definition): LeafTree => {
     const sources = isSchemaObject(option) ? optionSources.get(option) : undefined;
-    return sources ? sources.flatMap((source) => leavesOf(source as JSONSchema7Definition)) : [nameOf(option)];
+    return sources ? sources.map((source) => treeOf(source as JSONSchema7Definition)) : nameOf(option);
+  };
+  // An option a merge handed back as written stands for itself in each list the others at its place were built from
+  const rowsOf = (trees: readonly LeafTree[]): number[][] | undefined => {
+    if (trees.every((tree) => typeof tree === 'number')) {
+      return trees.map((tree) => [tree]);
+    }
+    const width = Math.max(...trees.map((tree) => (typeof tree === 'number' ? 0 : tree.length)));
+    if (trees.some((tree) => typeof tree !== 'number' && tree.length !== width)) {
+      return undefined;
+    }
+    const columns = Array.from({ length: width }, (_, at) =>
+      rowsOf(trees.map((tree) => (typeof tree === 'number' ? tree : tree[at]))),
+    );
+    return columns.every((column) => column !== undefined)
+      ? trees.map((_, row) => columns.flatMap((column) => column[row]))
+      : undefined;
   };
   const originsOf = (list: readonly JSONSchema7Definition[]) => {
-    const followed = list.map(leavesOf);
-    const width = Math.max(...followed.map((row) => row.length));
-    // An option a merge handed back as written stands for itself in each list the others were built from
-    const rows = followed.every((row) => row.length === 1 || row.length === width)
-      ? followed.map((row) => (row.length === width ? row : Array.from({ length: width }, () => row[0])))
-      : list.map((o) => [nameOf(o)]);
+    const rows = rowsOf(list.map(treeOf)) ?? list.map((o) => [nameOf(o)]);
     return {
       rows,
       lists: (rows[0] ?? []).map((_, position) => new Set(rows.map((row) => row[position]))),

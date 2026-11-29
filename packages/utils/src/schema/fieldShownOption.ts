@@ -238,9 +238,9 @@ function definitionTitle<S extends StrictRJSFSchema>(source: S, rootSchema: S): 
  * joined pairwise by `translateString`'s `TranslatableString.MergedOptionTitle`, where at least two differ. The option
  * of the field's own list it was built from is named by its uiSchema entry's title first, see
  * `renderedOptionsUiSchema()`, and each other option by its `title`; one a later option equals but for its annotations
- * only relabels, so the later's name alone stands for both, even as the only one. Where one of them is named, an untitled one is
- * named by its place in its list, as `TranslatableString.OptionPrefix` gives it. An option built from one, or from
- * options naming no two names, has none, and is labelled as any other option is, as is one whose entry names it where
+ * only relabels, so the later's name alone stands for both, even as the only one, unless the uiSchema names the
+ * earlier. Where one of them is named, an untitled one is named by its place in its list, as
+ * `TranslatableString.OptionPrefix` gives it. An option built from one, or from options naming no two names, has none, and is labelled as any other option is, as is one whose entry names it where
  * the entries describe the options at their positions, as for a field whose lists sit only in `allOf` entries
  *
  * @param uiSchema - The field's uiSchema
@@ -281,19 +281,17 @@ export function renderedOptionTitles<
       return undefined;
     }
     const writtenOption = writtenAt === undefined ? undefined : written?.[writtenAt];
-    const own = sources.map((source) =>
-      writtenAt !== undefined && source === writtenOption
-        ? optionName(
-            source,
+    const entry =
+      writtenAt === undefined
+        ? undefined
+        : mergeOptionDefinitions<T, S, F>([definitionRef(writtenOption)], [entries[writtenAt]], {
             rootSchema,
-            mergeOptionDefinitions<T, S, F>([definitionRef(source)], [entries[writtenAt]], {
-              rootSchema,
-              uiSchemaDefinitions,
-            })[0],
-          )
-        : optionName(source, rootSchema),
-    );
-    return { own, sources, writtenAt, writtenOption };
+            uiSchemaDefinitions,
+          })[0];
+    const isWritten = (source: unknown) => writtenAt !== undefined && source === writtenOption;
+    const own = sources.map((source) => optionName(source, rootSchema, isWritten(source) ? entry : undefined));
+    const fromUi = sources.map((source) => isWritten(source) && optionName(undefined, rootSchema, entry) !== undefined);
+    return { own, fromUi, sources, writtenAt, writtenOption };
   });
   // An untitled option is named by its place in its list wherever an option names a pair, so every pair in the list
   // is numbered alike and pairs built from it and each option of the other list read apart
@@ -302,7 +300,7 @@ export function renderedOptionTitles<
     if (!pair) {
       return undefined;
     }
-    const { own, sources, writtenAt, writtenOption } = pair;
+    const { own, fromUi, sources, writtenAt, writtenOption } = pair;
     // An option is numbered by where the root lists it, since a pair the merge left out shifts the order it took the
     // options in. shortcut: an option the root doesn't hold is numbered in that order; upgrade if one is mislabelled
     const placeOf = (slot: number) => {
@@ -318,15 +316,18 @@ export function renderedOptionTitles<
         ? Number(place[1])
         : [...new Set<unknown>(built.map((each) => each[slot]).filter((each) => each !== undefined))].indexOf(source);
     };
-    // Sources equal but for their annotations only relabel each other, so go by the last name among them alone, or the
-    // first where none is named: an untitled one names none
-    const relabelled = sources.map((source, slot) =>
-      sources.some(
-        (other, at) =>
-          at !== slot &&
-          (own[slot] === undefined ? own[at] !== undefined || at < slot : at > slot && own[at] !== undefined) &&
-          equalButForAnnotations(source, other),
-      ),
+    // Sources equal but for their annotations only relabel each other, so go by the name the uiSchema gives one, else
+    // the last name among them alone, or the first where none is named: an untitled one names none
+    const relabelled = sources.map(
+      (source, slot) =>
+        !fromUi[slot] &&
+        sources.some(
+          (other, at) =>
+            at !== slot &&
+            (fromUi[at] ||
+              (own[slot] === undefined ? own[at] !== undefined || at < slot : at > slot && own[at] !== undefined)) &&
+            equalButForAnnotations(source, other),
+        ),
     );
     // Only a repeated title is dropped: the same number names options of different lists
     const names = own.flatMap((name, slot) => {
