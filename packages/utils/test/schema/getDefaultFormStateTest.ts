@@ -15946,6 +15946,22 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           expect(fill(requiring(p))).toEqual({ p: null });
         });
 
+        it.each<[string, RJSFSchema]>([
+          ['enum: [null]', { title: 'None', enum: [null] }],
+          ['a $ref to one', { $ref: '#/definitions/none' }],
+          ['an allOf holding one', { title: 'None', allOf: [{ enum: [null] }] }],
+        ])('is filled in for an option of %s, and adds no optional object', (_, option) => {
+          const definitions = { none: { title: 'None', enum: [null] } };
+          const p: RJSFSchema = { oneOf: [option, text] };
+          expect(fill({ ...requiring(p), definitions }, undefined, { allOf: 'populateDefaults' })).toEqual({ p: null });
+          expect(
+            fill({ type: 'object', definitions, properties: { o: requiring(p) } }, undefined, {
+              allOf: 'populateDefaults',
+            }),
+          ).toEqual({});
+          expect(fill({ type: 'object', definitions, properties: { p } })).toEqual({});
+        });
+
         it('is left out once the field shows another option that holds nothing yet', () => {
           const schema = requiring(nullable);
           const shows = (index: number) =>
@@ -15988,6 +16004,49 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           expect(fill({ type: 'object', properties: { o: requiring(nullable, { s: sibling }) } })).toEqual({
             o: { p: null, s: value },
           });
+        });
+
+        describe.each<[string, (branch: RJSFSchema) => RJSFSchema, object]>([
+          ['an allOf', (branch) => ({ type: 'object', allOf: [branch] }), {}],
+          [
+            'a then',
+            (branch) => ({
+              type: 'object',
+              allOf: [{ if: { properties: { k: { const: 1 } }, required: ['k'] }, then: branch }],
+            }),
+            { k: 1 },
+          ],
+        ])('that %s of a nested object brings in', (_, object, o) => {
+          it('is filled in', () => {
+            const schema: RJSFSchema = { type: 'object', properties: { o: object(requiring(nullable)) } };
+            expect(fill(schema, { o })).toEqual({ o: { p: null, ...o } });
+          });
+
+          it('adds no optional object for it', () => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              properties: { o: object({ properties: { q: requiring(nullable) } }) },
+            };
+            expect(fill(schema, { o })).toEqual({ o });
+          });
+
+          it("is filled in in an optional object a sibling's type: null adds", () => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              properties: { o: object({ properties: { q: requiring(nullable, { s: { type: 'null' } }) } }) },
+            };
+            expect(fill(schema, { o })).toEqual({ o: { q: { p: null, s: null }, ...o } });
+          });
+        });
+
+        it('is in getFilledDefault() as the defaults fill it', () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            default: { s: 1 },
+            properties: { s: { type: 'number' }, o: requiring(nullable) },
+          };
+          expect(fill(schema)).toEqual({ s: 1 });
+          expect(getFilledDefault({ validator: testValidator }, schema, schema)).toEqual({ s: 1 });
         });
 
         it('ends a list whose required next is null', () => {
