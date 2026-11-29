@@ -3423,6 +3423,32 @@ describe('option selection as form state', () => {
     expectToHaveBeenCalledWithFormData(onChange, { x: 'on', p: { b: 'bee' } }, 'root_x');
   });
 
+  // Merging the option with itself again would sort its `enum`, so a pick would write another value (#5953)
+  it("writes the value picked in an option a parent's then repeats, and labels a relabelled option by its new title", async () => {
+    const option = (key: string): RJSFSchema => ({
+      title: key.toUpperCase(),
+      properties: { [key]: { type: 'string' } },
+      required: [key],
+    });
+    const level: RJSFSchema = {
+      title: 'E',
+      properties: { q: { type: 'string', enum: ['low', 'high', 'mid'] } },
+      required: ['q'],
+    };
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { p: { type: 'object', oneOf: [level, option('b')] } },
+      if: true,
+      then: { properties: { p: { oneOf: [{ ...level, title: 'New E' }] } } },
+    };
+    const uiSchema: UiSchema = { p: { q: { 'ui:enumNames': ['Low', 'High', 'Mid'] } } };
+    const { node, onChange } = createFormComponent({ schema, uiSchema });
+    await user.selectOptions(selectOf(node, 'root_p_q'), 'High');
+
+    expect([...selectOf(node, 'root_p__oneof_select').options].map(({ text }) => text)).toEqual(['New E']);
+    expectToHaveBeenCalledWithFormData(onChange, { p: { q: 'high' } }, 'root_p_q');
+  });
+
   // `uiSchema.oneOf` describes the field's own options, which the parent's branch list is merged over (#5953)
   describe("beside a parent's then declaring the list", () => {
     const option = (key: string): RJSFSchema => ({

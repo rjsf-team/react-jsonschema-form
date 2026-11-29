@@ -27,7 +27,7 @@ import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
 import { readProvenance } from './graph/provenance.ts';
 import retrieveSchema, { OPTION_KEYWORDS } from './retrieveSchema.ts';
-import { sourcesOfOption } from './shallowAllOfMerge.ts';
+import { equalButForAnnotations, sourcesOfOption } from './shallowAllOfMerge.ts';
 
 /** Whether a field offering `options` renders them as one select rather than as an option field, as an `enum` beside
  * them or a list of constants does. A select stores no option it shows, so there is none to ask about.
@@ -237,7 +237,8 @@ function definitionTitle<S extends StrictRJSFSchema>(source: S, rootSchema: S): 
  * merge of lists built: the names of the options it was built from, each named once, in the order they were merged,
  * joined pairwise by `translateString`'s `TranslatableString.MergedOptionTitle`, where at least two differ. The option
  * of the field's own list it was built from is named by its uiSchema entry's title first, see
- * `renderedOptionsUiSchema()`, and each other option by its `title`. Where one of them is named, an untitled one is
+ * `renderedOptionsUiSchema()`, and each other option by its `title`; one a later option equals but for its annotations
+ * only relabels, so the later's name alone stands for both, even as the only one. Where one of them is named, an untitled one is
  * named by its place in its list, as `TranslatableString.OptionPrefix` gives it. An option built from one, or from
  * options naming no two names, has none, and is labelled as any other option is, as is one whose entry names it where
  * the entries describe the options at their positions, as for a field whose lists sit only in `allOf` entries
@@ -317,13 +318,29 @@ export function renderedOptionTitles<
         ? Number(place[1])
         : [...new Set<unknown>(built.map((each) => each[slot]).filter((each) => each !== undefined))].indexOf(source);
     };
+    // Sources equal but for their annotations only relabel each other, so go by the last name among them alone, or the
+    // first where none is named: an untitled one names none
+    const relabelled = sources.map((source, slot) =>
+      sources.some(
+        (other, at) =>
+          at !== slot &&
+          (own[slot] === undefined ? own[at] !== undefined || at < slot : at > slot && own[at] !== undefined) &&
+          equalButForAnnotations(source, other),
+      ),
+    );
     // Only a repeated title is dropped: the same number names options of different lists
     const names = own.flatMap((name, slot) => {
+      if (relabelled[slot]) {
+        return [];
+      }
       if (name === undefined) {
         return named ? [translateString(TranslatableString.OptionPrefix, [String(placeOf(slot) + 1)])] : [];
       }
-      return own.indexOf(name) < slot ? [] : [name];
+      return own.some((other, at) => at < slot && !relabelled[at] && other === name) ? [] : [name];
     });
+    if (names.length === 1 && relabelled.includes(true)) {
+      return names[0];
+    }
     return names.length > 1
       ? names.reduce((joined, next) => translateString(TranslatableString.MergedOptionTitle, [joined, next]))
       : undefined;

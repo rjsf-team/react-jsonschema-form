@@ -210,6 +210,53 @@ describe('renderedOptionTitles()', () => {
     expect(titlesOf(field)).toEqual(['A, E, C']);
   });
 
+  // A later option equal to an earlier one but for its annotations relabels it
+  it.each<[string, RJSFSchema, string[]]>([
+    [
+      "a then relabelling the field's option",
+      { oneOf: own, if: true, then: { oneOf: [titled('New A', A)] } },
+      ['New A'],
+    ],
+    [
+      'a then relabelling an option of an allOf entry',
+      {
+        oneOf: [titled('A', A)],
+        allOf: [{ oneOf: [titled('C', C)] }],
+        if: true,
+        then: { oneOf: [titled('New C', C)] },
+      },
+      ['A, New C'],
+    ],
+    [
+      'an allOf entry whose options differ from the field’s only in their defaults',
+      {
+        anyOf: [titled('Any', { properties: { w: { type: 'number' } } })],
+        allOf: [
+          {
+            anyOf: [
+              titled('Small', { properties: { w: { type: 'number', default: 10 } } }),
+              titled('Large', { properties: { w: { type: 'number', default: 100 } } }),
+            ],
+          },
+        ],
+      },
+      ['Small', 'Large'],
+    ],
+  ])('titles an option relabelled by %s by the later name alone', (_, rest, expected) => {
+    expect(titlesOf({ type: 'object', ...rest })).toEqual(expected);
+  });
+
+  // An untitled relabelling names nothing, so the option keeps the name it had
+  it('titles an option a then relabels without a title by its own name', () => {
+    const field: RJSFSchema = {
+      type: 'object',
+      oneOf: own,
+      if: true,
+      then: { oneOf: [{ ...A, description: 'Pick A' }] },
+    };
+    expect(titlesOf(field)).toEqual(['A']);
+  });
+
   // An option written as a `$ref` is commonly titled in its definition, which `MultiSchemaField` labels a lone one by
   it.each<[string, RJSFSchema]>([
     ['an allOf entry', { allOf: [{ oneOf: other }] }],
