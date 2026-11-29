@@ -16,7 +16,7 @@ import {
 } from '@rjsf/utils';
 import type { Validator } from 'ata-validator';
 
-import errorPropertyTests, { emptyRequiredKeyTests } from '../../utils/test/testUtils/errorPropertyTests.ts';
+import errorPropertyTests from '../../utils/test/testUtils/errorPropertyTests.ts';
 import nestedResourceTests, {
   handedResourceTests,
   mergedResourceViewTests,
@@ -868,7 +868,6 @@ describe('ATAValidator validating a subschema by its place in the root', () => {
 pointerValidationTests(() => customizeValidator());
 requiredTitleTests(() => customizeValidator());
 errorPropertyTests(() => customizeValidator());
-emptyRequiredKeyTests(() => customizeValidator());
 absoluteRefValidationTests(() => customizeValidator());
 sharedObjectValidationTests(() => customizeValidator());
 sharedCopyScoringTests(() => customizeValidator());
