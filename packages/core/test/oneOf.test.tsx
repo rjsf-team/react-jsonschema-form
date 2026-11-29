@@ -5327,6 +5327,36 @@ describe('oneOf', () => {
           'p',
         ],
         [
+          "clears the old option's const for an option that fills nothing",
+          { type: 'string', oneOf: [{ title: 'A', const: 'auto' }, { title: 'B' }] },
+          'auto',
+          undefined,
+        ],
+        [
+          "clears the old option's const the field's default repeats",
+          { type: 'string', default: 'auto', oneOf: [{ title: 'A', const: 'auto' }, { title: 'B' }] },
+          'auto',
+          undefined,
+        ],
+        [
+          "clears the old option's default for an option that fills nothing",
+          { type: 'string', anyOf: [{ title: 'A', default: 'auto' }, { title: 'B' }] },
+          'auto',
+          undefined,
+        ],
+        [
+          "clears a boolean the old option's default filled for an option that fills nothing",
+          { type: 'boolean', anyOf: [{ title: 'A', default: false }, { title: 'B' }] },
+          false,
+          undefined,
+        ],
+        [
+          "keeps a value other than the old option's default for an option that fills nothing",
+          { type: 'string', anyOf: [{ title: 'A', default: 'auto' }, { title: 'B' }] },
+          'mine',
+          'mine',
+        ],
+        [
           'clears a string a date input cannot show',
           { type: 'string', anyOf: [{ title: 'A' }, DATE] },
           'abcd',
@@ -5347,6 +5377,21 @@ describe('oneOf', () => {
         await user.selectOptions(elementOf(node, 'select[id^="root_v__"]'), 'B');
 
         expect(getFormData()).toEqual({ v: expected });
+      });
+
+      it("clears the old option's const the defaults do not fill", async () => {
+        const { node, getFormData } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: { v: { type: 'string', oneOf: [{ title: 'A', const: 'auto' }, { title: 'B' }] } },
+          },
+          initialFormData: { v: 'auto' },
+          defaultFormStateBehavior: { constAsDefaults: 'never' },
+        });
+
+        await user.selectOptions(elementOf(node, 'select[id^="root_v__"]'), 'B');
+
+        expect(getFormData()).toEqual({ v: undefined });
       });
 
       it('takes the ui:initialValue of the new option where the field still holds that of the old one', async () => {

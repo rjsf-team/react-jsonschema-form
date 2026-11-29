@@ -506,7 +506,8 @@ function holdsScalar<S extends StrictRJSFSchema>(schema: S, rootSchema: S, value
  * that are non-existent in the new schema, or that hold a value the `type` it changes them to can't hold (see
  * `typeChangeClears()`) or a string the new `format` can't show (see `formatChangeClears()`), are removed from the data
  * at every level, as is a property whose value the new schema rejects. A property the data holds as `undefined` stays so
- * where both schemas constrain it alike, and is otherwise removed unless a value replaces it. The data sanitization process has the following flow:
+ * where both schemas constrain it alike, and is otherwise removed unless a value replaces it. The data sanitization
+ * process has the following flow:
  *
  * - If the `data` is an object or array equal to the new schema's `const`, return it as it is
  * - If the new schema is an object that contains a `properties` object then:
@@ -593,7 +594,8 @@ function holdsScalar<S extends StrictRJSFSchema>(schema: S, rootSchema: S, value
  *       element there stays a hole, and one at a position both sides constrain alike (see `constrainsAlike()`), the
  *       defaults aside, is kept for validation to report
  * - If the `data` is a scalar, return it as it is where the new schema declares a type that allows it and its `const`,
- *   `enum` or constant options, if it declares any, list it (see `holdsScalar()`)
+ *   `enum` or constant options, if it declares any, list it (see `holdsScalar()`), and, for a string, a new date or time
+ *   `format` can show it (see `formatChangeClears()`)
  * - Otherwise return `undefined`, which clears an array the new schema's `enum` or constant options do not list, where
  *   the old schema declared a different list
  * - Last, if the `data` is an object or array and the new `const` isn't the sanitized `data`, or the `data` where that

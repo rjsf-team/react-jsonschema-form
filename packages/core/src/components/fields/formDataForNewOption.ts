@@ -481,6 +481,11 @@ export default function formDataForNewOption<
         (bareDefaults !== undefined && deepEquals(defaultsAsSeeded(bareDefaults), formData))
       );
     };
+    /** Reports whether a scalar is the old option's own: what it fills by itself, or its `const`, which the defaults can
+     * be set not to fill. It leaves with the option even where the new one fills nothing, since it would have the data
+     * match the option switched away from */
+    const holdsOldOptionScalar = (option: S) =>
+      deepEquals(defaultsForOldOption(), formData) || (CONST_KEY in option && deepEquals(option.const, formData));
     /** Computes what the field holds when it held nothing, for an option whose defaults are an object: `sanitized`,
      * what `sanitizeDataForNewSchema()` made of nothing for the option, filled with the defaults of the field holding
      * the options with the new option as its only one, so the field's own `default`, which a `null` option switched
@@ -540,14 +545,17 @@ export default function formDataForNewOption<
       // An option that is not an object declares its value on the option itself, so the same rules apply to the
       // whole value rather than per key: an array, or a scalar the new option's type holds, which is all
       // `sanitizeDataForNewSchema()` carries across. The value has to stop matching more often than the fill has
-      // nothing to write, so it is tested first
-      // A scalar the form filled from elsewhere, the field's own `default` or a `ui:initialValue`, is no more the user's
+      // nothing to write, so it is tested first. A scalar needs neither option to declare a value, since the form can
+      // also have filled it from the field's own `default` or a `ui:initialValue`
       newFormData !== undefined &&
       oldOptionForDefaults &&
-      (!Array.isArray(newFormData) ||
-        (declaresOwnValue<S>(newOptionForDefaults) && declaresOwnValue<S>(oldOptionForDefaults))) &&
-      holdsOldOptionDefault() &&
-      defaultsForNewOption() !== undefined
+      (Array.isArray(newFormData)
+        ? declaresOwnValue<S>(newOptionForDefaults) &&
+          declaresOwnValue<S>(oldOptionForDefaults) &&
+          holdsOldOptionDefault() &&
+          defaultsForNewOption() !== undefined
+        : holdsOldOptionScalar(oldOptionForDefaults) ||
+          (holdsOldOptionDefault() && defaultsForNewOption() !== undefined))
     ) {
       newFormData = undefined;
     }

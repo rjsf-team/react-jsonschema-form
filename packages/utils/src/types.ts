@@ -2917,7 +2917,7 @@ export interface SchemaUtilsType<
    * or a string the date or time `format` it changes them to can't show, are removed from the data at every level, as is
    * a property whose value the new schema rejects. A property the data holds as `undefined` stays so where both schemas
    * constrain it alike, and is otherwise removed unless a value replaces it. Scalar `data` is returned as it is where the
-   * new schema holds it.
+   * new schema holds it and, for a string, a new date or time `format` can show it.
    *
    * @param [newSchema] - The new schema for which the data is being sanitized
    * @param [oldSchema] - The old schema from which the data originated

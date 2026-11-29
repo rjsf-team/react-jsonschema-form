@@ -4175,7 +4175,7 @@ An optional object whose filtered content is all empty is pruned, and an `anyOf`
 
 Sanitize the `data` associated with the `oldSchema` so it is considered appropriate for the `newSchema`.
 If the new schema does not contain any properties, then `undefined` is returned to clear all the form data.
-Scalar `data` is returned as it is where the new schema declares a type that allows it and its `const`, `enum` or constant options, if it declares any, list it.
+Scalar `data` is returned as it is where the new schema declares a type that allows it and its `const`, `enum` or constant options, if it declares any, list it, and, for a string, a new date or time `format` can show it (see [`formatChangeClears()`](#formatchangeclears)).
 Due to the nature of schemas, this sanitization happens recursively for nested objects of data.
 Also, any properties in the old schema that are non-existent in the new schema, or that hold a value the `type` it changes them to can't hold (see [`typeChangeClears()`](#typechangeclears)) or the date or time `format` it changes them to can't show (see [`formatChangeClears()`](#formatchangeclears)), are removed from the data at every level.
 An object property the data doesn't hold, or holds as `null` where neither its type list nor `nullable: true` allows `null`, is left out, for the defaults to fill in.
