@@ -19,10 +19,11 @@ import type { FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema, UiSc
  * the title is read from the default `allOf` merge; the `anyOf`/`oneOf` option the user picked, since the option is
  * found from the data alone, so data that matches two options equally, as data failing both can, is read under the
  * first; a form's `additionalPropertiesWhenAbsent`, which option matching reads, so under `'allow'` data holding a key
- * no option declares can be read under another option than the form shows; and the `formContext`, which a function-form
+ * no option declares can be read under another option than the form shows; the `formContext`, which a function-form
  * `items` is called without, so one that throws without it gives no title, and logs nothing, since the form reports one
- * that throws in it. The validator packages name the fields of one validation's errors with `createFieldTitleLookup()`,
- * which reads them as this does.
+ * that throws in it; and a form's `widgets`, which tell whether a root's type list is rendered by the type a `ui:widget`
+ * supports, so an error on such a root can be titled where the form shows a heading. The validator packages name the
+ * fields of one validation's errors with `createFieldTitleLookup()`, which reads them as this does.
  *
  * @param context - The `SchemaContext` of the form
  * @param rootSchema - The form's root schema
