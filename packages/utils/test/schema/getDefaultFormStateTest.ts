@@ -481,6 +481,27 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             expect(fill({ type: 'object', default: { o: 1 }, properties: { o } })).toStrictEqual({ o: { a: 'A' } });
           });
 
+          it.each<[string, RJSFSchema]>([
+            ['an allOf entry gives it', { allOf: [{ type: 'object' }] }],
+            ['a definition an allOf entry refers to gives it', { allOf: [{ $ref: '#/definitions/base' }] }],
+            ['a nested allOf entry gives it', { allOf: [{ allOf: [{ type: 'object' }] }] }],
+            ["an allOf entry's then gives it", { allOf: [{ if: {}, then: { type: 'object' } }] }],
+          ])("unless the field's type can't hold the value, where %s", (_, typed) => {
+            const o: RJSFSchema = {
+              ...typed,
+              [key]: [{ properties: { a: { type: 'string', default: 'A' } } }, { type: 'number' }],
+            };
+            const definitions: RJSFSchema['definitions'] = { base: { type: 'object' } };
+            expect(fill({ type: 'object', definitions, default: { o: 1 }, properties: { o } })).toStrictEqual({
+              o: { a: 'A' },
+            });
+          });
+
+          it('where an allOf entry gives the field a type that holds the value', () => {
+            const o: RJSFSchema = { ...scalars, allOf: [{ type: ['number', 'string'] }] };
+            expect(fill({ type: 'object', default: { o: 'q' }, properties: { o } })).toStrictEqual({ o: 'q' });
+          });
+
           it("as it selects the one the field's own const matches", () => {
             expect(
               fill({ type: 'object', properties: { o: { ...tagged, type: 'object', const: { kind: 'y' } } } }),

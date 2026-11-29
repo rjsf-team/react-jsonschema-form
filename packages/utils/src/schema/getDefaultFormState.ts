@@ -1912,10 +1912,12 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
       // The value the field is given: the one it inherits, or its own object `const`, which wins over a `default` of its
       // own as well. A `ui:initialValue` takes the place of either, so an option that can't hold it would drop it. A
       // `default: null` of its own, or one spelled out as `undefined`, is a default, as it is to the fold, and wins over
-      // the inherited one
+      // the inherited one. A value the field's type can't hold picks no option, since one that holds it would fill the
+      // field with a value its type rejects
       const isGiven = defaults !== undefined && (constDefault || !(DEFAULT_KEY in schema));
       const startValue = uiInitialValue !== undefined && !initialDefaultsGenerated ? uiInitialValue : defaults;
-      const givenValue = isGiven ? startValue : undefined;
+      const givenValue =
+        isGiven && takesValueOf<S>(typedSchemaOf<S, F>(context, view), startValue) ? startValue : undefined;
       const choice = chooseOption<T, S, F>(
         context,
         offering,
@@ -2340,9 +2342,8 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
     preferParentDefaults &&
     options.some((option, index) => optionTakesValueOf<S, F>(context, view, key, index, option, defaults));
   // A field given a value is matched by it, whatever the precedence: the option's fold is handed that value as its
-  // parent's defaults, so an option that can't hold it would drop it. One the field's type can't hold picks none, since
-  // an option that holds it would fill the field with a value its type rejects
-  const ownPick = givenValue !== undefined && takesValueOf<S>(schema, givenValue) ? givenValue : schema.default;
+  // parent's defaults, so an option that can't hold it would drop it
+  const ownPick = givenValue === undefined ? schema.default : givenValue;
   const defaultToMatch = ancestorPicks ? defaults : ownPick;
   // Data the defaults replace, as a `NaN`, is matched as no data, by the default that replaces it
   const heldData = defaultsReplace(rawFormData, props.requiredAsRoot === true, defaultFormStateBehavior)
@@ -3978,10 +3979,21 @@ function allowsFalse<T, S extends StrictRJSFSchema, F extends FormContextType>(
   return viewStartsFalse<S, F>(context, view, isBoolean, constants) && (props.fieldStartsFalse?.() ?? true);
 }
 
+/** The schema whose `type`, `enum` and `const` say what the field of `view` holds: the merged one where an `allOf` or a
+ * condition can bring any of them
+ */
+function typedSchemaOf<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  view: DefaultsView<S>,
+): S {
+  const { schema } = view;
+  return ALL_OF_KEY in schema || IF_KEY in schema ? mergedSchemaOf<S, F>(context, view) : schema;
+}
+
 /** Whether a required boolean the field of `view` is starts at `false`, see `startsFalse()`: its `type`, `enum` and
- * `const` are read with its `allOf` and condition merged, as `rendersNull()` reads its type, so one an `allOf` or the
- * branch its condition takes brings counts as its own. `constants` are those of the list of constant `anyOf`/`oneOf`
- * options the field offers, as `chooseOption()` reads it
+ * `const` are read with its `allOf` and condition merged, see `typedSchemaOf()`, so one an `allOf` or the branch its
+ * condition takes brings counts as its own. `constants` are those of the list of constant `anyOf`/`oneOf` options the
+ * field offers, as `chooseOption()` reads it
  */
 function viewStartsFalse<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
@@ -3989,12 +4001,7 @@ function viewStartsFalse<S extends StrictRJSFSchema, F extends FormContextType>(
   isBoolean: boolean,
   constants?: S[],
 ): boolean {
-  const { schema } = view;
-  return startsFalse<S>(
-    ALL_OF_KEY in schema || IF_KEY in schema ? mergedSchemaOf<S, F>(context, view) : schema,
-    isBoolean,
-    constants,
-  );
+  return startsFalse<S>(typedSchemaOf<S, F>(context, view), isBoolean, constants);
 }
 
 /** The values `schema` lists: those of its `enum` and `const` and `constants`, where each lists any. A `const` that is
