@@ -2339,7 +2339,9 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const heldData = defaultsReplace(rawFormData, props.requiredAsRoot === true, defaultFormStateBehavior)
     ? undefined
     : rawFormData;
-  const valueToMatch = heldData ?? (picksWholeOption || ancestorPicks ? inheritedDefault : schema.default);
+  // A field with no `default` of its own is matched by the one it inherits, whatever the precedence: the option's fold
+  // is handed that value as its parent's defaults, so an option that can't hold it would drop it
+  const valueToMatch = heldData ?? inheritedDefault;
   // A constant option equal to the value is the one it picked, whatever the validator makes of the others
   const equalOptionIndex = picksWholeOption
     ? wholeOptions.findIndex((option) => deepEquals(toConstant<S>(option), valueToMatch))

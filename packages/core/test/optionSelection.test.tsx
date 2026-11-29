@@ -926,7 +926,7 @@ describe('option selection as form state', () => {
       default: { w: { p: { kind: 'obj', extra: 'from-root' } } },
     };
     const { node, getFormData } = createFormComponent({ schema });
-    expect(getFormData()).toEqual({ w: { p: { kind: 'obj', extra: 'from-root' } } });
+    expect(getFormData()).toEqual({ w: { p: { kind: 'obj', note: 'from-option', extra: 'from-root' } } });
 
     await user.selectOptions(selectOf(node, 'root_w_p__oneof_select'), 'None');
     await user.selectOptions(selectOf(node, 'root_w_p__oneof_select'), 'Obj');

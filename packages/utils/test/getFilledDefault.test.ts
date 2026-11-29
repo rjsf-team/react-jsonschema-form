@@ -520,20 +520,17 @@ describe('getFilledDefault() writes an object default key by key, as the fill bu
 
   // The fill matches a field holding no data by its own default, so an inherited one picks no option
   it.each([
-    { context: descendantWins, expected: undefined },
-    { context: ancestorWins, expected: { y: 1 } },
-  ])(
-    'picks the option its own default matches, not the inherited one, by nestedDefaultsPrecedence',
-    ({ context, expected }) => {
-      const schema: RJSFSchema = {
-        type: 'object',
-        additionalProperties: false,
-        oneOf: [{ properties: { x: { type: 'number' } } }, { properties: { y: { type: 'number' } } }],
-      };
+    { name: 'descendantWins', context: descendantWins },
+    { name: 'ancestorWins', context: ancestorWins },
+  ])('picks the option the inherited default matches under $name', ({ context }) => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      additionalProperties: false,
+      oneOf: [{ properties: { x: { type: 'number' } } }, { properties: { y: { type: 'number' } } }],
+    };
 
-      expect(getFilledDefault(context, schema, schema, fillOf({ y: 1 }, optional))).toEqual(expected);
-    },
-  );
+    expect(getFilledDefault(context, schema, schema, fillOf({ y: 1 }, optional))).toEqual({ y: 1 });
+  });
 });
 
 describe('getFilledDefault() reads what the fill writes', () => {

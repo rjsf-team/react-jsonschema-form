@@ -398,12 +398,72 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             o: { kind: 'y' },
           });
           expect(fill({ type: 'object', default: { o: { kind: 'y' } }, properties: { o: kinds } })).toStrictEqual({
-            o: { kind: 'x', p: 1 },
+            o: { kind: 'y', q: 2 },
           });
         } finally {
           testValidator.reset?.();
         }
       });
+      describe.each(['oneOf', 'anyOf'] as const)(
+        "selects the %s option an ancestor's default matches (#5944)",
+        (key) => {
+          const objects: RJSFSchema = {
+            [key]: [
+              { title: 'A', type: 'object', properties: { a: { type: 'string', default: 'A' } } },
+              {
+                title: 'B',
+                type: 'object',
+                properties: { b: { type: 'string', default: 'B' }, c: { type: 'string' } },
+              },
+            ],
+          };
+          const tagged: RJSFSchema = {
+            [key]: [
+              { type: 'object', properties: { kind: { const: 'x' } } },
+              { type: 'object', properties: { kind: { const: 'y' }, n: { type: 'string' } } },
+            ],
+          };
+          const scalars: RJSFSchema = { [key]: [{ type: 'number', default: 1 }, { type: 'string' }] };
+          beforeEach(() => {
+            testValidator.setReturnValues({ isValid: asRealValidator });
+          });
+          afterEach(() => {
+            testValidator.reset?.();
+          });
+
+          it.each<[string, RJSFSchema, unknown, unknown]>([
+            ['object options', objects, { c: 'q' }, { b: 'B', c: 'q' }],
+            ['options told apart by a const', tagged, { kind: 'y' }, { kind: 'y' }],
+            ['scalar options', scalars, 'q', 'q'],
+          ])('of %s, as its own default does', (_, o, value, expected) => {
+            const own: RJSFSchema = {
+              type: 'object',
+              properties: { o: { ...o, default: value as RJSFSchema['default'] } },
+            };
+            const parent = { type: 'object', default: { o: value }, properties: { o } } as RJSFSchema;
+            const grandparent = {
+              type: 'object',
+              default: { p: { o: value } },
+              properties: { p: { type: 'object', properties: { o } } },
+            } as RJSFSchema;
+
+            expect(fill(own)).toStrictEqual({ o: expected });
+            expect(fill(parent)).toStrictEqual({ o: expected });
+            expect(fill(grandparent)).toStrictEqual({ p: { o: expected } });
+            expect(fill(parent, undefined, fill(parent))).toStrictEqual({ o: expected });
+          });
+
+          it('unless the field has a default of its own, which picks its option', () => {
+            expect(
+              fill({
+                type: 'object',
+                default: { o: { c: 'q' } },
+                properties: { o: { ...objects, default: { a: 'z' } } },
+              }),
+            ).toStrictEqual({ o: { a: 'A' } });
+          });
+        },
+      );
       it("hands none of an ancestor's const to the children of a field whose type can't hold the value it gives", () => {
         const schema: RJSFSchema = {
           type: 'object',
