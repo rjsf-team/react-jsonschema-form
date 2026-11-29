@@ -273,6 +273,7 @@ export {
   getPrefixLength,
   getValidationTarget,
   isTupleSchema,
+  optionPlace,
   renderedOptionTitles,
   renderedOptionsUiSchema,
   formatChangeClears,

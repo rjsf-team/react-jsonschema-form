@@ -7,7 +7,7 @@ import type {
   RJSFSchema,
   UiSchema,
 } from '@rjsf/utils';
-import { getRenderedOptionSchema, isPlainObject, ROOT_FIELD_PATH, toFieldPath } from '@rjsf/utils';
+import { getRenderedOptionSchema, isPlainObject, mergeSchemas, ROOT_FIELD_PATH, toFieldPath } from '@rjsf/utils';
 import { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -486,6 +486,125 @@ describe('option selection as form state', () => {
 
       expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('B');
       expectToHaveBeenCalledWithFormData(onChange, { x, p: { b: 'val' } }, 'root_x');
+    },
+  );
+
+  // The relabelled options are merged copies, keyed by the places of the options they were built from
+  it("keeps the option picked where a parent's then and else relabel the options they narrow the list to", async () => {
+    const o = (key: string, extra: RJSFSchema = {}): RJSFSchema => ({
+      title: key.toUpperCase(),
+      properties: { [key]: { type: 'string' } },
+      required: [key],
+      ...extra,
+    });
+    const { node, onChange } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { x: { type: 'string' }, p: { type: 'object', oneOf: [o('a'), o('b'), o('c')] } },
+        if: { properties: { x: { const: 'on' } }, required: ['x'] },
+        then: { properties: { p: { oneOf: [o('b', { description: 'x' }), o('c', { description: 'x' })] } } },
+        else: {
+          properties: {
+            p: { oneOf: [o('a', { description: 'y' }), o('b', { description: 'y' }), o('c', { description: 'y' })] },
+          },
+        },
+      },
+      initialFormData: { x: 'on', p: {} },
+    });
+
+    await user.selectOptions(selectOf(node, 'root_p__oneof_select'), 'B');
+    await user.type(elementOf(node, '#root_p_b'), 'val');
+    await user.type(elementOf(node, '#root_x'), 'z');
+
+    expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('B');
+    expectToHaveBeenCalledWithFormData(onChange, { x: 'onz', p: { b: 'val' } }, 'root_x');
+
+    await user.type(elementOf(node, '#root_x'), '{Backspace}');
+
+    expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('B');
+    expectToHaveBeenCalledWithFormData(onChange, { x: 'on', p: { b: 'val' } }, 'root_x');
+  });
+
+  it('keeps the key being edited in a pair of merged copies while omitting live', async () => {
+    const o = (key: string): RJSFSchema => ({
+      title: key.toUpperCase(),
+      properties: { [key]: { type: 'string' } },
+      required: [key],
+    });
+    const { node, onChange } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: {
+          x: { type: 'string' },
+          p: { type: 'object', oneOf: [o('c'), o('a'), o('b')], allOf: [{ oneOf: [o('d')] }] },
+        },
+        if: { properties: { x: { const: 'on' } }, required: ['x'] },
+        then: { properties: { p: { oneOf: [o('c'), o('d')] } } },
+      },
+      initialFormData: { x: 'on', p: {} },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    await user.selectOptions(selectOf(node, 'root_p__oneof_select'), 'A, D');
+    await user.type(elementOf(node, '#root_p_a'), 'v');
+
+    expectToHaveBeenCalledWithFormData(onChange, { x: 'on', p: { a: 'v' } }, 'root_p_a');
+  });
+
+  // A branch's list replacing the field's as it stands is paired with the entry's again, and a customMergeAllOf is
+  // handed the entries after the branches, so the data entered in the entry's option is kept
+  it.each<[string, { customMergeAllOf?: CustomMergeAllOf }, RJSFSchema['properties'], string, Record<string, string>]>([
+    ['a discriminated list', {}, { t: { const: 'b' } }, 'C, B', { b: 'bee', t: 'b' }],
+    [
+      'a list under a customMergeAllOf',
+      {
+        customMergeAllOf: ({ allOf = [], ...rest }) =>
+          allOf.reduce<RJSFSchema>((merged, entry) => mergeSchemas(merged, entry as RJSFSchema), rest),
+      },
+      {},
+      'B',
+      { b: 'bee' },
+    ],
+  ])(
+    "keeps the data entered in an option of a parent's allOf entry's %s once a then declares a list",
+    async (_, props, extra, shown, p) => {
+      const o = (key: string, more: RJSFSchema['properties'] = {}): RJSFSchema => ({
+        title: key.toUpperCase(),
+        properties: { [key]: { type: 'string' }, ...more },
+        required: [key, ...Object.keys(more ?? {})],
+      });
+      const discriminated = Object.keys(extra ?? {}).length > 0;
+      const { node, onChange } = createFormComponent({
+        schema: {
+          $defs: {
+            Base: {
+              type: 'object',
+              properties: {
+                p: {
+                  type: 'object',
+                  ...(discriminated ? { discriminator: { propertyName: 't' }, required: ['t'] } : {}),
+                  oneOf: discriminated ? [o('a', { t: { const: 'a' } }), o('b', extra)] : [o('a'), o('b')],
+                },
+              },
+            },
+          },
+          type: 'object',
+          properties: { x: { type: 'string' } },
+          allOf: [{ $ref: '#/$defs/Base' }],
+          if: { properties: { x: { const: 'on' } }, required: ['x'] },
+          then: { properties: { p: { oneOf: [o('c'), o('d')] } } },
+        },
+        initialFormData: { x: 'o', p: {} },
+        ...props,
+      });
+
+      await user.selectOptions(selectOf(node, 'root_p__oneof_select'), 'B');
+      await user.type(elementOf(node, '#root_p_b'), 'bee');
+      await user.type(elementOf(node, '#root_x'), 'n');
+
+      expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe(shown);
+      expectToHaveBeenCalledWithFormData(onChange, { x: 'on', p }, 'root_x');
     },
   );
 

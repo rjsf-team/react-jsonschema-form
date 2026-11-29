@@ -1,6 +1,7 @@
 import type { CustomMergeAllOf, RJSFSchema, UiSchema } from '../../src/index.ts';
 import {
   englishStringTranslator,
+  optionPlace,
   renderedOptionTitles,
   renderedOptionsUiSchema,
   retrieveSchema,
@@ -697,5 +698,28 @@ describe('renderedOptionTitles()', () => {
   it('gives none where the field offers no options', () => {
     const plain: RJSFSchema = { type: 'object' };
     expect(renderedOptionTitles(undefined, plain, plain, englishStringTranslator)).toBeUndefined();
+  });
+});
+
+describe('optionPlace()', () => {
+  it('names an option by its place, a merged one by those of its sources, and one with neither by nothing', () => {
+    const root: RJSFSchema = {
+      type: 'object',
+      oneOf: [A, B],
+      allOf: [{ oneOf: [C] }],
+      if: true,
+      then: { oneOf: [true] },
+    };
+    const options = (retrieveSchema({ validator: testValidator }, root, root).oneOf ?? []) as RJSFSchema[];
+    expect(options.map((option) => optionPlace(option, root))).toEqual([
+      '#/oneOf/0++#/allOf/0/oneOf/0',
+      '#/oneOf/1++#/allOf/0/oneOf/0',
+    ]);
+    expect(optionPlace(A, root)).toBe('#/oneOf/0');
+    expect(optionPlace({ title: 'elsewhere' }, root)).toBe('');
+    const elsewhere: RJSFSchema = { type: 'object', oneOf: [A, B], allOf: [{ oneOf: [C] }] };
+    const other: RJSFSchema = {};
+    const merged = (retrieveSchema({ validator: testValidator }, elsewhere, other).oneOf ?? []) as RJSFSchema[];
+    expect(merged.map((option) => optionPlace(option, other))).toEqual(['', '']);
   });
 });

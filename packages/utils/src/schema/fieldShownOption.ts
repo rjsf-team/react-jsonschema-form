@@ -26,7 +26,7 @@ import nodeOfSchema from './graph/nodeOfSchema.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
 import { readProvenance } from './graph/provenance.ts';
-import retrieveSchema, { OPTION_KEYWORDS } from './retrieveSchema.ts';
+import retrieveSchema, { getValidationTarget, OPTION_KEYWORDS } from './retrieveSchema.ts';
 import { equalButForAnnotations, keepsDefaultsOf, sourcesOfOption } from './shallowAllOfMerge.ts';
 
 /** Whether a field offering `options` renders them as one select rather than as an option field, as an `enum` beside
@@ -60,6 +60,25 @@ function builtFrom<S extends StrictRJSFSchema>(entry: unknown, rootSchema: S): r
   const declared = graph.node(node);
   /* v8 ignore next -- an object the root holds, or adopts beside it, is an object node, as is a field handed out */
   return declared.kind === 'schema' ? sourcesOf(declared.raw) : [];
+}
+
+/** Returns the place in `rootSchema` of `option`, an option `retrieveSchema()` handed out: the pointer
+ * `getValidationTarget()` names it by, or, for an option a merge of lists built, the places of the options it was built
+ * from joined by `+`, each empty where that option has none
+ *
+ * @param option - The option, as `retrieveSchema()` handed it out
+ * @param rootSchema - The root schema
+ * @returns - The option's place, empty where neither it nor any option it was built from has one
+ */
+export function optionPlace<S extends StrictRJSFSchema = RJSFSchema>(option: S, rootSchema: S): string {
+  const placeOf = (schema: unknown) =>
+    isSchemaObject<S>(schema) ? getValidationTarget<S>(schema, rootSchema).$ref : undefined;
+  const own = placeOf(option);
+  if (own !== undefined) {
+    return own;
+  }
+  const places = builtFrom<S>(option, rootSchema).map((source) => placeOf(source) ?? '');
+  return places.some((place) => place !== '') ? places.join('+') : '';
 }
 
 /** Returns the index in `options` of the option each option `retrieveSchema()` handed out stands for, given the

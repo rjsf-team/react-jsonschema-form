@@ -2124,6 +2124,99 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         });
         expect(parsed(property(schema))).toEqual({ ...p, title: 'T' });
       });
+      it("reads an allOf entry's unevaluatedProperties beside no list as closing beside a parent's then", () => {
+        const schema = parsed({
+          type: 'object',
+          allOf: [
+            {
+              properties: {
+                p: { type: 'object', properties: { a: { type: 'string' } }, unevaluatedProperties: false },
+              },
+            },
+          ],
+          if: true,
+          then: { properties: { p: { title: 'T' } } },
+        });
+        expect(parsed(property(schema))).toEqual({
+          type: 'object',
+          properties: { a: { type: 'string' } },
+          additionalProperties: false,
+          title: 'T',
+        });
+      });
+      // Conjoined again, an entry's enum would be sorted and lose its null, so only what a branch changed is conjoined
+      it.each<[string, (schema: RJSFSchema) => RJSFSchema]>([
+        ['the field', (schema) => schema],
+        ["the field's items", (schema) => ({ type: 'array', items: schema })],
+      ])("keeps an unsorted enum holding null of a parent's allOf entry as written in %s beside a then", (_, at) => {
+        const level: RJSFSchema = { type: 'string', enum: ['low', 'high', 'mid'] };
+        const n: RJSFSchema = { enum: [1, null, 2] };
+        const schema = parsed({
+          type: 'object',
+          $defs: { Base: { properties: { p: at({ type: 'object', properties: { level, n } }) } } },
+          allOf: [{ $ref: '#/$defs/Base' }],
+          if: true,
+          then: { properties: { p: at({ properties: { level: { title: 'Priority' }, n: { title: 'N' } } }) } },
+        });
+        expect(parsed(property(schema))).toEqual(
+          at({ type: 'object', properties: { level: { ...level, title: 'Priority' }, n: { ...n, title: 'N' } } }),
+        );
+      });
+      // A branch's list taken over as it stands replaced the field's, so the entry's list is paired with it after
+      it("pairs a discriminated list of a parent's allOf entry with the list a then declares for the field", () => {
+        const o = (key: string, extra: RJSFSchema['properties'] = {}): RJSFSchema => ({
+          title: key.toUpperCase(),
+          properties: { [key]: { type: 'string' }, ...extra },
+          required: [key, ...Object.keys(extra)],
+        });
+        const schema = parsed({
+          type: 'object',
+          $defs: {
+            Base: {
+              properties: {
+                p: {
+                  type: 'object',
+                  discriminator: { propertyName: 't' },
+                  required: ['t'],
+                  oneOf: [o('a', { t: { const: 'a' } }), o('b', { t: { const: 'b' } })],
+                },
+              },
+            },
+          },
+          allOf: [{ $ref: '#/$defs/Base' }],
+          if: true,
+          then: { properties: { p: { oneOf: [o('c'), o('d')] } } },
+        });
+        expect(property(schema).oneOf?.map((option) => (option as RJSFSchema).required)).toEqual([
+          ['a', 't', 'c'],
+          ['b', 't', 'c'],
+          ['a', 't', 'd'],
+          ['b', 't', 'd'],
+        ]);
+      });
+      it("hands a customMergeAllOf a parent's allOf entries after its then, lists and all", () => {
+        const customMergeAllOf = vi.fn<CustomMergeAllOf>(({ allOf = [], ...rest }) => ({
+          ...rest,
+          oneOf: [...(rest.oneOf ?? []), ...allOf.flatMap((entry) => (entry as RJSFSchema).oneOf ?? [])],
+        }));
+        const schema = parsed({
+          type: 'object',
+          allOf: [{ properties: { p: { type: 'object', items: { oneOf: [A] }, oneOf: [B] } } }],
+          if: true,
+          then: { properties: { p: { oneOf: [C] } } },
+        });
+        const view = retrieved(schema, { p: {} }, customMergeAllOf);
+        const field = retrieveSchema(
+          { validator: testValidator, customMergeAllOf },
+          schemaOf(view.properties?.p),
+          schema,
+          {},
+        );
+        expect(customMergeAllOf).toHaveBeenCalledWith(
+          expect.objectContaining({ allOf: [{ type: 'object', items: { oneOf: [A] }, oneOf: [B] }] }),
+        );
+        expect(field.oneOf).toEqual([C, B]);
+      });
     });
     it("keeps the required of the field's option beside the branch's, so pairs built from different options stay apart", () => {
       expect(

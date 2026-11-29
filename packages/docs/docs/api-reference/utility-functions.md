@@ -2836,6 +2836,21 @@ An option is labelled with the first of its names. One with no name is labelled 
 
 - \{ schema?: S, label: string, value: unknown }[] | undefined: The list of options from the schema, or `undefined` when it has none
 
+### optionPlace&lt;S extends StrictRJSFSchema = RJSFSchema>()
+
+Returns the place in `rootSchema` of an option [`retrieveSchema()`](#retrieveschemat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) handed out: the pointer [`getValidationTarget()`](#getvalidationtargets-extends-strictrjsfschema--rjsfschema) names it by.
+An option built by merging lists, such as a field's own option merged with one a `then` or an `allOf` entry holds, has no place of its own, so it is named by the places of the options it was built from, in the order they were merged, joined by `+`, each empty where that option has none.
+`@rjsf/core` keys the option a field stores for its list by these, so a pick made in one list isn't read as an index into another.
+
+#### Parameters
+
+- option: S - The option, as `retrieveSchema()` handed it out
+- rootSchema: S - The root schema
+
+#### Returns
+
+- string: The option's place, empty where neither it nor any option it was built from has one
+
 ### orderProperties()
 
 Given a list of `properties` and an `order` list, returns a list that contains the `properties` ordered correctly.
