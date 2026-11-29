@@ -518,7 +518,7 @@ describe('getFilledDefault() writes an object default key by key, as the fill bu
     expect(getFilledDefault(descendantWins, schema, {}, fillOf(undefined))).toEqual({ a: 1 });
   });
 
-  // The fill matches a field holding no data by its own default, so an inherited one picks no option
+  // The fill matches a field holding no data and no default of its own by the one it inherits
   it.each([
     { name: 'descendantWins', context: descendantWins },
     { name: 'ancestorWins', context: ancestorWins },

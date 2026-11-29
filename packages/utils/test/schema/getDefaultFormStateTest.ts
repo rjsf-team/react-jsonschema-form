@@ -462,6 +462,30 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               }),
             ).toStrictEqual({ o: { a: 'A' } });
           });
+
+          it('unless the field has a default spelled out as undefined, which the inherited one gives way to', () => {
+            expect(
+              fill({
+                type: 'object',
+                default: { o: { c: 'q' } },
+                properties: { o: { ...objects, default: undefined } },
+              }),
+            ).toStrictEqual({ o: { a: 'A' } });
+          });
+
+          it("unless the field's type can't hold the value", () => {
+            const o: RJSFSchema = {
+              type: 'object',
+              [key]: [{ properties: { a: { type: 'string', default: 'A' } } }, { type: 'number' }],
+            };
+            expect(fill({ type: 'object', default: { o: 1 }, properties: { o } })).toStrictEqual({ o: { a: 'A' } });
+          });
+
+          it("as it selects the one the field's own const matches", () => {
+            expect(
+              fill({ type: 'object', properties: { o: { ...tagged, type: 'object', const: { kind: 'y' } } } }),
+            ).toStrictEqual({ o: { kind: 'y' } });
+          });
         },
       );
       it("hands none of an ancestor's const to the children of a field whose type can't hold the value it gives", () => {
