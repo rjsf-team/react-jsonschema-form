@@ -404,6 +404,30 @@ describe('option selection as form state', () => {
         expectToHaveBeenCalledWithFormData(onSubmit, { val: [{ x: '1' }] }, true);
       },
     );
+
+    // The shallow merge keeps an option retrieval leaves out, so the omit must read the shown option where the field
+    // offers it (#5977 review 6)
+    it('keeps the key being edited in an option an allOf rebuilds while omitting live', async () => {
+      const req = (key: string, title = key.toUpperCase()): RJSFSchema => ({
+        title,
+        properties: { [key]: { type: 'string' } },
+        required: [key],
+      });
+      const { node, onChange } = createFormComponent({
+        schema: {
+          type: 'object',
+          anyOf: [req('a'), req('d')],
+          allOf: [{ anyOf: [req('b')] }, { anyOf: [req('d'), req('b', 'B2')] }],
+        },
+        initialFormData: { b: 'x', d: 'y' },
+        omitExtraData: true,
+        liveOmit: 'onChange',
+      });
+
+      await user.type(elementOf(node, '#root_d'), '!');
+
+      expectToHaveBeenCalledWithFormData(onChange, { b: 'x', d: 'y!' }, 'root_d');
+    });
   });
 
   it('matches the root data setFieldValue sets again when transformChange rewrites it', async () => {

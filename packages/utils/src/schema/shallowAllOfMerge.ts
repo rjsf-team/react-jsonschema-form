@@ -718,8 +718,9 @@ export function mergeOptionLists(
     // one does. Otherwise the written options it comes down to at the echo's leaves take one echo for every option
     // built from them, the first no other takes, and an echo none takes is paired with each option built from the
     // first it echoes, so options of one list equal but for their annotations each keep their own. An option left
-    // without one is left out where another took one of its echoes alone, as a branch narrowing the list leaves it
-    // out, else pairs with its first. It is offered only echoes coming down to the leaves its first does
+    // without one is left out where each of its echoes was taken alone, one by an option coming down to the same
+    // leaves, as a branch narrowing the list leaves it out, else pairs with its first echo none took alone, or its
+    // first. It is offered only echoes coming down to the leaves its first does
     const echoes = merged.map((left) =>
       [...list.keys()].filter((at) => right.rows[at].every((leaf) => left.leaves.includes(leaf))),
     );
@@ -752,7 +753,7 @@ export function mergeOptionLists(
       }
     }
     const taken = new Set([...alone, ...claims.map(([, at]) => at)]);
-    const chosen = merged.map((left, from) => {
+    const chosen = merged.map((left, from, built) => {
       const held = echoes[from];
       if (exact[from] !== undefined) {
         return [exact[from]];
@@ -764,7 +765,15 @@ export function mergeOptionLists(
           (!taken.has(at) && sameKey(firstKeys[at] as JSONSchema7Definition[], key))
         );
       });
-      const kept = offered.length > 0 || held.some((at) => alone.has(at)) ? offered : held.slice(0, 1);
+      const narrowed = built.some(
+        (other, j) =>
+          exact[j] !== undefined &&
+          held.includes(exact[j]) &&
+          other.leaves.every((leaf) => left.leaves.includes(leaf)) &&
+          left.leaves.every((leaf) => other.leaves.includes(leaf)),
+      );
+      const spare = held.filter((at) => !alone.has(at));
+      const kept = offered.length > 0 || (narrowed && spare.length === 0) ? offered : [...spare, ...held].slice(0, 1);
       return kept.filter((at) => right.rows[at].join() === right.rows[kept[0]].join());
     });
     for (const [from, left] of merged.entries()) {
@@ -807,7 +816,8 @@ export function mergeOptionLists(
         ) {
           next.push({
             option: paired,
-            sources: [...left.sources, unchanged ? echoedBy(left.sources, option) : option],
+            // An echo no one source repeats, as one spanning sources an earlier merge built apart, stands for itself
+            sources: [...left.sources, unchanged ? (echoedBy(left.sources, option) ?? option) : option],
             leaves: [...left.leaves, ...added],
             written: [...left.written, ...right.written[at]],
           });
@@ -829,18 +839,24 @@ export function mergeOptionLists(
   });
 }
 
-/** Returns the option among `sources`, or those they were built from, that `echo` repeats but for its annotations */
-function echoedBy(sources: readonly unknown[], echo: JSONSchema7Definition): JSONSchema7Definition {
+/**
+ * Returns the option among `sources` that `echo` repeats but for its annotations, one a merge built read through the
+ * options it was built from first, so a written option repeated names it, or undefined where none is, as for an echo
+ * built alike
+ */
+function echoedBy(sources: readonly unknown[], echo: JSONSchema7Definition): JSONSchema7Definition | undefined {
   for (const source of sources) {
     // A boolean source is no key the map holds, so it reads as built from nothing
     const built = optionSources.get(source as object);
-    const echoed = equalButForAnnotations(source, echo) ? source : built && echoedBy(built, echo);
+    const echoed = built && echoedBy(built, echo);
     if (echoed !== undefined) {
-      return echoed as JSONSchema7Definition;
+      return echoed;
+    }
+    if (equalButForAnnotations(source, echo)) {
+      return source as JSONSchema7Definition;
     }
   }
-  /* v8 ignore next -- an echo's leaves are among the option's, so one of its sources repeats it */
-  return echo;
+  return undefined;
 }
 
 /** An option the merge of option lists builds, with the written options it comes down to, see `optionLeaves()` */

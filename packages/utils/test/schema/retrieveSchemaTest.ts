@@ -1988,6 +1988,66 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         };
         expect(read(property(schema).anyOf)).toEqual(['A:ac', 'A:ad', 'C:bc']);
       });
+      // The option that took the echo alone has constraints the other doesn't, so the other wasn't narrowed away
+      const B2 = { ...rB, title: 'B2' };
+      it.each<[string, RJSFSchema, string[]]>([
+        [
+          'an allOf entry',
+          {
+            properties: {
+              p: { type: 'object', anyOf: [rA, rD], allOf: [{ anyOf: [rB] }, { anyOf: [rD, B2] }, { anyOf: [B2] }] },
+            },
+          },
+          ['A:ab', 'D:bd'],
+        ],
+        [
+          "a parent's then",
+          {
+            properties: { p: { type: 'object', anyOf: [rA, rD], allOf: [{ anyOf: [rB] }, { anyOf: [rD, B2] }] } },
+            if: true,
+            then: { properties: { p: { anyOf: [B2] } } },
+          },
+          ['B2:ab', 'B2:bd'],
+        ],
+      ])('keeps an option %s echoes only through an option another holds itself', (_, rest, expected) => {
+        expect(read(property(parsed({ type: 'object', ...rest })).anyOf)).toEqual(expected);
+      });
+      // `Small` takes the then's `Small` alone and `Large` claims `Any` first, which `Medium` still echoes
+      it("pairs an option with an echo another claimed where it has no other a parent's then's list leaves it", () => {
+        const schema = parsed({
+          type: 'object',
+          properties: { p: { type: 'object', anyOf: [w('Small', 10), w('Large', 100), w('Medium', 50)] } },
+          if: true,
+          then: { properties: { p: { anyOf: [w('Small', 10), w('Any')] } } },
+        });
+        const view = property(schema);
+        expect(read(view.anyOf)).toEqual(['Small:w=10', 'Any:w=100', 'Any:w=50']);
+        expect(renderedOptionTitles(undefined, view, schema, englishStringTranslator)).toEqual([
+          undefined,
+          'Large',
+          'Medium',
+        ]);
+      });
+      it("titles a list a parent's then repeats by the field's names over an allOf entry's relabel", () => {
+        const x = (key: string, title: string, value: string): RJSFSchema => ({
+          title,
+          properties: { [key]: { type: 'string', default: value } },
+          required: [key],
+        });
+        const schema = parsed({
+          type: 'object',
+          properties: {
+            p: {
+              type: 'object',
+              oneOf: [x('a', 'A', 'own'), x('b', 'B', 'own')],
+              allOf: [{ oneOf: [x('a', 'A2', 'all'), x('b', 'B2', 'all')] }],
+            },
+          },
+          if: true,
+          then: { properties: { p: { oneOf: [x('a', 'A', 'own'), x('b', 'B', 'own')] } } },
+        });
+        expect(renderedOptionTitles(undefined, property(schema), schema, englishStringTranslator)).toEqual(['A', 'B']);
+      });
     });
     it("keeps the required of the field's option beside the branch's, so pairs built from different options stay apart", () => {
       expect(

@@ -240,10 +240,11 @@ function definitionTitle<S extends StrictRJSFSchema>(source: S, rootSchema: S): 
  * `renderedOptionsUiSchema()`, and each other option by its `title`; one a later option equals but for its annotations
  * only relabels, so the later's name alone stands for both, even as the only one, unless the uiSchema names the
  * earlier; an option a branch declares inline is later than an `allOf` entry's, and one of the same name only repeats
- * the earlier. Where one of them is named, an untitled one is named by its place in its list, as
- * `TranslatableString.OptionPrefix` gives it. An option built from one, or from options naming no two names, has none,
- * and is labelled as any other option is, as is one whose entry names it where the entries describe the options at
- * their positions, as for a field whose lists sit only in `allOf` entries
+ * the earlier. A later option repeating more than one option of a list renames none of them, nor does an `allOf`
+ * entry's leaving out an annotation the earlier gives, such as its `default`. Where one of them is named, an untitled
+ * one is named by its place in its list, as `TranslatableString.OptionPrefix` gives it. An option built from one, or
+ * from options naming no two names, has none, and is labelled as any other option is, as is one whose entry names it
+ * where the entries describe the options at their positions, as for a field whose lists sit only in `allOf` entries
  *
  * @param uiSchema - The field's uiSchema
  * @param view - The field's schema as `retrieveSchema()` handed it out
@@ -295,6 +296,20 @@ export function renderedOptionTitles<
     const fromUi = sources.map((source) => isWritten(source) && optionName(undefined, rootSchema, entry) !== undefined);
     return { own, fromUi, sources, writtenAt, writtenOption };
   });
+  // The options each source repeats but for their annotations, by the position of their list, since an `allOf` entry
+  // relabelling one option is another list
+  const repeats = new Map<unknown, Set<unknown>[]>();
+  for (const sources of built) {
+    for (const source of sources) {
+      for (const [at, other] of sources.entries()) {
+        if (other !== source && equalButForAnnotations(source, other)) {
+          const lists = repeats.get(source) ?? [];
+          (lists[at] ??= new Set()).add(other);
+          repeats.set(source, lists);
+        }
+      }
+    }
+  }
   // An untitled option is named by its place in its list wherever an option names a pair, so every pair in the list
   // is numbered alike and pairs built from it and each option of the other list read apart
   const named = owns.some((pair) => pair?.own.some((name) => name !== undefined));
@@ -332,12 +347,14 @@ export function renderedOptionTitles<
           /(?<!\/(?:properties|patternProperties|definitions|\$defs|dependencies|dependentSchemas))\/(?:then|else|dependencies)(?=\/)/g,
         )?.length ?? 0,
     );
-    // A later source relabels an earlier one only where it drops none of its annotations, since an `allOf` entry's
-    // option without a `default` stands for each option differing in theirs rather than renaming it
+    // A later source relabels an earlier one only where it repeats no other option of that list, so the options it
+    // stands for read apart, and, as an `allOf` entry's, drops none of its annotations, since one without a `default`
+    // stands for each option differing in theirs rather than renaming it
     const relabels = (slot: number, best: number) =>
-      ranks[slot] === ranks[best]
+      (ranks[slot] === ranks[best]
         ? slot > best && keepsAnnotationsOf(sources[slot], sources[best])
-        : ranks[slot] > ranks[best];
+        : ranks[slot] > ranks[best]) &&
+      (repeats.get(sources[slot]) ?? []).slice(0, slot).every((list) => list.size < 2);
     const groups = sources.map((source) => sources.findIndex((other) => equalButForAnnotations(source, other)));
     const placeOfGroup = (group: number) => {
       const members = [...groups.keys()].filter((slot) => groups[slot] === group);
