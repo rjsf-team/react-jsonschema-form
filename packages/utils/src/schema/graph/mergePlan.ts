@@ -1323,8 +1323,9 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
 
   /** Merges the expanded seeds at `depth` of their scopes, see `Scope`. Several seeds of one step are merged as the
    * `allOf` of them all, which is how a property is merged with the patterns its name matches, so a `customMergeAllOf`
-   * is handed them as it is handed every other conjunction. The branches are merged over them last to first, as they
-   * were merged over the schema declaring them, and the `allOf` entries are conjoined with the result.
+   * is handed them as it is handed every other conjunction. The `allOf` entries are conjoined with them, or stand for
+   * them where no seed is outside a step, as the parent's `allOf` is merged into it before its branches are, and the
+   * branches are merged over the result last to first, as they were merged over the schema declaring them.
    */
   private mergeSeeds(expanded: readonly { scope: Scope; part: Part<S> }[], depth: number): Part<S> {
     const own: Part<S>[] = [];
@@ -1338,10 +1339,9 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       }
     }
     const over: [string, Part<S>][] = [];
-    const entries: Part<S>[] = [];
     for (const [step, items] of steps) {
       if (step.startsWith('a')) {
-        entries.push(this.mergeSeeds(items, depth + 1));
+        own.push(this.mergeSeeds(items, depth + 1));
       } else {
         over.push([step, this.mergeSeeds(items, depth + 1)]);
       }
@@ -1349,10 +1349,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     const empty = { schema: schemaFrom(this.graph.rawRoot, {}), chains: [] };
     const [first = over.pop()?.[1], ...rest] = own;
     if (first === undefined) {
-      return entries.length === 1 ? entries[0] : this.conjoin(empty, entries);
-    }
-    if (over.length === 0) {
-      return rest.length === 0 && entries.length === 0 ? first : this.conjoin(empty, [first, ...rest, ...entries]);
+      return this.conjoin(empty, []);
     }
     let merged = rest.length === 0 ? first : this.conjoin(empty, [first, ...rest]);
     for (let index = over.length - 1; index >= 0; index -= 1) {
@@ -1367,7 +1364,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
           ])
         : mergeOver(field, branch);
     }
-    return entries.length === 0 ? merged : this.conjoin(empty, [merged, ...entries]);
+    return merged;
   }
 
   private enter(node: NodeId, edge: PlanEdge, refPath: RefPath): boolean {

@@ -598,25 +598,29 @@ export function equalButForAnnotations(left: unknown, right: unknown): boolean {
   );
 }
 
-/** Returns whether `later` gives every annotation `earlier` gives, whatever its value, so it relabels `earlier`
- * rather than standing for options of it that differ in one, as an option without a `default` does
+/** Returns whether `later` gives every `default` `earlier` gives, whatever its value, so it relabels `earlier` rather
+ * than standing for options of it that differ in one, as an option without a `default` does. Another annotation, as a
+ * `description`, fills no data, so leaving it out keeps `later` the same option
  *
  * @param later - A schema
  * @param earlier - Another, equal to it but for its annotations
- * @returns - Whether `later` keeps each annotation of `earlier`
+ * @returns - Whether `later` keeps each `default` of `earlier`
  */
-export function keepsAnnotationsOf(later: unknown, earlier: unknown): boolean {
-  // `named` is a map of subschemas by name, as `properties`, whose keys are names rather than keywords
-  const covers = (one: unknown, other: unknown, named = false): boolean =>
-    !isSchemaObject(other) ||
-    (isSchemaObject(one) &&
-      Object.entries(other).every(
-        ([key, value]) =>
-          key in one &&
-          // An annotation is kept whatever its value holds, as an object `default` of other keys
-          ((!named && ANNOTATION_KEYS.includes(key)) ||
-            covers(Reflect.get(one, key), value, !named && ['properties', 'patternProperties'].includes(key))),
-      ));
+export function keepsDefaultsOf(later: unknown, earlier: unknown): boolean {
+  // `named` is a map of subschemas by name, as `properties`, whose keys are names rather than keywords. A subschema
+  // `one` doesn't hold as an object, as a property written `true`, keeps no `default` but loses none it lacks
+  const covers = (one: unknown, other: unknown, named = false): boolean => {
+    const own = isSchemaObject(one) ? one : {};
+    return (
+      !isSchemaObject(other) ||
+      Object.entries(other).every(([key, value]) =>
+        // A `default` is kept whatever its value holds, as an object of other keys
+        !named && ANNOTATION_KEYS.includes(key)
+          ? key !== 'default' || key in own
+          : covers(Reflect.get(own, key), value, !named && ['properties', 'patternProperties'].includes(key)),
+      )
+    );
+  };
   return covers(
     annotationsPart(later as JSONSchema7Definition, true),
     annotationsPart(earlier as JSONSchema7Definition, true),

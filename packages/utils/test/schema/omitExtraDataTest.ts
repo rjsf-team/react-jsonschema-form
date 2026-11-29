@@ -1999,6 +1999,46 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         },
       );
 
+      it("reads each row's lists anew beside a nested allOf entry whose $ref names a condition", () => {
+        const req = (key: string): RJSFSchema => ({ properties: { [key]: { type: 'string' } }, required: [key] });
+        const items: RJSFSchema = {
+          type: 'object',
+          properties: { k: { type: 'number' } },
+          anyOf: [req('a'), req('b')],
+          allOf: [{ anyOf: [req('a'), req('b')] }, { allOf: [{ $ref: '#/definitions/cond' }] }],
+        };
+        const schema: RJSFSchema = {
+          definitions: {
+            cond: { if: { properties: { k: { const: 1 } }, required: ['k'] }, then: { anyOf: [req('c')] } },
+          },
+          type: 'array',
+          items,
+        };
+        // The `if`, the only schema validated, holds for the row whose `k` is 1
+        testValidator.setReturnValues({ isValid: (_checked, data) => isObject(data) && data.k === 1 });
+        const asked: unknown[] = [];
+        const fieldState: FormFieldState = {
+          selectedOption: (_fieldPath, options) => {
+            asked.push(options.map(({ required }) => required));
+            return 0;
+          },
+          isExpanded: () => false,
+        };
+        try {
+          omitExtraData({ validator: testValidator }, schema, schema, [{ k: 1 }, { k: 2 }], fieldState);
+        } finally {
+          // The answer is a function, which later tests' answers don't replace by running out
+          testValidator.setReturnValues({ isValid: [] });
+        }
+        expect(asked).toEqual([
+          [
+            ['a', 'c'],
+            ['b', 'c'],
+          ],
+          [['a'], ['b']],
+        ]);
+      });
+
       it('keeps the value under a false option the form state says the field shows', () => {
         const schema: RJSFSchema = {
           type: 'object',

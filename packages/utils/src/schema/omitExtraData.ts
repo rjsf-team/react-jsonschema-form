@@ -13,6 +13,7 @@ import {
   ELSE_KEY,
   IF_KEY,
   ONE_OF_KEY,
+  REF_KEY,
   THEN_KEY,
 } from '../constants.ts';
 import getDiscriminatorFieldFromSchema from '../getDiscriminatorFieldFromSchema.ts';
@@ -546,7 +547,9 @@ export default function omitExtraData<
       source,
     );
     const rebuilt = { ...merged, ...Object.fromEntries(keywords.map((keyword) => [keyword, retrieved[keyword]])) };
-    if (!entries.slice(1).some((entry) => [IF_KEY, THEN_KEY, ELSE_KEY, DEPENDENCIES_KEY].some((key) => key in entry))) {
+    // A nested entry's `$ref` isn't followed here, so the condition it may name keeps the lists from being remembered
+    const conditional = [IF_KEY, THEN_KEY, ELSE_KEY, DEPENDENCIES_KEY, REF_KEY];
+    if (!entries.slice(1).some((entry) => conditional.some((key) => key in entry))) {
       retrievedListSchemas.set(schemaDef, rebuilt);
     }
     return rebuilt;

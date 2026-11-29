@@ -2048,6 +2048,23 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         });
         expect(renderedOptionTitles(undefined, property(schema), schema, englishStringTranslator)).toEqual(['A', 'B']);
       });
+      // A parent's allOf entry is merged into it before its then, so the then retypes the field as declared in both
+      it.each<[string, RJSFSchema]>([
+        ['on the parent', { properties: { p: { type: 'number', minimum: 1 } } }],
+        ["in a parent's allOf entry", { allOf: [{ properties: { p: { type: 'number', minimum: 1 } } }] }],
+        [
+          "on the parent and in a parent's allOf entry",
+          { properties: { p: { type: 'number' } }, allOf: [{ properties: { p: { type: 'number', minimum: 1 } } }] },
+        ],
+      ])("merges a parent's then over a field declared %s", (_, declared) => {
+        const schema = parsed({
+          type: 'object',
+          ...declared,
+          if: true,
+          then: { properties: { p: { type: 'string' } } },
+        });
+        expect(parsed(property(schema))).toEqual({ type: 'string', minimum: 1 });
+      });
     });
     it("keeps the required of the field's option beside the branch's, so pairs built from different options stay apart", () => {
       expect(

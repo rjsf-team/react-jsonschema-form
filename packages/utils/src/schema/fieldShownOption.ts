@@ -27,7 +27,7 @@ import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
 import { readProvenance } from './graph/provenance.ts';
 import retrieveSchema, { OPTION_KEYWORDS } from './retrieveSchema.ts';
-import { equalButForAnnotations, keepsAnnotationsOf, sourcesOfOption } from './shallowAllOfMerge.ts';
+import { equalButForAnnotations, keepsDefaultsOf, sourcesOfOption } from './shallowAllOfMerge.ts';
 
 /** Whether a field offering `options` renders them as one select rather than as an option field, as an `enum` beside
  * them or a list of constants does. A select stores no option it shows, so there is none to ask about.
@@ -240,11 +240,12 @@ function definitionTitle<S extends StrictRJSFSchema>(source: S, rootSchema: S): 
  * `renderedOptionsUiSchema()`, and each other option by its `title`; one a later option equals but for its annotations
  * only relabels, so the later's name alone stands for both, even as the only one, unless the uiSchema names the
  * earlier; an option a branch declares inline is later than an `allOf` entry's, and one of the same name only repeats
- * the earlier. A later option repeating more than one option of a list renames none of them, nor does an `allOf`
- * entry's leaving out an annotation the earlier gives, such as its `default`. Where one of them is named, an untitled
- * one is named by its place in its list, as `TranslatableString.OptionPrefix` gives it. An option built from one, or
- * from options naming no two names, has none, and is labelled as any other option is, as is one whose entry names it
- * where the entries describe the options at their positions, as for a field whose lists sit only in `allOf` entries
+ * the earlier. A later option repeating more than one option of a list renames none of them, nor does one leaving out
+ * a `default` the earlier gives, unless it outranks it, as a branch's does an `allOf` entry's. Where one of them is
+ * named, an untitled one is named by its place in its list, as `TranslatableString.OptionPrefix` gives it. An option
+ * built from one, or from options naming no two names, has none, and is labelled as any other option is, as is one
+ * whose entry names it where the entries describe the options at their positions, as for a field whose lists sit only
+ * in `allOf` entries
  *
  * @param uiSchema - The field's uiSchema
  * @param view - The field's schema as `retrieveSchema()` handed it out
@@ -348,11 +349,11 @@ export function renderedOptionTitles<
         )?.length ?? 0,
     );
     // A later source relabels an earlier one only where it repeats no other option of that list, so the options it
-    // stands for read apart, and, as an `allOf` entry's, drops none of its annotations, since one without a `default`
+    // stands for read apart, and, unless it outranks it, drops no `default` of its, since one without a `default`
     // stands for each option differing in theirs rather than renaming it
     const relabels = (slot: number, best: number) =>
       (ranks[slot] === ranks[best]
-        ? slot > best && keepsAnnotationsOf(sources[slot], sources[best])
+        ? slot > best && keepsDefaultsOf(sources[slot], sources[best])
         : ranks[slot] > ranks[best]) &&
       (repeats.get(sources[slot]) ?? []).slice(0, slot).every((list) => list.size < 2);
     const groups = sources.map((source) => sources.findIndex((other) => equalButForAnnotations(source, other)));
