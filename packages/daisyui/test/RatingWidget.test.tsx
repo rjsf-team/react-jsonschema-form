@@ -28,7 +28,7 @@ describe('RatingWidget', () => {
 
   test.each([
     ['a `stars` option', {}, { stars: 2.5 }, 2],
-    ['a schema `maximum`', { maximum: 2.5 }, {}, 3],
+    ['a schema `maximum`', { maximum: 2.5 }, {}, 2],
   ])('rounds down %s that is not a whole number', (_, schema, options, count) => {
     const { getAllByRole } = render(
       <RatingWidget {...makeWidgetMockProps({ schema: { type: 'number', ...schema }, options })} />,
@@ -72,7 +72,7 @@ describe('RatingWidget', () => {
 
   test('autofocuses the first star for a value beyond the stars left by rounding down', () => {
     const { getAllByRole } = render(
-      <RatingWidget {...makeWidgetMockProps({ autofocus: true, value: 2, options: { stars: 2.5 } })} />,
+      <RatingWidget {...makeWidgetMockProps({ autofocus: true, value: 3, options: { stars: 2.5 } })} />,
     );
 
     expect(getAllByRole('radio')[0]).toHaveFocus();
@@ -166,20 +166,20 @@ describe('RatingWidget', () => {
   });
 
   test.each<[string, RJSFSchema, number | undefined, number[]]>([
-    ['no bounds', {}, undefined, [0, 1, 2, 3, 4]],
-    ['a maximum alone, as a bound rather than a count', { maximum: 3 }, undefined, [0, 1, 2, 3]],
+    ['no bounds', {}, undefined, [1, 2, 3, 4, 5]],
+    ['a maximum alone, as a bound rather than a count', { maximum: 3 }, undefined, [1, 2, 3]],
     ['both bounds, stopping at the maximum', { minimum: 3, maximum: 5 }, undefined, [3, 4, 5]],
     ['a range wider than five stars', { minimum: 1, maximum: 10 }, undefined, [1, 2, 3, 4, 5]],
     ['a maximum of 0', { maximum: 0 }, undefined, [0]],
-    ['a maximum below the first star', { maximum: -1 }, undefined, [0]],
+    ['a maximum below the first star', { maximum: -1 }, undefined, [-1]],
     ['a maximum below the minimum', { minimum: 3, maximum: 1 }, undefined, [3]],
-    ['a fractional maximum', { maximum: 2.5 }, undefined, [0, 1, 2]],
-    ['fractional bounds a whole step apart', { minimum: 1.3, maximum: 2.3 }, undefined, [1.3, 2.3]],
-    ['a fractional minimum', { minimum: 0.57, maximum: 2.57 }, undefined, [0.57, 1.57, 2.57]],
+    ['a fractional maximum', { maximum: 2.5 }, undefined, [1, 2]],
+    ['fractional bounds a whole step apart', { type: 'number', minimum: 1.3, maximum: 2.3 }, undefined, [1.3, 2.3]],
+    ['a fractional minimum', { type: 'number', minimum: 0.57, maximum: 2.57 }, undefined, [0.57, 1.57, 2.57]],
     ['a stars option beside the bounds', { minimum: 1, maximum: 5 }, 3, [1, 2, 3]],
-    ['a stars option above five', {}, 9, [0, 1, 2, 3, 4]],
-    ['a stars option below one', {}, 0, [0]],
-    ['a fractional stars option', {}, 2.5, [0, 1]],
+    ['a stars option above five', {}, 9, [1, 2, 3, 4, 5]],
+    ['a stars option below one', {}, 0, [1]],
+    ['a fractional stars option', {}, 2.5, [1, 2]],
   ])('draws the right stars for %s', (_, schema, stars, values) => {
     const { container } = render(
       <RatingWidget
@@ -229,13 +229,10 @@ describe('RatingWidget', () => {
       />,
     );
 
-    // Get the third star (index 2, value 2+1=3)
-    // Note: The actual implementation returns 0-indexed value (2)
     const inputs = container.querySelectorAll('input');
     await user.click(inputs[2]);
 
-    // The value should be 2 (0-indexed)
-    expect(onChange).toHaveBeenCalledWith(2);
+    expect(onChange).toHaveBeenCalledWith(3);
   });
 
   // Skip the disabled test for now as it's unreliable in the test environment
@@ -312,10 +309,10 @@ describe('RatingWidget', () => {
     );
     const stars = getAllByRole('radio');
 
-    expect(stars[3]).toBeChecked();
+    expect(stars[2]).toBeChecked();
 
     await user.click(stars[4]);
 
-    expect(onChange).toHaveBeenCalledWith('4');
+    expect(onChange).toHaveBeenCalledWith('5');
   });
 });

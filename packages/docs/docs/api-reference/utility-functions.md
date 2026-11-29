@@ -2652,7 +2652,7 @@ A validator package that has to tell which resource of the root a `$ref` names u
 
 ### numericWidgetStoresString&lt;S extends StrictRJSFSchema = RJSFSchema>()
 
-Reports whether a widget that draws a number, such as a rating or a slider, writes its value as a string. The schema's type decides, and a type that allows a number too writes one. A schema with no type has only the value to go by, so it writes a number until it holds a string, even for an `enum` of strings.
+Reports whether a widget that draws a number, such as a rating or a slider, writes its value as a string. The schema's type decides, and a type that allows a number too writes one. With no type, the values its `enum` or `const` lists decide, where all or none of them are strings. Otherwise there is only the value to go by, so it writes a number until it holds a string.
 
 #### Parameters
 
@@ -2956,7 +2956,9 @@ Extracts the range spec information `{ step?: number, min?: number, max?: number
 
 ### ratingStarValues&lt;S extends StrictRJSFSchema = RJSFSchema>()
 
-Returns the values of the stars a rating widget draws: one for each whole number from the schema's `minimum` (0 if it has none) up to its `maximum`, but no more than the `stars` option, or the default 5 for a `stars` that isn't a number, and within 1-5. A numeric string counts as its number.
+Returns the values of the stars a rating widget draws, no more than the `stars` option, or the default 5 for a `stars` that isn't a number, and within 1-5.
+They are the numbers the schema's `enum` or `const` lists. Where it lists none, they are each whole step the schema's bounds allow, from its `minimum` or `exclusiveMinimum`, or from 1 if it has neither, or from the highest value its upper bound allows where that is less than 1. A step is 1, or the first multiple of `multipleOf` that is no less.
+At least one star is drawn, so a schema no such value meets draws one it rejects. A numeric string counts as its number.
 
 #### Parameters
 

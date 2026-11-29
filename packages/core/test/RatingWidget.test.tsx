@@ -31,21 +31,23 @@ async function pressPrevented(keys: string) {
 describe('RatingWidget', () => {
   describe('star values', () => {
     it.each<[string, RJSFSchema, UiSchema, number[]]>([
-      ['no bounds', {}, {}, [0, 1, 2, 3, 4]],
+      ['no bounds', {}, {}, [1, 2, 3, 4, 5]],
       ['a minimum alone', { minimum: 3 }, {}, [3, 4, 5, 6, 7]],
-      ['a maximum alone, as a bound rather than a count', { maximum: 3 }, {}, [0, 1, 2, 3]],
+      ['a maximum alone, as a bound rather than a count', { maximum: 3 }, {}, [1, 2, 3]],
+      ['a minimum of 0', { minimum: 0, maximum: 5 }, {}, [0, 1, 2, 3, 4]],
       ['both bounds, stopping at the maximum', { minimum: 3, maximum: 5 }, {}, [3, 4, 5]],
       ['a range wider than five stars', { minimum: 1, maximum: 10 }, {}, [1, 2, 3, 4, 5]],
       ['a maximum of 0', { maximum: 0 }, {}, [0]],
-      ['a maximum below the first star', { maximum: -1 }, {}, [0]],
+      ['a maximum below the first star', { maximum: -1 }, {}, [-1]],
       ['a maximum below the minimum', { minimum: 3, maximum: 1 }, {}, [3]],
-      ['a fractional maximum', { type: 'number', maximum: 2.5 }, {}, [0, 1, 2]],
+      ['a fractional maximum', { type: 'number', maximum: 2.5 }, {}, [1, 2]],
       ['fractional bounds a whole step apart', { type: 'number', minimum: 1.3, maximum: 2.3 }, {}, [1.3, 2.3]],
       ['a fractional minimum', { type: 'number', minimum: 0.57, maximum: 2.57 }, {}, [0.57, 1.57, 2.57]],
       ['a stars option beside the bounds', { minimum: 1, maximum: 5 }, { 'ui:options': { stars: 3 } }, [1, 2, 3]],
-      ['a stars option above five', {}, { 'ui:options': { stars: 9 } }, [0, 1, 2, 3, 4]],
-      ['a stars option below one', {}, { 'ui:options': { stars: 0 } }, [0]],
-      ['a fractional stars option', {}, { 'ui:options': { stars: 2.5 } }, [0, 1]],
+      ['a stars option above five', {}, { 'ui:options': { stars: 9 } }, [1, 2, 3, 4, 5]],
+      ['a stars option below one', {}, { 'ui:options': { stars: 0 } }, [1]],
+      ['a fractional stars option', {}, { 'ui:options': { stars: 2.5 } }, [1, 2]],
+      ['an enum', { enum: [2, 4, 8] }, {}, [2, 4, 8]],
     ])('draws the right stars for %s', (_, schema, uiSchema, values) => {
       renderRating(schema, uiSchema);
 
@@ -135,8 +137,8 @@ describe('RatingWidget', () => {
       await user.tab();
       await user.keyboard('{ArrowRight}');
 
-      expect(star(0)).toHaveFocus();
-      expect(star(0)).toHaveAttribute('aria-checked', 'true');
+      expect(star(1)).toHaveFocus();
+      expect(star(1)).toHaveAttribute('aria-checked', 'true');
     });
 
     it('moves to the next star from the first where none is checked', async () => {
@@ -217,7 +219,7 @@ describe('RatingWidget numeric strings', () => {
 
     await user.click(screen.getAllByRole('radio')[4]);
 
-    expect(getFormData()).toBe('4');
+    expect(getFormData()).toBe('5');
   });
 
   it('writes a number to a field whose type allows a string too', async () => {
@@ -229,22 +231,28 @@ describe('RatingWidget numeric strings', () => {
 
     await user.click(screen.getAllByRole('radio')[4]);
 
-    expect(getFormData()).toBe(4);
+    expect(getFormData()).toBe(5);
   });
 
   it.each([
-    { caseName: 'an integer field holding a numeric string', schema: { type: 'integer' }, formData: '3', expected: 4 },
+    { caseName: 'an integer field holding a numeric string', schema: { type: 'integer' }, formData: '3', expected: 5 },
     {
       caseName: 'a string or null field holding null',
       schema: { type: ['string', 'null'] },
       formData: null,
-      expected: '4',
+      expected: '5',
     },
     {
       caseName: 'a field with no type holding a numeric string',
       schema: { enum: ['0', '1', '2', '3', '4'] },
       formData: '3',
       expected: '4',
+    },
+    {
+      caseName: 'a field with no type that holds nothing and lists strings',
+      schema: { enum: ['1', '2', '3', '4', '5'] },
+      formData: undefined,
+      expected: '5',
     },
     {
       caseName: 'a field with no type holding a number',
@@ -274,8 +282,7 @@ describe('RatingWidget numeric strings', () => {
       initialFormData: '3',
     });
 
-    // The stars start at the schema's `minimum`, 0 here, so a rating of 3 fills the first four
-    expect(screen.getAllByRole('radio').map((star) => star.textContent)).toEqual(['★', '★', '★', '★', '☆']);
+    expect(screen.getAllByRole('radio').map((star) => star.textContent)).toEqual(['★', '★', '★', '☆', '☆']);
     expect(screen.getByRole('radio', { name: '3 stars' })).toBeChecked();
   });
 
@@ -320,7 +327,7 @@ describe('RatingWidget numeric strings', () => {
     expect(screen.getByRole('radio', { name: '1 star' })).toBeInTheDocument();
   });
 
-  it('falls back to the `stars` option and a first star of 0 for Ajv `$data` bounds', () => {
+  it('falls back to the `stars` option and a first star of 1 for Ajv `$data` bounds', () => {
     const dataBounds = { type: 'integer', maximum: { $data: '1/limit' }, minimum: { $data: '1/floor' } };
     createFormComponent({
       schema: dataBounds as unknown as RJSFSchema,
@@ -328,12 +335,12 @@ describe('RatingWidget numeric strings', () => {
     });
 
     expect(screen.getAllByRole('radio')).toHaveLength(3);
-    expect(screen.getByRole('radio', { name: '0 stars' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: '1 star' })).toBeInTheDocument();
   });
 
   it.each([
     ['a `stars` option', { type: 'number' }, { stars: 2.5 }, 2],
-    ['a schema `maximum`', { type: 'number', maximum: 2.5 }, {}, 3],
+    ['a schema `maximum`', { type: 'number', maximum: 2.5 }, {}, 2],
   ] as const)('rounds down %s that is not a whole number', (_, schema, options, count) => {
     createFormComponent({ schema, uiSchema: { 'ui:widget': 'RatingWidget', 'ui:options': options } });
 

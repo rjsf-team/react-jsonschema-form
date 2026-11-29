@@ -48,6 +48,14 @@ describe('numericWidgetStoresString()', () => {
     { schema: { type: ['number', 'string'] }, value: '3', expected: false },
     { schema: {}, value: '3', expected: true },
     { schema: {}, value: 3, expected: false },
+    { schema: { enum: ['1', '2'] }, value: undefined, expected: true },
+    { schema: { enum: [1, 2] }, value: '1', expected: false },
+    { schema: { enum: ['1', 2] }, value: '1', expected: true },
+    { schema: { enum: ['1', 2] }, value: undefined, expected: false },
+    { schema: { enum: [] }, value: '1', expected: true },
+    { schema: { const: '1' }, value: undefined, expected: true },
+    { schema: { const: 1 }, value: '1', expected: false },
+    { schema: { type: 'integer', enum: ['1'] }, value: undefined, expected: false },
   ])('$schema holding $value', ({ schema, value, expected }) => {
     expect(numericWidgetStoresString(schema, value)).toBe(expected);
   });
@@ -62,13 +70,13 @@ describe('ratingStarValues()', () => {
     { schema: {}, stars: 0, expected: 1 },
     { schema: {}, stars: undefined, expected: 5 },
     { schema: {}, stars: true, expected: 5 },
-    { schema: { maximum: 3 }, stars: 5, expected: 4 },
+    { schema: { maximum: 3 }, stars: 5, expected: 3 },
     { schema: { maximum: 9 }, stars: 2, expected: 2 },
     { schema: { maximum: 9 }, stars: 7, expected: 5 },
     { schema: { maximum: 0.5 }, stars: 2, expected: 1 },
     { schema: { maximum: 0 }, stars: 3, expected: 1 },
     { schema: { maximum: -2 }, stars: 2, expected: 1 },
-    { schema: { maximum: 3.7 }, stars: 5, expected: 4 },
+    { schema: { maximum: 3.7 }, stars: 5, expected: 3 },
     { schema: { minimum: 1, maximum: 3 }, stars: 5, expected: 3 },
     { schema: { minimum: 1.3, maximum: 2.3 }, stars: 5, expected: 2 },
     { schema: { minimum: 2 }, stars: 4, expected: 4 },
@@ -76,7 +84,7 @@ describe('ratingStarValues()', () => {
     expect(ratingStarValues(schema, stars)).toHaveLength(expected);
   });
   it.each<{ maximum: string; stars: unknown; expected: number }>([
-    { maximum: '3', stars: 5, expected: 4 },
+    { maximum: '3', stars: 5, expected: 3 },
     { maximum: '0', stars: 3, expected: 1 },
     { maximum: '0.5', stars: 2, expected: 1 },
     { maximum: 'three', stars: 2, expected: 2 },
@@ -98,10 +106,51 @@ describe('ratingStarValues()', () => {
     expect(ratingStarValues(schema, 5)).toEqual([1, 2, 3]);
   });
   it.each<{ schema: RJSFSchema; expected: number[] }>([
-    { schema: {}, expected: [0, 1, 2] },
+    { schema: {}, expected: [1, 2, 3] },
     { schema: { minimum: 1.3, maximum: 3.3 }, expected: [1.3, 2.3, 3.3] },
     { schema: { minimum: 0.57 }, expected: [0.57, 1.57, 2.57] },
   ])('gives each star of $schema its value', ({ schema, expected }) => {
     expect(ratingStarValues(schema, 3)).toEqual(expected);
+  });
+
+  it.each<[RJSFSchema, number[]]>([
+    [{}, [1, 2, 3, 4, 5]],
+    [{ maximum: 5 }, [1, 2, 3, 4, 5]],
+    [{ maximum: 3 }, [1, 2, 3]],
+    [{ minimum: 0, maximum: 5 }, [0, 1, 2, 3, 4]],
+    [{ minimum: 3, maximum: 5 }, [3, 4, 5]],
+    [{ minimum: -2, maximum: 0 }, [-2, -1, 0]],
+    [{ maximum: 0 }, [0]],
+    [{ maximum: -1 }, [-1]],
+    [{ maximum: 0.5 }, [0]],
+    [{ exclusiveMaximum: 1 }, [0]],
+    [{ exclusiveMaximum: 0.5 }, [0]],
+    [{ exclusiveMinimum: 0, maximum: 5 }, [1, 2, 3, 4, 5]],
+    [{ minimum: 1, exclusiveMaximum: 4 }, [1, 2, 3]],
+    [{ minimum: 2, exclusiveMinimum: 2, maximum: 4 }, [3, 4]],
+    [{ minimum: 1, exclusiveMinimum: 2, maximum: 9, exclusiveMaximum: 5 }, [3, 4]],
+    [{ minimum: 0, maximum: 10, multipleOf: 2 }, [0, 2, 4, 6, 8]],
+    [{ exclusiveMinimum: 0, multipleOf: 2 }, [2, 4, 6, 8, 10]],
+    [{ maximum: 5, multipleOf: 2 }, [2, 4]],
+    [{ maximum: 1, multipleOf: 2 }, [0]],
+    [{ exclusiveMaximum: 2, multipleOf: 2 }, [0]],
+    [{ minimum: 1, maximum: 5, multipleOf: 0.5 }, [1, 2, 3, 4, 5]],
+    [{ minimum: 0.3, maximum: 3, multipleOf: 0.3 }, [0.3, 1.5, 2.7]],
+    [{ type: 'integer', minimum: 1.5, maximum: 4 }, [2, 3, 4]],
+    [{ type: 'integer', multipleOf: 0.5 }, [1, 2, 3, 4, 5]],
+    [{ type: 'integer', multipleOf: 0.3, maximum: 7 }, [3, 6]],
+    [{ type: 'integer', multipleOf: Math.PI }, [1, 2, 3, 4, 5]],
+    [{ type: 'number', minimum: 0.57, maximum: 2.57 }, [0.57, 1.57, 2.57]],
+    [{ multipleOf: 0 }, [1, 2, 3, 4, 5]],
+    [{ minimum: 3, maximum: 1 }, [3]],
+    [{ enum: [1, 2, 3] }, [1, 2, 3]],
+    [{ enum: [8, 2, 4] }, [2, 4, 8]],
+    [{ enum: ['1', '2'] }, [1, 2]],
+    [{ enum: ['1', '2.0', 'x', null] }, [1]],
+    [{ enum: [1, 2, 3, 4, 5, 6] }, [1, 2, 3, 4, 5]],
+    [{ enum: ['low', 'high'] }, [1, 2, 3, 4, 5]],
+    [{ const: 3 }, [3]],
+  ])('draws stars of %j worth %j', (schema, expected) => {
+    expect(ratingStarValues(schema, undefined)).toEqual(expected);
   });
 });

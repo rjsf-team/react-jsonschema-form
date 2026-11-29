@@ -1955,8 +1955,8 @@ describe('a widget rendering a group of controls', () => {
 
   it.each<[string, number | undefined, string]>([
     ['its checked star', 3, '3 stars'],
-    ['its first star where none is checked', undefined, '0 stars'],
-    ['its first star where its value matches no star', 7, '0 stars'],
+    ['its first star where none is checked', undefined, '1 star'],
+    ['its first star where its value matches no star', 7, '1 star'],
   ])('autofocuses %s under ui:autofocus', (_, value, name) => {
     createFormComponent({
       schema: { type: 'object', properties: { foo: { type: 'integer', title: 'Foo' } } },
