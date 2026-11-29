@@ -648,6 +648,38 @@ describe('SelectWidget', () => {
       );
     });
   });
+
+  // jsdom lays nothing out, so these check the classes that keep the trigger's layout under its caller's classes
+  describe('restyled by a className its caller passes', () => {
+    const renderTrigger = (className: string) => {
+      render(
+        <SelectWidget
+          {...makeWidgetMockProps({
+            className,
+            readonly: false,
+            value: 'a',
+            options: { enumOptions: [{ label: 'a', value: 'a' }] },
+          })}
+        />,
+      );
+      return screen.getByRole('combobox');
+    };
+
+    test('keeps the chevron at the far end when `flex` puts the trigger back on a flex row', () => {
+      const trigger = renderTrigger('flex');
+
+      expect(trigger).toHaveClass('flex');
+      expect(trigger).not.toHaveClass('grid');
+      expect(within(trigger).getByText('a')).toHaveClass('flex-1');
+    });
+
+    test('keeps the label and chevron centered when a taller padding leaves the trigger less height', () => {
+      const trigger = renderTrigger('py-3');
+
+      expect(trigger).toHaveClass('py-3', 'grid-rows-1');
+      expect(trigger).not.toHaveClass('py-2');
+    });
+  });
 });
 
 describe('multiple SelectWidget options', () => {
