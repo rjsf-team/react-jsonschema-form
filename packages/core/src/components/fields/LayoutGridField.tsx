@@ -51,7 +51,14 @@ import fieldLabelForLog from '../../fieldLabelForLog.ts';
 import useSendBlur from '../../hooks/useSendBlur.ts';
 import useUiState from '../../hooks/useUiState.ts';
 import type { UiState, UiStateReader } from '../uiState.ts';
-import { optionListKey, optionsMayDisagreeAbout, pinsValue, retrievedOptionsOf, shownOption } from '../uiState.ts';
+import {
+  heldOption,
+  optionListKey,
+  optionsMayDisagreeAbout,
+  pinsValue,
+  retrievedOptionsOf,
+  shownOption,
+} from '../uiState.ts';
 import AdditionalEntryContext from './AdditionalEntryContext.ts';
 import {
   declaresItems,
@@ -404,15 +411,15 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
   const discriminator = getDiscriminatorFieldFromSchema<S>(schema);
   const beside = shown?.beside?.fieldPath === fieldPath ? shown.beside : undefined;
   const readsSelection = shown !== undefined && !beside;
-  // An edit to a property of the object's own is released where the options can disagree about it, and otherwise keeps
-  // the option shown, as `SchemaField`'s `editOwnProperty()` does. Worked out on the edit, since nothing the cell
-  // renders reads it
+  // An edit to a property of the object's own other than the discriminator is released where the options can disagree
+  // about it, and otherwise keeps the option shown, as `SchemaField`'s `editOwnProperty()` does. Worked out on the
+  // edit, since nothing the cell renders reads it
   const editOwnProperty = (uiState: UiState) => {
     const at = shownSelection<T, S, F>(schemaUtils, schema, xxx, data, fieldPath, uiState, discriminator);
     if (!at) {
       return;
     }
-    if (optionsMayDisagreeAbout<S>(at.options, key)) {
+    if (key !== discriminator && optionsMayDisagreeAbout<S>(at.options, key)) {
       uiState.release(fieldPath, at.list);
     } else {
       uiState.keep(fieldPath, at.list, at.index, data);
@@ -451,8 +458,10 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
  * one the form's selection holds, as `useShownOption()` reads it, else the closest match for the data. With a
  * `discriminator`, the option `findSelectedOptionInXxxOf()` picks until a selection is made, and then the option shown
  * where it pins the data's value, see `pinsValue()`, so the cells follow the selector among options sharing the value
- * and an edit in them records the option they show. Undefined for options of constants, which a select renders, or
- * where a discriminated field shows no option pinning the value
+ * and an edit in them records the option they show. Data holding no discriminator value, or one no option pins, shows
+ * the option a selection holds for it, see `heldOption()`, so clearing and retyping a discriminator cell keeps the
+ * cells. Undefined for options of constants, which a select renders, or where a discriminated field shows no option
+ * pinning the value
  */
 function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schemaUtils: SchemaUtilsType<T, S, F>,
@@ -464,9 +473,6 @@ function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType
   discriminator?: string,
 ): { options: S[]; list: string; index: number } | undefined {
   const value: unknown = discriminator === undefined ? undefined : getByPath(data, discriminator);
-  if (discriminator !== undefined && value === undefined) {
-    return undefined;
-  }
   const options = retrievedOptionsOf<T, S, F>(schemaUtils, schema, data);
   if (!options) {
     return undefined;
@@ -475,6 +481,10 @@ function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType
   const selection = uiState.selection(fieldPath, list);
   if (discriminator === undefined) {
     return { options, list, index: shownOption<T, S, F>(schemaUtils, selection, options, data) };
+  }
+  const held = heldOption<T, S, F>(schemaUtils, selection, options, data, discriminator);
+  if (held !== undefined || value === undefined) {
+    return held === undefined || held < 0 ? undefined : { options, list, index: held };
   }
   if (selection === undefined) {
     // The option the cells show before any pick, so an edit records it, as `SchemaField` records the option it shows

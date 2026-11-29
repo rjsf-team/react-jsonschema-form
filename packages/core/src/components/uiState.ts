@@ -68,7 +68,7 @@ export function optionListKey<S extends StrictRJSFSchema>(options: readonly S[],
 }
 
 /** The option `selection` holds a field at for `formData`, see `shownOption()`, -1 for a cleared one where the
- * data holds no `discriminator` value, or undefined where the data is matched again
+ * data holds no `discriminator` value or one no option pins, or undefined where the data is matched again
  *
  * @param schemaUtils - The schema utilities to retrieve a selector written as a `$ref` with
  * @param selection - The stored selection, if any
@@ -78,7 +78,7 @@ export function optionListKey<S extends StrictRJSFSchema>(options: readonly S[],
  * @param [holds=false] - Whether an edit below the field is being made
  * @returns - The index of the option the selection holds, if it holds
  */
-function heldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
+export function heldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schemaUtils: SchemaUtilsType<T, S, F>,
   selection: OptionSelection | undefined,
   options: readonly S[],
@@ -97,9 +97,9 @@ function heldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
     return selection.index;
   }
   const value: unknown = getByPath(formData, discriminator);
-  return value === undefined || pinsValue<T, S, F>(schemaUtils, options[selection.index], discriminator, value)
-    ? selection.index
-    : undefined;
+  const pins = (option: S | undefined) => pinsValue<T, S, F>(schemaUtils, option, discriminator, value);
+  // A value no option pins, as a user retyping one leaves it on the way, names no other option to switch to
+  return value === undefined || pins(options[selection.index]) || !options.some(pins) ? selection.index : undefined;
 }
 
 /** Whether `option`'s `discriminator` property pins `value`, read as `findSelectedOptionInXxxOf()` reads it. No option,
@@ -138,9 +138,9 @@ export function pinsValue<T, S extends StrictRJSFSchema, F extends FormContextTy
  * any data unless the selection is released. Other data, from outside the field or from an edit to a property of the
  * object's own that the options can disagree about, is matched again, with the selection preferred where it fits the
  * data as well as any other option. Data holding a value for the declared `discriminator` is matched again unless the
- * selected option pins that value: the discriminator names the option, so an edit to it is a switch, while a pick among
- * options sharing the value, as a merge of lists builds them from one option, stands as it does among undiscriminated
- * options.
+ * selected option pins that value or no option does: the discriminator names the option, so an edit to it is a switch,
+ * while a pick among options sharing the value, as a merge of lists builds them from one option, stands as it does
+ * among undiscriminated options.
  *
  * @param schemaUtils - The schema utilities to match with
  * @param selection - The stored selection, if any

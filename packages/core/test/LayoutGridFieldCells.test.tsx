@@ -914,6 +914,122 @@ describe('a discriminated cell of a layout grid', () => {
     expect(screen.queryByLabelText('A')).not.toBeInTheDocument();
   });
 
+  const kindCellSchema: RJSFSchema = {
+    type: 'object',
+    properties: {
+      thing: {
+        type: 'object',
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          {
+            title: 'Option A',
+            properties: {
+              kind: { type: 'string', title: 'Kind', default: 'alpha' },
+              a: { type: 'string', title: 'AA' },
+            },
+            required: ['kind'],
+          },
+          {
+            title: 'Option B',
+            properties: {
+              kind: { type: 'string', title: 'Kind', default: 'beta' },
+              b: { type: 'string', title: 'BB' },
+            },
+            required: ['kind'],
+          },
+        ],
+      },
+    },
+  };
+  const kindCellUiSchema: UiSchema = {
+    'ui:field': 'LayoutGridField',
+    'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.a', 'thing.b'] }] },
+  };
+
+  it.each([
+    { when: 'after a pick', picks: true },
+    { when: 'before any pick', picks: false },
+  ])(
+    'keeps the option shown while a user clears and retypes its discriminator cell, $when (#5982)',
+    async ({ picks }) => {
+      const { onChange } = createFormComponent({
+        schema: kindCellSchema,
+        uiSchema: kindCellUiSchema,
+        initialFormData: { thing: { kind: 'alpha' } },
+      });
+      const kindCell = () => document.getElementById('root_thing_kind');
+      if (picks) {
+        await user.click(screen.getAllByRole('radio')[1]);
+        await user.click(screen.getAllByRole('radio')[0]);
+      }
+
+      await user.clear(kindCell()!);
+
+      expect(kindCell()).toHaveValue('');
+      expect(screen.getByLabelText('AA')).toBeInTheDocument();
+      screen.getAllByRole('radio').forEach((radio) => expect(radio).not.toBeChecked());
+
+      await user.type(kindCell()!, 'alpha');
+
+      expect(kindCell()).toHaveValue('alpha');
+      expect(screen.getByLabelText('AA')).toBeInTheDocument();
+      expect(screen.getAllByRole('radio')[0]).toBeChecked();
+      expect(onChange.mock.lastCall?.[0].formData.thing).toHaveProperty('kind', 'alpha');
+    },
+  );
+
+  it('keeps the option shown while a user clears and retypes a discriminator the object declares beside its options (#5982)', async () => {
+    const thing = kindCellSchema.properties?.thing as RJSFSchema;
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { thing: { ...thing, properties: { kind: { type: 'string', title: 'Kind' } } } },
+    };
+    createFormComponent({ schema, uiSchema: kindCellUiSchema, initialFormData: { thing: { kind: 'alpha' } } });
+    const kindCell = () => document.getElementById('root_thing_kind');
+
+    await user.clear(kindCell()!);
+
+    expect(kindCell()).toHaveValue('');
+    expect(screen.getByLabelText('AA')).toBeInTheDocument();
+
+    await user.type(kindCell()!, 'beta');
+
+    expect(screen.getByLabelText('BB')).toBeInTheDocument();
+    expect(screen.queryByLabelText('AA')).not.toBeInTheDocument();
+  });
+
+  // The selector shows the data, which names no option, so picking the option the cells show writes the value again
+  it('lets the selector write the discriminator a user cleared from its cell back (#5982)', async () => {
+    const { onChange } = createFormComponent({
+      schema: kindCellSchema,
+      uiSchema: kindCellUiSchema,
+      initialFormData: { thing: { kind: 'alpha' } },
+    });
+    await user.clear(document.getElementById('root_thing_kind')!);
+
+    await user.click(screen.getAllByRole('radio')[0]);
+
+    expect(onChange.mock.lastCall?.[0].formData.thing).toHaveProperty('kind', 'alpha');
+    expect(screen.getAllByRole('radio')[0]).toBeChecked();
+    expect(screen.getByLabelText('AA')).toBeInTheDocument();
+  });
+
+  it('switches to the option a value retyped into a cleared discriminator cell pins (#5982)', async () => {
+    createFormComponent({
+      schema: kindCellSchema,
+      uiSchema: kindCellUiSchema,
+      initialFormData: { thing: { kind: 'alpha' } },
+    });
+    const kindCell = () => document.getElementById('root_thing_kind');
+    await user.clear(kindCell()!);
+
+    await user.type(kindCell()!, 'beta');
+
+    expect(kindCell()).toHaveValue('beta');
+    expect(screen.getByLabelText('BB')).toBeInTheDocument();
+    expect(screen.queryByLabelText('AA')).not.toBeInTheDocument();
+  });
+
   // The `allOf` list merges into A×X and A×Y, which both pin `kind: 'a'`
   const sharedValueSchema: RJSFSchema = {
     type: 'object',

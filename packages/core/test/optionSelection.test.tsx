@@ -1123,6 +1123,42 @@ describe('option selection as form state', () => {
       );
     });
 
+    const ownKindSchema: RJSFSchema = {
+      type: 'object',
+      properties: { kind: { type: 'string' } },
+      discriminator: { propertyName: 'kind' },
+      oneOf: [
+        { title: 'A', properties: { kind: { const: 'alpha' }, x: { type: 'string' } } },
+        { title: 'B', properties: { kind: { const: 'beta' }, y: { type: 'string' } } },
+      ],
+    };
+
+    // The value no option pins names no other option, so the edit doesn't match the rest of the data again (#5982)
+    it('keeps the option shown while a user clears and retypes the declared discriminator the object holds', async () => {
+      const { node } = createFormComponent({ schema: ownKindSchema, initialFormData: { kind: 'alpha', y: 'yy' } });
+
+      await user.clear(elementOf(node, '#root_kind'));
+
+      expect(selectOf(node, 'root__oneof_select')).toHaveValue('0');
+      expect(ids(node, 'input, select')).toEqual(['root_kind', 'root__oneof_select', 'root_kind', 'root_x']);
+
+      await user.type(elementOf(node, '#root_kind'), 'beta');
+
+      expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
+      expect(ids(node, 'input, select')).toEqual(['root_kind', 'root__oneof_select', 'root_kind', 'root_y']);
+    });
+
+    // `y` matches B better, so a partway value matched again would switch to it before the retyped value names A
+    it('keeps the option shown while a user retypes the declared discriminator the object holds partway', async () => {
+      const { node } = createFormComponent({ schema: ownKindSchema, initialFormData: { kind: 'alpha', y: 'yy' } });
+      await user.clear(elementOf(node, '#root_kind'));
+
+      await user.type(elementOf(node, '#root_kind'), 'alp');
+
+      expect(selectOf(node, 'root__oneof_select')).toHaveValue('0');
+      expect(ids(node, 'input, select')).toEqual(['root_kind', 'root__oneof_select', 'root_kind', 'root_x']);
+    });
+
     it('keeps the option that data edited in a property of the object itself fits as well as another', async () => {
       const schema: RJSFSchema = {
         type: 'object',

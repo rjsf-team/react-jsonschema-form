@@ -29,7 +29,9 @@ interface ShownOptionState extends OptionSelectionState {
   /** Called before an edit to `property` of the object's own, beside its options: where the options can disagree about
    * it, such as through a `const` or a `required` naming it or a keyword reading the object whole like
    * `minProperties`, the data the edit leaves is matched again, as data from outside the field is; otherwise the option
-   * shown is kept, as for an edit inside it
+   * shown is kept, as for an edit inside it. So is it for an edit to the declared discriminator, whose value names the
+   * option itself: a value another option pins still switches to it, and one no option pins, as a user clearing or
+   * retyping it leaves, keeps the option
    */
   editOwnProperty: (property: string | number | undefined) => void;
 }
@@ -88,7 +90,7 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
   const editOwnProperty = useCallback(
     (property: string | number | undefined) => {
       const { options: shownOptions } = shown.current;
-      if (shownOptions && optionsMayDisagreeAbout<S>(shownOptions, property)) {
+      if (property !== discriminatorField && shownOptions && optionsMayDisagreeAbout<S>(shownOptions, property)) {
         if (list !== undefined) {
           uiState.release(fieldPath, list);
         }
@@ -96,7 +98,7 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
         keepSelection();
       }
     },
-    [list, uiState, fieldPath, keepSelection],
+    [list, uiState, fieldPath, keepSelection, discriminatorField],
   );
   return useMemo(
     () => ({ list, selectedOption, selectOption, keepSelection, editOwnProperty }),
@@ -118,9 +120,11 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
  * that they can disagree about, is matched again, with the selection preferred where it fits the data as well as any
  * other option, as `getClosestMatchingOption()` ranks a tie, and so is the data after it until the user switches or
  * makes an edit that holds the option then shown.
- * Data holding a value for the declared discriminator is matched again unless the selected option pins that value: the
- * discriminator names the option, so an edit to it switches, while a pick among options sharing the value, as a merge of
- * lists builds them from one option, holds.
+ * Data holding a value for the declared discriminator is matched again unless the selected option, or no option, pins
+ * that value: the discriminator names the option, so an edit to it switches, while a pick among options sharing the
+ * value, as a merge of lists builds them from one option, holds. An edit to the discriminator the object holds itself
+ * keeps the selection rather than releasing it, so data holding no value for it, as a user clearing it leaves, stays
+ * under the option shown.
  *
  * Outside a `Form` the selection is kept by the outermost `SchemaField`, or the calling component when there is none,
  * and nothing records the data a switch or an edit leaves, so the data rendered after one counts as arriving from
