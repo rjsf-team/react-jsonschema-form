@@ -31,7 +31,14 @@ import mergeSchemas from '../../mergeSchemas.ts';
 import { getByPath } from '../../pathUtils.ts';
 import setOwn from '../../setOwn.ts';
 import type { CustomMergeAllOf, FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../../types.ts';
-import shallowAllOfMerge, { mergedPair, mergeOptionLists, markedAs, withoutInPlaceKeys } from '../shallowAllOfMerge.ts';
+import shallowAllOfMerge, {
+  ANNOTATION_KEYS,
+  mergedPair,
+  mergeOptionLists,
+  markedAs,
+  sourcesOfOption,
+  withoutInPlaceKeys,
+} from '../shallowAllOfMerge.ts';
 import KeyedMemo from './keyedMemo.ts';
 import type { NodeId, ObjectNode, SchemaGraph, SchemaNode } from './parseSchemaGraph.ts';
 import { booleanSchema, schemaFrom } from './schemaFrom.ts';
@@ -915,9 +922,6 @@ export function refDefinition<S extends StrictRJSFSchema = RJSFSchema>(
     : schemaFrom(graph.rawRoot, {});
 }
 
-/** The options of the lists each option a merge of lists rebuilt was built from, see `recorded()` */
-const optionSources = new WeakMap<object, readonly unknown[]>();
-
 /** The options a `customMergeAllOf` returned under a keyword two or more of the lists it merged hold, other than one
  * of those lists' own options, which keep no record of what they were built from. The set is module-wide, so a
  * written option handed back unchanged is never marked, or it would read as built in every form
@@ -931,17 +935,7 @@ const customBuilt = new WeakSet<object>();
  * @returns - Whether a merge of lists built it
  */
 export function isMergeBuilt(option: object): boolean {
-  return optionSources.has(option) || customBuilt.has(option);
-}
-
-/** Returns the options of the `anyOf`/`oneOf` lists the option `option` a plan's merge of lists rebuilt was built from,
- * one from each list in the order they were merged, or undefined for an option no such merge built
- *
- * @param option - The option
- * @returns - The options it was built from
- */
-export function sourcesOfOption(option: object): readonly unknown[] | undefined {
-  return optionSources.get(option);
+  return sourcesOfOption(option) !== undefined || customBuilt.has(option);
 }
 
 /** Returns the lists `schemas` hold under a keyword two or more of them hold one under, by keyword, each rebuilt as the
@@ -970,11 +964,15 @@ function rebuiltLists<S extends StrictRJSFSchema>(
     const [beside, resolve] = besideLists(graph, keyword, schemas, enclosing);
     const options =
       first !== undefined && rest.length > 0
-        ? recorded(
-            mergeOptionLists(first, rest, beside, mergedPair, true, resolve, [
-              ...schemas.slice(1),
-              ...closing,
-            ] as JSONSchema7[]),
+        ? mergeOptionLists(
+            first,
+            rest,
+            beside,
+            mergedPair,
+            true,
+            resolve,
+            [...schemas.slice(1), ...closing] as JSONSchema7[],
+            keyword === ONE_OF_KEY,
           )
         : undefined;
     return options === undefined ? [] : [[keyword, options]];
@@ -1041,20 +1039,6 @@ function besideLists<S extends StrictRJSFSchema>(
   ] as JSONSchema7[];
   return [beside, resolve];
 }
-
-/** Returns `options`, each recording the options it was built from, see `sourcesOfOption()` */
-function recorded(options: ReturnType<typeof mergeOptionLists>): ReturnType<typeof mergeOptionLists> {
-  for (const { option, sources } of options ?? []) {
-    // An option both lists hold is handed back as written, which no merge built
-    if (isObject(option) && !sources.includes(option)) {
-      optionSources.set(option, sources);
-    }
-  }
-  return options;
-}
-
-/** The meta-data keywords a branch's option relabels a field's option by, where the pair's constraints are both's */
-const ANNOTATION_KEYS = ['title', 'description', 'default', 'examples', 'deprecated', 'readOnly', 'writeOnly'];
 
 /** Returns the option a field's `left` and a branch's `right` merge to: the data meets both, so the pair keeps both's
  * constraints, merged as an `allOf` pair is with the field's keys first, and the branch's annotations, so a `then`
@@ -1619,7 +1603,16 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       ) {
         // Built only for a keyword both hold, since this runs for each property both declare
         const [beside, resolve] = besideLists(this.graph, keyword, [own, branch], enclosing);
-        const options = recorded(mergeOptionLists(ownList, [other], beside, branchPair, false, resolve, closers()));
+        const options = mergeOptionLists(
+          ownList,
+          [other],
+          beside,
+          branchPair,
+          false,
+          resolve,
+          closers(),
+          keyword === ONE_OF_KEY,
+        );
         if (
           options !== undefined &&
           !sharesDiscriminator(

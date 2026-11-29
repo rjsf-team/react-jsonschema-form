@@ -3456,6 +3456,13 @@ describe('option selection as form state', () => {
         { k: { b: 'bee', c: 'cee' } },
         'root_k',
       ],
+      [
+        'an extra key whose options imply its type',
+        { additionalProperties: { oneOf: own.oneOf }, then: { additionalProperties: branch } },
+        { additionalProperties: entries },
+        { k: { b: 'bee', c: 'cee' } },
+        'root_k',
+      ],
     ])('labels and renders the options of %s by its own uiSchema.oneOf entries', (_, rest, uiSchema, formData, id) => {
       const { node } = createFormComponent({ schema: { type: 'object', if: true, ...rest }, formData, uiSchema });
 
@@ -3464,6 +3471,41 @@ describe('option selection as form state', () => {
       expect(elementOf(node, `#${id}_b`).tagName).toBe('TEXTAREA');
     });
   });
+
+  // The key is retrieved from its declarations, so each retrieval of it, which builds it anew, flags it as an extra key
+  it.each<[string, RJSFSchema, unknown, number]>([
+    [
+      'holding extra keys of its own',
+      { type: 'object', additionalProperties: { type: 'string' } },
+      { k: { newKey: 'New Value' } },
+      2,
+    ],
+    [
+      'whose own schema reads its data',
+      {
+        type: 'object',
+        properties: { m: { type: 'string' } },
+        if: { properties: { m: { const: 'on' } }, required: ['m'] },
+        then: { properties: { n: { type: 'string' } } },
+      },
+      { k: { m: 'on' } },
+      1,
+    ],
+  ])(
+    "renders the key input and remove button of an extra key a parent's then describes too, %s",
+    (_, key, formData, removes) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        additionalProperties: key,
+        if: true,
+        then: { additionalProperties: { title: 'X' } },
+      };
+      const { node } = createFormComponent({ schema, formData });
+
+      expect(node.querySelector('#root_k__key')).toBeInTheDocument();
+      expect(node.querySelectorAll('.rjsf-object-property-remove')).toHaveLength(removes);
+    },
+  );
 
   // Every other pair holds an option of the field's `oneOf` beside the one it repeats, which the validator rejects
   it.each([

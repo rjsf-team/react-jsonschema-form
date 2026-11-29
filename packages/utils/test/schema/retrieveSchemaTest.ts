@@ -585,6 +585,9 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         { properties: { kind: { enum: ['a'], minLength: 1 } }, additionalProperties: { minLength: 1 } },
       ]);
     });
+    it('offers no option for a list holding none', () => {
+      expect(mergeOptionLists([], [[{}]], [])).toBeUndefined();
+    });
     describe("an entry's unevaluatedProperties holding a schema, which the keys the entry doesn't declare have to meet", () => {
       const string: RJSFSchema = { type: 'string' };
       const number: RJSFSchema = { type: 'number' };
@@ -1460,6 +1463,9 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       { properties: { b: { type: 'string' }, c: { type: 'string' } } },
       { properties: { b: { type: 'string' }, d: { type: 'string' } } },
     ];
+    const strings = (...keys: string[]): RJSFSchema => ({
+      properties: Object.fromEntries(keys.map((key) => [key, { type: 'string' }])),
+    });
     const retrieved = (schema: RJSFSchema, formData?: unknown, customMergeAllOf?: CustomMergeAllOf) =>
       retrieveSchema({ validator: testValidator, customMergeAllOf }, schema, schema, formData);
     // The data meets both lists, so the field offers each option of its own merged with each of the branch's, as for
@@ -1588,7 +1594,10 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         if: true,
       };
       for (const then of [holding({ $ref: '#/$defs/Q' }), holding({ oneOf: [C, D] })]) {
-        expect(retrieved({ ...own, then }, { k: {} }).properties?.k).toHaveProperty('oneOf', product);
+        const schema = { ...own, then };
+        const key = retrieveProperty(testValidator, retrieved(schema, { k: {} }), 'k', schema, {});
+        expect(key).toHaveProperty('oneOf', product);
+        expect(Reflect.get(key, ADDITIONAL_PROPERTY_FLAG)).toBe(true);
       }
     });
     // The data picks the dependency's option, so it is merged as the dependency is, rather than replacing the list
@@ -1862,6 +1871,24 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       ['narrows', [A], [A]],
       ['reorders', [B, A], [A, B]],
       ['repeats', [A, B], [A, B]],
+      // A branch relabels an option it keeps, so options equal but for their annotations are one option
+      ['relabels', [{ ...A, title: 'New A' }], [{ ...A, title: 'New A' }]],
+      [
+        'describes',
+        [
+          { ...A, description: 'x' },
+          { ...B, description: 'x' },
+        ],
+        [
+          { ...A, description: 'x' },
+          { ...B, description: 'x' },
+        ],
+      ],
+      [
+        'relabels a property of',
+        [{ properties: { a: { type: 'string', title: 'Aa' } } }],
+        [{ properties: { a: { type: 'string', title: 'Aa' } } }],
+      ],
     ])(
       'pairs an option both lists hold only with itself, where the branch %s the field’s list',
       (_, branch, expected) => {
@@ -1870,6 +1897,87 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         }
       },
     );
+    it('keeps the label of each option of a repeated list equal to another but for its annotations', () => {
+      const phone: RJSFSchema = { title: 'Phone', type: 'string' };
+      const email: RJSFSchema = { title: 'Email', type: 'string' };
+      for (const keyword of ['oneOf', 'anyOf'] as const) {
+        for (const schema of [
+          { [keyword]: [phone, email], if: true, then: { [keyword]: [phone, email] } },
+          { [keyword]: [phone, email], allOf: [{ [keyword]: [phone, email] }] },
+        ]) {
+          expect(retrieved(schema)[keyword]).toEqual([phone, email]);
+        }
+      }
+    });
+    // An option a repeated list holds as written is the written option, so a tie keeps the pick of it
+    it('keeps a tied pick of an option a repeated list holds', () => {
+      // The data meets both and takes as many keys of each, but holds no `y`, which ranks `Z` above `Y`
+      const Y: RJSFSchema = { properties: { a: { type: 'string' }, y: { type: 'string' } }, required: ['y'] };
+      const Z: RJSFSchema = { properties: { a: { type: 'string' }, z: { type: 'string' } } };
+      for (const keyword of ['oneOf', 'anyOf'] as const) {
+        const schema: RJSFSchema = { type: 'object', [keyword]: [Z, Y], allOf: [{ [keyword]: [Z, Y] }] };
+        const options = retrieved(schema, {})[keyword] as RJSFSchema[];
+        expect(
+          createSchemaUtils({ validator: testValidator }, schema).getClosestMatchingOption({ a: 'x' }, options, 1),
+        ).toBe(1);
+      }
+    });
+    it('leaves out a false option both lists hold, as it does any pair holding one', () => {
+      expect(retrieved({ type: 'object', oneOf: [A, false], if: true, then: { oneOf: [C, false] } }).oneOf).toEqual([
+        { properties: { ...A.properties, ...C.properties } },
+      ]);
+    });
+    it('leaves an option both lists hold without the extra keys a schema beside the lists closes', () => {
+      const O: RJSFSchema = {
+        title: 'O',
+        properties: { o: { type: 'object', properties: { q: { type: 'string' } }, additionalProperties: true } },
+      };
+      const closer: RJSFSchema = {
+        properties: { o: { type: 'object', properties: { q: {} }, unevaluatedProperties: false } },
+      };
+      const [option] = retrieved({ type: 'object', anyOf: [O, C], allOf: [{ anyOf: [O, C] }, closer] }).anyOf ?? [];
+      expect(option).toEqual({
+        title: 'O',
+        properties: { o: { type: 'object', properties: { q: { type: 'string' } } } },
+      });
+    });
+    // Each list's option has to be met, so an `anyOf` drops only an option built from every option another was built
+    // from and more, and a `oneOf` each pair whose data would meet two options of one list
+    it.each<[string, RJSFSchema, RJSFSchema[]]>([
+      [
+        'anyOf',
+        { anyOf: [A, B], allOf: [{ anyOf: [C, D] }, { anyOf: [A, C] }] },
+        [strings('a', 'c'), strings('a', 'd'), strings('b', 'c')],
+      ],
+      [
+        'anyOf',
+        { anyOf: [A, B], allOf: [{ anyOf: [B, C] }, { anyOf: [C, A] }] },
+        [strings('a', 'c'), strings('b', 'c'), strings('b', 'a')],
+      ],
+      [
+        'oneOf',
+        { oneOf: [A, B], allOf: [{ oneOf: [C, D] }, { oneOf: [A, C] }] },
+        [strings('a', 'd'), strings('b', 'c')],
+      ],
+    ])('offers the options of three %s lists holding options in common merged', (keyword, schema, expected) => {
+      expect(retrieved({ type: 'object', ...schema })[keyword as 'anyOf']).toEqual(expected);
+    });
+    // An earlier merge built the property's options, so the branch narrowing them reads each by what it was built from
+    it.each<[string, RJSFSchema, RJSFSchema]>([
+      ['an allOf entry', { allOf: [{ oneOf: [C, D] }] }, {}],
+      ['its own then', { if: true, then: { oneOf: [C, D] } }, {}],
+      ["a parent's dependencies schema", {}, { dependencies: { x: { properties: { p: { oneOf: [C, D] } } } } }],
+    ])("narrows a property's list merged with that of %s by a parent's then", (_, own, parent) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { x: { type: 'string' }, p: { type: 'object', oneOf: [A, B], ...own } },
+        ...parent,
+        if: true,
+        then: { properties: { p: { oneOf: [A] } } },
+      };
+      const view = retrieved(schema, { x: '1', p: {} });
+      expect(retrieveProperty(testValidator, view, 'p', schema, {})).toHaveProperty('oneOf', product.slice(0, 2));
+    });
     it("keeps a pair merged to false beside an allOf entry's unevaluatedProperties schema", () => {
       const schema: RJSFSchema = {
         type: 'object',
@@ -1877,6 +1985,23 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         allOf: [{ oneOf: [C, false] }, { unevaluatedProperties: { type: 'string' } }],
       };
       expect(retrieved(schema).oneOf).toEqual([{ properties: { ...A.properties, ...C.properties } }, false]);
+    });
+    // The pair merged to false comes down to no options, so the list is read as written
+    it("narrows a property's list a merge built a false option in by a parent's then", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          p: {
+            type: 'object',
+            oneOf: [A],
+            allOf: [{ oneOf: [C, false] }, { unevaluatedProperties: { type: 'string' } }],
+          },
+        },
+        if: true,
+        then: { properties: { p: { oneOf: [C] } } },
+      };
+      const view = retrieved(schema, { p: {} });
+      expect(retrieveProperty(testValidator, view, 'p', schema, {})).toHaveProperty('oneOf', [strings('a', 'c')]);
     });
     it('keeps the pairs of the options only one list holds beside an option both hold', () => {
       expect(retrieved({ oneOf: [A, B], if: true, then: { oneOf: [A, C] } }).oneOf).toEqual([

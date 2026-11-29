@@ -20,13 +20,14 @@ import type {
 } from '../types.ts';
 import getClosestMatchingOption from './getClosestMatchingOption.ts';
 import { isHandedOut } from './graph/handedOut.ts';
-import { emptySchema, refDefinition, sourcesOfOption } from './graph/mergePlan.ts';
+import { emptySchema, refDefinition } from './graph/mergePlan.ts';
 import type { Seed } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
 import { readProvenance } from './graph/provenance.ts';
 import retrieveSchema, { OPTION_KEYWORDS } from './retrieveSchema.ts';
+import { sourcesOfOption } from './shallowAllOfMerge.ts';
 
 /** Whether a field offering `options` renders them as one select rather than as an option field, as an `enum` beside
  * them or a list of constants does. A select stores no option it shows, so there is none to ask about.
