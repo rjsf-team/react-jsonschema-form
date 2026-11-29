@@ -321,7 +321,7 @@ export default function App() {
 It is possible to programmatically validate a form using the `validateForm()` function on `Form`.
 Add a `ref` to your `Form` component and call the `validateForm()` method to validate the form programmatically.
 The `validateForm()` method returns true if the form is valid, false otherwise.
-If you have provided an `onError` callback it will be called with the list of errors when the `validatorForm()` method returns false.
+If you have provided an `onError` callback it will be called with the list of errors when the `validateForm()` method returns false.
 
 ```tsx
 import { useRef } from 'react';
@@ -509,7 +509,7 @@ export default function App() {
 }
 ```
 
-> Note: Your custom `ErrorList` template will only render when `showErrorList` is `top` or `botttom`.
+> Note: Your custom `ErrorList` template will only render when `showErrorList` is `top` or `bottom`.
 
 The following props are passed to `ErrorList` as defined by the `ErrorListProps` interface in `@rjsf/utils`:
 

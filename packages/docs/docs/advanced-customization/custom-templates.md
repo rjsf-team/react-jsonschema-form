@@ -1459,7 +1459,7 @@ export default function App() {
     <Form
       schema={schema}
       uiSchema={uiSchema}
-      formData='Clear me'
+      initialFormData='Clear me'
       validator={validator}
       templates={{ ButtonTemplates: { ClearButton } }}
     />
@@ -1501,7 +1501,7 @@ export default function App() {
     <Form
       schema={schema}
       uiSchema={uiSchema}
-      formData={['first', 'second']}
+      initialFormData={['first', 'second']}
       validator={validator}
       templates={{ ButtonTemplates: { CopyButton } }}
     />
@@ -1538,7 +1538,7 @@ export default function App() {
   return (
     <Form
       schema={schema}
-      formData={['first', 'second']}
+      initialFormData={['first', 'second']}
       validator={validator}
       templates={{ ButtonTemplates: { MoveDownButton } }}
     />
@@ -1575,7 +1575,7 @@ export default function App() {
   return (
     <Form
       schema={schema}
-      formData={['first', 'second']}
+      initialFormData={['first', 'second']}
       validator={validator}
       templates={{ ButtonTemplates: { MoveUpButton } }}
     />
@@ -1612,7 +1612,7 @@ export default function App() {
   return (
     <Form
       schema={schema}
-      formData={['first', 'second']}
+      initialFormData={['first', 'second']}
       validator={validator}
       templates={{ ButtonTemplates: { RemoveButton } }}
     />
