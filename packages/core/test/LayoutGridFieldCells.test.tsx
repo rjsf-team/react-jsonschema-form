@@ -981,6 +981,55 @@ describe('a discriminated cell of a layout grid', () => {
     expect(screen.getByLabelText(/^Y/)).toBeInTheDocument();
     expect(screen.queryByLabelText(/^X/)).not.toBeInTheDocument();
   });
+
+  // The edit records the option shown, as `SchemaField` does, so clearing the key that tells the options apart keeps it
+  it('keeps the cells of the option the data matches among options sharing the discriminator value while the key telling them apart is cleared (#5957)', async () => {
+    const { onChange } = createFormComponent({
+      schema: sharedValueSchema,
+      uiSchema: sharedValueUiSchema,
+      initialFormData: { thing: { kind: 'a', y: 'yy' } },
+    });
+
+    await user.type(screen.getByLabelText(/^Y/), '{Backspace}{Backspace}zz');
+
+    expect(screen.getByRole('radio', { name: 'Option A, Y' })).toBeChecked();
+    expect(screen.getByLabelText(/^Y/)).toHaveValue('zz');
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { kind: 'a', y: 'zz' } });
+  });
+
+  // An edit to a property of the object's own that the options disagree about releases the pick, as `SchemaField` does
+  it("matches the data again on an edit to a property of the object's own after a pick among options sharing the discriminator value (#5957)", async () => {
+    const thing = sharedValueSchema.properties?.thing as RJSFSchema;
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          ...thing,
+          properties: { n: { type: 'string', title: 'N', enum: ['p', 'q'] } },
+          allOf: [
+            {
+              oneOf: [
+                { title: 'X', properties: { x: { type: 'string', title: 'X' }, n: { enum: ['p'] } }, required: ['x'] },
+                { title: 'Y', properties: { y: { type: 'string', title: 'Y' }, n: { enum: ['q'] } }, required: ['y'] },
+              ],
+            },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      'ui:field': 'LayoutGridField',
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.n', 'thing.x', 'thing.y'] }] },
+    };
+    createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a', n: 'p' } } });
+    await user.click(screen.getByRole('radio', { name: 'Option A, Y' }));
+
+    await user.selectOptions(screen.getByLabelText(/^N/), 'p');
+
+    expect(screen.getByRole('radio', { name: 'Option A, X' })).toBeChecked();
+    expect(screen.getByLabelText(/^X/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Y/)).not.toBeInTheDocument();
+  });
 });
 
 describe('a cell in options with no discriminator', () => {

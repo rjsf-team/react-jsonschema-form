@@ -129,7 +129,7 @@ interface OneOfOptionsInfoType {
   hasDiscriminator: boolean;
 }
 
-/** What a cell rendered in a form reads the option shown from, for options with no discriminator */
+/** What a cell rendered in a form reads the option shown from */
 interface OptionsShown {
   /** The options a `SchemaField` renders, which beside the grid are those at the grid's own path */
   beside: ShownOption | undefined;
@@ -403,12 +403,12 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
   const properties: NonNullable<S['properties']> = schema[PROPERTIES_KEY] ?? {};
   const discriminator = getDiscriminatorFieldFromSchema<S>(schema);
   const beside = shown?.beside?.fieldPath === fieldPath ? shown.beside : undefined;
-  const readsSelection = shown !== undefined && discriminator === undefined && !beside;
+  const readsSelection = shown !== undefined && !beside;
   // An edit to a property of the object's own is released where the options can disagree about it, and otherwise keeps
   // the option shown, as `SchemaField`'s `editOwnProperty()` does. Worked out on the edit, since nothing the cell
   // renders reads it
   const editOwnProperty = (uiState: UiState) => {
-    const at = shownSelection<T, S, F>(schemaUtils, schema, data, fieldPath, uiState);
+    const at = shownSelection<T, S, F>(schemaUtils, schema, xxx, data, fieldPath, uiState, discriminator);
     if (!at) {
       return;
     }
@@ -426,10 +426,9 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
   ) {
     return ownProperty();
   }
-  const shownAt =
-    shown !== undefined && !beside
-      ? shownSelection<T, S, F>(schemaUtils, schema, data, fieldPath, shown.uiState, discriminator)
-      : undefined;
+  const shownAt = readsSelection
+    ? shownSelection<T, S, F>(schemaUtils, schema, xxx, data, fieldPath, shown.uiState, discriminator)
+    : undefined;
   let selected: S | undefined;
   if (beside) {
     selected = beside.options[beside.selectedOption] as S | undefined;
@@ -450,13 +449,15 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
 
 /** The option the form shows for `data` among `schema`'s options at `fieldPath`, which no `SchemaField` renders: the
  * one the form's selection holds, as `useShownOption()` reads it, else the closest match for the data. With a
- * `discriminator`, only where a selection was made and the option shown pins the data's value, see `pinsValue()`, so the
- * cells follow the selector among options sharing the value. Undefined for options of constants, which a select
- * renders, or for a discriminated field otherwise, leaving the pick to `findSelectedOptionInXxxOf()`
+ * `discriminator`, the option `findSelectedOptionInXxxOf()` picks until a selection is made, and then the option shown
+ * where it pins the data's value, see `pinsValue()`, so the cells follow the selector among options sharing the value
+ * and an edit in them records the option they show. Undefined for options of constants, which a select renders, or
+ * where a discriminated field shows no option pinning the value
  */
 function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schemaUtils: SchemaUtilsType<T, S, F>,
   schema: S,
+  xxx: 'anyOf' | 'oneOf',
   data: T | undefined,
   fieldPath: FieldPath,
   uiState: UiStateReader,
@@ -476,7 +477,10 @@ function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType
     return { options, list, index: shownOption<T, S, F>(schemaUtils, selection, options, data) };
   }
   if (selection === undefined) {
-    return undefined;
+    // The option the cells show before any pick, so an edit records it, as `SchemaField` records the option it shows
+    const found = schemaUtils.findSelectedOptionInXxxOf(schema, discriminator, xxx, data);
+    const at = options.findIndex((option) => deepEquals(option, found));
+    return at < 0 ? undefined : { options, list, index: at };
   }
   const index = shownOption<T, S, F>(schemaUtils, selection, options, data, discriminator);
   return pinsValue<T, S, F>(schemaUtils, options[index], discriminator, value) ? { options, list, index } : undefined;

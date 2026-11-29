@@ -118,7 +118,9 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
  * that they can disagree about, is matched again, with the selection preferred where it fits the data as well as any
  * other option, as `getClosestMatchingOption()` ranks a tie, and so is the data after it until the user switches or
  * makes an edit that holds the option then shown.
- * Data holding a value for the declared discriminator is always matched, so an edit to the discriminator switches.
+ * Data holding a value for the declared discriminator is matched again unless the selected option pins that value: the
+ * discriminator names the option, so an edit to it switches, while a pick among options sharing the value, as a merge of
+ * lists builds them from one option, holds.
  *
  * Outside a `Form` the selection is kept by the outermost `SchemaField`, or the calling component when there is none,
  * and nothing records the data a switch or an edit leaves, so the data rendered after one counts as arriving from
