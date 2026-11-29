@@ -8,7 +8,9 @@ import {
 } from '../constants.ts';
 import constIsAjvDataReference from '../constIsAjvDataReference.ts';
 import deepEquals from '../deepEquals.ts';
+import getDiscriminatorFieldFromSchema from '../getDiscriminatorFieldFromSchema.ts';
 import getPropertySchema from '../getPropertySchema.ts';
+import getRenderedOptionSchema from '../getRenderedOptionSchema.ts';
 import getSchemaOwnTypes from '../getSchemaOwnTypes.ts';
 import getSchemaType from '../getSchemaType.ts';
 import { getKnownTypes } from '../getUnionTypes.ts';
@@ -20,9 +22,11 @@ import isContainerValue from '../isContainerValue.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
 import isPlainObject from '../isPlainObject.ts';
 import isWholeValueSelect from '../isWholeValueSelect.ts';
+import mergeSchemas from '../mergeSchemas.ts';
 import offersClearButton from '../offersClearButton.ts';
 import offsetTimeToLocalTime from '../offsetTimeToLocalTime.ts';
 import { getByPath, hasByPath } from '../pathUtils.ts';
+import rendersOwnFieldBesideOption from '../rendersOwnFieldBesideOption.ts';
 import type {
   FormContextType,
   FieldFill,
@@ -32,10 +36,12 @@ import type {
   StrictRJSFSchema,
 } from '../types.ts';
 import utcToLocal from '../utcToLocal.ts';
+import getClosestMatchingOption from './getClosestMatchingOption.ts';
 import { ownValue } from './getDefaultFormState.ts';
 import getFilledDefault, { childFillOf, getFieldDefault } from './getFilledDefault.ts';
 import { typeAllows } from './getFirstMatchingOption.ts';
 import { getItemSchema, getPrefixLength } from './getItemSchema.ts';
+import nodeOfSchema from './graph/nodeOfSchema.ts';
 import isMultiSelect from './isMultiSelect.ts';
 import resolveConstantOptions from './resolveConstantOptions.ts';
 import retrieveSchema, { ownRefResolves } from './retrieveSchema.ts';
@@ -352,6 +358,58 @@ function heldType<S extends StrictRJSFSchema, F extends FormContextType>(
   return types.includes(undefined) ? undefined : types;
 }
 
+/** `schema` as the field it is for `value`: the `anyOf`/`oneOf` option `Form` shows for it, with what the field declares
+ * itself, and so on for that option's own options. A list of constants is a select rather than options to show, and one
+ * holding a `$ref` that names nothing under `rootSchema`, as another root's can, shows none
+ *
+ * @param context - The `SchemaContext` the options are resolved and matched under
+ * @param schema - The resolved schema
+ * @param rootSchema - The root schema, which the options are resolved against
+ * @param value - The value the option is picked for
+ * @param [above] - The options shown above this one for the same value. One of them again is a recursion that never ends
+ * @returns - The schema the value is shown under, or `schema` itself where no option is
+ */
+function shownSchema<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  schema: S,
+  rootSchema: S,
+  value: unknown,
+  above: ReadonlySet<object> = new Set(),
+): S {
+  const listed: unknown[] = isConstantSelect<S>(schema) ? [] : (getXxxOfOptions<S>(schema)?.options ?? []);
+  const options = listed.map((option) => (isSchemaObject<S>(option) ? option : (ANY_ITEM as S)));
+  if (options.length === 0 || !options.every((option) => ownRefResolves<S>(option, rootSchema))) {
+    return schema;
+  }
+  const retrieved = options.map((option) => retrieveSchema<unknown, S, F>(context, option, rootSchema, value));
+  const discriminator = getDiscriminatorFieldFromSchema<S>(schema);
+  const index = getClosestMatchingOption<unknown, S, F>(context, rootSchema, value, retrieved, -1, discriminator);
+  const place = nodeOfSchema<S>(retrieved[index], rootSchema);
+  const node = place.graph.node(place.node);
+  if (above.has(node)) {
+    return schema;
+  }
+  const rendered = getRenderedOptionSchema<S>(schema, retrieved[index]);
+  const shown = shownSchema<S, F>(
+    context,
+    retrieveSchema<unknown, S, F>(context, rendered, rootSchema, value),
+    rootSchema,
+    value,
+    new Set([...above, node]),
+  );
+  // A `default` is the field's own, which the option's is merged over as the fill merges them
+  const merged =
+    DEFAULT_KEY in schema
+      ? {
+          ...shown,
+          ...mergeSchemas({ default: schema.default }, DEFAULT_KEY in shown ? { default: shown.default } : {}),
+        }
+      : shown;
+  return rendersOwnFieldBesideOption<S>(schema, retrieved[index])
+    ? { ...merged, [PROPERTIES_KEY]: { ...schema[PROPERTIES_KEY], ...shown[PROPERTIES_KEY] } }
+    : merged;
+}
+
 /** What `formValue`, data holding no object, is sanitized to against the object schema `schema`: an empty object in
  * place of a value of another type where it declares `properties`, and otherwise nothing. Absent data stays absent, so
  * the defaults decide whether the object is added, as they do when the form mounts
@@ -521,6 +579,8 @@ function holdsScalar<S extends StrictRJSFSchema>(schema: S, rootSchema: S, value
  *     - Get the types of the old and new keyed schemas and if the old doesn't exist, the old & new are the same or the key
  *       holds a value the change doesn't clear (see `typeChangeClears()`) then:
  *       - Delete the key from `discardedKeys`, since the new schema has the same property
+ *       - An object or array whose new schema declares no type, where the old one does, is read against the `anyOf`/`oneOf`
+ *         option `Form` shows for it on each side (see `shownSchema()`)
  *       - If type of the key in the new schema is `object`, or its type or type list, the old one's where it declares
  *         none, names `object` with plain object data or `array` with array data, and the key isn't a select (see
  *         `isConstantSelect()`):
@@ -691,19 +751,30 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
       const newRawKeyedSchema = getPropertySchema<S>(newSchema, key);
       // Resolve refs, dependencies, if/then/else and allOf against the current data, so a dependency nested
       // inside this key (not just at the root schema) is taken into account when sanitizing its data (#5250)
-      const oldKeyedSchema = retrieveSchema<unknown, S, F>(context, oldRawKeyedSchema, rootSchema, formValue);
+      const oldRetrieved = retrieveSchema<unknown, S, F>(context, oldRawKeyedSchema, rootSchema, formValue);
       // The old and new raw schema for a key are usually the same object (most keys aren't touched by whatever
       // changed, and a schema `Form` re-resolves keeps the subschemas that did not change), so skip resolving (and
       // re-running any oneOf/dependency validity checks) a second time in that common case.
-      const newKeyedSchema =
+      const newRetrieved =
         oldRawKeyedSchema === newRawKeyedSchema
-          ? oldKeyedSchema
+          ? oldRetrieved
           : retrieveSchema<unknown, S, F>(context, newRawKeyedSchema, rootSchema, formValue);
+      // A new schema dropping the type leaves a container to the option that holds it, whose `items` or `properties`
+      // it is judged and walked by, as `Form` shows it
+      const isShownByOption =
+        isContainerValue(formValue) && oldRetrieved.type !== undefined && newRetrieved.type === undefined;
+      const [oldKeyedSchema, newKeyedSchema] = isShownByOption
+        ? [oldRetrieved, newRetrieved].map((schema) => shownSchema<S, F>(context, schema, rootSchema, formValue))
+        : [oldRetrieved, newRetrieved];
       // Read once, since each read can run an option pick
       let newWritten: unknown = NO_VALUE;
       const newWrittenDefault = () => {
         if (newWritten === NO_VALUE) {
-          newWritten = getFilledDefault<S, F>(context, newKeyedSchema, rootSchema, newKeyFill);
+          // A `default` the shown option can't hold fills the field through the option it picks, as `Form` reads it
+          const { default: ownDefault } = newRetrieved;
+          const isHeld = ownDefault === undefined || typeAllows(newKeyedSchema.type, ownDefault);
+          const filled = isHeld ? newKeyedSchema : newRetrieved;
+          newWritten = getFilledDefault<S, F>(context, filled, rootSchema, newKeyFill);
         }
         return newWritten;
       };
@@ -788,7 +859,7 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
             formValue === undefined ||
             // An untyped property's object is taken whole, as `Form` takes it
             (isObjectValue &&
-              newSchemaTypeForKey !== undefined &&
+              newRetrieved.type !== undefined &&
               getSchemaType<S>(newKeyedSchema) === 'object' &&
               isPlainObject(newWrittenDefault())) ||
             (isArrayValue &&

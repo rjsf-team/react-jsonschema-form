@@ -1121,6 +1121,113 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
         v: 'abc',
       });
     });
+    describe('a container whose new schema drops the type is sanitized as the option holding it', () => {
+      const string: RJSFSchema = { type: 'string' };
+      const number: RJSFSchema = { type: 'number' };
+      const nullType: RJSFSchema = { type: 'null' };
+      const listOf = (items: RJSFSchema, extra: RJSFSchema = {}): RJSFSchema => ({ type: 'array', items, ...extra });
+      const objectOf = (properties: RJSFSchema['properties'], extra: RJSFSchema = {}): RJSFSchema => ({
+        type: 'object',
+        properties,
+        ...extra,
+      });
+      const definitions: RJSFSchema['definitions'] = {
+        numbers: listOf(number),
+        cycle: { minItems: 0, anyOf: [{ minItems: 1, anyOf: [{ $ref: '#/definitions/cycle' }] }, nullType] },
+      };
+      const sanitize = (from: RJSFSchema, to: RJSFSchema, v: unknown) =>
+        createSchemaUtils({ validator: testValidator }, { definitions }).sanitizeDataForNewSchema(
+          objectOf({ v: to }),
+          objectOf({ v: from }),
+          { v },
+        );
+      const ab = objectOf({ a: string, b: string });
+      const b = objectOf({ b: string });
+      const xy = { a: 'x', b: 'y' };
+      const pair = (k: string, other: string): RJSFSchema =>
+        objectOf({ k: { const: k }, [other]: string }, { required: ['k'] });
+
+      beforeEach(() => {
+        testValidator.setReturnValues({ isValid: (schema, data, root) => check(schema, data, root) });
+      });
+      afterEach(() => {
+        testValidator.reset?.();
+      });
+
+      it.each<[string, RJSFSchema, RJSFSchema, unknown, unknown]>([
+        ['an array option', listOf(string), { anyOf: [listOf(number), nullType] }, ['a', 1], [1]],
+        ['an option after another', listOf(string), { oneOf: [nullType, listOf(number)] }, ['a', 1], [1]],
+        [
+          'an old type list',
+          { type: ['array', 'string'], items: string },
+          { anyOf: [listOf(number), string] },
+          ['a', 1],
+          [1],
+        ],
+        ['a $ref option', listOf(string), { anyOf: [{ $ref: '#/definitions/numbers' }, nullType] }, ['a', 1], [1]],
+        ['a nested option', listOf(string), { anyOf: [{ anyOf: [listOf(number), nullType] }, string] }, ['a', 1], [1]],
+        ['a true option', listOf(string), { anyOf: [true, nullType] }, ['a', 1], ['a', 1]],
+        ['a select over whole arrays', listOf(string), { anyOf: [{ const: ['a'] }, { const: ['b'] }] }, ['b'], ['b']],
+        ['an object option', ab, { anyOf: [b, nullType] }, xy, { b: 'y' }],
+        [
+          'an option beside properties of the field',
+          ab,
+          { properties: { c: string }, anyOf: [b, nullType] },
+          xy,
+          { b: 'y' },
+        ],
+        [
+          'an option picked by a discriminator',
+          objectOf({ k: string, a: string, b: string }),
+          { discriminator: { propertyName: 'k' }, oneOf: [pair('p', 'a'), pair('q', 'b')] },
+          { k: 'q', ...xy },
+          { k: 'q', b: 'y' },
+        ],
+        ['options on both sides', { type: 'object', oneOf: [ab] }, { anyOf: [b, nullType] }, xy, { b: 'y' }],
+        [
+          'options the old schema names nothing for',
+          { type: 'object', oneOf: [{ $ref: '#/definitions/gone' }], properties: ab.properties },
+          { anyOf: [b, nullType] },
+          xy,
+          { b: 'y' },
+        ],
+        [
+          'an option declaring the new default',
+          listOf(string, { default: ['a'] }),
+          { anyOf: [listOf(string, { default: ['b'] }), nullType] },
+          ['a'],
+          ['b'],
+        ],
+        [
+          'an option under the default of the field',
+          listOf(string, { default: ['a'] }),
+          { default: ['b'], anyOf: [listOf(string), nullType] },
+          ['a'],
+          ['b'],
+        ],
+        [
+          'an option declaring a default over the one of the field',
+          listOf(string, { default: ['a'] }),
+          { default: ['b'], anyOf: [listOf(string, { default: ['c'] }), nullType] },
+          ['a'],
+          ['c'],
+        ],
+        [
+          'an option that cannot hold the default of the field',
+          objectOf({ a: string }, { default: { a: 'x' } }),
+          { default: null, anyOf: [objectOf({ a: string }), nullType] },
+          { a: 'x' },
+          null,
+        ],
+      ])('%s', (_, from, to, value, expected) => {
+        expect(sanitize(from, to, value)).toStrictEqual({ v: expected });
+      });
+
+      it('keeps the value where its options lead back to themselves', () => {
+        testValidator.setReturnValues({ isValid: () => true });
+        expect(sanitize(listOf(string), { $ref: '#/definitions/cycle' }, ['a'])).toStrictEqual({ v: ['a'] });
+      });
+    });
     it('keeps a null a nullable option of the new schema holds', () => {
       const typed = (v: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { v } });
       const options: RJSFSchema = { anyOf: [{ type: ['string'], nullable: true }, { type: 'boolean' }] };

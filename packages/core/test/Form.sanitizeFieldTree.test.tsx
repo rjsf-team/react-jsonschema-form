@@ -4697,6 +4697,58 @@ describe('judging a field by the value the fill writes for it (#5825)', () => {
     expect(utils).toEqual({ list: [5] });
   });
 
+  it.each<[string, RJSFSchema, RJSFSchema, unknown, unknown]>([
+    [
+      'the items of the array option',
+      { type: 'array', items: { type: 'string' } },
+      { anyOf: [{ type: 'array', items: { type: 'number' } }, { type: 'null' }] },
+      ['a', 1],
+      [1],
+    ],
+    [
+      'the properties of the object option',
+      { type: 'object', properties: { a: { type: 'string' }, b: { type: 'string' } } },
+      { anyOf: [{ type: 'object', properties: { b: { type: 'string' } } }, { type: 'null' }] },
+      { a: 'x', b: 'y' },
+      { b: 'y' },
+    ],
+    [
+      'the properties of the field and its option',
+      { type: 'object', properties: { a: { type: 'string' }, b: { type: 'string' }, c: { type: 'string' } } },
+      { properties: { c: { type: 'string' } }, oneOf: [{ properties: { b: { type: 'string' } } }] },
+      { a: 'x', b: 'y', c: 'z' },
+      { b: 'y', c: 'z' },
+    ],
+    [
+      'the items of a nested option',
+      { type: ['array', 'string'], items: { type: 'string' } },
+      { oneOf: [{ anyOf: [{ type: 'null' }, { type: 'array', items: { type: 'number' } }] }, { type: 'string' }] },
+      ['a', 1],
+      [1],
+    ],
+    [
+      'the constants of a select over whole arrays',
+      { type: 'array', items: { type: 'string' } },
+      { anyOf: [{ const: ['a'] }, { const: ['b'] }] },
+      ['b'],
+      ['b'],
+    ],
+    [
+      'the default the field declares beside its options',
+      { type: 'array', items: { type: 'string' }, default: ['a'] },
+      { default: ['b'], anyOf: [{ type: 'array', items: { type: 'string' } }, { type: 'null' }] },
+      ['a'],
+      ['b'],
+    ],
+  ])('judges a container whose new schema drops the type by %s', (_, from, to, value, expected) => {
+    const typed = (v: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { v } });
+
+    expect(sanitizedBoth(typed(from), typed(to), { v: value })).toEqual({
+      form: { v: expected },
+      utils: { v: expected },
+    });
+  });
+
   it('clears a value no untyped option of the new schema holds', () => {
     const typed = (schema: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { v: schema } });
     const to: RJSFSchema = { anyOf: [{ type: 'object', properties: { a: { type: 'string' } } }, { type: 'number' }] };
