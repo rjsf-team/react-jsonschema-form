@@ -12,6 +12,7 @@ import type {
 import {
   CONST_KEY,
   DEFAULT_KEY,
+  deepEquals,
   getByPath,
   getDiscriminatorFieldFromSchema,
   getOptionSelectorSchema,
@@ -26,8 +27,9 @@ import {
 } from '@rjsf/utils';
 
 /** Gets the index of the selected option in the list of `options`, using the `selectorField` to search inside each
- * `option` for the `properties[selectorField].default(or const)` that matches the given `value`. Options a merge of
- * lists built from the same option share its value, so where several hold it, `pick` chooses among their indices
+ * `option` for the `properties[selectorField].default` (or `const`, or only `enum` entry) that matches the given
+ * `value`, or, where none does, the `enum` that holds it, as `pinsValue()` reads it. Options a merge of lists built from
+ * the same option share its value, so where several hold it, `pick` chooses among their indices
  *
  * @param options - The list of schemas each representing a choice in the `oneOf`
  * @param selectorField - The name of the field that is common in all of the schemas that represents the selector field
@@ -42,11 +44,19 @@ export function getSelectedOptionIndex<S extends StrictRJSFSchema = RJSFSchema>(
   pick?: (indices: number[]) => number,
 ): number {
   const defaultValue = '!@#!@$@#$!@$#';
-  const holding = options.flatMap(({ schema: option }, index) => {
-    const selector = option![PROPERTIES_KEY]?.[selectorField];
-    const result = getByPath(selector, DEFAULT_KEY, getByPath(selector, CONST_KEY, defaultValue));
+  const pinning = options.flatMap(({ schema: option }, index) => {
+    const selector = getPropertySchema<S>(option, selectorField);
+    // Pinned as `optionsList()` reads it, so options its widget entries give one value are all named by it
+    const onlyEntry = selector.enum?.length === 1 ? selector.enum[0] : defaultValue;
+    const result = getByPath(selector, DEFAULT_KEY, getByPath(selector, CONST_KEY, onlyEntry));
     return result === value ? [index] : [];
   });
+  const holding =
+    pinning.length > 0
+      ? pinning
+      : options.flatMap(({ schema: option }, index) =>
+          getPropertySchema<S>(option, selectorField).enum?.some((entry) => deepEquals(entry, value)) ? [index] : [],
+        );
   return holding.length > 1 && pick ? pick(holding) : (holding[0] ?? -1);
 }
 
