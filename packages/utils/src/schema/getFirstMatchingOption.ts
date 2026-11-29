@@ -121,24 +121,19 @@ export function simpleDiscriminatorMatch<S extends StrictRJSFSchema = RJSFSchema
   if (value === undefined) {
     return undefined;
   }
+  const held: number[] = [];
   for (const [index, option] of options.entries()) {
     const states = typeof option === 'boolean' ? false : statesValue(option, discriminatorField, value);
     // An option only the validator can tell holds the value or not comes before any later option matching by its
     // `const` or `enum` alone, and the first option that matches is the one wanted
-    if (states !== false) {
-      return states
-        ? [
-            index,
-            ...options.flatMap((later, at) =>
-              at > index && typeof later !== 'boolean' && statesValue(later, discriminatorField, value) === true
-                ? [at]
-                : [],
-            ),
-          ]
-        : undefined;
+    if (states === undefined && held.length === 0) {
+      return undefined;
+    }
+    if (states === true) {
+      held.push(index);
     }
   }
-  return undefined;
+  return held.length > 0 ? held : undefined;
 }
 
 /** Returns whether some declaration of `discriminatorField` that `declaredProperties()` finds in the option can reject
@@ -223,19 +218,20 @@ export function firstMatchingOption<
     return 0;
   }
   const shared = simpleDiscriminatorMatch(options, formData, discriminatorField);
+  if (shared === undefined) {
+    return Math.max(
+      options.findIndex((option) => optionMatches<S, F>(context, formData, option, false, discriminatorField)),
+      0,
+    );
+  }
   // Options sharing the data's discriminator value are told apart by validating the data against each as written, since
   // the copy matching scores passes over a missing `required` key; the first of them where none holds the data
-  const index =
-    shared === undefined
-      ? options.findIndex((option) => optionMatches<S, F>(context, formData, option, false, discriminatorField))
-      : (shared.find((at) => {
-          const option = options[at] as AdoptedSchema<S>;
-          return (
-            shared.length === 1 ||
-            context.validator.isValid(targetOf(option.graph, option.node), formData, option.graph.rawRoot)
-          );
-        }) ?? shared[0]);
-  return Math.max(index, 0);
+  return shared.length === 1
+    ? shared[0]
+    : (shared.find((at) => {
+        const option = options[at] as AdoptedSchema<S>;
+        return context.validator.isValid(targetOf(option.graph, option.node), formData, option.graph.rawRoot);
+      }) ?? shared[0]);
 }
 
 /** Given the `formData` and list of `options`, attempts to find the index of the first option that matches the data.

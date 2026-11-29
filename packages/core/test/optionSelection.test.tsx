@@ -2130,14 +2130,14 @@ describe('option selection as form state', () => {
   });
 
   // An allOf entry builds the pairs, as a parent's `then` declaring `p`'s list replaces `p`'s own instead (#5953)
-  const sharedValueSchema: RJSFSchema = {
+  const sharedValueSchemaOf = (pin: RJSFSchema): RJSFSchema => ({
     type: 'object',
     properties: {
       p: {
         type: 'object',
         discriminator: { propertyName: 'kind' },
         oneOf: [
-          { title: 'A', properties: { kind: { const: 'a' }, aa: { type: 'string' } }, required: ['kind'] },
+          { title: 'A', properties: { kind: pin, aa: { type: 'string' } }, required: ['kind'] },
           { title: 'B', properties: { kind: { const: 'b' }, bb: { type: 'string' } }, required: ['kind'] },
         ],
         allOf: [
@@ -2150,7 +2150,8 @@ describe('option selection as form state', () => {
         ],
       },
     },
-  };
+  });
+  const sharedValueSchema = sharedValueSchemaOf({ const: 'a' });
 
   it("shows the pair of an allOf list with the field's own that the data matches, where the pairs share a discriminator value (#5957)", () => {
     const { node } = createFormComponent({ schema: sharedValueSchema, initialFormData: { p: { kind: 'a', y: 'yy' } } });
@@ -2160,20 +2161,26 @@ describe('option selection as form state', () => {
   });
 
   // The data's `y` scores A×Y above A×X, yet the discriminator value names both, so the user's pick decides
-  it('switches between pairs sharing a discriminator value where the data holds a key only one declares (#5957)', async () => {
-    const { node, onChange } = createFormComponent({
-      schema: sharedValueSchema,
-      initialFormData: { p: { kind: 'a', y: 'yy' } },
-    });
-    const select = selectOf(node, 'root_p__oneof_select');
+  it.each([
+    { by: 'a const', pin: { const: 'a' } },
+    { by: 'an enum', pin: { enum: ['a'] } },
+  ])(
+    'switches between pairs sharing a discriminator value pinned by $by where the data holds a key only one declares (#5957)',
+    async ({ pin }) => {
+      const { node, onChange } = createFormComponent({
+        schema: sharedValueSchemaOf(pin),
+        initialFormData: { p: { kind: 'a', y: 'yy' } },
+      });
+      const select = selectOf(node, 'root_p__oneof_select');
 
-    await user.selectOptions(select, 'A, X');
+      await user.selectOptions(select, 'A, X');
 
-    expect(getSelectedOptionValue(select)).toBe('A, X');
-    expect(node.querySelector('#root_p_x')).toBeInTheDocument();
-    expect(node.querySelector('#root_p_y')).toBeNull();
-    expect(onChange.mock.lastCall?.[0].formData).toEqual({ p: { kind: 'a' } });
-  });
+      expect(getSelectedOptionValue(select)).toBe('A, X');
+      expect(node.querySelector('#root_p_x')).toBeInTheDocument();
+      expect(node.querySelector('#root_p_y')).toBeNull();
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ p: { kind: 'a' } });
+    },
+  );
 
   // Matching passes over the pairs' missing `required` keys and the typed values differ from the defaults, so every
   // pair holding `b` or `d` scores alike, and the first, A×D, would fill `a`'s default and hide `b`

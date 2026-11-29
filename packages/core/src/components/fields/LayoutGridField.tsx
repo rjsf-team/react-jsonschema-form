@@ -376,10 +376,8 @@ export function computeArraySchemasIfPresent<S extends StrictRJSFSchema = RJSFSc
  * says only what the data holds, so what the option declares comes first, and the stub stands for a key the option leaves
  * undeclared.
  *
- * With `shown`, options with no discriminator show the option the form shows, see `shownSelection()`, discriminated
- * ones that option where a selection was made and it pins the data's value, as options sharing it do, and options
- * `SchemaField` renders beside the grid, discriminated or not, render what they hold themselves, so nothing is read from
- * them.
+ * With `shown`, options show the option the form shows, see `shownSelection()`, and options `SchemaField` renders
+ * beside the grid, discriminated or not, render what they hold themselves, so nothing is read from them.
  *
  * @param schemaUtils - The `SchemaUtilsType` used to find the selected option
  * @param schema - The schema, retrieved for `data`
@@ -404,9 +402,8 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
   }
   const properties: NonNullable<S['properties']> = schema[PROPERTIES_KEY] ?? {};
   const discriminator = getDiscriminatorFieldFromSchema<S>(schema);
-  const isDiscriminated = discriminator !== undefined;
   const beside = shown?.beside?.fieldPath === fieldPath ? shown.beside : undefined;
-  const readsSelection = shown !== undefined && !isDiscriminated && !beside;
+  const readsSelection = shown !== undefined && discriminator === undefined && !beside;
   // An edit to a property of the object's own is released where the options can disagree about it, and otherwise keeps
   // the option shown, as `SchemaField`'s `editOwnProperty()` does. Worked out on the edit, since nothing the cell
   // renders reads it
@@ -453,10 +450,9 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
 
 /** The option the form shows for `data` among `schema`'s options at `fieldPath`, which no `SchemaField` renders: the
  * one the form's selection holds, as `useShownOption()` reads it, else the closest match for the data. With a
- * `discriminator`, only where a selection was made and the option shown pins the data's value, see `pinsValue()`, as
- * the selector a tie among options sharing the value leaves on the selection shows it, since
- * `findSelectedOptionInXxxOf()` picks any other, and data holding none selects nothing. Undefined for options of
- * constants, which a select renders, or where a discriminated field shows no option pinning the value
+ * `discriminator`, only where a selection was made and the option shown pins the data's value, see `pinsValue()`, so the
+ * cells follow the selector among options sharing the value. Undefined for options of constants, which a select
+ * renders, or for a discriminated field otherwise, leaving the pick to `findSelectedOptionInXxxOf()`
  */
 function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schemaUtils: SchemaUtilsType<T, S, F>,
@@ -466,6 +462,10 @@ function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType
   uiState: UiStateReader,
   discriminator?: string,
 ): { options: S[]; list: string; index: number } | undefined {
+  const value: unknown = discriminator === undefined ? undefined : getByPath(data, discriminator);
+  if (discriminator !== undefined && value === undefined) {
+    return undefined;
+  }
   const options = retrievedOptionsOf<T, S, F>(schemaUtils, schema, data);
   if (!options) {
     return undefined;
@@ -475,8 +475,7 @@ function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType
   if (discriminator === undefined) {
     return { options, list, index: shownOption<T, S, F>(schemaUtils, selection, options, data) };
   }
-  const value: unknown = getByPath(data, discriminator);
-  if (selection === undefined || value === undefined) {
+  if (selection === undefined) {
     return undefined;
   }
   const index = shownOption<T, S, F>(schemaUtils, selection, options, data, discriminator);

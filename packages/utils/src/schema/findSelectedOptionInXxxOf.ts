@@ -9,11 +9,12 @@ import retrieveSchema from './retrieveSchema.ts';
 
 /** Finds the option of `schema['any/oneOf']` a field renders for `formData`, among the options `schema` retrieved for
  * the data hands out, each retrieved for that data. With a discriminator, it is the option whose
- * `properties[discriminator].default` or `.const` matches the `formData[discriminator]` value, making this faster than
- * `getFirstMatchingOption()` for the `LayoutGridField`, which works directly with schemas in a recursive manner, and no
- * matching value has nothing selected. Among several options holding that value, it is the one
- * `getClosestMatchingOption()` picks for the data. With none, it is the option `getClosestMatchingOption()` picks for the data, as
- * `MultiSchemaField` picks it, since no one property's value can tell the options apart.
+ * `properties[discriminator].default` or `.const` matches the `formData[discriminator]` value, or whose `.enum` holds
+ * it, as `getClosestMatchingOption()` reads it, making this faster than `getFirstMatchingOption()` for the
+ * `LayoutGridField`, which works directly with schemas in a recursive manner, and no matching value has nothing
+ * selected. Among several options holding that value, it is the one
+ * `getClosestMatchingOption()` picks for the data. With no discriminator, it is the option `getClosestMatchingOption()`
+ * picks for the data, as `MultiSchemaField` picks it, since no one property's value can tell the options apart.
  *
  * @param context - The `SchemaContext` that will be forwarded to all the APIs
  * @param rootSchema - The root schema that will be forwarded to all the APIs
@@ -88,8 +89,11 @@ export function findSelectedOption<
         if (selector === undefined) {
           return [];
         }
-        const constValue = getByPath(selector, CONST_KEY);
-        return deepEquals(getByPath(selector, DEFAULT_KEY, constValue), data) ? [index] : [];
+        const constValue: unknown = getByPath(selector, CONST_KEY);
+        const holds =
+          deepEquals(getByPath(selector, DEFAULT_KEY, constValue), data) ||
+          (selector.enum?.some((entry) => deepEquals(entry, data)) ?? false);
+        return holds ? [index] : [];
       });
       // Options sharing the value, such as those a merge of lists builds from one option, are told apart by the rest of
       // the data, as `MultiSchemaField` tells them apart

@@ -67,8 +67,8 @@ export function optionListKey<S extends StrictRJSFSchema>(options: readonly S[],
   return '';
 }
 
-/** The option `selection` holds a field at for `formData`, see `shownOption()`, -1 for a cleared one, or undefined
- * where the data is matched again
+/** The option `selection` holds a field at for `formData`, see `shownOption()`, -1 for a cleared one where the
+ * data holds no `discriminator` value, or undefined where the data is matched again
  *
  * @param schemaUtils - The schema utilities to retrieve a selector written as a `$ref` with
  * @param selection - The stored selection, if any
@@ -93,11 +93,13 @@ function heldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   ) {
     return undefined;
   }
-  const value: unknown = discriminator === undefined ? undefined : getByPath(formData, discriminator);
-  if (discriminator === undefined || value === undefined) {
+  if (discriminator === undefined) {
     return selection.index;
   }
-  return pinsValue<T, S, F>(schemaUtils, options[selection.index], discriminator, value) ? selection.index : undefined;
+  const value: unknown = getByPath(formData, discriminator);
+  return value === undefined || pinsValue<T, S, F>(schemaUtils, options[selection.index], discriminator, value)
+    ? selection.index
+    : undefined;
 }
 
 /** Whether `option`'s `discriminator` property pins `value`, read as `findSelectedOptionInXxxOf()` reads it. No option,
@@ -107,7 +109,7 @@ function heldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
  * @param option - The option, retrieved for the field's data
  * @param discriminator - The property the options are told apart by
  * @param value - The data's value for the property
- * @returns - Whether the option's selector holds the value by its `default` or `const`
+ * @returns - Whether the option's selector holds the value by its `default`, `const` or `enum`
  */
 export function pinsValue<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schemaUtils: SchemaUtilsType<T, S, F>,
@@ -115,17 +117,20 @@ export function pinsValue<T, S extends StrictRJSFSchema, F extends FormContextTy
   discriminator: string,
   value: unknown,
 ): boolean {
-  const selector =
-    option === undefined
-      ? undefined
-      : getOptionSelectorSchema<S>(option, discriminator, (written) =>
-          schemaUtils.retrieveSchema(written, asFieldValue<T>(value)),
-        );
+  if (option === undefined) {
+    return false;
+  }
+  const selector = getOptionSelectorSchema<S>(option, discriminator, (written) =>
+    schemaUtils.retrieveSchema(written, asFieldValue<T>(value)),
+  );
   if (selector === undefined) {
     return false;
   }
   const constValue: unknown = getByPath(selector, CONST_KEY);
-  return deepEquals(getByPath(selector, DEFAULT_KEY, constValue), value);
+  return (
+    deepEquals(getByPath(selector, DEFAULT_KEY, constValue), value) ||
+    (selector.enum?.some((entry) => deepEquals(entry, value)) ?? false)
+  );
 }
 
 /** The option a field shows for `formData`. With no `selection`, the option `getClosestMatchingOption()` picks. A

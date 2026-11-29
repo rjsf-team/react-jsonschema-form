@@ -922,6 +922,29 @@ describe('a discriminated cell of a layout grid', () => {
     expect(screen.queryByLabelText(/^X/)).not.toBeInTheDocument();
   });
 
+  it('renders the cells of the option the data matches among options sharing a discriminator value an enum pins (#5957)', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          ...(sharedValueSchema.properties?.thing as RJSFSchema),
+          oneOf: [
+            { title: 'Option A', properties: { kind: { type: 'string', enum: ['a'] } }, required: ['kind'] },
+            { title: 'Option B', properties: { kind: { type: 'string', enum: ['b'] } }, required: ['kind'] },
+          ],
+        },
+      },
+    };
+    createFormComponent({
+      schema,
+      uiSchema: sharedValueUiSchema,
+      initialFormData: { thing: { kind: 'a', y: 'yy' } },
+    });
+
+    expect(screen.getByLabelText(/^Y/)).toHaveValue('yy');
+    expect(screen.queryByLabelText(/^X/)).not.toBeInTheDocument();
+  });
+
   // The value names both options, so the cells follow the user's pick, whatever the data scores
   it.each([
     { from: {}, pick: 'Option A, Y', shows: /^Y/, hides: /^X/ },

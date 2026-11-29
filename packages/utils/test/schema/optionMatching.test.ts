@@ -817,9 +817,9 @@ describe('scoring an option with keys of the data stubbed into it', () => {
 
 // A merge of lists builds A×X and A×Y from option A, so both pin `kind: 'a'` (#5957)
 describe('options sharing the value of the discriminator property', () => {
-  const option = (kind: string, key: string): RJSFSchema => ({
+  const option = (kind: string, key: string, pin: RJSFSchema = { const: kind }): RJSFSchema => ({
     title: `${kind}${key}`,
-    properties: { kind: { const: kind }, [key]: { type: 'string' } },
+    properties: { kind: pin, [key]: { type: 'string' } },
     required: ['kind', key],
   });
   const options = [option('a', 'x'), option('a', 'y'), option('b', 'x'), option('b', 'y')];
@@ -848,6 +848,18 @@ describe('options sharing the value of the discriminator property', () => {
     expect(findSelectedOptionInXxxOf(context, rootSchema, rootSchema, 'kind', 'oneOf', { kind: 'b' })).toEqual(
       options[2],
     );
+  });
+  it('finds the one the rest of the data matches for a layout grid where an enum pins the value', () => {
+    const pinned = [
+      option('a', 'x', { enum: ['a'] }),
+      option('a', 'y', { enum: ['a'] }),
+      option('b', 'x', { enum: ['b'] }),
+    ];
+    const schema: RJSFSchema = { ...rootSchema, oneOf: pinned };
+    expect(findSelectedOptionInXxxOf(context, schema, schema, 'kind', 'oneOf', { kind: 'a', y: 'yy' })).toEqual(
+      pinned[1],
+    );
+    expect(findSelectedOptionInXxxOf(context, schema, schema, 'kind', 'oneOf', { kind: 'c' })).toBeUndefined();
   });
   it('picks the one holding the value without scoring it where no other option shares the value', () => {
     const validator = miniValidator();

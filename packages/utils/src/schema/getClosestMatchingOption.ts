@@ -931,10 +931,11 @@ function scoreOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
   if (shared?.length === 1) {
     return { index: shared[0], score: scoreOfMatch(shared[0]) };
   }
+  const pool = shared ?? [...optionNodes.keys()];
   const validIndexes =
     formData === undefined
       ? []
-      : (shared ?? [...optionNodes.keys()]).filter((index) =>
+      : pool.filter((index) =>
           optionMatches<S, F>(context, formData, optionNodes[index], relax, shared ? undefined : discriminatorField),
         );
   if (validIndexes.length === 1) {
@@ -942,7 +943,7 @@ function scoreOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
   }
   // With no option matching, every option is a candidate, or each sharing the discriminator value, and the pick is
   // always one of the candidates
-  const candidates = validIndexes.length > 0 ? validIndexes : (shared ?? [...options.keys()]);
+  const candidates = validIndexes.length > 0 ? validIndexes : pool;
   // A tie keeps the selected option where it is a candidate
   const first = candidates.includes(selectedOption) ? selectedOption : candidates[0];
   let best = { index: first, score: optionScore(first) };
