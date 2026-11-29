@@ -883,6 +883,37 @@ describe('a discriminated cell of a layout grid', () => {
     expect(screen.queryByLabelText('A')).not.toBeInTheDocument();
   });
 
+  it('shows and switches the option an enum discriminator pins (#5981)', async () => {
+    const { onChange } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: {
+          thing: {
+            type: 'object',
+            discriminator: { propertyName: 'kind' },
+            oneOf: [
+              { title: 'Option A', properties: { kind: { enum: ['a'] }, a: { type: 'string', title: 'A' } } },
+              { title: 'Option B', properties: { kind: { enum: ['b'] }, b: { type: 'string', title: 'B' } } },
+            ],
+          },
+        },
+      },
+      uiSchema: {
+        'ui:field': 'LayoutGridField',
+        'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.a', 'thing.b'] }] },
+      },
+      initialFormData: { thing: { kind: 'a' } },
+    });
+    expect(screen.getByRole('radio', { name: 'Option A' })).toBeChecked();
+
+    await user.click(screen.getByRole('radio', { name: 'Option B' }));
+
+    expect(onChange.mock.lastCall?.[0].formData.thing).toHaveProperty('kind', 'b');
+    expect(screen.getByRole('radio', { name: 'Option B' })).toBeChecked();
+    expect(screen.getByLabelText('B')).toBeInTheDocument();
+    expect(screen.queryByLabelText('A')).not.toBeInTheDocument();
+  });
+
   // The `allOf` list merges into A×X and A×Y, which both pin `kind: 'a'`
   const sharedValueSchema: RJSFSchema = {
     type: 'object',
@@ -910,6 +941,19 @@ describe('a discriminated cell of a layout grid', () => {
     'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.x', 'thing.y'] }] },
   };
 
+  const enumSharedValueSchema: RJSFSchema = {
+    type: 'object',
+    properties: {
+      thing: {
+        ...(sharedValueSchema.properties?.thing as RJSFSchema),
+        oneOf: [
+          { title: 'Option A', properties: { kind: { type: 'string', enum: ['a'] } }, required: ['kind'] },
+          { title: 'Option B', properties: { kind: { type: 'string', enum: ['b'] } }, required: ['kind'] },
+        ],
+      },
+    },
+  };
+
   // The rest of the data tells the options sharing the value apart
   it('renders the cells of the option the data matches among options sharing the discriminator value (#5957)', () => {
     createFormComponent({
@@ -923,20 +967,8 @@ describe('a discriminated cell of a layout grid', () => {
   });
 
   it('renders the cells of the option the data matches among options sharing a discriminator value an enum pins (#5957)', () => {
-    const schema: RJSFSchema = {
-      type: 'object',
-      properties: {
-        thing: {
-          ...(sharedValueSchema.properties?.thing as RJSFSchema),
-          oneOf: [
-            { title: 'Option A', properties: { kind: { type: 'string', enum: ['a'] } }, required: ['kind'] },
-            { title: 'Option B', properties: { kind: { type: 'string', enum: ['b'] } }, required: ['kind'] },
-          ],
-        },
-      },
-    };
     createFormComponent({
-      schema,
+      schema: enumSharedValueSchema,
       uiSchema: sharedValueUiSchema,
       initialFormData: { thing: { kind: 'a', y: 'yy' } },
     });
@@ -946,25 +978,57 @@ describe('a discriminated cell of a layout grid', () => {
   });
 
   // The value names both options, so the cells follow the user's pick, whatever the data scores
-  it.each([
-    { from: {}, pick: 'Option A, Y', shows: /^Y/, hides: /^X/ },
-    { from: { y: 'yy' }, pick: 'Option A, X', shows: /^X/, hides: /^Y/ },
-  ])(
-    'renders the cells of the picked option among options sharing the discriminator value, picking $pick (#5957)',
-    async ({ from, pick, shows, hides }) => {
-      createFormComponent({
-        schema: sharedValueSchema,
+  it.each(
+    [
+      { pinnedBy: 'const', schema: sharedValueSchema },
+      { pinnedBy: 'enum', schema: enumSharedValueSchema },
+    ].flatMap((pin) => [
+      { ...pin, from: {}, pick: 'Option A, Y', shows: /^Y/, hides: /^X/ },
+      { ...pin, from: { y: 'yy' }, pick: 'Option A, X', shows: /^X/, hides: /^Y/ },
+    ]),
+  )(
+    'renders the cells of the picked option among options sharing the discriminator value pinned by $pinnedBy, picking $pick (#5957, #5981)',
+    async ({ schema, from, pick, shows, hides }) => {
+      const { onChange } = createFormComponent({
+        schema,
         uiSchema: sharedValueUiSchema,
         initialFormData: { thing: { kind: 'a', ...from } },
       });
 
       await user.click(screen.getByRole('radio', { name: pick }));
 
+      expect(onChange.mock.lastCall?.[0].formData.thing).toHaveProperty('kind', 'a');
       expect(screen.getByRole('radio', { name: pick })).toBeChecked();
       expect(screen.getByLabelText(shows)).toBeInTheDocument();
       expect(screen.queryByLabelText(hides)).not.toBeInTheDocument();
     },
   );
+
+  it('renders the picked option among options pinning the discriminator value by a const and by an enum of one (#5981)', async () => {
+    createFormComponent({
+      schema: {
+        type: 'object',
+        properties: {
+          thing: {
+            type: 'object',
+            discriminator: { propertyName: 'kind' },
+            oneOf: [
+              { title: 'Option X', properties: { kind: { const: 'a' }, x: { type: 'string', title: 'X' } } },
+              { title: 'Option Y', properties: { kind: { enum: ['a'] }, y: { type: 'string', title: 'Y' } } },
+            ],
+          },
+        },
+      },
+      uiSchema: sharedValueUiSchema,
+      initialFormData: { thing: { kind: 'a' } },
+    });
+
+    await user.click(screen.getByRole('radio', { name: 'Option Y' }));
+
+    expect(screen.getByRole('radio', { name: 'Option Y' })).toBeChecked();
+    expect(screen.getByLabelText(/^Y/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^X/)).not.toBeInTheDocument();
+  });
 
   // A key neither option declares ties them, and the tie stays on the pick, as the selector shows it
   it('keeps the cells of the picked option among options sharing the discriminator value on new data (#5957)', async () => {
