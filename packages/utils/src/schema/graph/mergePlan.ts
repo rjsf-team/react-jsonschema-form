@@ -1551,7 +1551,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
    * replace the part's. A pair equal to one already kept is kept too, since the branch's annotations can make pairs
    * built from options differing only in theirs equal, which would leave one of them unoffered. The branch's list
    * replaces the part's where a `discriminator`'s value alone can't tell two merged options apart, as 6.11.1 did, see
-   * `sharesDiscriminator()`. A list the plan chose an option of stays as the merge leaves it,
+   * `sharesDiscriminator()`, though then nothing renders a discriminator only the part's options declare, so a form
+   * requiring it can't be submitted (#5979). A list the plan chose an option of stays as the merge leaves it,
    * since the fold tells the lists it chose from by the list. shortcut: under a `customMergeAllOf` the branch's list
    * replaces the part's, since that merge reads its first entry as winning where the branch's annotations win; upgrade
    * if such a field needs both lists offered. The members of `allOf`, the part's own, which is merged after a `then` or

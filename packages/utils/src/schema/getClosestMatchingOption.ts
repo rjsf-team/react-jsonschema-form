@@ -1020,10 +1020,13 @@ export function closestOption<S extends StrictRJSFSchema = RJSFSchema, F extends
 }
 
 /** Determines which of the given `options` provided most closely matches the `formData`. An option whose
- * discriminator property's `const` or `enum` holds the data's value wins outright. Otherwise the index of the one option
- * that matches the data, as `getFirstMatchingOption()` matches an option, is returned when exactly one does.
+ * discriminator property's `const` or `enum` holds the data's value wins outright where no later option's holds it too;
+ * where several do, such as the options a merge of lists builds from one option, only those are matched, each as a
+ * whole. Otherwise the index of the one option that matches the data, as `getFirstMatchingOption()` matches an option,
+ * is returned when exactly one does.
  *
- * Otherwise the options that match, or all of them when none does, are the candidates: each is scored by how closely
+ * Otherwise the options that match, or all of them (all those holding the discriminator value, where several do) when
+ * none does, are the candidates: each is scored by how closely
  * its properties and type match the data, and the candidate with the best score is returned. A tie among options the
  * data matches goes to the one holding each key its scope requires and declaring the most keys the data holds. A tied
  * `selectedOption` written in the list keeps the tie, and one a merge of lists built, as a `then` list merged with the

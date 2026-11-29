@@ -883,38 +883,79 @@ describe('a discriminated cell of a layout grid', () => {
     expect(screen.queryByLabelText('A')).not.toBeInTheDocument();
   });
 
-  // The `allOf` list merges into A×X and A×Y, which both pin `kind: 'a'`, so the rest of the data tells them apart
-  it('renders the cells of the option the data matches among options sharing the discriminator value (#5957)', () => {
-    createFormComponent({
-      schema: {
+  // The `allOf` list merges into A×X and A×Y, which both pin `kind: 'a'`
+  const sharedValueSchema: RJSFSchema = {
+    type: 'object',
+    properties: {
+      thing: {
         type: 'object',
-        properties: {
-          thing: {
-            type: 'object',
-            discriminator: { propertyName: 'kind' },
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          { title: 'Option A', properties: { kind: { type: 'string', const: 'a' } }, required: ['kind'] },
+          { title: 'Option B', properties: { kind: { type: 'string', const: 'b' } }, required: ['kind'] },
+        ],
+        allOf: [
+          {
             oneOf: [
-              { title: 'Option A', properties: { kind: { type: 'string', const: 'a' } }, required: ['kind'] },
-              { title: 'Option B', properties: { kind: { type: 'string', const: 'b' } }, required: ['kind'] },
-            ],
-            allOf: [
-              {
-                oneOf: [
-                  { title: 'X', properties: { x: { type: 'string', title: 'X' } }, required: ['x'] },
-                  { title: 'Y', properties: { y: { type: 'string', title: 'Y' } }, required: ['y'] },
-                ],
-              },
+              { title: 'X', properties: { x: { type: 'string', title: 'X' } }, required: ['x'] },
+              { title: 'Y', properties: { y: { type: 'string', title: 'Y' } }, required: ['y'] },
             ],
           },
-        },
+        ],
       },
-      uiSchema: {
-        'ui:field': 'LayoutGridField',
-        'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.x', 'thing.y'] }] },
-      },
+    },
+  };
+  const sharedValueUiSchema: UiSchema = {
+    'ui:field': 'LayoutGridField',
+    'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.x', 'thing.y'] }] },
+  };
+
+  // The rest of the data tells the options sharing the value apart
+  it('renders the cells of the option the data matches among options sharing the discriminator value (#5957)', () => {
+    createFormComponent({
+      schema: sharedValueSchema,
+      uiSchema: sharedValueUiSchema,
       initialFormData: { thing: { kind: 'a', y: 'yy' } },
     });
 
     expect(screen.getByLabelText(/^Y/)).toHaveValue('yy');
+    expect(screen.queryByLabelText(/^X/)).not.toBeInTheDocument();
+  });
+
+  // The value names both options, so the cells follow the user's pick, whatever the data scores
+  it.each([
+    { from: {}, pick: 'Option A, Y', shows: /^Y/, hides: /^X/ },
+    { from: { y: 'yy' }, pick: 'Option A, X', shows: /^X/, hides: /^Y/ },
+  ])(
+    'renders the cells of the picked option among options sharing the discriminator value, picking $pick (#5957)',
+    async ({ from, pick, shows, hides }) => {
+      createFormComponent({
+        schema: sharedValueSchema,
+        uiSchema: sharedValueUiSchema,
+        initialFormData: { thing: { kind: 'a', ...from } },
+      });
+
+      await user.click(screen.getByRole('radio', { name: pick }));
+
+      expect(screen.getByRole('radio', { name: pick })).toBeChecked();
+      expect(screen.getByLabelText(shows)).toBeInTheDocument();
+      expect(screen.queryByLabelText(hides)).not.toBeInTheDocument();
+    },
+  );
+
+  // A key neither option declares ties them, and the tie stays on the pick, as the selector shows it
+  it('keeps the cells of the picked option among options sharing the discriminator value on new data (#5957)', async () => {
+    const { rerender } = createFormComponent({
+      schema: sharedValueSchema,
+      uiSchema: sharedValueUiSchema,
+      formData: { thing: { kind: 'a' } },
+    });
+    await user.click(screen.getByRole('radio', { name: 'Option A, Y' }));
+
+    rerender({ schema: sharedValueSchema, uiSchema: sharedValueUiSchema, formData: { thing: { kind: 'a', z: 'z' } } });
+
+    expect(screen.getByRole('radio', { name: 'Option A, Y' })).toBeChecked();
+    expect(screen.getByLabelText(/^Y/)).toBeInTheDocument();
     expect(screen.queryByLabelText(/^X/)).not.toBeInTheDocument();
   });
 });

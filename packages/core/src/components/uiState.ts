@@ -7,11 +7,14 @@ import type {
   StrictRJSFSchema,
 } from '@rjsf/utils';
 import {
+  CONST_KEY,
   constrainsValue,
   deepEquals,
+  DEFAULT_KEY,
   fieldPathToList,
   getByPath,
   getDiscriminatorFieldFromSchema,
+  getOptionSelectorSchema,
   getRenderedOptionSchema,
   getValidationTarget,
   getXxxOfOptions,
@@ -64,12 +67,75 @@ export function optionListKey<S extends StrictRJSFSchema>(options: readonly S[],
   return '';
 }
 
+/** The option `selection` holds a field at for `formData`, see `shownOption()`, -1 for a cleared one, or undefined
+ * where the data is matched again
+ *
+ * @param schemaUtils - The schema utilities to retrieve a selector written as a `$ref` with
+ * @param selection - The stored selection, if any
+ * @param options - The options, each retrieved for `formData`
+ * @param formData - The field's data
+ * @param [discriminator] - The property the options are told apart by, if any
+ * @param [holds=false] - Whether an edit below the field is being made
+ * @returns - The index of the option the selection holds, if it holds
+ */
+function heldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  selection: OptionSelection | undefined,
+  options: readonly S[],
+  formData: T | undefined,
+  discriminator?: string,
+  holds = false,
+): number | undefined {
+  if (
+    selection === undefined ||
+    selection.index >= options.length ||
+    !((holds && !selection.isReleased && selection.holdsFor.length > 0) || isHeldFor(selection, formData))
+  ) {
+    return undefined;
+  }
+  const value: unknown = discriminator === undefined ? undefined : getByPath(formData, discriminator);
+  if (discriminator === undefined || value === undefined) {
+    return selection.index;
+  }
+  return pinsValue<T, S, F>(schemaUtils, options[selection.index], discriminator, value) ? selection.index : undefined;
+}
+
+/** Whether `option`'s `discriminator` property pins `value`, read as `findSelectedOptionInXxxOf()` reads it. No option,
+ * as a cleared selection names, pins none
+ *
+ * @param schemaUtils - The schema utilities to retrieve a selector written as a `$ref` with
+ * @param option - The option, retrieved for the field's data
+ * @param discriminator - The property the options are told apart by
+ * @param value - The data's value for the property
+ * @returns - Whether the option's selector holds the value by its `default` or `const`
+ */
+export function pinsValue<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  option: S | undefined,
+  discriminator: string,
+  value: unknown,
+): boolean {
+  const selector =
+    option === undefined
+      ? undefined
+      : getOptionSelectorSchema<S>(option, discriminator, (written) =>
+          schemaUtils.retrieveSchema(written, asFieldValue<T>(value)),
+        );
+  if (selector === undefined) {
+    return false;
+  }
+  const constValue: unknown = getByPath(selector, CONST_KEY);
+  return deepEquals(getByPath(selector, DEFAULT_KEY, constValue), value);
+}
+
 /** The option a field shows for `formData`. With no `selection`, the option `getClosestMatchingOption()` picks. A
  * selection holds for the data in its `holdsFor`, and, while `holds` says an edit is being made below the field, for
  * any data unless the selection is released. Other data, from outside the field or from an edit to a property of the
  * object's own that the options can disagree about, is matched again, with the selection preferred where it fits the
- * data as well as any other option. Data holding a value for the declared `discriminator` is always matched: the discriminator
- * names the option, so an edit to it is a switch.
+ * data as well as any other option. Data holding a value for the declared `discriminator` is matched again unless the
+ * selected option pins that value: the discriminator names the option, so an edit to it is a switch, while a pick among
+ * options sharing the value, as a merge of lists builds them from one option, stands as it does among undiscriminated
+ * options.
  *
  * @param schemaUtils - The schema utilities to match with
  * @param selection - The stored selection, if any
@@ -91,16 +157,10 @@ export function shownOption<T, S extends StrictRJSFSchema, F extends FormContext
   if (options.length === 0) {
     return -1;
   }
-  const isDiscriminated = discriminator !== undefined && getByPath(formData, discriminator) !== undefined;
-  if (
-    selection !== undefined &&
-    selection.index < options.length &&
-    !isDiscriminated &&
-    ((holds && !selection.isReleased && selection.holdsFor.length > 0) || isHeldFor(selection, formData))
-  ) {
-    return selection.index;
-  }
-  return schemaUtils.getClosestMatchingOption(formData, [...options], selection?.index ?? -1, discriminator);
+  return (
+    heldOption<T, S, F>(schemaUtils, selection, options, formData, discriminator, holds) ??
+    schemaUtils.getClosestMatchingOption(formData, [...options], selection?.index ?? -1, discriminator)
+  );
 }
 
 /** The selection once an edit left `data` at its field. One that holds for no data, or that the edit released, is

@@ -240,7 +240,9 @@ export function firstMatchingOption<
 
 /** Given the `formData` and list of `options`, attempts to find the index of the first option that matches the data.
  * Always returns the first option if there is nothing that matches. Each option is matched as the subschema of the
- * root it stands for.
+ * root it stands for. Where several options hold the data's `discriminatorField` value by their `const` or `enum`, such
+ * as the options a merge of lists builds from one option, the first of them the data is valid against as a whole is
+ * returned, or the first of them where it is valid against none.
  *
  * @param context - The `SchemaContext` whose `validator` is used to match the options
  * @param formData - The current formData, if any, used to figure out a match

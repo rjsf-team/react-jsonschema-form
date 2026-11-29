@@ -2100,7 +2100,7 @@ describe('option selection as form state', () => {
     ]);
   });
 
-  // Merged, A×X and A×Y would both pin `kind: 'a'`, so the discriminator would always show A×X
+  // Merged, A×X and A×Y would both pin `kind: 'a'`, so the then's list replaces the field's own, as 6.11.1 did (#5979)
   it("offers a then's list in place of the field's own where a discriminator couldn't tell the pairs apart (#5930)", () => {
     const schema: RJSFSchema = {
       type: 'object',
@@ -2130,32 +2130,49 @@ describe('option selection as form state', () => {
   });
 
   // An allOf entry builds the pairs, as a parent's `then` declaring `p`'s list replaces `p`'s own instead (#5953)
-  it("shows the pair of an allOf list with the field's own that the data matches, where the pairs share a discriminator value (#5957)", () => {
-    const schema: RJSFSchema = {
-      type: 'object',
-      properties: {
-        p: {
-          type: 'object',
-          discriminator: { propertyName: 'kind' },
-          oneOf: [
-            { title: 'A', properties: { kind: { const: 'a' }, aa: { type: 'string' } }, required: ['kind'] },
-            { title: 'B', properties: { kind: { const: 'b' }, bb: { type: 'string' } }, required: ['kind'] },
-          ],
-          allOf: [
-            {
-              oneOf: [
-                { title: 'X', properties: { x: { type: 'string' } }, required: ['x'] },
-                { title: 'Y', properties: { y: { type: 'string' } }, required: ['y'] },
-              ],
-            },
-          ],
-        },
+  const sharedValueSchema: RJSFSchema = {
+    type: 'object',
+    properties: {
+      p: {
+        type: 'object',
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          { title: 'A', properties: { kind: { const: 'a' }, aa: { type: 'string' } }, required: ['kind'] },
+          { title: 'B', properties: { kind: { const: 'b' }, bb: { type: 'string' } }, required: ['kind'] },
+        ],
+        allOf: [
+          {
+            oneOf: [
+              { title: 'X', properties: { x: { type: 'string' } }, required: ['x'] },
+              { title: 'Y', properties: { y: { type: 'string' } }, required: ['y'] },
+            ],
+          },
+        ],
       },
-    };
-    const { node } = createFormComponent({ schema, initialFormData: { p: { kind: 'a', y: 'yy' } } });
+    },
+  };
+
+  it("shows the pair of an allOf list with the field's own that the data matches, where the pairs share a discriminator value (#5957)", () => {
+    const { node } = createFormComponent({ schema: sharedValueSchema, initialFormData: { p: { kind: 'a', y: 'yy' } } });
     expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('A, Y');
     expect(node.querySelector('#root_p_y')).toHaveValue('yy');
     expect(node.querySelector('#root_p_x')).toBeNull();
+  });
+
+  // The data's `y` scores A×Y above A×X, yet the discriminator value names both, so the user's pick decides
+  it('switches between pairs sharing a discriminator value where the data holds a key only one declares (#5957)', async () => {
+    const { node, onChange } = createFormComponent({
+      schema: sharedValueSchema,
+      initialFormData: { p: { kind: 'a', y: 'yy' } },
+    });
+    const select = selectOf(node, 'root_p__oneof_select');
+
+    await user.selectOptions(select, 'A, X');
+
+    expect(getSelectedOptionValue(select)).toBe('A, X');
+    expect(node.querySelector('#root_p_x')).toBeInTheDocument();
+    expect(node.querySelector('#root_p_y')).toBeNull();
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ p: { kind: 'a' } });
   });
 
   // Matching passes over the pairs' missing `required` keys and the typed values differ from the defaults, so every
