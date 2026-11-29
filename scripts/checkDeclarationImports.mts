@@ -1,7 +1,6 @@
 // Fails when a package's built declarations import a module the package doesn't depend on, which resolves to `any` for
 // a user whose package manager doesn't hoist it, such as pnpm with `hoist: false` or Yarn PnP
 import { existsSync, globSync, readFileSync } from 'node:fs';
-import { builtinModules } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -36,8 +35,7 @@ if (unbuilt.length > 0) {
 
 const undeclared = published.flatMap(({ directory, manifest }) => {
   const declared = { ...manifest.dependencies, ...manifest.peerDependencies };
-  const isDeclared = (name: string) =>
-    name in declared || `@types/${name.replace(/^@(.+)\//, '$1__')}` in declared || builtinModules.includes(name);
+  const isDeclared = (name: string) => name in declared || `@types/${name.replace(/^@(.+)\//, '$1__')}` in declared;
   return globSync(join(directory, 'lib/**/*.d.ts'), { cwd: root }).flatMap((file) => {
     const imported = [...withoutComments(readFileSync(join(root, file), 'utf8')).matchAll(IMPORT)].map(([, name]) =>
       packageOf(name),
