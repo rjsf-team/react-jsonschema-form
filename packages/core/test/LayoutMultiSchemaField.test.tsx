@@ -1066,5 +1066,17 @@ describe('LayoutMultiSchemaField', () => {
     test('non-existing value, returns -1', () => {
       expect(getSelectedOptionIndex(enumOptions, selectorField, 'randomValue')).toBe(-1);
     });
+    test('a value an option pins by its default or const names it before an enum holding it (#5981)', () => {
+      const options = optionsList({
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          { type: 'object', properties: { kind: { default: 'a', enum: ['a', 'b'] } } },
+          { type: 'object', properties: { kind: { const: 'b' } } },
+          { type: 'object', properties: { kind: { enum: ['c'] } } },
+        ],
+      })!;
+      expect(getSelectedOptionIndex(options, 'kind', 'b')).toBe(1);
+      expect(getSelectedOptionIndex(options, 'kind', 'c')).toBe(2);
+    });
   });
 });
