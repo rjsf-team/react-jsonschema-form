@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { FieldProps, FormContextType, RJSFSchema, StrictRJSFSchema, UiSchema } from '@rjsf/utils';
 import {
   enumOptionsIsDisabled,
+  enumOptionsValueForIndex,
   getByPath,
   getDiscriminatorFieldFromSchema,
   groupEnumOptions,
@@ -268,13 +269,16 @@ export default function LayoutMultiSchemaField<
       }
     : { enumOptions, ...uiOptions };
   let widgetValue = selectedOption;
-  // The form's `onBlur`/`onFocus` are handed the selector value, as where the widget offers the values themselves
+  // The form's `onBlur`/`onFocus` are handed the selector value, as where the widget offers the values themselves, and a
+  // cleared select's `ui:emptyValue` as it is
   let handleWidgetBlur = handleBlur;
   let handleWidgetFocus = onFocus;
   if (byIndex) {
+    const selectorValueOf = (index: unknown) =>
+      enumOptionsValueForIndex<S>(index as string | number, enumOptions, index);
     widgetValue = shownOptionIndex >= 0 ? shownOptionIndex : undefined;
-    handleWidgetBlur = (blurId, index) => handleBlur(blurId, enumOptions[Number(index)]?.value);
-    handleWidgetFocus = (focusId, index) => onFocus(focusId, enumOptions[Number(index)]?.value);
+    handleWidgetBlur = (blurId, index) => handleBlur(blurId, selectorValueOf(index));
+    handleWidgetFocus = (focusId, index) => onFocus(focusId, selectorValueOf(index));
   }
 
   return (

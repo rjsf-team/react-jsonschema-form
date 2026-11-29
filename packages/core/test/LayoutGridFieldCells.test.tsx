@@ -1261,29 +1261,36 @@ describe('a cell in options with no discriminator', () => {
     expect(onChange.mock.lastCall?.[0].formData.thing).not.toHaveProperty('kind');
   });
 
+  // A pins `kind` and C alone doesn't, so the widget offers the options by index
+  const loneUnpinnedSchema: RJSFSchema = {
+    type: 'object',
+    properties: {
+      thing: {
+        type: 'object',
+        anyOf: [
+          {
+            title: 'Option A',
+            properties: { kind: { type: 'string', const: 'a' }, a: { type: 'string', title: 'A' } },
+          },
+          { title: 'Option C', properties: { kind: { type: 'string' }, c: { type: 'string', title: 'C' } } },
+        ],
+      },
+    },
+  };
+  const loneUnpinnedUiSchema: UiSchema = {
+    ...selectorUiSchema,
+    'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.a', 'thing.c'] }] },
+  };
+
   // C alone doesn't pin `kind`, so its selector value, `undefined`, would read as clearing the selection
   it('switches to a lone option that declares the selector without pinning it (#5962)', async () => {
-    const schema: RJSFSchema = {
-      type: 'object',
-      properties: {
-        thing: {
-          type: 'object',
-          anyOf: [
-            {
-              title: 'Option A',
-              properties: { kind: { type: 'string', const: 'a' }, a: { type: 'string', title: 'A' } },
-            },
-            { title: 'Option C', properties: { kind: { type: 'string' }, c: { type: 'string', title: 'C' } } },
-          ],
-        },
-      },
-    };
-    const uiSchema: UiSchema = {
-      ...selectorUiSchema,
-      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.a', 'thing.c'] }] },
-    };
     const onFocus = vi.fn();
-    const { onChange } = createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a' } }, onFocus });
+    const { onChange } = createFormComponent({
+      schema: loneUnpinnedSchema,
+      uiSchema: loneUnpinnedUiSchema,
+      initialFormData: { thing: { kind: 'a' } },
+      onFocus,
+    });
     const select = screen.getByRole<HTMLSelectElement>('combobox');
     expect(getSelectedOptionValue(select)).toBe('Option A');
 
@@ -1294,6 +1301,25 @@ describe('a cell in options with no discriminator', () => {
     expect(screen.getByLabelText('C')).toBeInTheDocument();
     expect(screen.queryByLabelText('A')).not.toBeInTheDocument();
     expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: {} });
+  });
+
+  // The cleared select's `null` names no option, so it reaches the form's `onBlur` as it is
+  it("hands a blur of the cleared selector its `ui:emptyValue`, not the first option's value", async () => {
+    const uiSchema: UiSchema = {
+      ...loneUnpinnedUiSchema,
+      thing: {
+        ...selectorCellUiSchema,
+        'ui:placeholder': 'None',
+        'ui:options': { optionsSchemaSelector: 'kind', emptyValue: null },
+      },
+    };
+    const onBlur = vi.fn();
+    createFormComponent({ schema: loneUnpinnedSchema, uiSchema, initialFormData: { thing: { kind: 'a' } }, onBlur });
+
+    await user.selectOptions(screen.getByRole('combobox'), 'None');
+    await user.tab();
+
+    expect(onBlur.mock.lastCall).toEqual([expect.any(String), null]);
   });
 
   // `ui:optgroups` names selector values, though the widget offers the options by index; each `'a'` claims the next
