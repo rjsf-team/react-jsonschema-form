@@ -60,20 +60,22 @@ export interface OptionSelection {
 
 /** The key a field's option list is stored under: the list's place in the root schema, which each option's place
  * (`getValidationTarget()`'s pointer) ends in, so a condition that swaps the list the field offers starts the choice
- * over and finds the old one again when it swaps back, and a schema that changes the list in place keeps it
+ * over and finds the old one again when it swaps back, and a schema that changes the list in place keeps it. A list
+ * holding options at other places than their own index in it, as a merge handing back an option as written does, is
+ * keyed by all of their places instead, so a pick made in it isn't read as an index into the list it took them from
  *
  * @param options - The options, each retrieved for the field's data
  * @param rootSchema - The root schema
  * @returns - The key, empty for a list with no place in the root
  */
 export function optionListKey<S extends StrictRJSFSchema>(options: readonly S[], rootSchema: S): string {
-  for (const option of options) {
-    const ref = getValidationTarget<S>(option, rootSchema).$ref;
-    if (typeof ref === 'string') {
-      return ref.slice(0, ref.lastIndexOf('/'));
-    }
+  const refs = options.map((option) => getValidationTarget<S>(option, rootSchema).$ref);
+  const first = refs.find((ref) => typeof ref === 'string');
+  if (first === undefined) {
+    return '';
   }
-  return '';
+  const list = first.slice(0, first.lastIndexOf('/'));
+  return refs.every((ref, index) => ref === `${list}/${index}`) ? list : refs.join(' ');
 }
 
 /** The option `selection` holds a field at for `formData`, see `shownOption()`, -1 for a cleared one where the

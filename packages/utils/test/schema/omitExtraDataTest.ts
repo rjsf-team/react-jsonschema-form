@@ -1999,6 +1999,54 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         },
       );
 
+      const r = (key: string): RJSFSchema => ({
+        title: key.toUpperCase(),
+        properties: { [key]: { type: 'string' } },
+        required: [key],
+      });
+      // The form's list holds the field's own then, and the then of an allOf entry once, so the option is read in it as
+      // it stands rather than in the list retrieved again from the merge (#5977 review 7)
+      it.each<[string, RJSFSchema, Record<string, string>]>([
+        [
+          'its own then',
+          {
+            anyOf: [r('a'), r('d'), r('c')],
+            allOf: [{ anyOf: [r('d'), r('c'), r('b')] }],
+            if: true,
+            then: { anyOf: [r('b'), r('a')] },
+          },
+          { a: 'x', b: 'y' },
+        ],
+        [
+          "an allOf entry's then",
+          { anyOf: [r('c')], allOf: [{ anyOf: [r('d'), r('b')] }, { if: true, then: { anyOf: [r('c'), r('b')] } }] },
+          { b: 'x', c: 'y' },
+        ],
+      ])(
+        'keeps the data of the option the form shows among the lists an allOf conjoins beside %s',
+        (_, def, formData) => {
+          const schema: RJSFSchema = { type: 'object', ...def };
+          const keys = (options: unknown) => (options as RJSFSchema[]).map(({ required }) => required);
+          const rendered = keys(
+            createSchemaUtils({ validator: testValidator }, schema).retrieveSchema(schema, formData).anyOf,
+          );
+          const shown = rendered.findIndex((required = []) =>
+            Object.keys(formData).every((key) => required.includes(key)),
+          );
+          const asked: unknown[] = [];
+          // The form holds its pick only for the list it was made in
+          const fieldState: FormFieldState = {
+            selectedOption: (_fieldPath, options) => {
+              asked.push(keys(options));
+              return shown;
+            },
+            isExpanded: () => false,
+          };
+          expect(omitExtraData({ validator: testValidator }, schema, schema, formData, fieldState)).toEqual(formData);
+          expect(asked[0]).toEqual(rendered);
+        },
+      );
+
       it("reads each row's lists anew beside a nested allOf entry whose $ref names a condition", () => {
         const req = (key: string): RJSFSchema => ({ properties: { [key]: { type: 'string' } }, required: [key] });
         const items: RJSFSchema = {

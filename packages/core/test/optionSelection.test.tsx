@@ -428,7 +428,66 @@ describe('option selection as form state', () => {
 
       expectToHaveBeenCalledWithFormData(onChange, { b: 'x', d: 'y!' }, 'root_d');
     });
+
+    it("keeps the key being edited in an option a parent's then puts at another place in the list", async () => {
+      const req = (key: string): RJSFSchema => ({
+        title: key.toUpperCase(),
+        properties: { [key]: { type: 'string' } },
+        required: [key],
+      });
+      const { node, onChange } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: { type: 'object', oneOf: [req('b'), req('a')] } },
+          if: true,
+          then: { properties: { p: { oneOf: [req('d'), req('c'), req('a')] } } },
+        },
+        initialFormData: { p: { b: 'x', c: 'y' } },
+        omitExtraData: true,
+        liveOmit: 'onChange',
+      });
+
+      await user.type(elementOf(node, '#root_p_c'), '!');
+
+      expectToHaveBeenCalledWithFormData(onChange, { p: { b: 'x', c: 'y!' } }, 'root_p_c');
+    });
   });
+
+  // The narrowed list holds the field's own options at other places, so the pick is stored apart from the full list's
+  it.each([
+    ['stops holding', 'on', 'z', 'onz'],
+    ['starts holding', 'o', 'n', 'on'],
+  ])(
+    "keeps the option picked where a parent's then narrowing the list %s, and again once it swaps back",
+    async (_, x, typed, after) => {
+      const req = (key: string): RJSFSchema => ({
+        title: key.toUpperCase(),
+        properties: { [key]: { type: 'string' } },
+        required: [key],
+      });
+      const { node, onChange } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { x: { type: 'string' }, p: { type: 'object', oneOf: [req('a'), req('b'), req('c')] } },
+          if: { properties: { x: { const: 'on' } }, required: ['x'] },
+          then: { properties: { p: { oneOf: [req('b'), req('c')] } } },
+        },
+        initialFormData: { x, p: {} },
+      });
+
+      await user.selectOptions(selectOf(node, 'root_p__oneof_select'), 'B');
+      await user.type(elementOf(node, '#root_p_b'), 'val');
+      await user.type(elementOf(node, '#root_x'), typed);
+
+      expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('B');
+      expectToHaveBeenCalledWithFormData(onChange, { x: after, p: { b: 'val' } }, 'root_x');
+
+      await user.type(elementOf(node, '#root_x'), '{Backspace}');
+
+      expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('B');
+      expectToHaveBeenCalledWithFormData(onChange, { x, p: { b: 'val' } }, 'root_x');
+    },
+  );
 
   it('matches the root data setFieldValue sets again when transformChange rewrites it', async () => {
     const schema: RJSFSchema = {

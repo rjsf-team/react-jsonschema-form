@@ -39,7 +39,7 @@ import type {
 import fieldShownOption, { rendersOptionsAsSelect } from './fieldShownOption.ts';
 import { closestOption } from './getClosestMatchingOption.ts';
 import { getOpenPrefixLength, getRestItemsKey } from './getItemSchema.ts';
-import { mergeAllOf, withoutKeys } from './graph/mergePlan.ts';
+import { mergeAllOf } from './graph/mergePlan.ts';
 import { schemaFrom, schemaOfBoolean } from './graph/schemaFrom.ts';
 import resolveConstantOptions from './resolveConstantOptions.ts';
 import retrieveSchema, { conditionHolds, joinOptionExtraKeys, resolveOwnRef } from './retrieveSchema.ts';
@@ -408,7 +408,9 @@ export default function omitExtraData<
     }
     let winning: unknown;
     if (fieldState) {
-      winning = oneOf[fieldShownOption<S, F>(context, fieldState, path, childSchema, oneOf, rootSchema, source)];
+      const retrieved = renderedLists.has(oneOf) ? oneOf : undefined;
+      winning =
+        oneOf[fieldShownOption<S, F>(context, fieldState, path, childSchema, oneOf, rootSchema, source, retrieved)];
     } else {
       // `additionalProperties: false` is relaxed for matching only, so the data's extra keys don't rule out the option
       // that is then applied with it, to omit them
@@ -508,6 +510,7 @@ export default function omitExtraData<
    */
   const mergedAllOfSchemas = new WeakMap<object, S | JSONSchema7Definition>();
   const retrievedListSchemas = new WeakMap<object, S>();
+  const renderedLists = new WeakSet<readonly unknown[]>();
 
   /** Resolves the reference of one `allOf` entry. Only its own `$ref` needs resolving: the merge would hoist it rather
    * than follow it, where the ones below are resolved as `omit()` reaches them
@@ -521,9 +524,11 @@ export default function omitExtraData<
 
   /** Returns `merged`, the `allOf` of `schemaDef` merged, with the `anyOf`/`oneOf` lists it conjoins as retrieval
    * builds them, which leaves out options the shallow merge keeps, so the option the field shows is read among those
-   * it offers. The conditions of `schemaDef` are left out, as `handleConditions()` applies them. A list alone is
-   * merged as retrieval merges it, and lists beside entries holding no condition are remembered for the rest of this
-   * call, since nothing else in the data changes which options they offer
+   * it offers. `schemaDef` is retrieved with its conditions, so each list is the one the form renders. A list alone is
+   * merged as retrieval merges it, and lists of a schema none of whose entries holds a condition are remembered for
+   * the rest of this call, since nothing else in the data changes which options they offer. The others are recorded
+   * in `renderedLists`, so the field's option is read in them as they stand rather than in a retrieval that applies
+   * the conditions again
    */
   function withRetrievedLists(merged: S, schemaDef: S, allOf: NonNullable<S['allOf']>, source: unknown): S {
     // The shallow merge flattens nested `allOf`s, so their lists are conjoined too
@@ -540,17 +545,18 @@ export default function omitExtraData<
     if (remembered) {
       return remembered;
     }
-    const retrieved = retrieveSchema<unknown, S, F>(
-      context,
-      withoutKeys(schemaDef, IF_KEY, THEN_KEY, ELSE_KEY, DEPENDENCIES_KEY),
-      rootSchema,
-      source,
-    );
+    const retrieved = retrieveSchema<unknown, S, F>(context, schemaDef, rootSchema, source);
     const rebuilt = { ...merged, ...Object.fromEntries(keywords.map((keyword) => [keyword, retrieved[keyword]])) };
     // A nested entry's `$ref` isn't followed here, so the condition it may name keeps the lists from being remembered
     const conditional = [IF_KEY, THEN_KEY, ELSE_KEY, DEPENDENCIES_KEY, REF_KEY];
-    if (!entries.slice(1).some((entry) => conditional.some((key) => key in entry))) {
+    if (!entries.some((entry) => conditional.some((key) => key in entry))) {
       retrievedListSchemas.set(schemaDef, rebuilt);
+    } else {
+      // Only a list retrieved for this data is read as it stands; a remembered one holds options retrieved for the
+      // first data the call met
+      for (const list of keywords.map((keyword) => retrieved[keyword]).filter(Array.isArray)) {
+        renderedLists.add(list);
+      }
     }
     return rebuilt;
   }

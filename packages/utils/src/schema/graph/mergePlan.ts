@@ -1139,6 +1139,29 @@ function withAnnotationsOf(merged: JSONSchema7Definition, branch: unknown): JSON
   return result;
 }
 
+/** Returns `schema` without its `allOf`, `anyOf` and `oneOf`, nor those of the subschemas `mergeListsOver()` meets, for
+ * a schema conjoined again with a merge already holding them, which would pair each list with itself. Taken as
+ * `withoutInPlaceKeys()` takes them, so an `unevaluatedProperties` beside them still sees their keys
+ * shortcut: lists under other keywords, as `not` or `contains`, are kept; upgrade if one is offered twice
+ */
+function withoutOwnLists<S extends object>(schema: S): S {
+  const copy = withoutInPlaceKeys(schema, ALL_OF_KEY, ANY_OF_KEY, ONE_OF_KEY);
+  const strip = (sub: unknown): unknown => (isObject(sub) ? withoutOwnLists(sub) : sub);
+  for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY]) {
+    const named: unknown = Reflect.get(copy, keyword);
+    if (isObject(named)) {
+      Reflect.set(copy, keyword, Object.fromEntries(Object.entries(named).map(([key, sub]) => [key, strip(sub)])));
+    }
+  }
+  for (const keyword of [ADDITIONAL_PROPERTIES_KEY, UNEVALUATED_PROPERTIES_KEY, ITEMS_KEY, ADDITIONAL_ITEMS_KEY]) {
+    const sub: unknown = Reflect.get(copy, keyword);
+    if (isObject(sub) || Array.isArray(sub)) {
+      Reflect.set(copy, keyword, Array.isArray(sub) ? sub.map(strip) : strip(sub));
+    }
+  }
+  return copy;
+}
+
 /** Returns the `allOf` entries `schemas` hold themselves, which merging the schemas as the `allOf` of them leaves as they
  * stand: the shallow merge would flatten them into its result and hoist the `$ref` of an entry onto it, merging an
  * `allOf` that is not the one being merged and leaving a reference no reader of the result follows again
@@ -1324,8 +1347,10 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
   /** Merges the expanded seeds at `depth` of their scopes, see `Scope`. Several seeds of one step are merged as the
    * `allOf` of them all, which is how a property is merged with the patterns its name matches, so a `customMergeAllOf`
    * is handed them as it is handed every other conjunction. The `allOf` entries are conjoined with them, or stand for
-   * them where no seed is outside a step, as the parent's `allOf` is merged into it before its branches are, and the
-   * branches are merged over the result last to first, as they were merged over the schema declaring them.
+   * them where no seed is outside a step, so the branches' lists merge over the lists of both, and the branches are
+   * merged over the result last to first, as they were merged over the schema declaring them. The entries are then
+   * conjoined again without their lists, as the parent's `allOf` is merged into it after its branches are, so a
+   * branch's keyword can't replace an entry's.
    */
   private mergeSeeds(expanded: readonly { scope: Scope; part: Part<S> }[], depth: number): Part<S> {
     const own: Part<S>[] = [];
@@ -1339,15 +1364,16 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       }
     }
     const over: [string, Part<S>][] = [];
+    const entries: Part<S>[] = [];
     for (const [step, items] of steps) {
       if (step.startsWith('a')) {
-        own.push(this.mergeSeeds(items, depth + 1));
+        entries.push(this.mergeSeeds(items, depth + 1));
       } else {
         over.push([step, this.mergeSeeds(items, depth + 1)]);
       }
     }
     const empty = { schema: schemaFrom(this.graph.rawRoot, {}), chains: [] };
-    const [first = over.pop()?.[1], ...rest] = own;
+    const [first = over.pop()?.[1], ...rest] = [...own, ...entries];
     if (first === undefined) {
       return this.conjoin(empty, []);
     }
@@ -1363,6 +1389,12 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
             ...[...field.chains, ...branch.chains].flatMap((chain) => this.allOfOthers(chain.get(ALL_OF_KEY))),
           ])
         : mergeOver(field, branch);
+    }
+    if (entries.length > 0 && over.some(([step]) => step.startsWith('b'))) {
+      return this.conjoin(
+        merged,
+        entries.map(({ schema }) => ({ schema: withoutOwnLists(schema), chains: [] })),
+      );
     }
     return merged;
   }
