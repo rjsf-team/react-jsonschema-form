@@ -162,6 +162,19 @@ describe('transformRJSFValidationErrors()', () => {
     expect(read({ '': 'x' })).toEqual([
       { property: 'd', message: `Instance has 'Empty' but does not have "d".`, params: { missingProperty: 'd' } },
     ]);
+
+    const { properties } = schema;
+    const { errors } = customizeValidator({ draft: '7' }).validateFormData(
+      { c: 'x' },
+      { type: 'object', properties, dependencies: { c: [''] } },
+    );
+    expect(errors).toEqual([
+      expect.objectContaining({
+        property: "['']",
+        message: "Instance has 'C' but does not have 'Empty'.",
+        params: { missingProperty: '' },
+      }),
+    ]);
   });
 
   it('uses uiSchema and schema titles for non-required errors', () => {

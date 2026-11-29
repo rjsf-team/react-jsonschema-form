@@ -9,7 +9,8 @@ const requiredDirectly: RJSFSchema = { required: ['name'] };
 const requiredByAllOf: RJSFSchema = { allOf: [{ required: ['name'] }] };
 
 /** Runs the cases where an error's field is found from its `property` without splitting a key holding a `.` and an
- * array item's field is found in the uiSchema under `items`. Each validator package runs them against its validator.
+ * array item's field is found in the uiSchema under `items`, and a missing property keyed `''` is filed on itself. Each
+ * validator package runs them against its validator.
  *
  * @param buildValidator - Returns the package's validator
  */
@@ -793,10 +794,9 @@ export default function errorPropertyTests(buildValidator: () => ValidatorType) 
       expect(errors.filter((error) => error.name === 'required')).toEqual([
         expect.objectContaining({ property: ".p['']", title: 'Empty', stack: expect.stringContaining("'Empty'") }),
       ]);
+      // cfworker also reports at the root that `p` doesn't match its schema
       expect(errorSchema).toEqual(
-        expect.objectContaining({
-          p: expect.objectContaining({ '': { __errors: [expect.stringContaining("'Empty'")] } }),
-        }),
+        expect.objectContaining({ p: { '': { __errors: [expect.stringContaining("'Empty'")] } } }),
       );
     });
   });
