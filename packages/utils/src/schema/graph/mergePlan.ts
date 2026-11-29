@@ -1150,7 +1150,8 @@ const SUBSCHEMA_KEYWORDS = [ADDITIONAL_PROPERTIES_KEY, UNEVALUATED_PROPERTIES_KE
  * shortcut: lists under other keywords, as `not` or `contains`, are kept; upgrade if one is offered twice
  */
 function unmetKeywords<S extends object>(schema: S, before: unknown, after: unknown): S {
-  const at = (from: unknown, key: string | number): unknown => (isObject(from) ? Reflect.get(from, key) : undefined);
+  const at = (from: unknown, key: string | number): unknown =>
+    isObject(from) || Array.isArray(from) ? Reflect.get(from, key) : undefined;
   const nested = [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, ...SUBSCHEMA_KEYWORDS];
   const met = Object.keys(schema).filter((key) => !nested.includes(key) && deepEquals(at(before, key), at(after, key)));
   // Only a keyword applying subschemas in place marks the copy partial, so an `unevaluatedProperties` beside the others
@@ -1183,7 +1184,9 @@ function unmetKeywords<S extends object>(schema: S, before: unknown, after: unkn
         sub.map((item, index) => strip(item, at(one, index), at(other, index))),
       );
     } else if (isObject(sub)) {
-      Reflect.set(copy, keyword, strip(sub, one, other));
+      // An `items` for every item the merge spread over a tuple's positions reads against none of them, so it is
+      // conjoined whole where a branch changed the tuple
+      Reflect.set(copy, keyword, Array.isArray(one) && !deepEquals(one, other) ? sub : strip(sub, one, other));
     }
   }
   return copy;

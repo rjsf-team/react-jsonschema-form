@@ -2077,6 +2077,48 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         });
         expect(parsed(property(schema))).toEqual({ type: 'string', enum: ['b'] });
       });
+      // Each tuple position is conjoined again with what the then changed of it, so neither the entry's nor the then's
+      // constraints are lost
+      it("keeps the constraints of a parent's allOf entry's tuple items its then narrows", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          allOf: [
+            {
+              properties: {
+                p: {
+                  type: 'array',
+                  items: [
+                    { type: 'string', enum: ['a', 'b'] },
+                    { type: 'object', properties: { q: { type: 'string', minLength: 3 } }, required: ['q'] },
+                  ],
+                },
+              },
+            },
+          ],
+          if: true,
+          then: { properties: { p: { items: [{ enum: ['b', 'c'] }, { title: 'X' }] } } },
+        };
+        const parent = retrieveSchema({ validator: testValidator }, schema, schema, { p: ['b'] });
+        const p = parent.properties?.p as RJSFSchema;
+        expect(parsed(retrieveSchema({ validator: testValidator }, p, schema, ['b'])).items).toEqual([
+          { type: 'string', enum: ['b'] },
+          { title: 'X', type: 'object', properties: { q: { type: 'string', minLength: 3 } }, required: ['q'] },
+        ]);
+      });
+      it("keeps the constraints of a parent's allOf entry's items for every item where its then replaces a tuple", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { p: { type: 'array', items: [{ type: 'string' }] } },
+          allOf: [{ properties: { p: { items: { minLength: 3 } } } }],
+          if: true,
+          then: { properties: { p: { items: [{ title: 'T' }] } } },
+        };
+        const parent = retrieveSchema({ validator: testValidator }, schema, schema, { p: ['x'] });
+        const p = parent.properties?.p as RJSFSchema;
+        expect(parsed(retrieveSchema({ validator: testValidator }, p, schema, ['x'])).items).toEqual([
+          { title: 'T', minLength: 3 },
+        ]);
+      });
       // The entries are conjoined again without the lists the merge already holds, or each would pair with itself
       it.each<[string, RJSFSchema | undefined]>([
         [
