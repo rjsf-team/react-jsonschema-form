@@ -17633,11 +17633,11 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               oneOf: [c, { properties: { b: { type: 'number' } } }],
               allOf: [{ oneOf: [c, { properties: { d: { type: 'string' } } }] }],
             };
-            const { fieldState, declared } = showing(2);
+            const { fieldState, declared } = showing(1);
             expect(
               fieldShownOption({ validator: testValidator }, fieldState, [], shared, shared.oneOf ?? [], shared, {}),
             ).toBe(1);
-            expect(declared).toEqual([['c'], ['c', 'd'], ['b', 'c'], ['b', 'd']]);
+            expect(declared).toEqual([['c'], ['b', 'd']]);
           });
 
           // Each option merges with the `false` to `false`, which records nothing it was built from and stands for

@@ -1,6 +1,7 @@
 import {
   absentKeywordAllows,
   additionalPropertiesKeyword,
+  additionalPropertiesKeywordName,
   allowsAdditionalProperties,
   conjoin,
   copyJoinedSchemas,
@@ -52,6 +53,7 @@ import buildPlan, {
   cachedPolicy,
   childSeeds,
   conjoinDefinition,
+  extraKeySeeds,
   conjunctionOf,
   refDefinition,
   seedsAt,
@@ -1001,12 +1003,33 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     EXTRA_KEY_KEYWORDS.some((keyword) => Object.hasOwn(option, keyword))
       ? `${xxxOf.key}[${selectedOption}]`
       : undefined;
-  const view = handOut(
-    takesExtraKeys
-      ? stubExistingAdditionalProperties<unknown, S, F>(context, merged, graph.rawRoot, data, option, extraKeyOption)
-      : fieldSchema,
-    field,
-  );
+  const stubbed = takesExtraKeys
+    ? stubExistingAdditionalProperties<unknown, S, F>(context, merged, graph.rawRoot, data, option, extraKeyOption)
+    : fieldSchema;
+  if (stubsExtraKeys && option === undefined) {
+    const extraKeyword = additionalPropertiesKeywordName<S>(merged);
+    // `stubExistingAdditionalProperties()` always sets the stubs' `properties`
+    const keyStubs = stubbed.properties as GenericObjectType;
+    for (const [key, stub] of Object.entries(keyStubs)) {
+      const keySeeds =
+        isSchemaObject<S>(stub) &&
+        hasSchemaMarker(stub, ADDITIONAL_PROPERTY_FLAG) &&
+        extraKeySeeds(plan, key, extraKeyword);
+      // An extra key a parent's `then`, `else` or `dependencies` describes too is merged from its declarations, as a
+      // property is, rather than from the parent's merge of them, which reads a `$ref` as written
+      if (keySeeds && keySeeds.seeds.some(({ scope }) => scope?.some((step) => step.startsWith('b')))) {
+        const own = valueOf(data, key);
+        const { next, provenance } = child(keySeeds.seeds, keySeeds.edge, true);
+        const built = buildView(context, root, provenance, own, false, planOf(next.seeds, own));
+        // A stub naming a type the declarations leave to the data keeps it
+        if (built.type === stub.type) {
+          Reflect.set(built, ADDITIONAL_PROPERTY_FLAG, true);
+          setOwn(keyStubs, key, built);
+        }
+      }
+    }
+  }
+  const view = handOut(stubbed, field);
   const resolvedOptions = resolveOptions && OPTION_KEYWORDS.some((keyword) => Array.isArray(merged[keyword]));
   // A view whose own plan read the data, or whose options or extra keys were resolved for it, holds for that data alone
   if (!plan.readsData && !resolvedOptions && !stubsExtraKeys) {

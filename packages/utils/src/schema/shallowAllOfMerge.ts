@@ -604,7 +604,8 @@ export function mergedPair(
 
 /** Returns the options the shallow merge offers for `first` and `rest`, the `anyOf` or `oneOf` lists its schemas hold
  * under one keyword: each option of the first merged with each of the next's, a list at a time and in their order, a
- * pair that can't merge left out and one equal to an option already kept dropped, as the merge combines them. Merged
+ * pair that can't merge left out and one equal to an option already kept dropped, as the merge combines them, and an
+ * option both lists hold kept as it is, paired with nothing else. Merged
  * here, each keeps the options it was built from, and each pair keeps an `additionalProperties: true` the merge would
  * drop. A pair is left as the `unevaluatedProperties` of `closers` leave it (see `closedBy()`), since each sees only the
  * closer's own subschemas, the options of a list it holds included.
@@ -640,12 +641,33 @@ export function mergeOptionLists(
   const closing = closersOf(closers);
   // A `$ref` the pair can't follow, one declaring a property outside any followed definition, is read as closing it
   const unchecked = beside.flatMap(withInPlaceSubschemas);
+  const lists = [first, ...rest];
+  const equal = (a: JSONSchema7Definition, b: JSONSchema7Definition) => compareSchemaDefinitions(a, b) === 0;
   let merged: MergedOption[] = first.map((option) => ({ option, sources: [option] }));
-  for (const list of rest) {
+  for (const [index, list] of rest.entries()) {
+    // For each earlier list, the options of it and of `list` that the other holds too, found once rather than per pair
+    const shared = lists
+      .slice(0, index + 1)
+      .map(
+        (earlier) =>
+          new Set([
+            ...earlier.filter((option) => list.some((other) => equal(other, option))),
+            ...list.filter((option) => earlier.some((other) => equal(other, option))),
+          ]),
+      );
     const next: MergedOption[] = [];
     for (const left of merged) {
       for (const right of list) {
-        let option = pair(left.option, right, outside, unchecked, resolve);
+        // An option both lists hold pairs only with itself: with any other, a `oneOf` holding both fails, and an
+        // `anyOf` is met by the option alone
+        const repeats = left.sources.map((source) => equal(source, right));
+        const crosses = left.sources.some(
+          (source, at) => !repeats[at] && (shared[at].has(source) || shared[at].has(right)),
+        );
+        let option: JSONSchema7Definition | undefined;
+        if (!crosses) {
+          option = repeats.includes(true) ? left.option : pair(left.option, right, outside, unchecked, resolve);
+        }
         try {
           option = option === undefined ? undefined : closedBy(option, closing);
         } catch {

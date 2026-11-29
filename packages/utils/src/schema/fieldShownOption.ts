@@ -21,6 +21,7 @@ import type {
 import getClosestMatchingOption from './getClosestMatchingOption.ts';
 import { isHandedOut } from './graph/handedOut.ts';
 import { emptySchema, refDefinition, sourcesOfOption } from './graph/mergePlan.ts';
+import type { Seed } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
@@ -112,7 +113,8 @@ export function writtenListOf<S extends StrictRJSFSchema>(
 
 /** Returns the list `keyword` holds where the field the seeds `seeds` of `graph` declare is declared, see
  * `writtenListOf()`, read from the first declaring one. Every seed is read, since a field declared in two places is
- * seeded by each
+ * seeded by each. A seed outside a parent's `then`, `else` or `dependencies` is read first, as the field's own, which
+ * the branch's list is merged over; else the last seed inside one is, as `mergeSeeds()` merges the others over it
  *
  * @param graph - The graph holding the field
  * @param seeds - The field's seeds
@@ -121,10 +123,13 @@ export function writtenListOf<S extends StrictRJSFSchema>(
  */
 export function seedsWrittenList<S extends StrictRJSFSchema>(
   graph: SchemaGraph<S>,
-  seeds: readonly { readonly node: NodeId }[],
+  seeds: readonly Seed[],
   keyword: string,
 ): readonly unknown[] | undefined {
-  return seeds.map(({ node }) => writtenListOf<S>(graph, node, keyword)).find((list) => list !== undefined);
+  const own = seeds.filter(({ scope }) => !scope?.some((step) => step.startsWith('b')));
+  return [...own, ...[...seeds].reverse()]
+    .map(({ node }) => writtenListOf<S>(graph, node, keyword))
+    .find((list) => list !== undefined);
 }
 
 /** The options a field `retrieveSchema()` handed out offers, what each was built from, see `builtFrom()`, and the

@@ -93,6 +93,34 @@ describe('renderedOptionsUiSchema()', () => {
     expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual([uiA, uiA, uiB, uiB]);
   });
 
+  // The branch's list is merged over the field's own, which the entries describe (#5953)
+  it("reads the field's own list rather than that of a parent's then declaring it", () => {
+    const root: RJSFSchema = {
+      type: 'object',
+      properties: { p: { type: 'object', oneOf: [A, B] } },
+      if: true,
+      then: { properties: { p: { oneOf: [C, D] } } },
+    };
+    const view = retrieveSchema({ validator: testValidator }, root, root, {});
+    expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual([uiA, uiA, uiB, uiB]);
+  });
+
+  // The `then` is merged over the dependency's declaration, whose options come first in each pair
+  it.each<[string, Record<string, RJSFSchema>]>([
+    ['only branches declare', {}],
+    ['whose own declaration holds no list', { p: { type: 'object' } }],
+  ])('reads the list the other declarations are merged over, for a field %s', (_, own) => {
+    const root: RJSFSchema = {
+      type: 'object',
+      properties: { x: { type: 'string' }, ...own },
+      if: true,
+      then: { properties: { p: { type: 'object', oneOf: [C, D] } } },
+      dependencies: { x: { properties: { p: { oneOf: [A, B] } } } },
+    };
+    const view = retrieveSchema({ validator: testValidator }, root, root, { x: '1', p: {} });
+    expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual([uiA, uiA, uiB, uiB]);
+  });
+
   it('hands back the entries as they stand for a schema retrieveSchema() did not hand out', () => {
     const field: RJSFSchema = { type: 'object', oneOf: [A, B], allOf: [{ oneOf: [C, D] }] };
     expect(renderedOptionsUiSchema(uiSchema, field, field)).toBe(uiSchema.oneOf);
