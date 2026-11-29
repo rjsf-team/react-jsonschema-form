@@ -546,8 +546,8 @@ function listsOnlyNull(schema: object): boolean {
   return Array.isArray(listed) && listed.length === 1 && listed[0] === null;
 }
 
-/** What in `schema` a `null` fill can come from: the `null` type, or a list of `null` alone, somewhere in it, or else a `$ref`, which can
- * lead to one elsewhere in the root; worked out once for each schema
+/** What in `schema` a `null` fill can come from: the `null` type, or a list of `null` alone, somewhere in it, or else a
+ * `$ref`, which can lead to one elsewhere in the root; worked out once for each schema
  */
 type NullSource = 'nullType' | 'ref' | 'none';
 const nullSourceMemo = new WeakMap<object, NullSource>();
@@ -622,6 +622,30 @@ function fillOverUndefined(nullFills: NullFills | undefined, formData: unknown, 
 /** The `null` fills of `nullFills` with none recorded yet, for a fold whose fills count only if its value is kept */
 function freshFills(nullFills: NullFills | undefined): NullFills | undefined {
   return nullFills && { ...nullFills, overUndefined: new KeysByObject() };
+}
+
+/** Folds a field with `nullFills`, or, where the data holds nothing that adds the field, below `NullFills.isAbsent`
+ * unless that fold finds something else that adds it
+ *
+ * @param nullFills - The `null` fills of the call
+ * @param mayStayAbsent - Whether only its defaults can add the field
+ * @param fold - Folds the field with the `null` fills given, under a memo key with the prefix given
+ * @param adds - Whether the defaults folded below `NullFills.isAbsent` add the field
+ * @returns - What `fold` returned
+ */
+function foldIfAdded<R>(
+  nullFills: NullFills | undefined,
+  mayStayAbsent: boolean,
+  fold: (fills: NullFills | undefined, memoPrefix: string) => R,
+  adds: (absent: R) => boolean,
+): R {
+  if (mayStayAbsent && nullFills && !nullFills.isAbsent) {
+    const absent = fold({ ...nullFills, isAbsent: true }, 'absent-');
+    if (!adds(absent)) {
+      return absent;
+    }
+  }
+  return fold(nullFills, '');
 }
 
 /** Records the `null` fills of `from` in `into` */
@@ -1975,6 +1999,8 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
           onHandDown && constDefault ? (optionDefaults: unknown) => onHandDown(optionDefaults, givenConst) : onHandDown;
         // The value the option starts at is the field's too, so the field keeps its say beside the option's own
         const fieldStartsFalse = () => allowsFalse<T, S, F>(context, view, props, true, choice.listedConstants);
+        // An array hands its items its own `required`, which says nothing about what an item has to hold
+        const isItem = view.field.edge === 'item' || view.field.edge === 'tupleItem';
         const foldedOption = foldOption<T, S, F>(
           choice.context,
           view,
@@ -1988,7 +2014,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
             inheritsDeclared: reachesDefault,
             onHandDown: optionHandDown,
             fieldStartsFalse,
-            fieldStartsNull: choice.startsNull,
+            fieldStartsNull: !isItem && choice.startsNull(),
             isUnpickedOption: choice.leavesUnpicked,
           },
           initialValue,
@@ -2308,8 +2334,8 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
 ): {
   context: SchemaContext<S, F>;
   index: number;
-  /** Whether the field starts at `null` where the option is a `null` one */
-  startsNull: boolean;
+  /** Whether the field starts at `null` where the option is a `null` one and the field is no array item */
+  startsNull: () => boolean;
   isWholeValue: boolean;
   offersConstants: boolean;
   listedConstants: S[] | undefined;
@@ -2426,7 +2452,7 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   return {
     context: optionContext,
     index,
-    startsNull: startsNull(),
+    startsNull,
     isWholeValue,
     offersConstants,
     listedConstants: offersConstants ? constants : undefined,
@@ -3156,23 +3182,20 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
       return added[key];
     };
     const isCollapsed = propertyNullFills !== nullFills;
-    const mayStayAbsent =
-      !isCollapsed &&
-      nullFills !== undefined &&
-      !nullFills.isAbsent &&
-      !ownProps.required &&
-      ownProps.rawFormData === undefined &&
-      mayHoldNullType(propertySchema, rootSchema);
     // Compute the defaults for this node, with the parent defaults we might have from a previous run: defaults[key].
-    let property = mayStayAbsent
-      ? foldProperty(`absent:${key}`, { ...ownProps, nullFills: { ...nullFills, isAbsent: true } })
-      : foldProperty(isCollapsed ? `collapsed:${key}` : `property:${key}`, {
+    let property = foldIfAdded(
+      propertyNullFills,
+      !isCollapsed &&
+        !ownProps.required &&
+        ownProps.rawFormData === undefined &&
+        mayHoldNullType(propertySchema, rootSchema),
+      (fills, memoPrefix) =>
+        foldProperty(`${memoPrefix}${isCollapsed ? 'collapsed' : 'property'}:${key}`, {
           ...ownProps,
-          nullFills: propertyNullFills,
-        });
-    if (mayStayAbsent && (property.holdsNull || isFormDataAvailable(addedValue(property.value)))) {
-      property = foldProperty(`property:${key}`, ownProps);
-    }
+          nullFills: fills,
+        }),
+      ({ value, holdsNull }) => holdsNull || isFormDataAvailable(addedValue(value)),
+    );
     if (isCollapsed) {
       // Its own defaults can add it all the same, and an object added with a value renders its fields, whose `null`s
       // it then holds, as it does once the user adds it
@@ -3348,14 +3371,16 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
       if (child === undefined) {
         return;
       }
-      const { value, holdsNull } = foldReporting(
-        context,
-        `additional:${key}`,
-        child,
-        // Matches ObjectField's convention for properties added by `additionalProperties`: they all share
-        // `uiSchema.additionalProperties` rather than each having its own dynamically-named entry in `uiSchema`.
-        childProps(key, ADDITIONAL_PROPERTIES_KEY),
-        key,
+      // Matches ObjectField's convention for properties added by `additionalProperties`: they all share
+      // `uiSchema.additionalProperties` rather than each having its own dynamically-named entry in `uiSchema`.
+      const extraKeyProps = childProps(key, ADDITIONAL_PROPERTIES_KEY);
+      const { value, holdsNull } = foldIfAdded(
+        nullFills,
+        !extraKeyProps.required && !Object.hasOwn(formData, key) && mayHoldNullType(extraKeysField, rootSchema),
+        (fills, memoPrefix) =>
+          foldReporting(context, `${memoPrefix}additional:${key}`, child, { ...extraKeyProps, nullFills: fills }, key),
+        (absent) =>
+          absent.holdsNull || includeUndefinedValues === true || writesPropertyDefault(absent.value, false, required),
       );
       // Added whatever the form's settings say, below, so its `null` only has to reach the objects above
       if (holdsNull) {
@@ -3395,19 +3420,28 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     Object.keys(formData)
       .filter((key) => !isComputed(key) && isPinned(key))
       .forEach((key) => {
-        const { value, holdsNull } = foldReporting(
-          nullsOnly,
-          `additionalNull:${key}`,
-          child,
-          {
-            rawFormData: getByPath(formData, key),
-            initialDefaultsGenerated,
-            uiSchema: getByPath<UiSchema<T, S, F> | undefined>(uiSchema, ADDITIONAL_PROPERTIES_KEY),
-            uiSchemaDefinitions,
-            nullFills,
-            ...childPathProps<T, S, F>(props, key),
-          },
-          key,
+        const keyData: unknown = getByPath(formData, key);
+        // The value set below replaces the data, so the `null` a required field would start at is no reason to put an
+        // object in place of the `null`, array or other value the user left
+        const { value, holdsNull } = foldIfAdded(
+          nullFills,
+          !isObjectData(keyData),
+          (fills, memoPrefix) =>
+            foldReporting(
+              nullsOnly,
+              `${memoPrefix}additionalNull:${key}`,
+              child,
+              {
+                rawFormData: keyData,
+                initialDefaultsGenerated,
+                uiSchema: getByPath<UiSchema<T, S, F> | undefined>(uiSchema, ADDITIONAL_PROPERTIES_KEY),
+                uiSchemaDefinitions,
+                nullFills: fills,
+                ...childPathProps<T, S, F>(props, key),
+              },
+              key,
+            ),
+          (absent) => absent.holdsNull || (Array.isArray(keyData) && Array.isArray(absent.value)),
         );
         if (holdsNull) {
           setOwn(computed, key, value);
@@ -3603,33 +3637,27 @@ function branchNullFills<T, S extends StrictRJSFSchema, F extends FormContextTyp
         isRequired,
         formData: propertyFormData,
       });
-      const foldProperty = (memoKey: string, fills: NullFills | undefined) =>
-        foldReporting(
-          nullsOnly,
-          memoKey,
-          child,
-          {
-            required: isRequired,
-            rawFormData: propertyFormData,
-            uiSchema: propertyUiSchema,
-            uiSchemaDefinitions,
-            nullFills: fills,
-            ...childPathProps<T, S, F>(props, key),
-          },
-          key,
-        );
-      // Only a `null` adds an optional property under these settings, and the one a required field in it would start at
-      // doesn't
-      if (
-        !isRequired &&
-        propertyFormData === undefined &&
-        propertyNullFills &&
-        !propertyNullFills.isAbsent &&
-        !foldProperty(`absentBranch:${key}`, { ...propertyNullFills, isAbsent: true }).holdsNull
-      ) {
-        return [];
-      }
-      const { value, holdsNull } = foldProperty(`branch:${key}`, propertyNullFills);
+      const { value, holdsNull } = foldIfAdded(
+        propertyNullFills,
+        !isRequired && propertyFormData === undefined,
+        (fills, memoPrefix) =>
+          foldReporting(
+            nullsOnly,
+            `${memoPrefix}branch:${key}`,
+            child,
+            {
+              required: isRequired,
+              rawFormData: propertyFormData,
+              uiSchema: propertyUiSchema,
+              uiSchemaDefinitions,
+              nullFills: fills,
+              ...childPathProps<T, S, F>(props, key),
+            },
+            key,
+          ),
+        // Only a `null` adds an optional property under these settings
+        (absent) => absent.holdsNull,
+      );
       return holdsNull ? [{ key, value }] : [];
     });
 }
@@ -4200,22 +4228,41 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
     read = { ...schema };
   }
   const parentDefaults = fill.inheritedDefault;
-  const value = foldField<unknown, S, F>(context, callRoot<S>(rootSchema, read), {
-    parentDefaults,
-    // What a fill hands down is what its field's own defaults gave it, see `FieldFill.inheritedDefault`
-    inheritsDeclared: parentDefaults !== undefined,
-    parentConst: fill.inheritedConst,
-    required: fill.isRequired,
+  const { value } = foldIfAdded(
     // Shared as `getDefaultFormState()` shares them, since only they tell an optional object nothing adds, see
     // `NullFills.isAbsent`
-    nullFills: { overUndefined: new KeysByObject() },
-    onHandDown: (defaults, givenConst) => {
-      handedDown = { defaults, givenConst };
+    { overUndefined: new KeysByObject() },
+    fill.isProperty === true && !fill.isRequired && mayHoldNullType(read, rootSchema),
+    (nullFills) => {
+      let holdsNull = false;
+      const filled = foldField<unknown, S, F>(context, callRoot<S>(rootSchema, read), {
+        parentDefaults,
+        // What a fill hands down is what its field's own defaults gave it, see `FieldFill.inheritedDefault`
+        inheritsDeclared: parentDefaults !== undefined,
+        parentConst: fill.inheritedConst,
+        required: fill.isRequired,
+        nullFills,
+        onNullFill: () => {
+          holdsNull = true;
+        },
+        onHandDown: (defaults, givenConst) => {
+          handedDown = { defaults, givenConst };
+        },
+        onReachedDefault: () => {
+          reachedDefault = true;
+        },
+      });
+      return { value: filled, holdsNull };
     },
-    onReachedDefault: () => {
-      reachedDefault = true;
-    },
-  });
+    (absent) =>
+      absent.holdsNull ||
+      writesPropertyDefault(
+        absent.value,
+        false,
+        fill.isParentRequired,
+        context.defaultFormStateBehavior?.emptyObjectFields,
+      ),
+  );
   return { value: asDeclared(value), ...handedDown, reachedDefault };
 }
 

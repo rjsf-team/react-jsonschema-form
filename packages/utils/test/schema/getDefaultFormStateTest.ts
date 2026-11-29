@@ -16049,6 +16049,76 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           expect(getFilledDefault({ validator: testValidator }, schema, schema)).toEqual({ s: 1 });
         });
 
+        it.each<[string, boolean, unknown]>([
+          ['an optional property', false, undefined],
+          ['a required property', true, { p: null }],
+        ])(
+          'is in the getFilledDefault() of %s inheriting an empty default as the defaults fill it',
+          (_, isRequired, filled) => {
+            const o = requiring(nullable);
+            expect(
+              fill({ type: 'object', default: { o: {} }, ...(isRequired && { required: ['o'] }), properties: { o } }),
+            ).toEqual(filled === undefined ? {} : { o: filled });
+            expect(
+              getFilledDefault({ validator: testValidator }, o, o, {
+                isRequired,
+                isProperty: true,
+                inheritedDefault: {},
+              }),
+            ).toEqual(filled);
+          },
+        );
+
+        it.each<[string, RJSFSchema, unknown, unknown]>([
+          ['a padded row', { type: 'array', minItems: 1, items: nullable }, undefined, [undefined]],
+          [
+            'a padded row nesting the options',
+            { type: 'array', minItems: 1, items: { oneOf: [nullable] } },
+            undefined,
+            [undefined],
+          ],
+          ['a tuple position', { type: 'array', items: [nullable] }, undefined, [undefined]],
+          ['a row the data holds', { type: 'array', items: nullable }, [undefined, 'a'], [undefined, 'a']],
+        ])('is left out of %s of a required array, which requires no item', (_, p, data, expected) => {
+          expect(fill(requiring(p), data && { p: data })).toStrictEqual({ p: expected });
+        });
+
+        it('adds no extra key for it that an empty default names', () => {
+          const additionalProperties = requiring(nullable, { s: { type: 'number' } });
+          expect(fill({ type: 'object', default: { x: {} }, additionalProperties })).toEqual({});
+          expect(fill({ type: 'object', default: { x: { s: 1 } }, additionalProperties })).toEqual({
+            x: { p: null, s: 1 },
+          });
+          expect(
+            getDefaultFormState(
+              { validator: testValidator },
+              {
+                schema: { type: 'object', default: { x: {} }, additionalProperties },
+                includeUndefinedValues: true,
+              },
+            ),
+          ).toEqual({ x: { p: null } });
+        });
+
+        it.each<[string, unknown, RJSFSchema, unknown]>([
+          ['null', null, requiring(nullable), null],
+          ['a number', 5, requiring(nullable), 5],
+          ['an array', [{}], requiring(nullable), [{}]],
+          ['an object', {}, requiring(nullable), { p: null }],
+          ['rows', [{}], { type: 'array', items: requiring(nullable) }, [{ p: null }]],
+        ])(
+          'leaves an extra key holding %s what a later fill can fill of it',
+          (_, x, additionalProperties, expected) => {
+            const schema: RJSFSchema = { type: 'object', properties: { o: { type: 'object', additionalProperties } } };
+            expect(
+              getDefaultFormState(
+                { validator: testValidator },
+                { schema, rootSchema: schema, formData: { o: { x } }, initialDefaultsGenerated: true },
+              ),
+            ).toEqual({ o: { x: expected } });
+          },
+        );
+
         it('ends a list whose required next is null', () => {
           const schema: RJSFSchema = {
             definitions: {
