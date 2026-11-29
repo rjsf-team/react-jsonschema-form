@@ -504,9 +504,9 @@ function scopeScore<T, S extends StrictRJSFSchema, F extends FormContextType>(
  * them. An option takes the keys its own `additionalProperties` or `patternProperties` takes, even handed out beside an
  * object rendering its own field, which renders the extra keys of the option it shows. Where `readsAbsent`, it also
  * takes those an absent keyword takes, as `additionalPropertiesWhenAbsent` says. A key a declaration in its scope
- * names whatever the data, as its `allOf` entries can, is not stubbed, since scoring reads the `allOf` entries' own; nor,
- * for an option as written, is one a `then`, `else` or `dependencies` schema names that applies to the data, which
- * retrieval declares through it. An option `retrieveSchema()` handed out was retrieved for its data, which applied those.
+ * names whatever the data, as its `allOf` entries can, is not stubbed, since scoring reads the `allOf` entries' own. An
+ * option as written that holds an `if` or `dependencies`, itself or in an `allOf` entry, is read as `retrieveSchema()`
+ * hands it out for the data, which applies those, as the field shows it.
  */
 function scoredOption<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
@@ -526,31 +526,13 @@ function scoredOption<S extends StrictRJSFSchema, F extends FormContextType>(
     retrieved ??= retrieveSchema<unknown, S, F>(context, option, rootSchema, formData);
     return retrieved;
   };
-  const declaresForData = (key: string) => {
-    const declared: unknown = getByPath(retrievedOption(), [PROPERTIES_KEY, key]);
-    return isObject(declared) && !hasSchemaMarker(declared, ADDITIONAL_PROPERTY_FLAG);
-  };
   // Retrieval throws on a reference that resolves to nothing, so such an option is never retrieved here
   const broken = seeds.some(({ node }) => reachesBrokenRef<S>(graph, node));
   const declares = (key: string) =>
     seeds.some(({ node }) => declaresUnconditionally<S>(graph, node, key)) ||
-    (plan !== undefined &&
-      seeds.some(({ node }) => declaredProperties<S>(graph, node, key).length > 0) &&
-      (broken || declaresForData(key)));
+    (plan !== undefined && seeds.some(({ node }) => declaredProperties<S>(graph, node, key).length > 0));
   const schema = plan?.schema ?? option;
-  // An `allOf` entry, `then`, `else` or `dependencies` schema can name the extra-key keywords, which retrieval merges
-  // into the option the field shows, so the keys it takes are read off that option. One reaching a reference that
-  // resolves to nothing has no merge to read them off
-  const merges =
-    isObject(formData) &&
-    !broken &&
-    plan?.chains.some((chain) => [ALL_OF_KEY, IF_KEY, DEPENDENCIES_KEY].some((keyword) => chain.has(keyword))) === true;
-  const keyed = merges
-    ? EXTRA_KEY_KEYWORDS.reduce<S>((copy, keyword) => {
-        const value: unknown = Reflect.get(retrievedOption(), keyword);
-        return value === undefined ? withoutKeys<S>(copy, keyword) : { ...copy, [keyword]: value };
-      }, schema)
-    : schema;
+  const isRetrievable = isObject(formData) && !broken && plan !== undefined;
   // An option of a list no field is known to offer, as one built in code or a copy passed without its `offeredBy`,
   // reads an absent keyword as `'forbid'`, since only the field offering it says whether it stubs those keys itself;
   // so does a handed-out option, which is read as retrieval left it whatever `offeredBy` says
@@ -558,6 +540,26 @@ function scoredOption<S extends StrictRJSFSchema, F extends FormContextType>(
     (readsAbsent && plan !== undefined) || !readsAbsentAsAllowed<S, F>(context)
       ? context
       : { ...context, additionalPropertiesWhenAbsent: 'forbid' };
+  // What a `then`, `else` or `dependencies` schema declares for the data is the option's as the field shows it, so an
+  // option holding one is scored as it is handed out
+  const isConditional = () =>
+    seeds.some(({ node }) =>
+      scopeOf(graph, node, 'unconditional').some(({ raw }) => IF_KEY in raw || DEPENDENCIES_KEY in raw),
+    );
+  if (isRetrievable && isConditional()) {
+    const shown = retrieveSchema<unknown, S, F>(stubContext, option, rootSchema, formData);
+    return scoredOption<S, F>(context, shown, rootSchema, formData);
+  }
+  // An `allOf` entry can name the extra-key keywords, which retrieval merges into the option the field shows, so the
+  // keys it takes are read off that option. One reaching a reference that resolves to nothing has no merge to read them
+  // off
+  const merges = isRetrievable && plan.chains.some((chain) => chain.has(ALL_OF_KEY));
+  const keyed = merges
+    ? EXTRA_KEY_KEYWORDS.reduce<S>((copy, keyword) => {
+        const value: unknown = Reflect.get(retrievedOption(), keyword);
+        return value === undefined ? withoutKeys<S>(copy, keyword) : { ...copy, [keyword]: value };
+      }, schema)
+    : schema;
   if (!isObject(formData) || !allowsAdditionalProperties<S, F>(stubContext, keyed)) {
     return { schema, plan };
   }

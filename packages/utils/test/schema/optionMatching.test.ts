@@ -203,7 +203,7 @@ describe('matching options through the schema graph', () => {
     );
     expect(Object.keys(retrieved.properties ?? {})).toEqual(['y']);
   });
-  it('scores the views retrieveSchema() hands out for the options apart from the options they were retrieved from', () => {
+  it('scores an option holding a condition as the view retrieveSchema() hands out for it (#5990)', () => {
     const conditional: RJSFSchema = {
       type: 'object',
       properties: { kind: { type: 'string' } },
@@ -214,8 +214,8 @@ describe('matching options through the schema graph', () => {
     const rootSchema: RJSFSchema = { anyOf: [conditional, declared] };
     const context = { validator: miniValidator() };
     const formData = { kind: 'a', n: 1 };
-    // The raw option leaves `n` to its condition, which only its view takes, so the two score the data differently
-    expect(getClosestMatchingOption(context, rootSchema, formData, [conditional, declared], 0)).toBe(1);
+    expect(getClosestMatchingOption(context, rootSchema, formData, [conditional, declared], 0)).toBe(0);
+    expect(getClosestMatchingOption(context, rootSchema, { kind: 'z', n: 1 }, [conditional, declared], 0)).toBe(1);
     const views = retrieveSchema(context, rootSchema, rootSchema, formData, true).anyOf ?? [];
     const objectViews = views.filter((view): view is RJSFSchema => typeof view === 'object');
     expect(objectViews).toHaveLength(2);

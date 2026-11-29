@@ -1557,6 +1557,75 @@ describe('option selection as form state', () => {
     });
   });
 
+  describe('an option holding a condition (#5990)', () => {
+    const declared: RJSFSchema = { properties: { kind: { type: 'string' } } };
+    const branch: RJSFSchema = {
+      properties: { n: { type: 'number' }, extra: { type: 'string', default: 'E' } },
+    };
+    const conditional: RJSFSchema = {
+      ...declared,
+      if: { properties: { kind: { const: 'a' } }, required: ['kind'] },
+      then: branch,
+    };
+    const plain: RJSFSchema = {
+      title: 'B',
+      properties: { kind: { type: 'string' }, n: { type: 'number' }, d: { type: 'string', default: 'D' } },
+    };
+
+    const options: [string, RJSFSchema][] = [
+      ['an if', { ...conditional, title: 'A' }],
+      ['an if in an allOf entry', { title: 'A', allOf: [conditional] }],
+      ['dependencies', { ...declared, title: 'A', dependencies: { kind: branch } }],
+      ['a $ref to an if', { title: 'A', $ref: '#/definitions/conditional' }],
+    ];
+    const seeds = [
+      { kind: 'a', n: 1 },
+      { kind: 'z', n: 1 },
+      { kind: 'z', q: 1 },
+    ];
+    it.each(
+      options.flatMap(([name, option]) =>
+        (['allow', 'forbid'] as const).flatMap((whenAbsent) =>
+          seeds.map((seed) => ({ name, option, whenAbsent, seed })),
+        ),
+      ),
+    )(
+      'shows after a reset what it shows at mount, holding $name under $whenAbsent for $seed',
+      ({ option, whenAbsent, seed }) => {
+        const ref = createFormRef();
+        const { node, getFormData } = createFormComponent({
+          ref,
+          schema: {
+            definitions: { conditional },
+            type: 'object',
+            properties: { v: { type: 'object', anyOf: [option, plain] } },
+          },
+          initialFormData: { v: seed },
+          additionalPropertiesWhenAbsent: whenAbsent,
+        });
+        const shown = () => [selectOf(node, 'root_v__anyof_select').value, getFormData()];
+        const atMount = shown();
+
+        act(() => handleOf(ref).reset());
+
+        expect(shown()).toEqual(atMount);
+      },
+    );
+
+    it('is picked by the keys the branch that applies declares', () => {
+      const { node, getFormData } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { v: { type: 'object', anyOf: [{ ...conditional, title: 'A' }, plain] } },
+        },
+        initialFormData: { v: { kind: 'a', n: 1 } },
+      });
+
+      expect(selectOf(node, 'root_v__anyof_select')).toHaveDisplayValue('A');
+      expect(getFormData()).toEqual({ v: { kind: 'a', n: 1, extra: 'E' } });
+    });
+  });
+
   it('keeps the selection through a reset', async () => {
     const schema: RJSFSchema = {
       oneOf: [
