@@ -346,6 +346,98 @@ describe('renderedOptionTitles()', () => {
     expect(titlesOf({ type: 'object', ...rest }, ui)).toEqual(expected);
   });
 
+  /** The titles the property `p` of `root` labels its options with, retrieved as `SchemaField` retrieves it */
+  const propertyTitlesOf = (root: RJSFSchema, ui?: UiSchema) => {
+    const view = retrieveSchema({ validator: testValidator }, root, root, { p: {} });
+    const p = retrieveSchema({ validator: testValidator }, view.properties?.p as RJSFSchema, root, {});
+    return renderedOptionTitles(ui, p, root, englishStringTranslator);
+  };
+  const relabelled = [titled('A2', A), titled('B2', B)];
+  // The field's option, a later relabel of it and a branch's or a third list's repeat of it are one group, named once
+  it.each<[string, RJSFSchema, RJSFSchema | undefined]>([
+    [
+      "a parent's then repeating the field's list",
+      { allOf: [{ oneOf: other }, { oneOf: relabelled }] },
+      { oneOf: own },
+    ],
+    [
+      "a third list repeating the field's",
+      { allOf: [{ oneOf: other }, { oneOf: relabelled }, { oneOf: own }] },
+      undefined,
+    ],
+  ])('titles each option relabelled by one list and repeated by %s by one name', (_, rest, then) => {
+    const root = structuredClone({
+      type: 'object',
+      properties: { p: { type: 'object', oneOf: own, ...rest } },
+      ...(then && { if: true, then: { properties: { p: then } } }),
+    }) as RJSFSchema;
+    expect(propertyTitlesOf(root)).toEqual(['A, C', 'A, D', 'B, C', 'B, D']);
+  });
+
+  it("titles each option a parent's then built alike repeats by the field's uiSchema entry", () => {
+    const sizes = [
+      titled('Small', { properties: { w: { default: 10 } } }),
+      titled('Large', { properties: { w: { default: 100 } } }),
+    ];
+    const X: RJSFSchema = { type: 'object', anyOf: sizes, allOf: [{ anyOf: other }] };
+    const root = JSON.parse(
+      JSON.stringify({ type: 'object', properties: { p: X }, if: true, then: { properties: { p: X } } }),
+    );
+    expect(propertyTitlesOf(root, { anyOf: [{ 'ui:title': 'UI Small' }, { 'ui:title': 'UI Large' }] })).toEqual([
+      'UI Small, C',
+      'UI Small, D',
+      'UI Large, C',
+      'UI Large, D',
+    ]);
+  });
+
+  it('titles an option by the title written beside its $ref where an allOf entry repeats the bare $ref', () => {
+    const ref = { $ref: '#/definitions/A' };
+    const field = structuredClone({
+      type: 'object',
+      definitions: { A: titled('A-def', A) },
+      oneOf: [{ ...ref, title: 'Mine' }, titled('B', B)],
+      allOf: [{ oneOf: [ref, titled('B', B)] }, { oneOf: other }],
+    }) as RJSFSchema;
+    expect(titlesOf(field)).toEqual(['Mine, C', 'Mine, D', 'B, C', 'B, D']);
+  });
+
+  it("names an option a parent's then relabels where the merge first took it, as its siblings are", () => {
+    const root = structuredClone({
+      type: 'object',
+      properties: {
+        p: { type: 'object', oneOf: own, allOf: [{ oneOf: relabelled }, { oneOf: [titled('C', C)] }] },
+      },
+      if: true,
+      then: { properties: { p: { oneOf: [titled('A3', A), titled('B', B)] } } },
+    }) as RJSFSchema;
+    expect(propertyTitlesOf(root)).toEqual(['A3, C', 'B, C']);
+  });
+
+  // The allOf entry's option holds no default, so it stands for each of the field's options rather than renaming them
+  it("titles each option an allOf entry's more general option echoes by its own title", () => {
+    const sized = (title: string, value?: number) =>
+      titled(title, {
+        properties: { w: value === undefined ? { type: 'number' } : { type: 'number', default: value } },
+      });
+    const field: RJSFSchema = {
+      type: 'object',
+      anyOf: [sized('Small', 10), sized('Large', 100)],
+      allOf: [{ anyOf: [sized('Any')] }],
+    };
+    expect(titlesOf(field)).toEqual(['Small', 'Large']);
+  });
+
+  it("titles an option by an allOf entry's relabel giving an object default of other keys", () => {
+    const withDefault = (title: string, value: object) => ({ ...titled(title, A), type: 'object', default: value });
+    const field = {
+      type: 'object',
+      anyOf: [withDefault('A', { a: 'x' }), titled('B', B)],
+      allOf: [{ anyOf: [withDefault('A2', {}), titled('B', B)] }],
+    } as RJSFSchema;
+    expect(titlesOf(field)).toEqual(['A2', undefined]);
+  });
+
   it('titles the options of a list repeating one declaring a null property', () => {
     const U = { title: 'U', properties: { a: { type: 'string' }, b: null } } as unknown as RJSFSchema;
     const field = structuredClone({ type: 'object', oneOf: [U, titled('B', B)], if: true, then: { oneOf: [U] } });

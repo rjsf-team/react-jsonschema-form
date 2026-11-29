@@ -27,7 +27,7 @@ import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
 import { readProvenance } from './graph/provenance.ts';
 import retrieveSchema, { OPTION_KEYWORDS } from './retrieveSchema.ts';
-import { equalButForAnnotations, sourcesOfOption } from './shallowAllOfMerge.ts';
+import { equalButForAnnotations, keepsAnnotationsOf, sourcesOfOption } from './shallowAllOfMerge.ts';
 
 /** Whether a field offering `options` renders them as one select rather than as an option field, as an `enum` beside
  * them or a list of constants does. A select stores no option it shows, so there is none to ask about.
@@ -321,11 +321,10 @@ export function renderedOptionTitles<
         ? Number(place[1])
         : [...new Set<unknown>(built.map((each) => each[slot]).filter((each) => each !== undefined))].indexOf(source);
     };
-    // Sources equal but for their annotations only relabel each other, so go by the name the uiSchema gives one, else
-    // the last name among them alone, or the first where none is named: an untitled one names none, and one written
-    // with the same name repeats the earlier rather than relabelling it. One a branch declares relabels one an `allOf`
-    // entry or the field declares, whichever the merge took first
-    const writtenNames = sources.map((source) => optionName(source, rootSchema));
+    // Sources equal but for their annotations only relabel each other, so each such group is named once: by the name the
+    // uiSchema gives one, else the latest name among them, at the first place written with it, or the first where none
+    // is named, since an untitled one names none. One a branch declares is later than one an `allOf` entry or the field
+    // declares, whichever the merge took first
     // A token after a keyword holding subschemas by name is a name, as a property called `then`, not a keyword
     const ranks = sources.map(
       (source) =>
@@ -333,31 +332,34 @@ export function renderedOptionTitles<
           /(?<!\/(?:properties|patternProperties|definitions|\$defs|dependencies|dependentSchemas))\/(?:then|else|dependencies)(?=\/)/g,
         )?.length ?? 0,
     );
-    const isLater = (at: number, slot: number) => (ranks[at] === ranks[slot] ? at > slot : ranks[at] > ranks[slot]);
-    const relabelled = sources.map(
-      (source, slot) =>
-        !fromUi[slot] &&
-        sources.some(
-          (other, at) =>
-            at !== slot &&
-            (fromUi[at] ||
-              (writtenNames[at] === writtenNames[slot]
-                ? at < slot
-                : own[slot] === undefined || (isLater(at, slot) && own[at] !== undefined))) &&
-            equalButForAnnotations(source, other),
-        ),
-    );
+    // A later source relabels an earlier one only where it drops none of its annotations, since an `allOf` entry's
+    // option without a `default` stands for each option differing in theirs rather than renaming it
+    const relabels = (slot: number, best: number) =>
+      ranks[slot] === ranks[best]
+        ? slot > best && keepsAnnotationsOf(sources[slot], sources[best])
+        : ranks[slot] > ranks[best];
+    const groups = sources.map((source) => sources.findIndex((other) => equalButForAnnotations(source, other)));
+    const placeOfGroup = (group: number) => {
+      const members = [...groups.keys()].filter((slot) => groups[slot] === group);
+      const titled = members.filter((slot) => own[slot] !== undefined);
+      const latest = titled.reduce((best, slot) => (relabels(slot, best) ? slot : best), titled[0]);
+      return (
+        members.find((slot) => fromUi[slot]) ??
+        members.find((slot) => latest !== undefined && own[slot] === own[latest]) ??
+        group
+      );
+    };
+    // Each group is named where the merge first took one of its sources
+    const places = [...new Set(groups)].map(placeOfGroup);
     // Only a repeated title is dropped: the same number names options of different lists
-    const names = own.flatMap((name, slot) => {
-      if (relabelled[slot]) {
-        return [];
-      }
+    const names = places.flatMap((slot, at) => {
+      const name = own[slot];
       if (name === undefined) {
         return named ? [translateString(TranslatableString.OptionPrefix, [String(placeOf(slot) + 1)])] : [];
       }
-      return own.some((other, at) => at < slot && !relabelled[at] && other === name) ? [] : [name];
+      return places.slice(0, at).some((other) => own[other] === name) ? [] : [name];
     });
-    if (names.length === 1 && relabelled.includes(true)) {
+    if (names.length === 1 && places.length < sources.length) {
       return names[0];
     }
     return names.length > 1

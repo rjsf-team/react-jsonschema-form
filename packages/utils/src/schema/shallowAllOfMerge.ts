@@ -598,6 +598,31 @@ export function equalButForAnnotations(left: unknown, right: unknown): boolean {
   );
 }
 
+/** Returns whether `later` gives every annotation `earlier` gives, whatever its value, so it relabels `earlier`
+ * rather than standing for options of it that differ in one, as an option without a `default` does
+ *
+ * @param later - A schema
+ * @param earlier - Another, equal to it but for its annotations
+ * @returns - Whether `later` keeps each annotation of `earlier`
+ */
+export function keepsAnnotationsOf(later: unknown, earlier: unknown): boolean {
+  // `named` is a map of subschemas by name, as `properties`, whose keys are names rather than keywords
+  const covers = (one: unknown, other: unknown, named = false): boolean =>
+    !isSchemaObject(other) ||
+    (isSchemaObject(one) &&
+      Object.entries(other).every(
+        ([key, value]) =>
+          key in one &&
+          // An annotation is kept whatever its value holds, as an object `default` of other keys
+          ((!named && ANNOTATION_KEYS.includes(key)) ||
+            covers(Reflect.get(one, key), value, !named && ['properties', 'patternProperties'].includes(key))),
+      ));
+  return covers(
+    annotationsPart(later as JSONSchema7Definition, true),
+    annotationsPart(earlier as JSONSchema7Definition, true),
+  );
+}
+
 /** An option the merge of option lists builds, with the options of the lists it was built from, in their order */
 export interface MergedOption {
   readonly option: JSONSchema7Definition;
@@ -688,49 +713,68 @@ export function mergeOptionLists(
   for (const list of rest) {
     const right = leaves.originsOf(list);
     const next: LeafedOption[] = [];
-    // A pair adding no leaf to the option built so far is that option again, relabelled. The written option it repeats
-    // takes one such echo for every option built from it: the one equal to it, else the first no other takes; an echo
-    // none takes is paired with each option built from the first it echoes, so options of one list equal but for their
-    // annotations each keep their own, and one whose echoes the others took is left out, as a branch narrowing the list
-    // leaves it out
+    // A pair adding no leaf to the option built so far is that option again, relabelled. An option takes alone an echo
+    // whose written options are its own, annotations included, as a list repeating, reordering or narrowing an earlier
+    // one does. Otherwise the written options it comes down to at the echo's leaves take one echo for every option
+    // built from them, the first no other takes, and an echo none takes is paired with each option built from the
+    // first it echoes, so options of one list equal but for their annotations each keep their own. An option left
+    // without one is left out where another took one of its echoes alone, as a branch narrowing the list leaves it
+    // out, else pairs with its first. It is offered only echoes coming down to the leaves its first does
     const echoes = merged.map((left) =>
       [...list.keys()].filter((at) => right.rows[at].every((leaf) => left.leaves.includes(leaf))),
     );
-    const owners = merged.map((left, from) =>
-      list.map((_, at) =>
-        echoes[from].includes(at)
-          ? left.written[left.leaves.findIndex((leaf) => right.rows[at].includes(leaf))]
-          : undefined,
+    const exact = merged.map((left, from) =>
+      echoes[from].find((at) =>
+        right.rows[at].every((leaf, slot) =>
+          left.leaves.some(
+            (own, k) =>
+              own === leaf &&
+              deepEquals(annotationsPart(left.written[k], true), annotationsPart(right.written[at][slot], true)),
+          ),
+        ),
       ),
     );
-    const claims = new Map<JSONSchema7Definition, number>();
-    for (const takes of [
-      // An echo's constraints are its owner's, written alike or not, so it equals it where their annotations do
-      (owner: JSONSchema7Definition, at: number) =>
-        deepEquals(annotationsPart(owner, true), annotationsPart(list[at], true)),
-      (_: JSONSchema7Definition, at: number) => ![...claims.values()].includes(at),
-    ]) {
-      for (const [from, held] of owners.entries()) {
-        for (const at of echoes[from]) {
-          const owner = held[at] as JSONSchema7Definition;
-          if (!claims.has(owner) && takes(owner, at)) {
-            claims.set(owner, at);
-          }
+    const keyOf = (left: LeafedOption, at: number) => [
+      ...new Set(left.written.filter((_, k) => right.rows[at].includes(left.leaves[k]))),
+    ];
+    const sameKey = (one: readonly unknown[], other: readonly unknown[]) =>
+      one.length === other.length && one.every((each) => other.includes(each));
+    const alone = new Set(exact.filter((at) => at !== undefined));
+    const claims: [JSONSchema7Definition[], number][] = [];
+    const firstKeys: (JSONSchema7Definition[] | undefined)[] = list.map(() => undefined);
+    for (const [from, held] of echoes.entries()) {
+      for (const at of exact[from] === undefined ? held : []) {
+        const key = keyOf(merged[from], at);
+        firstKeys[at] ??= key;
+        if (!claims.some(([claimed, claim]) => sameKey(claimed, key) || claim === at) && !alone.has(at)) {
+          claims.push([key, at]);
         }
       }
     }
-    const taken = new Set(claims.values());
-    const firstOwners = list.map((_, at) => owners.find((held) => held[at] !== undefined)?.[at]);
+    const taken = new Set([...alone, ...claims.map(([, at]) => at)]);
+    const chosen = merged.map((left, from) => {
+      const held = echoes[from];
+      if (exact[from] !== undefined) {
+        return [exact[from]];
+      }
+      const offered = held.filter((at) => {
+        const key = keyOf(left, at);
+        return (
+          claims.some(([claimed, claim]) => claim === at && sameKey(claimed, key)) ||
+          (!taken.has(at) && sameKey(firstKeys[at] as JSONSchema7Definition[], key))
+        );
+      });
+      const kept = offered.length > 0 || held.some((at) => alone.has(at)) ? offered : held.slice(0, 1);
+      return kept.filter((at) => right.rows[at].join() === right.rows[kept[0]].join());
+    });
     for (const [from, left] of merged.entries()) {
       for (const [at, option] of list.entries()) {
         const added = right.rows[at];
         const echo = echoes[from].includes(at);
         // An option both lists hold pairs only with itself in a `oneOf`, which data meeting it and another option of
         // the list holding both fails; an `anyOf` is met by fewer options, see `withoutSupersets()`
-        const owner = owners[from][at] as JSONSchema7Definition;
         const offered =
-          (!echo || claims.get(owner) === at || (!taken.has(at) && firstOwners[at] === owner)) &&
-          !(exclusive && crosses(left.leaves, added, lists, right.lists));
+          (!echo || chosen[from].includes(at)) && !(exclusive && crosses(left.leaves, added, lists, right.lists));
         // An echo's constraints are the option's own already, and merging them again isn't idempotent: it sorts an
         // `enum` and multiplies a list the option holds, so only its annotations are paired
         let paired = offered
@@ -742,10 +786,10 @@ export function mergeOptionLists(
           // A closer the pair can't be read against, as one holding a pattern that is no regular expression, rejects it
           paired = undefined;
         }
-        // A pair the schemas beside the lists leave as the option it repeats took nothing from the echo, not even its
-        // annotations, so it records the option the echo repeats. A written option is handed back as written, so a pick
-        // of it stands as a pick of a written option does; one an earlier merge built stays a copy, whose recorded
-        // sources say which lists it stands for
+        // A pair the schemas beside the lists leave as the written option it repeats, its title included, is that option
+        // as written, so a pick of it stands as a pick of a written option does; one an earlier merge built stays a copy,
+        // whose recorded sources say which lists it stands for. It took nothing from the echo, so it records the option the
+        // echo repeats, whose title, as one written beside a `$ref`, names it
         const unchanged =
           echo &&
           isSchemaObject(paired) &&

@@ -8,6 +8,7 @@ import {
   GUESSED_TYPE_FLAG,
   getAdditionalPropertySchema,
   createSchemaUtils,
+  englishStringTranslator,
   getByPath,
   getRenderedOptionSchema,
   isObject,
@@ -18,6 +19,7 @@ import {
   RJSF_REF_CYCLE_KEY,
   RJSF_REF_KEY,
   noop,
+  renderedOptionTitles,
   renderedOptionsUiSchema,
 } from '../../src/index.ts';
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
@@ -1900,6 +1902,92 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         ['Large', ['s', 'c']],
         ['Large', ['s', 'd']],
       ]);
+    });
+    describe('options a list matches against those built from earlier lists (#5977 review 5)', () => {
+      const req = (key: string): RJSFSchema => ({ title: key.toUpperCase(), ...strings(key), required: [key] });
+      const [rA, rB, rC, rD] = ['a', 'b', 'c', 'd'].map(req);
+      const w = (title: string, value?: number): RJSFSchema => ({
+        title,
+        properties: { w: value === undefined ? { type: 'number' } : { type: 'number', default: value } },
+      });
+      const parsed = (schema: RJSFSchema) => JSON.parse(JSON.stringify(schema)) as RJSFSchema;
+      // Each option as `title:keys=default`, the parts a pick of it shows and fills
+      const read = (options: unknown) =>
+        (options as RJSFSchema[]).map(({ title, properties = {} }) => {
+          const value = (properties.w as RJSFSchema | undefined)?.default;
+          return `${title}:${Object.keys(properties).sort().join('')}${value === undefined ? '' : `=${JSON.stringify(value)}`}`;
+        });
+      const property = (schema: RJSFSchema) =>
+        retrieveProperty(testValidator, retrieved(schema, { p: {} }), 'p', schema, {});
+      // An option none of whose echoes another took alone stays, so no data loses the option it needs
+      it("keeps an anyOf option a later list's option echoes through another of its written options", () => {
+        const B2 = { ...rB, title: 'B2' };
+        expect(
+          read(
+            retrieved({
+              type: 'object',
+              anyOf: [rA, rB],
+              allOf: [{ anyOf: [rA, rC] }, { anyOf: [B2] }, { anyOf: [B2] }],
+            }).anyOf,
+          ),
+        ).toEqual(['A:ab', 'B:bc']);
+      });
+      it.each<[string, RJSFSchema[], string[], (string | undefined)[]]>([
+        ['reorders', [rC, w('L2', 200), w('S2', 20)], ['C:c', 'Small:w=20', 'Large:w=200'], [undefined, 'S2', 'L2']],
+        ['narrows', [rC, w('L2', 200)], ['C:c', 'Large:w=200'], [undefined, 'L2']],
+        ['repeats', [rC, w('S2', 20), w('L2', 200)], ['C:c', 'Small:w=20', 'Large:w=200'], [undefined, 'S2', 'L2']],
+      ])('matches a third list that %s the second to the options it repeats exactly', (_, third, expected, titles) => {
+        const schema = parsed({
+          type: 'object',
+          properties: {
+            p: {
+              type: 'object',
+              anyOf: [rC, w('Small'), w('Large')],
+              allOf: [{ anyOf: [rC, w('S2', 20), w('L2', 200)] }, { anyOf: third }],
+            },
+          },
+        });
+        const view = property(schema);
+        expect(read(view.anyOf)).toEqual(expected);
+        expect(renderedOptionTitles(undefined, view, schema, englishStringTranslator)).toEqual(titles);
+      });
+      it('matches a list two allOf entries repeat to the options the first built', () => {
+        const sizes = [w('Small', 10), w('Large', 100)];
+        const p: RJSFSchema = { type: 'object', anyOf: [w('Any')], allOf: [{ anyOf: sizes }, { anyOf: sizes }] };
+        const schema = parsed({ type: 'object', properties: { p } });
+        const view = property(schema);
+        expect(read(view.anyOf)).toEqual(['Any:w=10', 'Any:w=100']);
+        expect(renderedOptionTitles(undefined, view, schema, englishStringTranslator)).toEqual(['Small', 'Large']);
+      });
+      // Each option the earlier merge built comes down to its own pair of written options
+      const X: RJSFSchema = { type: 'object', anyOf: [w('Small', 10), w('Large', 100)], allOf: [{ anyOf: [rC, rD] }] };
+      it.each<[string, RJSFSchema]>([
+        [
+          'an allOf entry',
+          { properties: { p: { allOf: [{ $ref: '#/definitions/X' }, { $ref: '#/definitions/Y' }] } } },
+        ],
+        ["a parent's then", { properties: { p: X }, if: true, then: { properties: { p: X } } }],
+      ])('matches a list merged from two lists to one %s built alike', (_, rest) => {
+        const schema = parsed({ type: 'object', definitions: { X, Y: X }, ...rest });
+        expect(read(property(schema).anyOf)).toEqual(['Small:cw=10', 'Small:dw=10', 'Large:cw=100', 'Large:dw=100']);
+      });
+      it("keeps each field option an allOf entry's more general option echoes", () => {
+        expect(
+          read(
+            retrieved({ type: 'object', anyOf: [w('Small', 10), w('Large', 100)], allOf: [{ anyOf: [w('Any')] }] })
+              .anyOf,
+          ),
+        ).toEqual(['Small:w=10', 'Large:w=100']);
+      });
+      it("pairs an option a branch's list echoes twice over through different options with one of them", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { p: { type: 'object', anyOf: [rA, rB], allOf: [{ anyOf: [rC, rD] }] } },
+          if: true,
+          then: { properties: { p: { anyOf: [rA, rC] } } },
+        };
+        expect(read(property(schema).anyOf)).toEqual(['A:ac', 'A:ad', 'C:bc']);
+      });
     });
     it("keeps the required of the field's option beside the branch's, so pairs built from different options stay apart", () => {
       expect(
