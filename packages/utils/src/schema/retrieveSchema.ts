@@ -62,7 +62,14 @@ import type { MergePlan, OptionRequest, PlanInput, PlanPolicy, Seed, Seeding } f
 import nodeOfSchema from './graph/nodeOfSchema.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { AdoptedSchema, NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
-import { childProvenance, extendChain, readProvenance, rootProvenance, stamp } from './graph/provenance.ts';
+import {
+  childProvenance,
+  extendChain,
+  provenanceOf,
+  readProvenance,
+  rootProvenance,
+  stamp,
+} from './graph/provenance.ts';
 import type { GuardChain, Provenance } from './graph/provenance.ts';
 import { childField, collapses, restartSeeds } from './graph/recursionRule.ts';
 import type { ContainmentEdge, FieldPosition } from './graph/recursionRule.ts';
@@ -131,6 +138,22 @@ export default function retrieveSchema<
     leafViews.set(schema, { graph, view });
   }
   return view;
+}
+
+/** Returns the root `schema` was retrieved from, where `retrieveSchema()` handed `schema` out, as it stands, for the
+ * root's own field, as a form validates its root resolved for its data. Its fields are those of the root, read for the
+ * same data, so a validator naming the fields of its errors reads them in the root it checks against rather than in a
+ * schema that changes with the data
+ *
+ * @param schema - The schema to check
+ * @returns - The root, or undefined where `schema` isn't one handed out for a root's field
+ */
+export function retrievedRootOf<S extends StrictRJSFSchema = RJSFSchema>(schema: S): S | undefined {
+  const provenance = provenanceOf<S>(schema);
+  // A field with no parent is one `retrieveSchema()` was called for, which the root's field is where it is the root
+  return provenance && !provenance.parent && isHandedOut(schema) && provenance.seeds[0].node === provenance.graph.root
+    ? provenance.graph.rawRoot
+    : undefined;
 }
 
 /** Whether `schema` merges subschemas of its own into itself for the data, as an `allOf`, an `if`'s `then` or `else`, or
@@ -623,7 +646,7 @@ function ownRefAt<S extends StrictRJSFSchema>(
  * @returns - The schema with its own reference resolved and the subschema it names
  * @throws - An error for a reference that resolves to nothing or a chain of references that loops
  */
-export function requireOwnRef<S extends StrictRJSFSchema = RJSFSchema>(
+function requireOwnRef<S extends StrictRJSFSchema = RJSFSchema>(
   schema: S,
   rootSchema: S,
   customMergeAllOf?: CustomMergeAllOf<S>,

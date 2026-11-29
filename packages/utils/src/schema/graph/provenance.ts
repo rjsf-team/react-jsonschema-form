@@ -201,6 +201,22 @@ export function stamp<S extends StrictRJSFSchema = RJSFSchema>(schema: S, proven
   return { ...schema, [RJSF_PROVENANCE_KEY]: provenance };
 }
 
+/** Returns the provenance `schema` was stamped with, whatever graph it was planned in
+ *
+ * @param schema - The schema to read the stamp off
+ * @returns - The provenance, or undefined for an unstamped schema
+ */
+export function provenanceOf<S extends StrictRJSFSchema = RJSFSchema>(schema: unknown): Provenance<S> | undefined {
+  const provenance: unknown =
+    typeof schema === 'object' && schema !== null ? Reflect.get(schema, RJSF_PROVENANCE_KEY) : undefined;
+  return isInterned<S>(provenance) ? provenance : undefined;
+}
+
+/** Whether `value` is a provenance interned for some graph, as `isProvenanceOf()` tells one for a given graph */
+function isInterned<S extends StrictRJSFSchema>(value: unknown): value is Provenance<S> {
+  return typeof value === 'object' && value !== null && provenanceGraphs.has(value);
+}
+
 /** Returns the provenance `schema` was stamped with, when it was planned in `graph` or in a graph extending it. A
  * stamp from another graph is one from an earlier root, so the schema is a call root of this one.
  *
@@ -212,7 +228,6 @@ export function readProvenance<S extends StrictRJSFSchema = RJSFSchema>(
   schema: unknown,
   graph: SchemaGraph<S>,
 ): Provenance<S> | undefined {
-  const provenance: unknown =
-    typeof schema === 'object' && schema !== null ? Reflect.get(schema, RJSF_PROVENANCE_KEY) : undefined;
+  const provenance = provenanceOf<S>(schema);
   return isProvenanceOf(provenance, graph) ? provenance : undefined;
 }
