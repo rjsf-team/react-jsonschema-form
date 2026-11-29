@@ -1444,7 +1444,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
     ])('offers the options of the field and of %s merged', (_, branch) => {
       expect(retrieved({ type: 'object', oneOf: [A, B], ...branch }).oneOf).toEqual(product);
     });
-    // The discriminator picks the first option pinning the data's value, so it would only ever pick A×C of A×C and A×D
+    // A×C and A×D pin the discriminator alike, so the branch's list is offered alone, as in 6.11.1
     it("offers the branch's list in place of the field's own where two pairs would pin its discriminator alike", () => {
       const kind = (value: string, option: RJSFSchema): RJSFSchema => ({
         ...option,

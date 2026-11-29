@@ -51,7 +51,7 @@ import fieldLabelForLog from '../../fieldLabelForLog.ts';
 import useSendBlur from '../../hooks/useSendBlur.ts';
 import useUiState from '../../hooks/useUiState.ts';
 import type { UiState, UiStateReader } from '../uiState.ts';
-import { optionListKey, optionsMayDisagreeAbout, retrievedOptionsOf, shownOption } from '../uiState.ts';
+import { optionListKey, optionsMayDisagreeAbout, pinsValue, retrievedOptionsOf, shownOption } from '../uiState.ts';
 import AdditionalEntryContext from './AdditionalEntryContext.ts';
 import {
   declaresItems,
@@ -129,7 +129,7 @@ interface OneOfOptionsInfoType {
   hasDiscriminator: boolean;
 }
 
-/** What a cell rendered in a form reads the option shown from, for options with no discriminator */
+/** What a cell rendered in a form reads the option shown from */
 interface OptionsShown {
   /** The options a `SchemaField` renders, which beside the grid are those at the grid's own path */
   beside: ShownOption | undefined;
@@ -376,9 +376,8 @@ export function computeArraySchemasIfPresent<S extends StrictRJSFSchema = RJSFSc
  * says only what the data holds, so what the option declares comes first, and the stub stands for a key the option leaves
  * undeclared.
  *
- * With `shown`, options with no discriminator show the option the form shows, see `shownSelection()`, and options
- * `SchemaField` renders beside the grid, discriminated or not, render what they hold themselves, so nothing is read from
- * them.
+ * With `shown`, options show the option the form shows, see `shownSelection()`, and options `SchemaField` renders
+ * beside the grid, discriminated or not, render what they hold themselves, so nothing is read from them.
  *
  * @param schemaUtils - The `SchemaUtilsType` used to find the selected option
  * @param schema - The schema, retrieved for `data`
@@ -402,14 +401,14 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
     return { holder: schema };
   }
   const properties: NonNullable<S['properties']> = schema[PROPERTIES_KEY] ?? {};
-  const isDiscriminated = getDiscriminatorFieldFromSchema<S>(schema) !== undefined;
+  const discriminator = getDiscriminatorFieldFromSchema<S>(schema);
   const beside = shown?.beside?.fieldPath === fieldPath ? shown.beside : undefined;
-  const readsSelection = shown !== undefined && !isDiscriminated && !beside;
+  const readsSelection = shown !== undefined && !beside;
   // An edit to a property of the object's own is released where the options can disagree about it, and otherwise keeps
   // the option shown, as `SchemaField`'s `editOwnProperty()` does. Worked out on the edit, since nothing the cell
   // renders reads it
   const editOwnProperty = (uiState: UiState) => {
-    const at = shownSelection<T, S, F>(schemaUtils, schema, data, fieldPath, uiState);
+    const at = shownSelection<T, S, F>(schemaUtils, schema, xxx, data, fieldPath, uiState, discriminator);
     if (!at) {
       return;
     }
@@ -428,7 +427,7 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
     return ownProperty();
   }
   const shownAt = readsSelection
-    ? shownSelection<T, S, F>(schemaUtils, schema, data, fieldPath, shown.uiState)
+    ? shownSelection<T, S, F>(schemaUtils, schema, xxx, data, fieldPath, shown.uiState, discriminator)
     : undefined;
   let selected: S | undefined;
   if (beside) {
@@ -449,23 +448,42 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
 }
 
 /** The option the form shows for `data` among `schema`'s options at `fieldPath`, which no `SchemaField` renders: the
- * one the form's selection holds, as `useShownOption()` reads it, else the closest match for the data. Undefined for
- * options of constants, which a select renders
+ * one the form's selection holds, as `useShownOption()` reads it, else the closest match for the data. With a
+ * `discriminator`, the option `findSelectedOptionInXxxOf()` picks until a selection is made, and then the option shown
+ * where it pins the data's value, see `pinsValue()`, so the cells follow the selector among options sharing the value
+ * and an edit in them records the option they show. Undefined for options of constants, which a select renders, or
+ * where a discriminated field shows no option pinning the value
  */
 function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schemaUtils: SchemaUtilsType<T, S, F>,
   schema: S,
+  xxx: 'anyOf' | 'oneOf',
   data: T | undefined,
   fieldPath: FieldPath,
   uiState: UiStateReader,
+  discriminator?: string,
 ): { options: S[]; list: string; index: number } | undefined {
+  const value: unknown = discriminator === undefined ? undefined : getByPath(data, discriminator);
+  if (discriminator !== undefined && value === undefined) {
+    return undefined;
+  }
   const options = retrievedOptionsOf<T, S, F>(schemaUtils, schema, data);
   if (!options) {
     return undefined;
   }
   const list = optionListKey<S>(options, schemaUtils.getRootSchema());
-  const index = shownOption<T, S, F>(schemaUtils, uiState.selection(fieldPath, list), options, data);
-  return { options, list, index };
+  const selection = uiState.selection(fieldPath, list);
+  if (discriminator === undefined) {
+    return { options, list, index: shownOption<T, S, F>(schemaUtils, selection, options, data) };
+  }
+  if (selection === undefined) {
+    // The option the cells show before any pick, so an edit records it, as `SchemaField` records the option it shows
+    const found = schemaUtils.findSelectedOptionInXxxOf(schema, discriminator, xxx, data);
+    const at = options.findIndex((option) => deepEquals(option, found));
+    return at < 0 ? undefined : { options, list, index: at };
+  }
+  const index = shownOption<T, S, F>(schemaUtils, selection, options, data, discriminator);
+  return pinsValue<T, S, F>(schemaUtils, options[index], discriminator, value) ? { options, list, index } : undefined;
 }
 
 /** Given a `dottedPath` to a field in the `initialSchema`, iterate through each individual path in the schema until

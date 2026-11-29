@@ -3840,8 +3840,8 @@ Finds the field at the given path within the root or a nested `schema` node, fol
 ### findSelectedOptionInXxxOf&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Finds the option of `schema['any/oneOf']` a field renders for `formData`, among the options `schema` retrieved for the data hands out, so an option beside an object rendering its own field leaves the data's extra keys to that field.
-With a discriminator, it is the option whose `properties[discriminator].default` or `.const` matches the `formData[discriminator]` value, and no matching value has nothing selected.
-With none, it is the option [`getClosestMatchingOption()`](#getclosestmatchingoptiont--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) picks for the data, as `MultiSchemaField` picks it, since no one property's value can tell the options apart. A tie goes to the first option the data matches, or to the first option when the data matches none, since the one a user picked isn't visible from the schema.
+With a discriminator, it is the option whose `properties[discriminator].default` or `.const` matches the `formData[discriminator]` value, or whose `.enum` holds it, as `getClosestMatchingOption()` reads it, and no matching value has nothing selected. Among several options holding that value, it is the one `getClosestMatchingOption()` picks for the data.
+With no discriminator, it is the option [`getClosestMatchingOption()`](#getclosestmatchingoptiont--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) picks for the data, as `MultiSchemaField` picks it, since no one property's value can tell the options apart. A tie goes to the first option the data matches, or to the first option when the data matches none, since the one a user picked isn't visible from the schema.
 
 #### Parameters
 
@@ -3880,8 +3880,8 @@ Returns the superset of `formData` that includes the given set updated to includ
 ### getClosestMatchingOption&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Determines which of the given `options` provided most closely matches the `formData`.
-An option whose discriminator property's `const` or `enum` holds the data's value wins outright; otherwise the one option the data matches is returned when exactly one does.
-Otherwise the options the data matches, or all of them when it matches none, are the candidates, and the one scoring best is returned.
+An option whose discriminator property's `const` or `enum` holds the data's value wins outright where no later option's holds it too; where several do, such as the options a merge of lists builds from one option, only those are matched, each as a whole. Otherwise the one option the data matches is returned when exactly one does.
+Otherwise the options the data matches, or all of them (all those holding the discriminator value, where several do) when it matches none, are the candidates, and the one scoring best is returned.
 A tie among options the data matches goes to the one holding each key its scope requires and taking the most keys the data holds, whether its `properties` name them or its `patternProperties`, `additionalProperties` or `unevaluatedProperties` allow them. Only the option's unconditional `properties` name a key: one that only an applying `then`, `else` or `dependencies` schema's `properties` declare counts for nothing, while the extra keys such a schema's `patternProperties`, `additionalProperties` or `unevaluatedProperties` take count. A tied `selectedOption` written in the list keeps the tie, and one a merge of lists built, as a `then` list merged with the field's own builds its pairs or a `customMergeAllOf` merges two or more lists an `allOf` brings together, keeps it only where it ranks as well. Any other tie goes to the `selectedOption` when it is a candidate and to the first candidate otherwise, so an option the data does not match is never returned while another matches it.
 
 The score is the number of matching properties, more heavily favoring options with matching default or const values.
@@ -3960,6 +3960,7 @@ Recursion through `$dynamicRef` or `$recursiveRef` is not followed, so a choice 
 A choice with one recurring option, such as a tree written as an `anyOf` of a leaf and a list of trees, one whose recurring options take different types, such as a JSON value written as an `anyOf` of a string, an array of values and an object of values, or one that recurs nowhere, such as an enum written as a `oneOf` of `const`s or a nullable `anyOf` of a `$ref` and `null`, is still checked.
 So two options that differ only within a part read that way both match, and the first is returned, which `getClosestMatchingOption()` and the `dependencies` option `retrieveSchema()` merges then take.
 With a `discriminatorField`, an option matches without the validator where a declaration of its property of that name states a `const` or `enum`, every declaration stating one holds the data's value, and every other declaration holds no keyword constraining a value but a `type` allowing it. Any other option naming the property, such as one declaring it by a `pattern`, a `$ref` or an `allOf` beside an `enum` in a shared base, is matched by the validator on that property alone.
+Where several options hold the data's value that way, such as the options a merge of lists builds from one option, the first of them the data is valid against as a whole is returned, or the first of them where it is valid against none.
 The property is read from every declaration of it that applies whatever the data, so with `allOf: [{ $ref: Base }, { properties: { petType: { const: 'cat' } } }]`, where `Base` declares `petType` as any string, the option holds `petType: 'cat'` and no other value.
 
 #### Parameters
