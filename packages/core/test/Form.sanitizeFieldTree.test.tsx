@@ -1,4 +1,4 @@
-import { createRef, useState } from 'react';
+import { createRef, memo, useState } from 'react';
 import type { DefaultFormStateBehavior, RJSFSchema, UiSchema } from '@rjsf/utils';
 import { buttonId, createSchemaUtils, getByPath, isSchemaObject } from '@rjsf/utils';
 import validator, { customizeValidator } from '@rjsf/validator-ajv8';
@@ -2036,6 +2036,150 @@ describe('sanitize as a diff of the field trees before and after a change', () =
         rerender(<Form ref={ref} schema={after} {...props} />);
 
         expect(ref.current?.getFormData()).toStrictEqual({ q: '2026-01-02', l: ['2026-01-02'] });
+      });
+
+      describe('where the uiSchema names the widget', () => {
+        const Memo = memo(() => <span>memo</span>);
+        const p: UiSchema = { 'ui:widget': 'text' };
+        const DATE: RJSFSchema = { type: 'string', format: 'date' };
+        const objectOf = (property: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { p: property } });
+        const arrayOf = (items: RJSFSchema): RJSFSchema => objectOf({ type: 'array', items });
+        const widget = (name: UiSchema['ui:widget']): UiSchema => ({ p: { 'ui:widget': name } });
+        const defined: RJSFSchema = {
+          ...objectOf({ $ref: '#/definitions/d' }),
+          definitions: { d: DATE },
+        };
+        const optionOf = (property: RJSFSchema): RJSFSchema =>
+          objectOf({ anyOf: [{ title: 'A', type: 'object', properties: { q: property } }] });
+        const extraOf = (property: RJSFSchema): RJSFSchema => ({ type: 'object', additionalProperties: property });
+        const KEPT = { p: 'x' };
+
+        it.each<[string, UiSchema, unknown, unknown, RJSFSchema?, RJSFSchema?]>([
+          ['text', { p }, KEPT, KEPT],
+          ['text through ui:options', { p: { 'ui:options': { widget: 'text' } } }, KEPT, KEPT],
+          ['a component', widget(() => <span>custom</span>), KEPT, KEPT],
+          ['a memo component', widget(Memo), KEPT, KEPT],
+          ['a custom name', widget('next-week'), KEPT, KEPT],
+          ['hidden', widget('hidden'), KEPT, KEPT],
+          ['date', widget('date'), KEPT, {}],
+          ['alt-date', widget('alt-date'), KEPT, {}],
+          ['DateWidget', widget('DateWidget'), KEPT, {}],
+          ['none', { p: { 'ui:title': 'P' } }, KEPT, {}],
+          [
+            'text for an item',
+            { p: { items: p } },
+            { p: ['x'] },
+            { p: ['x'] },
+            arrayOf({ type: 'string' }),
+            arrayOf(DATE),
+          ],
+          [
+            'date for an item',
+            { p: { items: widget('date').p } },
+            { p: ['x'] },
+            { p: [] },
+            arrayOf({ type: 'string' }),
+            arrayOf(DATE),
+          ],
+          [
+            'a function for an item',
+            { p: { items: () => p } },
+            { p: ['x'] },
+            { p: ['x'] },
+            arrayOf({ type: 'string' }),
+            arrayOf(DATE),
+          ],
+          [
+            'a component for an array',
+            widget(Memo),
+            { p: ['x'] },
+            { p: ['x'] },
+            arrayOf({ type: 'string' }),
+            arrayOf(DATE),
+          ],
+          [
+            'text in ui:definitions',
+            { 'ui:definitions': { '#/definitions/d': p } },
+            KEPT,
+            KEPT,
+            objectOf({ type: 'string' }),
+            defined,
+          ],
+          [
+            'text for an extra key',
+            { additionalProperties: p },
+            KEPT,
+            KEPT,
+            extraOf({ type: 'string' }),
+            extraOf(DATE),
+          ],
+          ['text for a key of that name', { p }, KEPT, {}, extraOf({ type: 'string' }), extraOf(DATE)],
+          [
+            'text in an option',
+            { p: { anyOf: [{ q: p }] } },
+            { p: { q: 'x' } },
+            { p: { q: 'x' } },
+            optionOf({ type: 'string' }),
+            optionOf(DATE),
+          ],
+          [
+            'text beside an option naming none',
+            { p: { q: p, anyOf: [{ q: { 'ui:title': 'Q' } }] } },
+            { p: { q: 'x' } },
+            { p: {} },
+            optionOf({ type: 'string' }),
+            optionOf(DATE),
+          ],
+        ])(
+          'judges a string by %s as a date format comes',
+          (_, uiSchema, data, expected, before = objectOf({ type: 'string' }), after = objectOf(DATE)) => {
+            const ref = createRef<FormRef>();
+            const props = { validator, uiSchema, initialFormData: data, widgets: { 'next-week': Memo } };
+            const { rerender } = render(<Form ref={ref} schema={before} {...props} />);
+
+            rerender(<Form ref={ref} schema={after} {...props} />);
+
+            expect(ref.current?.getFormData()).toStrictEqual(expected);
+          },
+        );
+
+        it.each<[string, UiSchema, UiSchema, unknown]>([
+          ['keeps', {}, { p }, KEPT],
+          ['clears', { p }, {}, {}],
+        ])('%s a string as the uiSchema that comes with the format shows it', (_, before, after, expected) => {
+          const ref = createRef<FormRef>();
+          const props = { validator, initialFormData: KEPT };
+          const { rerender } = render(
+            <Form ref={ref} schema={objectOf({ type: 'string' })} uiSchema={before} {...props} />,
+          );
+
+          rerender(<Form ref={ref} schema={objectOf(DATE)} uiSchema={after} {...props} />);
+
+          expect(ref.current?.getFormData()).toStrictEqual(expected);
+        });
+
+        it('keeps a string a text input shows as an edit brings a date format', async () => {
+          const ref = createRef<FormRef>();
+          const { container } = render(
+            <Form
+              ref={ref}
+              validator={validator}
+              schema={{
+                type: 'object',
+                properties: { mode: { type: 'string' }, p: { type: 'string' } },
+                if: { properties: { mode: { const: 'd' } }, required: ['mode'] },
+                then: { properties: { p: { format: 'date' } } },
+              }}
+              uiSchema={{ p }}
+              initialFormData={{ p: 'next week' }}
+            />,
+          );
+
+          await user.type(input(container, 'root_mode'), 'd');
+
+          expect(ref.current?.getFormData()).toStrictEqual({ mode: 'd', p: 'next week' });
+          expect(input(container, 'root_p')).toHaveValue('next week');
+        });
       });
 
       it.each<[string, RJSFSchema, RJSFSchema]>([

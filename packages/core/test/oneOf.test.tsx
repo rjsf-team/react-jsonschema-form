@@ -5406,6 +5406,70 @@ describe('oneOf', () => {
         expect(getFormData()).toEqual({ v: 'b' });
       });
 
+      it.each<[string, RJSFSchema, RJSFSchema, UiSchema, unknown, unknown]>([
+        [
+          'keeps a property',
+          { type: 'object', properties: { p: { type: 'string' } } },
+          { type: 'object', properties: { p: { type: 'string', format: 'date' } } },
+          { p: { 'ui:widget': 'text' } },
+          { p: 'abcd' },
+          { p: 'abcd' },
+        ],
+        [
+          "keeps a property the new option's uiSchema shows",
+          { type: 'object', properties: { p: { type: 'string' } } },
+          { type: 'object', properties: { p: { type: 'string', format: 'date' } } },
+          { oneOf: [{}, { p: { 'ui:widget': 'text' } }] },
+          { p: 'abcd' },
+          { p: 'abcd' },
+        ],
+        [
+          "clears a property only the old option's uiSchema shows",
+          { type: 'object', properties: { p: { type: 'string' } } },
+          { type: 'object', properties: { p: { type: 'string', format: 'date' } } },
+          { oneOf: [{ p: { 'ui:widget': 'text' } }, {}] },
+          { p: 'abcd' },
+          {},
+        ],
+        // The switch itself sanitizes a scalar and an array's items, which reads no uiSchema
+        [
+          'clears a scalar',
+          { type: 'string' },
+          { type: 'string', format: 'date' },
+          { 'ui:widget': 'text' },
+          'abcd',
+          undefined,
+        ],
+        [
+          'clears an array item',
+          { type: 'array', items: { type: 'string' } },
+          { type: 'array', items: { type: 'string', format: 'date' } },
+          { items: { 'ui:widget': 'text' } },
+          ['abcd'],
+          [],
+        ],
+      ])('%s under a date format the uiSchema names a text widget for', async (_, a, b, v, value, expected) => {
+        const { node, getFormData } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: {
+              v: {
+                oneOf: [
+                  { ...a, title: 'A' },
+                  { ...b, title: 'B' },
+                ],
+              },
+            },
+          },
+          uiSchema: { v },
+          initialFormData: { v: value },
+        });
+
+        await user.selectOptions(elementOf(node, 'select[id^="root_v__"]'), 'B');
+
+        expect(getFormData()).toEqual({ v: expected });
+      });
+
       it.each<[string, RJSFSchema, unknown, unknown]>([
         ['property', { type: 'object', properties: { p: { type: 'string' } } }, { p: 'abcd' }, {}],
         ['array item', { type: 'array', items: { type: 'string' } }, ['abcd', '2026-01-02'], ['2026-01-02']],

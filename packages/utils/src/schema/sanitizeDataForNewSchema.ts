@@ -293,7 +293,8 @@ const SHOWN_FORMATS = new Map<unknown, (value: string) => boolean>([
 
 /** Says whether a field's `format` changing from `oldFormat` to `newFormat` clears `value`: the new one is a date or time
  * format and the value is a string its input can't show, which the form would submit without the user seeing it. This
- * is how `sanitizeDataForNewSchema()` and `Form` judge a property and an array item alike
+ * is how `sanitizeDataForNewSchema()` and `Form` judge a property and an array item alike, except that `Form` keeps a
+ * string the uiSchema names a `ui:widget` other than a date or time one for
  *
  * @param oldFormat - The `format` a schema declared before the change, if any
  * @param newFormat - The `format` it declares after the change, if any

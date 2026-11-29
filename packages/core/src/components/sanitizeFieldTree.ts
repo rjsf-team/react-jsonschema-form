@@ -102,6 +102,8 @@ interface TreeContext<T, S extends StrictRJSFSchema, F extends FormContextType> 
   oldData: unknown;
   /** The previous tree, which a fill of the previous data is made as */
   oldTree: FieldTree<T, S, F>;
+  /** The new tree, whose uiSchema says what shows a value */
+  newTree: FieldTree<T, S, F>;
   fillAsFirstRender: FirstRenderFill<T, S, F>;
   /** For a disabled or read-only form, the only values judged, see `JudgedClears` */
   judgedClears: JudgedClears | undefined;
@@ -553,7 +555,7 @@ function guessedStubRenders<S extends StrictRJSFSchema>(value: unknown, layers: 
  * its stub renders, see `guessedStubRenders()`, unless the value equals what the old field's defaults fill in, such as
  * its `default`, its `const` or an empty object, which no data can tell apart from a value the user chose.
  *
- * @param isChoice - Whether the value is an item the new schema picks in a multi-select
+ * @param isShown - Whether the new field shows any string, whatever its `format`, asked only of one its `format` hides
  * @param acceptsNull - Whether the field's new schema holds `null`, asked only of a `null` item
  * @param isFilledByOldDefaults - Whether a value is what the defaults filled the old field with, asked only of a field
  *   that turns into a guessed extra key
@@ -570,7 +572,7 @@ function judge<S extends StrictRJSFSchema>(
   oldDefault: unknown,
   newDefault: unknown,
   isItem: boolean,
-  isChoice: boolean,
+  isShown: () => boolean,
   acceptsNull: () => boolean,
   isFilledByOldDefaults: (value: unknown) => boolean,
   oldFillOut: (value: unknown) => unknown,
@@ -581,16 +583,14 @@ function judge<S extends StrictRJSFSchema>(
   // A guessed stub reads as having no constraints, so an old schema that only implies its type, through `items` or
   // `properties`, would compare equal to it and keep a value the stub cannot render
   const becomesGuessed = turnsGuessed(oldLayers, newLayers);
-  // A string a new date or time input can't show would be submitted without the user seeing it. A multi-select shows
-  // every item it lists, whatever their `format`
+  // A string a new date or time input can't show would be submitted without the user seeing it
   const isHidden =
-    !isChoice &&
     formatChangeClears(
       keywordOf(oldLayers, 'format'),
       keywordOf(newLayers, 'format'),
       value,
       newLayers[newLayers.length - 1].type,
-    );
+    ) && !isShown();
   if (!becomesGuessed && deepEquals(before, now)) {
     return isHidden ? DROP : undefined;
   }
@@ -758,8 +758,8 @@ interface FieldPair<S> {
   fillsAlike: () => boolean;
   /** Whether the field is an array item, whose `null` or `undefined` is a placeholder the item's schema judges */
   isItem: boolean;
-  /** Whether the field is an item the new schema picks in a multi-select */
-  isChoice?: boolean;
+  /** Whether the array a field is an item of shows it, as a multi-select or a widget the array's uiSchema names does */
+  isShownByArray?: () => boolean;
   /** Whether the field was in the data before: a property holding a value, or an item of an array the data held */
   hasOld: boolean;
   /** `oldRaw` and `newRaw` retrieved for their values, when the caller has them */
@@ -773,6 +773,8 @@ interface FieldPair<S> {
   shownAbove?: ShownAbove;
   /** The uiSchema the previous tree renders `oldValue` with, where no other can, see `soleUiSchemaOf()` */
   readonly oldUiSchema?: GenericObjectType;
+  /** The uiSchema the new tree renders `newValue` with, likewise */
+  readonly newUiSchema?: GenericObjectType;
 }
 
 /** The options the previous tree showed, as a fill of the previous data reads them: the one the diff laid out the
@@ -1155,6 +1157,12 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
     multiSelect ??= isNewMultiSelect() || ctx.oldSchemaUtils.isMultiSelect(oldFillSchema);
     return multiSelect;
   };
+  let renderedUiSchema: GenericObjectType | undefined;
+  const newRenderedUiSchema = () => {
+    renderedUiSchema ??=
+      shownOptionUiSchemaOf<T, S, F>(ctx.schemaUtils, newLayers, newValue, shown, pair.newUiSchema) ?? pair.newUiSchema;
+    return renderedUiSchema;
+  };
   // The edited value and the values holding it are the user's
   if (!edited && judgesAt(ctx, path, newValue, isItem)) {
     // A value is judged by the default of the option it shows. A clear is judged as the fill fills a field holding no
@@ -1188,7 +1196,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
       oldDefault,
       newDefault,
       isItem,
-      pair.isChoice === true,
+      () => pair.isShownByArray?.() === true || showsAnyString(newRenderedUiSchema()),
       acceptsNull,
       (value) => isOldFill(ctx, oldLayers, oldFieldDefault(), oldPath, shownHere, value),
       // The field filled alone reads the uiSchema, which its own fill, through the option it showed, doesn't
@@ -1369,11 +1377,20 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
                 return previousKey === undefined || hasSchemaMarker(oldChild, ADDITIONAL_PROPERTY_FLAG)
                   ? undefined
                   : soleUiSchemaOf(
-                      ctx,
+                      ctx.oldTree,
                       (from ? from.optionUiSchema : oldOptionUiSchema) ?? oldUiSchema,
                       oldChild,
                       (uiSchema) => uiSchema[previousKey],
                     );
+              },
+              get newUiSchema() {
+                return soleUiSchemaOf(
+                  ctx.newTree,
+                  newRenderedUiSchema(),
+                  newChild,
+                  (uiSchema) =>
+                    uiSchema[hasSchemaMarker(newChild, ADDITIONAL_PROPERTY_FLAG) ? ADDITIONAL_PROPERTIES_KEY : key],
+                );
               },
             },
             childPath,
@@ -1421,6 +1438,15 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
     // An item at a position the new schema allows none at, or a prefix item it rejects, clears the array, as
     // `sanitizeDataForNewSchema()` clears it, unless it is at or past `maxItems`, where sanitize stops
     let rejectsArray = false;
+    // An item renders with the uiSchema key mirroring the keyword describing it, as `ArrayField` reads it, and a function
+    // `items` is no entry to read
+    const itemEntry =
+      (layer: S | undefined, at: number) =>
+      (uiSchema: GenericObjectType): unknown => {
+        const key = layer ? getItemsUiSchemaKey<S>(layer, at) : ITEMS_KEY;
+        const entry: unknown = uiSchema[key];
+        return key !== 'additionalItems' && Array.isArray(entry) ? entry[at] : entry;
+      };
     // An item kept as it was, or an array kept or removed whole, moves none of the items inside it
     const movesBefore = ctx.itemMoves.length;
     const previousKeyOf = previousKeys(ctx, path, oldValue, { items: newValue, isTuple: prefixLength > 0 });
@@ -1487,21 +1513,17 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
           },
           fillsAlike: fillsAlikeBelow,
           isItem: true,
-          isChoice: isNewMultiSelect(),
+          isShownByArray: () => isNewMultiSelect() || showsAnyString(newRenderedUiSchema()),
           hasOld: Array.isArray(oldValue),
           oldPath: oldPath && hasPrevious ? [...oldPath, Number(previousIndex)] : undefined,
           shownAbove: shownHere,
-          // An item renders with the uiSchema key mirroring the keyword describing it, as `ArrayField` reads it, and a
-          // function `items` is no entry to read
           get oldUiSchema() {
             return hasPrevious
-              ? soleUiSchemaOf(ctx, oldUiSchema, oldItem, (uiSchema) => {
-                  const at = Number(previousIndex);
-                  const key = oldItemsLayer ? getItemsUiSchemaKey<S>(oldItemsLayer, at) : ITEMS_KEY;
-                  const entry: unknown = uiSchema[key];
-                  return key !== 'additionalItems' && Array.isArray(entry) ? entry[at] : entry;
-                })
+              ? soleUiSchemaOf(ctx.oldTree, oldUiSchema, oldItem, itemEntry(oldItemsLayer, Number(previousIndex)))
               : undefined;
+          },
+          get newUiSchema() {
+            return soleUiSchemaOf(ctx.newTree, newRenderedUiSchema(), newItem, itemEntry(newItemsLayer, index));
           },
         },
         [...path, index],
@@ -1599,13 +1621,13 @@ function uiSchemasAt(uiSchema: GenericObjectType, key: string | number, isOwn = 
   return isOwn ? [uiSchema[key]] : [uiSchema[key], uiSchema.additionalProperties];
 }
 
-/** The uiSchema the previous tree renders the field `raw` describes with, the entry `entry` reads from the one it
+/** The uiSchema `tree` renders the field `raw` describes with, the entry `entry` reads from the one it
  * renders the field holding it with, `uiSchema`, resolved as the field resolves it: an entry the field has none of is
  * `{}`, and a `ui:definitions` one its `$ref` names is merged beneath it. `undefined` where `uiSchema` is unknown, or
  * offers `anyOf`/`oneOf` ones that could render the field instead, or the entry is no uiSchema, as a function `items`
  */
 function soleUiSchemaOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
-  ctx: TreeContext<T, S, F>,
+  tree: FieldTree<T, S, F>,
   uiSchema: GenericObjectType | undefined,
   raw: S | boolean | undefined,
   entry: (uiSchema: GenericObjectType) => unknown,
@@ -1618,9 +1640,23 @@ function soleUiSchemaOf<T, S extends StrictRJSFSchema, F extends FormContextType
     return undefined;
   }
   return resolveUiSchema<T, S, F>((isObject(raw) ? raw : {}) as S, reached as UiSchema<T, S, F> | undefined, {
-    rootSchema: ctx.oldSchemaUtils.getRootSchema(),
-    uiSchemaDefinitions: ctx.oldTree.uiSchema?.[UI_DEFINITIONS_KEY],
+    rootSchema: tree.schemaUtils.getRootSchema(),
+    uiSchemaDefinitions: tree.uiSchema?.[UI_DEFINITIONS_KEY],
   });
+}
+
+const DATE_WIDGET = /^(alt-?)?(date|datetime|time)(widget)?$/i;
+
+/** Whether the widget `uiSchema` names shows any string, whatever the field's `format`, as every one but a date or time
+ * one is taken to, so that no value the user can see is dropped. A `hidden` one shows no value before or after, so the
+ * `format` hides none. `true` where the walk can't tell the field's uiSchema, which keeps the value
+ */
+function showsAnyString(uiSchema: GenericObjectType | undefined): boolean {
+  if (!uiSchema || ANY_OF_KEY in uiSchema || ONE_OF_KEY in uiSchema) {
+    return true;
+  }
+  const { widget } = getUiOptions(uiSchema);
+  return widget !== undefined && !(typeof widget === 'string' && DATE_WIDGET.test(widget));
 }
 
 /** Where `uiSchema`, the one the field with `layers` renders with, offers `anyOf`/`oneOf` ones, the one its shown
@@ -1674,6 +1710,17 @@ function withOptionUiSchemas(uiSchemas: unknown[]): GenericObjectType[] {
   return found;
 }
 
+/** The uiSchema `tree` renders its root with */
+function rootUiSchemaOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  tree: FieldTree<T, S, F>,
+): GenericObjectType | undefined {
+  const rootSchema = tree.schemaUtils.getRootSchema();
+  return resolveUiSchema<T, S, F>(rootSchema, tree.uiSchema, {
+    rootSchema,
+    uiSchemaDefinitions: tree.uiSchema?.[UI_DEFINITIONS_KEY],
+  });
+}
+
 /** Sanitizes `data` for the field tree it builds, against the tree `previous` built: the diff of the two trees, field by
  * field, as each is rendered (the selected option, the expanded `$ref` cycles). A field that left the tree loses its
  * value, unless the object holds it as an extra key that constrains nothing and renders it. A field whose constraints
@@ -1725,6 +1772,7 @@ export default function sanitizeFieldTree<T, S extends StrictRJSFSchema, F exten
       switchedFrom: edit?.switchedFrom,
       oldData: previous.formData,
       oldTree: previous,
+      newTree: next,
       fillAsFirstRender,
       judgedClears,
       itemMoves,
@@ -1741,10 +1789,8 @@ export default function sanitizeFieldTree<T, S extends StrictRJSFSchema, F exten
       isItem: false,
       hasOld: true,
       oldPath: [],
-      oldUiSchema: resolveUiSchema<T, S, F>(previous.schemaUtils.getRootSchema(), previous.uiSchema, {
-        rootSchema: previous.schemaUtils.getRootSchema(),
-        uiSchemaDefinitions: previous.uiSchema?.[UI_DEFINITIONS_KEY],
-      }),
+      oldUiSchema: rootUiSchemaOf(previous),
+      newUiSchema: rootUiSchemaOf(next),
       oldRetrieved: previous.retrievedSchema,
       newRetrieved: next.retrievedSchema,
     },
