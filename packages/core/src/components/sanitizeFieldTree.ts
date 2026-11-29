@@ -643,8 +643,11 @@ function judge<S extends StrictRJSFSchema>(
     return DROP;
   }
   // A value is rejected by its type only where the new schema declares one that leaves out an old type and can't hold
-  // the value itself, a property as an item, as `sanitizeDataForNewSchema()` reads it
-  if (isHidden || typeChangeClears(before.type, now.type, value, keywordOf(newLayers, 'nullable') === true)) {
+  // the value itself, a property as an item, as `sanitizeDataForNewSchema()` reads it. One declaring none can still be
+  // rendered as an object, by its `properties` or `additionalProperties`, which can't hold another value
+  const rendersObject = newLayers.some((layer) => getSchemaType<S>(layer) === 'object');
+  const heldType = now.type ?? (now.const === undefined && rendersObject ? 'object' : undefined);
+  if (isHidden || typeChangeClears(before.type, heldType, value, keywordOf(newLayers, 'nullable') === true)) {
     return DROP;
   }
   if (now.const !== undefined && !deepEquals(now.const, value)) {

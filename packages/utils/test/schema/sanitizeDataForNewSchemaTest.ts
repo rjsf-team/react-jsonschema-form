@@ -1036,6 +1036,74 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
         ),
       ).toEqual({ q: '2026-01-02', l: ['2026-01-02'] });
     });
+    it('sanitizes a container whose type the new schema drops by the keys and items it declares, as Form does', () => {
+      const sanitize = (to: RJSFSchema, from: RJSFSchema, v: unknown) =>
+        schemaUtils.sanitizeDataForNewSchema(
+          { type: 'object', properties: { v: to } },
+          { type: 'object', properties: { v: from } },
+          { v },
+        );
+      const object: RJSFSchema = { type: 'object', properties: { a: { type: 'string' } } };
+      expect(sanitize({ properties: { b: { type: 'string' } } }, object, { a: 'x', b: 'y' })).toEqual({
+        v: { b: 'y' },
+      });
+      expect(sanitize({ properties: { a: { type: 'number' } } }, object, { a: 'x' })).toEqual({ v: {} });
+      const filled = { ...object, default: { a: 'x' } };
+      expect(sanitize({ properties: object.properties, default: { a: 'y' } }, filled, { a: 'x' })).toEqual({
+        v: { a: 'y' },
+      });
+      const list: RJSFSchema = { type: 'array', items: { type: ['string', 'number'] } };
+      expect(sanitize({ items: { type: 'number' } }, list, ['a', 1])).toEqual({ v: [1] });
+    });
+    it('judges the type of an item by the branch its own value picks, as Form does', () => {
+      testValidator.setReturnValues?.({ isValid: (_, value) => typeof value === 'number' });
+      const items = (schema: RJSFSchema): RJSFSchema => ({ type: 'array', items: schema });
+      const conditional: RJSFSchema = { if: { type: 'number' }, then: { type: 'number' }, else: { type: 'string' } };
+      expect(
+        schemaUtils.sanitizeDataForNewSchema(items(conditional), items({ type: ['number', 'string'] }), [5, 'a']),
+      ).toStrictEqual([5, 'a']);
+      // The branch the array picks holds the item, the one the item picks doesn't
+      testValidator.setReturnValues?.({ isValid: (_, value) => typeof value !== 'string' || value.length >= 3 });
+      const byLength: RJSFSchema = { if: { minLength: 3 }, then: { type: 'string' }, else: { type: 'number' } };
+      expect(
+        schemaUtils.sanitizeDataForNewSchema(items(byLength), items({ type: ['number', 'string'] }), ['ab']),
+      ).toStrictEqual([]);
+      testValidator.reset?.();
+    });
+    it('reads the type an untyped schema holds a value by off what it renders and off its options', () => {
+      const object: RJSFSchema = { type: 'object', properties: { a: { type: 'string' } } };
+      const definitions: RJSFSchema['definitions'] = { object, number: { type: 'number' } };
+      const refUtils = createSchemaUtils({ validator: testValidator }, { definitions });
+      const sanitize = (to: RJSFSchema, v: unknown) =>
+        refUtils.sanitizeDataForNewSchema(
+          { type: 'object', properties: { v: to } },
+          { type: 'object', properties: { v: { type: ['string', 'integer'] } } },
+          { v },
+        );
+      expect(sanitize({ additionalProperties: { type: 'string' } }, 'abc')).toEqual({});
+      expect(sanitize({ patternProperties: { '^x': { type: 'string' } } }, 'abc')).toEqual({});
+      const refs: RJSFSchema = { anyOf: [{ $ref: '#/definitions/object' }, { $ref: '#/definitions/number' }] };
+      expect(sanitize(refs, 'abc')).toEqual({});
+      expect(sanitize(refs, 5)).toEqual({ v: 5 });
+      expect(sanitize({ anyOf: [{ properties: object.properties }, { type: 'number' }] }, 'abc')).toEqual({});
+      const besideOptions: RJSFSchema = { properties: object.properties, oneOf: [{ type: 'number' }, object] };
+      expect(sanitize(besideOptions, 5)).toEqual({ v: 5 });
+      expect(sanitize(besideOptions, 'abc')).toEqual({});
+      const besideUntyped: RJSFSchema = { properties: object.properties, oneOf: [{ title: 'x' }, { type: 'number' }] };
+      expect(sanitize(besideUntyped, 'abc')).toEqual({});
+      expect(sanitize({ anyOf: [true, { type: 'number' }] }, 'abc')).toEqual({ v: 'abc' });
+      expect(sanitize({ anyOf: [{ anyOf: [{ type: 'number' }, { type: 'null' }] }, object] }, 'abc')).toEqual({
+        v: 'abc',
+      });
+    });
+    it('keeps a null a nullable option of the new schema holds', () => {
+      const typed = (v: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { v } });
+      const options: RJSFSchema = { anyOf: [{ type: ['string'], nullable: true }, { type: 'boolean' }] };
+      expect(
+        schemaUtils.sanitizeDataForNewSchema(typed(options), typed({ type: ['number', 'null'] }), { v: null }),
+      ).toEqual({ v: null });
+      expect(schemaUtils.sanitizeDataForNewSchema(typed(options), typed({ type: 'number' }), { v: 5 })).toEqual({});
+    });
     it('keeps a null as the new schema adds nullable: true', () => {
       const typed = (v: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { v } });
       expect(
