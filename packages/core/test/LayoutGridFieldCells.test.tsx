@@ -1164,6 +1164,87 @@ describe('a discriminated cell of a layout grid', () => {
     expect(screen.queryByLabelText('YY')).not.toBeInTheDocument();
   });
 
+  // Person requires one of `XX` and `ZZ`, which `{ kind }` alone holds neither of, so it is asked about its free string
+  it('keeps the cells of an option requiring one of several fields with an invalid one through a retyped discriminator (#5982)', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            {
+              title: 'Person',
+              properties: {
+                kind: { type: 'string', title: 'Kind', default: 'person' },
+                XX: { type: 'string', title: 'XX', format: 'email' },
+                ZZ: { type: 'string', title: 'ZZ' },
+              },
+              anyOf: [{ required: ['XX'] }, { required: ['ZZ'] }],
+            },
+            {
+              title: 'Company',
+              properties: {
+                kind: { type: 'string', title: 'Kind', default: 'company' },
+                YY: { type: 'string', title: 'YY' },
+              },
+            },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      'ui:field': 'LayoutGridField',
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.XX', 'thing.YY'] }] },
+    };
+    createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'person', XX: 'q@e.se' } } });
+    const kindCell = () => document.getElementById('root_thing_kind');
+    await user.clear(kindCell()!);
+    await user.type(screen.getByLabelText('XX'), '@');
+
+    await user.type(kindCell()!, 'p');
+
+    expect(screen.getByLabelText('XX')).toHaveValue('q@e.se@');
+    expect(screen.queryByLabelText('YY')).not.toBeInTheDocument();
+  });
+
+  // B and C both pin `beta`, so the cells are matched again rather than kept on A, as `MultiSchemaField` matches them
+  it('leaves the cells of the option a retyped discriminator two other options pin (#5982)', async () => {
+    const option = (title: string, kind: string, key: string): RJSFSchema => ({
+      title,
+      properties: { kind: { type: 'string', title: 'Kind', default: kind }, [key]: { type: 'string', title: key } },
+      additionalProperties: false,
+    });
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          properties: { kind: { type: 'string', title: 'Kind' } },
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            option('Option A', 'alpha', 'XX'),
+            option('Option B', 'beta', 'YY'),
+            option('Option C', 'beta', 'ZZ'),
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      'ui:field': 'LayoutGridField',
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.XX', 'thing.YY', 'thing.ZZ'] }] },
+    };
+    createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'alpha' } } });
+    const kindCell = () => document.getElementById('root_thing_kind');
+    await user.type(screen.getByLabelText('XX'), 'q');
+    await user.clear(kindCell()!);
+
+    await user.type(kindCell()!, 'beta');
+
+    expect(screen.getByLabelText('YY')).toBeInTheDocument();
+    expect(screen.queryByLabelText('XX')).not.toBeInTheDocument();
+  });
+
   // The `allOf` list merges into A×X and A×Y, which both pin `kind: 'a'`
   const sharedValueSchema: RJSFSchema = {
     type: 'object',

@@ -1311,6 +1311,131 @@ describe('option selection as form state', () => {
       expect(node.querySelector('#root_x')).not.toBeInTheDocument();
     });
 
+    // Other was shown for `beta` before any edit, so an edit to `x` keeps it although B alone pins `beta`
+    it.each([
+      ['on the plain form', {}],
+      ['under liveOmit', { omitExtraData: true, liveOmit: 'onChange' as const }],
+    ])(
+      'keeps an option shown for a value another option pins while the user types elsewhere, %s (#5982)',
+      async (_, props) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            { title: 'Other', properties: { kind: { type: 'string' }, x: { type: 'string' } } },
+            { title: 'B', properties: { kind: { type: 'string', default: 'beta' }, y: { type: 'string' } } },
+          ],
+        };
+        const { node, onChange } = createFormComponent({ schema, initialFormData: { kind: 'beta', x: 'q' }, ...props });
+
+        await user.type(elementOf(node, '#root_x'), 'wer');
+
+        expect(selectOf(node, 'root__oneof_select')).toHaveValue('0');
+        expect(node.querySelector('#root_x')).toHaveValue('qwer');
+        expect(onChange.mock.lastCall?.[0].formData).toEqual({ kind: 'beta', x: 'qwer' });
+      },
+    );
+
+    // The pick of Other was made for `beta`, which Other accepts, so it stands through an edit to the discriminator
+    it('keeps a pick of an option accepting a value another option pins through a retyped discriminator (#5982)', async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          { title: 'B', properties: { kind: { type: 'string', default: 'beta' }, y: { type: 'string' } } },
+          { title: 'C', properties: { kind: { type: 'string', default: 'gamma' }, z: { type: 'string' } } },
+          { title: 'Other', properties: { kind: { type: 'string' }, note: { type: 'string' } } },
+        ],
+      };
+      const { node, onChange } = createFormComponent({ schema, initialFormData: { kind: 'beta' } });
+
+      await user.selectOptions(selectOf(node, 'root__oneof_select'), 'Other');
+
+      expect(selectOf(node, 'root__oneof_select')).toHaveValue('2');
+
+      await user.clear(elementOf(node, '#root_kind'));
+      await user.type(elementOf(node, '#root_kind'), 'custom');
+      await user.type(elementOf(node, '#root_note'), 'hello');
+
+      expect(selectOf(node, 'root__oneof_select')).toHaveValue('2');
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ kind: 'custom', note: 'hello' });
+    });
+
+    // The pick of B was made for `alpha`, but B's own `beta` is what it was left at, so retyping `alpha` goes back to A
+    it('switches back to the option pinning a value retyped after a pick of another (#5982)', async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          { title: 'A', properties: { kind: { type: 'string', default: 'alpha' }, x: { type: 'string' } } },
+          { title: 'B', properties: { kind: { type: 'string', default: 'beta' }, y: { type: 'string' } } },
+        ],
+      };
+      const { node } = createFormComponent({ schema, initialFormData: { kind: 'alpha' } });
+      await user.selectOptions(selectOf(node, 'root__oneof_select'), 'B');
+      expect(elementOf(node, '#root_kind')).toHaveValue('beta');
+      await user.clear(elementOf(node, '#root_kind'));
+
+      await user.type(elementOf(node, '#root_kind'), 'alpha');
+
+      expect(selectOf(node, 'root__oneof_select')).toHaveValue('0');
+      expect(node.querySelector('#root_x')).toBeInTheDocument();
+    });
+
+    // Person requires one of `x` and `z`, which `{ kind }` alone holds neither of, so it is asked about its free string
+    it('keeps an option requiring one of several fields with an invalid one through a retyped discriminator (#5982)', async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          {
+            title: 'Person',
+            properties: {
+              kind: { type: 'string', default: 'person' },
+              x: { type: 'string', format: 'email' },
+              z: { type: 'string' },
+            },
+            anyOf: [{ required: ['x'] }, { required: ['z'] }],
+          },
+          { title: 'Company', properties: { kind: { type: 'string', default: 'company' }, y: { type: 'string' } } },
+        ],
+      };
+      const { node, onChange } = createFormComponent({ schema, initialFormData: { kind: 'person', x: 'q@e.se' } });
+      await user.clear(elementOf(node, '#root_kind'));
+      await user.type(elementOf(node, '#root_x'), '@');
+
+      await user.type(elementOf(node, '#root_kind'), 'p');
+
+      expect(selectOf(node, 'root__oneof_select')).toHaveValue('0');
+      expect(node.querySelector('#root_x')).toHaveValue('q@e.se@');
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ kind: 'p', x: 'q@e.se@' });
+    });
+
+    // As above with an integer discriminator, which a value's guessed type `number` still allows
+    it('keeps an option requiring one of several fields through a retyped integer discriminator (#5982)', async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          {
+            title: 'Person',
+            properties: { kind: { type: 'integer', default: 1 }, x: { type: 'string', format: 'email' }, z: {} },
+            anyOf: [{ required: ['x'] }, { required: ['z'] }],
+          },
+          { title: 'Company', properties: { kind: { type: 'integer', default: 2 }, y: { type: 'string' } } },
+        ],
+      };
+      const { node, onChange } = createFormComponent({ schema, initialFormData: { kind: 1, x: 'q@e.se' } });
+      await user.clear(elementOf(node, '#root_kind'));
+      await user.type(elementOf(node, '#root_x'), '@');
+
+      await user.type(elementOf(node, '#root_kind'), '3');
+
+      expect(selectOf(node, 'root__oneof_select')).toHaveValue('0');
+      expect(node.querySelector('#root_x')).toHaveValue('q@e.se@');
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ kind: 3, x: 'q@e.se@' });
+    });
+
     // Without a discriminator, an edit to the object as a whole is matched again however the field is told apart
     it('matches the options again when a key is added to an object with no discriminator', async () => {
       const schema: RJSFSchema = {

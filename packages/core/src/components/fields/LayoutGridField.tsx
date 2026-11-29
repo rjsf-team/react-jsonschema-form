@@ -498,8 +498,9 @@ function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType
     return at < 0 ? undefined : { options, list, index: at };
   }
   const index = shownOption<T, S, F>(schemaUtils, selection, options, data, discriminator);
-  return pinsValue<T, S, F>(schemaUtils, options[index], discriminator, value) ||
-    matchesOption<T, S, F>(schemaUtils, options[index], data, discriminator)
+  const pins = (option: S) => pinsValue<T, S, F>(schemaUtils, option, discriminator, value);
+  return pins(options[index]) ||
+    (!options.some(pins) && matchesOption<T, S, F>(schemaUtils, options[index], data, discriminator))
     ? { options, list, index }
     : undefined;
 }
