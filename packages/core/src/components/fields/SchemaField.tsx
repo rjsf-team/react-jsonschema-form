@@ -65,13 +65,13 @@ import {
   UI_WIDGET_KEY,
   uiBooleanOption,
 } from '@rjsf/utils';
-import type { JSONSchema7TypeName } from 'json-schema';
 
 import fieldLabelForLog from '../../fieldLabelForLog.ts';
 import hasOptionLabels from '../../hasOptionLabels.ts';
 import { useShownOption } from '../../hooks/useOptionSelection.ts';
 import useSendBlur from '../../hooks/useSendBlur.ts';
 import useUiState from '../../hooks/useUiState.ts';
+import type { SchemaTypeName } from '../schemaTypeName.ts';
 import { retrievedOptionsOf, shownOption as pickShownOption } from '../uiState.ts';
 import type { UiState } from '../uiState.ts';
 import UiStateContext from '../UiStateContext.ts';
@@ -1097,7 +1097,7 @@ export function schemaFieldFallbackType<T, S extends StrictRJSFSchema, F extends
   uiSchema: UiSchema<T, S, F>,
   formData: T | undefined,
   depth: number,
-): JSONSchema7TypeName | undefined {
+): SchemaTypeName | undefined {
   if (!registry.globalFormOptions.useFallbackUiForUnsupportedType) {
     return undefined;
   }

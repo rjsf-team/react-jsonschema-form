@@ -13,16 +13,6 @@ exports[`RatingWidget > renders in disabled state 1`] = `
     >
       <input
         aria-describedby="test-id__error test-id__description test-id__help"
-        aria-label="0 stars"
-        class="mask mask-star-2 bg-orange-400"
-        disabled=""
-        name="test-id"
-        required=""
-        type="radio"
-        value="0"
-      />
-      <input
-        aria-describedby="test-id__error test-id__description test-id__help"
         aria-label="1 star"
         class="mask mask-star-2 bg-orange-400"
         disabled=""
@@ -61,6 +51,16 @@ exports[`RatingWidget > renders in disabled state 1`] = `
         required=""
         type="radio"
         value="4"
+      />
+      <input
+        aria-describedby="test-id__error test-id__description test-id__help"
+        aria-label="5 stars"
+        class="mask mask-star-2 bg-orange-400"
+        disabled=""
+        name="test-id"
+        required=""
+        type="radio"
+        value="5"
       />
     </div>
   </div>
@@ -80,16 +80,6 @@ exports[`RatingWidget > renders in readonly state 1`] = `
     >
       <input
         aria-describedby="test-id__error test-id__description test-id__help"
-        aria-label="0 stars"
-        class="mask mask-star-2 bg-orange-400"
-        disabled=""
-        name="test-id"
-        required=""
-        type="radio"
-        value="0"
-      />
-      <input
-        aria-describedby="test-id__error test-id__description test-id__help"
         aria-label="1 star"
         class="mask mask-star-2 bg-orange-400"
         disabled=""
@@ -128,6 +118,16 @@ exports[`RatingWidget > renders in readonly state 1`] = `
         required=""
         type="radio"
         value="4"
+      />
+      <input
+        aria-describedby="test-id__error test-id__description test-id__help"
+        aria-label="5 stars"
+        class="mask mask-star-2 bg-orange-400"
+        disabled=""
+        name="test-id"
+        required=""
+        type="radio"
+        value="5"
       />
     </div>
   </div>
@@ -147,16 +147,6 @@ exports[`RatingWidget > renders with default props (value=0) 1`] = `
     >
       <input
         aria-describedby="test-id__error test-id__description test-id__help"
-        aria-label="0 stars"
-        checked=""
-        class="mask mask-star-2 bg-orange-400"
-        name="test-id"
-        required=""
-        type="radio"
-        value="0"
-      />
-      <input
-        aria-describedby="test-id__error test-id__description test-id__help"
         aria-label="1 star"
         class="mask mask-star-2 bg-orange-400"
         name="test-id"
@@ -190,6 +180,15 @@ exports[`RatingWidget > renders with default props (value=0) 1`] = `
         required=""
         type="radio"
         value="4"
+      />
+      <input
+        aria-describedby="test-id__error test-id__description test-id__help"
+        aria-label="5 stars"
+        class="mask mask-star-2 bg-orange-400"
+        name="test-id"
+        required=""
+        type="radio"
+        value="5"
       />
     </div>
   </div>
@@ -209,15 +208,6 @@ exports[`RatingWidget > renders with maximum stars from schema 1`] = `
     >
       <input
         aria-describedby="test-id__error test-id__description test-id__help"
-        aria-label="0 stars"
-        class="mask mask-star-2 bg-orange-400"
-        name="test-id"
-        required=""
-        type="radio"
-        value="0"
-      />
-      <input
-        aria-describedby="test-id__error test-id__description test-id__help"
         aria-label="1 star"
         class="mask mask-star-2 bg-orange-400"
         name="test-id"
@@ -252,6 +242,15 @@ exports[`RatingWidget > renders with maximum stars from schema 1`] = `
         type="radio"
         value="4"
       />
+      <input
+        aria-describedby="test-id__error test-id__description test-id__help"
+        aria-label="5 stars"
+        class="mask mask-star-2 bg-orange-400"
+        name="test-id"
+        required=""
+        type="radio"
+        value="5"
+      />
     </div>
   </div>
 </DocumentFragment>
@@ -268,15 +267,6 @@ exports[`RatingWidget > renders with value=3 1`] = `
       id="test-id"
       role="radiogroup"
     >
-      <input
-        aria-describedby="test-id__error test-id__description test-id__help"
-        aria-label="0 stars"
-        class="mask mask-star-2 bg-orange-400"
-        name="test-id"
-        required=""
-        type="radio"
-        value="0"
-      />
       <input
         aria-describedby="test-id__error test-id__description test-id__help"
         aria-label="1 star"
@@ -313,6 +303,15 @@ exports[`RatingWidget > renders with value=3 1`] = `
         required=""
         type="radio"
         value="4"
+      />
+      <input
+        aria-describedby="test-id__error test-id__description test-id__help"
+        aria-label="5 stars"
+        class="mask mask-star-2 bg-orange-400"
+        name="test-id"
+        required=""
+        type="radio"
+        value="5"
       />
     </div>
   </div>

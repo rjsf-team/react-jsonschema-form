@@ -7,8 +7,8 @@ import { render, screen } from '@testing-library/react';
 const schema: RJSFSchema = { type: 'number', title: 'Amount' };
 const uiSchema: UiSchema = { 'ui:allowClearTextInputs': true };
 
-/** Checks a theme's `allowClearTextInputs` clear button: offered for a value there is to clear, and leaving nothing
- * beside the input for a value of `0`, which a bare `value && <ClearButton />` renders as the text `0`
+/** Checks a theme's `allowClearTextInputs` clear button: offered for a value there is to clear, `0` among them, which a
+ * bare `value && <ClearButton />` renders as the text `0` instead
  *
  * @param Form - The theme's `Form`
  * @param [clearButtonName=/clear input/i] - The accessible name of the theme's clear button
@@ -20,11 +20,11 @@ export function clearButtonTests(Form: ComponentType<FormProps>, clearButtonName
       expect(screen.getByRole('button', { name: clearButtonName })).toBeInTheDocument();
     });
 
-    test('renders nothing beside the input for a value of 0', () => {
+    test('offers the clear button and no stray text for a value of 0', () => {
       const { container } = render(
         <Form schema={schema} uiSchema={uiSchema} validator={validator} initialFormData={0} />,
       );
-      expect(screen.queryByRole('button', { name: clearButtonName })).toBeNull();
+      expect(screen.getByRole('button', { name: clearButtonName })).toBeInTheDocument();
       expect(container).not.toHaveTextContent(/0/);
     });
 
