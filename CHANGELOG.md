@@ -7,6 +7,14 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 # 7.0.0-beta.2
 
+## @rjsf/antd
+
+- Fix `RangeWidget` writing a number to a field with no `type`, or one that allows both, whose `enum` or `const` lists numeric strings ([#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996))
+
+## @rjsf/chakra-ui
+
+- Fix `RangeWidget` writing a number to a field with no `type`, or one that allows both, whose `enum` or `const` lists numeric strings ([#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996))
+
 ## @rjsf/core
 
 - Fix `AnyOfField` and `OneOfField` ignoring a pick in the option selector of a field that declares a `discriminator`, which left the data and the selector on the option shown before, including a pick of an option that sets no `discriminator` value where the field gives that property a `default` ([#5945](https://github.com/rjsf-team/react-jsonschema-form/pull/5945))
@@ -42,6 +50,26 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix `Form` showing the first of the `oneOf`/`anyOf` options that share the data's `discriminator` value, such as the options an `allOf` list merges with the field's own, where the data matches a later one, hiding the fields the data fills, or where the user picks a later one, in a `LayoutGridField`'s cells too, and a `LayoutGridField` showing none of the options' cells where the value is pinned by an `enum` ([#5975](https://github.com/rjsf-team/react-jsonschema-form/pull/5975), [#5957](https://github.com/rjsf-team/react-jsonschema-form/issues/5957))
 - Fix a `LayoutGridField`'s option selector dropping the `discriminator` value from the data, and showing none of the option's cells, when the user picks an option whose discriminator is pinned by an `enum` of one value rather than a `const` or `default` ([#5983](https://github.com/rjsf-team/react-jsonschema-form/pull/5983), [#5981](https://github.com/rjsf-team/react-jsonschema-form/issues/5981))
 - Fix `RatingWidget` writing a number to a field with no `type`, or one that allows both, whose `enum` or `const` lists numeric strings ([#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996))
+
+## @rjsf/daisyui
+
+- Fix `RatingWidget` writing a number to a field with no `type`, or one that allows both, whose `enum` or `const` lists numeric strings ([#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996))
+
+## @rjsf/fluentui-rc
+
+- Fix `RangeWidget` writing a number to a field with no `type`, or one that allows both, whose `enum` or `const` lists numeric strings ([#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996))
+
+## @rjsf/mantine
+
+- Fix `RangeWidget` writing a number to a field with no `type`, or one that allows both, whose `enum` or `const` lists numeric strings ([#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996))
+
+## @rjsf/mui
+
+- Fix `RangeWidget` writing a number to a field with no `type`, or one that allows both, whose `enum` or `const` lists numeric strings ([#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996))
+
+## @rjsf/shadcn
+
+- Fix `RangeWidget` writing a number to a field with no `type`, or one that allows both, whose `enum` or `const` lists numeric strings ([#5996](https://github.com/rjsf-team/react-jsonschema-form/pull/5996))
 
 ## @rjsf/utils
 

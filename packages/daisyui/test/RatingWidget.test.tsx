@@ -139,6 +139,14 @@ describe('RatingWidget', () => {
     expect(asFragment()).toMatchSnapshot();
   });
 
+  test('checks the star of a rating of 0', () => {
+    const { getByRole } = render(
+      <RatingWidget {...makeWidgetMockProps({ value: 0, schema: { type: 'integer', minimum: 0, maximum: 5 } })} />,
+    );
+
+    expect(getByRole('radio', { name: '0 stars' })).toBeChecked();
+  });
+
   test('renders with value=3', () => {
     const { asFragment } = render(
       <RatingWidget

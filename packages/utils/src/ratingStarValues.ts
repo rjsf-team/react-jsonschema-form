@@ -1,4 +1,4 @@
-import { listedNumericValues } from './numericWidgetStoresString.ts';
+import numericWidgetStoresString, { listedNumericValues } from './numericWidgetStoresString.ts';
 import toNumericValue from './toNumericValue.ts';
 import type { RJSFSchema, StrictRJSFSchema } from './types.ts';
 
@@ -17,11 +17,12 @@ function wholeMultiple(unit: number) {
 }
 
 /** The values of the stars a rating widget draws, at most as many as the `stars` option, or the default 5 for a `stars`
- * that isn't a number, and within 1-5: the numbers the schema's `const` or `enum` lists that its bounds allow, or else
- * each whole step its bounds allow, from its `minimum`, or the first whole number or multiple of `multipleOf` above its
- * `exclusiveMinimum`, or 1 if it has neither, or the highest its upper bound allows where that is less. A step is 1, or
- * the first multiple of `multipleOf` that is no less. At least one star is drawn, so a schema no value meets draws one
- * it rejects. A numeric string counts as its number, as a JSON schema or uiSchema can hold one
+ * that isn't a number, and within 1-5: the numbers the schema's `const` or `enum` lists, of the kind its `type` has a
+ * star write, that its bounds allow, or else each whole step its bounds allow, from its `minimum`, or the first whole
+ * number or multiple of `multipleOf` above its `exclusiveMinimum`, or 1 if it has neither, or the highest its upper
+ * bound allows where that is less. A step is 1, or the first multiple of `multipleOf` that is no less. At least one star
+ * is drawn, so a schema no value meets draws one it rejects. A numeric string counts as its number, as a JSON schema or
+ * uiSchema can hold one
  *
  * @param schema - The schema of the field
  * @param stars - The `stars` option, which a JSON uiSchema can hold as anything
@@ -46,13 +47,17 @@ export default function ratingStarValues<S extends StrictRJSFSchema = RJSFSchema
     (value) => typeof value === 'number' || String(Number(value)) === value,
   );
   if (listed.length > 0) {
+    // A `type` decides whether a star writes a string, so a value listed as the other kind would be written as one the
+    // list doesn't hold. With no `type`, what is written follows the value, so both kinds count
+    const writtenType = numericWidgetStoresString(schema, undefined) ? 'string' : 'number';
     const allowed = listed.filter(
       (value) =>
-        typeof value !== 'number' ||
-        (value >= lowest &&
-          value > above &&
-          isAllowed(value) &&
-          (!multipleOf || Number.isInteger(withoutFloatNoise(value / multipleOf)))),
+        (types.length === 0 || typeof value === writtenType) &&
+        (typeof value !== 'number' ||
+          (value >= lowest &&
+            value > above &&
+            isAllowed(value) &&
+            (!multipleOf || Number.isInteger(withoutFloatNoise(value / multipleOf))))),
     );
     // A number and the string it is written as are one star
     const values = new Set((allowed.length > 0 ? allowed : listed.slice(0, 1)).map(Number));
@@ -65,7 +70,8 @@ export default function ratingStarValues<S extends StrictRJSFSchema = RJSFSchema
   const onStep = (value: number, round: (value: number) => number, unit: number) =>
     unit ? withoutFloatNoise(round(withoutFloatNoise(value / unit)) * unit) : value;
   let first = onStep(lowest === -Infinity ? 1 : lowest, Math.ceil, multipleOf);
-  if (first <= above) {
+  // Dividing by a large unit can round a small minimum away, which leaves the multiple below it
+  if (first <= above || first < lowest) {
     first = multipleOf ? withoutFloatNoise(first + multipleOf) : Math.floor(first) + 1;
   }
   if (lowest === -Infinity && !isAllowed(first)) {

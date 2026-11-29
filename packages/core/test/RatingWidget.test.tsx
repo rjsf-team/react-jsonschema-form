@@ -63,6 +63,15 @@ describe('RatingWidget', () => {
     });
   });
 
+  describe('checked star', () => {
+    it('checks and fills the star of a rating of 0', () => {
+      renderRating({ minimum: 0, maximum: 2 }, {}, 0);
+
+      expect(star(0)).toBeChecked();
+      expect(screen.getAllByRole('radio').map((radio) => radio.textContent)).toEqual(['★', '☆', '☆']);
+    });
+  });
+
   describe('native submit', () => {
     it('posts a rating of 0 as 0', () => {
       const { node } = renderRating({ minimum: 0, maximum: 5 }, {}, 0);
