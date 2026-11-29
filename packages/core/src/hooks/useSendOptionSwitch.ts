@@ -12,6 +12,7 @@ import {
   isConstant,
   isPlainObject,
   isWholeValueSelect,
+  namesEveryType,
   toConstant,
 } from '@rjsf/utils';
 
@@ -82,6 +83,11 @@ function rendersItemsAlike<T, S extends StrictRJSFSchema, F extends FormContextT
   );
 }
 
+/** Whether the `type` a schema holding options declares beside them, if any, allows `null` */
+function ownTypeAllowsNull<S extends StrictRJSFSchema>({ type, nullable }: S): boolean {
+  return type === undefined || nullable === true || namesEveryType('null', type);
+}
+
 /** Returns what sends the change of a `oneOf`/`anyOf` field at `fieldPath` whose option is switched. The option's
  * fields are rendered anew under the new option's schema, so the form drops the fields' own errors under every key the
  * option that was left declared or the data held: a raise of a widget that is gone, or that another widget now renders
@@ -140,13 +146,15 @@ export default function useSendOptionSwitch(fieldPath: FieldPath) {
       const held = typeof formData === 'object' && formData !== null ? Object.keys(formData) : [];
       const gone = new Set([...Object.keys(declaredByOld), ...held].filter((key) => !isKept(key)));
       const isEntry = isEntryPath || hasSchemaMarker(schema, ADDITIONAL_PROPERTY_FLAG);
-      // An entry's `null` option holds `null` rather than the `''` of a cleared value, which no such option takes and
-      // which would reload as another option. Elsewhere it holds nothing, see `formDataForNewOption()`
+      // A `null` option holds `null`, the one value it takes, wherever its field is: holding nothing would fail a
+      // `required` naming the field, and the `''` of a cleared entry would reload as another option. A declared field
+      // whose own `type` leaves `null` out is the exception, since no value fits its `null` option: it holds nothing, so
+      // an optional one can still be submitted
       const isNullOption =
         newOption !== undefined &&
         (newOption.type === 'null' || (isConstant<S>(newOption) && toConstant<S>(newOption) === null));
       const value =
-        isEntry && newFormData === undefined && isNullOption
+        newFormData === undefined && isNullOption && (isEntry || ownTypeAllowsNull(schema))
           ? (null as V)
           : storedValue(newFormData, fieldPath, isEntry);
       // The switch clears the discriminator where the option switched to writes no value for it, see
