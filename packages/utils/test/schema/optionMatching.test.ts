@@ -10,6 +10,7 @@ import {
   retrieveSchema,
   schemaKey,
 } from '../../src/index.ts';
+import { calculateIndexScore } from '../../src/schema/getClosestMatchingOption.ts';
 import looseSchema from './graph/looseSchema.ts';
 import { miniValidator } from './graph/miniValidator.ts';
 
@@ -220,6 +221,48 @@ describe('matching options through the schema graph', () => {
     const objectViews = views.filter((view): view is RJSFSchema => typeof view === 'object');
     expect(objectViews).toHaveLength(2);
     expect(getClosestMatchingOption(context, rootSchema, formData, objectViews, 0)).toBe(0);
+  });
+  it.each<[string, unknown, RJSFSchema, RJSFSchema]>([
+    ['a string', 'a', { minLength: 1 }, { if: { const: 'a' }, then: { type: 'string' } }],
+    ['an array', [1], { minItems: 1 }, { if: { minItems: 1 }, then: { type: 'array' } }],
+  ])(
+    'scores the branch of an option holding a condition that applies to %s (#5990)',
+    (_, formData, open, conditional) => {
+      const rootSchema: RJSFSchema = { anyOf: [open, conditional] };
+      const context = { validator: miniValidator() };
+      expect(getClosestMatchingOption(context, rootSchema, formData, [open, conditional])).toBe(1);
+      const views = retrieveSchema(context, rootSchema, rootSchema, formData, true).anyOf ?? [];
+      const objectViews = views.filter((view): view is RJSFSchema => typeof view === 'object');
+      expect(getClosestMatchingOption(context, rootSchema, formData, objectViews)).toBe(1);
+    },
+  );
+  it('scores as an extra key one that only a then without an if declares (#5990)', () => {
+    const option: RJSFSchema = { additionalProperties: true, then: B_NUMBER };
+    const other: RJSFSchema = { properties: { z: { type: 'string' } } };
+    const rootSchema: RJSFSchema = { anyOf: [other, option] };
+    const context = { validator: miniValidator() };
+    expect(calculateIndexScore(context, rootSchema, option, { b: 1 })).toBe(1);
+    const view = retrieveSchema(context, option, rootSchema, { b: 1 });
+    expect(calculateIndexScore(context, rootSchema, view, { b: 1 })).toBe(1);
+  });
+  it('scores the branch of an option two resources share by the $ref of the resource listing it (#5990)', () => {
+    const shared: RJSFSchema[] = [
+      { properties: { kind: { type: 'string' } } },
+      { properties: { kind: { type: 'string' } }, if: { required: ['kind'] }, then: { $ref: '#/$defs/more' } },
+    ];
+    const resource = (id: string, more: RJSFSchema): RJSFSchema => ({
+      $id: id,
+      $defs: { more },
+      type: 'object',
+      properties: { w: { anyOf: shared } },
+    });
+    const r1 = resource('https://example.com/r1', { properties: { z: { type: 'string' } } });
+    const r2 = resource('https://example.com/r2', { properties: { n: { type: 'number' } } });
+    const rootSchema: RJSFSchema = { type: 'object', properties: { r1, r2 } };
+    const context = { validator: miniValidator() };
+    const formData = { w: { kind: 'a', n: 1 } };
+    expect(calculateIndexScore(context, rootSchema, r2, formData)).toBe(3);
+    expect(calculateIndexScore(context, rootSchema, r1, formData)).toBe(2);
   });
   it('picks for data mutated in place since the last call what it holds now, at any depth', () => {
     const options: RJSFSchema[] = [

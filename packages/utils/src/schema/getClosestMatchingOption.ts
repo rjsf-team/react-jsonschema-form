@@ -33,7 +33,7 @@ import buildPlan, { isMergeBuilt, seedsAt, withoutKeys } from './graph/mergePlan
 import type { MergePlan, Seed, Seeding } from './graph/mergePlan.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
-import { readProvenance } from './graph/provenance.ts';
+import { readProvenance, rootProvenance } from './graph/provenance.ts';
 import { declaredProperties, declaresUnconditionally, scopeOf } from './graph/validationTargets.ts';
 import retrieveSchema, {
   extraKeysOf,
@@ -41,6 +41,7 @@ import retrieveSchema, {
   fieldTypeSchema,
   optionMatchKey,
   optionNode,
+  retrieveField,
   stubExistingAdditionalProperties,
 } from './retrieveSchema.ts';
 import { EXTRA_KEY_KEYWORDS } from './schemaKeywords.ts';
@@ -521,18 +522,19 @@ function scoredOption<S extends StrictRJSFSchema, F extends FormContextType>(
   // leaves them to it
   const plan =
     isHandedOut(option) && typeof option[REF_KEY] !== 'string' ? undefined : planAt<S, F>(context, { graph, seeds });
-  let retrieved: S | undefined;
-  const retrievedOption = () => {
-    retrieved ??= retrieveSchema<unknown, S, F>(context, option, rootSchema, formData);
-    return retrieved;
-  };
+  // An option object two resources share resolves the `$ref`s it holds where it is listed
+  const retrievedIn = (viewContext: SchemaContext<S, F>) =>
+    where === undefined
+      ? retrieveSchema<unknown, S, F>(viewContext, option, rootSchema, formData)
+      : retrieveField<S, F>(viewContext, rootProvenance<S>(graph, seeds), formData);
   // Retrieval throws on a reference that resolves to nothing, so such an option is never retrieved here
   const broken = seeds.some(({ node }) => reachesBrokenRef<S>(graph, node));
+  // Nor are the `then`, `else` and `dependencies` schemas of such an option told apart by the data
   const declares = (key: string) =>
     seeds.some(({ node }) => declaresUnconditionally<S>(graph, node, key)) ||
-    (plan !== undefined && seeds.some(({ node }) => declaredProperties<S>(graph, node, key).length > 0));
+    (broken && plan !== undefined && seeds.some(({ node }) => declaredProperties<S>(graph, node, key).length > 0));
   const schema = plan?.schema ?? option;
-  const isRetrievable = isObject(formData) && !broken && plan !== undefined;
+  const isRetrievable = !broken && plan !== undefined;
   // An option of a list no field is known to offer, as one built in code or a copy passed without its `offeredBy`,
   // reads an absent keyword as `'forbid'`, since only the field offering it says whether it stubs those keys itself;
   // so does a handed-out option, which is read as retrieval left it whatever `offeredBy` says
@@ -547,19 +549,22 @@ function scoredOption<S extends StrictRJSFSchema, F extends FormContextType>(
       scopeOf(graph, node, 'unconditional').some(({ raw }) => IF_KEY in raw || DEPENDENCIES_KEY in raw),
     );
   if (isRetrievable && isConditional()) {
-    const shown = retrieveSchema<unknown, S, F>(stubContext, option, rootSchema, formData);
-    return scoredOption<S, F>(context, shown, rootSchema, formData);
+    return scoredOption<S, F>(context, retrievedIn(stubContext), rootSchema, formData);
   }
   // An `allOf` entry can name the extra-key keywords, which retrieval merges into the option the field shows, so the
   // keys it takes are read off that option. One reaching a reference that resolves to nothing has no merge to read them
   // off
-  const merges = isRetrievable && plan.chains.some((chain) => chain.has(ALL_OF_KEY));
-  const keyed = merges
-    ? EXTRA_KEY_KEYWORDS.reduce<S>((copy, keyword) => {
-        const value: unknown = Reflect.get(retrievedOption(), keyword);
-        return value === undefined ? withoutKeys<S>(copy, keyword) : { ...copy, [keyword]: value };
-      }, schema)
-    : schema;
+  const merged =
+    isObject(formData) && isRetrievable && plan.chains.some((chain) => chain.has(ALL_OF_KEY))
+      ? retrievedIn(context)
+      : undefined;
+  const keyed =
+    merged === undefined
+      ? schema
+      : EXTRA_KEY_KEYWORDS.reduce<S>((copy, keyword) => {
+          const value: unknown = Reflect.get(merged, keyword);
+          return value === undefined ? withoutKeys<S>(copy, keyword) : { ...copy, [keyword]: value };
+        }, schema);
   if (!isObject(formData) || !allowsAdditionalProperties<S, F>(stubContext, keyed)) {
     return { schema, plan };
   }
