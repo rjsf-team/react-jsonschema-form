@@ -2637,7 +2637,7 @@ A validator package that has to tell which resource of the root a `$ref` names u
 
 ### numericWidgetStoresString&lt;S extends StrictRJSFSchema = RJSFSchema>()
 
-Reports whether a widget that draws a number, such as a rating or a slider, writes its value as a string. The schema's type decides, and a type that allows a number too writes one. A schema with no type has only the value to go by, so it writes a number until it holds a string, even for an `enum` of strings.
+Reports whether a widget that draws a number, such as a rating or a slider, writes its value as a string. The schema's type decides. With no type, or one that allows both, the numbers and numeric strings its `enum` or `const` lists decide, where they are all of one kind. Otherwise a type that allows both writes a number, and with no type there is only the value to go by, so it writes a number until it holds a string.
 
 #### Parameters
 
@@ -2650,7 +2650,7 @@ Reports whether a widget that draws a number, such as a rating or a slider, writ
 
 ### offersClearButton()
 
-Reports whether an input with `allowClearTextInputs` offers its clear button: when it shows a value that isn't the number `0`.
+Reports whether an input with `allowClearTextInputs` offers its clear button: when it shows a value.
 A `number`, `date`, `datetime-local`, `month`, `time` or `week` input shows only a value in its type's [syntax](https://html.spec.whatwg.org/multipage/common-microsyntaxes.html) and blanks anything else, `false` included.
 It reads that syntax alone, so a day past its month's end counts as shown.
 Any other input shows whatever isn't an empty string.
@@ -2941,7 +2941,9 @@ Extracts the range spec information `{ step?: number, min?: number, max?: number
 
 ### ratingStarValues&lt;S extends StrictRJSFSchema = RJSFSchema>()
 
-Returns the values of the stars a rating widget draws: one for each whole number from the schema's `minimum` (0 if it has none) up to its `maximum`, but no more than the `stars` option, or the default 5 for a `stars` that isn't a number, and within 1-5. A numeric string counts as its number.
+Returns the values of the stars a rating widget draws, no more than the `stars` option, or the default 5 for a `stars` that isn't a number, and within 1-5.
+They are the numbers the schema's `enum` or `const` lists that its bounds allow, leaving out, where its `type` decides whether a star writes a string or a number, those listed as the other. Where it lists none, they are each whole step the bounds allow, starting at its `minimum`, or the first whole number above its `exclusiveMinimum`, or 1 if it has neither. With a `multipleOf`, and for an `integer`, which takes whole multiples, they start at the first multiple the lower bound allows, or the first that is no less than 1 if there is no lower bound. Where there is none and the upper bound is below that, they start at the highest whole number or multiple the upper bound allows. A step is 1, or the first multiple of `multipleOf` that is no less.
+At least one star is drawn, so a schema no such value meets draws one it rejects. A numeric string counts as its number.
 
 #### Parameters
 

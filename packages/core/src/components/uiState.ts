@@ -26,11 +26,11 @@ import {
   ROOT_FIELD_PATH,
   toFieldPath,
 } from '@rjsf/utils';
-import type { JSONSchema7TypeName } from 'json-schema';
 
 import { isPathPrefix } from './dataPaths.ts';
 import { movedPath, movedPaths } from './keyMove.ts';
 import type { KeyMove, MoveFate } from './keyMove.ts';
+import type { SchemaTypeName } from './schemaTypeName.ts';
 
 /** The option selected for a field's option list, and the field's data it holds for, see `useOptionSelection()` */
 export interface OptionSelection {
@@ -423,7 +423,7 @@ function holdForRendered(
  * a field mounting at the path later knows the type for another's, which an `<Activity>` hiding the field doesn't end
  */
 export interface KeptFallbackType {
-  readonly type: JSONSchema7TypeName;
+  readonly type: SchemaTypeName;
   /** The types the selector offered, so a schema that swaps them for others and back doesn't bring the type back */
   readonly typeList: string;
   readonly owner: object;

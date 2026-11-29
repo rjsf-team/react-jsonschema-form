@@ -1,7 +1,7 @@
 import { offersClearButton, toInputValue } from '../src/index.ts';
 
 describe('offersClearButton()', () => {
-  it.each([[5], [-1.5], [1e21], [1e-7], ['7'], ['0'], ['-.5'], ['1e5'], ['2E-3'], [[1]]])(
+  it.each([[5], [0], [-1.5], [1e21], [1e-7], ['7'], ['0'], ['-.5'], ['1e5'], ['2E-3'], [[1]]])(
     'a number input showing %j offers it',
     (value) => {
       expect(offersClearButton(toInputValue(value), 'number')).toBe(true);
@@ -9,7 +9,6 @@ describe('offersClearButton()', () => {
   );
 
   it.each([
-    [0],
     [false],
     [true],
     [undefined],
@@ -67,15 +66,12 @@ describe('offersClearButton()', () => {
     expect(offersClearButton('#ff0000', 'color')).toBe(false);
   });
 
-  it.each([['text'], ['constructor'], [undefined]])(
-    'a %s input offers it for anything but an empty string or 0',
-    (type) => {
-      expect(offersClearButton(toInputValue(false), type)).toBe(true);
-      expect(offersClearButton('abc', type)).toBe(true);
-      expect(offersClearButton('0', type)).toBe(true);
-      expect(offersClearButton(0, type)).toBe(false);
-      expect(offersClearButton('', type)).toBe(false);
-      expect(offersClearButton(toInputValue({ a: 1 }), type)).toBe(false);
-    },
-  );
+  it.each([['text'], ['constructor'], [undefined]])('a %s input offers it for anything but an empty string', (type) => {
+    expect(offersClearButton(toInputValue(false), type)).toBe(true);
+    expect(offersClearButton('abc', type)).toBe(true);
+    expect(offersClearButton('0', type)).toBe(true);
+    expect(offersClearButton(0, type)).toBe(true);
+    expect(offersClearButton('', type)).toBe(false);
+    expect(offersClearButton(toInputValue({ a: 1 }), type)).toBe(false);
+  });
 });
