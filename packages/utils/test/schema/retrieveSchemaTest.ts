@@ -3659,6 +3659,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       ];
       const properties = { card: string, billing: string };
       const cvc = { properties: { cvc: string } };
+      const placedIn = (field: RJSFSchema): RJSFSchema[] => [field, { type: 'object', properties: { pay: field } }];
 
       describe.each(['anyOf', 'oneOf'] as const)('%s', (list) => {
         it.each<[string, RJSFSchema, RJSFSchema]>([
@@ -3674,7 +3675,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         ])('keeps the list beside %s for the field to offer, with the entries applied', (_, dependent, applied) => {
           const field: RJSFSchema = { type: 'object', properties, ...dependent, [list]: options };
           const offered = { type: 'object', properties, [list]: options };
-          for (const rootSchema of [field, { type: 'object', properties: { pay: field } }]) {
+          for (const rootSchema of placedIn(field)) {
             expect(retrieveSchema({ validator: testValidator }, field, rootSchema, {})).toEqual(offered);
             expect(retrieveSchema({ validator: testValidator }, field, rootSchema, { card: '4', vat: 'V1' })).toEqual({
               ...offered,
@@ -3695,7 +3696,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           'merges the option the data matches of the list beside %s, leaving none to offer',
           (_, dependent, required) => {
             const field: RJSFSchema = { type: 'object', properties, ...dependent, [list]: options };
-            for (const rootSchema of [field, { type: 'object', properties: { pay: field } }]) {
+            for (const rootSchema of placedIn(field)) {
               expect(retrieveSchema({ validator: testValidator }, field, rootSchema, {})).toEqual({
                 type: 'object',
                 title: 'Person',
