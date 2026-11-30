@@ -283,6 +283,8 @@ function EditPersonDialog({ person, onClose }: { person: Person; onClose: () => 
 export default EditPersonDialog;
 ```
 
+Render it with the record to edit and a handler that closes the dialog, for example `<EditPersonDialog person={person} onClose={() => setEditing(false)} />`.
+
 ### Disabling submit when nothing changed
 
 To render from `dirty`, keep it in state from `onChange`. `onChange` fires for every edit and for the reset after a save, so the state follows the user's changes. A prop change, such as a new `schema` filling in a default, updates the status without calling `onChange`; if your form's props change while it is shown, read `getStatus().dirty` after passing them as well. A field typed into and cleared counts as changed, see `dirty` above, so the button stays available after that.
@@ -327,6 +329,8 @@ function PersonForm({ person }: { person: Person }) {
 
 export default PersonForm;
 ```
+
+Render it with the record to edit, for example `<PersonForm person={person} />`.
 
 ## Touched fields
 
