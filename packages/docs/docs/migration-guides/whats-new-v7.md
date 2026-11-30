@@ -12,7 +12,7 @@ This page lists the main features v7 adds for a v6 user, each with a link to its
 
 - It no longer renders Bootstrap 3 markup. `@rjsf/bootstrap3` keeps that markup for apps that still style it; it is deprecated and will be removed in v8. See [Supported themes](../usage/themes.md#supported-themes) and [Bootstrap 3 markup moved from core to @rjsf/bootstrap3](./v7/bootstrap-3-markup-moved-to-bootstrap3.md).
 - Its markup is plain and framework-neutral. Two optional stylesheets style it: `rjsf.css` lays the form out and `rjsf-theme.css` gives it a default look. The `classMap` prop sets or extends the class of each element core renders, so core's markup can be styled with Tailwind. See [Customizing with other frameworks](../usage/themes.md#customizing-with-other-frameworks) and [classMap](../api-reference/form-props.md#classmap).
-- `Form` is a function component and is uncontrolled: `initialFormData` seeds it, and it keeps its own data from then on. See [The formData prop is deprecated in favor of initialFormData](./v7/initial-form-data-replaces-form-data.md).
+- `Form` is a function component. It takes its data as `formData`, which it shows whenever you pass a new value, or as `initialFormData`, a seed it reads on mount and then keeps its own data from. See [Form takes its data as initialFormData or formData](./v7/form-takes-initial-form-data-or-form-data.md).
 
 ## Presentation for theme builders
 
@@ -24,6 +24,7 @@ Before rendering a field, the form now computes its presentation plan: whether t
 
 ## Working with form data
 
+- `initialFormData` seeds a form that owns its data, the way `defaultValue` seeds an `<input>`, so you don't have to store every edit to keep it. `formData` stays the form's data, shown whenever you pass a new value. See [initialFormData](../api-reference/form-props.md#initialformdata) and [formData](../api-reference/form-props.md#formdata).
 - A React Server Component, such as a Next.js App Router page, can import and render `Form` directly, without a `'use client'` module of your own. See [Server components](../01-quickstart.md#server-components).
 - A ref typed `FormRef<T>` reads the current value with `getFormData()`, so you no longer have to copy every `onChange` into state to know what the form holds. See [The imperative handle](../advanced-customization/internals.md#the-imperative-handle).
 - `getStatus()` reports whether the data differs from its baseline, which fields the user touched and how many submits reached the form. You can warn before closing a page with unsaved edits or disable submit until something changed. See [Read the form status](../advanced-customization/internals.md#read-the-form-status) and [Unsaved changes](../usage/submitting.md#unsaved-changes).

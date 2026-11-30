@@ -5,7 +5,7 @@ packages: ['@rjsf/core']
 uses: [form]
 schema: [any-of-one-of, defaults]
 affects: [data]
-related: [selected-option-stays-while-you-type, sanitize-keeps-or-drops-values-by-field-tree]
+related: [selected-option-stays-while-you-type, sanitize-keeps-or-drops-values-by-field-tree, ancestor-default-picks-the-option, a-null-option-stores-null]
 ---
 
 ## Detect
@@ -20,9 +20,9 @@ A field that held nothing, as after a `null` option, and switches to an option w
 No code has to change. Update tests; "before" is what 6.11.0 gives:
 
 - With `{ type: 'object', oneOf: [{ title: 'Obj', type: 'object', required: ['kind'], properties: { kind: { const: 'obj' }, note: { type: 'string', default: 'from-option' }, extra: { type: 'string' } } }, { title: 'None', type: 'null' }], default: { kind: 'obj', extra: 'from-root' } }`, select `None`, then `Obj`. Before: `{ note: 'from-option' }`. After: `{ kind: 'obj', note: 'from-option', extra: 'from-root' }`, the data the form mounted with.
-- With the same `oneOf` as `properties.w.properties.p` and the `default` declared on the root as `{ w: { p: { kind: 'obj', extra: 'from-root' } } }`, the round trip gave `{ w: { p: { note: 'from-option' } } }` and now gives `{ w: { p: { kind: 'obj', note: 'from-option', extra: 'from-root' } } }`.
+- With the same `oneOf` as `properties.w.properties.p` and the `default` declared on the root as `{ w: { p: { kind: 'obj', extra: 'from-root' } } }`, the round trip gave `{ w: { p: { note: 'from-option' } } }` and now gives `{ w: { p: { kind: 'obj', note: 'from-option', extra: 'from-root' } } }`. The form mounted with `{ w: { p: { kind: 'obj', extra: 'from-root' } } }` and now mounts with the data the round trip gives, since [the ancestor's `default` picks the option](./ancestor-default-picks-the-option.md).
 
 ## Verify
 
-- The form still mounts with the same data: `{ w: { p: { kind: 'obj', extra: 'from-root' } } }` in the nested example, before and after. On mount the ancestor's `default` object stands in for the option's own leaf defaults, while the switch writes the option's defaults and the ancestor's fill the keys they leave.
+- In the nested example, the form mounts with `{ w: { p: { kind: 'obj', note: 'from-option', extra: 'from-root' } } }`, the data the round trip gives.
 - An object property of the option still gets the empty object a switch from another object option gives it: with `meta: { type: 'object', properties: { a: { type: 'string' } } }` in `Obj`, the switch from `None` writes `meta: {}`, as before.

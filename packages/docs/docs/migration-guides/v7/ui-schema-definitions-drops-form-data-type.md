@@ -12,7 +12,7 @@ related: []
 
 - Your TypeScript code writes `UiSchemaDefinitions<...>` with a form data type as its first argument.
 - A three-argument `UiSchemaDefinitions<MyFormData, RJSFSchema, MyContext>` fails with `TS2707: Generic type 'UiSchemaDefinitions' requires between 0 and 2 type arguments`.
-- A one- or two-argument `UiSchemaDefinitions<MyFormData>` or `UiSchemaDefinitions<MyFormData, RJSFSchema>` binds `MyFormData` to the schema type `S`. It may compile, or fail with `TS2559: Type 'MyFormData' has no properties in common with type 'JSONSchema7'`, which doesn't mention the dropped parameter.
+- A one- or two-argument `UiSchemaDefinitions<MyFormData>` or `UiSchemaDefinitions<MyFormData, RJSFSchema>` binds `MyFormData` to the schema type `S`. It may compile, or fail with `TS2559: Type 'MyFormData' has no properties in common with type 'StrictRJSFSchema'`, which doesn't mention the dropped parameter.
 
 ## Change
 

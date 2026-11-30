@@ -15,7 +15,7 @@ related: [additional-property-flag-counts-only-when-truthy, rjsf-schema-custom-k
 
 ## Change
 
-A keyword of `JSONSchema7`, or one of the later-draft, OpenAPI and Ajv keywords `@rjsf/utils` declares, such as `marked.$defs`, still reads with its type. For a keyword of your own, such as `marked['x-custom']`, declare it on `JSONSchema7` by module augmentation, as [custom keywords need augmentation](./rjsf-schema-custom-keywords-need-augmentation.md) shows for `RJSFSchema`.
+`RJSFMarkedSchema` is `StrictRJSFSchema & Record<symbol, unknown>`, where it was `JSONSchema7 & Record<string, any> & Record<symbol, boolean | string>`. A keyword of `JSONSchema7`, or one of the later-draft, OpenAPI and Ajv keywords `@rjsf/utils` declares, such as `marked.$defs`, still reads with its type. For a keyword of your own, such as `marked['x-custom']`, declare it on `JSONSchema7` by module augmentation, as [custom keywords need augmentation](./rjsf-schema-custom-keywords-need-augmentation.md) shows for `RJSFSchema`.
 
 A marker's value is `unknown`. Read a flag marker with [`hasSchemaMarker()`](../../api-reference/utility-functions.md#hasschemamarker), which also returns `false` for a boolean subschema:
 

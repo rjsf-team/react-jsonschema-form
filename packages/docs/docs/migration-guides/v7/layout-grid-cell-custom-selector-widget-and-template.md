@@ -5,7 +5,7 @@ packages: ['@rjsf/core']
 uses: [custom-widgets, custom-templates]
 schema: [any-of-one-of]
 affects: [code]
-related: [layout-grid-discriminated-cell-renders-a-field-wrapper]
+related: [layout-grid-discriminated-cell-renders-a-field-wrapper, layout-multi-schema-field-selector-widget-uses-option-indexes]
 ---
 
 ## Detect

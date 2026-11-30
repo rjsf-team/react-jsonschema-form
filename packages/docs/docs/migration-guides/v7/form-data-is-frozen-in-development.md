@@ -1,6 +1,6 @@
 ---
 title: Form data is deep-frozen in development
-description: In development, the `formData` passed to `onChange` and the object you seed the form with are now deep-frozen, so mutating them throws. Change a copy of the data instead of mutating it in place.
+description: In development, the `formData` passed to `onChange` and the object you pass the form as `initialFormData` or `formData` are now deep-frozen, so mutating them throws. Change a copy of the data instead of mutating it in place.
 packages: ['@rjsf/core']
 uses: [form-props]
 schema: []
@@ -16,7 +16,7 @@ related: [callback-form-data-and-retrieved-schemas-are-shared]
 
 ## Change
 
-In development the `formData` passed to `onChange` is deep-frozen, so mutating it throws instead of silently corrupting your state. Only plain objects and arrays are frozen. The seed object, `initialFormData` or `formData`, is frozen too from the form's first edit, validation, submit or reset on, since the form's data shares it. All of it is frozen except the objects and arrays the form filled a default into, which it copied. Change a copy instead:
+In development the `formData` passed to `onChange` is deep-frozen, so mutating it throws instead of silently corrupting your state. Only plain objects and arrays are frozen. The object you pass the form, `initialFormData` or `formData`, is frozen too from the form's first edit, validation, submit or reset on, since the form's data shares it. All of it is frozen except the objects and arrays the form filled a default into, which it copied. Change a copy instead:
 
 ```diff
  const onChange = ({ formData }) => {

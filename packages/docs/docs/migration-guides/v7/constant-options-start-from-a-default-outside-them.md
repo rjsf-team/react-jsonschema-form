@@ -5,7 +5,7 @@ packages: ['@rjsf/core', '@rjsf/utils']
 uses: [form, form-props]
 schema: [any-of-one-of, defaults, enums]
 affects: [data]
-related: [constant-options-replace-a-value-outside-them-with-the-default, constant-options-start-from-an-ancestor-default-constant]
+related: [constant-options-replace-a-value-outside-them-with-the-default, constant-options-start-from-an-ancestor-default-constant, list-of-choices-with-no-default-starts-empty]
 ---
 
 ## Detect
@@ -21,7 +21,7 @@ Such a field started from the first constant, and now starts from the `default` 
 { "type": "string", "default": "blue", "oneOf": [{ "const": "red" }, { "const": "green" }] }
 ```
 
-The same goes for a `default` of `null`, for a list an `allOf` brings in, and for a select over object constants. Under `constAsDefaults: 'always'` the first constant still wins, as it wins over a value in the form data. Under `allOf: 'skipDefaults'`, a field with an `allOf` whose constants sit in an option of its own `anyOf`, such as `"anyOf": [{ "oneOf": [{ "const": … }] }]`, still starts from the first constant.
+The same goes for a `default` of `null`, for a list an `allOf` brings in, and for a select over object constants. Under `constAsDefaults: 'always'` the first constant still wins, as it wins over a value in the form data. Under `allOf: 'skipDefaults'`, a field with an `allOf` whose one constant sits in an option of its own `anyOf`, such as `"anyOf": [{ "oneOf": [{ "const": 3 }] }]`, still starts from that constant.
 
 A field whose `type` doesn't allow `null` takes an ancestor's `null` too, as an `enum` does, where it took its first constant. With this schema and no `formData`, the result was `{ "c": "red" }` and is now `{ "c": null }`, which fails validation as the `enum` field's does:
 

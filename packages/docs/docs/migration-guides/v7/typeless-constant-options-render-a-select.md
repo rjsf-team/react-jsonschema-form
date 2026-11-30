@@ -5,7 +5,7 @@ packages: ['@rjsf/core']
 uses: [form]
 schema: [any-of-one-of, enums, type-lists]
 affects: [appearance, data]
-related: [schema-with-anyof-and-oneof-reads-anyof-first, labelled-boolean-constant-options-default-to-a-select, typeless-falsy-const-writes-data-with-const-as-defaults-never, type-list-field-class-names-the-rendered-field]
+related: [schema-with-anyof-and-oneof-reads-anyof-first, labelled-boolean-constant-options-default-to-a-select, typeless-falsy-const-writes-data-with-const-as-defaults-never, type-list-field-class-names-the-rendered-field, list-of-choices-with-no-default-starts-empty]
 ---
 
 ## Detect
@@ -32,7 +32,7 @@ Object and array constants render through a select whose options are labelled wi
 
 The data changes with it:
 
-- `getDefaultFormState()` fills such a select as a whole, the way it fills a primitive select. A required `oneOf`/`anyOf` select defaults to its own `default`, or else its first constant, honoring `constAsDefaults` (including `skipOneOf`). A required `enum` select is left unfilled, and a picked value is kept. An ancestor's `default` naming one of its constants picks that one, and `ui:initialValue`/`ui:emptyValue` apply as they do to a primitive select. Both used to get an empty `{}`/`[]` that no option allows, and a picked object could be blended with the select's `default`.
+- `getDefaultFormState()` fills such a select as a whole, the way it fills a primitive select. A required `oneOf`/`anyOf` or `enum` select defaults to its own `default`, and is otherwise [left unfilled](./list-of-choices-with-no-default-starts-empty.md), unless it is a `oneOf`/`anyOf` of one constant. A picked value is kept. An ancestor's `default` naming one of its constants picks that one, and `ui:initialValue`/`ui:emptyValue` apply as they do to a primitive select. Both used to get an empty `{}`/`[]` that no option allows, and a picked object could be blended with the select's `default`.
 - `omitExtraData()`, `sanitizeDataForNewSchema()` and the `ui:required` check treat the value as one constant. `omitExtraData`/`liveOmit` keep the picked object or array whole instead of pruning it to nothing, and switching to a schema whose select doesn't offer it clears it. Picking one sanitizes the data a condition on it controls, as picking a primitive option does.
 - An array select offers the `radio` alias as well as `select` and `hidden`, and no longer `checkboxes` or `files`. A multi-select array still has no `radio`.
 - A select whose `type` list names more than one non-`null` type renders through `StringField`, which keeps each option's value. It used to render the field for the first listed type, which was `NullField` for a list starting with `null`, and a list starting with `number` cast every option to a number, so a `true` option wrote `1`.
@@ -49,5 +49,5 @@ If a widget alias stops applying, switch the field to `select`, `radio` or `hidd
 ## Verify
 
 - Each such field renders a select, labelled by its options' titles or JSON.
-- The submitted data holds the picked constant whole, and a required select starts on its `default` or first option.
+- The submitted data holds the picked constant whole, and a required select starts on its `default`, or empty where it has none, unless it is a `oneOf`/`anyOf` of one constant.
 - Three narrower shapes have entries of their own: [a schema with both anyOf and oneOf](./schema-with-anyof-and-oneof-reads-anyof-first.md), [a boolean with labelled constant options](./labelled-boolean-constant-options-default-to-a-select.md) and [a typeless falsy const with constAsDefaults never](./typeless-falsy-const-writes-data-with-const-as-defaults-never.md).

@@ -1,6 +1,6 @@
 ---
 title: Schema keywords of your own are declared by augmenting JSONSchema7
-description: '`RJSFSchema` was `JSONSchema7 & Record<string, any>` and is now `JSONSchema7` augmented with the keywords RJSF reads, so other keywords fail to type-check. Declare yours by augmenting `JSONSchema7` in `declare module ''json-schema''`.'
+description: '`RJSFSchema` was `JSONSchema7 & Record<string, any>` and is now `StrictRJSFSchema`, an interface extending `JSONSchema7` with the keywords RJSF reads, so others fail to type-check. Declare yours by augmenting `JSONSchema7` in `declare module ''json-schema''`.'
 packages: ['@rjsf/utils']
 uses: [typescript]
 schema: []
@@ -17,7 +17,7 @@ related: [rjsf-schema-has-no-index-signature, rjsf-marked-schema-has-no-index-si
 
 ## Change
 
-`RJSFSchema` is `JSONSchema7`, which `@rjsf/utils` augments with the keywords RJSF or its validators read beyond draft 7: `$anchor`, `$dynamicAnchor`, `$dynamicRef`, `$recursiveAnchor`, `$recursiveRef`, `$vocabulary`, `contentSchema`, `dependentRequired`, `dependentSchemas`, `minContains`, `maxContains`, `prefixItems`, `unevaluatedItems` and `unevaluatedProperties` from later drafts, OpenAPI's `discriminator` and `components`, Ajv's `nullable`, `formatMinimum`, `formatMaximum`, `formatExclusiveMinimum` and `formatExclusiveMaximum`, and ajv-errors' `errorMessage`. A schema with keywords of its own declares them the same way, so they type-check at every depth, a property's subschema included:
+`RJSFSchema` is `StrictRJSFSchema`, an interface extending `JSONSchema7`, which `@rjsf/utils` augments with the keywords RJSF or its validators read beyond draft 7: `$anchor`, `$dynamicAnchor`, `$dynamicRef`, `$recursiveAnchor`, `$recursiveRef`, `$vocabulary`, `contentSchema`, `dependentRequired`, `dependentSchemas`, `minContains`, `maxContains`, `prefixItems`, `unevaluatedItems` and `unevaluatedProperties` from later drafts, OpenAPI's `discriminator` and `components`, Ajv's `nullable`, `formatMinimum`, `formatMaximum`, `formatExclusiveMinimum` and `formatExclusiveMaximum`, and ajv-errors' `errorMessage`. A schema with keywords of its own declares them the same way, so they type-check at every depth, a property's subschema included:
 
 ```diff
 -const schema: RJSFSchema = { type: 'object', 'x-group': 'contact' };

@@ -1,8 +1,9 @@
 {
   "reading-form-internals-through-a-ref": ["form-ref-is-a-formref-handle"],
   "form-owns-its-data-breaking-change": [
-    "initial-form-data-replaces-form-data",
-    "form-data-changes-after-mount-are-ignored",
+    "form-takes-initial-form-data-or-form-data",
+    "form-data-shows-each-new-value-you-pass",
+    "initial-form-data-changes-after-mount-are-ignored",
     "refuse-or-rewrite-edits-in-transform-change",
     "defaults-are-filled-in-without-onchange",
     "reset-goes-back-to-the-seed",
@@ -21,10 +22,11 @@
     "edit-clears-validator-errors-of-changed-fields",
     "form-data-is-frozen-in-development"
   ],
-  "the-model": ["initial-form-data-replaces-form-data"],
+  "the-model": ["form-takes-initial-form-data-or-form-data"],
   "what-to-change": [
-    "initial-form-data-replaces-form-data",
-    "form-data-changes-after-mount-are-ignored",
+    "form-takes-initial-form-data-or-form-data",
+    "form-data-shows-each-new-value-you-pass",
+    "initial-form-data-changes-after-mount-are-ignored",
     "refuse-or-rewrite-edits-in-transform-change",
     "defaults-are-filled-in-without-onchange",
     "reset-goes-back-to-the-seed",
@@ -35,7 +37,7 @@
     "custom-field-passes-form-data-to-array-object-field",
     "callback-errors-no-longer-reach-error-boundary"
   ],
-  "show-other-data-after-mount": ["form-data-changes-after-mount-are-ignored"],
+  "show-other-data-after-mount": ["initial-form-data-changes-after-mount-are-ignored"],
   "refuse-or-rewrite-an-edit-in-transformchange": ["refuse-or-rewrite-edits-in-transform-change"],
   "defaults-are-filled-in-without-onchange": [
     "defaults-are-filled-in-without-onchange",
@@ -710,5 +712,48 @@
   "new-types": "../whats-new-v7.md#typescript",
   "type-safe-uischema-opt-in": "../whats-new-v7.md#typescript",
   "new-utility-react-components": "../whats-new-v7.md",
-  "new-utility-functions": "../whats-new-v7.md"
+  "new-utility-functions": "../whats-new-v7.md",
+  "a-default-an-ancestor-declares-picks-the-anyofoneof-option-breaking-change": ["ancestor-default-picks-the-option"],
+  "a-list-of-choices-with-no-default-starts-empty-breaking-change": [
+    "list-of-choices-with-no-default-starts-empty",
+    "const-as-defaults-skip-one-of-deprecated"
+  ],
+  "a-null-option-stores-null-breaking-change": ["a-null-option-stores-null"],
+  "a-field-holding-no-value-shows-neither-branch-of-its-if-breaking-change": [
+    "field-holding-no-value-shows-neither-if-branch",
+    "array-items-if-then-enum-no-longer-multi-select",
+    "if-checks-a-null-value-as-null"
+  ],
+  "an-allof-entrys-unevaluatedproperties-false-closes-the-keys-the-entry-doesnt-declare-breaking-change": [
+    "all-of-unevaluated-properties-closes-other-keys"
+  ],
+  "a-form-passed-formdata-shows-each-new-value-you-pass": ["form-data-shows-each-new-value-you-pass"],
+  "a-layoutmultischemafield-selector-widget-uses-option-indexes-where-options-share-or-dont-pin-a-selector-value-breaking-change": [
+    "layout-multi-schema-field-selector-widget-uses-option-indexes"
+  ],
+  "getclosestmatchingoption-scores-an-options-conditions-for-the-data-breaking-change": [
+    "closest-matching-option-scores-option-conditions"
+  ],
+  "a-then-or-else-list-beside-a-fields-own-oneofanyof-is-merged-with-it-breaking-change": [
+    "then-else-option-list-merges-with-field-options"
+  ],
+  "uischemaoneofanyof-entries-describe-a-fields-own-options-where-an-allof-entry-merges-a-list-with-them-breaking-change": [
+    "ui-schema-option-entries-describe-own-options-with-all-of"
+  ],
+  "totalitems-is-removed-from-the-array-item-templates-breaking-change": ["array-item-templates-lose-total-items"],
+  "an-error-is-named-by-the-label-its-field-shows-breaking-change": [
+    "errors-named-by-the-label-their-field-shows",
+    "missing-property-ignores-ui-schema-title-without-ui-prefix"
+  ],
+  "an-errors-property-writes-dotted-keys-in-brackets-breaking-change": [
+    "error-property-writes-dotted-keys-in-brackets",
+    "validator-cfworker-files-missing-dependency-on-missing-property"
+  ],
+  "rjsfvalidator-cfworker-files-a-missing-dependency-on-the-missing-property-breaking-change": [
+    "validator-cfworker-files-missing-dependency-on-missing-property"
+  ],
+  "getchangedfields-writes-a-deep-paths-dotted-keys-in-brackets-breaking-change": [
+    "get-changed-fields-deep-paths-bracket-dotted-keys"
+  ],
+  "why": ["form-takes-initial-form-data-or-form-data"]
 }

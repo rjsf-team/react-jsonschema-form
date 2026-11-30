@@ -5,7 +5,7 @@ packages: ['@rjsf/core']
 uses: [form-props]
 schema: [defaults]
 affects: [data, code]
-related: [get-default-form-state-fills-null-fields, initial-form-data-replaces-form-data]
+related: [get-default-form-state-fills-null-fields, form-takes-initial-form-data-or-form-data]
 ---
 
 ## Detect
@@ -18,7 +18,7 @@ related: [get-default-form-state-fills-null-fields, initial-form-data-replaces-f
 
 The form fills its seed in with the schema's defaults on mount, and again when the `schema`, a `ui:emptyValue`, `defaultFormStateBehavior` or `additionalPropertiesWhenAbsent` changes. It no longer calls `onChange` for that. v6 called `onChange` for those defaults from its constructor, and the field of a `type: 'null'` schema called `onChange(null)` as it mounted.
 
-If you keep a copy of the data from `onChange`, that copy has no defaults until the first edit. Read `getFormData()` when you need the value with its defaults, or take it from the `onSubmit` event:
+If you keep a copy of the data from `onChange`, that copy has no defaults until the first edit, which holds for the `formData` you pass too: the form shows it with the defaults filled in, and reports them with the first edit. Read `getFormData()` when you need the value with its defaults, or take it from the `onSubmit` event:
 
 ```diff
 -const onChange = ({ formData }) => setData(formData);

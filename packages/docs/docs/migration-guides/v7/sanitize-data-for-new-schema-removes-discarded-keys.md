@@ -18,7 +18,7 @@ related: [sanitize-keeps-or-drops-values-by-field-tree]
 
 These placeholders it used to write are gone, at every level of the data:
 
-- A key the old schema declares and the new one doesn't, or declares with another type, is removed. Before, it was kept holding `undefined`.
+- A key the old schema declares and the new one doesn't, or declares with another type that can't hold its value, is removed. Before, it was kept holding `undefined`.
 - An object property the data doesn't hold, or holds as `null` where neither its type list nor `nullable: true` allows `null`, is left out. Before, it was written as `{}` wherever its schema declares `properties`, and a `null` was kept where it declares none.
 - A key the new schema still declares but whose value it rejects, through its `const`, its `enum`, a `readOnly` `default` or a prefix item the array can't hold, is removed, so the defaults fill it in. An array keeps the items past its prefix that its new items allow, and drops the rest. Before, the key was set to `undefined`, which kept the defaults from reaching it.
 - A key the data already holds as `undefined` keeps it where the old schema declares the same type, `const`, `enum` or constant options, `maxItems` and `default` for it, the `default` the object declares for it included. Otherwise it is removed too, unless a value replaces it, as a top-level clear is when `anyOf`/`oneOf` options are switched.

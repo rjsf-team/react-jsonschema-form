@@ -11,7 +11,7 @@ related: [markdown-needs-markdown-template]
 ## Detect
 
 - `RichDescription.TEST_IDS` or `RichHelp.TEST_IDS` in your tests.
-- Type checker: `Property 'TEST_IDS' does not exist on type '<T = unknown, S extends StrictRJSFSchema = JSONSchema7, F extends FormContextType = object>({ description, registry, uiSchema }: RichDescriptionProps<T, S, F>) => Element'.` (TS2339), and the same for `RichHelp`.
+- Type checker: `Property 'TEST_IDS' does not exist on type '<T = unknown, S extends StrictRJSFSchema = StrictRJSFSchema, F extends FormContextType = object>({ description, registry, uiSchema }: RichDescriptionProps<T, S, F>) => Element'.` (TS2339), and the same for `RichHelp`.
 
 ## Change
 

@@ -5,7 +5,7 @@ packages: ['@rjsf/utils']
 uses: [utils-api, typescript]
 schema: [defaults]
 affects: [data, code]
-related: [defaults-are-filled-in-without-onchange]
+related: [defaults-are-filled-in-without-onchange, a-null-option-stores-null]
 ---
 
 ## Detect
@@ -15,7 +15,7 @@ related: [defaults-are-filled-in-without-onchange]
 
 ## Change
 
-`getDefaultFormState()` now fills in a missing `type: 'null'` value as `null`, the same as the form does (see [Form no longer calls onChange on mount for defaults or null fields](./defaults-are-filled-in-without-onchange.md)). The exception is a value inside an `anyOf`/`oneOf` option that is rendered. Its return type now includes `null`, so narrow the result before you use it:
+`getDefaultFormState()` now fills in a missing `type: 'null'` value as `null`, the same as the form does (see [Form no longer calls onChange on mount for defaults or null fields](./defaults-are-filled-in-without-onchange.md)). The exception is an `anyOf`/`oneOf` option that is rendered, unless [its field is required](./a-null-option-stores-null.md). Its return type now includes `null`, so narrow the result before you use it:
 
 ```diff
 -const defaults: MyData = schemaUtils.getDefaultFormState(schema, formData);

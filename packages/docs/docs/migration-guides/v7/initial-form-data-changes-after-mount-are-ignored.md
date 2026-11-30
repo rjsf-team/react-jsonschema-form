@@ -1,27 +1,26 @@
 ---
-title: A formData that changes after mount no longer replaces the data
-description: 'A `formData` or `initialFormData` passed after mount is now ignored, and a changed `formData` logs a one-time warning in development. Remount the form under a `key` for a different record, or call `setFieldValue()` for an outside edit.'
+title: An initialFormData that changes after mount is ignored
+description: 'A form seeded with `initialFormData` ignores a value passed after mount, as an input ignores a new `defaultValue`, while a changed `formData` is shown. To show other data in such a form, remount it under a `key` or call `setFieldValue()`.'
 packages: ['@rjsf/core']
 uses: [form, form-ref]
 schema: []
 affects: [data, code]
-related: [initial-form-data-replaces-form-data]
+related: [form-takes-initial-form-data-or-form-data]
 ---
 
 ## Detect
 
-- In your code, a `formData` or `initialFormData` that changes after the form mounts: a record that loads later, the next record in a list, or an edit made outside the form.
+- In your code, an `initialFormData` that changes after the form mounts: a record that loads later, the next record in a list, or an edit made outside the form.
 - A `useEffect` that copies a prop into the form's data.
-- In development, the console shows a warning ending in `[form-data-ignored]` the first time the form ignores a new `formData`.
 
 ## Change
 
-The form reads its seed only on mount and on `reset()`, see [The formData prop is deprecated in favor of initialFormData](./initial-form-data-replaces-form-data.md). Which way to show other data depends on whether it is a different record or the same one.
+A `formData` that changes after mount is shown in the render that passes it, and the form is not dirty against the record it replaced. An `initialFormData` that changes after mount is ignored, as a `defaultValue` is, see [Form takes its data as initialFormData or formData](./form-takes-initial-form-data-or-form-data.md). A form that owns its data needs one of two things to show other data. Which one depends on whether it is a different record or the same one.
 
 For a different record, remount the form under a `key`. This is how React recommends [resetting all state when a prop changes](https://react.dev/learn/you-might-not-need-an-effect#resetting-all-state-when-a-prop-changes). The new form starts clean: its errors and the fields' own state are cleared, and the record gets the values the form fills in on mount only, such as a [`ui:initialValue`](../../api-reference/uiSchema.md#initialvalue) or the defaults of additional properties.
 
 ```diff
--<Form schema={schema} validator={validator} formData={record} onChange={save} />
+-<Form schema={schema} validator={validator} initialFormData={record} onChange={save} />
 +<Form key={record.id} schema={schema} validator={validator} initialFormData={record} onChange={save} />
 ```
 
@@ -40,4 +39,3 @@ For the same record changed from outside, call `setFieldValue()` on the form's r
 
 - Loading or switching records shows the new record's data.
 - An outside edit shows in the form and reaches `onChange`.
-- The development warning `form-data-ignored` no longer appears. [`setWarningOptions()`](../../api-reference/utility-functions.md#setwarningoptions) can make it throw.

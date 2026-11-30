@@ -5,7 +5,7 @@ packages: ['@rjsf/core']
 uses: [form]
 schema: [any-of-one-of, additional-properties]
 affects: [data]
-related: [sanitize-keeps-or-drops-values-by-field-tree, selected-option-stays-while-you-type]
+related: [sanitize-keeps-or-drops-values-by-field-tree, selected-option-stays-while-you-type, option-switch-keeps-a-scalar-the-new-option-holds]
 ---
 
 ## Detect

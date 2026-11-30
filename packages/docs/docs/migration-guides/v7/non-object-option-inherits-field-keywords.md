@@ -5,7 +5,7 @@ packages: ['@rjsf/core', '@rjsf/utils']
 uses: [form]
 schema: [any-of-one-of, arrays, type-lists]
 affects: [data, appearance]
-related: [any-of-one-of-field-labelled-once-by-its-template, draft-04-boolean-exclusive-bounds-unsupported-in-options]
+related: [any-of-one-of-field-labelled-once-by-its-template, draft-04-boolean-exclusive-bounds-unsupported-in-options, option-switch-keeps-a-scalar-the-new-option-holds]
 ---
 
 ## Detect
@@ -47,8 +47,8 @@ Remove a keyword from the field, or move it into the options, where you didn't m
 ## Verify
 
 - Switching options checks the value against the option as it renders, inherited keywords included, so an array whose options only limit its length keeps its items where it used to be cleared.
-- A value that is neither an array nor an object, such as a string, is still cleared by every switch, even between two options that both describe it.
-- A tuple keeps its items, each sanitized against the schema the selected option declares at its position, unless the selected option gives a prefix position a type that leaves out one the other option gave it, which clears the array. An item past them is dropped.
+- A string, number or boolean is kept by a switch to an option that holds it, and dropped otherwise, as [An option switch keeps a scalar the new option holds](./option-switch-keeps-a-scalar-the-new-option-holds.md) describes.
+- A tuple keeps its items, each sanitized against the schema the selected option declares at its position, unless the selected option changes the type of a prefix position to one that can't hold its item, which clears the array. An item past them is dropped.
 - An array the selected option has a `const` for is replaced with that `const` when it doesn't equal it, and one an option's `enum` of whole arrays doesn't list is cleared, unless the option switched away from declared the same `const` or `enum`.
 - Where both options render the items alike, with the same uiSchema and a field per item, and the switch keeps the array's length, an item field's own errors stay with the item. An option that is a select over whole arrays, or one holding options of its own, drops them on a switch.
 - `ui:required` is checked against the option as it renders: a `ui:required` field within the field's `items` is checked where an option's `items: true` leaves them in place, and one the field's `false` subschema forbids is not.

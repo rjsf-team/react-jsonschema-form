@@ -5,7 +5,7 @@ packages: ['@rjsf/core', '@rjsf/utils']
 uses: [form, utils-api]
 schema: [defaults, any-of-one-of]
 affects: [data]
-related: [defaults-fill-more-then-dependency-and-ref-option-shapes]
+related: [defaults-fill-more-then-dependency-and-ref-option-shapes, field-holding-no-value-shows-neither-if-branch]
 ---
 
 ## Detect

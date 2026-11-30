@@ -11,7 +11,7 @@ related: [get-test-registry-moved-to-core-testing, get-default-registry-removed]
 ## Detect
 
 - `Form.getRegistry(` in your code.
-- Type checker: `Property 'getRegistry' does not exist on type '<T = unknown, S extends StrictRJSFSchema = JSONSchema7, F extends FormContextType = object>(props: FormProps<T, S, F>) => Element'.` (TS2339) on that call.
+- Type checker: `Property 'getRegistry' does not exist on type '<T = unknown, S extends StrictRJSFSchema = StrictRJSFSchema, F extends FormContextType = object>(props: FormProps<T, S, F>) => Element'.` (TS2339) on that call.
 
 ## Change
 

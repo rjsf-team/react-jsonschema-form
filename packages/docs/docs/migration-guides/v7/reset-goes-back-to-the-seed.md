@@ -5,7 +5,7 @@ packages: ['@rjsf/core']
 uses: [form-ref]
 schema: []
 affects: [data]
-related: [form-ref-reset-as-event-handler-seeds-event, initial-form-data-replaces-form-data, form-ref-is-a-formref-handle]
+related: [form-ref-reset-as-event-handler-seeds-event, form-takes-initial-form-data-or-form-data, form-data-shows-each-new-value-you-pass, form-ref-is-a-formref-handle]
 ---
 
 ## Detect
@@ -20,7 +20,7 @@ related: [form-ref-reset-as-event-handler-seeds-event, initial-form-data-replace
 
 `reset(saved)` makes `saved` the seed instead, for this and every later `reset()`. Those later calls go back to `saved` rather than the props' seed, even after the props pass another one. To read the props' seed again, remount the form under a `key` (see [Making the saved data the baseline](../../usage/submitting.md#making-the-saved-data-the-baseline)). A `reset` passed as an event handler now receives the event as its seed: see [reset passed as an event handler](./form-ref-reset-as-event-handler-seeds-event.md).
 
-Mind which seed you pass. If you pass `formData={data}` and store every edit in `data`, the seed is the latest edit, so `reset()` clears the errors and leaves the data as it is. To reset to the original record, pass the record as `initialFormData` (see [initialFormData](./initial-form-data-replaces-form-data.md)) and keep your copy of the edits in a separate state:
+Mind which seed you pass. If you pass `formData={data}` and store every edit in `data`, the seed is the latest edit, so `reset()` clears the errors and leaves the data as it is. To reset to the original record, pass the record as `initialFormData` (see [Form takes its data as initialFormData or formData](./form-takes-initial-form-data-or-form-data.md)) and keep your copy of the edits in a separate state:
 
 ```diff
 -<Form formData={data} onChange={(e) => setData(e.formData)} ref={formRef} />

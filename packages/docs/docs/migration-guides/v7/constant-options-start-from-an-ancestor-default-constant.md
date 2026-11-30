@@ -5,7 +5,7 @@ packages: ['@rjsf/core', '@rjsf/utils']
 uses: [form]
 schema: [any-of-one-of, defaults, enums]
 affects: [data]
-related: [constant-options-replace-a-value-outside-them-with-the-default, constant-options-start-from-a-default-outside-them]
+related: [constant-options-replace-a-value-outside-them-with-the-default, constant-options-start-from-a-default-outside-them, ancestor-default-picks-the-option, list-of-choices-with-no-default-starts-empty]
 ---
 
 ## Detect
