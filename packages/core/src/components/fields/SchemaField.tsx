@@ -90,6 +90,7 @@ import getFieldWidget, {
   withoutOwnDrawing,
   withoutOwnParts,
   withoutUiWidget,
+  withRenderedOptionEntries,
 } from './fieldWidgetUtils.ts';
 import getOptionFieldUiSchema from './getOptionFieldUiSchema.ts';
 import { isWrittenField, lookUpUiField, resolveNamedField, withoutNamedField } from './namedField.ts';
@@ -425,6 +426,7 @@ function createFieldWidgetResolver<
   // Kept apart from the schema above so that the resolved `uiSchema` keeps its identity as the form data changes
   const writeBackWidget = memoizeLast(withInferredWidget<T, S, F>);
   const dropWidget = memoizeLast(withoutUiWidget<T, S, F>);
+  const orderEntries = memoizeLast(withRenderedOptionEntries<T, S, F>);
   const readOwnUiOptions = memoizeLast((uiSchema: UiSchema<T, S, F>) => getUiOptions<T, S, F>(uiSchema));
   // What `getUiOptions(uiSchema, globalUiOptions)` returns, without reading the `uiSchema`'s keys a second time
   const overGlobalUiOptions = memoizeLast(
@@ -446,9 +448,21 @@ function createFieldWidgetResolver<
   ): FieldWidgetPlan<T, S, F> => {
     const { schemaUtils, globalUiOptions, fields } = registry;
     const ownUiSchema = resolveOwnUiSchema(schema, rawUiSchema, registry);
-    const selectSchemaInfo = selectSchemaInfoOf(retrieveSchema(isRefCycle, schema, formData, schemaUtils));
+    const retrieved = retrieveSchema(isRefCycle, schema, formData, schemaUtils);
+    const selectSchemaInfo = selectSchemaInfoOf(retrieved);
     const uiField = resolveUiField(isRefCycle, namedAbove, ownUiSchema, selectSchemaInfo.schema.$id, fields);
-    const resolvedUiSchema = uiField?.uiSchema ?? ownUiSchema;
+    // A select of constants reads each option's entry by its position, where an option field orders them itself, and a
+    // field named above for this path was handed them ordered already
+    const namedField = uiField?.namedField;
+    const ordersEntries =
+      namedAbove ||
+      namedField === fields.OneOfField ||
+      namedField === fields.AnyOfField ||
+      namedField === fields.LayoutMultiSchemaField;
+    const resolvedUiSchema =
+      selectSchemaInfo.constantOptions && !ordersEntries
+        ? orderEntries(uiField?.uiSchema ?? ownUiSchema, retrieved, registry.rootSchema)
+        : (uiField?.uiSchema ?? ownUiSchema);
     const widgetUiSchema = writeBackWidget(resolvedUiSchema, inferWidget(selectSchemaInfo, resolvedUiSchema), fields);
     // The value is a container kept in its own field, for which another type's widget means nothing, and `ArrayField`
     // would render it in place of the items. A field written for the schema reads its `uiSchema` as given
