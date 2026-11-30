@@ -2529,6 +2529,122 @@ describe('option selection as form state', () => {
     expect(node.querySelector('#root_thing_note')).toBeNull();
   });
 
+  describe.each([
+    ['the plain form', {}],
+    ['liveOmit', { omitExtraData: true, liveOmit: 'onChange' as const }],
+  ])('a custom OneOfField relabelling one option, on %s', (_where, props) => {
+    it('drops the old option’s data at a pick of the relabelled one (#5982)', async () => {
+      function Recommended(fieldProps: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(
+          () =>
+            fieldProps.options.map((option, at) =>
+              at === 1 ? { ...option, title: `${option.title} (recommended)` } : option,
+            ),
+          [fieldProps.options],
+        );
+        return <MultiSchemaField {...fieldProps} options={options} />;
+      }
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          thing: {
+            type: 'object',
+            oneOf: [
+              { title: 'A', properties: { x: { type: 'string' } }, required: ['x'] },
+              { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] },
+            ],
+          },
+        },
+      };
+      const { node, onChange } = createFormComponent({
+        ...props,
+        schema,
+        fields: { OneOfField: Recommended },
+        initialFormData: { thing: { x: 'q' } },
+      });
+      await user.selectOptions(selectOf(node, 'root_thing__oneof_select'), 'B (recommended)');
+
+      await user.type(elementOf(node, '#root_thing_y'), 'abc');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { y: 'abc' } });
+    });
+  });
+
+  describe.each<[string, (options: RJSFSchema[]) => RJSFSchema[], string]>([
+    [
+      'sorting the options',
+      (options) => [...options].sort((a, b) => String(a.title).localeCompare(String(b.title))),
+      '#root_thing_x',
+    ],
+    [
+      'putting an option of its own first',
+      (options) => [{ title: 'X', properties: { e: { type: 'string' } } }, ...options],
+      '#root_thing_e',
+    ],
+  ])('a custom OneOfField %s', (_how, reorder, input) => {
+    it('keeps the option shown while the user types on an empty form (#5982)', async () => {
+      function Reordered(props: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(() => reorder(props.options), [props.options]);
+        return <MultiSchemaField {...props} options={options} />;
+      }
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          thing: {
+            type: 'object',
+            oneOf: [
+              { title: 'B', properties: { y: { type: 'string' } } },
+              { title: 'A', properties: { x: { type: 'string' } } },
+            ],
+          },
+        },
+      };
+      const { node, onChange } = createFormComponent({
+        schema,
+        fields: { OneOfField: Reordered },
+        initialFormData: { thing: {} },
+      });
+      const key = input.slice('#root_thing_'.length);
+
+      await user.type(elementOf(node, input), 'abc');
+
+      expect(node.querySelector(input)).toHaveValue('abc');
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { [key]: 'abc' } });
+    });
+  });
+
+  it.each([
+    ['no options', undefined],
+    ['an empty list', []],
+  ])('keeps the option shown while the user types beside a custom field reading %s (#5982)', async (_what, own) => {
+    function Reading(props: FieldProps & { options: RJSFSchema[] }) {
+      useOptionSelection(props.registry, props.fieldPath, own, props.formData);
+      return <MultiSchemaField {...props} />;
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            { title: 'A', properties: { x: { type: 'string' } } },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: { OneOfField: Reading },
+      initialFormData: { thing: { y: '' } },
+    });
+
+    await user.type(elementOf(node, '#root_thing_y'), 'abc');
+
+    expect(node.querySelector('#root_thing_y')).toHaveValue('abc');
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { y: 'abc' } });
+  });
+
   it('keeps the option shown while the user types in a custom OneOfField hiding an option (#5982)', async () => {
     function Hiding(props: FieldProps & { options: RJSFSchema[] }) {
       return <MultiSchemaField {...props} options={props.options.slice(1)} />;

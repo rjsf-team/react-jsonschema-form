@@ -1383,7 +1383,7 @@ export function useSchemaFieldPlan<
   // field beside the option, whose extra keys are stubbed once, with the selected option: a key the option declares is
   // left to it, and any other is described by the object's extra-key keywords and the option's together
   const { uiState, isOwn: ownsUiState } = useUiState();
-  const { list, selectedOption, selectOption, keepSelection, editOwnProperty } = useShownOption<T, S, F>(
+  const { list, selectedOption, selectOption, keepSelection, editOwnProperty, reportShown } = useShownOption<T, S, F>(
     uiState,
     registry,
     fieldPath,
@@ -1393,8 +1393,10 @@ export function useSchemaFieldPlan<
   );
   const shownOption = useMemo(
     () =>
-      xxxOfOptions ? { fieldPath, options: xxxOfOptions, uiSchema, list, selectedOption, selectOption } : undefined,
-    [xxxOfOptions, uiSchema, list, selectedOption, selectOption, fieldPath],
+      xxxOfOptions
+        ? { fieldPath, options: xxxOfOptions, uiSchema, list, selectedOption, selectOption, reportShown }
+        : undefined,
+    [xxxOfOptions, uiSchema, list, selectedOption, selectOption, reportShown, fieldPath],
   );
   // The field below a named one is the field beside the options the `SchemaField` that named it renders. Read there
   // alone: the options are retrieved afresh with every change of the data, so a field reading them re-renders with

@@ -35,26 +35,37 @@ interface ShownOptionState extends OptionSelectionState {
    * shown pins too, or one no other option names, as a user clearing or retyping it leaves, keeps the option
    */
   editOwnProperty: (property: string | number | undefined) => void;
+  /** Has `keepSelection()` record the index `read` gives, the option a custom field below shows, until the cleanup it
+   * returns runs
+   */
+  reportShown: (read: () => number) => () => void;
 }
 
 const noSubscription = () => () => undefined;
 
-/** The index `SchemaField`'s `listed` options store a custom field's option at `index` of `options` under, past them
- * for one the field offers beyond them. A cleared selection, -1, is stored as it is
+/** The index `SchemaField`'s `listed` options store a custom field's option at `index` of `options` under: the listed
+ * one it equals, else the one listed at its place where the field doesn't offer that one, as a relabelled copy of it
+ * is, else past them, for one the field offers beyond them. A cleared selection, -1, is stored as it is
  */
 function storedIndexOf(listed: readonly unknown[] | undefined, options: readonly unknown[] | undefined, index: number) {
   if (!listed || index < 0) {
     return index;
   }
   const at = listed.findIndex((other) => deepEquals(other, options?.[index]));
-  return at < 0 ? listed.length + index : at;
+  if (at >= 0) {
+    return at;
+  }
+  const isCopy = index < listed.length && !(options ?? []).some((option) => deepEquals(option, listed[index]));
+  return isCopy ? index : listed.length + index;
 }
 
 /** `useOptionSelection()` with `keepSelection()` and `editOwnProperty()`, which `SchemaField` calls from the
  * `onChange` it hands the option and the field's own children. `listKey` is the key of the list `SchemaField` stores
  * the selection under, and `listed` the options it renders, for a custom field at its path that passes options of its
  * own: the stored index is one of `listed`, or past them for an option the field offers beyond them, so a field hiding or
- * reordering options reads the option `SchemaField` shows.
+ * reordering options reads the option `SchemaField` shows. Such a field reports the option it shows through
+ * `reportAbove`, `SchemaField`'s `reportShown()`, so an edit records that option rather than the one `SchemaField` would
+ * show, which can differ where no option is selected and two tie.
  */
 export function useShownOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   uiState: UiState,
@@ -65,6 +76,7 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
   discriminatorField?: string,
   listKey?: string,
   listed?: readonly unknown[],
+  reportAbove?: (read: () => number) => () => void,
 ): ShownOptionState {
   const { schemaUtils } = registry;
   const rootSchema = schemaUtils.getRootSchema();
@@ -83,10 +95,7 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     const stored = list === undefined || pick === undefined ? undefined : uiState.selection(fieldPath, list);
     let selection = stored;
     if (stored && listed && stored.index >= 0) {
-      const index =
-        stored.index < listed.length
-          ? options.findIndex((option) => deepEquals(option, listed[stored.index]))
-          : stored.index - listed.length;
+      const index = options.findIndex((_option, at) => storedIndexOf(listed, options, at) === stored.index);
       selection = index < 0 ? undefined : { ...stored, index };
     }
     const index = shownOption<T, S, F>(schemaUtils, selection, options, formData, discriminatorField);
@@ -113,6 +122,19 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
   useInsertionEffect(() => {
     shown.current = { index: selectedOption, data: formData, options, pick };
   }, [selectedOption, formData, options, pick]);
+  const shownBelow = useRef<() => number>(undefined);
+  const reportShown = useCallback((read: () => number) => {
+    shownBelow.current = read;
+    return () => {
+      if (shownBelow.current === read) {
+        shownBelow.current = undefined;
+      }
+    };
+  }, []);
+  useInsertionEffect(
+    () => reportAbove?.(() => storedIndexOf(listed, shown.current.options, shown.current.index)),
+    [listed, reportAbove],
+  );
   const selectOption = useCallback(
     (index: number, holdsFor?: readonly unknown[]) => {
       if (list === undefined) {
@@ -129,7 +151,7 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
       uiState.keep(
         fieldPath,
         list,
-        current.index,
+        shownBelow.current?.() ?? current.index,
         current.data,
         current.pick,
         current.options?.length,
@@ -152,8 +174,8 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     [list, uiState, fieldPath, keepSelection, discriminatorField],
   );
   return useMemo(
-    () => ({ list, selectedOption, selectOption, keepSelection, editOwnProperty }),
-    [list, selectedOption, selectOption, keepSelection, editOwnProperty],
+    () => ({ list, selectedOption, selectOption, keepSelection, editOwnProperty, reportShown }),
+    [list, selectedOption, selectOption, keepSelection, editOwnProperty, reportShown],
   );
 }
 
@@ -207,13 +229,6 @@ export default function useOptionSelection<
   // Options of a custom field's own are the field's options all the same, so their selection is the one `SchemaField`
   // stubs the extra keys with
   const above = beside?.options === options ? beside : undefined;
-  const listed = beside?.options;
-  // A field whose options are all copies, such as relabelled ones, can't be told which of `SchemaField`'s each is, so it
-  // shares `SchemaField`'s index as it stands
-  const translates = useMemo(
-    () => listed !== undefined && (options ?? []).some((option) => listed.some((other) => deepEquals(other, option))),
-    [listed, options],
-  );
   const own = useShownOption<T, S, F>(
     useUiState().uiState,
     registry,
@@ -222,7 +237,9 @@ export default function useOptionSelection<
     formData,
     discriminatorField,
     beside?.list,
-    translates ? listed : undefined,
+    above ? undefined : beside?.options,
+    // A field showing none of the options has none to report, which `SchemaField` would record as a cleared selection
+    above || !options?.length ? undefined : beside?.reportShown,
   );
   const { selectedOption, selectOption } = above ?? own;
   return useMemo(() => ({ selectedOption, selectOption }), [selectedOption, selectOption]);
