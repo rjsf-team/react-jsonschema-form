@@ -12,6 +12,7 @@ import { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
+import { useShownOptionBeside } from '../src/components/fields/ShownOptionContext.ts';
 import { MultiSchemaField, useOptionSelection } from '../src/index.ts';
 import { getTestRegistry } from '../src/testing.ts';
 import {
@@ -2427,6 +2428,282 @@ describe('option selection as form state', () => {
     expect(select().selectedOptions[0]).toHaveTextContent('B');
     expect(node.querySelector('#root_thing_y')).toBeInTheDocument();
     expect(node.querySelector('#root_thing_note')).toBeNull();
+  });
+
+  it('keeps the option the middle option of a custom OneOfField listing the options in reverse switched to through a later edit written elsewhere (#5982)', async () => {
+    function Reversed(props: FieldProps & { options: RJSFSchema[] }) {
+      return <MultiSchemaField {...props} options={[...props.options].reverse()} />;
+    }
+    function Setter({ onChange }: FieldProps) {
+      const write = (property: string, value: string) => onChange(value, toFieldPath(property, toFieldPath('thing')));
+      return (
+        <>
+          {['custom', 'gamma', 'beta'].map((kind) => (
+            <button key={kind} id={kind} type='button' onClick={() => write('kind', kind)}>
+              {kind}
+            </button>
+          ))}
+          <button id='vat' type='button' onClick={() => write('vat', 'v1')}>
+            VAT
+          </button>
+        </>
+      );
+    }
+    const schema: RJSFSchema = { type: 'object', properties: { setter: { type: 'string' }, thing: innerList } };
+    const { node } = createFormComponent({
+      schema,
+      uiSchema: { setter: { 'ui:field': Setter } },
+      fields: { OneOfField: Reversed },
+      initialFormData: { thing: { kind: 'beta' } },
+    });
+    const select = () => selectOf(node, 'root_thing__oneof_select');
+    await user.selectOptions(select(), 'C');
+    await user.click(elementOf(node, '#custom'));
+    await user.click(elementOf(node, '#gamma'));
+    await user.click(elementOf(node, '#vat'));
+    await user.type(elementOf(node, '#root_thing_vat'), 'q');
+    await user.click(elementOf(node, '#beta'));
+
+    await user.click(elementOf(node, '#vat'));
+
+    expect(select().selectedOptions[0]).toHaveTextContent('B');
+    expect(node.querySelector('#root_thing_y')).toBeInTheDocument();
+    expect(node.querySelector('#root_thing_note')).toBeNull();
+  });
+
+  it('shares the option shown with SchemaField in a custom OneOfField relabelling every option (#5982)', async () => {
+    function Relabelled(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(
+        () => props.options.map((option) => ({ ...option, title: `${option.title}!` })),
+        [props.options],
+      );
+      const beside = useShownOptionBeside(props.fieldPath);
+      return (
+        <>
+          <span id='beside'>{beside?.index}</span>
+          <MultiSchemaField {...props} options={options} />
+        </>
+      );
+    }
+    const { node } = createFormComponent({
+      schema: { type: 'object', properties: { thing: innerList } },
+      fields: { OneOfField: Relabelled },
+      initialFormData: { thing: { kind: 'beta' } },
+    });
+
+    await user.selectOptions(selectOf(node, 'root_thing__oneof_select'), 'Other!');
+
+    expect(node.querySelector('#root_thing_note')).toBeInTheDocument();
+    expect(node.querySelector('#beside')).toHaveTextContent('2');
+  });
+
+  it('switches to the option a retyped discriminator names after a pick a custom field made without naming it (#5982)', async () => {
+    function PicksOther(props: FieldProps & { options: RJSFSchema[] }) {
+      const { registry, fieldPath, formData } = props;
+      const copies = useMemo(() => [...props.options], [props.options]);
+      const { selectOption } = useOptionSelection(registry, fieldPath, copies, formData);
+      return (
+        <>
+          <button id='other' type='button' onClick={() => selectOption(2)}>
+            Other
+          </button>
+          <MultiSchemaField {...props} />
+        </>
+      );
+    }
+    const { node } = createFormComponent({
+      schema: { type: 'object', properties: { thing: innerList } },
+      fields: { OneOfField: PicksOther },
+      initialFormData: { thing: { kind: 'beta' } },
+    });
+    await user.click(elementOf(node, '#other'));
+    expect(node.querySelector('#root_thing_note')).toBeInTheDocument();
+    const kind = () => elementOf(node, '#root_thing_kind');
+    await user.clear(kind());
+    await user.type(kind(), 'x');
+    await user.clear(kind());
+
+    await user.type(kind(), 'beta');
+
+    expect(node.querySelector('#root_thing_y')).toBeInTheDocument();
+    expect(node.querySelector('#root_thing_note')).toBeNull();
+  });
+
+  it('keeps the option shown while the user types in a custom OneOfField hiding an option (#5982)', async () => {
+    function Hiding(props: FieldProps & { options: RJSFSchema[] }) {
+      return <MultiSchemaField {...props} options={props.options.slice(1)} />;
+    }
+    const { node, onChange } = createFormComponent({
+      schema: { type: 'object', properties: { thing: innerList } },
+      fields: { OneOfField: Hiding },
+      initialFormData: { thing: { kind: 'gamma' } },
+    });
+
+    await user.type(elementOf(node, '#root_thing_z'), 'abc');
+
+    expect(selectOf(node, 'root_thing__oneof_select').selectedOptions[0]).toHaveTextContent('C');
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { kind: 'gamma', z: 'abc' } });
+  });
+
+  it('keeps the option a custom OneOfField switched to from an option it offers beyond the list once the discriminator is cleared (#5982)', async () => {
+    const extra: RJSFSchema = { title: 'Extra', properties: { kind: { type: 'string' }, e: { type: 'string' } } };
+    function Extended(props: FieldProps & { options: RJSFSchema[] }) {
+      return <MultiSchemaField {...props} options={[...props.options, extra]} />;
+    }
+    function Setter({ onChange }: FieldProps) {
+      const write = (value: string | undefined) => onChange(value, toFieldPath('kind', toFieldPath('thing')));
+      return (
+        <>
+          <button id='gamma' type='button' onClick={() => write('gamma')}>
+            gamma
+          </button>
+          <button id='clear' type='button' onClick={() => write(undefined)}>
+            clear
+          </button>
+        </>
+      );
+    }
+    const { node } = createFormComponent({
+      schema: { type: 'object', properties: { setter: { type: 'string' }, thing: innerList } },
+      uiSchema: { setter: { 'ui:field': Setter } },
+      fields: { OneOfField: Extended },
+      initialFormData: { thing: { kind: 'beta' } },
+    });
+    const select = () => selectOf(node, 'root_thing__oneof_select');
+    await user.selectOptions(select(), 'Extra');
+    await user.click(elementOf(node, '#gamma'));
+    expect(select().selectedOptions[0]).toHaveTextContent('C');
+
+    await user.click(elementOf(node, '#clear'));
+
+    expect(select().selectedOptions[0]).toHaveTextContent('C');
+  });
+
+  it('shows no option once a custom field passing options of its own clears its selection (#5982)', async () => {
+    function Clearing({ registry, fieldPath, formData, options }: FieldProps & { options: RJSFSchema[] }) {
+      const { selectedOption, selectOption } = useOptionSelection(registry, fieldPath, [...options], formData);
+      return (
+        <>
+          <output id='shown'>{selectedOption}</output>
+          <button id='pick' type='button' onClick={() => selectOption(0)}>
+            Pick
+          </button>
+          <button id='clear' type='button' onClick={() => selectOption(-1)}>
+            Clear
+          </button>
+        </>
+      );
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            { title: 'A', properties: { a: { type: 'string' } } },
+            { title: 'B', properties: { b: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const { node } = createFormComponent({ schema, fields: { OneOfField: Clearing }, initialFormData: { thing: {} } });
+    await user.click(elementOf(node, '#pick'));
+
+    await user.click(elementOf(node, '#clear'));
+
+    expect(elementOf(node, '#shown')).toHaveTextContent('-1');
+  });
+
+  describe.each([
+    ['the plain form', {}],
+    ['liveOmit', { omitExtraData: true, liveOmit: 'onChange' as const }],
+  ])('two edits written elsewhere in one handler, on %s', (_where, props) => {
+    it('switches to the option the first names (#5982)', async () => {
+      function Filler({ onChange }: FieldProps) {
+        const write = (property: string, value: string) => onChange(value, toFieldPath(property, toFieldPath('thing')));
+        return (
+          <button
+            id='fill'
+            type='button'
+            onClick={() => {
+              write('kind', 'beta');
+              write('y', 'yy');
+            }}
+          >
+            Fill
+          </button>
+        );
+      }
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          go: { type: 'string' },
+          thing: {
+            type: 'object',
+            discriminator: { propertyName: 'kind' },
+            oneOf: [
+              { title: 'B', properties: { kind: { type: 'string', default: 'beta' }, y: { type: 'string' } } },
+              { title: 'C', properties: { kind: { type: 'string', default: 'gamma' }, z: { type: 'string' } } },
+            ],
+          },
+        },
+      };
+      const { node, onChange } = createFormComponent({
+        ...props,
+        schema,
+        uiSchema: { go: { 'ui:field': Filler } },
+        initialFormData: { thing: { kind: 'gamma' } },
+      });
+      await user.type(elementOf(node, '#root_thing_z'), 'w');
+
+      await user.click(elementOf(node, '#fill'));
+
+      expect(selectOf(node, 'root_thing__oneof_select').selectedOptions[0]).toHaveTextContent('B');
+      expect(node.querySelector('#root_thing_y')).toHaveValue('yy');
+      expect(onChange.mock.lastCall?.[0].formData.thing.y).toBe('yy');
+    });
+  });
+
+  it('keeps the option a value two options share was matched to through a later edit written elsewhere (#5982)', async () => {
+    function VatSetter({ onChange }: FieldProps) {
+      return (
+        <button id='vat' type='button' onClick={() => onChange('v1', toFieldPath('vat', toFieldPath('thing')))}>
+          VAT
+        </button>
+      );
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        setter: { type: 'string' },
+        thing: {
+          type: 'object',
+          properties: { vat: { type: 'string' } },
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            { title: 'Other', properties: { kind: { type: 'string' }, note: { type: 'string' } } },
+            { title: 'B', properties: { kind: { type: 'string', enum: ['beta', 'shared'] }, y: { type: 'string' } } },
+            { title: 'C', properties: { kind: { type: 'string', enum: ['gamma', 'shared'] }, z: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const { node } = createFormComponent({
+      schema,
+      uiSchema: { setter: { 'ui:field': VatSetter } },
+      initialFormData: { thing: { kind: 'custom' } },
+    });
+    const select = () => selectOf(node, 'root_thing__oneof_select');
+    await user.type(elementOf(node, '#root_thing_note'), 'n');
+    const kind = elementOf(node, '#root_thing_kind');
+    await user.clear(kind);
+    await user.type(kind, 'shared');
+    expect(select().selectedOptions[0]).toHaveTextContent('B');
+
+    await user.click(elementOf(node, '#vat'));
+
+    expect(select().selectedOptions[0]).toHaveTextContent('B');
+    expect(node.querySelector('#root_thing_y')).toBeInTheDocument();
   });
 
   const takesExtraKeys: RJSFSchema[] = [

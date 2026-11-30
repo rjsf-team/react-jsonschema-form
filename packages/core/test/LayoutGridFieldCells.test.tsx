@@ -1450,6 +1450,56 @@ describe('a discriminated cell of a layout grid', () => {
     expect(screen.queryByLabelText('NOTE')).toBeNull();
   });
 
+  it('switches the cells to the option the first of two edits written elsewhere in one handler names (#5982)', async () => {
+    function Filler({ onChange }: FieldProps) {
+      const write = (property: string, value: string) => onChange(value, toFieldPath(property, toFieldPath('thing')));
+      return (
+        <button
+          id='fill'
+          type='button'
+          onClick={() => {
+            write('kind', 'beta');
+            write('YY', 'yy');
+          }}
+        >
+          Fill
+        </button>
+      );
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        go: { type: 'string' },
+        thing: {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            {
+              title: 'B',
+              properties: { kind: { type: 'string', default: 'beta' }, YY: { type: 'string', title: 'YY' } },
+            },
+            {
+              title: 'C',
+              properties: { kind: { type: 'string', default: 'gamma' }, ZZ: { type: 'string', title: 'ZZ' } },
+            },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      'ui:field': 'LayoutGridField',
+      go: { 'ui:field': Filler },
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['go', 'thing', 'thing.YY', 'thing.ZZ'] }] },
+    };
+    const { node } = createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'gamma' } } });
+    await user.type(screen.getByLabelText('ZZ'), 'w');
+
+    await user.click(node.querySelector('#fill')!);
+
+    expect(screen.getByLabelText('YY')).toHaveValue('yy');
+    expect(screen.queryByLabelText('ZZ')).toBeNull();
+  });
+
   // The `allOf` list merges into A×X and A×Y, which both pin `kind: 'a'`
   const sharedValueSchema: RJSFSchema = {
     type: 'object',

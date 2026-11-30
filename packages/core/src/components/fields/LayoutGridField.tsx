@@ -423,7 +423,8 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
     if (key !== discriminator && optionsMayDisagreeAbout<S>(at.options, key)) {
       uiState.release(fieldPath, at.list);
     } else {
-      uiState.keep(fieldPath, at.list, at.index, data, uiState.selection(fieldPath, at.list)?.pick, at.options.length);
+      const pick = uiState.selection(fieldPath, at.list)?.pick;
+      uiState.keep(fieldPath, at.list, at.index, data, pick, at.options.length, discriminator);
     }
   };
   const ownProperty = () => ({ holder: schema, selection: readsSelection ? editOwnProperty : undefined });
@@ -454,7 +455,8 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
     holder: !beside && selected ? getRenderedOptionSchema<S>(schema, selected) : undefined,
     selection:
       shownAt &&
-      ((uiState: UiState) => uiState.keep(fieldPath, shownAt.list, shownAt.index, data, pick, shownAt.options.length)),
+      ((uiState: UiState) =>
+        uiState.keep(fieldPath, shownAt.list, shownAt.index, data, pick, shownAt.options.length, discriminator)),
     isSwitch: shownAt?.isSwitch,
   };
 }

@@ -45,11 +45,13 @@ export interface OptionSelection {
    * the form rendered other data, which the selection is then only the preference in matching
    */
   readonly holdsFor: readonly unknown[];
-  /** The data the selection was picked for, or the data the last edit since began from: its discriminator value keeps
-   * the selection where the option accepts it, so an edit elsewhere in the field doesn't switch it to an option pinning
-   * the value, while an edit to the discriminator does
+  /** The data the selection was picked or recorded for, empty once an edit changed its discriminator value: that value
+   * keeps the selection where the option accepts it, so an edit elsewhere in the field doesn't switch it to an option
+   * pinning the value, while an edit to the discriminator does
    */
   readonly madeFor: readonly unknown[];
+  /** The property the options are told apart by, if any, which says whether an edit changed the value `madeFor` holds */
+  readonly discriminator?: string;
   /** Whether an edit to a property of the object's own that the options can disagree about was made since the form
    * last rendered: the data it leaves is matched again
    */
@@ -112,9 +114,7 @@ export function heldOption<T, S extends StrictRJSFSchema, F extends FormContextT
     return selection.index;
   }
   const matches = (option: S | undefined) => matchesOption<T, S, F>(schemaUtils, option, formData, discriminator);
-  // While an edit is being made the selection still holds the data from before it, which the edit began from
-  const madeFor = isHeldFor(selection, formData) ? selection.madeFor : selection.holdsFor;
-  const isMadeFor = madeFor.some((data) => deepEquals(getByPath(data, discriminator), value));
+  const isMadeFor = selection.madeFor.some((data) => deepEquals(getByPath(data, discriminator), value));
   if (isMadeFor && matches(options[selection.index])) {
     return selection.index;
   }
@@ -238,18 +238,19 @@ export function shownOption<T, S extends StrictRJSFSchema, F extends FormContext
   );
 }
 
-/** The selection once an edit left `data` at its field. One that holds for no data, or that the edit released, is left
- * as it is, so the data the edit leaves is matched again
+/** The selection once an edit left `data` at its field, made for no data once the edit changed its discriminator
+ * value, so the value it leaves names its option. One that holds for no data, or that the edit released, is left as it
+ * is, so the data the edit leaves is matched again
  */
 function heldAfterEdit(selection: OptionSelection, data: unknown): OptionSelection {
   if (selection.holdsFor.length === 0 || selection.isReleased) {
     return selection;
   }
-  return {
-    ...selection,
-    holdsFor: [data],
-    madeFor: isHeldFor(selection, data) ? selection.madeFor : selection.holdsFor,
-  };
+  const { discriminator } = selection;
+  const isValueKept =
+    discriminator === undefined ||
+    selection.holdsFor.some((held) => deepEquals(getByPath(held, discriminator), getByPath(data, discriminator)));
+  return { ...selection, holdsFor: [data], madeFor: isValueKept ? selection.madeFor : [] };
 }
 
 const EMPTY_SCHEMA: StrictRJSFSchema = Object.freeze({});
@@ -582,20 +583,30 @@ export function createUiState() {
     },
     selection: selectionAt,
     /** Selects option `index` of `list` at `path`, holding for the data in `holdsFor`: what the form kept for the
-     * switch, or nothing where the form's data is to be matched again with the selection preferred
+     * switch, or nothing where the form's data is to be matched again with the selection preferred. `discriminator` is
+     * the property the options are told apart by, if any
      */
-    select: (path: FieldPath, list: string, index: number, holdsFor: readonly unknown[]) => {
+    select: (path: FieldPath, list: string, index: number, holdsFor: readonly unknown[], discriminator?: string) => {
       picks += 1;
-      setSelection(path, list, { index, pick: picks, holdsFor, madeFor: holdsFor, isReleased: false });
+      setSelection(path, list, { index, pick: picks, holdsFor, madeFor: holdsFor, discriminator, isReleased: false });
       notify();
     },
     /** Records the option shown for `data` before an edit inside the field, unless the selection already holds for that
      * data at that option: the edit must not change which option the data is shown under. A selection that holds for
      * the data at another option, as one an edit to the discriminator switched away from does, is replaced while its
      * pick is still the `pick` the render showed, so a pick made since stands, and while its index is one of the `count`
-     * options rendered, so an option a custom field offers beyond the schema's list stands too
+     * options rendered, so an option a custom field offers beyond the schema's list stands too. `discriminator` is the
+     * property the options are told apart by, if any, which a selection made without it learns
      */
-    keep: (path: FieldPath, list: string, index: number, data: unknown, pick?: number, count = Infinity) => {
+    keep: (
+      path: FieldPath,
+      list: string,
+      index: number,
+      data: unknown,
+      pick?: number,
+      count = Infinity,
+      discriminator?: string,
+    ) => {
       const current = selectionAt(path, list);
       if (
         current === undefined ||
@@ -607,8 +618,12 @@ export function createUiState() {
           pick: current?.pick ?? 0,
           holdsFor: [data],
           madeFor: [data],
+          discriminator,
           isReleased: false,
         });
+      } else if (current.discriminator === undefined && discriminator !== undefined) {
+        // A custom field's pick made without naming the discriminator learns it here, before the edit
+        setSelection(path, list, { ...current, discriminator });
       }
     },
     /** Lets the data an edit to a property of the object's own that the options can disagree about leaves be matched
