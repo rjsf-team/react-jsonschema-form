@@ -5,6 +5,7 @@ import type {
   FormContextType,
   FormFieldState,
   GenericObjectType,
+  RegistryFieldsType,
   SchemaUtilsType,
   StrictRJSFSchema,
   UiSchema,
@@ -304,6 +305,8 @@ export interface FieldTree<T, S extends StrictRJSFSchema, F extends FormContextT
   retrievedSchema: S;
   /** The uiSchema the tree is rendered with */
   uiSchema?: UiSchema<T, S, F>;
+  /** The fields the app registers for the tree to be rendered with, which the new tree is judged by */
+  fields?: RegistryFieldsType<T, S, F>;
 }
 
 /** Whether `path` is the edited path or one of its ancestors */
@@ -773,7 +776,9 @@ interface FieldPair<S> {
   shownAbove?: ShownAbove;
   /** The uiSchema the previous tree renders `oldValue` with, where no other can, see `soleUiSchemaOf()` */
   readonly oldUiSchema?: GenericObjectType;
-  /** The uiSchema the new tree renders `newValue` with, likewise, and unknown below a `ui:field`, see `namesOwnField()` */
+  /** The uiSchema the new tree renders `newValue` with, likewise, and unknown below a field of the app's own, see
+   * `namesOwnField()`
+   */
   readonly newUiSchema?: GenericObjectType;
 }
 
@@ -1159,11 +1164,12 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   };
   let renderedUiSchema: GenericObjectType | undefined;
   const newRenderedUiSchema = () => {
-    renderedUiSchema ??= namesOwnField(pair.newUiSchema)
+    const isOwn = (uiSchema: GenericObjectType | undefined) => namesOwnField<T, S, F>(ctx.newTree, uiSchema, newLayers);
+    renderedUiSchema ??= isOwn(pair.newUiSchema)
       ? undefined
       : (shownOptionUiSchemaOf<T, S, F>(ctx.schemaUtils, newLayers, newValue, shown, pair.newUiSchema) ??
         pair.newUiSchema);
-    return namesOwnField(renderedUiSchema) ? undefined : renderedUiSchema;
+    return isOwn(renderedUiSchema) ? undefined : renderedUiSchema;
   };
   // The edited value and the values holding it are the user's
   if (!edited && judgesAt(ctx, path, newValue, isItem)) {
@@ -1648,20 +1654,25 @@ function soleUiSchemaOf<T, S extends StrictRJSFSchema, F extends FormContextType
 }
 
 const DATE_WIDGET = /^(alt-?)?(date|datetime|time)(widget)?$/i;
-const STOCK_FIELD = /^(AnyOf|Array|Fallback|Layout\w+|Object|OneOf|Schema|String)Field$/;
 
-/** Whether `uiSchema` names a `ui:field` of the app's own, which can show the field's value, and all it holds, in any way.
- * A stock field shows them as it does where the schema's type picks it
+/** Whether a field with `layers`, rendered with `uiSchema`, is rendered by a field of the app's own, which can show its
+ * value, and all it holds, in any way: one its `ui:field` gives, or one the app registers that its `ui:field` or `$id`
+ * names, see `resolveNamedField()`
  */
-function namesOwnField(uiSchema: GenericObjectType | undefined): boolean {
-  const { field } = getUiOptions(uiSchema);
-  return Boolean(field) && !(typeof field === 'string' && STOCK_FIELD.test(field));
+function namesOwnField<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  { fields = {} }: FieldTree<T, S, F>,
+  uiSchema: GenericObjectType | undefined,
+  layers: readonly S[],
+): boolean {
+  return [getUiOptions(uiSchema).field, ...layers.map((layer) => layer[ID_KEY])].some((field) =>
+    Boolean(typeof field === 'string' && field ? getByPath(fields, field) : field),
+  );
 }
 
 /** Whether the widget `uiSchema` names shows any string, whatever the field's `format`, as every one but a date or time
  * widget is taken to, so that no value the user can see is dropped. A `hidden` one shows no value before or after, so
- * the `format` hides none. `true` where the walk can't tell what renders the field, as at or below a `ui:field`, which
- * keeps the value
+ * the `format` hides none. `true` where the walk can't tell what renders the field, as at or below a field of the app's
+ * own, which keeps the value
  */
 function showsAnyString(uiSchema: GenericObjectType | undefined): boolean {
   if (!uiSchema || ANY_OF_KEY in uiSchema || ONE_OF_KEY in uiSchema) {

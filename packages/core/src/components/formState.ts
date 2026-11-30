@@ -1347,6 +1347,7 @@ function settleFormData<T, S extends StrictRJSFSchema, F extends FormContextType
     formData: data,
     retrievedSchema: resolveRetrievedSchema(base, schemaUtils, data),
     uiSchema,
+    fields: props.fields,
   });
   let tree = treeOf(formData);
   if (base && uiState && sanitizes) {

@@ -1,5 +1,5 @@
 import { createRef, memo, useState } from 'react';
-import type { DefaultFormStateBehavior, RJSFSchema, UiSchema } from '@rjsf/utils';
+import type { DefaultFormStateBehavior, RegistryFieldsType, RJSFSchema, UiSchema } from '@rjsf/utils';
 import { buttonId, createSchemaUtils, getByPath, isSchemaObject } from '@rjsf/utils';
 import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render } from '@testing-library/react';
@@ -2053,6 +2053,8 @@ describe('sanitize as a diff of the field trees before and after a change', () =
           objectOf({ anyOf: [{ title: 'A', type: 'object', properties: { q: property } }] });
         const extraOf = (property: RJSFSchema): RJSFSchema => ({ type: 'object', additionalProperties: property });
         const KEPT = { p: 'x' };
+        const own = () => <span>field</span>;
+        const OWN_FIELDS: RegistryFieldsType = { LayoutOwnField: own, OwnById: own };
 
         it.each<[string, UiSchema, unknown, unknown, RJSFSchema?, RJSFSchema?]>([
           ['text', { p }, KEPT, KEPT],
@@ -2063,6 +2065,33 @@ describe('sanitize as a diff of the field trees before and after a change', () =
           ['hidden', widget('hidden'), KEPT, KEPT],
           ['a ui:field', { p: { 'ui:field': () => <span>field</span> } }, KEPT, KEPT],
           ['a ui:field beside date', { p: { 'ui:field': () => <span>field</span>, 'ui:widget': 'date' } }, KEPT, KEPT],
+          ['a registered ui:field', { p: { 'ui:field': 'LayoutOwnField' } }, KEPT, KEPT],
+          ['an empty ui:field', { p: { 'ui:field': '' } }, KEPT, {}],
+          ['a ui:field naming nothing', { p: { 'ui:field': 'NoField' } }, KEPT, {}],
+          [
+            'a registered $id',
+            {},
+            KEPT,
+            KEPT,
+            objectOf({ $id: 'OwnById', type: 'string' }),
+            objectOf({ $id: 'OwnById', ...DATE }),
+          ],
+          [
+            'a registered $id on the object holding it',
+            {},
+            { p: { p: 'x' } },
+            { p: { p: 'x' } },
+            objectOf({ $id: 'OwnById', ...objectOf({ type: 'string' }) }),
+            objectOf({ $id: 'OwnById', ...objectOf(DATE) }),
+          ],
+          [
+            'a $id that is only an identifier',
+            {},
+            KEPT,
+            {},
+            { $id: 'https://example.com/a', ...objectOf({ type: 'string' }) },
+            { $id: 'https://example.com/a', ...objectOf(DATE) },
+          ],
           ['a stock ui:field', { p: { 'ui:field': 'StringField' } }, KEPT, {}],
           [
             'a ui:field on the object holding it',
@@ -2171,7 +2200,13 @@ describe('sanitize as a diff of the field trees before and after a change', () =
           'judges a string by %s as a date format comes',
           (_, uiSchema, data, expected, before = objectOf({ type: 'string' }), after = objectOf(DATE)) => {
             const ref = createRef<FormRef>();
-            const props = { validator, uiSchema, initialFormData: data, widgets: { 'next-week': Memo } };
+            const props = {
+              validator,
+              uiSchema,
+              initialFormData: data,
+              widgets: { 'next-week': Memo },
+              fields: OWN_FIELDS,
+            };
             const { rerender } = render(<Form ref={ref} schema={before} {...props} />);
 
             rerender(<Form ref={ref} schema={after} {...props} />);
