@@ -2053,6 +2053,7 @@ describe('sanitize as a diff of the field trees before and after a change', () =
           objectOf({ anyOf: [{ title: 'A', type: 'object', properties: { q: property } }] });
         const extraOf = (property: RJSFSchema): RJSFSchema => ({ type: 'object', additionalProperties: property });
         const KEPT = { p: 'x' };
+        const AT_TEN = { p: '2026-01-02T10:00:00Z' };
         const own = () => <span>field</span>;
         const OWN_FIELDS: RegistryFieldsType = { LayoutOwnField: own, OwnById: own };
 
@@ -2127,6 +2128,10 @@ describe('sanitize as a diff of the field trees before and after a change', () =
             optionOf(DATE),
           ],
           ['a LayoutGridField on the object holding it', { 'ui:field': 'LayoutGridField' }, KEPT, {}],
+          ['time, a string it shows', widget('time'), { p: '10:00' }, { p: '10:00' }],
+          ['TimeWidget, a string it shows', widget('TimeWidget'), { p: '10:00' }, { p: '10:00' }],
+          ['alt-datetime, a string it shows', widget('alt-datetime'), AT_TEN, AT_TEN],
+          ['time, a string it cannot show', widget('time'), KEPT, {}],
           ['date', widget('date'), KEPT, {}],
           ['alt-date', widget('alt-date'), KEPT, {}],
           ['DateWidget', widget('DateWidget'), KEPT, {}],

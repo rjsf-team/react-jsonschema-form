@@ -676,7 +676,7 @@ value `String()` throws for is spelled as its type
 ### formatChangeClears()
 
 Says whether a field's `format` changing from `oldFormat` to `newFormat` clears `value`: the new one is `date`, `time`, `iso-time`, `date-time`, `datetime` or `iso-date-time`, and the value is a string its input can't show, which the form would submit without the user seeing it.
-This is how `sanitizeDataForNewSchema()` and `Form` judge a property and an array item alike, except that `Form` keeps a string where the `uiSchema` names a `ui:widget` other than a date or time one for the field, or for the array holding it, or a field of your own, named by `ui:field` or `$id`, renders the field or anything holding it, or where it can't tell which `uiSchema` renders the field.
+This is how `sanitizeDataForNewSchema()` and `Form` judge a property and an array item alike, except that `Form` keeps a string where the `uiSchema` names a `ui:widget` that shows it for the field, or for the array holding it, or a field of your own, named by `ui:field` or `$id`, renders the field or anything holding it, or where it can't tell which `uiSchema` renders the field. A date or time widget shows a string in its own syntax, and every other widget any string. A field or widget registered under a stock name, such as `DateWidget`, is taken to show what the stock one does.
 `Form` also reads the `format` the shown `anyOf`/`oneOf` option declares, which `sanitizeDataForNewSchema()` reads only for an array or object whose new schema drops its `type`.
 A tuple position whose constraints are otherwise alike keeps its string, since dropping it would clear the array, and so does an item of a multi-select, which shows it.
 

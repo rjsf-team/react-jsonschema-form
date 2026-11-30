@@ -1204,7 +1204,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
       oldDefault,
       newDefault,
       isItem,
-      () => pair.isShownByArray?.() === true || showsAnyString(newRenderedUiSchema()),
+      () => pair.isShownByArray?.() === true || showsString(newRenderedUiSchema(), newValue),
       acceptsNull,
       (value) => isOldFill(ctx, oldLayers, oldFieldDefault(), oldPath, shownHere, value),
       // The field filled alone reads the uiSchema, which its own fill, through the option it showed, doesn't
@@ -1521,7 +1521,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
           },
           fillsAlike: fillsAlikeBelow,
           isItem: true,
-          isShownByArray: () => isNewMultiSelect() || showsAnyString(newRenderedUiSchema()),
+          isShownByArray: () => isNewMultiSelect() || showsString(newRenderedUiSchema(), item),
           hasOld: Array.isArray(oldValue),
           oldPath: oldPath && hasPrevious ? [...oldPath, Number(previousIndex)] : undefined,
           shownAbove: shownHere,
@@ -1653,7 +1653,8 @@ function soleUiSchemaOf<T, S extends StrictRJSFSchema, F extends FormContextType
   });
 }
 
-const DATE_WIDGET = /^(alt-?)?(date|datetime|time)(widget)?$/i;
+/** A date or time widget's name, whose group is the `format` it shows */
+const DATE_WIDGET = /^(?:alt-?)?(date|datetime|time)(?:widget)?$/i;
 
 /** Whether a field with `layers`, rendered with `uiSchema`, is rendered by a field of the app's own, which can show its
  * value, and all it holds, in any way: one its `ui:field` gives, or one the app registers that its `ui:field` or `$id`
@@ -1671,17 +1672,21 @@ function namesOwnField<T, S extends StrictRJSFSchema, F extends FormContextType>
   });
 }
 
-/** Whether the widget `uiSchema` names shows any string, whatever the field's `format`, as every one but a date or time
- * widget is taken to, so that no value the user can see is dropped. A `hidden` one shows no value before or after, so
- * the `format` hides none. `true` where the walk can't tell what renders the field, as at or below a field of the app's
+/** Whether the widget `uiSchema` names shows the string `value`, whatever the field's `format`, so that no value the user
+ * can see is dropped: a date or time widget one in its own syntax, and every other any string. A `hidden` one shows no
+ * value before or after, so the `format` hides none. `true` where the walk can't tell what renders the field, as at or below a field of the app's
  * own, which keeps the value
  */
-function showsAnyString(uiSchema: GenericObjectType | undefined): boolean {
+function showsString(uiSchema: GenericObjectType | undefined, value: unknown): boolean {
   if (!uiSchema || ANY_OF_KEY in uiSchema || ONE_OF_KEY in uiSchema) {
     return true;
   }
   const { widget } = getUiOptions(uiSchema);
-  return typeof widget === 'string' ? !DATE_WIDGET.test(widget) : widget !== undefined;
+  if (typeof widget !== 'string') {
+    return widget !== undefined;
+  }
+  const format = DATE_WIDGET.exec(widget)?.[1].toLowerCase();
+  return format === undefined || !formatChangeClears(undefined, format, value);
 }
 
 /** Where `uiSchema`, the one the field with `layers` renders with, offers `anyOf`/`oneOf` ones, the one its shown

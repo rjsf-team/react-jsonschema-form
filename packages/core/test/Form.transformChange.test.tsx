@@ -329,9 +329,7 @@ describe('transformChange', () => {
       transformChange: refuseReorder,
     });
     const optionOf = (index: number) => elementOf(node, `#root_${index}__oneof_select`);
-    // A switch between two string options clears the item, so it is typed again under the option picked
     await user.selectOptions(optionOf(0), 'B');
-    await user.type(input(node, 'root_0'), 'x');
 
     await user.click(elementOf(node, `#${buttonId('root_0', 'moveDown')}`));
     expect(optionOf(0)).toHaveValue('1');
