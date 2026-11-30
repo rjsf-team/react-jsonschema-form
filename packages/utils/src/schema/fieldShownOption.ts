@@ -278,6 +278,9 @@ export function writtenOptionIndices<S extends StrictRJSFSchema>(
   return traced && entryIndices<S>(built, written, traced, rootSchema);
 }
 
+/** The entry lists `renderedOptionsUiSchema()` returned reordered, which it hands back as they stand */
+const orderedEntries = new WeakSet<object>();
+
 /** Returns the `anyOf`/`oneOf` entries of `uiSchema` in the order of the options `view`, a field's schema
  * `retrieveSchema()` handed out, offers, for an option's entry to be looked up by its position among them, as with
  * `selectOptionUiSchema()`. An entry describes the option of the field's list as written at its index, and an option
@@ -289,7 +292,8 @@ export function writtenOptionIndices<S extends StrictRJSFSchema>(
  * one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as under a
  * `customMergeAllOf`, which keeps no record of what it built or handed back; each option then reads the entry at its
  * own position. A constant the view resolved from a `$ref` the field's own list writes, as a select of constants hands
- * them out, stands for that option wherever it sits, under a `customMergeAllOf` too
+ * them out, stands for that option wherever it sits, under a `customMergeAllOf` too. Entries it returned reordered are
+ * returned as they stand, so a field handed them, as one named over a select of constants is, can pass them on
  *
  * @param uiSchema - The field's uiSchema
  * @param view - The field's schema as `retrieveSchema()` handed it out
@@ -306,10 +310,13 @@ export function renderedOptionsUiSchema<
   if (!Array.isArray(entries)) {
     return undefined;
   }
-  const indices = writtenTrace<S>(view, rootSchema)?.indices;
-  return !indices || indices.every((index, position) => index === position)
-    ? entries
-    : indices.map((index) => entries[index]);
+  const indices = orderedEntries.has(entries) ? undefined : writtenTrace<S>(view, rootSchema)?.indices;
+  if (!indices || indices.every((index, position) => index === position)) {
+    return entries;
+  }
+  const ordered = indices.map((index) => entries[index]);
+  orderedEntries.add(ordered);
+  return ordered;
 }
 
 /** Returns the name the option `source` is labelled with: its `title`, or that of the definition its `$ref` names, or

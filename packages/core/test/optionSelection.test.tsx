@@ -4063,6 +4063,205 @@ describe('option selection as form state', () => {
         expectToHaveBeenCalledWithFormData(onChange, { x: 'on', y: 'o', p: { w: 100 } }, 'root_y');
       },
     );
+    describe('labels a select of constants by the uiSchema entries of the options it lists', () => {
+      const sv = { title: 'Svenska', const: 'sv' };
+      const en = { title: 'English', const: 'en' };
+      const de = { title: 'Deutsch', const: 'de' };
+      const entries = [{ 'ui:title': 'Swedish' }, { 'ui:title': 'English' }, { 'ui:title': 'German' }];
+      const refs = (...names: string[]) => names.map((name) => ({ $ref: `#/$defs/${name}` }));
+      it.each<[string, RJSFSchema, RJSFSchema]>([
+        ['of a typed field', { type: 'string', oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] }, {}],
+        ['of a typeless field', { oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] }, {}],
+        [
+          'of $refs',
+          { oneOf: refs('sv', 'en', 'de'), allOf: [{ oneOf: refs('en', 'de') }] },
+          { $defs: { sv, en, de } },
+        ],
+        [
+          'narrowed by an entry on the parent',
+          { type: 'string', oneOf: [sv, en, de] },
+          { allOf: [{ properties: { p: { oneOf: [en, de] } } }] },
+        ],
+      ])('%s', async (_, p, root) => {
+        const schema: RJSFSchema = { ...root, type: 'object', properties: { x: { type: 'string' }, p } };
+        const { node, onChange } = createFormComponent({ schema, uiSchema: { p: { oneOf: entries } } });
+        const select = selectOf(node, 'root_p');
+
+        expect([...select.options].map((option) => option.textContent)).toEqual(['', 'English', 'German']);
+        await user.selectOptions(select, 'German');
+
+        expectToHaveBeenCalledWithFormData(onChange, { p: 'de' }, 'root_p');
+      });
+      it('of the items of a multiple select', async () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: {
+            p: {
+              type: 'array',
+              uniqueItems: true,
+              items: { type: 'string', oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] },
+            },
+          },
+        };
+        const { node, onChange } = createFormComponent({ schema, uiSchema: { p: { items: { oneOf: entries } } } });
+        const select = selectOf(node, 'root_p');
+
+        expect([...select.options].map((option) => option.textContent)).toEqual(['English', 'German']);
+        await user.selectOptions(select, 'German');
+
+        expectToHaveBeenCalledWithFormData(onChange, { p: ['de'] }, 'root_p');
+      });
+      it('of the one constant it fills', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          required: ['p'],
+          properties: {
+            p: { type: 'number', oneOf: [{ const: 1 }, { const: 2 }], allOf: [{ oneOf: [{ const: 2 }] }] },
+          },
+        };
+        const { node } = createFormComponent({
+          schema,
+          uiSchema: { p: { oneOf: [{ 'ui:title': 'One' }, { 'ui:title': 'Two' }] } },
+        });
+
+        expect(getSelectedOptionValue(selectOf(node, 'root_p'))).toBe('Two');
+      });
+      it('as an option field named over it, which orders the entries itself', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { p: { type: 'string', oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] } },
+        };
+        const { node } = createFormComponent({
+          schema,
+          uiSchema: { p: { 'ui:field': 'OneOfField', oneOf: entries } },
+        });
+
+        expect([...node.querySelectorAll('option')].map((option) => option.textContent)).toEqual(['English', 'German']);
+      });
+      it.each<[string, RJSFSchema]>([
+        ['typed', { additionalProperties: { type: 'string', oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] } }],
+        ['typeless', { additionalProperties: { oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] } }],
+        [
+          'of a $ref',
+          {
+            $defs: { L: { type: 'string', oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] } },
+            additionalProperties: { $ref: '#/$defs/L' },
+          },
+        ],
+      ])('of an additional property, %s', async (_, root) => {
+        const schema: RJSFSchema = { ...root, type: 'object' };
+        const { node, onChange } = createFormComponent({
+          schema,
+          uiSchema: { additionalProperties: { oneOf: entries } },
+        });
+        await user.click(elementOf(node, '#root__add'));
+        const select = selectOf(node, 'root_newKey');
+
+        expect([...select.options].map((option) => option.textContent)).toEqual(['', 'English', 'German']);
+        await user.selectOptions(select, 'German');
+
+        expectToHaveBeenCalledWithFormData(onChange, { newKey: 'de' }, 'root_newKey');
+        expect(node.querySelectorAll('.rjsf-object-property-remove')).toHaveLength(1);
+      });
+      it('of a pattern property', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          patternProperties: { '^l': { type: 'string', oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] } },
+        };
+        const { node } = createFormComponent({
+          schema,
+          uiSchema: { additionalProperties: { oneOf: entries } },
+          formData: { lang: 'de' },
+        });
+
+        expect(getSelectedOptionValue(selectOf(node, 'root_lang'))).toBe('German');
+        expect(node.querySelectorAll('.rjsf-object-property-remove')).toHaveLength(1);
+      });
+      it('as a select field named over it', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { p: { type: 'string', oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] } },
+        };
+        const { node } = createFormComponent({
+          schema,
+          uiSchema: { p: { 'ui:field': 'StringField', oneOf: entries } },
+        });
+
+        expect([...selectOf(node, 'root_p').options].map((option) => option.textContent)).toEqual([
+          '',
+          'English',
+          'German',
+        ]);
+      });
+      it('as a field named over it rendering SchemaField with the props it is handed', () => {
+        function Wrapper(props: FieldProps) {
+          const { SchemaField } = props.registry.fields;
+          return <SchemaField {...props} />;
+        }
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { p: { type: 'string', oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] } },
+        };
+        const { node } = createFormComponent({
+          schema,
+          uiSchema: { p: { 'ui:field': 'Wrapper', oneOf: entries } },
+          fields: { Wrapper },
+        });
+
+        expect([...selectOf(node, 'root_p').options].map((option) => option.textContent)).toEqual([
+          '',
+          'English',
+          'German',
+        ]);
+      });
+      it('as a field named over it rendering an option field with the props it is handed', () => {
+        function Wrapper(props: FieldProps) {
+          const { OneOfField } = props.registry.fields;
+          return <OneOfField {...props} />;
+        }
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { p: { type: 'string', oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] } },
+        };
+        const { node } = createFormComponent({
+          schema,
+          uiSchema: { p: { 'ui:field': 'Wrapper', oneOf: entries } },
+          fields: { Wrapper },
+        });
+
+        expect([...node.querySelectorAll('option')].map((option) => option.textContent)).toEqual(['English', 'German']);
+      });
+      it('as a select of booleans its labels ask for', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: {
+            p: {
+              type: ['boolean', 'null'],
+              oneOf: [{ const: null }, { const: true }, { const: false }],
+              allOf: [{ oneOf: [{ const: true }, { const: false }] }],
+            },
+          },
+        };
+        const { node } = createFormComponent({ schema, uiSchema: { p: { oneOf: [{}, {}, { 'ui:title': 'Off' }] } } });
+
+        expect([...selectOf(node, 'root_p').options].map((option) => option.textContent)).toEqual(['', 'Yes', 'Off']);
+      });
+    });
+    it('seeds a new additional property at the first option it renders, by that option uiSchema entry', async () => {
+      const B: RJSFSchema = { type: ['string', 'number'], title: 'B' };
+      const C: RJSFSchema = { type: 'object', title: 'C' };
+      const schema: RJSFSchema = {
+        type: 'object',
+        additionalProperties: { anyOf: [{ type: 'boolean', title: 'A' }, B, C], allOf: [{ anyOf: [B, C] }] },
+      };
+      const { node, onChange } = createFormComponent({
+        schema,
+        uiSchema: { additionalProperties: { anyOf: [{}, { 'ui:widget': 'updown' }, {}] } },
+      });
+      await user.click(elementOf(node, '#root__add'));
+
+      expectToHaveBeenCalledWithFormData(onChange, { newKey: 0 }, 'root');
+    });
   });
 
   // `uiSchema.oneOf` describes the field's own options, which the parent's branch list is merged over (#5953)

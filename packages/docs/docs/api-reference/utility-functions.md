@@ -943,7 +943,7 @@ A custom `WrapIfAdditionalTemplate` spreads the result onto its free-text key in
 ### getAdditionalPropertySchema&lt;S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the schema an object says applies to a `key` its own `properties` don't name, so that everything that renders such a property, seeds it or decides whether it is allowed at all reads one answer rather than its own.
-A key one or more `patternProperties` patterns match is described by all of them together, returned as an `allOf` for the caller to resolve into the one schema that describes it, the same object for every key the same patterns match, so read it rather than change it; a `false` among them rejects the key whatever the others allow, since no value satisfies it.
+A key one `patternProperties` pattern matches is described by that pattern's subschema itself, and a key several match by all of them together, returned as an `allOf` for the caller to resolve into the one schema that describes it, the same object for every key the same patterns match; read either rather than change it; a `false` among them rejects the key whatever the others allow, since no value satisfies it.
 A key no pattern matches is `additionalProperties`' to describe, `false` and `true` included.
 
 An `unevaluatedProperties` answers for the key only where the object names no `additionalProperties` at all: the keys the `properties` and the `patternProperties` leave over are exactly the ones that go unevaluated, so that keyword is what then describes or rejects them.
@@ -3021,6 +3021,7 @@ So does such an option merged again with another list, as a second `allOf` entry
 Of the options equal but for their annotations to one option of the field's, an option that only names a definition by `$ref` read as that definition, the one rendered as written reads its entry, else those another list repeats under its `title` do, else the first, and any other, as one a `then` adds beside them, reads none.
 The entries come back as they stand where the field declares no list of its own, as one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as under a `customMergeAllOf`, which keeps no record of what it built or handed back; each option then reads the entry at its own position.
 A constant the field's view resolved from a `$ref` its own list writes, as a select of constants hands them out, reads that option's entry wherever it sits, under a `customMergeAllOf` too, so a `then` reordering `[$ref S, $ref A, $ref B]` to `[$ref B, $ref A]`, where `A` and `B` are constants, reads the entries of `B` and `A`.
+Entries it returned reordered come back as they stand, so a field handed them, as a field named over a select of constants is by `SchemaField`, can pass them on to one that orders them again.
 
 #### Parameters
 

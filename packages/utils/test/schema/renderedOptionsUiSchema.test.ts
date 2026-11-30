@@ -28,6 +28,13 @@ function entriesOf(field: RJSFSchema, root: RJSFSchema = field, customMergeAllOf
 }
 
 describe('renderedOptionsUiSchema()', () => {
+  it('hands back the entries it reordered as they stand', () => {
+    const root: RJSFSchema = { type: 'object', oneOf: [A, B], allOf: [{ oneOf: [B] }] };
+    const view = retrieveSchema({ validator: testValidator }, root, root);
+    const ordered = renderedOptionsUiSchema(uiSchema, view, root);
+    expect(ordered).toEqual([uiB]);
+    expect(renderedOptionsUiSchema({ oneOf: ordered }, view, root)).toBe(ordered);
+  });
   it.each<[string, RJSFSchema]>([
     ['an allOf entry', { allOf: [{ oneOf: [C, D] }] }],
     ['a then', { if: true, then: { oneOf: [C, D] } }],

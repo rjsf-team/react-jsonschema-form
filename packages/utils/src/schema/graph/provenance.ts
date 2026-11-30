@@ -205,6 +205,15 @@ export function stamp<S extends StrictRJSFSchema = RJSFSchema>(schema: S, proven
   return { ...schema, [RJSF_PROVENANCE_KEY]: provenance };
 }
 
+/** Returns `provenance` for an extra key its parent stubs, see `ProvenanceFields.extraKey`
+ *
+ * @param provenance - The provenance of the key's subschema as retrieved
+ * @returns - The interned provenance
+ */
+export function extraKeyProvenance<S extends StrictRJSFSchema = RJSFSchema>(provenance: Provenance<S>): Provenance<S> {
+  return intern(provenance.graph, { ...provenance, extraKey: true }, provenance.parent);
+}
+
 /** Returns the provenance `schema` was stamped with, whatever graph it was planned in
  *
  * @param schema - The schema to read the stamp off

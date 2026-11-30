@@ -6178,6 +6178,16 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       });
     });
     describe('stubExistingAdditionalProperties()', () => {
+      it("resolves the subschema of the one pattern a key matches for the key's data", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          patternProperties: { '^a': { if: { type: 'number' }, then: { type: 'number' }, else: { type: 'string' } } },
+        };
+        expect(retrieveSchema({ validator: testValidator }, schema, schema, { ab: 5 }).properties?.ab).toEqual({
+          type: 'number',
+          [ADDITIONAL_PROPERTY_FLAG]: true,
+        });
+      });
       it('stubs a key an option declares when no option is selected', () => {
         const schema: RJSFSchema = {
           type: 'object',
@@ -6385,7 +6395,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           x: { type: 'null', [ADDITIONAL_PROPERTY_FLAG]: true },
           'p-1': { type: 'string', [ADDITIONAL_PROPERTY_FLAG]: true },
         });
-        expect(getAdditionalPropertySchema(describedByPattern, 'p-2')).toEqual({ allOf: [{ type: 'string' }] });
+        expect(getAdditionalPropertySchema(describedByPattern, 'p-2')).toEqual({ type: 'string' });
         expect(getAdditionalPropertySchema(describedByPattern, 'newKey')).toBe(false);
       });
       it('describes a new key of the joined field as it stubs an existing one', () => {

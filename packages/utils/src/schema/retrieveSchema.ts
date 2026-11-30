@@ -67,6 +67,7 @@ import type { AdoptedSchema, NodeId, SchemaGraph } from './graph/parseSchemaGrap
 import {
   childProvenance,
   extendChain,
+  extraKeyProvenance,
   provenanceOf,
   readProvenance,
   rootProvenance,
@@ -1355,13 +1356,27 @@ export function stubExistingAdditionalProperties<
       stub = { type: 'null' } as S;
     } else if (isSchemaObject<S>(keySchema)) {
       // A `$ref` and an `allOf` describe the property through other schemas, so they are resolved into the one schema
-      // they describe before it is stubbed. A subschema that describes the property itself is stubbed as it stands,
-      // and `SchemaField` resolves the stub again to render it
+      // they describe before it is stubbed, and so is a pattern's subschema, which the patterns a key matches describe
+      // it by as one. A subschema that describes the property itself is stubbed as it stands, and `SchemaField`
+      // resolves the stub again to render it
       const described =
-        REF_KEY in keySchema || Array.isArray(keySchema[ALL_OF_KEY])
+        REF_KEY in keySchema ||
+        Array.isArray(keySchema[ALL_OF_KEY]) ||
+        Object.values(joined[PATTERN_PROPERTIES_KEY] ?? {}).includes(keySchema)
           ? retrieveSchema<unknown, S, F>(context, keySchema, rootSchema, formData[key])
           : keySchema;
       stub = stubSchemaForSubSchema<S>(described, formData[key], typeOf);
+      // A stub of a list retrieved for it stands for that retrieval, so the list it renders is traced to the one
+      // written, as `renderedOptionsUiSchema()` traces it, where a copy would be planned afresh. It is handed out as an
+      // extra key, whose view is flagged and typed as the stub is; the view carries no `EXTRA_KEY_OPTION_KEY`, so a
+      // stub needing one stays a copy
+      const retrieval =
+        described !== keySchema && extraKeyOption === undefined && getXxxOfOptions<S>(described)
+          ? provenanceOf<S>(described)
+          : undefined;
+      if (retrieval) {
+        stub = handOut(stub, extraKeyProvenance<S>(retrieval));
+      }
     } else {
       // A `true`: anything goes, so the property gets a field for the data it holds
       stub = guessedTypeSchema<S>(formData[key]);
