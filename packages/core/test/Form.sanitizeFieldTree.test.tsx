@@ -2185,6 +2185,22 @@ describe('sanitize as a diff of the field trees before and after a change', () =
             arrayOf(DATE),
           ],
           [
+            'a component for an array of objects',
+            widget(Memo),
+            { p: [{ p: 'x' }] },
+            { p: [{ p: 'x' }] },
+            arrayOf(objectOf({ type: 'string' })),
+            arrayOf(objectOf(DATE)),
+          ],
+          [
+            'hidden for an array, whose items render',
+            widget('hidden'),
+            { p: ['x'] },
+            { p: [] },
+            arrayOf({ type: 'string' }),
+            arrayOf(DATE),
+          ],
+          [
             'a component for an array',
             widget(Memo),
             { p: ['x'] },

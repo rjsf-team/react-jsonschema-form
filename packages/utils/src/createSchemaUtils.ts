@@ -458,7 +458,7 @@ class SchemaUtils<
   }
 
   /** Sanitize the `data` associated with the `oldSchema` so it is considered appropriate for the `newSchema`. If the
-   * new schema does not contain any properties, then `undefined` is returned to clear all the form data. Due to the
+   * new schema does not contain any properties, then `undefined` is returned to clear an object. Due to the
    * nature of schemas, this sanitization happens recursively for nested objects of data. Also, any properties in the
    * old schemas that are non-existent in the new schema, or that hold a value the `type` it changes them to can't hold
    * or a string the date or time `format` it changes them to can't show, are removed from the data at every level, as is

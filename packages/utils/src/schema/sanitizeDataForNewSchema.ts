@@ -560,7 +560,7 @@ function holdsScalar<S extends StrictRJSFSchema>(schema: S, rootSchema: S, value
 }
 
 /** Sanitize the `data` associated with the `oldSchema` so it is considered appropriate for the `newSchema`. If the new
- * schema does not contain any properties, then `undefined` is returned to clear all the form data. Due to the nature
+ * schema does not contain any properties, then `undefined` is returned to clear an object. Due to the nature
  * of schemas, this sanitization happens recursively for nested objects of data. Also, any properties in the old schema
  * that are non-existent in the new schema, or that hold a value the `type` it changes them to can't hold (see
  * `typeChangeClears()`) or a string the new `format` can't show (see `formatChangeClears()`), are removed from the data

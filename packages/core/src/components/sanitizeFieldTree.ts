@@ -39,6 +39,7 @@ import {
   ID_KEY,
   isConstantOptionList,
   isObject,
+  isCustomWidget,
   isPlainObject,
   isSchemaObject,
   isWholeValueSelect,
@@ -761,8 +762,8 @@ interface FieldPair<S> {
   fillsAlike: () => boolean;
   /** Whether the field is an array item, whose `null` or `undefined` is a placeholder the item's schema judges */
   isItem: boolean;
-  /** Whether the array a field is an item of shows it, as a multi-select or a widget the array's uiSchema names does */
-  isShownByArray?: () => boolean;
+  /** Whether the field is an item the new schema picks in a multi-select, which shows it */
+  isChoice?: () => boolean;
   /** Whether the field was in the data before: a property holding a value, or an item of an array the data held */
   hasOld: boolean;
   /** `oldRaw` and `newRaw` retrieved for their values, when the caller has them */
@@ -1207,9 +1208,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
       oldDefault,
       newDefault,
       isItem,
-      () =>
-        pair.isShownByArray?.() === true ||
-        showsString(newRenderedUiSchema(), newValue, keywordOf(newLayers, 'format')),
+      () => pair.isChoice?.() === true || showsString(newRenderedUiSchema(), newValue, keywordOf(newLayers, 'format')),
       acceptsNull,
       (value) => isOldFill(ctx, oldLayers, oldFieldDefault(), oldPath, shownHere, value),
       // The field filled alone reads the uiSchema, which its own fill, through the option it showed, doesn't
@@ -1526,7 +1525,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
           },
           fillsAlike: fillsAlikeBelow,
           isItem: true,
-          isShownByArray: () => isNewMultiSelect() || showsString(newRenderedUiSchema(), item),
+          isChoice: isNewMultiSelect,
           hasOld: Array.isArray(oldValue),
           oldPath: oldPath && hasPrevious ? [...oldPath, Number(previousIndex)] : undefined,
           shownAbove: shownHere,
@@ -1536,7 +1535,11 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
               : undefined;
           },
           get newUiSchema() {
-            return soleUiSchemaOf(ctx.newTree, newRenderedUiSchema(), newItem, itemEntry(newItemsLayer, index));
+            const uiSchema = newRenderedUiSchema();
+            // A custom widget renders the whole array, items and all, in any way
+            return isCustomWidget(uiSchema)
+              ? undefined
+              : soleUiSchemaOf(ctx.newTree, uiSchema, newItem, itemEntry(newItemsLayer, index));
           },
         },
         [...path, index],

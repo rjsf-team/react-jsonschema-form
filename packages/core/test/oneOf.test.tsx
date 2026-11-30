@@ -5417,6 +5417,18 @@ describe('oneOf', () => {
           'y',
         ],
         [
+          "keeps the old option's const where the new option lists it through constant options",
+          {
+            type: 'string',
+            anyOf: [
+              { title: 'A', const: 'x' },
+              { title: 'B', oneOf: [{ const: 'x' }, { const: 'y' }] },
+            ],
+          },
+          'x',
+          'x',
+        ],
+        [
           'takes the default of a readOnly option, which the user could not change the value to',
           { type: 'string', anyOf: [{ title: 'A' }, { title: 'B', readOnly: true, default: 'fixed' }] },
           'mine',

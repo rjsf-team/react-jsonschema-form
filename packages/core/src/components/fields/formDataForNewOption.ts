@@ -20,6 +20,7 @@ import {
   getSchemaType,
   getXxxOfKey,
   isConstant,
+  isConstantSelect,
   isPlainObject,
   isSchemaObject,
   mergeSchemas,
@@ -489,11 +490,9 @@ export default function formDataForNewOption<
     const holdsOldOptionScalar = (option: S) =>
       deepEquals(defaultsForOldOption(), formData) ||
       (isConstant<S>(option) && deepEquals(toConstant<S>(option), formData));
-    /** Reports whether the new option lists the scalar, so that it is that option's as well */
-    const listsScalar = ({ const: constant, enum: values = [] }: S) => {
-      const listed: unknown[] = [constant, ...values];
-      return listed.includes(formData);
-    };
+    /** Reports whether `option`, the new one, lists the scalar carried over, so that it is that option's as well: it
+     * holds it, so any list it declares does */
+    const listsScalar = (option: S) => CONST_KEY in option || isConstantSelect<S>(option);
     /** Computes what the field holds when it held nothing, for an option whose defaults are an object: `sanitized`,
      * what `sanitizeDataForNewSchema()` made of nothing for the option, filled with the defaults of the field holding
      * the options with the new option as its only one, so the field's own `default`, which a `null` option switched
