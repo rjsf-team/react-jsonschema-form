@@ -189,18 +189,18 @@ function matchesOption<T, S extends StrictRJSFSchema, F extends FormContextType>
   if (matchesWhole || !isShown || typeof option === 'boolean') {
     return matchesWhole;
   }
-  // One declaring none can still reject the value, through a `not`, `additionalProperties` or `propertyNames`. Where
-  // it rejects the data without the value too, a field of its own is invalid, so it is asked whether it takes the value
-  // alone, as matching scores it, without the `required`s and `dependencies` names that the value alone leaves unmet.
+  // One declaring none can still reject the value, through a `not`, `additionalProperties` or `propertyNames`. Where,
+  // as matching scores it, without the `required`s and `dependencies` names the data leaves unmet, it rejects the data
+  // without the value too, a field of its own is invalid, so it is asked whether it takes the value alone. One with
+  // nothing of its own filled in takes the data without the value, so it switches as the value is rejected.
   // shortcut: one rejecting the value only beside another of its fields, as a `dependencies` entry or `maxProperties`
   // can, keeps the form while that field is invalid and switches as it turns valid; telling that apart needs the
   // validator's errors for the option, which a precompiled one doesn't give
   const { [discriminator]: _, ...withoutValue } = formData as Record<string, unknown>;
   const rootSchema = schemaUtils.getRootSchema();
-  return (
-    !matchesData(withoutValue) &&
-    schemaUtils.getValidator().isValid(getScoringTarget<S>(option, rootSchema), valueAlone, rootSchema)
-  );
+  const validator = schemaUtils.getValidator();
+  const target = getScoringTarget<S>(option, rootSchema);
+  return !validator.isValid(target, withoutValue, rootSchema) && validator.isValid(target, valueAlone, rootSchema);
 }
 
 /** Whether `option`'s `discriminator` property pins `value`, read as `findSelectedOptionInXxxOf()` reads it. No option,

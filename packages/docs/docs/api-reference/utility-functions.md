@@ -1802,7 +1802,7 @@ If the type is not explicitly defined, then an attempt is made to infer it from 
 
 Returns the schema [`getFirstMatchingOption()`](#getfirstmatchingoptiont--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) scores `schema` with as an `anyOf`/`oneOf` option: the `{ $ref }` naming its place in `rootSchema`, as [`getValidationTarget()`](#getvalidationtargets-extends-strictrjsfschema--rjsfschema) names it, or, where something in its scope states a `required` or lists names under `dependencies`, a copy without them, so data that has yet to fill in a key the option requires still matches it. An option declaring no `properties` keeps its `required`s, which are what it is chosen by.
 A precompiled validator holds a function for it wherever the root holds the schema as an option.
-`@rjsf/core` asks with it whether the option shown, which declares no schema for the `discriminator`, takes the discriminator's value alone.
+`@rjsf/core` asks with it whether the option shown, which declares no schema for the `discriminator`, takes the data without the discriminator's value, and the value alone.
 
 #### Parameters
 
