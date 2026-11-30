@@ -3921,13 +3921,31 @@ describe('option selection as form state', () => {
         expectToHaveBeenCalledWithFormData(onSubmit, { p: { t: 'x', b: 'db' } }, true);
       },
     );
-    it.each<[string, RJSFSchema[], RJSFSchema[], Record<string, RJSFSchema>]>([
-      [
-        'a list of $refs narrowed to its second constant',
-        [{ $ref: '#/$defs/A' }, { $ref: '#/$defs/B' }],
-        [{ $ref: '#/$defs/B' }],
-        { A: constants.a, B: constants.b },
-      ],
+    const refDefs = {
+      S: { title: 'S', type: 'string', minLength: 3, default: 'zzz' },
+      A: constants.a,
+      B: constants.b,
+    } as const;
+    const refTo = (name: keyof typeof refDefs): RJSFSchema => ({ $ref: `#/$defs/${name}` });
+    it.each<[string, RJSFSchema[], RJSFSchema[]]>([
+      ['inline constants', [constants.a, constants.b], [constants.b]],
+      ['$refs', [refTo('A'), refTo('B')], [refTo('B')]],
+      ['$refs after an option with a default', [refTo('S'), refTo('A'), refTo('B')], [refTo('B')]],
+    ])('fills the one constant an entry narrows a list of %s to', async (_, own, narrowed) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        $defs: refDefs,
+        properties: { x: { type: 'string' }, p: { oneOf: own, allOf: [{ oneOf: narrowed }] } },
+      };
+      const { node, onSubmit, onError } = createFormComponent({ schema, initialFormData: { x: 'on' } });
+
+      expect(getSelectedOptionValue(selectOf(node, 'root_p'))).toBe('CB');
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expectToHaveBeenCalledWithFormData(onSubmit, { x: 'on', p: 'b' }, true);
+    });
+    it.each<[string, RJSFSchema[], RJSFSchema[]]>([
       [
         'a list of object constants narrowed to its second',
         [
@@ -3935,12 +3953,16 @@ describe('option selection as form state', () => {
           { title: 'OB', const: { b: 2 } },
         ],
         [{ title: 'OB', const: { b: 2 } }],
-        {},
       ],
-    ])('leaves %s empty, as no option it offers is picked', async (_, own, narrowed, $defs) => {
+      [
+        'a list of $refs narrowed to the constants after an option with a default',
+        [refTo('S'), refTo('A'), refTo('B')],
+        [refTo('A'), refTo('B')],
+      ],
+    ])('leaves %s empty, as no option it offers is picked', async (_, own, narrowed) => {
       const schema: RJSFSchema = {
         type: 'object',
-        $defs,
+        $defs: refDefs,
         properties: { x: { type: 'string' }, p: { oneOf: own, allOf: [{ oneOf: narrowed }] } },
       };
       const { node, onSubmit, onError } = createFormComponent({ schema, initialFormData: { x: 'on' } });
@@ -3950,15 +3972,6 @@ describe('option selection as form state', () => {
 
       expect(onError).not.toHaveBeenCalled();
       expectToHaveBeenCalledWithFormData(onSubmit, { x: 'on' }, true);
-    });
-    it('fills the one constant an entry narrows a list of inline constants to', () => {
-      const schema: RJSFSchema = {
-        type: 'object',
-        properties: { p: { oneOf: [constants.a, constants.b], allOf: [{ oneOf: [constants.b] }] } },
-      };
-      const { node } = createFormComponent({ schema });
-
-      expect(getSelectedOptionValue(selectOf(node, 'root_p'))).toBe('CB');
     });
     it("leaves a list of constants unpicked beside an entry's anyOf of options that are no constants", async () => {
       const schema: RJSFSchema = {

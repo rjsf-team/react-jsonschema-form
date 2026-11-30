@@ -3020,6 +3020,7 @@ An option a merge hands back as another list writes it, as a `then` narrowing or
 So does such an option merged again with another list, as a second `allOf` entry's.
 Of the options equal but for their annotations to one option of the field's, an option that only names a definition by `$ref` read as that definition, the one rendered as written reads its entry, else those another list repeats under its `title` do, else the first, and any other, as one a `then` adds beside them, reads none.
 The entries come back as they stand where the field declares no list of its own, as one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as under a `customMergeAllOf`, which keeps no record of what it built or handed back; each option then reads the entry at its own position.
+A constant the field's view resolved from a `$ref` its own list writes, as a select of constants hands them out, reads that option's entry wherever it sits, under a `customMergeAllOf` too, so a `then` reordering `[$ref S, $ref A, $ref B]` to `[$ref B, $ref A]`, where `A` and `B` are constants, reads the entries of `B` and `A`.
 
 #### Parameters
 

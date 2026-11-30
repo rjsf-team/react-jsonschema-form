@@ -122,6 +122,18 @@ describe('renderedOptionsUiSchema()', () => {
     expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual(entries);
   });
 
+  it("gives the constant an allOf entry narrows a list of $refs to the entry of the field's $ref it names", () => {
+    const ref = (name: string): RJSFSchema => ({ $ref: `#/definitions/${name}` });
+    const field: RJSFSchema = {
+      definitions: { S: { type: 'string', default: 'zzz' }, A: { const: 'a' }, B: { const: 'b' } },
+      oneOf: [ref('S'), ref('A'), ref('B')],
+      allOf: [{ oneOf: [ref('B')] }],
+    };
+    const entries: UiSchema[] = [{ 'ui:title': 'S' }, uiA, uiB];
+    const view = retrieveSchema({ validator: testValidator }, field, field);
+    expect(renderedOptionsUiSchema({ oneOf: entries }, view, field)).toEqual([uiB]);
+  });
+
   // Each option of the then's list equals both of the field's but for annotations, so it stands for the one it is titled
   // as, or for each in turn
   const sized = (title: string, size: number): RJSFSchema => ({
@@ -209,6 +221,23 @@ describe('renderedOptionsUiSchema()', () => {
       expect(entriesOf(view.properties?.p as RJSFSchema, root, customMergeAllOf)).toEqual([uiA, uiB]);
     },
   );
+
+  // The then's options are constants, which the view hands out resolved, each resolving a `$ref` the field's own list
+  // writes, which it stands for wherever it sits
+  it("gives each constant of a then that reorders the field's list of $refs its $ref's entry under a customMergeAllOf", () => {
+    const customMergeAllOf = (schema: RJSFSchema) => shallowAllOfMerge(schema) as RJSFSchema;
+    const ref = (name: string): RJSFSchema => ({ $ref: `#/definitions/${name}` });
+    const root = structuredClone({
+      definitions: { S: { type: 'string', default: 'zzz' }, A: { const: 'a' }, B: { const: 'b' } },
+      type: 'object',
+      properties: { p: { oneOf: [ref('S'), ref('A'), ref('B')] } },
+      if: true,
+      then: { properties: { p: { oneOf: [ref('B'), ref('A')] } } },
+    }) as RJSFSchema;
+    const view = retrieveSchema({ validator: testValidator, customMergeAllOf }, root, root, {});
+    const p = retrieveSchema({ validator: testValidator, customMergeAllOf }, view.properties?.p as RJSFSchema, root);
+    expect(renderedOptionsUiSchema({ oneOf: [{ 'ui:title': 'S' }, uiA, uiB] }, p, root)).toEqual([uiB, uiA]);
+  });
 
   // The option the then keeps is merged again with the second entry's, so it is traced through its first source
   it("gives the option a parent's then narrows an allOf entry's list to, merged with another entry's, its own entry", () => {

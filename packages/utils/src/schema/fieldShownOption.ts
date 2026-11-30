@@ -1,4 +1,4 @@
-import { REF_KEY } from '../constants.ts';
+import { REF_KEY, RJSF_REF_KEY } from '../constants.ts';
 import { TranslatableString } from '../enums.ts';
 import { fieldPathFromList } from '../fieldPath.ts';
 import getDiscriminatorFieldFromSchema from '../getDiscriminatorFieldFromSchema.ts';
@@ -105,11 +105,19 @@ function writtenIndices<S extends StrictRJSFSchema>(
   const positions = Math.max(1, ...built.map((sources) => sources.length));
   // An option a merge of lists handed back as another list writes it stands for the option of this list it equals but
   // for its annotations: one with its annotations, else one with its title, else the first no other stands for, else
-  // the first, as the merge pairs them. One a `customMergeAllOf` hands back is read by its position instead
+  // the first, as the merge pairs them. One a `customMergeAllOf` hands back is read by its position instead, unless it
+  // is a constant the view resolved from a `$ref` the field's own list writes
   const like = (same: (option: unknown, source: unknown) => boolean) => (option: unknown, source: unknown) =>
     same(namedDefinition(option, resolve), namedDefinition(source, resolve)) &&
     equalButForAnnotations(option, source, resolve);
   const relabels = (option: unknown, source: unknown) => equalButForAnnotations(option, source, resolve);
+  // A select of constants hands out each `$ref` option as a copy of the definition it names, marked with that `$ref`,
+  // so a copy of one the field's own list writes stands for it, as the option handed back does
+  const refs = new Set(
+    options.flatMap((option) => (isSchemaObject<S>(option) && option[REF_KEY] ? [option[REF_KEY]] : [])),
+  );
+  const resolvesOwnRef = (source: unknown) =>
+    isSchemaObject<S>(source) && refs.has(Reflect.get(source, RJSF_REF_KEY) as string);
   const passes: [(option: unknown, source: unknown) => boolean, boolean][] = [
     [like(sameAnnotations), true],
     [like(sameTitle), true],
@@ -127,7 +135,7 @@ function writtenIndices<S extends StrictRJSFSchema>(
         for (const [entry, sources] of built.entries()) {
           const single = sources.length === 1;
           const source = single ? sources[0] : sources[at];
-          if (indices[entry] < 0 && (single ? isHandedBack(source) : spanned)) {
+          if (indices[entry] < 0 && (single ? isHandedBack(source) || resolvesOwnRef(source) : spanned)) {
             indices[entry] = options.findIndex(
               (option, index) => (!unclaimed || !indices.includes(index)) && equal(option, source),
             );
@@ -280,7 +288,8 @@ export function writtenOptionIndices<S extends StrictRJSFSchema>(
  * The entries are returned as they stand where the order is the same, where the field declares no list of its own, as
  * one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as under a
  * `customMergeAllOf`, which keeps no record of what it built or handed back; each option then reads the entry at its
- * own position
+ * own position. A constant the view resolved from a `$ref` the field's own list writes, as a select of constants hands
+ * them out, stands for that option wherever it sits, under a `customMergeAllOf` too
  *
  * @param uiSchema - The field's uiSchema
  * @param view - The field's schema as `retrieveSchema()` handed it out
