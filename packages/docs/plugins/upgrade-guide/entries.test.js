@@ -392,6 +392,11 @@ describe('loadVersions', () => {
         CHANGELOG,
         'the link `migration-guides/v7.x%20upgrade%20guide?tab=1#query-gone` names neither',
       ],
+      'a changelog link to the entries directory itself': [
+        'CHANGELOG.md:6',
+        CHANGELOG,
+        'the link `migration-guides/v7/` names no entry of v7',
+      ],
       'a changelog link right after a link into GitHub source': [
         'CHANGELOG.md:7',
         CHANGELOG,

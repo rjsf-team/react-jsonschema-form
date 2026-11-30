@@ -311,7 +311,7 @@ async function isPrivatePackage(root) {
  * and a published package's warnings can't be fixed once shipped, so every spelling of a link to the page is checked:
  * its spaces as `%20` or as written, with a `.md`/`.mdx` extension, a trailing `/` or a query before the `#`. A link
  * ends at the first character no anchor or file name holds, such as the `**` of emphasis or the `\n` of a string, and
- * before a sentence's closing `.`. A link left empty for a string concatenation to complete, one a template literal
+ * before a sentence's closing `.`. A link a string ends empty, for a concatenation to complete, one a template literal
  * completes with `${…}`, and one into the guide's source on GitHub, under `/blob/` or `/tree/`, can't be checked.
  *
  * @param {LinkingFile[]} linkingFiles
@@ -341,7 +341,7 @@ function validateGuideLinks(linkingFiles, name, ids, files, { anchors, pageAncho
         const target = raw.replace(/\.+$/, '');
         const end = start + match.length;
         if (
-          target === '' ||
+          (target === '' && /^['"`]/.test(line.slice(end))) ||
           line.startsWith('${', end) ||
           /\/(?:blob|tree)\/[^\s()<>"'`*|,[\]]*$/.test(line.slice(0, start))
         ) {
