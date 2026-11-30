@@ -246,7 +246,7 @@ const SOURCE_FILE = /\.[cm]?[jt]sx?$/;
 
 /**
  * The repository files whose links into a guide must keep working: `CHANGELOG.md`, which a release copies into a
- * GitHub Release, and the published packages' sources, whose warnings link readers to the guide.
+ * GitHub Release, and the published packages' `README.md` and sources, which npm and the warnings show readers.
  *
  * @param {string} repoDir
  * @param {string[]} errors
@@ -264,6 +264,9 @@ async function readLinkingFiles(repoDir, errors) {
     const root = path.join(packagesDir, packageDir.name);
     if (!packageDir.isDirectory() || (await isPrivatePackage(root))) {
       continue;
+    }
+    if (await isFile(path.join(root, 'README.md'))) {
+      paths.push(path.join('packages', packageDir.name, 'README.md'));
     }
     const sources = await fs.readdir(path.join(root, 'src'), { recursive: true }).catch(() => []);
     paths.push(
@@ -303,7 +306,8 @@ async function isPrivatePackage(root) {
 /**
  * Every link a linking file makes into the guide must name an entry or an `_anchors.json` key: a link to the filtered
  * page's `#<anchor>`, which the page opens, or to an entry's own page `<name>/<id>`. A release's notes and a published
- * package's warnings can't be fixed once shipped.
+ * package's warnings can't be fixed once shipped, so every spelling of a link to the page is checked: its spaces as
+ * `%20` or as written, with a `.md`/`.mdx` extension, a trailing `/` or a query before the `#`.
  *
  * @param {LinkingFile[]} linkingFiles
  * @param {string} name
@@ -312,7 +316,8 @@ async function isPrivatePackage(root) {
  * @param {string[]} errors
  */
 function validateGuideLinks(linkingFiles, name, ids, { anchors, pageAnchors }, errors) {
-  const page = escapeRegExp(`${GUIDES_DIR}/${encodeURI(filteredPageName(name))}#`);
+  const pageName = filteredPageName(name).split(' ').map(escapeRegExp).join('(?:%20| )');
+  const page = `${escapeRegExp(`${GUIDES_DIR}/`)}${pageName}(?:\\.mdx?)?/?(?:\\?[^#\\s()<>"'\`]*)?#`;
   const entryPage = escapeRegExp(`${GUIDES_DIR}/${name}/`);
   // An entry's page path stops where its id does; `<name>/llms.txt` and the `.md` copies are files, not entries.
   const link = new RegExp(`${page}([^\\s()<>"'\`\\]]+)|${entryPage}([a-z0-9-]+)(?![\\w.-])`, 'g');
@@ -856,7 +861,9 @@ async function whyPageAnchorFails(value, target, hash, { siteDir, dir, name, why
     ids = readText(target).then(headingIds);
     headingIdsByFile.set(target, ids);
   }
-  return (await ids).includes(hash.slice(1)) ? undefined : `whose page has no heading with the anchor \`${hash}\``;
+  return (await ids).includes(decodeAnchor(hash.slice(1)))
+    ? undefined
+    : `whose page has no heading with the anchor \`${hash}\``;
 }
 
 /**

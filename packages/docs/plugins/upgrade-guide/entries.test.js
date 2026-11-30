@@ -156,9 +156,10 @@ describe('loadVersions', () => {
             feature: '../../intro.md#the-feature-option',
             custom: '../../intro.md#custom-id',
             intro: '../../intro.md',
+            accented: '../../intro.md#caf%C3%A9',
           }),
         },
-        { 'intro.md': '# Intro\n\n## The `feature` option\n\n## Another heading {#custom-id}\n' },
+        { 'intro.md': '# Intro\n\n## The `feature` option\n\n## Another heading {#custom-id}\n\n## Café\n' },
       ),
     );
     assert.deepEqual(version.anchors, {
@@ -170,6 +171,7 @@ describe('loadVersions', () => {
       feature: { source: '@site/docs/intro.md', hash: '#the-feature-option' },
       custom: { source: '@site/docs/intro.md', hash: '#custom-id' },
       intro: { source: '@site/docs/intro.md', hash: '' },
+      accented: { source: '@site/docs/intro.md', hash: '#caf%C3%A9' },
     });
   });
 
@@ -193,8 +195,9 @@ describe('loadVersions', () => {
 
   describe('an invalid guide', () => {
     // Each fixture breaks one rule and is otherwise valid, so the error lists exactly one problem per rule. The one
-    // `_anchors.json` breaks one rule per mapping, the changelog one rule per line after its first, whose links all
-    // resolve, and the published package's source one; the private package's source breaks it too, unreported.
+    // `_anchors.json` breaks one rule per mapping, the changelog one rule per link after its first line, whose links
+    // all resolve, and the published package's README and source one each; the private package's files break it too,
+    // unreported.
     const BAD_ANCHORS = JSON.stringify({
       'old-section': 'gone',
       'no-heading': '../../intro.md#nowhere',
@@ -209,7 +212,10 @@ describe('loadVersions', () => {
       `- See [an entry](${docs}/v7.x%20upgrade%20guide#unknown-key), [a mapping](${docs}/v7.x%20upgrade%20guide#old-section), [its page](${docs}/v7/unknown-key) and [the index](${docs}/v7/llms.txt).`,
       `- See [the guide](${docs}/v7.x%20upgrade%20guide#gone-anchor).`,
       `- See [the guide](${docs}/v7/gone-entry#detect).`,
+      `- See <${docs}/v7.x upgrade guide#spaced-gone>.`,
+      `- See [the guide](${docs}/v7.x%20upgrade%20guide.md#extension-gone) and [again](${docs}/v7.x%20upgrade%20guide/?tab=1#query-gone).`,
     ].join('\n');
+    const README = `See [the upgrade guide](${docs}/v7.x%20upgrade%20guide#readme-gone).\n`;
     // As a published package's warnings write it: in a template literal, in a subdirectory of `src`. Its first link
     // resolves, so only the second is a problem.
     const WARNING = [
@@ -348,6 +354,26 @@ describe('loadVersions', () => {
         CHANGELOG,
         'the link `migration-guides/v7/gone-entry` names neither an entry of v7 nor an `_anchors.json` key',
       ],
+      'a changelog link that spells the page with spaces': [
+        'CHANGELOG.md:4',
+        CHANGELOG,
+        'the link `migration-guides/v7.x upgrade guide#spaced-gone` names neither',
+      ],
+      'a changelog link that gives the page an extension': [
+        'CHANGELOG.md:5',
+        CHANGELOG,
+        'the link `migration-guides/v7.x%20upgrade%20guide.md#extension-gone` names neither',
+      ],
+      'a changelog link with a trailing slash and a query': [
+        'CHANGELOG.md:5',
+        CHANGELOG,
+        'the link `migration-guides/v7.x%20upgrade%20guide/?tab=1#query-gone` names neither',
+      ],
+      "a published package's README link to an anchor nothing maps": [
+        path.join('packages', 'core', 'README.md:1'),
+        README,
+        'the link `migration-guides/v7.x%20upgrade%20guide#readme-gone` names neither',
+      ],
       "a published package's source link to an anchor nothing maps": [
         path.join('packages', 'core', 'src', 'hooks', 'warn.ts:2'),
         WARNING,
@@ -373,6 +399,8 @@ describe('loadVersions', () => {
         {
           'CHANGELOG.md': CHANGELOG,
           'packages/core/src/hooks/warn.ts': WARNING,
+          'packages/core/README.md': README,
+          'packages/docs/README.md': README,
           'packages/docs/package.json': '{ "private": true }',
           'packages/docs/src/warn.ts': WARNING,
         },

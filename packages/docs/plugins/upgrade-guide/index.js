@@ -1,11 +1,11 @@
 // @ts-check
 // Upgrade guides as one Markdown entry per action a reader takes: `docs/migration-guides/v<N>/<id>.md`. The plugin
-// validates every entry and every link the repository's `CHANGELOG.md` and its published packages' sources make into
-// the guide (failing the build on any problem), writes each version's entries' frontmatter and the vocabulary to
-// `v<N>.json` in its generated data directory for the filtered page (`v<N>.x upgrade guide.mdx`, which renders
-// src/components/UpgradeGuide), and writes agent-readable copies beside the entries after the build. The page imports
-// that file lazily, so it ships only with the page; global data would put it in every page's bundle. An entry's body
-// loads only when its row opens. An entry's own page lists its `related` entries through the swizzled
+// validates every entry and every link the repository's `CHANGELOG.md` and its published packages' READMEs and
+// sources make into the guide (failing the build on any problem), writes each version's entries' frontmatter and the
+// vocabulary to `v<N>.json` in its generated data directory for the filtered page (`v<N>.x upgrade guide.mdx`, which
+// renders src/components/UpgradeGuide), and writes agent-readable copies beside the entries after the build. The page
+// imports that file lazily, so it ships only with the page; global data would put it in every page's bundle. An
+// entry's body loads only when its row opens. An entry's own page lists its `related` entries through the swizzled
 // src/theme/DocItem/Footer, which takes their titles from the docs plugin's version metadata.
 
 const path = require('node:path');
@@ -41,6 +41,7 @@ function upgradeGuidePlugin(context) {
         path.join(docsDir, GUIDES_DIR, 'v*.x upgrade guide.mdx'),
         path.join(siteDir, 'versioned_docs', '*', GUIDES_DIR, '**'),
         path.join(repoDir, 'CHANGELOG.md'),
+        path.join(repoDir, 'packages', '*', 'README.md'),
         path.join(repoDir, 'packages', '*', 'src', '**', '*'),
       ];
     },

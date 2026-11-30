@@ -14,8 +14,11 @@ const { byHeading } = require('./vocabulary.js');
 
 const BODY = '## Detect\n\nSomething.\n\n## Change\n\n### A step\n\nSomething.\n\n## Verify\n\nSomething.\n';
 
-/** @param {Record<string, string>} fields frontmatter values as YAML */
-function entry(fields) {
+/**
+ * @param {Record<string, string>} fields frontmatter values as YAML
+ * @param {string} [body]
+ */
+function entry(fields, body = BODY) {
   const lines = Object.entries({
     title: 'A change',
     description: 'What changed.',
@@ -24,7 +27,7 @@ function entry(fields) {
     affects: '[code]',
     ...fields,
   }).map(([key, value]) => `${key}: ${value}`);
-  return `---\n${lines.join('\n')}\n---\n\n${BODY}`;
+  return `---\n${lines.join('\n')}\n---\n\n${body}`;
 }
 
 describe('byHeading', () => {
@@ -58,7 +61,13 @@ describe('renderOutputs', () => {
     const sources = {
       'migration-guides/v7.x upgrade guide.mdx': '# Upgrade\n',
       'migration-guides/v7/data-change.md': entry({ affects: '[data, code]', related: '[mui-change]' }),
-      'migration-guides/v7/setup-change.md': entry({ affects: '[setup]', schema: '[arrays]' }),
+      'migration-guides/v7/setup-change.md': entry(
+        { affects: '[setup]', schema: '[arrays]' },
+        BODY.replace(
+          '## Verify\n\nSomething.',
+          '## Verify\n\nSee [the v6 guide](/docs/migration-guides/v6.x%20upgrade%20guide).',
+        ),
+      ),
       'migration-guides/v7/old-prop.md': entry({ affects: '[setup]', deprecated: 'true' }),
       'migration-guides/v7/mui-change.md': entry({ packages: "['@rjsf/mui']", affects: '[appearance]' }),
     };
@@ -92,6 +101,13 @@ describe('renderOutputs', () => {
     ]) {
       assert.ok(files.has(`${dir}/${name}`), `no ${dir}/${name} in ${[...files.keys()].join(', ')}`);
     }
+  });
+
+  it('keeps the escapes of a site-root link already written with them', () => {
+    assert.match(
+      /** @type {string} */ (files.get('docs/migration-guides/v7/setup-change.md')),
+      /\[the v6 guide\]\(https:\/\/example\.com\/docs\/migration-guides\/v6\.x%20upgrade%20guide\)/,
+    );
   });
 
   it("lists every entry under its first `affects` value's heading, deprecated ones under Deprecations after Installation and build", () => {

@@ -210,7 +210,8 @@ function rewriteLinks(entry, version, site) {
     if (file === undefined) {
       switch (linkKind(destination)) {
         case 'site':
-          return absolute(site, `${site.baseUrl}${destination.slice(1)}`);
+          // `absolute` encodes the path, so a destination already written with `%` escapes is decoded first.
+          return absolute(site, `${site.baseUrl}${decodedPath(entry, destination).slice(1)}`);
         case 'relative':
           return new URL(destination, absolute(site, entry.permalink)).href;
         default:
@@ -229,6 +230,18 @@ function rewriteLinks(entry, version, site) {
     }
     return `${absolute(site, permalink)}${suffix}`;
   });
+}
+
+/**
+ * @param {ResolvedEntry} entry
+ * @param {string} destination
+ */
+function decodedPath(entry, destination) {
+  try {
+    return decodeURI(destination);
+  } catch {
+    throw new Error(`${entry.source}: the link \`${destination}\` has a malformed \`%\` escape.`);
+  }
 }
 
 /**
