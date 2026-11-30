@@ -217,7 +217,7 @@ A [`formData`](../api-reference/form-props.md#formdata) you change yourself is a
 - A field the user edited reads clean once you pass another value for it after storing the edit.
 - A field the user edited stays dirty where the value you pass equals the user's, as when the next record holds the same value there. Remount the form under a `key` to start another record clean.
 - An item you insert into an array, remove from it or move within it shifts the positions, so the user's edit to an item at or after it reads clean. An array whose length the user changed follows yours whole once you change its length too.
-- An item the user added enters the baseline once you change a value in it, with the values you set alone. It stays dirty at the fields the user filled in, and the array still reads dirty after the user removes the item.
+- An item the user added enters the baseline once you change a value in it, with the values you set alone. It stays dirty at the fields the user filled in, and the array still reads dirty after the user removes the item. A field of it that holds its default stays dirty too, but only until the next `schema`, `ui:emptyValue` or `defaultFormStateBehavior` change, which fills the item's defaults into the baseline. The same goes for an item the user added before the one you changed.
 
 ### Making the saved data the baseline
 
