@@ -25,6 +25,7 @@ import type { ErrorObject, ValidateFunction, Ajv } from 'ajv';
 import ajvRootSchemaId from './ajvRootSchemaId.ts';
 import createAjvInstance from './createAjvInstance.ts';
 import { changesData, copyForValidation } from './dataForValidation.ts';
+import dialectMismatch from './dialectMismatch.ts';
 import localizeErrors from './localizeErrors.ts';
 import processRawValidationErrors from './processRawValidationErrors.ts';
 import type { CustomValidatorOptionsType, Localizer, SuppressDuplicateFilteringType } from './types.ts';
@@ -195,7 +196,7 @@ export default class AJV8Validator<
       compiledValidator ??= this.ajv.compile(schema);
       compiledValidator(formData);
     } catch (err) {
-      compilationError = err as Error;
+      compilationError = dialectMismatch(schema, err) ?? (err as Error);
       // AJV registers a schema in its internal cache before running meta-schema
       // validation. When that check throws, the broken schema stays cached so
       // subsequent compile() calls skip revalidation and return silently. Remove
@@ -326,7 +327,13 @@ export default class AJV8Validator<
         this.removeRootSchema(id);
         this.ajv.addSchema(rootSchema, id);
       }
-    } catch {
+    } catch (e) {
+      const mismatch = dialectMismatch(rootSchema, e);
+      if (mismatch) {
+        // The root's options and conditions are matched as this instance's dialect reads them from here on, and Ajv
+        // validates a root it already holds without checking its `$schema`, so there is no error for the form to show
+        logOnce(mismatch.message);
+      }
       // A root this instance's dialect rejects, such as a 2020-12 root under the default draft-07 Ajv, is still
       // registered, unvalidated, so a `$ref` into its definitions resolves from the first call on. What was registered
       // under its id is dropped first because comparing against it compiles it, which throws for a rejected root. The
@@ -422,7 +429,7 @@ export default class AJV8Validator<
         compiled
           ? `Error encountered validating form data against schema${named}:`
           : `Error encountered compiling schema${named}:`,
-        { error: e },
+        { error: dialectMismatch(schema, e) ?? e },
       );
       // Remove the broken schema from AJV's registry so a subsequent rawValidation
       // or isValid call does not silently reuse a cached entry that bypassed

@@ -11,6 +11,14 @@
       "@rjsf/source": "./src/index.ts",
       "default": "./lib/index.js"
     },
+    "./2019": {
+      "@rjsf/source": "./src/2019/index.ts",
+      "default": "./lib/2019/index.js"
+    },
+    "./2020": {
+      "@rjsf/source": "./src/2020/index.ts",
+      "default": "./lib/2020/index.js"
+    },
     "./compileSchemaValidators": {
       "@rjsf/source": "./src/compileSchemaValidators.ts",
       "default": "./lib/compileSchemaValidators.js"

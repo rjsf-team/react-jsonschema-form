@@ -2978,7 +2978,8 @@ describe('AJV8Validator', () => {
     });
     it('should return a validation error about meta schema when meta schema is not defined', () => {
       const errors = validator.validateFormData({ datasetId: 'some kind of text' }, schema);
-      const errMessage = 'no schema with key or ref "http://json-schema.org/draft-06/schema#"';
+      const errMessage =
+        'This validator does not support the schema\'s "$schema", "http://json-schema.org/draft-06/schema#". Pass its meta-schema in the "additionalMetaSchemas" option.';
       expect(errors.errors).toEqual([{ stack: errMessage }]);
       expect(errors.errorSchema).toEqual({
         $schema: { __errors: [errMessage] },
@@ -3163,7 +3164,8 @@ describe('AJV8Validator', () => {
     });
     it('should return a validation error about meta schema when meta schema is not defined', () => {
       const errors = validator.validateFormData({ datasetId: 'some kind of text' }, schema);
-      const errMessage = 'no schema with key or ref "http://json-schema.org/draft-06/schema#"';
+      const errMessage =
+        'This validator does not support the schema\'s "$schema", "http://json-schema.org/draft-06/schema#". Pass its meta-schema in the "additionalMetaSchemas" option.';
       expect(errors.errors).toEqual([{ stack: errMessage }]);
       expect(errors.errorSchema).toEqual({
         $schema: { __errors: [errMessage] },
@@ -3592,7 +3594,8 @@ describe('AJV8Validator', () => {
     });
     it('should return a validation error about meta schema when meta schema is not defined', () => {
       const errors = validator.validateFormData({ datasetId: 'some kind of text' }, schema);
-      const errMessage = 'no schema with key or ref "http://json-schema.org/draft-06/schema#"';
+      const errMessage =
+        'This validator does not support the schema\'s "$schema", "http://json-schema.org/draft-06/schema#". Pass its meta-schema in the "additionalMetaSchemas" option.';
       expect(errors.errors).toEqual([{ stack: errMessage }]);
       expect(errors.errorSchema).toEqual({
         $schema: { __errors: [errMessage] },
