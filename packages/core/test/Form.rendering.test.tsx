@@ -1204,7 +1204,7 @@ describeRepeated('Form common: rendering', (createFormComponent) => {
           },
         );
 
-        it("clears a nullable object's value on a switch to its null option", async () => {
+        it('gives a nullable object null on a switch to its null option', async () => {
           const { node, getFormData } = createFormComponent({
             schema: withVal({
               type: ['object', 'null'],
@@ -1219,7 +1219,7 @@ describeRepeated('Form common: rendering', (createFormComponent) => {
 
           await user.selectOptions(elementOf(node, '#root_val__oneof_select'), 'N');
 
-          expect(getFormData()).toEqual({});
+          expect(getFormData()).toEqual({ val: null });
         });
 
         it.each<[string, RJSFSchema, UiSchema?]>([
