@@ -176,9 +176,8 @@ export function badgeOf(entry: Entry, packagesById: ReadonlyMap<string, Package>
  * `everyUserUse` or a use still selected, and its `schema` holds when it is empty or has a feature still selected.
  */
 export function matcher(guide: Guide, filters: Filters): (entry: Entry) => boolean {
-  const { theme, validator, without, noSchema, other } = filters;
+  const { theme, validator, without, noSchema } = filters;
   const packages = new Map(guide.packages.map((pkg) => [pkg.id, pkg]));
-  const anyOther = otherPackagesCount(filters);
   const hasPackage = (id: string) => {
     const pkg = packages.get(id);
     switch (pkg?.group) {
@@ -189,7 +188,7 @@ export function matcher(guide: Guide, filters: Filters): (entry: Entry) => boole
       case 'validator':
         return validator === '' || validator === pkg.short;
       case 'other':
-        return anyOther || other.includes(pkg.short);
+        return countsOtherPackage(filters, pkg.short);
       default:
         return false;
     }
@@ -204,11 +203,16 @@ export function matcher(guide: Guide, filters: Filters): (entry: Entry) => boole
 }
 
 /**
- * Whether the packages for theme authors, such as snapshot-tests, show unticked: only until the reader picks the theme
- * or validator they have, since a theme author is the one reader who has them.
+ * Whether the packages for theme authors, such as snapshot-tests, show whether or not they are ticked: only until the
+ * reader picks the theme or validator they have, since a theme author is the one reader who has them.
  */
-function otherPackagesCount({ theme, validator }: Filters) {
+export function showsOtherPackages({ theme, validator }: Filters) {
   return (theme === '' || theme === CORE_ONLY) && validator === '';
+}
+
+/** Whether the theme author package `short` counts toward the list, which its checkbox shows as ticked. */
+export function countsOtherPackage(filters: Filters, short: string) {
+  return showsOtherPackages(filters) || filters.other.includes(short);
 }
 
 /** The most deselected uses and schema features the hint names before it counts the rest. */
@@ -224,7 +228,7 @@ export function describeFilters(filters: Filters, guide: Guide) {
     filters.theme !== CORE_ONLY && filters.theme,
     filters.validator,
     // A ticked theme author package changes the list only once a theme or validator is picked (see matcher).
-    ...(otherPackagesCount(filters) ? [] : filters.other),
+    ...(showsOtherPackages(filters) ? [] : filters.other),
   ].filter((short): short is string => typeof short === 'string' && short !== '');
   const packages = [...(filters.theme === CORE_ONLY ? ['core only'] : []), ...codes(picked.map(idOf))];
   // A chip's label reads as a noun inside the sentence; the More filters labels are names such as TypeScript.

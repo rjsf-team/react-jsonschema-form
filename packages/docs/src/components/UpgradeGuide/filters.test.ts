@@ -5,6 +5,7 @@ import {
   CORE_ONLY,
   NO_FILTERS,
   badgeOf,
+  countsOtherPackage,
   describeFilters,
   fetchMarkdown,
   hashTarget,
@@ -402,6 +403,22 @@ describe('the filter bar', () => {
     assert.equal(opensMore(guide, { ...NO_FILTERS, noSchema: ['refs'] }), true);
     assert.equal(opensMore(guide, { ...NO_FILTERS, other: ['snapshot-tests'] }), true);
     assert.equal(opensMore(guide, { ...NO_FILTERS, without: ['custom-widgets', 'typescript'] }), true);
+  });
+
+  it('ticks a theme author package exactly when the list shows its entries', () => {
+    const snapshotTests = entry({ packages: ['@rjsf/snapshot-tests'] });
+    const cases: [Partial<Filters>, boolean][] = [
+      [{}, true],
+      [{ theme: CORE_ONLY }, true],
+      [{ theme: 'mui' }, false],
+      [{ validator: 'validator-ata' }, false],
+      [{ theme: 'mui', other: ['snapshot-tests'] }, true],
+    ];
+    for (const [change, ticked] of cases) {
+      const filters = { ...NO_FILTERS, ...change };
+      assert.equal(countsOtherPackage(filters, 'snapshot-tests'), ticked, JSON.stringify(change));
+      assert.equal(matcher(guide, filters)(snapshotTests), ticked, JSON.stringify(change));
+    }
   });
 
   it('badges an entry only for exactly one theme or validator', () => {

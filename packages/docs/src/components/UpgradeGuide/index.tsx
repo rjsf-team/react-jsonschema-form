@@ -8,6 +8,7 @@ import {
   CORE_ONLY,
   NO_FILTERS,
   badgeOf,
+  countsOtherPackage,
   customizations,
   decodeHash,
   describeFilters,
@@ -19,6 +20,7 @@ import {
   moreUses,
   opensMore,
   readFilters,
+  showsOtherPackages,
   toggled,
   writeFilters,
   type Choice,
@@ -109,14 +111,16 @@ function Checkboxes({
   choices,
   isChecked,
   onToggle,
+  disabled = false,
 }: {
   legend: string;
   choices: Choice[];
   isChecked: (id: string) => boolean;
   onToggle: (id: string) => void;
+  disabled?: boolean;
 }) {
   return (
-    <fieldset className={styles.group}>
+    <fieldset className={styles.group} disabled={disabled}>
       <legend>{legend}</legend>
       {choices.map((choice) => (
         <label key={choice.id} className={styles.check} title={plainText(choice.detect)}>
@@ -283,6 +287,7 @@ function FilteredGuide({ version, guide }: { version: string; guide: Guide }): R
   const themes = guide.packages.filter((pkg) => pkg.group === 'theme');
   const validators = guide.packages.filter((pkg) => pkg.group === 'validator');
   const others = guide.packages.filter((pkg) => pkg.group === 'other');
+  const showsOthers = showsOtherPackages(filters);
   const chips = customizations(guide);
   const more = moreUses(guide);
   const allOpen = rows.length > 0 && rows.every((entry) => open.has(entry.id));
@@ -479,10 +484,11 @@ function FilteredGuide({ version, guide }: { version: string; guide: Guide }): R
                   choices={others.map((pkg) => ({
                     id: pkg.short,
                     label: pkg.id,
-                    detect: 'For authors of themes outside this repository.',
+                    detect: `For authors of themes outside this repository.${showsOthers ? ' Shown until you pick a theme or validator.' : ''}`,
                   }))}
-                  isChecked={(id) => filters.other.includes(id)}
+                  isChecked={(id) => countsOtherPackage(filters, id)}
                   onToggle={(id) => update({ ...filters, other: toggled(filters.other, id) })}
+                  disabled={showsOthers}
                 />
               )}
               <details className={styles.meanings}>
