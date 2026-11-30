@@ -1533,12 +1533,23 @@ describe('option selection as form state', () => {
       },
     );
 
-    // A declares no schema for `kind` and accepts it alone, or rejects an empty object as well, so its half-filled `x` is
-    // what it rejects
+    // A declares no schema for `kind` and accepts it alone, scored without the `required`s it leaves unmet, so its
+    // half-filled `x` is what it rejects
     it.each<[string, Record<string, unknown>, RJSFSchema]>([
       ['the plain form', {}, {}],
       ['omitExtraData with liveOmit', { omitExtraData: true, liveOmit: 'onChange' }, {}],
       ['the plain form, with x required', {}, { required: ['x'] }],
+      ['the plain form, with x required once kind is set', {}, { dependencies: { kind: ['x'] } }],
+      [
+        'omitExtraData with liveOmit, with x required once kind is set',
+        { omitExtraData: true, liveOmit: 'onChange' },
+        { dependencies: { kind: ['x'] } },
+      ],
+      [
+        'the plain form, with x required by an if on kind',
+        {},
+        { if: { required: ['kind'] }, then: { required: ['x'] } },
+      ],
     ])(
       'keeps an option declaring no discriminator with an invalid field of its own through a typed discriminator, %s (#5999)',
       async (_, props, a) => {
@@ -1560,6 +1571,65 @@ describe('option selection as form state', () => {
         expect(node.querySelector('#root_x')).toHaveValue('ab');
         expect(node.querySelector('#root_y')).not.toBeInTheDocument();
         expect(onChange.mock.lastCall?.[0].formData).toEqual({ kind: 'a', x: 'ab' });
+      },
+    );
+
+    // A rejects `kind` alone, its required `x` left out, so typing `kind` switches at once, before `x` is ever typed into
+    it.each<[string, Record<string, unknown>, RJSFSchema]>([
+      ['additionalProperties: false', {}, { additionalProperties: false }],
+      [
+        'additionalProperties: false, under liveOmit',
+        { omitExtraData: true, liveOmit: 'onChange' },
+        { additionalProperties: false },
+      ],
+      ['a not requiring it', {}, { not: { required: ['kind'] } }],
+      ['propertyNames leaving it out', {}, { propertyNames: { enum: ['x'] } }],
+    ])(
+      'switches from an option requiring an empty field of its own and rejecting a typed discriminator by %s (#5999)',
+      async (_, props, a) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { kind: { type: 'string' } },
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            { title: 'A', ...a, properties: { x: { type: 'string', minLength: 3 } }, required: ['x'] },
+            { title: 'B', properties: { kind: { type: 'string', default: 'beta' }, y: { type: 'string' } } },
+          ],
+        };
+        const { node } = createFormComponent({ schema, ...props });
+
+        await user.type(elementOf(node, '#root_kind'), 'b1');
+
+        expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
+        expect(node.querySelector('#root_x')).not.toBeInTheDocument();
+      },
+    );
+
+    // A's `not` holds of any object without `kind`, so it rejects `{}` and its other data too; it rejects `kind` alone
+    it.each<[string, RJSFSchema]>([
+      ['a not on its pattern', { not: { properties: { kind: { pattern: '^b' } } } }],
+      ['a not on its enum', { not: { properties: { kind: { enum: ['b1', 'b2'] } } } }],
+      ['an if on its pattern with a false then', { if: { properties: { kind: { pattern: '^b' } } }, then: false }],
+      ['a not inside an allOf', { allOf: [{ not: { properties: { kind: { pattern: '^b' } } } }] }],
+    ])(
+      'switches from an option rejecting a retyped discriminator by %s, which no required beside it bounds (#5999)',
+      async (_, a) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { kind: { type: 'string' } },
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            { title: 'A', ...a, properties: { x: { type: 'string' } } },
+            { title: 'B', properties: { kind: { type: 'string', pattern: '^b' }, y: { type: 'string' } } },
+          ],
+        };
+        const { node } = createFormComponent({ schema, initialFormData: { kind: 'a1', x: 'abc' } });
+        await user.clear(elementOf(node, '#root_kind'));
+
+        await user.type(elementOf(node, '#root_kind'), 'b1');
+
+        expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
+        expect(node.querySelector('#root_y')).toBeInTheDocument();
       },
     );
 

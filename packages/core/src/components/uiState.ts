@@ -16,6 +16,7 @@ import {
   getDiscriminatorFieldFromSchema,
   getOptionSelectorSchema,
   getRenderedOptionSchema,
+  getScoringTarget,
   getXxxOfOptions,
   guessType,
   isConstantOptionList,
@@ -140,8 +141,8 @@ export function heldOption<T, S extends StrictRJSFSchema, F extends FormContextT
 /** Whether `option` matches `formData` as `getFirstMatchingOption()` matches it: on the declarations of the
  * `discriminator` as written, which a precompiled validator holds functions for, where they can tell it from others,
  * else on the data's `discriminator` value alone where the option declares it. One that doesn't is matched on the data
- * as a whole, or, where it is the option shown and a field of its own is invalid, on the value alone, matching whatever
- * the value where it rejects an empty object too. No option, as a cleared selection names, matches none
+ * as a whole, or, where it is the option shown and a field of its own is invalid, on the value alone, as matching
+ * scores it, its `required`s left out. No option, as a cleared selection names, matches none
  *
  * @param schemaUtils - The schema utilities to match with
  * @param option - The option, retrieved for the field's data
@@ -190,16 +191,16 @@ function matchesOption<T, S extends StrictRJSFSchema, F extends FormContextType>
   }
   // One declaring none can still reject the value, through a `not`, `additionalProperties` or `propertyNames`. Where
   // it rejects the data without the value too, a field of its own is invalid, so it is asked whether it takes the value
-  // alone, validated as written since matching asks for a key the option declares. One rejecting `{}` as well, for a
-  // `required` field, can't tell, and keeps the form.
-  // shortcut: one rejecting the value only beside another of its fields, or along with an empty object, keeps the form
-  // while that field is invalid; telling that apart needs the validator's errors for the option, which a precompiled one
-  // doesn't give
+  // alone, as matching scores it, without the `required`s and `dependencies` names that the value alone leaves unmet.
+  // shortcut: one rejecting the value only beside another of its fields, as a `dependencies` entry or `maxProperties`
+  // can, keeps the form while that field is invalid and switches as it turns valid; telling that apart needs the
+  // validator's errors for the option, which a precompiled one doesn't give
   const { [discriminator]: _, ...withoutValue } = formData as Record<string, unknown>;
   const rootSchema = schemaUtils.getRootSchema();
-  const target = getValidationTarget<S>(option, rootSchema);
-  const isValid = (data: unknown) => schemaUtils.getValidator().isValid(target, data, rootSchema);
-  return !matchesData(withoutValue) && (isValid(valueAlone) || !isValid({}));
+  return (
+    !matchesData(withoutValue) &&
+    schemaUtils.getValidator().isValid(getScoringTarget<S>(option, rootSchema), valueAlone, rootSchema)
+  );
 }
 
 /** Whether `option`'s `discriminator` property pins `value`, read as `findSelectedOptionInXxxOf()` reads it. No option,

@@ -271,6 +271,7 @@ export {
   getItemSchema,
   getOpenPrefixLength,
   getPrefixLength,
+  getScoringTarget,
   getValidationTarget,
   isTupleSchema,
   optionPlace,
