@@ -161,7 +161,7 @@ describe('renderedOptionsUiSchema()', () => {
     properties: { size: { type: 'number', default: size }, a: {}, b: {} },
     required,
   });
-  it.each<[string, string, RJSFSchema[], RJSFSchema[], UiSchema[]]>([
+  it.each<[string, string, RJSFSchema[], RJSFSchema[], (UiSchema | undefined)[]]>([
     [
       'reorders required',
       'an allOf entry',
@@ -175,7 +175,7 @@ describe('renderedOptionsUiSchema()', () => {
       'an allOf entry',
       [sized('Small', 10), sized('Large', 100)],
       [sized('X', 1), sized('Y', 2), sized('Z', 3)],
-      [uiA, uiB, uiA],
+      [uiA, uiB, undefined],
     ],
   ])("gives each option of a then that %s in %s's list its own option's entry", (_, where, own, branch, entries) => {
     const p: RJSFSchema = { type: 'object', oneOf: own };
@@ -226,23 +226,81 @@ describe('renderedOptionsUiSchema()', () => {
     expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual([uiB]);
   });
 
-  it("reads no entry for an option a then adds beside one repeating the field's, equal to it but for its annotations", () => {
-    const weighted = (title: string, value: number): RJSFSchema => ({
-      title,
-      properties: { w: { type: 'number', default: value } },
-    });
-    const field: RJSFSchema = {
-      type: 'object',
-      anyOf: [weighted('S', 10), weighted('L', 100)],
-      if: true,
-      then: { anyOf: [weighted('S', 10), weighted('L', 100), weighted('H', 1000)] },
-    };
-    const view = retrieveSchema({ validator: testValidator }, field, field);
-    const ui: UiSchema = { anyOf: [{ 'ui:title': 'Small' }, { 'ui:title': 'Large' }] };
-    expect((view.anyOf as RJSFSchema[]).map(({ title }) => title)).toEqual(['S', 'L', 'H']);
-    expect(renderedOptionsUiSchema(ui, view, field)).toEqual([...(ui.anyOf as UiSchema[]), undefined]);
-    expect(renderedOptionTitles(ui, view, field, englishStringTranslator)).toEqual([undefined, undefined, 'H']);
+  const weighted = (title: string, value: number): RJSFSchema => ({
+    title,
+    properties: { w: { type: 'number', default: value } },
   });
+  const phone: RJSFSchema = { title: 'Phone', type: 'string' };
+  const num: RJSFSchema = { title: 'Num', type: 'number' };
+  // The field's option as written, else one a then repeats under its title, keeps the entry
+  it.each<[string, RJSFSchema[], RJSFSchema[], (number | undefined)[], (string | undefined)[]]>([
+    [
+      'as written',
+      [weighted('S', 10), weighted('L', 100)],
+      [weighted('S', 10), weighted('L', 100), weighted('H', 1000)],
+      [0, 1, undefined],
+      [undefined, undefined, 'H'],
+    ],
+    [
+      'with other defaults',
+      [weighted('S', 10), weighted('L', 100)],
+      [weighted('S', 20), weighted('L', 200), weighted('H', 1000)],
+      [0, 1, undefined],
+      ['Small', 'Large', 'H'],
+    ],
+    [
+      'with other defaults, between them',
+      [weighted('S', 10), weighted('L', 100)],
+      [weighted('S', 20), weighted('M', 50), weighted('L', 200)],
+      [0, undefined, 1],
+      ['Small', 'M', 'Large'],
+    ],
+    [
+      'with a description',
+      [phone, num],
+      [{ ...phone, description: 'x' }, { title: 'Email', type: 'string' }, num],
+      [0, undefined, 1],
+      ['Small', 'Email', undefined],
+    ],
+    [
+      'under a new title',
+      [phone, num],
+      [{ ...phone, title: 'Mobile' }, { title: 'Email', type: 'string' }, num],
+      [0, undefined, 1],
+      ['Small', 'Email', undefined],
+    ],
+    [
+      'as a $ref',
+      [{ $ref: '#/$defs/Phone' }, num],
+      [{ $ref: '#/$defs/Phone' }, { title: 'Email', type: 'string' }, num],
+      [0, undefined, 1],
+      [undefined, 'Email', undefined],
+    ],
+    [
+      'as a $ref, under its title after another',
+      [{ $ref: '#/$defs/Phone' }, num],
+      [{ title: 'Email', type: 'string' }, { ...phone, description: 'x' }, num],
+      [undefined, 0, 1],
+      ['Email', 'Small', undefined],
+    ],
+  ])(
+    "reads no entry for an option a then adds beside one repeating the field's %s, equal to it but for its annotations",
+    (_, own, branch, entries, titles) => {
+      const field: RJSFSchema = {
+        $defs: { Phone: phone },
+        type: 'object',
+        anyOf: own,
+        if: true,
+        then: { anyOf: branch },
+      };
+      const view = retrieveSchema({ validator: testValidator }, field, field);
+      const ui: UiSchema[] = [{ 'ui:title': 'Small' }, { 'ui:title': 'Large' }];
+      expect(renderedOptionsUiSchema({ anyOf: ui }, view, field)).toEqual(
+        entries.map((index) => (index === undefined ? undefined : ui[index])),
+      );
+      expect(renderedOptionTitles({ anyOf: ui }, view, field, englishStringTranslator)).toEqual(titles);
+    },
+  );
 
   // The `then` is merged over the dependency's declaration, whose options come first in each pair
   it.each<[string, Record<string, RJSFSchema>]>([

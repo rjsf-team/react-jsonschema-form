@@ -3017,7 +3017,7 @@ An entry describes the option at its index in the field's list as written.
 Where an `allOf` entry, or a `then` or `else`, holds a list beside the field's own, each option the field renders is one of its own options merged with one of the other list's, and it reads the entry of the option of its own list it was built from.
 An option a merge hands back as another list writes it, as a `then` narrowing or reordering the list does, reads the entry of the option of the field's list it equals, else of the one it equals but for its annotations with the same `title`, else of the first such option no other reads, else of the first such option.
 So does such an option merged again with another list, as a second `allOf` entry's.
-An option the other list adds beside one repeating an option of the field's, equal to it but for its annotations, reads no entry where the field also renders that option as written, since the entry is that option's.
+Of the options equal but for their annotations to one option of the field's, an option that only names a definition by `$ref` read as that definition, the one rendered as written reads its entry, else those another list repeats under its `title` do, else the first, and any other, as one a `then` adds beside them, reads none.
 The entries come back as they stand where the field declares no list of its own, as one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as under a `customMergeAllOf`, which keeps no record of what it built or handed back; each option then reads the entry at its own position.
 
 #### Parameters

@@ -608,6 +608,30 @@ describe('option selection as form state', () => {
     },
   );
 
+  it('shows the option of a list of $refs an allOf entry repeats that the data loaded meets', async () => {
+    const pinned = (name: string): RJSFSchema => ({
+      title: name.charAt(0).toUpperCase() + name.slice(1),
+      properties: { [name]: { type: 'string' } },
+      required: [name],
+    });
+    const contact = [{ $ref: '#/$defs/Email' }, { $ref: '#/$defs/Phone' }];
+    const { node, onChange } = createFormComponent({
+      schema: {
+        $defs: { Email: pinned('email'), Phone: pinned('phone'), Contact: { type: 'object', anyOf: contact } },
+        type: 'object',
+        properties: { p: { anyOf: contact, allOf: [{ $ref: '#/$defs/Contact' }] } },
+      },
+      formData: { p: { phone: '1' } },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    expect(getSelectedOptionValue(selectOf(node, 'root_p__anyof_select'))).toBe('Phone');
+    await user.type(elementOf(node, '#root_p_phone'), '2');
+
+    expectToHaveBeenCalledWithFormData(onChange, { p: { phone: '12' } }, 'root_p_phone');
+  });
+
   it("keeps the option picked in an allOf entry's list once a then repeats another of its options", async () => {
     const w = (title: string, d?: number): RJSFSchema => ({
       title,

@@ -1027,10 +1027,13 @@ function besideLists<S extends StrictRJSFSchema>(
       .find((id) => id !== undefined);
   const resolve = (schema: object) => {
     const id = nodeOf(schema);
-    /* v8 ignore next -- a schema holding a `$ref` beside the lists is one the graph parsed, a copy of one, or an option
-     * a merge built from one; the plan's own copies leave the `$ref` keyword out */
+    /* v8 ignore next -- a schema holding a `$ref`, beside the lists or among their options, is one the graph parsed, a
+     * copy of one, or an option a merge built from one: `inPlaceResolved()` passes the schemas beside the lists, a
+     * pair's `withoutClosedAdditionalProperties()` the subschemas describing a value, and `namedDefinition()` the
+     * lists' written options, for `optionLeaves()` and the exact-match test; the plan's own copies leave `$ref` out */
     const ref = id === undefined ? undefined : (graph.node(id) as ObjectNode<S>).ref;
-    /* v8 ignore next -- a `$ref` the graph parsed records what it resolves to, an invalid node for nothing */
+    /* v8 ignore next -- a `$ref` the graph parsed records what it resolves to, an invalid node for nothing, for each of
+     * the callers above */
     const definition = ref === undefined ? undefined : graph.node(ref);
     return definition?.kind === 'schema' ? (definition.raw as JSONSchema7) : undefined;
   };

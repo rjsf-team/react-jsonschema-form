@@ -2490,6 +2490,41 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       }).anyOf as RJSFSchema[];
       expect(options.map(({ title }) => title)).toEqual(['Phone', 'Email', 'Num']);
     });
+    it.each<[string, string[], string[]]>([
+      ['repeats', ['Email', 'Phone'], ['Email', 'Phone']],
+      ['narrows', ['Phone'], ['Phone']],
+      ['extends', ['Email', 'Phone', 'Fax'], ['Email', 'Phone']],
+    ])("offers each option of a list of $refs an allOf entry's list %s", (_, entry, expected) => {
+      const ref = (name: string): RJSFSchema => ({ $ref: `#/$defs/${name}` });
+      const pinned = (name: string): RJSFSchema => ({
+        title: name,
+        properties: { [name]: { type: 'string' } },
+        required: [name],
+      });
+      const root: RJSFSchema = {
+        $defs: { Email: pinned('Email'), Phone: pinned('Phone'), Fax: pinned('Fax') },
+        type: 'object',
+        anyOf: [ref('Email'), ref('Phone')],
+        allOf: [{ anyOf: entry.map(ref) }],
+      };
+      expect(retrieveSchema({ validator: testValidator }, root, root).anyOf).toEqual(expected.map(ref));
+    });
+    it.each<['anyOf' | 'oneOf', RJSFSchema]>([
+      ['anyOf', { allOf: [{ anyOf: [{ $ref: '#/$defs/L' }] }] }],
+      ['oneOf', { if: true, then: { oneOf: [{ $ref: '#/$defs/L' }] } }],
+    ])('narrows a %s of $refs naming definitions equal but for their annotations', (keyword, rest) => {
+      const weighted = (title: string, value: number): RJSFSchema => ({
+        title,
+        properties: { w: { type: 'number', default: value } },
+      });
+      const root: RJSFSchema = {
+        $defs: { S: weighted('S', 10), L: weighted('L', 100) },
+        type: 'object',
+        [keyword]: [{ $ref: '#/$defs/S' }, { $ref: '#/$defs/L' }],
+        ...rest,
+      };
+      expect(retrieveSchema({ validator: testValidator }, root, root)[keyword]).toEqual([{ $ref: '#/$defs/L' }]);
+    });
     it.each<[string, RJSFSchema, RJSFSchema[], [string, unknown][]]>([
       [
         "an allOf entry's list",

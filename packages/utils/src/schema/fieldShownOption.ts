@@ -206,16 +206,23 @@ function writtenTrace<S extends StrictRJSFSchema>(view: S, rootSchema: S): Writt
   const built = listed.options.map((option) => builtFrom<S>(option, rootSchema));
   const stamped = isHandedOut(view) ? readProvenance<S>(view, parseSchemaGraph<S>(rootSchema)) : undefined;
   const written = stamped && seedsWrittenList<S>(stamped.graph, stamped.seeds, listed.key);
-  // An option relabelling one the field also offers as written is another option of a later list, reading no entry
-  const indices =
-    written &&
-    writtenIndices(built, written)?.map((index, at) =>
-      built[at].length > 1 &&
-      built.some((sources) => sources.length === 1 && sources[0] === written[index]) &&
-      built[at].every((source) => equalButForAnnotations(source, written[index]))
-        ? -1
-        : index,
-    );
+  const traced = written && writtenIndices(built, written);
+  const resolve = (schema: object) => definitionOf<S>(schema as S, rootSchema);
+  // Of the options relabelling one option of the field's, the one as written keeps its entry, else those a later list
+  // repeats under its title, else the first; any other is another option of that list, reading no entry
+  const indices = traced?.map((index, at) => {
+    const option = written?.[index];
+    const titled = { title: optionName<S>(option, rootSchema) };
+    const relabels = (sources: readonly unknown[]) =>
+      sources.every((source) => equalButForAnnotations(source, option, resolve));
+    const alike = built.filter((sources, other) => traced[other] === index && relabels(sources));
+    const keeps =
+      [
+        (sources: readonly unknown[]) => sources.length === 1,
+        (sources: readonly unknown[]) => sources.some((source) => source !== option && sameTitle(source, titled)),
+      ].find((keep) => alike.some(keep)) ?? ((sources: readonly unknown[]) => sources === alike[0]);
+    return relabels(built[at]) && !keeps(built[at]) ? -1 : index;
+  });
   return { listed, built, written, indices };
 }
 
@@ -242,8 +249,9 @@ export function writtenOptionIndices<S extends StrictRJSFSchema>(
  * `retrieveSchema()` handed out, offers, for an option's entry to be looked up by its position among them, as with
  * `selectOptionUiSchema()`. An entry describes the option of the field's list as written at its index, and an option
  * a merge of lists rebuilt, as an `allOf` or a `then` holding a list beside the field's own rebuilds them, stands for
- * the option of the field's own list it was built from, so each option the field renders reads that option's entry,
- * but for one only relabelling an option the field also renders as written, which reads none.
+ * the option of the field's own list it was built from, so each option the field renders reads that option's entry.
+ * Of the options relabelling one option of the field's, the one rendered as written reads it, else those a later list
+ * repeats under its title do, else the first, and any other reads none.
  * The entries are returned as they stand where the order is the same, where the field declares no list of its own, as
  * one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as under a
  * `customMergeAllOf`, which keeps no record of what it built or handed back; each option then reads the entry at its
@@ -286,12 +294,17 @@ function optionName<S extends StrictRJSFSchema>(source: unknown, rootSchema: S, 
  * undefined for a reference that resolves to nothing
  */
 function definitionTitle<S extends StrictRJSFSchema>(source: S, rootSchema: S): unknown {
-  if (typeof source[REF_KEY] !== 'string') {
-    return undefined;
-  }
+  const definition = typeof source[REF_KEY] === 'string' ? definitionOf<S>(source, rootSchema) : undefined;
+  return definition && Reflect.get(definition, 'title');
+}
+
+/** Returns the definition the `$ref` of `source` names, followed in the resource `source` sits in, or undefined for a
+ * reference that resolves to nothing
+ */
+function definitionOf<S extends StrictRJSFSchema>(source: S, rootSchema: S): S | undefined {
   const { graph, node } = nodeOfSchema<S>(source, rootSchema);
   try {
-    return Reflect.get(refDefinition<S>(graph, node), 'title');
+    return refDefinition<S>(graph, node);
   } catch {
     return undefined;
   }
@@ -335,6 +348,7 @@ export function renderedOptionTitles<
     return undefined;
   }
   const { listed, built, written, indices } = trace;
+  const resolve = (schema: object) => definitionOf<S>(schema as S, rootSchema);
   if (built.every((sources) => sources.length < 2)) {
     return listed.options.map(() => undefined);
   }
@@ -367,7 +381,7 @@ export function renderedOptionTitles<
   for (const sources of built) {
     for (const source of sources) {
       for (const [at, other] of sources.entries()) {
-        if (other !== source && equalButForAnnotations(source, other)) {
+        if (other !== source && equalButForAnnotations(source, other, resolve)) {
           const lists = repeats.get(source) ?? [];
           (lists[at] ??= new Set()).add(other);
           repeats.set(source, lists);
@@ -421,7 +435,9 @@ export function renderedOptionTitles<
         ? slot > best && keepsDefaultsOf(sources[slot], sources[best])
         : ranks[slot] > ranks[best]) &&
       (repeats.get(sources[slot]) ?? []).every((list, at) => list.size < 2 || (at > slot && ranks[at] >= ranks[slot]));
-    const groups = sources.map((source) => sources.findIndex((other) => equalButForAnnotations(source, other)));
+    const groups = sources.map((source) =>
+      sources.findIndex((other) => equalButForAnnotations(source, other, resolve)),
+    );
     const placeOfGroup = (group: number) => {
       const members = [...groups.keys()].filter((slot) => groups[slot] === group);
       const titled = members.filter((slot) => own[slot] !== undefined).sort((one, other) => ranks[one] - ranks[other]);
