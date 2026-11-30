@@ -398,12 +398,152 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             o: { kind: 'y' },
           });
           expect(fill({ type: 'object', default: { o: { kind: 'y' } }, properties: { o: kinds } })).toStrictEqual({
-            o: { kind: 'x', p: 1 },
+            o: { kind: 'y', q: 2 },
           });
         } finally {
           testValidator.reset?.();
         }
       });
+      describe.each(['oneOf', 'anyOf'] as const)(
+        "selects the %s option an ancestor's default matches (#5944)",
+        (key) => {
+          const objects: RJSFSchema = {
+            [key]: [
+              { title: 'A', type: 'object', properties: { a: { type: 'string', default: 'A' } } },
+              {
+                title: 'B',
+                type: 'object',
+                properties: { b: { type: 'string', default: 'B' }, c: { type: 'string' } },
+              },
+            ],
+          };
+          const tagged: RJSFSchema = {
+            [key]: [
+              { type: 'object', properties: { kind: { const: 'x' } } },
+              { type: 'object', properties: { kind: { const: 'y' }, n: { type: 'string' } } },
+            ],
+          };
+          const scalars: RJSFSchema = { [key]: [{ type: 'number', default: 1 }, { type: 'string' }] };
+          beforeEach(() => {
+            testValidator.setReturnValues({ isValid: asRealValidator });
+          });
+          afterEach(() => {
+            testValidator.reset?.();
+          });
+
+          it.each<[string, RJSFSchema, unknown, unknown]>([
+            ['object options', objects, { c: 'q' }, { b: 'B', c: 'q' }],
+            ['options told apart by a const', tagged, { kind: 'y' }, { kind: 'y' }],
+            ['scalar options', scalars, 'q', 'q'],
+          ])('of %s, as its own default does', (_, o, value, expected) => {
+            const own: RJSFSchema = {
+              type: 'object',
+              properties: { o: { ...o, default: value as RJSFSchema['default'] } },
+            };
+            const parent = { type: 'object', default: { o: value }, properties: { o } } as RJSFSchema;
+            const grandparent = {
+              type: 'object',
+              default: { p: { o: value } },
+              properties: { p: { type: 'object', properties: { o } } },
+            } as RJSFSchema;
+
+            expect(fill(own)).toStrictEqual({ o: expected });
+            expect(fill(parent)).toStrictEqual({ o: expected });
+            expect(fill(grandparent)).toStrictEqual({ p: { o: expected } });
+            expect(fill(parent, undefined, fill(parent))).toStrictEqual({ o: expected });
+          });
+
+          it('unless the field has a default of its own, which picks its option', () => {
+            expect(
+              fill({
+                type: 'object',
+                default: { o: { c: 'q' } },
+                properties: { o: { ...objects, default: { a: 'z' } } },
+              }),
+            ).toStrictEqual({ o: { a: 'A' } });
+          });
+
+          it('unless the field has a default spelled out as undefined, which the inherited one gives way to', () => {
+            expect(
+              fill({
+                type: 'object',
+                default: { o: { c: 'q' } },
+                properties: { o: { ...objects, default: undefined } },
+              }),
+            ).toStrictEqual({ o: { a: 'A' } });
+          });
+
+          it("unless the field's type can't hold the value", () => {
+            const o: RJSFSchema = {
+              type: 'object',
+              [key]: [{ properties: { a: { type: 'string', default: 'A' } } }, { type: 'number' }],
+            };
+            expect(fill({ type: 'object', default: { o: 1 }, properties: { o } })).toStrictEqual({ o: { a: 'A' } });
+          });
+
+          it.each<[string, RJSFSchema]>([
+            ['an allOf entry gives it', { allOf: [{ type: 'object' }] }],
+            ['a definition an allOf entry refers to gives it', { allOf: [{ $ref: '#/definitions/base' }] }],
+            ['a nested allOf entry gives it', { allOf: [{ allOf: [{ type: 'object' }] }] }],
+            ["an allOf entry's then gives it", { allOf: [{ if: {}, then: { type: 'object' } }] }],
+          ])("unless the field's type can't hold the value, where %s", (_, typed) => {
+            const o: RJSFSchema = {
+              ...typed,
+              [key]: [{ properties: { a: { type: 'string', default: 'A' } } }, { type: 'number' }],
+            };
+            const definitions: RJSFSchema['definitions'] = { base: { type: 'object' } };
+            expect(fill({ type: 'object', definitions, default: { o: 1 }, properties: { o } })).toStrictEqual({
+              o: { a: 'A' },
+            });
+          });
+
+          it('where an allOf entry gives the field a type that holds the value', () => {
+            const o: RJSFSchema = { ...scalars, allOf: [{ type: ['number', 'string'] }] };
+            expect(fill({ type: 'object', default: { o: 'q' }, properties: { o } })).toStrictEqual({ o: 'q' });
+          });
+
+          it("as it selects the one the field's own const matches", () => {
+            expect(
+              fill({ type: 'object', properties: { o: { ...tagged, type: 'object', const: { kind: 'y' } } } }),
+            ).toStrictEqual({ o: { kind: 'y' } });
+          });
+
+          it.each<[string, RJSFSchema['default']]>([
+            ['an empty object', {}],
+            ["another option's value", { kind: 'x' }],
+            ['spelled out as undefined', undefined],
+          ])("as it selects the one the field's own const matches, over a default of its own that is %s", (_, own) => {
+            const o: RJSFSchema = { ...tagged, type: 'object', const: { kind: 'y' }, default: own };
+            expect(fill({ type: 'object', properties: { o } })).toStrictEqual({ o: { kind: 'y' } });
+          });
+
+          it.each<[string, RJSFSchema, RJSFSchema]>([
+            ["an ancestor's default", { default: { o: { b: 1 } } }, {}],
+            ["an ancestor's const", { const: { o: { b: 1 } } }, {}],
+            ["the field's own const", {}, { const: { b: 1 } }],
+          ])(
+            'unless a ui:initialValue takes the place of %s, which picks the option that holds it',
+            (_, root, field) => {
+              const o: RJSFSchema = {
+                ...field,
+                type: 'object',
+                [key]: ['a', 'b'].map((name) => ({ properties: { [name]: { type: 'number' } }, required: [name] })),
+              };
+              const start = (initialValue: unknown) =>
+                getDefaultFormState(
+                  { validator: testValidator },
+                  {
+                    schema: { ...root, type: 'object', properties: { o } },
+                    uiSchema: { o: { 'ui:initialValue': initialValue } },
+                  },
+                );
+
+              expect(start({ a: 5 })).toStrictEqual({ o: { a: 5 } });
+              expect(start({ b: 5 })).toStrictEqual({ o: { b: 5 } });
+            },
+          );
+        },
+      );
       it("hands none of an ancestor's const to the children of a field whose type can't hold the value it gives", () => {
         const schema: RJSFSchema = {
           type: 'object',

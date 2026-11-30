@@ -1949,6 +1949,15 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
         ),
       );
     } else if (xxxOf) {
+      // The value the field is given: the one it inherits, or its own object `const`, which wins over a `default` of its
+      // own as well. A `ui:initialValue` takes the place of either, so an option that can't hold it would drop it. A
+      // `default: null` of its own, or one spelled out as `undefined`, is a default, as it is to the fold, and wins over
+      // the inherited one. A value the field's type can't hold picks no option, since one that holds it would fill the
+      // field with a value its type rejects
+      const isGiven = defaults !== undefined && (constDefault || !(DEFAULT_KEY in schema));
+      const startValue = uiInitialValue !== undefined && !initialDefaultsGenerated ? uiInitialValue : defaults;
+      const givenValue =
+        isGiven && takesValueOf<S>(typedSchemaOf<S, F>(context, view), startValue) ? startValue : undefined;
       const choice = chooseOption<T, S, F>(
         context,
         offering,
@@ -1956,6 +1965,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
         rawFormData,
         defaults,
         preferParentDefaults,
+        givenValue,
         props,
         mergesOwnSubschemas(view.schema)
           ? (data) => {
@@ -2313,13 +2323,13 @@ interface OfferingSchema<S extends StrictRJSFSchema> extends Seeding<S> {
   readonly schema: S;
 }
 
-/** Picks the option of a field offering `anyOf`/`oneOf` options that it shows, or else the one its data, or its
- * default, matches, and the context the option's defaults are computed in. The option a `fieldState` says the field
- * shows is matched as the field on screen matches it, over its options retrieved for its data. Otherwise, for a field
- * merging subschemas of its own, a list its merge rebuilds where `rendered`, the field as `SchemaField` retrieves it for
- * the value matched, renders it is scored as rendered, whether the list is the field's own or one an `allOf` member
- * offers, and each option of any other list is scored where it is declared, or where the merge that rebuilt its list
- * adopted it.
+/** Picks the option of a field offering `anyOf`/`oneOf` options that it shows, or else the one its data, or the value
+ * it starts at, `givenValue` or its own `default`, matches, and the context the option's defaults are computed in. The
+ * option a `fieldState` says the field shows is matched as the field on screen matches it, over its options retrieved
+ * for its data. Otherwise, for a field merging subschemas of its own, a list its merge rebuilds where `rendered`, the
+ * field as `SchemaField` retrieves it for the value matched, renders it is scored as rendered, whether the list is the
+ * field's own or one an `allOf` member offers, and each option of any other list is scored where it is declared, or
+ * where the merge that rebuilt its list adopted it.
  */
 function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
@@ -2328,6 +2338,7 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   rawFormData: unknown,
   defaults: unknown,
   preferParentDefaults: boolean,
+  givenValue: unknown,
   props: FoldProps<T, S, F>,
   rendered: ((data: unknown) => S) | undefined,
   adoptsList: boolean,
@@ -2373,21 +2384,20 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
     defaultFormStateBehavior?.constAsDefaults !== 'always' && offersConstants && constants.length > 1;
   const optionContext: SchemaContext<S, F> =
     skipsOneOfConstants || leavesUnpicked ? takingNoConstants(context) : context;
-  // A whole value is picked as it stands, so an inherited default naming one of the options is the one to pick. An
-  // ancestor default that wins picks the option too, so the option it is checked against is one that can hold it; one
-  // no option holds gives way, so the field's own default picks the option, as it does with no ancestor default. A list
-  // of constants is a select holding one of them whole, as an `enum` is, so where the field has no `default` of its own
-  // the inherited one picks among them whatever the precedence, rather than the first constant replacing it
+  // An ancestor default that wins picks the option, so the option it is checked against is one that can hold it; one no
+  // option holds gives way, so the field's own default picks the option, as it does with no ancestor default
   const ancestorPicks =
-    (preferParentDefaults || (offersConstants && schema.default === undefined && defaults !== undefined)) &&
+    preferParentDefaults &&
     options.some((option, index) => optionTakesValueOf<S, F>(context, view, key, index, option, defaults));
-  // A `default: null` of its own is a default, which wins over the inherited one as it does for any other field
-  const inheritedDefault = ancestorPicks || schema.default === undefined ? defaults : schema.default;
+  // A field given a value is matched by it, whatever the precedence: the option's fold is handed that value as its
+  // parent's defaults, so an option that can't hold it would drop it
+  const ownPick = givenValue === undefined ? schema.default : givenValue;
+  const defaultToMatch = ancestorPicks ? defaults : ownPick;
   // Data the defaults replace, as a `NaN`, is matched as no data, by the default that replaces it
   const heldData = defaultsReplace(rawFormData, props.requiredAsRoot === true, defaultFormStateBehavior)
     ? undefined
     : rawFormData;
-  const valueToMatch = heldData ?? (picksWholeOption || ancestorPicks ? inheritedDefault : schema.default);
+  const valueToMatch = heldData ?? defaultToMatch;
   // A constant option equal to the value is the one it picked, whatever the validator makes of the others
   const equalOptionIndex = picksWholeOption
     ? wholeOptions.findIndex((option) => deepEquals(toConstant<S>(option), valueToMatch))
@@ -4072,10 +4082,21 @@ function allowsFalse<T, S extends StrictRJSFSchema, F extends FormContextType>(
   return viewStartsFalse<S, F>(context, view, isBoolean, constants) && (props.fieldStartsFalse?.() ?? true);
 }
 
+/** The schema whose `type`, `enum` and `const` say what the field of `view` holds: the merged one where an `allOf` or a
+ * condition can bring any of them
+ */
+function typedSchemaOf<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  view: DefaultsView<S>,
+): S {
+  const { schema } = view;
+  return ALL_OF_KEY in schema || IF_KEY in schema ? mergedSchemaOf<S, F>(context, view) : schema;
+}
+
 /** Whether a required boolean the field of `view` is starts at `false`, see `startsFalse()`: its `type`, `enum` and
- * `const` are read with its `allOf` and condition merged, as `rendersNull()` reads its type, so one an `allOf` or the
- * branch its condition takes brings counts as its own. `constants` are those of the list of constant `anyOf`/`oneOf`
- * options the field offers, as `chooseOption()` reads it
+ * `const` are read with its `allOf` and condition merged, see `typedSchemaOf()`, so one an `allOf` or the branch its
+ * condition takes brings counts as its own. `constants` are those of the list of constant `anyOf`/`oneOf` options the
+ * field offers, as `chooseOption()` reads it
  */
 function viewStartsFalse<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
@@ -4083,12 +4104,7 @@ function viewStartsFalse<S extends StrictRJSFSchema, F extends FormContextType>(
   isBoolean: boolean,
   constants?: S[],
 ): boolean {
-  const { schema } = view;
-  return startsFalse<S>(
-    ALL_OF_KEY in schema || IF_KEY in schema ? mergedSchemaOf<S, F>(context, view) : schema,
-    isBoolean,
-    constants,
-  );
+  return startsFalse<S>(typedSchemaOf<S, F>(context, view), isBoolean, constants);
 }
 
 /** The values `schema` lists: those of its `enum` and `const` and `constants`, where each lists any. A `const` that is
@@ -4823,7 +4839,8 @@ function optionTakesValueOf<S extends StrictRJSFSchema, F extends FormContextTyp
 }
 
 /** Whether `schema` takes a value of the type `value` has, as its own types say them, see `typeAllows()`. It decides
- * whether an ancestor's default can win under `nestedDefaultsPrecedence: 'ancestorWins'`
+ * whether an ancestor's default can win under `nestedDefaultsPrecedence: 'ancestorWins'`, and whether the value a field
+ * is given picks its `anyOf`/`oneOf` option
  */
 function takesValueOf<S extends StrictRJSFSchema>(schema: S, value: unknown): boolean {
   return typeAllows(getSchemaOwnTypes<S>(schema), value);
