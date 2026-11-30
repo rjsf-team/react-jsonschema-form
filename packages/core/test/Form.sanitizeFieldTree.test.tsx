@@ -2061,6 +2061,8 @@ describe('sanitize as a diff of the field trees before and after a change', () =
           ['a memo component', widget(Memo), KEPT, KEPT],
           ['a custom name', widget('next-week'), KEPT, KEPT],
           ['hidden', widget('hidden'), KEPT, KEPT],
+          ['a ui:field', { p: { 'ui:field': () => <span>field</span> } }, KEPT, KEPT],
+          ['a ui:field beside date', { p: { 'ui:field': () => <span>field</span>, 'ui:widget': 'date' } }, KEPT, KEPT],
           ['date', widget('date'), KEPT, {}],
           ['alt-date', widget('alt-date'), KEPT, {}],
           ['DateWidget', widget('DateWidget'), KEPT, {}],

@@ -1647,16 +1647,16 @@ function soleUiSchemaOf<T, S extends StrictRJSFSchema, F extends FormContextType
 
 const DATE_WIDGET = /^(alt-?)?(date|datetime|time)(widget)?$/i;
 
-/** Whether the widget `uiSchema` names shows any string, whatever the field's `format`, as every one but a date or time
- * one is taken to, so that no value the user can see is dropped. A `hidden` one shows no value before or after, so the
- * `format` hides none. `true` where the walk can't tell the field's uiSchema, which keeps the value
+/** Whether the `ui:field` or widget `uiSchema` names shows any string, whatever the field's `format`, as every one but a
+ * date or time widget is taken to, so that no value the user can see is dropped. A `hidden` one shows no value
+ * before or after, so the `format` hides none. `true` where the walk can't tell the field's uiSchema, which keeps the value
  */
 function showsAnyString(uiSchema: GenericObjectType | undefined): boolean {
   if (!uiSchema || ANY_OF_KEY in uiSchema || ONE_OF_KEY in uiSchema) {
     return true;
   }
-  const { widget } = getUiOptions(uiSchema);
-  return widget !== undefined && !(typeof widget === 'string' && DATE_WIDGET.test(widget));
+  const { field, widget } = getUiOptions(uiSchema);
+  return field !== undefined || (widget !== undefined && !(typeof widget === 'string' && DATE_WIDGET.test(widget)));
 }
 
 /** Where `uiSchema`, the one the field with `layers` renders with, offers `anyOf`/`oneOf` ones, the one its shown

@@ -19,9 +19,11 @@ import {
   getRenderedOptionSchema,
   getSchemaType,
   getXxxOfKey,
+  isConstant,
   isPlainObject,
   isSchemaObject,
   mergeSchemas,
+  toConstant,
 } from '@rjsf/utils';
 
 import { clearsIn, keepRecordedClears } from '../keepClears.ts';
@@ -481,11 +483,12 @@ export default function formDataForNewOption<
         (bareDefaults !== undefined && deepEquals(defaultsAsSeeded(bareDefaults), formData))
       );
     };
-    /** Reports whether a scalar is the old option's own: what it fills by itself, or its `const`, which the defaults can
-     * be set not to fill. It leaves with the option even where the new one fills nothing, since it would have the data
-     * match the option switched away from */
+    /** Reports whether a scalar is the old option's own: what it fills by itself, or its `const` or only
+     * `enum` value, which the defaults can leave unfilled. It leaves with the option even where the new one fills
+     * nothing, since it would have the data match the option switched away from */
     const holdsOldOptionScalar = (option: S) =>
-      deepEquals(defaultsForOldOption(), formData) || (CONST_KEY in option && deepEquals(option.const, formData));
+      deepEquals(defaultsForOldOption(), formData) ||
+      (isConstant<S>(option) && deepEquals(toConstant<S>(option), formData));
     /** Computes what the field holds when it held nothing, for an option whose defaults are an object: `sanitized`,
      * what `sanitizeDataForNewSchema()` made of nothing for the option, filled with the defaults of the field holding
      * the options with the new option as its only one, so the field's own `default`, which a `null` option switched

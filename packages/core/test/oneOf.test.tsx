@@ -5333,6 +5333,18 @@ describe('oneOf', () => {
           undefined,
         ],
         [
+          "clears the old option's only enum value for an option that fills nothing",
+          { type: 'string', oneOf: [{ title: 'A', enum: ['auto'] }, { title: 'B' }] },
+          'auto',
+          undefined,
+        ],
+        [
+          'keeps a value the old option lists among others',
+          { type: 'string', anyOf: [{ title: 'A', enum: ['auto', 'mine'] }, { title: 'B' }] },
+          'mine',
+          'mine',
+        ],
+        [
           "clears the old option's const the field's default repeats",
           { type: 'string', default: 'auto', oneOf: [{ title: 'A', const: 'auto' }, { title: 'B' }] },
           'auto',
