@@ -16,12 +16,12 @@ import {
   getDiscriminatorFieldFromSchema,
   getOptionSelectorSchema,
   getRenderedOptionSchema,
-  getValidationTarget,
   getXxxOfOptions,
   guessType,
   isConstantOptionList,
   isObject,
   isSchemaObject,
+  optionPlace,
   PROPERTIES_KEY,
   REQUIRED_KEY,
   ROOT_FIELD_PATH,
@@ -60,20 +60,24 @@ export interface OptionSelection {
 
 /** The key a field's option list is stored under: the list's place in the root schema, which each option's place
  * (`getValidationTarget()`'s pointer) ends in, so a condition that swaps the list the field offers starts the choice
- * over and finds the old one again when it swaps back, and a schema that changes the list in place keeps it
+ * over and finds the old one again when it swaps back, and a schema that changes the list in place keeps it. A list
+ * holding options at other places than their own index in it, as a merge handing back an option as written does, is
+ * keyed by all of their places instead, an option a merge of lists built by those of the options it was built from,
+ * see `optionPlace()`, so a pick made in it isn't read as an index into another list
  *
  * @param options - The options, each retrieved for the field's data
  * @param rootSchema - The root schema
  * @returns - The key, empty for a list with no place in the root
  */
 export function optionListKey<S extends StrictRJSFSchema>(options: readonly S[], rootSchema: S): string {
-  for (const option of options) {
-    const ref = getValidationTarget<S>(option, rootSchema).$ref;
-    if (typeof ref === 'string') {
-      return ref.slice(0, ref.lastIndexOf('/'));
-    }
+  const places = options.map((option) => optionPlace<S>(option, rootSchema));
+  const first = places.find((place) => place !== '');
+  if (first === undefined) {
+    return '';
   }
-  return '';
+  const list = first.slice(0, first.lastIndexOf('/'));
+  // A boolean option has no place, so it sits nowhere else
+  return places.every((place, index) => place === '' || place === `${list}/${index}`) ? list : places.join(' ');
 }
 
 /** The option `selection` holds a field at for `formData`, see `shownOption()`, -1 for a cleared one where the

@@ -1,4 +1,4 @@
-import { renderedOptionTitles, renderedOptionsUiSchema } from './fieldShownOption.ts';
+import { optionPlace, renderedOptionTitles, renderedOptionsUiSchema } from './fieldShownOption.ts';
 import findFieldInSchema from './findFieldInSchema.ts';
 import findSelectedOptionInXxxOf from './findSelectedOptionInXxxOf.ts';
 import getClosestMatchingOption from './getClosestMatchingOption.ts';
@@ -49,6 +49,7 @@ export {
   isSelect,
   isTupleSchema,
   omitExtraData,
+  optionPlace,
   renderedOptionTitles,
   renderedOptionsUiSchema,
   retrieveSchema,

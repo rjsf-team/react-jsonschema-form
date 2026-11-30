@@ -273,6 +273,7 @@ export {
   getPrefixLength,
   getValidationTarget,
   isTupleSchema,
+  optionPlace,
   renderedOptionTitles,
   renderedOptionsUiSchema,
   formatChangeClears,
@@ -407,7 +408,6 @@ export {
   getMatchingPatternProperties,
   getOptionalDataControlsType,
   getOptionSelectorSchema,
-  getOptionUiSchema,
   getPresentationDeclaration,
   getPropertySchema,
   getOptionValueFormat,
@@ -570,3 +570,7 @@ export { SHARED_COPY_ID } from './constants.ts';
  * parts
  */
 export { optionDescriptionId, optionHelpId, selectedOptionDescriptionId } from './idGenerators.ts';
+/** @public The uiSchema of the `anyOf`/`oneOf` option at an index, as `AnyOfField` resolves it, which a custom field
+ * rendering an option reads
+ */
+export { getOptionUiSchema };
