@@ -5429,6 +5429,28 @@ describe('oneOf', () => {
           'x',
         ],
         [
+          'keeps a value the constant options of a new option with no type list',
+          {
+            anyOf: [
+              { title: 'A', oneOf: [{ const: 'x' }, { const: 'y' }] },
+              { title: 'B', oneOf: [{ const: 'x' }, { const: 'z' }] },
+            ],
+          },
+          'x',
+          'x',
+        ],
+        [
+          'clears a value the constant options of a new option with no type leave out',
+          {
+            anyOf: [
+              { title: 'A', oneOf: [{ const: 'x' }, { const: 'y' }] },
+              { title: 'B', oneOf: [{ const: 'x' }, { const: 'z' }] },
+            ],
+          },
+          'y',
+          undefined,
+        ],
+        [
           'takes the default of a readOnly option, which the user could not change the value to',
           { type: 'string', anyOf: [{ title: 'A' }, { title: 'B', readOnly: true, default: 'fixed' }] },
           'mine',

@@ -2061,6 +2061,9 @@ describe('sanitize as a diff of the field trees before and after a change', () =
         it.each<[string, UiSchema, unknown, unknown, RJSFSchema?, RJSFSchema?]>([
           ['text', { p }, KEPT, KEPT],
           ['text through ui:options', { p: { 'ui:options': { widget: 'text' } } }, KEPT, KEPT],
+          ['a text inputType', { p: { 'ui:options': { inputType: 'text' } } }, KEPT, KEPT],
+          ['a text inputType of a date widget', { p: { 'ui:widget': 'date', 'ui:inputType': 'text' } }, KEPT, KEPT],
+          ['a date inputType', { p: { 'ui:inputType': 'date' } }, KEPT, {}],
           ['a component', widget(() => <span>custom</span>), KEPT, KEPT],
           ['a memo component', widget(Memo), KEPT, KEPT],
           ['a custom name', widget('next-week'), KEPT, KEPT],

@@ -1661,6 +1661,8 @@ function soleUiSchemaOf<T, S extends StrictRJSFSchema, F extends FormContextType
   });
 }
 
+const DATE_INPUT_TYPES: unknown[] = ['date', 'time', 'datetime-local'];
+
 /** The `format` each stock date or time widget shows a string by, under the names `getWidget()` knows it by. The alternative
  * ones show any string that parses as a date, as a `date-time` input does
  */
@@ -1698,7 +1700,11 @@ function showsString(uiSchema: GenericObjectType | undefined, value: unknown, fi
   if (!uiSchema || ANY_OF_KEY in uiSchema || ONE_OF_KEY in uiSchema) {
     return true;
   }
-  const { widget } = getUiOptions(uiSchema);
+  const { widget, inputType } = getUiOptions(uiSchema);
+  // It takes the place of the date or time type of a native input
+  if (inputType !== undefined && !DATE_INPUT_TYPES.includes(inputType)) {
+    return true;
+  }
   if (typeof widget !== 'string') {
     return widget !== undefined;
   }

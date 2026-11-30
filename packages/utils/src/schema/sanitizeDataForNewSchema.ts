@@ -548,15 +548,19 @@ function replacementForInvalidEnumValue<S extends StrictRJSFSchema = RJSFSchema>
 /** Whether `schema` holds the scalar `value` as it is: one of the types it declares allows the value, and its `const`,
  * `enum` or constant options, where it declares any, list it. Every other constraint, such as a `maxLength` or a
  * `minimum`, is left to validation, as an array's `minItems` is, and a `format` to `formatChangeClears()`. A schema
- * declaring no type holds nothing as it is, since no field of its own renders the value
+ * declaring no type holds only what its constant options list, since no field of its own renders another value
  */
 function holdsScalar<S extends StrictRJSFSchema>(schema: S, rootSchema: S, value: unknown): boolean {
   const types = getSchemaOwnTypes<S>(schema);
-  const isAllowed = types !== undefined && (typeAllows(types, value) || (value === null && schema.nullable === true));
+  const resolved = resolveConstantOptions<S>(schema, rootSchema);
+  const isAllowed =
+    types === undefined
+      ? isConstantSelect<S>(resolved)
+      : typeAllows(types, value) || (value === null && schema.nullable === true);
   if (!isAllowed || (CONST_KEY in schema && !deepEquals(schema.const, value))) {
     return false;
   }
-  return replacementForInvalidEnumValue<S>(resolveConstantOptions<S>(schema, rootSchema), value) === NO_VALUE;
+  return replacementForInvalidEnumValue<S>(resolved, value) === NO_VALUE;
 }
 
 /** Sanitize the `data` associated with the `oldSchema` so it is considered appropriate for the `newSchema`. If the new
