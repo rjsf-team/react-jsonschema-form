@@ -2413,9 +2413,10 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
       ? -1
       : shownOptionIndex<T, S, F>(context, view, options, rawFormData, props, renderedList);
   // With no option stored, a list an `allOf` rebuilt is scored as the field renders it, so the first render picks the
-  // option an edit or a reset goes on to show
+  // option an edit or a reset goes on to show. With no value either, a field merging an `allOf` of its own shows the
+  // first option it renders, which a list an entry narrowed can hold in another place
   const renderedIndex =
-    picksWholeOption || shownIndex !== -1 || valueToMatch === undefined || !rendered
+    picksWholeOption || shownIndex !== -1 || (valueToMatch === undefined && !(ALL_OF_KEY in schema)) || !rendered
       ? shownIndex
       : (rebuiltOptionPick<S, F>(
           context,

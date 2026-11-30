@@ -9463,6 +9463,11 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
         const B = { properties: { b: { type: 'number', default: 5 }, bb: { type: 'string' } } } as const;
         const C = { properties: { c: { type: 'string' }, cd: { type: 'string', default: 'CD' } } } as const;
         const D = { properties: { d: { type: 'string' } } } as const;
+        const O = (key: string): RJSFSchema => ({
+          title: key.toUpperCase(),
+          properties: { [key]: { type: 'string', default: `d${key}` } },
+          required: [key],
+        });
         const rootOf = (p: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { p: { type: 'object', ...p } } });
         const context = { validator: testValidator };
         /** Fills `schema` for `formData`, then fills it again for what that gave, as an edit and a `reset()` do */
@@ -9495,6 +9500,23 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           const filled = { p: { b: 5, bb: 'y', c: 'z' } };
           expect(passes(schema)).toStrictEqual([filled, filled]);
         });
+        it.each<[string, unknown, RJSFSchema]>(
+          (
+            [
+              ['a plain', { oneOf: [O('b'), O('c')] }],
+              ['a conditional', { if: true, then: { oneOf: [O('b'), O('c')] } }],
+            ] as [string, RJSFSchema][]
+          ).flatMap(([name, entry]) => [
+            [name, undefined, entry],
+            [name, { p: {} }, entry],
+          ]),
+        )(
+          "fills the first option %s allOf entry narrowing the field's own list leaves it, from %j",
+          (_, formData, entry) => {
+            const schema = rootOf({ oneOf: [O('a'), O('b'), O('c')], allOf: [entry] });
+            expect(passes(schema, formData)).toStrictEqual([{ p: { b: 'db' } }, { p: { b: 'db' } }]);
+          },
+        );
         // The form stores its pick for the options the field renders, the product of both lists, so the option the
         // fieldState names, B×C at 2, is read among them as the option of each list it was built from
         it('takes the const of the option the fieldState says it shows among the options it renders', () => {

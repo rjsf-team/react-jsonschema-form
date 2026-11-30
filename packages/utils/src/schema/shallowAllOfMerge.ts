@@ -13,6 +13,7 @@ import type { JSONSchema7, JSONSchema7Definition } from 'json-schema';
 import { additionalPropertiesKeywordName, patternRegExp } from '../additionalPropertiesUtils.ts';
 import deepEquals from '../deepEquals.ts';
 import { isSchemaObject } from '../isObject.ts';
+import mergeObjects from '../mergeObjects.ts';
 import { getByPath } from '../pathUtils.ts';
 
 const { compareSchemaDefinitions, compareSchemaValues } = createComparator();
@@ -746,6 +747,15 @@ export function mergeOptionLists(
   exclusive = true,
 ): MergedOption[] | undefined {
   const outside = inPlaceResolved(beside, resolve);
+  // The annotations an option reads as: its own over those of the definition a written option naming its `$ref` reads
+  // as, each of its own replacing the definition's, as retrieval reads the keywords beside a `$ref`
+  const annotationsOf = (option: JSONSchema7Definition, written: readonly JSONSchema7Definition[]) => {
+    const own = annotationsPart(option, true);
+    const ref = isSchemaObject(option) ? option.$ref : undefined;
+    const naming = ref && written.find((each) => isSchemaObject(each) && each.$ref === ref);
+    const definition = naming && annotationsPart(namedDefinition(naming, resolve), true);
+    return isSchemaObject(definition) ? mergeObjects(definition, own as JSONSchema7) : own;
+  };
   const closing = closersOf(closers);
   // A `$ref` the pair can't follow, one declaring a property outside any followed definition, is read as closing it
   const unchecked = beside.flatMap(withInPlaceSubschemas);
@@ -854,16 +864,21 @@ export function mergeOptionLists(
         // the list holding both fails; an `anyOf` is met by fewer options, see `withoutSupersets()`
         const offered =
           (!echo || chosen[from].includes(at)) && !(exclusive && crosses(left.leaves, added, lists, right.lists));
-        // A branch's `$ref` echo relabels by its definition's annotations, unless they are the option's already or the
-        // option names the same `$ref`, so a `$ref` both lists name keeps the annotations written beside it. An `allOf`
-        // entry's keeps the option's, as one written inline does, and those of a branch merged before it
-        const sameRef = (written: JSONSchema7Definition) =>
-          isSchemaObject(written) &&
+        // A branch's `$ref` echo relabels by its definition's annotations, unless they are those the option reads as
+        // already or the option is still the written one naming the same `$ref`, so a `$ref` both lists name keeps the
+        // annotations written beside it. An `allOf` entry's keeps the option's, as one written inline does, and those
+        // of a branch merged before it
+        const isWritten =
+          left.written.includes(left.option) &&
+          isSchemaObject(left.option) &&
           isSchemaObject(option) &&
-          written.$ref !== undefined &&
-          written.$ref === option.$ref;
+          left.option.$ref !== undefined &&
+          left.option.$ref === option.$ref;
         const relabel =
-          echo && !dropEqual && !repeats(left, at, sameAnnotations) && !left.written.some(sameRef)
+          echo &&
+          !dropEqual &&
+          !isWritten &&
+          !sameAnnotations(annotationsOf(left.option, left.written), namedDefinition(option, resolve))
             ? namedDefinition(option, resolve)
             : option;
         // An echo's constraints are the option's own already, and merging them again isn't idempotent: it sorts an
@@ -898,8 +913,19 @@ export function mergeOptionLists(
           !joined.every((leaf) => kept.leaves.includes(leaf));
         if (
           paired !== undefined &&
-          // Options of one list equal but for their annotations a branch relabels alike are offered once
-          !(echo && next.some((kept) => standsFor(kept) && deepEquals(kept.option, paired)))
+          // Options of one list equal but for their annotations a branch relabels alike are offered once, two `$ref`
+          // copies of one written option by the annotations they read as
+          !(
+            echo &&
+            next.some(
+              (kept) =>
+                standsFor(kept) &&
+                (deepEquals(kept.option, paired) ||
+                  ([kept.option, paired].every((each) => isSchemaObject(each) && each.$ref !== undefined) &&
+                    new Set([...kept.leaves, ...joined]).size === 1 &&
+                    deepEquals(annotationsOf(kept.option, kept.written), annotationsOf(paired, left.written)))),
+            )
+          )
         ) {
           const entry = {
             option: paired,

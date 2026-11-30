@@ -495,7 +495,7 @@ export function renderedOptionTitles<
 
 /** The options a field offering `options` renders, each retrieved for its data once asked for, since a pick over a
  * list no merge rebuilt needs none of them; where they are those `schema` retrieved for the data hands out, the index
- * in `options` of the option each stands for; and whether a merge of lists rebuilt them
+ * in `options` of the option each stands for; and whether a merge of lists built, narrowed or reordered them
  */
 interface RenderedOptions<S extends StrictRJSFSchema> {
   readonly views: () => S[];
@@ -505,8 +505,9 @@ interface RenderedOptions<S extends StrictRJSFSchema> {
 
 /** Returns the options a field offering `options` renders: those the field retrieved for `data` hands out,
  * `retrieved`, where each stands for one of `options`, see `writtenIndices()`, and else `options` as written. `rebuilt`
- * says a merge of lists built them. shortcut: a `customMergeAllOf`'s rebuilt options keep no record of what they were
- * built from, so its lists are read as written; upgrade if such a merge's fields need the form's pick
+ * says a merge of lists built, narrowed or reordered them. shortcut: a `customMergeAllOf`'s rebuilt options keep no
+ * record of what they were built from, so its lists are read as written; upgrade if such a merge's fields need the
+ * form's pick
  */
 function renderedOptions<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
@@ -524,7 +525,10 @@ function renderedOptions<S extends StrictRJSFSchema, F extends FormContextType>(
         retrieveSchema<unknown, S, F>(context, isSchemaObject<S>(option) ? option : emptySchema<S>(), rootSchema, data),
       ),
     written,
-    rebuilt: built?.some((sources) => sources.length > 1) === true && written !== undefined,
+    // A merge narrowing or reordering the list without building an option from several still renders other indices
+    rebuilt:
+      written !== undefined &&
+      (built?.some((sources) => sources.length > 1) === true || written.join() !== options.map((_, at) => at).join()),
   };
 }
 
@@ -541,10 +545,10 @@ function writtenIndex<S extends StrictRJSFSchema>(
 }
 
 /** Returns the index of the option a field offering `options` picks for `data` with no option stored, where a merge
- * of lists rebuilt the options it renders, `retrieved`, as an `allOf` holding options of its own does: the field scores
- * the rebuilt options, as core's `SchemaField` does, and the pick names the option of `options` it was built from.
- * Undefined where the field renders `options` as written, or as retrieval hands each out alone, which scoring
- * `options` reads alike
+ * of lists built, narrowed or reordered the options it renders, `retrieved`, as an `allOf` holding options of its own
+ * does: the field scores the rebuilt options, as core's `SchemaField` does, and the pick names the option of `options`
+ * it was built from. Undefined where the field renders each of `options` in its own place, as written or as retrieval
+ * hands each out alone, which scoring `options` reads alike
  *
  * @param context - The `SchemaContext` the options are retrieved in
  * @param retrieved - The list the field retrieved for its data offers in place of `options`
@@ -552,7 +556,8 @@ function writtenIndex<S extends StrictRJSFSchema>(
  * @param rootSchema - The root schema, to resolve `$ref`s with
  * @param data - The field's data, or the value it is matched by
  * @param [discriminatorField] - The property the options are told apart by, if any
- * @returns - The index of the option picked, -1 for none, or undefined where no merge rebuilt the options
+ * @returns - The index of the option picked, the first rendered for data matching none, -1 where that one names none of
+ *  `options`, or undefined where no merge rebuilt the options
  */
 export function rebuiltOptionPick<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>(
   context: SchemaContext<S, F>,
@@ -574,7 +579,8 @@ export function rebuiltOptionPick<S extends StrictRJSFSchema = RJSFSchema, F ext
     -1,
     discriminatorField,
   );
-  return writtenIndex<S>(rendered, options, index);
+  // Data matching no option shows the first rendered one, as the field does
+  return writtenIndex<S>(rendered, options, Math.max(index, 0));
 }
 
 /** Returns the index of the option the field at `path` offering `options` shows, as `fieldState` says. The field picks

@@ -3759,6 +3759,43 @@ describe('option selection as form state', () => {
     expect([...selectOf(node, 'root_p_q__anyof_select').options].map(({ text }) => text)).toEqual(['X', 'Y']);
   });
 
+  describe("an allOf entry narrowing the field's own list", () => {
+    const option = (key: string): RJSFSchema => ({
+      title: key.toUpperCase(),
+      properties: { [key]: { type: 'string', default: `d${key}` } },
+      required: [key],
+    });
+    it.each<[string, object, RJSFSchema]>(
+      (
+        [
+          ['a plain', { oneOf: [option('b'), option('c')] }],
+          ['a conditional', { if: true, then: { oneOf: [option('b'), option('c')] } }],
+          ['a $ref', { $ref: '#/$defs/E' }],
+        ] as [string, RJSFSchema][]
+      ).flatMap(([name, entry]) => [
+        [name, { x: 'on' }, entry],
+        [name, { x: 'on', p: {} }, entry],
+      ]),
+    )('starts at the first option %s entry leaves and submits it, from %j', async (_, initialFormData, entry) => {
+      const schema: RJSFSchema = {
+        $defs: { E: { oneOf: [option('b'), option('c')] } },
+        type: 'object',
+        properties: {
+          x: { type: 'string' },
+          p: { type: 'object', oneOf: [option('a'), option('b'), option('c')], allOf: [entry] },
+        },
+      };
+      const { node, onSubmit, onError } = createFormComponent({ schema, initialFormData });
+
+      expect(elementOf(node, '#root_p_b')).toHaveValue('db');
+      expect(node.querySelector('#root_p_a')).toBeNull();
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expectToHaveBeenCalledWithFormData(onSubmit, { x: 'on', p: { b: 'db' } }, true);
+    });
+  });
+
   // `uiSchema.oneOf` describes the field's own options, which the parent's branch list is merged over (#5953)
   describe("beside a parent's then declaring the list", () => {
     const option = (key: string): RJSFSchema => ({

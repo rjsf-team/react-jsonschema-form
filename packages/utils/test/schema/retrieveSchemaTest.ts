@@ -2575,7 +2575,27 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
                 ['L2', 200],
               ],
             ],
-          ] as [string, (string | RJSFSchema)[], string[], [string, unknown][]][]
+            ['narrows to one', ['S', 'L'], ['M'], [['M', 50]]],
+            [
+              'narrows to two',
+              ['S', 'M', 'L'],
+              ['S2', 'L2'],
+              [
+                ['S2', 20],
+                ['L2', 200],
+              ],
+            ],
+            ['narrows inline to one', ['S', 'L'], [weighted('M', 50)], [['M', 50]]],
+            [
+              'narrows inline to two',
+              ['S', 'M', 'L'],
+              [weighted('S2', 20), weighted('L2', 200)],
+              [
+                ['S2', 20],
+                ['L2', 200],
+              ],
+            ],
+          ] as [string, (string | RJSFSchema)[], (string | RJSFSchema)[], [string, unknown][]][]
         ).map(([name, own, branch, expected]) => [keyword, name, own, branch, expected] as const),
       ),
     )(
@@ -2600,6 +2620,45 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         const options = retrieveSchema({ validator: testValidator }, root, root)[keyword] as RJSFSchema[];
         expect(
           options
+            .map((option) => retrieveSchema({ validator: testValidator }, option, root))
+            .map((option) => [option.title, (option.properties as Record<string, RJSFSchema>).w.default]),
+        ).toEqual(expected);
+      },
+    );
+    it.each<[string, string[], [string, unknown][]]>([
+      [
+        "repeats the field's $refs",
+        ['S', 'L'],
+        [
+          ['S', 10],
+          ['L', 100],
+        ],
+      ],
+      [
+        "repeats one of the field's $refs",
+        ['S2', 'L'],
+        [
+          ['S2', 20],
+          ['L', 100],
+        ],
+      ],
+      ["narrows the field's $refs", ['L'], [['L', 100]]],
+    ])(
+      "reads a parent's then after its dependencies relabelled a field's anyOf of $refs where the then %s",
+      (_, branch, expected) => {
+        const ref = (name: string): RJSFSchema => ({ $ref: `#/$defs/${name}` });
+        const root: RJSFSchema = {
+          $defs: { S: weighted('S', 10), L: weighted('L', 100), S2: weighted('S2', 20), L2: weighted('L2', 200) },
+          type: 'object',
+          properties: { x: { type: 'string' }, p: { type: 'object', anyOf: [ref('S'), ref('L')] } },
+          dependencies: { x: { properties: { p: { anyOf: [ref('S2'), ref('L2')] } } } },
+          if: { properties: { x: { const: 'on' } }, required: ['x'] },
+          then: { properties: { p: { anyOf: branch.map(ref) } } },
+        };
+        const field = retrieveSchema({ validator: testValidator }, root, root, { x: 'on', p: {} }).properties
+          ?.p as RJSFSchema;
+        expect(
+          (field.anyOf as RJSFSchema[])
             .map((option) => retrieveSchema({ validator: testValidator }, option, root))
             .map((option) => [option.title, (option.properties as Record<string, RJSFSchema>).w.default]),
         ).toEqual(expected);

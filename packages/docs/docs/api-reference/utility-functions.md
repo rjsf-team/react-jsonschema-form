@@ -2997,6 +2997,7 @@ A later option repeating more than one option of a list renames none of them, no
 An option built from a single option, or from options with no two different names, has no title and is labelled as any other option is.
 So is one whose entry has a `ui:title` where the field has no list of its own, as when its lists sit only in `allOf` entries, since the entries then describe the options at their positions.
 Known limitation: an option a `then` narrows an `allOf` entry's list to, merged again with a second entry's list, is titled after the `title`s of the options it was built from, as "B, C", rather than by its `uiSchema` entry's `ui:title`.
+Known limitation: a `title` written beside a field option's `$ref`, as `{ $ref: '#/$defs/S', title: 'Mine' }`, gives way to the definition's `title` where a `then`, `else` or `dependencies` list repeats the bare `$ref` after another list has merged with or relabelled the option, as an `allOf` entry's or a `dependencies` list does; the option's defaults are the definition's either way.
 
 #### Parameters
 
