@@ -17,6 +17,7 @@ import retrieveSchema, { expandRefCycle, getAdditionalPropertyType, getValidatio
 import sanitizeDataForNewSchema, {
   constrainsAlike,
   constrainsAlikeAsideDefault,
+  formatChangeClears,
   typeChangeClears,
 } from './sanitizeDataForNewSchema.ts';
 import { constrainsValue } from './schemaKeywords.ts';
@@ -52,5 +53,6 @@ export {
   renderedOptionsUiSchema,
   retrieveSchema,
   sanitizeDataForNewSchema,
+  formatChangeClears,
   typeChangeClears,
 };

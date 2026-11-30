@@ -19,9 +19,12 @@ import {
   getRenderedOptionSchema,
   getSchemaType,
   getXxxOfKey,
+  isConstant,
+  isConstantSelect,
   isPlainObject,
   isSchemaObject,
   mergeSchemas,
+  toConstant,
 } from '@rjsf/utils';
 
 import { clearsIn, keepRecordedClears } from '../keepClears.ts';
@@ -389,6 +392,13 @@ export default function formDataForNewOption<
     { renderedOldOption, renderedNewOption },
     parentSchema,
   );
+  // `''` is what a cleared `additionalProperties` entry holds for nothing and `null` what a cleared array item does, see
+  // `storedValue()`, and a declared field holding either is read the same, so neither is a value the new option keeps
+  // for its type holding it: a field holding nothing carries nothing, and takes the new option's defaults
+  const heldNothing = formData === undefined || formData === null || (formData as unknown) === '';
+  if (heldNothing && (newFormData === null || (newFormData as unknown) === '')) {
+    newFormData = undefined;
+  }
   const isDeclared = (key: string) =>
     declaresProperty<S>(renderedNewOption?.properties ?? {}, key) ||
     declaresProperty<S>(parentSchema?.properties ?? {}, key);
@@ -474,6 +484,15 @@ export default function formDataForNewOption<
         (bareDefaults !== undefined && deepEquals(defaultsAsSeeded(bareDefaults), formData))
       );
     };
+    /** Reports whether a scalar is the old option's own: what it fills by itself, or its `const` or only
+     * `enum` value, which the defaults can leave unfilled. It leaves with the option even where the new one fills
+     * nothing, since it would have the data match the option switched away from */
+    const holdsOldOptionScalar = (option: S) =>
+      deepEquals(defaultsForOldOption(), formData) ||
+      (isConstant<S>(option) && deepEquals(toConstant<S>(option), formData));
+    /** Reports whether `option`, the new one, lists the scalar carried over, so that it is that option's as well: it
+     * holds it, so any list it declares does */
+    const listsScalar = (option: S) => CONST_KEY in option || isConstantSelect<S>(option);
     /** Computes what the field holds when it held nothing, for an option whose defaults are an object: `sanitized`,
      * what `sanitizeDataForNewSchema()` made of nothing for the option, filled with the defaults of the field holding
      * the options with the new option as its only one, so the field's own `default`, which a `null` option switched
@@ -531,22 +550,26 @@ export default function formDataForNewOption<
       }
     } else if (
       // An option that is not an object declares its value on the option itself, so the same rules apply to the
-      // whole value rather than per key. In practice that means an array: `sanitizeDataForNewSchema()` carries
-      // nothing else across, so a switch between two options of any other type arrives here already cleared and
-      // is refilled below. The value has to stop matching more often than the fill has nothing to write, so it
-      // is tested first
+      // whole value rather than per key: an array, or a scalar the new option's type holds, which is all
+      // `sanitizeDataForNewSchema()` carries across. The value has to stop matching more often than the fill has
+      // nothing to write, so it is tested first. A scalar needs neither option to declare a value, since the form can
+      // also have filled it from the field's own `default` or a `ui:initialValue`
       newFormData !== undefined &&
       oldOptionForDefaults &&
-      declaresOwnValue<S>(newOptionForDefaults) &&
-      declaresOwnValue<S>(oldOptionForDefaults) &&
-      holdsOldOptionDefault() &&
-      defaultsForNewOption() !== undefined
+      (Array.isArray(newFormData)
+        ? declaresOwnValue<S>(newOptionForDefaults) &&
+          declaresOwnValue<S>(oldOptionForDefaults) &&
+          holdsOldOptionDefault() &&
+          defaultsForNewOption() !== undefined
+        : // A `readOnly` option shows its own value, which the user couldn't change the one carried over to
+          (newOptionForDefaults.readOnly === true ||
+            holdsOldOptionScalar(oldOptionForDefaults) ||
+            holdsOldOptionDefault()) &&
+          (defaultsForNewOption() !== undefined ||
+            (holdsOldOptionScalar(oldOptionForDefaults) && !listsScalar(newOptionForDefaults))))
     ) {
       newFormData = undefined;
     }
-    // `''` is what a cleared `additionalProperties` entry holds for nothing, see `storedValue()`, and a declared field
-    // holding it is read the same
-    const heldNothing = formData === undefined || formData === null || (formData as unknown) === '';
     const fieldDefaults = heldNothing ? fieldDefaultsForNewOption(newFormData) : undefined;
     if (fieldDefaults !== undefined) {
       return { formData: fieldDefaults };
