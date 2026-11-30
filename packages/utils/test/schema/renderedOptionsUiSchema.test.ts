@@ -106,6 +106,90 @@ describe('renderedOptionsUiSchema()', () => {
     expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual([uiA, uiA, uiB, uiB]);
   });
 
+  // The then's list is the left one in the last merge, so each option is handed back as the then writes it
+  const pinned = (kind: string): RJSFSchema => ({ properties: { kind: { const: kind } }, required: ['kind'] });
+  it.each<[string, RJSFSchema[], UiSchema[]]>([
+    ['narrows', [pinned('b')], [uiB]],
+    ['reorders', [pinned('b'), pinned('a')], [uiB, uiA]],
+  ])("gives each option of an allOf entry's list a parent's then %s the entry of that option", (_, branch, entries) => {
+    const root = structuredClone({
+      type: 'object',
+      allOf: [{ properties: { p: { type: 'object', oneOf: [pinned('a'), pinned('b')] } } }],
+      if: true,
+      then: { properties: { p: { oneOf: branch } } },
+    }) as RJSFSchema;
+    const view = retrieveSchema({ validator: testValidator }, root, root, {});
+    expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual(entries);
+  });
+
+  // Each option of the then's list equals both of the field's but for annotations, so it stands for the one it is titled
+  // as, or for each in turn
+  const sized = (title: string, size: number): RJSFSchema => ({
+    title,
+    properties: { size: { type: 'number', default: size } },
+  });
+  it.each<[string, string, RJSFSchema[], UiSchema[]]>([
+    ['relabels', 'an allOf entry', [sized('Small', 20), sized('Large', 200)], [uiA, uiB]],
+    ['narrows', 'an allOf entry', [sized('Large', 200)], [uiB]],
+    ['reorders', 'an allOf entry', [sized('Large', 200), sized('Small', 20)], [uiB, uiA]],
+    ['narrows', 'the parent', [sized('Large', 200)], [uiB]],
+    [
+      'relabels untitled',
+      'an allOf entry',
+      [{ ...sized('Small', 20), title: undefined }, sized('Other', 200)],
+      [uiA, uiB],
+    ],
+  ])(
+    "gives each option a parent's then %s in %s's list of options equal but for annotations its own option's entry",
+    (_, where, branch, entries) => {
+      const p: RJSFSchema = { type: 'object', oneOf: [sized('Small', 10), sized('Large', 100)] };
+      const declared = where === 'the parent' ? { properties: { p } } : { allOf: [{ properties: { p } }] };
+      const root = structuredClone({
+        type: 'object',
+        ...declared,
+        if: true,
+        then: { properties: { p: { oneOf: branch } } },
+      }) as RJSFSchema;
+      const view = retrieveSchema({ validator: testValidator }, root, root, {});
+      expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual(entries);
+    },
+  );
+
+  // An option holding the then's option's annotations stands for it over an earlier one holding only its title, and
+  // an option the then adds past the field's list reads the entry of the first it equals, as the merge pairs it
+  const ordered = (size: number, required: string[]): RJSFSchema => ({
+    properties: { size: { type: 'number', default: size }, a: {}, b: {} },
+    required,
+  });
+  it.each<[string, string, RJSFSchema[], RJSFSchema[], UiSchema[]]>([
+    [
+      'reorders required',
+      'an allOf entry',
+      [ordered(10, ['a', 'b']), ordered(100, ['a', 'b'])],
+      [ordered(100, ['b', 'a'])],
+      [uiB],
+    ],
+    ['holds annotations', 'the parent', [sized('Small', 10), sized('Small', 100)], [sized('Small', 100)], [uiB]],
+    [
+      'adds an option',
+      'an allOf entry',
+      [sized('Small', 10), sized('Large', 100)],
+      [sized('X', 1), sized('Y', 2), sized('Z', 3)],
+      [uiA, uiB, uiA],
+    ],
+  ])("gives each option of a then that %s in %s's list its own option's entry", (_, where, own, branch, entries) => {
+    const p: RJSFSchema = { type: 'object', oneOf: own };
+    const declared = where === 'the parent' ? { properties: { p } } : { allOf: [{ properties: { p } }] };
+    const root = structuredClone({
+      type: 'object',
+      ...declared,
+      if: true,
+      then: { properties: { p: { oneOf: branch } } },
+    }) as RJSFSchema;
+    const view = retrieveSchema({ validator: testValidator }, root, root, {});
+    expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual(entries);
+  });
+
   // The `then` is merged over the dependency's declaration, whose options come first in each pair
   it.each<[string, Record<string, RJSFSchema>]>([
     ['only branches declare', {}],

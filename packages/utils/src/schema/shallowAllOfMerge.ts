@@ -583,6 +583,20 @@ export function sourcesOfOption(option: object): readonly unknown[] | undefined 
   return optionSources.get(option);
 }
 
+/** Whether options `left` and `right` hold the same `title`. A boolean option holds none */
+export function sameTitle(left: unknown, right: unknown): boolean {
+  const title = (left as JSONSchema7 | null)?.title;
+  return title !== undefined && title === (right as JSONSchema7 | null)?.title;
+}
+
+/** Whether options `left` and `right` hold the same annotations, see `ANNOTATION_KEYS`, their properties' included */
+export function sameAnnotations(left: unknown, right: unknown): boolean {
+  return deepEquals(
+    annotationsPart(left as JSONSchema7Definition, true),
+    annotationsPart(right as JSONSchema7Definition, true),
+  );
+}
+
 /** Returns whether `left` and `right` are equal but for the annotations a branch's option relabels an option by
  *
  * @param left - A schema
@@ -718,26 +732,29 @@ export function mergeOptionLists(
     const right = leaves.originsOf(list);
     const next: LeafedOption[] = [];
     // A pair adding no leaf to the option built so far is that option again, relabelled. An option takes alone an echo
-    // whose written options are its own, annotations included, as a list repeating, reordering or narrowing an earlier
-    // one does. Otherwise the written options it comes down to at the echo's leaves take one echo for every option
-    // built from them, the first no other takes, and an echo none takes is paired with each option built from the
-    // first it echoes, so options of one list equal but for their annotations each keep their own. An option left
-    // without one is left out where each of its echoes was taken alone, one by an option coming down to the same
-    // leaves, as a branch narrowing the list leaves it out, else pairs with its first echo none took alone, or its
-    // first. It is offered only echoes coming down to the leaves its first does
+    // whose written options are its own, annotations included, else their titles where no option took it by those, as
+    // a list repeating, reordering or narrowing an earlier one does. Otherwise the written options it comes down to at
+    // the echo's leaves take one echo for every option built from them, the first no other takes, and an echo none
+    // takes is paired with each option built from the first it echoes, so options of one list equal but for their
+    // annotations each keep their own. An option left without one is left out where each of its echoes was taken
+    // alone, one by an option coming down to the same leaves, as a branch narrowing the list leaves it out, else pairs
+    // with its first echo none took alone, or its first. It is offered only echoes coming down to the leaves its first
+    // does
     const echoes = merged.map((left) =>
       [...list.keys()].filter((at) => right.rows[at].every((leaf) => left.leaves.includes(leaf))),
     );
-    const exact = merged.map((left, from) =>
-      echoes[from].find((at) =>
-        right.rows[at].every((leaf, slot) =>
-          left.leaves.some(
-            (own, k) =>
-              own === leaf &&
-              deepEquals(annotationsPart(left.written[k], true), annotationsPart(right.written[at][slot], true)),
-          ),
-        ),
-      ),
+    const repeats = (
+      left: LeafedOption,
+      at: number,
+      same: (own: JSONSchema7Definition, echo: JSONSchema7Definition) => boolean,
+    ) =>
+      right.rows[at].every((leaf, slot) =>
+        left.leaves.some((own, k) => own === leaf && same(left.written[k], right.written[at][slot])),
+      );
+    const annotated = merged.map((left, from) => echoes[from].find((at) => repeats(left, at, sameAnnotations)));
+    const exact = merged.map(
+      (left, from) =>
+        annotated[from] ?? echoes[from].find((at) => !annotated.includes(at) && repeats(left, at, sameTitle)),
     );
     const keyOf = (left: LeafedOption, at: number) => [
       ...new Set(left.written.filter((_, k) => right.rows[at].includes(left.leaves[k]))),

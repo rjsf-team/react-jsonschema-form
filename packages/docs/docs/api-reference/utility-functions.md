@@ -3014,7 +3014,8 @@ So is one whose entry has a `ui:title` where the field has no list of its own, a
 Returns the `uiSchema.anyOf`/`uiSchema.oneOf` entries of a field in the order of the options it renders, to look an option's entry up by its position among them with `selectOptionUiSchema()`.
 An entry describes the option at its index in the field's list as written.
 Where an `allOf` entry, or a `then` or `else`, holds a list beside the field's own, each option the field renders is one of its own options merged with one of the other list's, and it reads the entry of the option of its own list it was built from.
-The entries come back as they stand where the field declares no list of its own, as one whose lists sit only in `allOf` entries, or under a `customMergeAllOf`, whose merged options keep no record of what they were built from; each option then reads the entry at its own position.
+An option a merge hands back as another list writes it, as a `then` narrowing or reordering the list does, reads the entry of the option of the field's list it equals, else of the one it equals but for its annotations with the same `title`, else of the first such option no other reads, else of the first such option.
+The entries come back as they stand where the field declares no list of its own, as one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as one a `customMergeAllOf` merges from two options can't, since it keeps no record of what it was built from; each option then reads the entry at its own position.
 
 #### Parameters
 

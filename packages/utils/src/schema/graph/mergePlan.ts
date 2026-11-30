@@ -1326,7 +1326,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
    * is handed them as it is handed every other conjunction. The branches are merged over them last to first, as they
    * were merged over the schema declaring them, and the `allOf` entries are conjoined with the result, as the parent's
    * `allOf` is merged into it after its branches are, so a branch's keyword can't replace an entry's and a branch
-   * closing the field closes it to the properties the entries add. Where there are no branches the entries are
+   * closing the field leaves out the properties the entries add. Where there are no branches the entries are
    * conjoined with the seeds, or stand for them where no seed is outside a step.
    */
   private mergeSeeds(expanded: readonly { scope: Scope; part: Part<S> }[], depth: number): Part<S> {

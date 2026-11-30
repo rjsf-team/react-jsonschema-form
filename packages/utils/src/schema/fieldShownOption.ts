@@ -27,7 +27,13 @@ import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
 import { readProvenance } from './graph/provenance.ts';
 import retrieveSchema, { getValidationTarget, OPTION_KEYWORDS } from './retrieveSchema.ts';
-import { equalButForAnnotations, keepsDefaultsOf, sourcesOfOption } from './shallowAllOfMerge.ts';
+import {
+  equalButForAnnotations,
+  keepsDefaultsOf,
+  sameAnnotations,
+  sameTitle,
+  sourcesOfOption,
+} from './shallowAllOfMerge.ts';
 
 /** Whether a field offering `options` renders them as one select rather than as an option field, as an `enum` beside
  * them or a list of constants does. A select stores no option it shows, so there is none to ask about.
@@ -94,6 +100,26 @@ function writtenIndices(built: readonly (readonly unknown[])[], options: readonl
     const indices = built.map((sources) =>
       options.findIndex((option) => sourcesOf(option).every((source, i) => sources[at + i] === source)),
     );
+    // An option handed back as another list writes it stands for the option of this list it equals but for its
+    // annotations: one with its annotations, else one with its title, else the first no other stands for, else the
+    // first, as the merge pairs them
+    const like = (same: (option: unknown, source: unknown) => boolean) => (option: unknown, source: unknown) =>
+      same(option, source) && equalButForAnnotations(option, source);
+    const passes: [(option: unknown, source: unknown) => boolean, boolean][] = [
+      [like(sameAnnotations), true],
+      [like(sameTitle), true],
+      [equalButForAnnotations, true],
+      [equalButForAnnotations, false],
+    ];
+    for (const [equal, unclaimed] of passes) {
+      for (const [entry, sources] of built.entries()) {
+        if (indices[entry] < 0 && sources.length === 1) {
+          indices[entry] = options.findIndex(
+            (option, index) => (!unclaimed || !indices.includes(index)) && equal(option, sources[0]),
+          );
+        }
+      }
+    }
     if (indices.every((index, entry) => index >= 0 || built[entry][0] === false)) {
       return indices;
     }
@@ -201,8 +227,8 @@ export function writtenOptionIndices<S extends StrictRJSFSchema>(
  * a merge of lists rebuilt, as an `allOf` or a `then` holding a list beside the field's own rebuilds them, stands for
  * the option of the field's own list it was built from, so each option the field renders reads that option's entry.
  * The entries are returned as they stand where the order is the same, where the field declares no list of its own, as
- * one whose lists sit only in `allOf` entries, or where its options can't be traced to that list, as under a
- * `customMergeAllOf`; each option then reads the entry at its own position
+ * one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as one a
+ * `customMergeAllOf` merges from two options can't; each option then reads the entry at its own position
  *
  * @param uiSchema - The field's uiSchema
  * @param view - The field's schema as `retrieveSchema()` handed it out
