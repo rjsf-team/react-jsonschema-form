@@ -10,7 +10,6 @@ import type {
   UiSchemaDefinitions,
 } from '@rjsf/utils';
 import {
-  ANY_OF_KEY,
   CONST_KEY,
   deepEquals,
   DEFAULT_KEY,
@@ -490,11 +489,10 @@ export default function formDataForNewOption<
     const holdsOldOptionScalar = (option: S) =>
       deepEquals(defaultsForOldOption(), formData) ||
       (isConstant<S>(option) && deepEquals(toConstant<S>(option), formData));
-    /** Reports whether the new option lists the scalar, so that it stays although it is the old option's own. Not under
-     * `oneOf`, where a value both options hold can't be submitted */
+    /** Reports whether the new option lists the scalar, so that it is that option's as well */
     const listsScalar = ({ const: constant, enum: values = [] }: S) => {
       const listed: unknown[] = [constant, ...values];
-      return parentSchema !== undefined && getXxxOfKey<S>(parentSchema) === ANY_OF_KEY && listed.includes(formData);
+      return listed.includes(formData);
     };
     /** Computes what the field holds when it held nothing, for an option whose defaults are an object: `sanitized`,
      * what `sanitizeDataForNewSchema()` made of nothing for the option, filled with the defaults of the field holding
