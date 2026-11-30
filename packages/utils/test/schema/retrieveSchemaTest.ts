@@ -6341,6 +6341,21 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           [RJSF_REF_KEY]: D('node'),
         });
       });
+      it('hands out the unevaluatedItems of a tuple for its rows to resolve', () => {
+        const rootSchema: RJSFSchema = {
+          definitions: { node },
+          type: 'array',
+          prefixItems: [true],
+          unevaluatedItems: { $ref: D('node') },
+        };
+        const { unevaluatedItems } = retrieveSchema({ validator: testValidator }, rootSchema, rootSchema);
+        expect(unevaluatedItems).toEqual({ $ref: D('node') });
+        expect(retrieveSchema({ validator: testValidator }, schemaOf(unevaluatedItems), rootSchema)).toEqual({
+          ...node,
+          properties: { name: { type: 'string' }, child: collapsedChild },
+          [RJSF_REF_KEY]: D('node'),
+        });
+      });
       it('merges the option beside dependencies, reading a boolean option as the schema it stands for', () => {
         const schema: RJSFSchema = {
           type: 'object',

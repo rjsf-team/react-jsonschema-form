@@ -355,6 +355,18 @@ export default function findFieldInSchemaTest(testValidator: TestValidatorType) 
         const schema: RJSFSchema = { type: 'array', prefixItems: [{ type: 'string' }] };
         expect(schemaUtils.findFieldInSchema(schema, '0').field).toEqual({ type: 'string' });
       });
+      it.each(['prefixItems', 'items'] as const)(
+        'finds the item past a %s tuple that only unevaluatedItems describes',
+        (tupleKey) => {
+          const schema: RJSFSchema = {
+            type: 'array',
+            [tupleKey]: [{ type: 'string' }],
+            unevaluatedItems: { type: 'number' },
+          };
+          expect(schemaUtils.findFieldInSchema(schema, '0').field).toEqual({ type: 'string' });
+          expect(schemaUtils.findFieldInSchema(schema, '1').field).toEqual({ type: 'number' });
+        },
+      );
       it('follows an item that is a $ref', () => {
         const utils = createSchemaUtils({ validator: testValidator }, { definitions: { item: simpleSchema } });
         expect(utils.findFieldInSchema({ type: 'array', items: { $ref: '#/definitions/item' } }, '0.name')).toEqual({

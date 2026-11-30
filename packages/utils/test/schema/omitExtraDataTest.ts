@@ -969,6 +969,45 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         expect(omitExtraData({ validator: testValidator }, schema, schema, formData)).toEqual([{ val: '' }]);
       });
 
+      it.each(['prefixItems', 'items'] as const)(
+        'filters the elements past a %s tuple by the unevaluatedItems that alone describes them',
+        (tupleKey) => {
+          const schema: RJSFSchema = {
+            type: 'array',
+            [tupleKey]: [{ type: 'object', properties: { val: { type: 'string' } } }],
+            unevaluatedItems: { type: 'object', properties: { extra: { type: 'string' } } },
+          };
+          const formData = [
+            { val: '', extra: '' },
+            { val: '', extra: '' },
+            { val: '', extra: '' },
+          ];
+          expect(omitExtraData({ validator: testValidator }, schema, schema, formData)).toEqual([
+            { val: '' },
+            { extra: '' },
+            { extra: '' },
+          ]);
+        },
+      );
+
+      it('drops the elements past a tuple whose unevaluatedItems is false', () => {
+        const schema: RJSFSchema = { type: 'array', prefixItems: [{ type: 'string' }], unevaluatedItems: false };
+        expect(omitExtraData({ validator: testValidator }, schema, schema, ['a', 'b'])).toEqual(['a']);
+      });
+
+      it('filters the elements past a tuple by the items beside it, rather than by an unevaluatedItems', () => {
+        const schema: RJSFSchema = {
+          type: 'array',
+          prefixItems: [{ type: 'string' }],
+          items: { type: 'object', properties: { val: { type: 'string' } } },
+          unevaluatedItems: { type: 'object', properties: { extra: { type: 'string' } } },
+        };
+        expect(omitExtraData({ validator: testValidator }, schema, schema, ['a', { val: '', extra: '' }])).toEqual([
+          'a',
+          { val: '' },
+        ]);
+      });
+
       it('should return array as-is if no changes are made', () => {
         const schema: RJSFSchema = { type: 'array', items: { type: 'string' } };
         const formData = ['a', 'b'];
