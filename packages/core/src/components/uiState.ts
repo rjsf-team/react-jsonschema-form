@@ -192,12 +192,13 @@ function matchesOption<T, S extends StrictRJSFSchema, F extends FormContextType>
   // One declaring none can still reject the value, through a `not`, `additionalProperties` or `propertyNames`. Where,
   // as matching scores it, without the `required`s and `dependencies` names the data leaves unmet, it rejects the data
   // without the value too, a field of its own is invalid, so it is asked whether it takes the value alone. A field
-  // holding what the form starts the option with, such as a list's `minItems` rows or a `default`, is not half-filled,
-  // even where the option rejects it, so it is left out, and with nothing else filled in it switches as the value is
-  // rejected.
+  // holding nothing, or what the form starts the option with, such as a list's `minItems` rows or a `default`, is not
+  // half-filled, even where the option rejects it, so with nothing else filled in it switches as the value is rejected.
+  // Once a field it declares is filled in, those are checked beside it, since one the option rejects, such as an
+  // untouched `minItems` row, is still invalid as the edited field turns valid.
   // shortcut: one rejecting the value only beside another of its fields, as a `dependencies` entry or `maxProperties`
-  // can, keeps the form while that field is invalid and switches as it turns valid; telling that apart needs the
-  // validator's errors for the option, which a precompiled one doesn't give
+  // can, keeps the form while that field is invalid, and any field still holding a start it rejects, and switches as
+  // they turn valid; telling that apart needs the validator's errors for the option, which a precompiled one doesn't give
   // shortcut: one rejecting `{}` or what the form starts it with, as `minProperties` can, is kept while only data beside
   // its fields is filled in, such as a `default` of a property the object declares beside its options; telling that
   // apart needs `holdsDeclaredKey()`, which `@rjsf/utils` keeps internal
@@ -207,7 +208,7 @@ function matchesOption<T, S extends StrictRJSFSchema, F extends FormContextType>
   const start: unknown = schemaUtils.getDefaultFormState(option);
   const filled = Object.fromEntries(
     Object.entries(withoutValue).filter(
-      ([key, field]) => field !== undefined && !deepEquals(field, getByPath(start, [key])),
+      ([key, field]) => !isEmptied(field) && !deepEquals(field, getByPath(start, [key])),
     ),
   );
   if (Object.keys(filled).length === 0) {
@@ -216,7 +217,26 @@ function matchesOption<T, S extends StrictRJSFSchema, F extends FormContextType>
   const rootSchema = schemaUtils.getRootSchema();
   const validator = schemaUtils.getValidator();
   const target = getScoringTarget<S>(option, rootSchema);
-  return !validator.isValid(target, filled, rootSchema) && validator.isValid(target, valueAlone, rootSchema);
+  const holdsOwnField = Object.keys(option.properties ?? {}).some((key) => Object.hasOwn(filled, key));
+  return (
+    !validator.isValid(target, holdsOwnField ? withoutValue : filled, rootSchema) &&
+    validator.isValid(target, valueAlone, rootSchema)
+  );
+}
+
+/** Whether `value` holds nothing a user filled in: a cleared list row holds `null`, a cleared nested field leaves its key
+ * behind, and loaded data can hold an empty list or string
+ *
+ * @param value - A field's data
+ * @returns - Whether it is `undefined`, `null`, `''`, or a list or object, not a `File` or `Date`, holding only those
+ */
+function isEmptied(value: unknown): boolean {
+  return (
+    value === undefined ||
+    value === null ||
+    value === '' ||
+    ((Array.isArray(value) || isObject(value)) && Object.values(value).every(isEmptied))
+  );
 }
 
 /** Whether `option`'s `discriminator` property pins `value`, read as `findSelectedOptionInXxxOf()` reads it. No option,
