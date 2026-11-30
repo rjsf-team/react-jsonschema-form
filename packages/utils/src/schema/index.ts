@@ -17,7 +17,7 @@ import retrieveSchema, { expandRefCycle, getAdditionalPropertyType, getValidatio
 import sanitizeDataForNewSchema, {
   constrainsAlike,
   constrainsAlikeAsideDefault,
-  namesEveryType,
+  typeChangeClears,
 } from './sanitizeDataForNewSchema.ts';
 import { constrainsValue } from './schemaKeywords.ts';
 
@@ -47,10 +47,10 @@ export {
   isMultiSelect,
   isSelect,
   isTupleSchema,
-  namesEveryType,
   omitExtraData,
   renderedOptionTitles,
   renderedOptionsUiSchema,
   retrieveSchema,
   sanitizeDataForNewSchema,
+  typeChangeClears,
 };

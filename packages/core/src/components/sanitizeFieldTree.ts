@@ -44,7 +44,6 @@ import {
   ITEMS_KEY,
   keywordShape,
   mergeSchemas,
-  namesEveryType,
   ONE_OF_KEY,
   PATTERN_PROPERTIES_KEY,
   REF_KEY,
@@ -55,6 +54,7 @@ import {
   selectOptionUiSchema,
   setOwn,
   toConstant,
+  typeChangeClears,
   UI_DEFINITIONS_KEY,
   UNEVALUATED_PROPERTIES_KEY,
   unsetByPath,
@@ -639,12 +639,12 @@ function judge<S extends StrictRJSFSchema>(
   ) {
     return DROP;
   }
-  // An item is rejected by its type only where the new schema declares one that leaves out an old type, as
-  // `sanitizeDataForNewSchema()` reads it, since dropping a prefix item clears its array
-  const isTypeChange = isItem
-    ? now.type !== undefined && !namesEveryType(before.type, now.type)
-    : !deepEquals(before.type, now.type);
-  if (before.type !== undefined && isTypeChange) {
+  // A value is rejected by its type only where the new schema declares one that leaves out an old type and can't hold
+  // the value itself, a property as an item, as `sanitizeDataForNewSchema()` reads it. One declaring none can still be
+  // rendered as an object, by its `properties` or `additionalProperties`, which can't hold another value
+  const rendersObject = newLayers.some((layer) => getSchemaType<S>(layer) === 'object');
+  const heldType = now.type ?? (now.const === undefined && rendersObject ? 'object' : undefined);
+  if (typeChangeClears(before.type, heldType, value, keywordOf(newLayers, 'nullable') === true)) {
     return DROP;
   }
   if (now.const !== undefined && !deepEquals(now.const, value)) {
