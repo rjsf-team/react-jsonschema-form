@@ -1,13 +1,13 @@
 {
-  // This file is not used in compilation. It is here just for a nice editor experience.
-  // Docusaurus's own preset (@docusaurus/tsconfig) still sets `baseUrl`, which TypeScript 7 removed, so its
-  // options are inlined here without it.
+  // The docs site's typecheck, which the root `pnpm run lint` runs as `tsc -p packages/docs`, since .oxlintrc.json
+  // ignores the docs. Docusaurus builds without it. Docusaurus's own preset (@docusaurus/tsconfig) still sets
+  // `baseUrl`, which TypeScript 7 removed, so its options are inlined here without it.
   "compilerOptions": {
     "allowJs": true,
     "allowImportingTsExtensions": true,
     "jsx": "preserve",
     "target": "ES2022",
-    "lib": ["ES2022", "DOM"],
+    "lib": ["ES2024", "DOM"],
     "module": "esnext",
     "moduleResolution": "bundler",
     "noEmit": true,
@@ -17,5 +17,6 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "types": ["node", "@docusaurus/module-type-aliases"]
-  }
+  },
+  "include": ["src", "plugins", "*.js"]
 }

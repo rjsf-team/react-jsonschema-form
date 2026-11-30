@@ -27,21 +27,23 @@ async function sidebarItemsGenerator({ defaultSidebarItemsGenerator, ...args }) 
  * @returns {SidebarItems}
  */
 function withoutDocs(items, hidden) {
-  return items.flatMap((item) => {
-    if (item.type === 'doc') {
-      return hidden.has(item.id) ? [] : [item];
-    }
-    if (item.type !== 'category') {
-      return [item];
-    }
-    const { link, ...category } = item;
-    const keptLink = link?.type === 'doc' && hidden.has(link.id) ? undefined : link;
-    const children = withoutDocs(item.items, hidden);
-    if (children.length === 0 && keptLink === undefined) {
-      return [];
-    }
-    return [{ ...category, items: children, ...(keptLink && { link: keptLink }) }];
-  });
+  return items.flatMap(
+    /** @returns {SidebarItems} */ (item) => {
+      if (item.type === 'doc') {
+        return hidden.has(item.id) ? [] : [item];
+      }
+      if (item.type !== 'category') {
+        return [item];
+      }
+      const { link, ...category } = item;
+      const keptLink = link?.type === 'doc' && hidden.has(link.id) ? undefined : link;
+      const children = withoutDocs(item.items, hidden);
+      if (children.length === 0 && keptLink === undefined) {
+        return [];
+      }
+      return [{ ...category, items: children, ...(keptLink && { link: keptLink }) }];
+    },
+  );
 }
 
 /**
@@ -60,29 +62,31 @@ function withWhatsNewNested(items, titles) {
     return version && docIds.has(whatsNew) ? whatsNew : undefined;
   };
   const nested = new Set(items.flatMap((item) => (item.type === 'doc' ? (whatsNewOf(item.id) ?? []) : [])));
-  return items.flatMap((item) => {
-    if (item.type === 'category') {
-      return [{ ...item, items: withWhatsNewNested(item.items, titles) }];
-    }
-    if (item.type !== 'doc') {
-      return [item];
-    }
-    if (nested.has(item.id)) {
-      return [];
-    }
-    const whatsNew = whatsNewOf(item.id);
-    if (whatsNew === undefined) {
-      return [item];
-    }
-    return [
-      {
-        type: 'category',
-        label: item.label ?? titles.get(item.id) ?? item.id,
-        link: { type: 'doc', id: item.id },
-        items: [{ type: 'doc', id: whatsNew }],
-      },
-    ];
-  });
+  return items.flatMap(
+    /** @returns {SidebarItems} */ (item) => {
+      if (item.type === 'category') {
+        return [{ ...item, items: withWhatsNewNested(item.items, titles) }];
+      }
+      if (item.type !== 'doc') {
+        return [item];
+      }
+      if (nested.has(item.id)) {
+        return [];
+      }
+      const whatsNew = whatsNewOf(item.id);
+      if (whatsNew === undefined) {
+        return [item];
+      }
+      return [
+        {
+          type: 'category',
+          label: item.label ?? titles.get(item.id) ?? item.id,
+          link: { type: 'doc', id: item.id },
+          items: [{ type: 'doc', id: whatsNew }],
+        },
+      ];
+    },
+  );
 }
 
 /**
