@@ -11,13 +11,20 @@ describe('withSelectionsAsOf()', () => {
     uiState.select(path, '#/definitions', 1, [before]);
 
     const otherData = withSelectionsAsOf(uiState, () => ({ name: 'Tom' }));
-    expect(otherData.selection(path, '#/definitions')).toEqual({ index: 1, pick: 1, holdsFor: [], isReleased: false });
+    expect(otherData.selection(path, '#/definitions')).toEqual({
+      index: 1,
+      pick: 1,
+      holdsFor: [],
+      madeFor: [],
+      isReleased: false,
+    });
 
     const sameData = withSelectionsAsOf(uiState, () => ({ name: 'Rex' }));
     expect(sameData.selection(path, '#/definitions')).toEqual({
       index: 1,
       pick: 1,
       holdsFor: [{ name: 'Rex' }],
+      madeFor: [{ name: 'Rex' }],
       isReleased: false,
     });
   });

@@ -16,6 +16,10 @@ export interface ShownOption {
   list: string | undefined;
   selectedOption: number;
   selectOption: (index: number) => void;
+  /** Has the option a custom field at the path shows read where `SchemaField` records the option shown before an edit,
+   * see `useShownOption()`
+   */
+  reportShown?: (read: () => number) => () => void;
 }
 
 /** Set by every `SchemaField` around its field component and its option field, undefined where it renders no options.
