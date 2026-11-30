@@ -1542,6 +1542,26 @@ function detectContextChanges<T, S extends StrictRJSFSchema, F extends FormConte
   };
 }
 
+/** Whether the props `context` was derived from give the data `state` holds other values than the props before did.
+ * Rebuilt schema utilities are not on their own a reason to rerun value initialization: they are rebuilt for a
+ * recreated `validator` or `customMergeAllOf` as well, which parents commonly write inline, and re-deriving there
+ * replaces data the user cleared or switched away from with the very default it came from (#5294). Only the props
+ * that decide what the data should be do: the schema, the uiSchema's `ui:emptyValue`s, and the settings that decide
+ * how the defaults are computed, an absent `additionalProperties` among them
+ */
+function givesOtherData<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  state: FormState<T, S, F>,
+  context: RenderContext<T, S, F>,
+): boolean {
+  return (
+    context.schema !== state.schema ||
+    (context.uiSchema !== state.uiSchema &&
+      !deepEquals(emptyValuesOf(context.uiSchema), emptyValuesOf(state.uiSchema))) ||
+    context.defaultsBehavior !== state.defaultsBehavior ||
+    context.allowsAbsentAdditionalProperties !== state.allowsAbsentAdditionalProperties
+  );
+}
+
 /** The state derived from data: on construction from the seed the props hand the form, and from the data the form
  * holds whenever the schema, a `ui:emptyValue`, `defaultFormStateBehavior` or `additionalPropertiesWhenAbsent`
  * changed, since those are the props whose change transforms the data (a default it did not have before, a branch that
@@ -1573,7 +1593,7 @@ function deriveDataState<T, S extends StrictRJSFSchema, F extends FormContextTyp
     props,
   );
   const { isSchemaChanged, isValidationPropChanged } = detectContextChanges(current, context);
-  const baseline = current ? rederiveBaseline(current, formData, options, props, context.schemaUtils) : formData;
+  const baseline = current ? rederiveBaseline(current, formData, options, props, context) : formData;
   // Construction validates nothing: the errors of a seed the user has not touched are not shown until they are earned
   const isDataChanged = current !== undefined && formData !== current.formData;
   const isDataPassed = current ? current.isDataPassed : inputFormData !== undefined;
@@ -1605,13 +1625,15 @@ function deriveDataState<T, S extends StrictRJSFSchema, F extends FormContextTyp
 /** The baseline after a prop change re-derived the data into `formData`: the baseline put through the same derivation,
  * since the change is not the user's, under the options the baseline was derived with, see `baselineUiState`, except
  * at a field whose selection holds for the baseline's data there, see `withSelectionsHeldFor()`. A form whose data is
- * its baseline takes the derived data itself
+ * its baseline takes the derived data itself, and a baseline no prop gives other data, as under a `formData` that is
+ * the only change, stays as it is: it was settled for these props, and settling it again would cost a second pass over
+ * the whole form for each value a parent passes
  *
  * @param current - The state before the prop change
  * @param formData - The data the prop change re-derived
  * @param options - The options the data was re-derived with
  * @param props - The current props
- * @param schemaUtils - The schema utilities the data was re-derived with
+ * @param context - The render context the data was re-derived with
  * @returns - The baseline for `formData`
  */
 function rederiveBaseline<T, S extends StrictRJSFSchema, F extends FormContextType>(
@@ -1619,11 +1641,14 @@ function rederiveBaseline<T, S extends StrictRJSFSchema, F extends FormContextTy
   formData: T | undefined,
   options: DeriveDataOptions,
   props: FormProps<T, S, F>,
-  schemaUtils: SchemaUtilsType<T, S, F>,
+  context: RenderContext<T, S, F>,
 ): T | undefined {
   const { baseline } = current;
   if (Object.is(baseline, current.formData)) {
     return formData;
+  }
+  if (!givesOtherData(current, context)) {
+    return baseline;
   }
   // The recorded clears are the data's, so the baseline of a disabled or read-only form has only its keys holding
   // `undefined` to judge. The baseline's own schema, which the sanitize diffs against, is resolved only if it sanitizes
@@ -1637,7 +1662,7 @@ function rederiveBaseline<T, S extends StrictRJSFSchema, F extends FormContextTy
       uiState: withSelectionsHeldFor(current.uiState, current.baselineUiState, (at) => getAt(baseline, at)),
     },
     props,
-    schemaUtils,
+    context.schemaUtils,
     () => resolveRetrievedSchema(current, current.schemaUtils, baseline),
   ).formData;
 }
@@ -2203,11 +2228,63 @@ export function deriveState<T, S extends StrictRJSFSchema, F extends FormContext
     return isEdited ? own : asControlledBy(props, own);
   }
   // Any other value is the parent's own. Over edits it has yet to pass back it is its answer to them, as an edit it
-  // transformed is, and the form is as dirty as that leaves it. With none it is another record, as one
-  // that loaded or a Cancel put back, which the form is not dirty against: the baseline follows data that is its own
+  // transformed is, and the form is as dirty as that leaves it. With none it is a change the user did not make, as a
+  // record that loaded, a Cancel put back or a field the parent filled in, which the form is not dirty against: the
+  // baseline follows the parent where its value changed the data, so an edit it stored before stays dirty elsewhere
   // Passed data is live-validated, as v6 validated any `formData` passed, even after a mount that passed none
-  const from = { ...state, isDataPassed: true, baseline: isEdited ? state.baseline : state.formData };
-  return asControlledBy(props, shareState(state, deriveDataState(from, passed, props)));
+  const next = deriveDataState({ ...state, isDataPassed: true }, passed, props);
+  const baseline =
+    isEdited || Object.is(next.baseline, next.formData)
+      ? next.baseline
+      : followParent(next.baseline, state.formData, next.formData);
+  return asControlledBy(props, shareState(state, { ...next, baseline }));
+}
+
+/** `baseline` with the parent's value wherever `passed`, the data its `formData` gave, differs from `held`, the data
+ * the form held, which `passed` shares every equal subtree with. Objects are compared key by key, and a key `passed`
+ * lacks is one the parent removed only where `held` has a value there: a field the user cleared is `undefined` in
+ * `held` and left out of a JSON copy. Arrays are compared by position while the parent or the user kept the length,
+ * and follow the parent whole once both changed it. Where `held` and `passed` hold an object or an array and the
+ * baseline holds none, as in a row the user added, the comparison starts from an empty one, so the baseline takes what
+ * the parent changed in there and the rest stays dirty. The overload is the one trust point that a baseline put
+ * together from members of the baseline and of the data is data of the form's type
+ */
+function followParent<T>(baseline: T | undefined, held: T | undefined, passed: T | undefined): T | undefined;
+function followParent(baseline: unknown, held: unknown, passed: unknown): unknown {
+  if (Object.is(held, passed)) {
+    return baseline;
+  }
+  if (isPlainObject(held) && isPlainObject(passed)) {
+    const base = isPlainObject(baseline) ? baseline : {};
+    const followed: GenericObjectType = {};
+    for (const key of new Set([...Object.keys(base), ...Object.keys(passed)])) {
+      const heldMember = getByPath(held, key);
+      const passedMember = getByPath(passed, key);
+      if (Object.is(heldMember, passedMember)) {
+        if (hasByPath(base, key)) {
+          setOwn(followed, key, getByPath(base, key));
+        }
+      } else if (hasByPath(passed, key)) {
+        setOwn(followed, key, followParent(getByPath(base, key), heldMember, passedMember));
+      }
+    }
+    return followed;
+  }
+  if (Array.isArray(held) && Array.isArray(passed)) {
+    const base = Array.isArray(baseline) ? baseline : [];
+    const isLengthKept = held.length === passed.length;
+    if (isLengthKept || base.length === held.length) {
+      // An item the user added stays out of the baseline unless the parent changed it or one after it
+      const length = isLengthKept
+        ? Math.max(base.length, passed.findLastIndex((item, index) => !Object.is(item, getByPath(held, index))) + 1)
+        : passed.length;
+      return Array.from({ length }, (_, index) => {
+        const item: unknown = getByPath(base, index);
+        return index < passed.length ? followParent(item, getByPath(held, index), getByPath(passed, index)) : item;
+      });
+    }
+  }
+  return passed;
 }
 
 /** Whether `state` holds edits a parent passing `formData` has yet to pass back: data other than its `formData` gave */
@@ -2224,20 +2301,8 @@ function deriveOwnState<T, S extends StrictRJSFSchema, F extends FormContextType
   state: FormState<T, S, F>,
 ): FormState<T, S, F> {
   const context = deriveRenderContext(props, state.retrievedSchema, state, resolveSchemaUtils(props, state));
-  const { isSchemaChanged, isValidationPropChanged } = detectContextChanges(state, context);
-  // Rebuilt schema utilities are not on their own a reason to rerun value initialization: they are rebuilt for a
-  // recreated `validator` or `customMergeAllOf` as well, which parents commonly write inline, and re-deriving there
-  // replaces data the user cleared or switched away from with the very default it came from (#5294). Only the props
-  // that decide what the data should be do: the schema, the uiSchema's `ui:emptyValue`s, and the settings that decide
-  // how the defaults are computed, an absent `additionalProperties` among them
-  const isEmptyValueChanged =
-    context.uiSchema !== state.uiSchema && !deepEquals(emptyValuesOf(context.uiSchema), emptyValuesOf(state.uiSchema));
-  if (
-    isSchemaChanged ||
-    isEmptyValueChanged ||
-    context.defaultsBehavior !== state.defaultsBehavior ||
-    context.allowsAbsentAdditionalProperties !== state.allowsAbsentAdditionalProperties
-  ) {
+  const { isValidationPropChanged } = detectContextChanges(state, context);
+  if (givesOtherData(state, context)) {
     return shareState(state, deriveDataState(state, state.formData, props));
   }
   // Resolved only once it is known the data is not re-derived, which resolves it itself

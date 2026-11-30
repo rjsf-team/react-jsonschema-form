@@ -211,6 +211,14 @@ The form compares its data with a baseline: the data it was last seeded with, on
 
 Changes the user didn't make leave the form clean. When a new `schema` prop fills in a default, or `omitExtraData` with `liveOmit` drops data the schema doesn't describe, the baseline changes with the data. A prop change calls no `onChange`, so the status it leaves, which can turn a dirty form clean, is read with `getStatus()` after passing the new props. A change that follows from the user's own edit does count: when changing one field makes a conditional schema drop another field's value, both fields are dirty.
 
+A [`formData`](../api-reference/form-props.md#formdata) you change yourself is a change the user didn't make too, whether it is a record that loads, the next record, or a city you fill in from the ZIP code the user typed. The baseline takes your value wherever it differs from the data the form held, compared key by key in an object and by position in an array, and keeps the rest. So the form stays dirty at the fields the user edited, and a record that replaces the one shown reads clean. A value passed over edits you had not passed back, as when you store each edit upper-cased, leaves the baseline as it is. Comparing values has limits:
+
+- `dirtyFields` lists the fields the user changed, not the ones you set. If you save only the dirty fields, add your own, or make the change with [`setFieldValue()`](../advanced-customization/internals.md#change-form-data-programmatically), which counts as an edit.
+- A field the user edited reads clean once you pass another value for it after storing the edit.
+- A field the user edited stays dirty where the value you pass equals the user's, as when the next record holds the same value there. Remount the form under a `key` to start another record clean.
+- An item you insert into an array, remove from it or move within it shifts the positions, so the user's edit to an item at or after it reads clean. An array whose length the user changed follows yours whole once you change its length too.
+- An item the user added enters the baseline once you change a value in it, with the values you set alone. It stays dirty at the fields the user filled in, and the array still reads dirty after the user removes the item.
+
 ### Making the saved data the baseline
 
 After a save, call `reset(saved)` on the form's ref with the data you saved. That data, with the schema's defaults filled in as on mount, becomes the baseline and the form's data, and the form clears its errors, its touched fields and its submit count, without remounting. `reset()` with no argument goes back to the data the last `reset(saved)` passed, or to the props' seed if there was none.
