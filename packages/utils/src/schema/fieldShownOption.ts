@@ -466,7 +466,7 @@ export function renderedOptionTitles<
     const ranks = sources.map(
       (source) =>
         pointerOf(source).match(
-          /(?<!\/(?:properties|patternProperties|definitions|\$defs|dependencies|dependentSchemas))\/(?:then|else|dependencies)(?=\/)/g,
+          /(?<!\/(?:properties|patternProperties|definitions|\$defs|dependencies|dependentSchemas))\/(?:then|else|dependencies|dependentSchemas)(?=\/)/g,
         )?.length ?? 0,
     );
     // A later source relabels an earlier one only where it repeats no other option of a list but a later one it doesn't

@@ -1,5 +1,6 @@
 import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
 import { createSchemaUtils, getDefaultFormState, getValidationTarget, isObject } from '../../src/index.ts';
+import { DEPENDENCY_SPELLINGS } from './dependencySpellings.ts';
 
 /** Returns the `anyOf`/`oneOf` options of the `schema`'s own keyword `key` */
 function optionsOf(schema: RJSFSchema | boolean | undefined, key: 'anyOf' | 'oneOf'): RJSFSchema[] {
@@ -131,25 +132,28 @@ export default function pointerValidationTests(buildValidator: (rootSchema: RJSF
         n: { kind: 'root', e: 'e' },
       });
     });
-    it('applies the dependency oneOf option matched on a property whose name ends in #', () => {
-      const rootSchema: RJSFSchema = {
-        type: 'object',
-        properties: { 'Phone #': { type: 'string', enum: ['Home', 'Work'] } },
-        dependencies: {
-          'Phone #': {
-            oneOf: [
-              { properties: { 'Phone #': { enum: ['Home'] }, home: { default: 'HOME' } } },
-              { properties: { 'Phone #': { enum: ['Work'] }, ext: { default: 'EXT' } } },
-            ],
+    it.each(DEPENDENCY_SPELLINGS)(
+      'applies the dependency oneOf option matched on a property whose name ends in # (%s)',
+      (_, spell) => {
+        const rootSchema: RJSFSchema = spell({
+          type: 'object',
+          properties: { 'Phone #': { type: 'string', enum: ['Home', 'Work'] } },
+          dependencies: {
+            'Phone #': {
+              oneOf: [
+                { properties: { 'Phone #': { enum: ['Home'] }, home: { default: 'HOME' } } },
+                { properties: { 'Phone #': { enum: ['Work'] }, ext: { default: 'EXT' } } },
+              ],
+            },
           },
-        },
-      };
-      const validator = buildValidator(rootSchema);
-      expect(getDefaultFormState({ validator }, { schema: rootSchema, formData: { 'Phone #': 'Work' } })).toEqual({
-        'Phone #': 'Work',
-        ext: 'EXT',
-      });
-    });
+        });
+        const validator = buildValidator(rootSchema);
+        expect(getDefaultFormState({ validator }, { schema: rootSchema, formData: { 'Phone #': 'Work' } })).toEqual({
+          'Phone #': 'Work',
+          ext: 'EXT',
+        });
+      },
+    );
     it('reads the $refs below an option with an $id of its own against that $id, with and without a required', () => {
       const option = (name: string, kind: string, required: string[]): RJSFSchema => ({
         $id: `http://example.com/${name}.json`,
@@ -180,54 +184,60 @@ export default function pointerValidationTests(buildValidator: (rootSchema: RJSF
       expect(schemaUtils.getClosestMatchingOption({ x_1: 5 }, options)).toBe(1);
       expect(schemaUtils.omitExtraData(rootSchema, { v: { x_1: 5 } })).toEqual({ v: { x_1: 5 } });
     });
-    it('applies no dependency oneOf option when the property fits two, one of them declaring it in an allOf entry', () => {
-      const rootSchema: RJSFSchema = {
-        type: 'object',
-        properties: { k: { type: 'string', enum: ['a', 'b'] } },
-        dependencies: {
-          k: {
-            oneOf: [
-              {
-                allOf: [{ properties: { k: { enum: ['a', 'b'] } } }],
-                properties: { ka: { type: 'string', default: 'A' } },
-              },
-              { properties: { k: { enum: ['b'] }, kb: { type: 'string', default: 'B' } } },
-            ],
+    it.each(DEPENDENCY_SPELLINGS)(
+      'applies no dependency oneOf option when the property fits two, one of them declaring it in an allOf entry (%s)',
+      (_, spell) => {
+        const rootSchema: RJSFSchema = spell({
+          type: 'object',
+          properties: { k: { type: 'string', enum: ['a', 'b'] } },
+          dependencies: {
+            k: {
+              oneOf: [
+                {
+                  allOf: [{ properties: { k: { enum: ['a', 'b'] } } }],
+                  properties: { ka: { type: 'string', default: 'A' } },
+                },
+                { properties: { k: { enum: ['b'] }, kb: { type: 'string', default: 'B' } } },
+              ],
+            },
           },
-        },
-      };
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      expect(
-        getDefaultFormState({ validator: buildValidator(rootSchema) }, { schema: rootSchema, formData: { k: 'b' } }),
-      ).toEqual({ k: 'b' });
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('ignoring oneOf in dependencies of "k"'));
-      warn.mockRestore();
-    });
-    it('reads a boolean if, and a boolean property of a dependency oneOf option, as what they say', () => {
-      const conditional: RJSFSchema = {
-        type: 'object',
-        if: false,
-        then: { properties: { t: { default: 'THEN' } } },
-        else: { properties: { e: { default: 'ELSE' } } },
-      };
-      expect(
-        getDefaultFormState({ validator: buildValidator(conditional) }, { schema: conditional, formData: {} }),
-      ).toEqual({ e: 'ELSE' });
-      const dependent: RJSFSchema = {
-        properties: { a: { type: 'string' } },
-        dependencies: {
-          a: {
-            oneOf: [
-              { properties: { a: false, one: { default: 'ONE' } } },
-              { properties: { a: true, two: { default: 'TWO' } } },
-            ],
+        });
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        expect(
+          getDefaultFormState({ validator: buildValidator(rootSchema) }, { schema: rootSchema, formData: { k: 'b' } }),
+        ).toEqual({ k: 'b' });
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('ignoring oneOf in dependencies of "k"'));
+        warn.mockRestore();
+      },
+    );
+    it.each(DEPENDENCY_SPELLINGS)(
+      'reads a boolean if, and a boolean property of a dependency oneOf option, as what they say (%s)',
+      (_, spell) => {
+        const conditional: RJSFSchema = {
+          type: 'object',
+          if: false,
+          then: { properties: { t: { default: 'THEN' } } },
+          else: { properties: { e: { default: 'ELSE' } } },
+        };
+        expect(
+          getDefaultFormState({ validator: buildValidator(conditional) }, { schema: conditional, formData: {} }),
+        ).toEqual({ e: 'ELSE' });
+        const dependent: RJSFSchema = spell({
+          properties: { a: { type: 'string' } },
+          dependencies: {
+            a: {
+              oneOf: [
+                { properties: { a: false, one: { default: 'ONE' } } },
+                { properties: { a: true, two: { default: 'TWO' } } },
+              ],
+            },
           },
-        },
-      };
-      expect(
-        getDefaultFormState({ validator: buildValidator(dependent) }, { schema: dependent, formData: { a: 'z' } }),
-      ).toEqual({ a: 'z', two: 'TWO' });
-    });
+        });
+        expect(
+          getDefaultFormState({ validator: buildValidator(dependent) }, { schema: dependent, formData: { a: 'z' } }),
+        ).toEqual({ a: 'z', two: 'TWO' });
+      },
+    );
     it('chooses an option behind a $ref into definitions named with percent-encoded characters', () => {
       const rootSchema: RJSFSchema = {
         definitions: {

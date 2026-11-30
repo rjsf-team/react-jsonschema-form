@@ -6923,6 +6923,18 @@ describe.each(['oneOf', 'anyOf'] as const)('an %s option switch the form takes',
         ),
         a: { m: 'x', n: 1 },
       },
+      {
+        held: "the object's `dependentSchemas`",
+        schema: unionOf(
+          {},
+          {
+            type: 'object',
+            properties: { m: { type: 'string' }, n: { type: 'number', default: 1 } },
+            dependentSchemas: { m: { properties: { n: { default: 2 } } } },
+          },
+        ),
+        a: { m: 'x', n: 1 },
+      },
       // The fill merges every declaration of `a`, where the field is judged by the option's alone
       {
         held: 'an `if` on the object the shown option declares again without one',

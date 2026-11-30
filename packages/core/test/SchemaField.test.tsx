@@ -4420,6 +4420,30 @@ describe('SchemaField', () => {
             'root_child_y_child_y__expand',
           ],
           [
+            'a dependentSchemas entry that is the recursive $ref',
+            withName({
+              type: 'object',
+              properties: { x: { type: 'string', default: 'x' } },
+              dependentSchemas: { x: ref },
+            }),
+            ['root_name'],
+            'root_child__expand',
+            ['root_name', 'root_child_x', 'root_child_name'],
+            'root_child_child__expand',
+          ],
+          [
+            'a dependentSchemas entry declaring the recursive property',
+            withName({
+              type: 'object',
+              properties: { x: { type: 'string', default: 'x' } },
+              dependentSchemas: { x: { properties: { y: ref } } },
+            }),
+            ['root_name', 'root_child_x'],
+            'root_child_y__expand',
+            ['root_name', 'root_child_x', 'root_child_y_name', 'root_child_y_child_x'],
+            'root_child_y_child_y__expand',
+          ],
+          [
             'two definitions whose dependencies refer to each other',
             { definitions: { A, B }, $ref: '#/definitions/A' },
             ['root_a', 'root_b_c'],

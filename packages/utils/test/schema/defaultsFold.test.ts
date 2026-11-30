@@ -19,6 +19,7 @@ import type { PlanInput } from '../../src/schema/graph/mergePlan.ts';
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
 import type { Provenance } from '../../src/schema/graph/provenance.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
+import { DEPENDENCY_SPELLINGS } from '../testUtils/dependencySpellings.ts';
 import looseSchema from './graph/looseSchema.ts';
 import { miniValidator } from './graph/miniValidator.ts';
 
@@ -1965,8 +1966,10 @@ describe('mergeReachesConst()', () => {
       if (pick < 0.97) {
         return { if: {}, then: schemaOf(next, depth - 1) };
       }
-      return { dependencies: { a: schemaOf(next, depth - 1) }, oneOf: entries() };
+      const dependent = next() < 0.5 ? 'dependencies' : 'dependentSchemas';
+      return { [dependent]: { a: schemaOf(next, depth - 1) }, oneOf: entries() };
     };
+    const dependentKeywords = ['dependencies', 'dependentSchemas'];
     const mismatches: unknown[] = [];
     for (let seed = 1; seed <= 500; seed += 1) {
       const next = random(seed);
@@ -2003,7 +2006,8 @@ describe('mergeReachesConst()', () => {
               if (members.some((member) => 'const' in member.raw)) {
                 return true;
               }
-              const readsOptions = options || members.some((member) => 'dependencies' in member.raw);
+              const readsOptions =
+                options || members.some((member) => dependentKeywords.some((keyword) => keyword in member.raw));
               members.forEach((member) => {
                 if (readsOptions) {
                   ['anyOf', 'oneOf'].forEach((keyword) =>
@@ -2016,7 +2020,9 @@ describe('mergeReachesConst()', () => {
                     pending.push([branch, options]);
                   }
                 });
-                graph.subschemas(member.id, 'dependencies').forEach(([, entry]) => pending.push([entry, true]));
+                dependentKeywords.forEach((keyword) =>
+                  graph.subschemas(member.id, keyword).forEach(([, entry]) => pending.push([entry, true])),
+                );
               });
             }
           }
@@ -2038,19 +2044,26 @@ describe('mergeReachesConst()', () => {
     // 2,000 graphs are walked, which takes a few seconds under coverage
   }, 30_000);
 
-  it('reads the options of a field only where retrieving it merges one, beside its own dependencies or in an entry', () => {
-    const graph = parseSchemaGraph({
-      definitions: {
-        Beside: { oneOf: [{ const: 'a' }], dependencies: { x: { properties: { y: {} } } } },
-        InThen: { oneOf: [{ const: 'a' }], if: {}, then: { dependencies: { x: { properties: { y: {} } } } } },
-        InEntry: { dependencies: { x: { oneOf: [{ const: 'a' }] } } },
-      },
-    });
-    const node = (pointer: string) => graph.byPointer(pointer) ?? -1;
-    expect(mergeReachesConst(graph, node('/definitions/Beside'))).toBe(true);
-    expect(mergeReachesConst(graph, node('/definitions/InThen'))).toBe(false);
-    expect(mergeReachesConst(graph, node('/definitions/InEntry'))).toBe(true);
-  });
+  it.each(DEPENDENCY_SPELLINGS)(
+    'reads the options of a field only where retrieving it merges one, beside its own dependencies or in an entry (%s)',
+    (_, spell) => {
+      const graph = parseSchemaGraph(
+        spell({
+          definitions: {
+            Beside: { oneOf: [{ const: 'a' }], dependencies: { x: { properties: { y: {} } } } },
+            BesideList: { oneOf: [{ const: 'a' }], dependencies: { x: ['y'] } },
+            InThen: { oneOf: [{ const: 'a' }], if: {}, then: { dependencies: { x: { properties: { y: {} } } } } },
+            InEntry: { dependencies: { x: { oneOf: [{ const: 'a' }] } } },
+          },
+        }),
+      );
+      const node = (pointer: string) => graph.byPointer(pointer) ?? -1;
+      expect(mergeReachesConst(graph, node('/definitions/Beside'))).toBe(true);
+      expect(mergeReachesConst(graph, node('/definitions/BesideList'))).toBe(true);
+      expect(mergeReachesConst(graph, node('/definitions/InThen'))).toBe(false);
+      expect(mergeReachesConst(graph, node('/definitions/InEntry'))).toBe(true);
+    },
+  );
 
   it('settles every node of a cycle with the const one of them reaches', () => {
     const graph = parseSchemaGraph({

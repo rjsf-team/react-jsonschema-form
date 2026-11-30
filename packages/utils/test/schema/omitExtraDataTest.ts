@@ -2,6 +2,7 @@ import type { FormFieldState, RJSFSchema } from '../../src/index.ts';
 import { createSchemaUtils, isObject, noop, omitExtraData } from '../../src/index.ts';
 import { isValueEmpty } from '../../src/schema/omitExtraData.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
+import { DEPENDENCY_SPELLINGS } from '../testUtils/dependencySpellings.ts';
 import { PET_RESOURCE_SCHEMA } from '../testUtils/testData.ts';
 import type { TestValidatorType } from './types.ts';
 
@@ -2158,8 +2159,8 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
     });
 
     describe('dependencies support', () => {
-      it('applies schema dependencies when the trigger key is present', () => {
-        const schema: RJSFSchema = {
+      it.each(DEPENDENCY_SPELLINGS)('applies schema dependencies when the trigger key is present (%s)', (_, spell) => {
+        const schema: RJSFSchema = spell({
           type: 'object',
           properties: { name: { type: 'string' } },
           dependencies: {
@@ -2167,44 +2168,50 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
               properties: { age: { type: 'number' } },
             },
           },
-        };
+        });
         const formData = { name: 'Alice', age: 30, extra: 'drop' };
         const result = omitExtraData({ validator: testValidator }, schema, schema, formData);
         expect(result).toMatchObject({ name: 'Alice', age: 30 });
         expect(result).not.toHaveProperty('extra');
       });
 
-      it('preserves keys added by a dependency sub-schema even when parent has additionalProperties:false', () => {
-        // handleDependencies runs AFTER the post-prune step, so dependency-declared properties
-        // are never deleted by the additionalProperties:false sweep.
-        const schema: RJSFSchema = {
-          type: 'object',
-          properties: { name: { type: 'string' } },
-          additionalProperties: false,
-          dependencies: {
-            name: {
-              properties: { age: { type: 'number' } },
+      it.each(DEPENDENCY_SPELLINGS)(
+        'preserves keys added by a dependency sub-schema even when parent has additionalProperties:false (%s)',
+        (_, spell) => {
+          // handleDependencies runs AFTER the post-prune step, so dependency-declared properties
+          // are never deleted by the additionalProperties:false sweep.
+          const schema: RJSFSchema = spell({
+            type: 'object',
+            properties: { name: { type: 'string' } },
+            additionalProperties: false,
+            dependencies: {
+              name: {
+                properties: { age: { type: 'number' } },
+              },
             },
-          },
-        };
-        const formData = { name: 'Alice', age: 30, extra: 'drop' };
-        const result = omitExtraData({ validator: testValidator }, schema, schema, formData);
-        expect(result).toEqual({ name: 'Alice', age: 30 });
-      });
+          });
+          const formData = { name: 'Alice', age: 30, extra: 'drop' };
+          const result = omitExtraData({ validator: testValidator }, schema, schema, formData);
+          expect(result).toEqual({ name: 'Alice', age: 30 });
+        },
+      );
 
-      it('skips property dependencies (string arrays) and schema dependencies for absent keys', () => {
-        const schema: RJSFSchema = {
-          type: 'object',
-          properties: { name: { type: 'string' }, email: { type: 'string' } },
-          dependencies: {
-            name: ['email'],
-            email: { properties: { domain: { type: 'string' } } },
-          },
-        };
-        const formData = { name: 'Alice' };
-        const result = omitExtraData({ validator: testValidator }, schema, schema, formData);
-        expect(result).toEqual({ name: 'Alice' });
-      });
+      it.each(DEPENDENCY_SPELLINGS)(
+        'skips property dependencies (string arrays) and schema dependencies for absent keys (%s)',
+        (_, spell) => {
+          const schema: RJSFSchema = spell({
+            type: 'object',
+            properties: { name: { type: 'string' }, email: { type: 'string' } },
+            dependencies: {
+              name: ['email'],
+              email: { properties: { domain: { type: 'string' } } },
+            },
+          });
+          const formData = { name: 'Alice' };
+          const result = omitExtraData({ validator: testValidator }, schema, schema, formData);
+          expect(result).toEqual({ name: 'Alice' });
+        },
+      );
     });
 
     describe('oneOf with $ref options resolves references before scoring', () => {

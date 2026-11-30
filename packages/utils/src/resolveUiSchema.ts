@@ -1,7 +1,6 @@
 import {
   ALL_OF_KEY,
   ANY_OF_KEY,
-  DEPENDENCIES_KEY,
   ELSE_KEY,
   ONE_OF_KEY,
   REF_KEY,
@@ -17,6 +16,7 @@ import KeyedMemo from './schema/graph/keyedMemo.ts';
 import parseSchemaGraph, { stringKeyword } from './schema/graph/parseSchemaGraph.ts';
 import { declaresNoKey } from './schema/graph/validationTargets.ts';
 import { resolveOwnRef } from './schema/retrieveSchema.ts';
+import { DEPENDENT_SCHEMA_KEYWORDS } from './schema/schemaKeywords.ts';
 import type { FormContextType, GenericObjectType, Registry, RJSFSchema, StrictRJSFSchema, UiSchema } from './types.ts';
 
 /** Merges a `ui:definitions` entry under the local uiSchema of a field whose schema `$ref`s it. A definition is typed
@@ -81,7 +81,9 @@ function offeredOptions<S extends StrictRJSFSchema>(
   fieldRef: string | undefined,
   rootSchema: S,
 ): Record<OptionsKeyword, unknown[] | undefined> {
-  if (([ALL_OF_KEY, THEN_KEY, ELSE_KEY, DEPENDENCIES_KEY] as const).every((key) => schema[key] === undefined)) {
+  if (
+    ([ALL_OF_KEY, THEN_KEY, ELSE_KEY, ...DEPENDENT_SCHEMA_KEYWORDS] as const).every((key) => schema[key] === undefined)
+  ) {
     return { [ONE_OF_KEY]: listedOptions(schema, ONE_OF_KEY), [ANY_OF_KEY]: listedOptions(schema, ANY_OF_KEY) };
   }
   const lists: Record<OptionsKeyword, unknown[][]> = { [ONE_OF_KEY]: [], [ANY_OF_KEY]: [] };
@@ -132,10 +134,12 @@ function offeredOptions<S extends StrictRJSFSchema>(
     if (Array.isArray(members)) {
       members.forEach((member) => collect(member, inBranch));
     }
-    const dependencies = resolved[DEPENDENCIES_KEY];
     [resolved[THEN_KEY], resolved[ELSE_KEY]].forEach((branch) => collect(branch, true));
-    if (isObject(dependencies)) {
-      Object.entries(dependencies).forEach(([key, entry]) => collect(entry, true, key));
+    for (const keyword of DEPENDENT_SCHEMA_KEYWORDS) {
+      const dependencies = resolved[keyword];
+      if (isObject(dependencies)) {
+        Object.entries(dependencies).forEach(([key, entry]) => collect(entry, true, key));
+      }
     }
   };
   collect(schema, false);

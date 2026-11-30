@@ -37,6 +37,7 @@ import shallowAllOfMerge, {
   mergedPair,
   mergeOptionLists,
 } from '../../src/schema/shallowAllOfMerge.ts';
+import { DEPENDENCY_SPELLINGS } from '../testUtils/dependencySpellings.ts';
 import {
   PROPERTY_DEPENDENCIES,
   RECURSIVE_REF,
@@ -50,6 +51,7 @@ import {
   SCHEMA_WITH_SINGLE_CONDITION,
   SUPER_SCHEMA,
 } from '../testUtils/testData.ts';
+import looseSchema from './graph/looseSchema.ts';
 import { check } from './graph/miniValidator.ts';
 import type { TestValidatorType } from './types.ts';
 
@@ -3519,12 +3521,67 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         [RJSF_REF_KEY]: 'https://jsonschema.dev/schemas/mixins/non-negative-integer',
       });
     });
+    describe('dependentRequired and dependentSchemas, read as the two forms of dependencies (#2241)', () => {
+      const string = { type: 'string' } as const;
+      it('applies the entry of each keyword that names a key', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { a: string },
+          dependencies: { a: { properties: { b: string } } },
+          dependentRequired: { a: ['b'] },
+          dependentSchemas: { a: { properties: { c: string } } },
+        };
+        expect(retrieveSchema({ validator: testValidator }, schema, schema, { a: 'x' })).toEqual({
+          type: 'object',
+          properties: { a: string, b: string, c: string },
+          required: ['b'],
+        });
+        expect(retrieveSchema({ validator: testValidator }, schema, schema, {})).toEqual({
+          type: 'object',
+          properties: { a: string },
+        });
+      });
+      it('reads no list under dependentSchemas and no schema under dependentRequired', () => {
+        const schema = looseSchema({
+          type: 'object',
+          properties: { a: string },
+          dependentRequired: { a: { properties: { b: string } } },
+          dependentSchemas: { a: ['b'] },
+        });
+        expect(retrieveSchema({ validator: testValidator }, schema, schema, { a: 'x' })).toEqual({
+          type: 'object',
+          properties: { a: string },
+        });
+      });
+      it('keeps an unevaluatedProperties beside a dependentSchemas a keyword, and reads one beside a dependentRequired as closing the object', () => {
+        const closed = { type: 'object', properties: { a: string }, unevaluatedProperties: false } as const;
+        const beside = (dependent: RJSFSchema): RJSFSchema => ({ allOf: [{ ...closed, ...dependent }, {}] });
+        const schemas = beside({ dependentSchemas: { a: { properties: { b: string } } } });
+        expect(retrieveSchema({ validator: testValidator }, schemas, schemas, { a: 'x' })).toEqual({
+          type: 'object',
+          properties: { a: string, b: string },
+          unevaluatedProperties: false,
+        });
+        const required = beside({ dependentRequired: { a: ['b'] } });
+        expect(retrieveSchema({ validator: testValidator }, required, required, { a: 'x' })).toEqual(
+          retrieveSchema({ validator: testValidator }, beside({ dependencies: { a: ['b'] } }), undefined, { a: 'x' }),
+        );
+        expect(retrieveSchema({ validator: testValidator }, required, required, { a: 'x' })).toEqual({
+          type: 'object',
+          properties: { a: string },
+          required: ['b'],
+          additionalProperties: false,
+        });
+      });
+    });
     describe('property dependencies', () => {
       describe('false condition', () => {
-        it('should not add required properties', () => {
+        it.each(DEPENDENCY_SPELLINGS)('should not add required properties (%s)', (_, spell) => {
           const rootSchema: RJSFSchema = { definitions: {} };
           const formData = {};
-          expect(retrieveSchema({ validator: testValidator }, PROPERTY_DEPENDENCIES, rootSchema, formData)).toEqual({
+          expect(
+            retrieveSchema({ validator: testValidator }, spell(PROPERTY_DEPENDENCIES), rootSchema, formData),
+          ).toEqual({
             type: 'object',
             properties: {
               a: { type: 'string' },
@@ -3537,11 +3594,11 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
 
       describe('true condition', () => {
         describe('when required is not defined', () => {
-          it('should define required properties', () => {
-            const schema: RJSFSchema = {
+          it.each(DEPENDENCY_SPELLINGS)('should define required properties (%s)', (_, spell) => {
+            const schema: RJSFSchema = spell({
               ...PROPERTY_DEPENDENCIES,
               required: undefined,
-            };
+            });
             const rootSchema: RJSFSchema = { definitions: {} };
             const formData = { a: '1' };
             expect(retrieveSchema({ validator: testValidator }, schema, rootSchema, formData)).toEqual({
@@ -3553,31 +3610,36 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
               required: ['b'],
             });
           });
-          it('should not define required properties, when the dependency is a boolean', () => {
-            const schema: RJSFSchema = {
-              ...PROPERTY_DEPENDENCIES,
-              required: undefined,
-              dependencies: {
-                a: true,
-              },
-            };
-            const rootSchema: RJSFSchema = { definitions: {} };
-            const formData = { a: '1' };
-            expect(retrieveSchema({ validator: testValidator }, schema, rootSchema, formData)).toEqual({
-              type: 'object',
-              properties: {
-                a: { type: 'string' },
-                b: { type: 'integer' },
-              },
-            });
-          });
+          it.each(DEPENDENCY_SPELLINGS)(
+            'should not define required properties, when the dependency is a boolean (%s)',
+            (_, spell) => {
+              const schema: RJSFSchema = spell({
+                ...PROPERTY_DEPENDENCIES,
+                required: undefined,
+                dependencies: {
+                  a: true,
+                },
+              });
+              const rootSchema: RJSFSchema = { definitions: {} };
+              const formData = { a: '1' };
+              expect(retrieveSchema({ validator: testValidator }, schema, rootSchema, formData)).toEqual({
+                type: 'object',
+                properties: {
+                  a: { type: 'string' },
+                  b: { type: 'integer' },
+                },
+              });
+            },
+          );
         });
 
         describe('when required is defined', () => {
-          it('should concat required properties', () => {
+          it.each(DEPENDENCY_SPELLINGS)('should concat required properties (%s)', (_, spell) => {
             const rootSchema: RJSFSchema = { definitions: {} };
             const formData = { a: '1' };
-            expect(retrieveSchema({ validator: testValidator }, PROPERTY_DEPENDENCIES, rootSchema, formData)).toEqual({
+            expect(
+              retrieveSchema({ validator: testValidator }, spell(PROPERTY_DEPENDENCIES), rootSchema, formData),
+            ).toEqual({
               type: 'object',
               properties: {
                 a: { type: 'string' },
@@ -3592,10 +3654,12 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
     describe('schema dependencies', () => {
       describe('conditional', () => {
         describe('false condition', () => {
-          it('should not modify properties', () => {
+          it.each(DEPENDENCY_SPELLINGS)('should not modify properties (%s)', (_, spell) => {
             const rootSchema: RJSFSchema = { definitions: {} };
             const formData = {};
-            expect(retrieveSchema({ validator: testValidator }, SCHEMA_DEPENDENCIES, rootSchema, formData)).toEqual({
+            expect(
+              retrieveSchema({ validator: testValidator }, spell(SCHEMA_DEPENDENCIES), rootSchema, formData),
+            ).toEqual({
               type: 'object',
               properties: {
                 a: { type: 'string' },
@@ -3605,10 +3669,12 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         });
 
         describe('true condition', () => {
-          it('should add properties', () => {
+          it.each(DEPENDENCY_SPELLINGS)('should add properties (%s)', (_, spell) => {
             const rootSchema: RJSFSchema = { definitions: {} };
             const formData = { a: '1' };
-            expect(retrieveSchema({ validator: testValidator }, SCHEMA_DEPENDENCIES, rootSchema, formData)).toEqual({
+            expect(
+              retrieveSchema({ validator: testValidator }, spell(SCHEMA_DEPENDENCIES), rootSchema, formData),
+            ).toEqual({
               type: 'object',
               properties: {
                 a: { type: 'string' },
@@ -3616,11 +3682,16 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
               },
             });
           });
-          it('should concat required properties', () => {
+          it.each(DEPENDENCY_SPELLINGS)('should concat required properties (%s)', (_, spell) => {
             const rootSchema: RJSFSchema = { definitions: {} };
             const formData = { a: '1' };
             expect(
-              retrieveSchema({ validator: testValidator }, SCHEMA_AND_REQUIRED_DEPENDENCIES, rootSchema, formData),
+              retrieveSchema(
+                { validator: testValidator },
+                spell(SCHEMA_AND_REQUIRED_DEPENDENCIES),
+                rootSchema,
+                formData,
+              ),
             ).toEqual({
               type: 'object',
               properties: {
@@ -3630,40 +3701,43 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
               required: ['a', 'b'],
             });
           });
-          it('should not concat enum properties, but should concat `required` properties', () => {
-            const schema: RJSFSchema = {
-              type: 'object',
-              properties: {
-                a: { type: 'string', enum: ['FOO', 'BAR', 'BAZ'] },
-                b: { type: 'string', enum: ['GREEN', 'BLUE', 'RED'] },
-              },
-              required: ['a'],
-              dependencies: {
-                a: {
-                  properties: {
-                    a: { enum: ['FOO'] },
-                    b: { enum: ['BLUE'] },
-                  },
-                  required: ['a', 'b'],
+          it.each(DEPENDENCY_SPELLINGS)(
+            'should not concat enum properties, but should concat `required` properties (%s)',
+            (_, spell) => {
+              const schema: RJSFSchema = spell({
+                type: 'object',
+                properties: {
+                  a: { type: 'string', enum: ['FOO', 'BAR', 'BAZ'] },
+                  b: { type: 'string', enum: ['GREEN', 'BLUE', 'RED'] },
                 },
-              },
-            };
-            const rootSchema: RJSFSchema = { definitions: {} };
-            const formData = { a: 'FOO' };
-            expect(retrieveSchema({ validator: testValidator }, schema, rootSchema, formData)).toEqual({
-              type: 'object',
-              properties: {
-                a: { type: 'string', enum: ['FOO'] },
-                b: { type: 'string', enum: ['BLUE'] },
-              },
-              required: ['a', 'b'],
-            });
-          });
+                required: ['a'],
+                dependencies: {
+                  a: {
+                    properties: {
+                      a: { enum: ['FOO'] },
+                      b: { enum: ['BLUE'] },
+                    },
+                    required: ['a', 'b'],
+                  },
+                },
+              });
+              const rootSchema: RJSFSchema = { definitions: {} };
+              const formData = { a: 'FOO' };
+              expect(retrieveSchema({ validator: testValidator }, schema, rootSchema, formData)).toEqual({
+                type: 'object',
+                properties: {
+                  a: { type: 'string', enum: ['FOO'] },
+                  b: { type: 'string', enum: ['BLUE'] },
+                },
+                required: ['a', 'b'],
+              });
+            },
+          );
         });
 
         describe('with $ref in dependency', () => {
-          it('should retrieve referenced schema', () => {
-            const schema: RJSFSchema = {
+          it.each(DEPENDENCY_SPELLINGS)('should retrieve referenced schema (%s)', (_, spell) => {
+            const schema: RJSFSchema = spell({
               type: 'object',
               properties: {
                 a: { type: 'string' },
@@ -3673,8 +3747,8 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
                   $ref: '#/definitions/needsB',
                 },
               },
-            };
-            const rootSchema: RJSFSchema = {
+            });
+            const rootSchema: RJSFSchema = spell({
               definitions: {
                 needsB: {
                   properties: {
@@ -3682,7 +3756,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
                   },
                 },
               },
-            };
+            });
             const formData = { a: '1' };
             expect(retrieveSchema({ validator: testValidator }, schema, rootSchema, formData)).toEqual({
               type: 'object',
@@ -3696,41 +3770,44 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         });
 
         describe('with $ref in oneOf', () => {
-          it('does not flag a shared $ref as a cycle when several oneOf branches use it', () => {
-            testValidator.setReturnValues({
-              isValid: [
-                false, // SFTP branch does not match
-                true, // FTPS branch matches
-              ],
-            });
-            const schema: RJSFSchema = {
-              type: 'object',
-              definitions: {
-                host: { type: 'string', title: 'Host' },
-                sftp: {
-                  properties: { protocol: { enum: ['SFTP'] }, host: { $ref: '#/definitions/host' } },
+          it.each(DEPENDENCY_SPELLINGS)(
+            'does not flag a shared $ref as a cycle when several oneOf branches use it (%s)',
+            (_, spell) => {
+              testValidator.setReturnValues({
+                isValid: [
+                  false, // SFTP branch does not match
+                  true, // FTPS branch matches
+                ],
+              });
+              const schema: RJSFSchema = spell({
+                type: 'object',
+                definitions: {
+                  host: { type: 'string', title: 'Host' },
+                  sftp: {
+                    properties: { protocol: { enum: ['SFTP'] }, host: { $ref: '#/definitions/host' } },
+                  },
+                  ftps: {
+                    properties: { protocol: { enum: ['FTPS'] }, host: { $ref: '#/definitions/host' } },
+                  },
                 },
-                ftps: {
-                  properties: { protocol: { enum: ['FTPS'] }, host: { $ref: '#/definitions/host' } },
+                properties: {
+                  protocol: { type: 'string', enum: ['SFTP', 'FTPS'], default: 'SFTP' },
                 },
-              },
-              properties: {
-                protocol: { type: 'string', enum: ['SFTP', 'FTPS'], default: 'SFTP' },
-              },
-              dependencies: {
-                protocol: {
-                  oneOf: [{ $ref: '#/definitions/sftp' }, { $ref: '#/definitions/ftps' }],
+                dependencies: {
+                  protocol: {
+                    oneOf: [{ $ref: '#/definitions/sftp' }, { $ref: '#/definitions/ftps' }],
+                  },
                 },
-              },
-            };
-            const result = retrieveSchema({ validator: testValidator }, schema, schema, { protocol: 'FTPS' });
-            expect(result.properties?.host).toEqual({ $ref: '#/definitions/host' });
-            expect(retrieveProperty(testValidator, result, 'host', schema)).toEqual({
-              type: 'string',
-              title: 'Host',
-              [RJSF_REF_KEY]: '#/definitions/host',
-            });
-          });
+              });
+              const result = retrieveSchema({ validator: testValidator }, schema, schema, { protocol: 'FTPS' });
+              expect(result.properties?.host).toEqual({ $ref: '#/definitions/host' });
+              expect(retrieveProperty(testValidator, result, 'host', schema)).toEqual({
+                type: 'string',
+                title: 'Host',
+                [RJSF_REF_KEY]: '#/definitions/host',
+              });
+            },
+          );
           const hostResolved = { type: 'string', title: 'Host', [RJSF_REF_KEY]: '#/definitions/host' };
           const host = { $ref: '#/definitions/host' };
           it('does not flag a $ref used by a root property and by a dependencies oneOf branch', () => {
@@ -3776,8 +3853,8 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
             expect(retrieveProperty(testValidator, result, 'h', schema)).toEqual(hostResolved);
             expect(retrieveProperty(testValidator, result, 'z', schema)).toEqual(hostResolved);
           });
-          it('does not flag a $ref shared by two dependencies keys', () => {
-            const schema: RJSFSchema = {
+          it.each(DEPENDENCY_SPELLINGS)('does not flag a $ref shared by two dependencies keys (%s)', (_, spell) => {
+            const schema: RJSFSchema = spell({
               type: 'object',
               definitions: { host: { type: 'string', title: 'Host' } },
               properties: { a: { type: 'string' }, b: { type: 'string' } },
@@ -3785,7 +3862,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
                 a: { properties: { x: { $ref: '#/definitions/host' } } },
                 b: { properties: { y: { $ref: '#/definitions/host' } } },
               },
-            };
+            });
             const result = retrieveSchema({ validator: testValidator }, schema, schema, { a: '1', b: '2' });
             expect(result.properties).toEqual(expect.objectContaining({ x: host, y: host }));
             expect(retrieveProperty(testValidator, result, 'x', schema)).toEqual(hostResolved);
@@ -4316,7 +4393,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
               [RJSF_REF_KEY]: '#/definitions/host',
             });
           });
-          it('should retrieve referenced schemas', () => {
+          it.each(DEPENDENCY_SPELLINGS)('should retrieve referenced schemas (%s)', (_, spell) => {
             // Mock isValid so that withExactlyOneSubschema works as expected
             testValidator.setReturnValues({
               isValid: [
@@ -4324,7 +4401,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
                 true, // Second oneOf... second === second
               ],
             });
-            const schema: RJSFSchema = {
+            const schema: RJSFSchema = spell({
               type: 'object',
               properties: {
                 a: { enum: ['typeA', 'typeB'] },
@@ -4334,8 +4411,8 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
                   oneOf: [{ $ref: '#/definitions/needsA' }, { $ref: '#/definitions/needsB' }],
                 },
               },
-            };
-            const rootSchema: RJSFSchema = {
+            });
+            const rootSchema: RJSFSchema = spell({
               definitions: {
                 needsA: {
                   properties: {
@@ -4350,7 +4427,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
                   },
                 },
               },
-            };
+            });
             const formData = { a: 'typeB' };
             expect(retrieveSchema({ validator: testValidator }, schema, rootSchema, formData)).toEqual({
               type: 'object',
@@ -4365,44 +4442,55 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       });
 
       describe('dynamic', () => {
-        it('merges the option the data matches of a oneOf none of whose options declares the key, as it merges a oneOf beside dependencies (#5407)', () => {
-          const oneOf: RJSFSchema[] = [
-            { properties: { b: { type: 'string' } } },
-            { properties: { c: { type: 'number' } } },
-          ];
-          const dependent: RJSFSchema = {
-            type: 'object',
-            properties: { a: { type: 'string' } },
-            dependencies: { a: { oneOf } },
-          };
-          const beside: RJSFSchema = {
-            type: 'object',
-            properties: { a: { type: 'string' } },
-            oneOf,
-            dependencies: { a: ['a'] },
-          };
-          const expected = { type: 'object', properties: { a: { type: 'string' }, b: { type: 'string' } } };
-          expect(retrieveSchema({ validator: testValidator }, dependent, dependent, { a: 'x' })).toEqual(expected);
-          expect(retrieveSchema({ validator: testValidator }, beside, beside, { a: 'x' })).toEqual({
-            ...expected,
-            required: ['a'],
-          });
-        });
+        it.each(DEPENDENCY_SPELLINGS)(
+          'merges the option the data matches of a oneOf none of whose options declares the key, as it merges a oneOf beside dependencies (#5407) (%s)',
+          (_, spell) => {
+            const oneOf: RJSFSchema[] = [
+              { properties: { b: { type: 'string' } } },
+              { properties: { c: { type: 'number' } } },
+            ];
+            const dependent: RJSFSchema = spell({
+              type: 'object',
+              properties: { a: { type: 'string' } },
+              dependencies: { a: { oneOf } },
+            });
+            const beside: RJSFSchema = spell({
+              type: 'object',
+              properties: { a: { type: 'string' } },
+              oneOf,
+              dependencies: { a: ['a'] },
+            });
+            const expected = { type: 'object', properties: { a: { type: 'string' }, b: { type: 'string' } } };
+            expect(retrieveSchema({ validator: testValidator }, dependent, dependent, { a: 'x' })).toEqual(expected);
+            expect(retrieveSchema({ validator: testValidator }, beside, beside, { a: 'x' })).toEqual({
+              ...expected,
+              required: ['a'],
+            });
+          },
+        );
 
-        it('merges an option of each of two oneOf lists none of whose options declares its key', () => {
-          const schema: RJSFSchema = {
-            type: 'object',
-            properties: { a: { type: 'string' }, c: { type: 'string' } },
-            dependencies: {
-              a: { oneOf: [{ properties: { b: { type: 'string' } } }] },
-              c: { oneOf: [{ properties: { d: { type: 'string' } } }, { properties: { e: { type: 'string' } } }] },
-            },
-          };
-          expect(retrieveSchema({ validator: testValidator }, schema, schema, { a: 'x', c: 'y' })).toEqual({
-            type: 'object',
-            properties: { a: { type: 'string' }, c: { type: 'string' }, b: { type: 'string' }, d: { type: 'string' } },
-          });
-        });
+        it.each(DEPENDENCY_SPELLINGS)(
+          'merges an option of each of two oneOf lists none of whose options declares its key (%s)',
+          (_, spell) => {
+            const schema: RJSFSchema = spell({
+              type: 'object',
+              properties: { a: { type: 'string' }, c: { type: 'string' } },
+              dependencies: {
+                a: { oneOf: [{ properties: { b: { type: 'string' } } }] },
+                c: { oneOf: [{ properties: { d: { type: 'string' } } }, { properties: { e: { type: 'string' } } }] },
+              },
+            });
+            expect(retrieveSchema({ validator: testValidator }, schema, schema, { a: 'x', c: 'y' })).toEqual({
+              type: 'object',
+              properties: {
+                a: { type: 'string' },
+                c: { type: 'string' },
+                b: { type: 'string' },
+                d: { type: 'string' },
+              },
+            });
+          },
+        );
 
         it("merges an option of the field's own oneOf and of a dependency oneOf none of whose options declares the key", () => {
           const schema: RJSFSchema = {
@@ -4435,90 +4523,102 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           });
         });
 
-        it('applies the keyed option of a oneOf where only some options declare the key', () => {
-          // Mock isValid so that the one keyed option's condition holds
-          testValidator.setReturnValues({ isValid: [true] });
-          const schema: RJSFSchema = {
-            type: 'object',
-            properties: { a: { type: 'string' } },
-            dependencies: {
-              a: {
-                oneOf: [
-                  { properties: { a: { enum: ['x'] }, b: { type: 'string' } } },
-                  { properties: { c: { type: 'number' } } },
-                ],
+        it.each(DEPENDENCY_SPELLINGS)(
+          'applies the keyed option of a oneOf where only some options declare the key (%s)',
+          (_, spell) => {
+            // Mock isValid so that the one keyed option's condition holds
+            testValidator.setReturnValues({ isValid: [true] });
+            const schema: RJSFSchema = spell({
+              type: 'object',
+              properties: { a: { type: 'string' } },
+              dependencies: {
+                a: {
+                  oneOf: [
+                    { properties: { a: { enum: ['x'] }, b: { type: 'string' } } },
+                    { properties: { c: { type: 'number' } } },
+                  ],
+                },
               },
-            },
-          };
-          expect(retrieveSchema({ validator: testValidator }, schema, schema, { a: 'x' })).toEqual({
-            type: 'object',
-            properties: { a: { type: 'string' }, b: { type: 'string' } },
-          });
-        });
+            });
+            expect(retrieveSchema({ validator: testValidator }, schema, schema, { a: 'x' })).toEqual({
+              type: 'object',
+              properties: { a: { type: 'string' }, b: { type: 'string' } },
+            });
+          },
+        );
 
-        it('merges the option the data matches of a oneOf none of whose options declares the key, rather than the first', () => {
-          const schema: RJSFSchema = {
-            type: 'object',
-            properties: { a: { type: 'string' } },
-            dependencies: {
-              a: { oneOf: [{ properties: { b: { type: 'string' } } }, { properties: { c: { type: 'number' } } }] },
-            },
-          };
-          expect(retrieveSchema({ validator: testValidator }, schema, schema, { a: 'x', c: 1 })).toEqual({
-            type: 'object',
-            properties: { a: { type: 'string' }, c: { type: 'number' } },
-          });
-        });
-
-        it('drops a oneOf where only some options declare the key, its other options too, when no keyed option holds', () => {
-          // Mock isValid so that the one keyed option's condition fails
-          testValidator.setReturnValues({ isValid: [false] });
-          const schema: RJSFSchema = {
-            type: 'object',
-            properties: { mixed: { type: 'string' } },
-            dependencies: {
-              mixed: {
-                oneOf: [
-                  { properties: { mixed: { enum: ['x'] }, b: { type: 'string' } } },
-                  { properties: { c: { type: 'number' } } },
-                ],
+        it.each(DEPENDENCY_SPELLINGS)(
+          'merges the option the data matches of a oneOf none of whose options declares the key, rather than the first (%s)',
+          (_, spell) => {
+            const schema: RJSFSchema = spell({
+              type: 'object',
+              properties: { a: { type: 'string' } },
+              dependencies: {
+                a: { oneOf: [{ properties: { b: { type: 'string' } } }, { properties: { c: { type: 'number' } } }] },
               },
-            },
-          };
-          expect(retrieveSchema({ validator: testValidator }, schema, schema, { mixed: 'z', c: 1 })).toEqual({
-            type: 'object',
-            properties: { mixed: { type: 'string' } },
-          });
-          expect(consoleWarnSpy).toHaveBeenCalledWith(
-            `ignoring oneOf in dependencies of "mixed" because there isn't exactly one subschema that is valid`,
-          );
-        });
+            });
+            expect(retrieveSchema({ validator: testValidator }, schema, schema, { a: 'x', c: 1 })).toEqual({
+              type: 'object',
+              properties: { a: { type: 'string' }, c: { type: 'number' } },
+            });
+          },
+        );
 
-        it('merges the option the data matches of an anyOf, as it merges an anyOf beside dependencies', () => {
-          const anyOf: RJSFSchema[] = [
-            { properties: { b: { type: 'string' } } },
-            { properties: { c: { type: 'number' } } },
-          ];
-          const dependent: RJSFSchema = {
-            type: 'object',
-            properties: { a: { type: 'string' } },
-            dependencies: { a: { anyOf } },
-          };
-          const beside: RJSFSchema = {
-            type: 'object',
-            properties: { a: { type: 'string' } },
-            anyOf,
-            dependencies: { a: ['a'] },
-          };
-          const expected = { type: 'object', properties: { a: { type: 'string' }, c: { type: 'number' } } };
-          expect(retrieveSchema({ validator: testValidator }, dependent, dependent, { a: 'x', c: 1 })).toEqual(
-            expected,
-          );
-          expect(retrieveSchema({ validator: testValidator }, beside, beside, { a: 'x', c: 1 })).toEqual({
-            ...expected,
-            required: ['a'],
-          });
-        });
+        it.each(DEPENDENCY_SPELLINGS)(
+          'drops a oneOf where only some options declare the key, its other options too, when no keyed option holds (%s)',
+          (_, spell) => {
+            // Mock isValid so that the one keyed option's condition fails
+            testValidator.setReturnValues({ isValid: [false] });
+            const schema: RJSFSchema = spell({
+              type: 'object',
+              properties: { mixed: { type: 'string' } },
+              dependencies: {
+                mixed: {
+                  oneOf: [
+                    { properties: { mixed: { enum: ['x'] }, b: { type: 'string' } } },
+                    { properties: { c: { type: 'number' } } },
+                  ],
+                },
+              },
+            });
+            expect(retrieveSchema({ validator: testValidator }, schema, schema, { mixed: 'z', c: 1 })).toEqual({
+              type: 'object',
+              properties: { mixed: { type: 'string' } },
+            });
+            expect(consoleWarnSpy).toHaveBeenCalledWith(
+              `ignoring oneOf in dependencies of "mixed" because there isn't exactly one subschema that is valid`,
+            );
+          },
+        );
+
+        it.each(DEPENDENCY_SPELLINGS)(
+          'merges the option the data matches of an anyOf, as it merges an anyOf beside dependencies (%s)',
+          (_, spell) => {
+            const anyOf: RJSFSchema[] = [
+              { properties: { b: { type: 'string' } } },
+              { properties: { c: { type: 'number' } } },
+            ];
+            const dependent: RJSFSchema = spell({
+              type: 'object',
+              properties: { a: { type: 'string' } },
+              dependencies: { a: { anyOf } },
+            });
+            const beside: RJSFSchema = spell({
+              type: 'object',
+              properties: { a: { type: 'string' } },
+              anyOf,
+              dependencies: { a: ['a'] },
+            });
+            const expected = { type: 'object', properties: { a: { type: 'string' }, c: { type: 'number' } } };
+            expect(retrieveSchema({ validator: testValidator }, dependent, dependent, { a: 'x', c: 1 })).toEqual(
+              expected,
+            );
+            expect(retrieveSchema({ validator: testValidator }, beside, beside, { a: 'x', c: 1 })).toEqual({
+              ...expected,
+              required: ['a'],
+            });
+          },
+        );
 
         it("keeps the anyOf the field's own option offers when merging a dependency anyOf", () => {
           const nested: RJSFSchema[] = [
@@ -4650,17 +4750,17 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         });
 
         describe('false condition', () => {
-          it('should not modify properties', () => {
-            const schema: RJSFSchema = {
+          it.each(DEPENDENCY_SPELLINGS)('should not modify properties (%s)', (_, spell) => {
+            const schema: RJSFSchema = spell({
               ...SCHEMA_AND_ONEOF_REF_DEPENDENCIES,
               properties: {
                 a: { type: 'string' },
               },
               definitions: undefined,
-            };
+            });
             const formData = {};
             expect(
-              retrieveSchema({ validator: testValidator }, schema, SCHEMA_AND_ONEOF_REF_DEPENDENCIES, formData),
+              retrieveSchema({ validator: testValidator }, schema, spell(SCHEMA_AND_ONEOF_REF_DEPENDENCIES), formData),
             ).toEqual({
               type: 'object',
               properties: {
@@ -4671,7 +4771,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         });
 
         describe('true condition', () => {
-          it('should add `first` properties given `first` data', () => {
+          it.each(DEPENDENCY_SPELLINGS)('should add `first` properties given `first` data (%s)', (_, spell) => {
             // Mock isValid so that withExactlyOneSubschema works as expected
             testValidator.setReturnValues({
               isValid: [
@@ -4679,13 +4779,13 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
                 false, // Second dependency... second !== first
               ],
             });
-            const schema: RJSFSchema = {
+            const schema: RJSFSchema = spell({
               ...SCHEMA_AND_ONEOF_REF_DEPENDENCIES,
               definitions: undefined,
-            };
+            });
             const formData = { a: 'int' };
             expect(
-              retrieveSchema({ validator: testValidator }, schema, SCHEMA_AND_ONEOF_REF_DEPENDENCIES, formData),
+              retrieveSchema({ validator: testValidator }, schema, spell(SCHEMA_AND_ONEOF_REF_DEPENDENCIES), formData),
             ).toEqual({
               type: 'object',
               properties: {
@@ -4697,7 +4797,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
             });
           });
 
-          it('should add `second` properties given `second` data', () => {
+          it.each(DEPENDENCY_SPELLINGS)('should add `second` properties given `second` data (%s)', (_, spell) => {
             // Mock isValid so that withExactlyOneSubschema works as expected
             testValidator.setReturnValues({
               isValid: [
@@ -4705,13 +4805,13 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
                 true, // Second dependency... second === second
               ],
             });
-            const schema: RJSFSchema = {
+            const schema: RJSFSchema = spell({
               ...SCHEMA_AND_ONEOF_REF_DEPENDENCIES,
               definitions: undefined,
-            };
+            });
             const formData = { a: 'bool' };
             expect(
-              retrieveSchema({ validator: testValidator }, schema, SCHEMA_AND_ONEOF_REF_DEPENDENCIES, formData),
+              retrieveSchema({ validator: testValidator }, schema, spell(SCHEMA_AND_ONEOF_REF_DEPENDENCIES), formData),
             ).toEqual({
               type: 'object',
               properties: {

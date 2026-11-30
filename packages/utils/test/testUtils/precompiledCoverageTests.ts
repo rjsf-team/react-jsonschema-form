@@ -18,6 +18,7 @@ import {
   SCHEMA_MERGED_FOR_PATTERN_PROPERTY,
   titleChoiceMergeAllOf as customMergeAllOf,
 } from './customMergeAllOfData.ts';
+import { DEPENDENCY_SPELLINGS } from './dependencySpellings.ts';
 import {
   CONDITIONAL_UNMERGED_ALL_OF_FORM_DATA,
   CONDITIONAL_UNMERGED_ALL_OF_OMITTED,
@@ -417,8 +418,8 @@ export default function precompiledCoverageTests(buildValidator: BuildPrecompile
       const retrieved = (options ?? []).map((option) => schemaUtils.retrieveSchema(isObject(option) ? option : {}));
       expect(schemaUtils.getClosestMatchingOption({ y: 1 }, retrieved, 0)).toBe(1);
     });
-    it("matches a dependency's oneOf option on the property it names", () => {
-      const rootSchema: RJSFSchema = {
+    it.each(DEPENDENCY_SPELLINGS)("matches a dependency's oneOf option on the property it names (%s)", (_, spell) => {
+      const rootSchema: RJSFSchema = spell({
         type: 'object',
         properties: { a: { type: 'string', enum: ['p', 'q'] } },
         dependencies: {
@@ -429,7 +430,7 @@ export default function precompiledCoverageTests(buildValidator: BuildPrecompile
             ],
           },
         },
-      };
+      });
       const validator = buildValidator(rootSchema);
       expect(getDefaultFormState({ validator }, { schema: rootSchema, rootSchema, formData: { a: 'q' } })).toEqual({
         a: 'q',

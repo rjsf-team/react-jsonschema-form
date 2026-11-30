@@ -6,16 +6,7 @@ import {
   getAdditionalPropertySchema,
   getMatchingPatternProperties,
 } from '../additionalPropertiesUtils.ts';
-import {
-  ADDITIONAL_PROPERTY_FLAG,
-  ANY_OF_KEY,
-  DEPENDENCIES_KEY,
-  ELSE_KEY,
-  IF_KEY,
-  ONE_OF_KEY,
-  REF_KEY,
-  THEN_KEY,
-} from '../constants.ts';
+import { ADDITIONAL_PROPERTY_FLAG, ANY_OF_KEY, ELSE_KEY, IF_KEY, ONE_OF_KEY, REF_KEY, THEN_KEY } from '../constants.ts';
 import getDiscriminatorFieldFromSchema from '../getDiscriminatorFieldFromSchema.ts';
 import getRenderedOptionSchema from '../getRenderedOptionSchema.ts';
 import getSchemaType from '../getSchemaType.ts';
@@ -43,6 +34,7 @@ import { mergeAllOf } from './graph/mergePlan.ts';
 import { schemaFrom, schemaOfBoolean } from './graph/schemaFrom.ts';
 import resolveConstantOptions from './resolveConstantOptions.ts';
 import retrieveSchema, { conditionHolds, joinOptionExtraKeys, resolveOwnRef } from './retrieveSchema.ts';
+import { DEPENDENCY_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS } from './schemaKeywords.ts';
 
 /** The `anyOf`/`oneOf` option `omitExtraData()` applied to an object, as the field holding it shows it */
 interface ShownOption<S extends StrictRJSFSchema> {
@@ -477,27 +469,28 @@ export default function omitExtraData<
     return handleOneOf(anyOf, childSchema, source, target, path, shown);
   }
 
-  /** Applies schema-based `dependencies` from `schema` to `source`, merging each active dependency's
-   * schema into `target` via `omit`. Property dependencies (plain string arrays) are skipped — only
+  /** Applies schema-based `dependencies` and `dependentSchemas` from `schema` to `source`, merging each active
+   * dependency's schema into `target` via `omit`. Property dependencies (plain string arrays) are skipped — only
    * schema dependencies are processed. A dependency is considered active when its trigger key is
    * present on `source`.
    *
-   * @param childSchema - The schema potentially containing a `dependencies` keyword
+   * @param childSchema - The schema potentially containing a `dependencies` or `dependentSchemas` keyword
    * @param source - The current form data value; must be a plain object for dependencies to apply
    * @param target - The already-filtered value to merge dependency results into
    * @param path - The path of the value
    * @returns - The result after applying all active schema dependencies, or `target` when inapplicable
    */
   function handleDependencies(childSchema: S, source: unknown, target: unknown, path: FieldPathList): unknown {
-    const { dependencies } = childSchema;
-    if (dependencies === undefined || !isObjectValue(source)) {
+    if (!isObjectValue(source)) {
       return target;
     }
     let result = target;
-    for (const [key, deps] of Object.entries(dependencies)) {
-      // Skip property dependencies (string arrays); only process schema dependencies.
-      if (Object.hasOwn(source, key) && !Array.isArray(deps)) {
-        result = omit(deps, source, path, result, false);
+    for (const keyword of DEPENDENT_SCHEMA_KEYWORDS) {
+      for (const [key, deps] of Object.entries(childSchema[keyword] ?? {})) {
+        // Skip property dependencies (string arrays); only process schema dependencies.
+        if (Object.hasOwn(source, key) && !Array.isArray(deps)) {
+          result = omit(deps, source, path, result, false);
+        }
       }
     }
     return result;
@@ -548,7 +541,7 @@ export default function omitExtraData<
     const retrieved = retrieveSchema<unknown, S, F>(context, schemaDef, rootSchema, source);
     const rebuilt = { ...merged, ...Object.fromEntries(keywords.map((keyword) => [keyword, retrieved[keyword]])) };
     // A nested entry's `$ref` isn't followed here, so the condition it may name keeps the lists from being remembered
-    const conditional = [IF_KEY, THEN_KEY, ELSE_KEY, DEPENDENCIES_KEY, REF_KEY];
+    const conditional = [IF_KEY, THEN_KEY, ELSE_KEY, ...DEPENDENCY_KEYWORDS, REF_KEY];
     if (!entries.some((entry) => conditional.some((key) => key in entry))) {
       retrievedListSchemas.set(schemaDef, rebuilt);
     } else {

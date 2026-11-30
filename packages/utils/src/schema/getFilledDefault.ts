@@ -1,13 +1,5 @@
 import { additionalPropertiesKeyword, getMatchingPatternProperties } from '../additionalPropertiesUtils.ts';
-import {
-  ADDITIONAL_PROPERTY_FLAG,
-  ALL_OF_KEY,
-  ANY_OF_KEY,
-  DEPENDENCIES_KEY,
-  IF_KEY,
-  ONE_OF_KEY,
-  REF_KEY,
-} from '../constants.ts';
+import { ADDITIONAL_PROPERTY_FLAG, ALL_OF_KEY, ANY_OF_KEY, IF_KEY, ONE_OF_KEY, REF_KEY } from '../constants.ts';
 import hasSchemaMarker from '../hasSchemaMarker.ts';
 import isObject from '../isObject.ts';
 import isPlainObject from '../isPlainObject.ts';
@@ -19,6 +11,7 @@ import { getItemSchema } from './getItemSchema.ts';
 import KeyedMemo from './graph/keyedMemo.ts';
 import { refDefinition } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
+import { holdsDependencies } from './schemaKeywords.ts';
 
 /** Returns the value `getDefaultFormState()` fills the field `schema` describes with when the field holds no data,
  * given `fill`, what the defaults hand it: the default its ancestors hand it, the value an ancestor's `const` gives it,
@@ -258,7 +251,7 @@ function readsData(schema: unknown, rootSchema: RJSFSchema, seen = new Set<objec
   const allOf: unknown = schema[ALL_OF_KEY];
   const reads =
     IF_KEY in schema ||
-    DEPENDENCIES_KEY in schema ||
+    holdsDependencies(schema) ||
     ANY_OF_KEY in schema ||
     ONE_OF_KEY in schema ||
     (Array.isArray(allOf) && allOf.some((member) => readsData(member, rootSchema, seen))) ||

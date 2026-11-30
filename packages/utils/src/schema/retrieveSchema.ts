@@ -14,7 +14,6 @@ import {
   ADDITIONAL_PROPERTY_FLAG,
   ALL_OF_KEY,
   ANY_OF_KEY,
-  DEPENDENCIES_KEY,
   EXTRA_KEY_OPTION_KEY,
   EXTRA_KEYS_ELSEWHERE_FLAG,
   GUESSED_TYPE_FLAG,
@@ -78,7 +77,13 @@ import { childField, collapses, restartSeeds } from './graph/recursionRule.ts';
 import type { ContainmentEdge, FieldPosition } from './graph/recursionRule.ts';
 import { schemaFrom, schemaOfBoolean } from './graph/schemaFrom.ts';
 import { pointerTo, scoringTarget, withVariantId } from './graph/validationTargets.ts';
-import { constrainsValue, EXCLUDED_STUB_KEYWORDS, EXTRA_KEY_KEYWORDS, UNSTUBBABLE_KEYWORDS } from './schemaKeywords.ts';
+import {
+  constrainsValue,
+  DEPENDENCY_KEYWORDS,
+  EXCLUDED_STUB_KEYWORDS,
+  EXTRA_KEY_KEYWORDS,
+  UNSTUBBABLE_KEYWORDS,
+} from './schemaKeywords.ts';
 
 /** Retrieves the schema of one field: the `schema` with its own `$ref`, `allOf`, `if`/`then`/`else`, `dependencies`
  * and patterns merged in for the `rawFormData`, and the extra keys of that data stubbed among its `properties`. The
@@ -163,7 +168,7 @@ export function retrievedRootOf<S extends StrictRJSFSchema = RJSFSchema>(schema:
  * a `dependencies` schema does
  */
 export function mergesOwnSubschemas(schema: object): boolean {
-  return [ALL_OF_KEY, IF_KEY, DEPENDENCIES_KEY].some((keyword) => Object.hasOwn(schema, keyword));
+  return [ALL_OF_KEY, IF_KEY, ...DEPENDENCY_KEYWORDS].some((keyword) => Object.hasOwn(schema, keyword));
 }
 
 /** Returns the schema a field offering options is asked whether it renders a field of its own beside them with (see
@@ -201,7 +206,7 @@ const NON_LEAF_KEYWORDS: readonly string[] = [
   REF_KEY,
   ALL_OF_KEY,
   IF_KEY,
-  DEPENDENCIES_KEY,
+  ...DEPENDENCY_KEYWORDS,
   ANY_OF_KEY,
   ONE_OF_KEY,
   PROPERTIES_KEY,
@@ -292,7 +297,9 @@ function mergesNothing<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, seeds:
   return (
     node?.kind === 'schema' &&
     node.ref === undefined &&
-    [ALL_OF_KEY, IF_KEY, DEPENDENCIES_KEY, ANY_OF_KEY, ONE_OF_KEY].every((keyword) => !Object.hasOwn(node.raw, keyword))
+    [ALL_OF_KEY, IF_KEY, ANY_OF_KEY, ONE_OF_KEY, ...DEPENDENCY_KEYWORDS].every(
+      (keyword) => !Object.hasOwn(node.raw, keyword),
+    )
   );
 }
 

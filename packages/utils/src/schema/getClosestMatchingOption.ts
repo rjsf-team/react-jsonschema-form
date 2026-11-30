@@ -7,7 +7,6 @@ import {
   ADDITIONAL_PROPERTY_FLAG,
   ALL_OF_KEY,
   ANY_OF_KEY,
-  DEPENDENCIES_KEY,
   ELSE_KEY,
   IF_KEY,
   ONE_OF_KEY,
@@ -44,7 +43,7 @@ import {
   retrieveField,
   stubExistingAdditionalProperties,
 } from './retrieveSchema.ts';
-import { EXTRA_KEY_KEYWORDS } from './schemaKeywords.ts';
+import { DEPENDENT_SCHEMA_KEYWORDS, EXTRA_KEY_KEYWORDS, holdsDependencies } from './schemaKeywords.ts';
 
 /** Where a schema scoring reads is declared: the graph and the seeds of the field it is the schema of */
 interface Where<S extends StrictRJSFSchema> {
@@ -151,7 +150,7 @@ function mergedInto<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, id: NodeI
   }
   const listHolder = holderAt(2);
   return listHolder !== undefined &&
-    [ALL_OF_KEY, DEPENDENCIES_KEY].some((keyword) =>
+    [ALL_OF_KEY, ...DEPENDENT_SCHEMA_KEYWORDS].some((keyword) =>
       graph.subschemas(listHolder, keyword).some(([, child]) => child === id),
     )
     ? listHolder
@@ -501,7 +500,7 @@ function scopeScore<T, S extends StrictRJSFSchema, F extends FormContextType>(
 
 /** Whether the schema at `node`, or one that applies wherever it applies, holds an `if` or `dependencies` */
 function isConditional<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, node: NodeId): boolean {
-  return scopeOf<S>(graph, node, 'unconditional').some(({ raw }) => IF_KEY in raw || DEPENDENCIES_KEY in raw);
+  return scopeOf<S>(graph, node, 'unconditional').some(({ raw }) => IF_KEY in raw || holdsDependencies(raw));
 }
 
 /** Whether scoring reads `option` through the subschema it stands for, rather than as `retrieveSchema()` handed it out */

@@ -7,7 +7,7 @@ import {
   ALL_OF_KEY,
   ANY_OF_KEY,
   CONST_KEY,
-  DEPENDENCIES_KEY,
+  DEPENDENT_SCHEMAS_KEY,
   DISCRIMINATOR_PATH,
   ELSE_KEY,
   ENUM_KEY,
@@ -31,6 +31,7 @@ import mergeSchemas from '../../mergeSchemas.ts';
 import { getByPath } from '../../pathUtils.ts';
 import setOwn from '../../setOwn.ts';
 import type { CustomMergeAllOf, FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../../types.ts';
+import { DEPENDENCY_KEYWORDS } from '../schemaKeywords.ts';
 import shallowAllOfMerge, {
   ANNOTATION_KEYS,
   mergedPair,
@@ -1417,7 +1418,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     const unkeyedOneOf =
       entryKey !== undefined && oneOf !== undefined && declaresNoKey(this.graph, oneOf.node.id, entryKey);
     if (dependencyKey === undefined) {
-      const dependencies = keywords.has(DEPENDENCIES_KEY);
+      const dependencies = DEPENDENCY_KEYWORDS.some((keyword) => keywords.has(keyword));
       part = this.applyOption(part, ANY_OF_KEY, keywords.get(ANY_OF_KEY), dependencies);
       part = this.applyOption(part, ONE_OF_KEY, oneOf, dependencies);
     } else {
@@ -1428,7 +1429,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         part = this.applyDependencyOptions(part, keywords.get(ANY_OF_KEY), unkeyedOneOf ? oneOf : undefined, entryKey);
       }
     }
-    part = this.applyDependencies(part, keywords.get(DEPENDENCIES_KEY), keywords.get(PROPERTIES_KEY));
+    part = this.applyDependencies(part, keywords);
     // A dependency's `if` belongs to the entry its data qualified, so it is applied whatever the policy, as the entry's
     // `allOf` is merged
     if (this.conditions || dependencyKey !== undefined) {
@@ -1755,41 +1756,46 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
   }
 
   /** Applies each dependency whose key the dependency data has, which the node declaring it declares as a property or
-   * declares no properties at all, its `$ref` followed and overridden by the keywords beside it. A property a
-   * dependency applied before it declares counts as declared, so the first qualifying key in order is applied until
-   * none is left. Judging these rather than the merged schema keeps a dependency from being disqualified by a property
-   * a later merge adds.
+   * declares no properties at all, its `$ref` followed and overridden by the keywords beside it. The dependencies are
+   * the entries of each of the `DEPENDENCY_KEYWORDS`, a list where the keyword holds lists and a schema where it holds
+   * schemas. A property a dependency applied before it declares counts as declared, so the first qualifying key in
+   * order is applied until none is left. Judging these rather than the merged schema keeps a dependency from being
+   * disqualified by a property a later merge adds.
    */
-  private applyDependencies(
-    part: Part<S>,
-    provider: Provider<S> | undefined,
-    propertiesProvider: Provider<S> | undefined,
-  ): Part<S> {
-    if (provider === undefined) {
+  private applyDependencies(part: Part<S>, keywords: Keywords<S>): Part<S> {
+    const providers = DEPENDENCY_KEYWORDS.flatMap((keyword) => {
+      const provider = keywords.get(keyword);
+      return provider === undefined ? [] : [{ keyword, provider }];
+    });
+    if (providers.length === 0) {
       return part;
     }
     this.readsData = true;
-    let next: Part<S> = { ...part, schema: withoutInPlaceKeys(part.schema, DEPENDENCIES_KEY) };
+    let next: Part<S> = { ...part, schema: withoutInPlaceKeys(part.schema, ...DEPENDENCY_KEYWORDS) };
+    const propertiesProvider = keywords.get(PROPERTIES_KEY);
     const ownProperties: unknown = propertiesProvider && Reflect.get(propertiesProvider.node.raw, PROPERTIES_KEY);
     const declared = isObject(ownProperties) ? new Set(Object.keys(ownProperties)) : undefined;
-    const dependencies: unknown = provider.node.raw[DEPENDENCIES_KEY];
-    const pending = Object.entries(isObject(dependencies) ? dependencies : {}).flatMap(
-      ([key, dependency]): [string, string[] | NodeId][] => {
-        if (Array.isArray(dependency)) {
-          return [[key, dependency.filter((entry): entry is string => typeof entry === 'string')]];
-        }
-        const schema = this.graph.child(provider.node.id, DEPENDENCIES_KEY, key);
-        return schema === undefined ? [] : [[key, schema]];
-      },
-    );
-    const qualifies = ([key]: [string, unknown]) =>
+    const pending = providers.flatMap(({ keyword, provider }) => {
+      const dependencies: unknown = provider.node.raw[keyword];
+      return Object.entries(isObject(dependencies) ? dependencies : {}).flatMap(
+        ([key, dependency]): [string, string[] | NodeId, RefPath][] => {
+          if (Array.isArray(dependency)) {
+            const names = dependency.filter((entry): entry is string => typeof entry === 'string');
+            return keyword === DEPENDENT_SCHEMAS_KEY ? [] : [[key, names, provider.refPath]];
+          }
+          const schema = this.graph.child(provider.node.id, keyword, key);
+          return schema === undefined ? [] : [[key, schema, provider.refPath]];
+        },
+      );
+    });
+    const qualifies = ([key]: [string, unknown, unknown]) =>
       getByPath(this.depData, key) !== undefined && (declared === undefined || declared.has(key));
     for (let index = pending.findIndex(qualifies); index >= 0; index = pending.findIndex(qualifies)) {
-      const [[key, dependency]] = pending.splice(index, 1);
+      const [[key, dependency, refPath]] = pending.splice(index, 1);
       if (Array.isArray(dependency)) {
         next = { ...next, schema: markedAs(withRequired(next.schema, dependency), next.schema) };
       } else {
-        const dependent = this.expandBranch(dependency, provider.refPath, 'dependency', key);
+        const dependent = this.expandBranch(dependency, refPath, 'dependency', key);
         if (dependent !== undefined) {
           Object.keys(dependent.schema.properties ?? {}).forEach((name) => declared?.add(name));
           next = this.mergeBranchOver(next, dependent, dependency);

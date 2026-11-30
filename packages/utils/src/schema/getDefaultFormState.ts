@@ -12,7 +12,6 @@ import {
   ANY_OF_KEY,
   CONST_KEY,
   DEFAULT_KEY,
-  DEPENDENCIES_KEY,
   ELSE_KEY,
   ENUM_KEY,
   IF_KEY,
@@ -150,11 +149,12 @@ import {
   joinOptionExtraKeys,
   stubExistingAdditionalProperties,
 } from './retrieveSchema.ts';
+import { DEPENDENCY_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS, holdsDependencies } from './schemaKeywords.ts';
 
 const PRIMITIVE_TYPES = ['string', 'number', 'integer', 'boolean', 'null'];
 
 /** The keywords retrieving a schema merges subschemas in through; it leaves the own keywords of a schema holding none */
-const MERGING_KEYWORDS = [REF_KEY, ALL_OF_KEY, IF_KEY, DEPENDENCIES_KEY];
+const MERGING_KEYWORDS = [REF_KEY, ALL_OF_KEY, IF_KEY, ...DEPENDENCY_KEYWORDS];
 
 /** The keywords through which a schema may reject a value that is no object: the options it offers, and those that
  * merge in subschemas that may hold them. Under `constAsDefaults: 'always'` its `const` replaces the value too
@@ -1294,7 +1294,7 @@ function leadsToObjectConst<S extends StrictRJSFSchema>(
       [
         ...(node.ref === undefined ? [] : [node.ref]),
         ...[THEN_KEY, ELSE_KEY].flatMap((keyword) => graph.child(id, keyword) ?? []),
-        ...[ALL_OF_KEY, DEPENDENCIES_KEY, ANY_OF_KEY, ONE_OF_KEY].flatMap((keyword) =>
+        ...[ALL_OF_KEY, ...DEPENDENT_SCHEMA_KEYWORDS, ANY_OF_KEY, ONE_OF_KEY].flatMap((keyword) =>
           graph.subschemas(id, keyword).map(([, child]) => child),
         ),
       ].some(walk);
@@ -1658,12 +1658,14 @@ function keyOfDecisions(decisions: Decisions): string {
   return [...decisions].map(([key, decision]) => `${key}=${decision}`).join(';');
 }
 
-/** The `dependencies` keys of the nodes a plan merged, by node */
+/** The keys of the `DEPENDENCY_KEYWORDS` of the nodes a plan merged, by node */
 function dependencyKeysOf<S extends StrictRJSFSchema>({ graph, entries }: Reader<S>): [NodeId, string][] {
-  return entries.flatMap(({ node: id }): [NodeId, string][] => {
+  return entries.flatMap(({ node: id }) => {
     const node = graph.node(id);
-    const dependencies: unknown = node.kind === 'schema' ? node.raw.dependencies : undefined;
-    return isObject(dependencies) ? Object.keys(dependencies).map((key) => [id, key]) : [];
+    return DEPENDENCY_KEYWORDS.flatMap((keyword): [NodeId, string][] => {
+      const dependencies: unknown = node.kind === 'schema' ? node.raw[keyword] : undefined;
+      return isObject(dependencies) ? Object.keys(dependencies).map((key) => [id, key]) : [];
+    });
   });
 }
 
@@ -4566,7 +4568,7 @@ function constFillersOf<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, node:
   return constFillers.get([graph, node], () => {
     const scope = scopeOf<S>(graph, node);
     return {
-      dependencies: scope.some(({ raw }) => Object.hasOwn(raw, DEPENDENCIES_KEY)),
+      dependencies: scope.some(({ raw }) => holdsDependencies(raw)),
       closes: scope.some(({ raw }) => Object.hasOwn(raw, UNEVALUATED_PROPERTIES_KEY)),
       constKeys: scope.flatMap(({ id }) =>
         graph
@@ -4599,9 +4601,9 @@ export function mergeReachesConst<S extends StrictRJSFSchema>(
     const group = scopeOf<S>(graph, from, 'unconditional');
     // The `dependencies` entries are always merged in, an option only of a list beside `dependencies`
     const mergedLists =
-      withOptions || group.some((node) => Object.hasOwn(node.raw, DEPENDENCIES_KEY))
-        ? [ANY_OF_KEY, ONE_OF_KEY, DEPENDENCIES_KEY]
-        : [DEPENDENCIES_KEY];
+      withOptions || group.some((node) => holdsDependencies(node.raw))
+        ? [ANY_OF_KEY, ONE_OF_KEY, ...DEPENDENT_SCHEMA_KEYWORDS]
+        : DEPENDENT_SCHEMA_KEYWORDS;
     const reachesAny = (subschemas: (NodeId | undefined)[], options: boolean) =>
       subschemas.some((sub) => sub !== undefined && mergeReachesConst<S>(graph, sub, options, withConditions));
     return group.some(

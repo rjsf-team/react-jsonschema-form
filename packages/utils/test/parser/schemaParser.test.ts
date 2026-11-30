@@ -335,6 +335,38 @@ describe('getValidationSchemas()', () => {
     );
   });
 
+  it("lists the condition each option of a dependentSchemas entry's oneOf is matched on, where the entry sits (#2241)", () => {
+    const schema: RJSFSchema = {
+      definitions: { refOption: { properties: { pet: { const: 'cat' } } } },
+      properties: { pet: { type: 'string' } },
+      dependentSchemas: {
+        pet: { oneOf: [{ properties: { pet: { const: 'dog' } } }, { $ref: '#/definitions/refOption' }] },
+      },
+    };
+    expect(listed(schema)).toEqual(
+      expect.arrayContaining([
+        { type: 'object', properties: { pet: { $ref: '#/dependentSchemas/pet/oneOf/0/properties/pet' } } },
+        { type: 'object', properties: { pet: { $ref: '#/definitions/refOption/properties/pet' } } },
+      ]),
+    );
+  });
+
+  it.each(['dependencies', 'dependentSchemas'] as const)(
+    'lists the condition of a %s entry that is a $ref to the oneOf, below a property holding nothing else to list',
+    (keyword) => {
+      const schema: RJSFSchema = {
+        definitions: { pets: { oneOf: [{ properties: { pet: { const: 'dog' } } }] } },
+        properties: {
+          owner: { properties: { pet: { type: 'string' } }, [keyword]: { pet: { $ref: '#/definitions/pets' } } },
+        },
+      };
+      expect(listed(schema)).toContainEqual({
+        type: 'object',
+        properties: { pet: { $ref: '#/definitions/pets/oneOf/0/properties/pet' } },
+      });
+    },
+  );
+
   it('percent-encodes a pointer token a URI fragment cannot hold as it stands', () => {
     const schema: RJSFSchema = { properties: { 'a b/c%': { if: { type: 'string' } } } };
     expect(listed(schema)).toContainEqual({ $ref: '#/properties/a%20b~1c%25/if' });
