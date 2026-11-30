@@ -1126,6 +1126,136 @@ describe('a form controlled through formData', () => {
           expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [{ zip: true }] } });
         });
       });
+
+      describe('under a parent that stores a JSON copy of each edit, which leaves out a field the user cleared', () => {
+        interface Place {
+          zip?: string;
+          city?: string;
+        }
+        interface Book {
+          note?: string;
+          home?: Place;
+          rows?: Place[];
+          extra?: Place;
+          newKey?: Place;
+        }
+        const place: RJSFSchema = { type: 'object', properties: { zip: { type: 'string' }, city: { type: 'string' } } };
+        const book: RJSFSchema = {
+          type: 'object',
+          properties: { note: { type: 'string' }, home: place, rows: { type: 'array', items: place } },
+          additionalProperties: place,
+        };
+        const one: Place = { zip: '98101', city: 'Tacoma' };
+        const withNote = (held: Book): Book => ({ ...held, note: 'n' });
+        const inSeattle = (held?: Place): Place => ({ ...held, city: 'Seattle' });
+        const addButtons = () => screen.getAllByRole('button', { name: 'Add Item' });
+        function renderBook(initial: Book, change: (held: Book) => Book) {
+          const ref = createFormRef<Book>();
+          const { container } = render(
+            <Parent<Book>
+              ref={ref}
+              schema={book}
+              initial={initial}
+              answer={(reported) => JSON.parse(JSON.stringify(reported)) as Book}
+              change={change}
+            />,
+          );
+          return { ref, container };
+        }
+
+        it.each<[string, string, Book, string, (held: Book) => Book, object]>([
+          ['a row', 'a field outside it', { rows: [one] }, 'root_rows_0_zip', withNote, { rows: [{ zip: true }] }],
+          [
+            'a row',
+            'another field of it',
+            { rows: [one] },
+            'root_rows_0_zip',
+            (held) => ({ ...held, rows: held.rows?.map((row) => inSeattle(row)) }),
+            { rows: [{ zip: true }] },
+          ],
+          ['an object', 'a field outside it', { home: one }, 'root_home_zip', withNote, { home: { zip: true } }],
+          [
+            'an object',
+            'another field of it',
+            { home: one },
+            'root_home_zip',
+            (held) => ({ ...held, home: inSeattle(held.home) }),
+            { home: { zip: true } },
+          ],
+          [
+            'an additional property',
+            'a field outside it',
+            { extra: one },
+            'root_extra_zip',
+            withNote,
+            { extra: { zip: true } },
+          ],
+          [
+            'an additional property',
+            'another field of it',
+            { extra: one },
+            'root_extra_zip',
+            (held) => ({ ...held, extra: inSeattle(held.extra) }),
+            { extra: { zip: true } },
+          ],
+        ])(
+          'holds at a field the user cleared in %s, when the parent sets %s',
+          async (_, __, initial, cleared, change, dirtyFields) => {
+            const { ref, container } = renderBook(initial, change);
+            await user.clear(input(container, cleared));
+
+            await user.click(changeButton());
+
+            expect(input(container, cleared)).toHaveValue('');
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields });
+          },
+        );
+
+        it('holds at a row the user added and cleared a field of, until the user removes it', async () => {
+          const { ref, container } = renderBook({ note: '', rows: [] }, withNote);
+          await user.click(addButtons()[0]);
+          await user.type(input(container, 'root_rows_0_zip'), '9');
+          await user.clear(input(container, 'root_rows_0_zip'));
+
+          await user.click(changeButton());
+
+          expect(input(container, 'root_note')).toHaveValue('n');
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [true] } });
+
+          await user.click(screen.getByRole('button', { name: 'Remove' }));
+
+          expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
+        });
+
+        it('holds at an additional property the user added and cleared a field of', async () => {
+          const { ref, container } = renderBook({ note: '' }, withNote);
+          await user.click(addButtons()[1]);
+          await user.type(input(container, 'root_newKey_zip'), '9');
+          await user.clear(input(container, 'root_newKey_zip'));
+
+          await user.click(changeButton());
+
+          expect(input(container, 'root_note')).toHaveValue('n');
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { newKey: true } });
+        });
+
+        it('holds at a row the user added and cleared a field of, when the parent sets a field of a later one', async () => {
+          const { ref, container } = renderBook({ rows: [] }, (held) => ({
+            ...held,
+            rows: held.rows?.map((row, index) => (index === 1 ? inSeattle(row) : row)),
+          }));
+          await user.click(addButtons()[0]);
+          await user.click(addButtons()[0]);
+          await user.type(input(container, 'root_rows_0_zip'), '9');
+          await user.clear(input(container, 'root_rows_0_zip'));
+          await user.type(input(container, 'root_rows_1_zip'), '98102');
+
+          await user.click(changeButton());
+
+          expect(input(container, 'root_rows_1_city')).toHaveValue('Seattle');
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [true, { zip: true }] } });
+        });
+      });
     });
   });
 });
