@@ -1,5 +1,5 @@
 import type { FieldProps, FieldTemplateProps, GenericObjectType, RJSFSchema, UiSchema, WidgetProps } from '@rjsf/utils';
-import { ADDITIONAL_PROPERTY_FLAG } from '@rjsf/utils';
+import { ADDITIONAL_PROPERTY_FLAG, toFieldPath } from '@rjsf/utils';
 import { act, cleanup, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
@@ -1281,6 +1281,173 @@ describe('a discriminated cell of a layout grid', () => {
     expect(kindCell()).toHaveValue('zed');
     expect(screen.getByLabelText('XX')).toHaveValue('qw');
     expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { kind: 'zed', XX: 'qw' } });
+  });
+
+  // XX, kept from A, makes A the closest match for `kind: 'z'` while B is selected, and A rejects it
+  it('keeps the cells through a discriminator retyped after a switch by retyping, where the closest match is a third option (#5982)', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            {
+              title: 'A',
+              properties: {
+                kind: { type: 'string', title: 'Kind', const: 'alpha' },
+                XX: { type: 'string', title: 'XX' },
+              },
+            },
+            {
+              title: 'B',
+              properties: {
+                kind: { type: 'string', title: 'Kind', const: 'beta' },
+                YY: { type: 'string', title: 'YY' },
+              },
+            },
+            {
+              title: 'Other',
+              properties: { kind: { type: 'string', title: 'Kind' }, ZZ: { type: 'string', title: 'ZZ' } },
+              additionalProperties: false,
+            },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      'ui:field': 'LayoutGridField',
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.XX', 'thing.YY', 'thing.ZZ'] }] },
+    };
+    const { onChange } = createFormComponent({
+      schema,
+      uiSchema,
+      initialFormData: { thing: { kind: 'alpha', XX: 'q' } },
+    });
+    const kindCell = () => document.getElementById('root_thing_kind');
+    await user.type(screen.getByLabelText('XX'), 'w');
+    await user.clear(kindCell()!);
+    await user.type(kindCell()!, 'beta');
+    expect(screen.getByLabelText('YY')).toBeInTheDocument();
+    await user.clear(kindCell()!);
+
+    await user.type(kindCell()!, 'zed');
+
+    expect(kindCell()).toHaveValue('zed');
+    expect(onChange.mock.lastCall?.[0].formData.thing.kind).toBe('zed');
+  });
+
+  it('keeps the cells of the option a discriminator written elsewhere switched to through a later edit written elsewhere (#5982)', async () => {
+    function Setter({ onChange }: FieldProps) {
+      const write = (property: string, value: string) => onChange(value, toFieldPath(property, toFieldPath('thing')));
+      return (
+        <>
+          <button id='custom' type='button' onClick={() => write('kind', 'custom')}>
+            Custom
+          </button>
+          <button id='beta' type='button' onClick={() => write('kind', 'beta')}>
+            Beta
+          </button>
+          <button id='vat' type='button' onClick={() => write('vat', 'v1')}>
+            VAT
+          </button>
+        </>
+      );
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        setter: { type: 'string' },
+        thing: {
+          type: 'object',
+          properties: { vat: { type: 'string' } },
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            {
+              title: 'B',
+              properties: { kind: { type: 'string', const: 'beta' }, YY: { type: 'string', title: 'YY' } },
+            },
+            {
+              title: 'C',
+              properties: { kind: { type: 'string', const: 'gamma' }, ZZ: { type: 'string', title: 'ZZ' } },
+            },
+            { title: 'Other', properties: { kind: { type: 'string' }, NOTE: { type: 'string', title: 'NOTE' } } },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      'ui:field': 'LayoutGridField',
+      setter: { 'ui:field': Setter },
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['setter', 'thing', 'thing.YY', 'thing.NOTE'] }] },
+    };
+    const { node } = createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'beta' } } });
+    await user.click(node.querySelector('#root_thing__2')!);
+    await user.click(node.querySelector('#custom')!);
+    await user.click(node.querySelector('#beta')!);
+
+    await user.click(node.querySelector('#vat')!);
+
+    expect(screen.getByLabelText('YY')).toBeInTheDocument();
+    expect(screen.queryByLabelText('NOTE')).toBeNull();
+  });
+
+  // No selector renders the options, so only the cells record the switch to B
+  it('keeps the cells a discriminator written elsewhere switched to through a later edit written elsewhere, with no selector (#5982)', async () => {
+    function Setter({ onChange }: FieldProps) {
+      const write = (property: string, value: string) => onChange(value, toFieldPath(property, toFieldPath('thing')));
+      return (
+        <>
+          <button id='custom' type='button' onClick={() => write('kind', 'custom')}>
+            Custom
+          </button>
+          <button id='beta' type='button' onClick={() => write('kind', 'beta')}>
+            Beta
+          </button>
+          <button id='vat' type='button' onClick={() => write('vat', 'v1')}>
+            VAT
+          </button>
+        </>
+      );
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        setter: { type: 'string' },
+        thing: {
+          type: 'object',
+          properties: { vat: { type: 'string' } },
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            {
+              title: 'B',
+              properties: { kind: { type: 'string', const: 'beta' }, YY: { type: 'string', title: 'YY' } },
+            },
+            {
+              title: 'C',
+              properties: { kind: { type: 'string', const: 'gamma' }, ZZ: { type: 'string', title: 'ZZ' } },
+            },
+            { title: 'Other', properties: { kind: { type: 'string' }, NOTE: { type: 'string', title: 'NOTE' } } },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      'ui:field': 'LayoutGridField',
+      setter: { 'ui:field': Setter },
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['setter', 'thing.YY', 'thing.NOTE'] }] },
+    };
+    const { node } = createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'beta' } } });
+    await user.type(screen.getByLabelText('YY'), 'y');
+    await user.click(node.querySelector('#custom')!);
+    await user.type(screen.getByLabelText('NOTE'), 'n');
+    await user.click(node.querySelector('#beta')!);
+    expect(screen.getByLabelText('YY')).toBeInTheDocument();
+
+    await user.click(node.querySelector('#vat')!);
+
+    expect(screen.getByLabelText('YY')).toBeInTheDocument();
+    expect(screen.queryByLabelText('NOTE')).toBeNull();
   });
 
   // The `allOf` list merges into A×X and A×Y, which both pin `kind: 'a'`

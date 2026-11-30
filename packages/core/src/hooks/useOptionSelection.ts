@@ -1,9 +1,9 @@
-import { use, useCallback, useInsertionEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { use, useCallback, useEffect, useInsertionEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { FieldPath, FormContextType, Registry, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import ShownOptionContext from '../components/fields/ShownOptionContext.ts';
 import type { UiState } from '../components/uiState.ts';
-import { optionListKey, optionsMayDisagreeAbout, shownOption } from '../components/uiState.ts';
+import { heldOption, optionListKey, optionsMayDisagreeAbout, shownOption } from '../components/uiState.ts';
 import useUiState from './useUiState.ts';
 
 /** The option an `anyOf`/`oneOf` field shows, and how to select another */
@@ -61,13 +61,25 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
   // option shown for the data rendered, and a snapshot that changed in the commit would have the field render again
   const readPick = () => (list === undefined ? undefined : uiState.selection(fieldPath, list)?.pick);
   const pick = useSyncExternalStore(list === undefined ? noSubscription : uiState.subscribe, readPick, readPick);
-  const selectedOption = useMemo(() => {
+  const { selectedOption, switched } = useMemo(() => {
     if (!options) {
-      return -1;
+      return { selectedOption: -1, switched: false };
     }
     const selection = list === undefined || pick === undefined ? undefined : uiState.selection(fieldPath, list);
-    return shownOption<T, S, F>(schemaUtils, selection, options, formData, discriminatorField);
+    const index = shownOption<T, S, F>(schemaUtils, selection, options, formData, discriminatorField);
+    const switchedTo =
+      selection !== undefined &&
+      index !== selection.index &&
+      heldOption<T, S, F>(schemaUtils, selection, options, formData, discriminatorField) === index;
+    return { selectedOption: index, switched: switchedTo };
   }, [options, list, pick, uiState, fieldPath, formData, schemaUtils, discriminatorField]);
+  // The option a value the discriminator names switched to is recorded as the render commits, as an edit inside the
+  // field records it, so an edit made elsewhere since begins from the option shown
+  useEffect(() => {
+    if (switched && list !== undefined) {
+      uiState.keep(fieldPath, list, selectedOption, formData, pick, options?.length);
+    }
+  }, [switched, list, uiState, fieldPath, selectedOption, formData, pick, options]);
   // What the last committed render showed, which the handlers record: they run after it, and read it rather than close
   // over it so that a field's children keep the handlers they were given while the data changes
   const shown = useRef({ index: selectedOption, data: formData, options, pick });

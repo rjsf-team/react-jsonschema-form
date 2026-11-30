@@ -45,9 +45,9 @@ export interface OptionSelection {
    * the form rendered other data, which the selection is then only the preference in matching
    */
   readonly holdsFor: readonly unknown[];
-  /** The data the selection was picked for, or the data the last edit inside the field since began from: its
-   * discriminator value keeps the selection where the option accepts it, so an edit elsewhere in the field doesn't
-   * switch it to an option pinning the value, while an edit to the discriminator does
+  /** The data the selection was picked for, or the data the last edit since began from: its discriminator value keeps
+   * the selection where the option accepts it, so an edit elsewhere in the field doesn't switch it to an option pinning
+   * the value, while an edit to the discriminator does
    */
   readonly madeFor: readonly unknown[];
   /** Whether an edit to a property of the object's own that the options can disagree about was made since the form
@@ -112,7 +112,9 @@ export function heldOption<T, S extends StrictRJSFSchema, F extends FormContextT
     return selection.index;
   }
   const matches = (option: S | undefined) => matchesOption<T, S, F>(schemaUtils, option, formData, discriminator);
-  const isMadeFor = selection.madeFor.some((data) => deepEquals(getByPath(data, discriminator), value));
+  // While an edit is being made the selection still holds the data from before it, which the edit began from
+  const madeFor = isHeldFor(selection, formData) ? selection.madeFor : selection.holdsFor;
+  const isMadeFor = madeFor.some((data) => deepEquals(getByPath(data, discriminator), value));
   if (isMadeFor && matches(options[selection.index])) {
     return selection.index;
   }
@@ -138,7 +140,7 @@ export function heldOption<T, S extends StrictRJSFSchema, F extends FormContextT
  * @param discriminator - The property the options are told apart by
  * @returns - Whether the option matches the data
  */
-export function matchesOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
+function matchesOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schemaUtils: SchemaUtilsType<T, S, F>,
   option: S | undefined,
   formData: T | undefined,
@@ -243,7 +245,11 @@ function heldAfterEdit(selection: OptionSelection, data: unknown): OptionSelecti
   if (selection.holdsFor.length === 0 || selection.isReleased) {
     return selection;
   }
-  return { ...selection, holdsFor: [data] };
+  return {
+    ...selection,
+    holdsFor: [data],
+    madeFor: isHeldFor(selection, data) ? selection.madeFor : selection.holdsFor,
+  };
 }
 
 const EMPTY_SCHEMA: StrictRJSFSchema = Object.freeze({});
@@ -587,8 +593,7 @@ export function createUiState() {
      * data at that option: the edit must not change which option the data is shown under. A selection that holds for
      * the data at another option, as one an edit to the discriminator switched away from does, is replaced while its
      * pick is still the `pick` the render showed, so a pick made since stands, and while its index is one of the `count`
-     * options rendered, so an option a custom field offers beyond the schema's list stands too. One that holds for the
-     * data at the pick the render showed is made for that data, so an edit to the discriminator switches from it
+     * options rendered, so an option a custom field offers beyond the schema's list stands too
      */
     keep: (path: FieldPath, list: string, index: number, data: unknown, pick?: number, count = Infinity) => {
       const current = selectionAt(path, list);
@@ -604,8 +609,6 @@ export function createUiState() {
           madeFor: [data],
           isReleased: false,
         });
-      } else if (current.pick === pick) {
-        setSelection(path, list, { ...current, madeFor: [data] });
       }
     },
     /** Lets the data an edit to a property of the object's own that the options can disagree about leaves be matched

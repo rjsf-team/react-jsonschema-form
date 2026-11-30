@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from 'react';
-import { use, useCallback, useInsertionEffect, useMemo, useRef } from 'react';
+import { use, useCallback, useEffect, useInsertionEffect, useMemo, useRef } from 'react';
 import type {
   FieldProps,
   FieldPath,
@@ -53,7 +53,6 @@ import useUiState from '../../hooks/useUiState.ts';
 import type { UiState, UiStateReader } from '../uiState.ts';
 import {
   heldOption,
-  matchesOption,
   optionListKey,
   optionsMayDisagreeAbout,
   pinsValue,
@@ -394,7 +393,8 @@ export function computeArraySchemasIfPresent<S extends StrictRJSFSchema = RJSFSc
  * @param fieldPath - The path of `schema`'s field
  * @param [shown] - The options shown, which a cell rendered in a form reads
  * @returns - The schema to read `key` from, or undefined where no option is selected, and what an edit in the cell
- *            records of the options read, see `CellSelection`
+ *            records of the options read, see `CellSelection`, and whether that option is one the discriminator's value
+ *            switched to, see `heldOption()`
  */
 function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schemaUtils: SchemaUtilsType<T, S, F>,
@@ -403,7 +403,7 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
   data: T | undefined,
   fieldPath: FieldPath,
   shown?: OptionsShown,
-): { holder: S | undefined; selection?: CellSelection } {
+): { holder: S | undefined; selection?: CellSelection; isSwitch?: boolean } {
   const xxx = getXxxOfKey<S>(schema);
   if (!xxx) {
     return { holder: schema };
@@ -455,6 +455,7 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
     selection:
       shownAt &&
       ((uiState: UiState) => uiState.keep(fieldPath, shownAt.list, shownAt.index, data, pick, shownAt.options.length)),
+    isSwitch: shownAt?.isSwitch,
   };
 }
 
@@ -462,11 +463,11 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
  * one the form's selection holds, as `useShownOption()` reads it, else the closest match for the data. With a
  * `discriminator`, the option `findSelectedOptionInXxxOf()` picks until a selection is made, and then the option shown
  * where it pins the data's value, see `pinsValue()`, so the cells follow the selector among options sharing the value
- * and an edit in them records the option they show, or, where no option pins it, the selected option the closest match
- * keeps or an option matching the data, see `matchesOption()`, as `MultiSchemaField` shows it. Data holding no
- * discriminator value, or one no other option names, shows the option a selection holds for it, see `heldOption()`, so
- * clearing and retyping a discriminator cell keeps the cells. Undefined for options of constants, which a select
- * renders, or where a discriminated field shows no option pinning or matching the value
+ * and an edit in them records the option they show, or, where no option pins it, the option `shownOption()` shows, as
+ * `MultiSchemaField` shows it. Data holding no discriminator value, or one no other option names, shows the option a
+ * selection holds for it, see `heldOption()`, so clearing and retyping a discriminator cell keeps the cells. Undefined
+ * for options of constants, which a select renders, or where a discriminated field shows an option not pinning a value
+ * another option pins
  */
 function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schemaUtils: SchemaUtilsType<T, S, F>,
@@ -476,7 +477,7 @@ function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType
   fieldPath: FieldPath,
   uiState: UiStateReader,
   discriminator?: string,
-): { options: S[]; list: string; index: number } | undefined {
+): { options: S[]; list: string; index: number; isSwitch?: boolean } | undefined {
   const value: unknown = discriminator === undefined ? undefined : getByPath(data, discriminator);
   const options = retrievedOptionsOf<T, S, F>(schemaUtils, schema, data);
   if (!options) {
@@ -489,7 +490,9 @@ function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType
   }
   const held = heldOption<T, S, F>(schemaUtils, selection, options, data, discriminator);
   if (held !== undefined || value === undefined) {
-    return held === undefined || held < 0 ? undefined : { options, list, index: held };
+    return held === undefined || held < 0
+      ? undefined
+      : { options, list, index: held, isSwitch: held !== selection?.index };
   }
   if (selection === undefined) {
     // The option the cells show before any pick, so an edit records it, as `SchemaField` records the option it shows
@@ -499,11 +502,7 @@ function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType
   }
   const index = shownOption<T, S, F>(schemaUtils, selection, options, data, discriminator);
   const pins = (option: S) => pinsValue<T, S, F>(schemaUtils, option, discriminator, value);
-  return pins(options[index]) ||
-    (!options.some(pins) &&
-      (index === selection.index || matchesOption<T, S, F>(schemaUtils, options[index], data, discriminator)))
-    ? { options, list, index }
-    : undefined;
+  return pins(options[index]) || !options.some(pins) ? { options, list, index } : undefined;
 }
 
 /** Given a `dottedPath` to a field in the `initialSchema`, iterate through each individual path in the schema until
@@ -519,7 +518,8 @@ function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType
  * @param [shown] - The options shown, see `schemaHolding()`
  * @returns - An object containing the destination schema, isRequired and isReadonly flags for the field, whether
  *            a oneOf/anyOf has a discriminator and, with `shown`, what an edit in the cell records of the options read on
- *            the way
+ *            the way, and which of those records a switch the discriminator's value made, for the cell to record as it
+ *            commits
  */
 export function getSchemaDetailsForField<
   T = unknown,
@@ -539,12 +539,24 @@ export function getSchemaDetailsForField<
   optionsInfo?: OneOfOptionsInfoType;
   fieldPath: FieldPath;
   selections?: CellSelection[];
+  switches?: CellSelection[];
 } {
   const selections: CellSelection[] = [];
+  const switches: CellSelection[] = [];
   const holding = (holderSchema: S, key: string, data: T | undefined, path: FieldPath) => {
-    const { holder, selection } = schemaHolding<T, S, F>(registry.schemaUtils, holderSchema, key, data, path, shown);
+    const { holder, selection, isSwitch } = schemaHolding<T, S, F>(
+      registry.schemaUtils,
+      holderSchema,
+      key,
+      data,
+      path,
+      shown,
+    );
     if (selection) {
       selections.push(selection);
+      if (isSwitch) {
+        switches.push(selection);
+      }
     }
     return holder;
   };
@@ -615,7 +627,15 @@ export function getSchemaDetailsForField<
     }
   }
 
-  return { schema, isRequired, isReadonly, optionsInfo, fieldPath, selections: shown && selections };
+  return {
+    schema,
+    isRequired,
+    isReadonly,
+    optionsInfo,
+    fieldPath,
+    selections: shown && selections,
+    switches: shown && switches,
+  };
 }
 
 /** Gets the custom render component from the `render`, by either determining that it is already a component, which
@@ -993,6 +1013,7 @@ function LayoutGridFieldComponent<
     optionsInfo,
     fieldPath,
     selections,
+    switches,
   } = useMemo(
     () => getSchemaDetailsForField<T, S, F>(registry, name, initialSchema, formData, parentFieldPath, shown),
     [registry, name, initialSchema, formData, parentFieldPath, shown],
@@ -1044,6 +1065,11 @@ function LayoutGridFieldComponent<
     shownSelections.current = selections;
   }, [selections]);
   const { uiState } = shown;
+  // The option a value the discriminator names switched to is recorded as the render commits, as `useShownOption()`
+  // records it, for options no `SchemaField` renders
+  useEffect(() => {
+    switches?.forEach((record) => record(uiState));
+  }, [switches, uiState]);
   // The cell is cleared as `ObjectField` clears an `additionalProperties` entry, see `storedValue()`, so its key and the
   // cell with it outlive a round trip through JSON
   const onCellChange = useCallback<FieldProps<T, S, F>['onChange']>(
