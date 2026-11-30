@@ -5345,6 +5345,66 @@ describe('oneOf', () => {
           'mine',
         ],
         [
+          "keeps the old option's only enum value where the new anyOf option lists it",
+          {
+            type: 'string',
+            anyOf: [
+              { title: 'A', enum: ['x'] },
+              { title: 'B', enum: ['x', 'y'] },
+            ],
+          },
+          'x',
+          'x',
+        ],
+        [
+          "keeps the old option's const where the new anyOf option lists it",
+          {
+            type: 'string',
+            anyOf: [
+              { title: 'A', const: 'x' },
+              { title: 'B', enum: ['x', 'y'] },
+            ],
+          },
+          'x',
+          'x',
+        ],
+        [
+          "keeps the old option's default where the new anyOf option lists it",
+          {
+            type: 'string',
+            anyOf: [
+              { title: 'A', default: 'x' },
+              { title: 'B', enum: ['x', 'y'] },
+            ],
+          },
+          'x',
+          'x',
+        ],
+        [
+          'takes the default of a new anyOf option that lists the old one',
+          {
+            type: 'string',
+            anyOf: [
+              { title: 'A', default: 'x' },
+              { title: 'B', enum: ['x', 'y'], default: 'y' },
+            ],
+          },
+          'x',
+          'y',
+        ],
+        [
+          "clears the old option's only enum value a new oneOf option lists, as both would match",
+          {
+            type: 'string',
+            oneOf: [
+              { title: 'A', enum: ['x'] },
+              { title: 'B', enum: ['x', 'y'] },
+            ],
+          },
+          'x',
+          undefined,
+        ],
+        [
           "clears the old option's const the field's default repeats",
           { type: 'string', default: 'auto', oneOf: [{ title: 'A', const: 'auto' }, { title: 'B' }] },
           'auto',
