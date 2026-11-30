@@ -2273,11 +2273,12 @@ function followedBy(baseline: unknown, held: unknown, passed: unknown, given: un
     const followed: GenericObjectType = {};
     let isFollowed = false;
     for (const key of new Set([...Object.keys(baseline), ...Object.keys(passed)])) {
+      const heldMember = getByPath(held, key);
       const isCleared =
-        hasByPath(held, key) && getByPath(held, key) === undefined && isPlainObject(given) && !hasByPath(given, key);
+        isPlainObject(given) && !hasByPath(given, key) && hasByPath(held, key) && heldMember === undefined;
       const member = isCleared
         ? UNFOLLOWED
-        : followedBy(getByPath(baseline, key), getByPath(held, key), getByPath(passed, key), getByPath(given, key));
+        : followedBy(getByPath(baseline, key), heldMember, getByPath(passed, key), getByPath(given, key));
       const isKept = member === UNFOLLOWED;
       isFollowed ||= !isKept;
       if (hasByPath(isKept ? baseline : passed, key)) {
