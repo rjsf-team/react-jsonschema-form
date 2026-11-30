@@ -2203,11 +2203,59 @@ export function deriveState<T, S extends StrictRJSFSchema, F extends FormContext
     return isEdited ? own : asControlledBy(props, own);
   }
   // Any other value is the parent's own. Over edits it has yet to pass back it is its answer to them, as an edit it
-  // transformed is, and the form is as dirty as that leaves it. With none it is another record, as one
-  // that loaded or a Cancel put back, which the form is not dirty against: the baseline follows data that is its own
+  // transformed is, and the form is as dirty as that leaves it. With none it is a change the user did not make, as a
+  // record that loaded, a Cancel put back or a field the parent filled in, which the form is not dirty against: the
+  // baseline follows the parent where its value changed the data, so an edit it stored before stays dirty elsewhere
   // Passed data is live-validated, as v6 validated any `formData` passed, even after a mount that passed none
-  const from = { ...state, isDataPassed: true, baseline: isEdited ? state.baseline : state.formData };
-  return asControlledBy(props, shareState(state, deriveDataState(from, passed, props)));
+  const next = deriveDataState({ ...state, isDataPassed: true }, passed, props);
+  const baseline =
+    isEdited || Object.is(next.baseline, next.formData)
+      ? next.baseline
+      : followParent(next.baseline, state.formData, next.formData);
+  return asControlledBy(props, shareState(state, { ...next, baseline }));
+}
+
+/** `baseline` with the parent's value wherever `passed`, the data its `formData` gave, differs from `held`, the data
+ * the form held, which `passed` shares every equal subtree with. Objects are compared key by key, and a key `passed`
+ * lacks is one the parent removed only where `held` has a value there: a field the user cleared is `undefined` in
+ * `held` and left out of a JSON copy. Arrays are compared by position while the parent or the user kept the length,
+ * and follow the parent whole once both changed it. The overload is the one trust point that a baseline put together
+ * from members of the baseline and of the data is data of the form's type
+ */
+function followParent<T>(baseline: T | undefined, held: T | undefined, passed: T | undefined): T | undefined;
+function followParent(baseline: unknown, held: unknown, passed: unknown): unknown {
+  if (Object.is(held, passed)) {
+    return baseline;
+  }
+  if (isPlainObject(baseline) && isPlainObject(held) && isPlainObject(passed)) {
+    const followed: GenericObjectType = {};
+    for (const key of new Set([...Object.keys(baseline), ...Object.keys(passed)])) {
+      const heldMember = getByPath(held, key);
+      const passedMember = getByPath(passed, key);
+      if (Object.is(heldMember, passedMember)) {
+        if (hasByPath(baseline, key)) {
+          setOwn(followed, key, getByPath(baseline, key));
+        }
+      } else if (hasByPath(passed, key)) {
+        setOwn(followed, key, followParent(getByPath(baseline, key), heldMember, passedMember));
+      }
+    }
+    return followed;
+  }
+  if (Array.isArray(baseline) && Array.isArray(held) && Array.isArray(passed)) {
+    const isLengthKept = held.length === passed.length;
+    if (isLengthKept || baseline.length === held.length) {
+      // An item the user added stays out of the baseline unless the parent changed it or one after it
+      const length = isLengthKept
+        ? Math.max(baseline.length, passed.findLastIndex((item, index) => !Object.is(item, getByPath(held, index))) + 1)
+        : passed.length;
+      return Array.from({ length }, (_, index) => {
+        const item: unknown = getByPath(baseline, index);
+        return index < passed.length ? followParent(item, getByPath(held, index), getByPath(passed, index)) : item;
+      });
+    }
+  }
+  return passed;
 }
 
 /** Whether `state` holds edits a parent passing `formData` has yet to pass back: data other than its `formData` gave */

@@ -19,21 +19,30 @@ type ParentProps<T> = Omit<FormProps<T>, 'validator' | 'formData' | 'onChange'> 
   initial: T;
   answer?: Answer<T>;
   reported?: T[];
+  /** A change the parent makes to the data it holds, at a click on the `change` button it then renders */
+  change?: (held: T) => T;
 };
 
-function Parent<T>({ initial, answer = accept, reported, ...formProps }: ParentProps<T>) {
+function Parent<T>({ initial, answer = accept, reported, change, ...formProps }: ParentProps<T>) {
   const [value, setValue] = useState(initial);
   return (
-    <Form<T>
-      {...formProps}
-      validator={validator}
-      formData={value}
-      onChange={(event) => {
-        const proposed = event.formData as T;
-        reported?.push(proposed);
-        setValue((held) => answer(proposed, held));
-      }}
-    />
+    <>
+      <Form<T>
+        {...formProps}
+        validator={validator}
+        formData={value}
+        onChange={(event) => {
+          const proposed = event.formData as T;
+          reported?.push(proposed);
+          setValue((held) => answer(proposed, held));
+        }}
+      />
+      {change && (
+        <button type='button' onClick={() => setValue(change)}>
+          change
+        </button>
+      )}
+    </>
   );
 }
 
@@ -639,6 +648,236 @@ describe('a form controlled through formData', () => {
 
       expect(input(container, 'root_a')).toHaveValue('ONEX');
       expect(handleOf(ref).getStatus().dirty).toBe(true);
+    });
+
+    describe('once the parent changes the data itself', () => {
+      interface Order {
+        customer?: { name?: string; email?: string };
+        rows?: (string | undefined)[];
+      }
+      const order: RJSFSchema = {
+        type: 'object',
+        properties: {
+          customer: { type: 'object', properties: { name: { type: 'string' }, email: { type: 'string' } } },
+          rows: { type: 'array', items: { type: 'string' } },
+        },
+      };
+      const changeButton = () => screen.getByRole('button', { name: 'change' });
+      function dirtyOf<T>(ref: ReturnType<typeof createFormRef<T>>) {
+        const { dirty, dirtyFields } = handleOf(ref).getStatus();
+        return { dirty, dirtyFields };
+      }
+
+      it('holds at the field the user edited, not at the one the parent set', async () => {
+        const ref = createFormRef<Pair>();
+        const { container } = render(
+          <Parent<Pair>
+            ref={ref}
+            schema={pair}
+            initial={{ a: '', b: '' }}
+            change={(held) => ({ ...held, b: 'Seattle' })}
+          />,
+        );
+        await user.type(input(container, 'root_a'), '98101');
+
+        await user.click(changeButton());
+
+        expect(input(container, 'root_b')).toHaveValue('Seattle');
+        expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { a: true } });
+      });
+
+      it.each<[string, Pair, (held: Pair) => Pair]>([
+        ['adds a field', { a: 'one' }, (held) => ({ ...held, b: 'Seattle' })],
+        ['removes another field', { a: 'one', b: 'two' }, ({ a }) => ({ a })],
+      ])('holds at the field the user edited when the parent %s', async (_, initial, change) => {
+        const ref = createFormRef<Pair>();
+        const { container } = render(<Parent<Pair> ref={ref} schema={pair} initial={initial} change={change} />);
+        await user.type(input(container, 'root_a'), 'x');
+
+        await user.click(changeButton());
+
+        expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { a: true } });
+      });
+
+      it('ends when the user types back the value the field held', async () => {
+        const ref = createFormRef<Pair>();
+        const { container } = render(
+          <Parent<Pair>
+            ref={ref}
+            schema={pair}
+            initial={{ a: 'one', b: '' }}
+            change={(held) => ({ ...held, b: 'Seattle' })}
+          />,
+        );
+        await user.type(input(container, 'root_a'), 'x');
+        await user.click(changeButton());
+
+        await user.type(input(container, 'root_a'), '{Backspace}');
+
+        expect(input(container, 'root_a')).toHaveValue('one');
+        expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
+      });
+
+      it('holds at a key and an array item the user edited, beside a key the parent set', async () => {
+        const ref = createFormRef<Order>();
+        const { container } = render(
+          <Parent<Order>
+            ref={ref}
+            schema={order}
+            initial={{ customer: { name: 'Ann', email: '' }, rows: ['one', 'two'] }}
+            change={(held) => ({ ...held, customer: { ...held.customer, email: 'ann@example.com' } })}
+          />,
+        );
+        await user.type(input(container, 'root_customer_name'), 'e');
+        await user.type(input(container, 'root_rows_1'), 'x');
+
+        await user.click(changeButton());
+
+        expect(input(container, 'root_customer_email')).toHaveValue('ann@example.com');
+        expect(dirtyOf(ref)).toEqual({
+          dirty: true,
+          dirtyFields: { customer: { name: true }, rows: [undefined, true] },
+        });
+      });
+
+      it('is not for a change to a form that holds no edit', async () => {
+        const ref = createFormRef<Pair>();
+        const { container } = render(
+          <Parent<Pair>
+            ref={ref}
+            schema={pair}
+            initial={{ a: 'one', b: '' }}
+            change={(held) => ({ ...held, b: 'Seattle' })}
+          />,
+        );
+
+        await user.click(changeButton());
+
+        expect(input(container, 'root_b')).toHaveValue('Seattle');
+        expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
+
+        await user.type(input(container, 'root_a'), 'x');
+
+        expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { a: true } });
+      });
+
+      it('holds at a field whose edit the parent stored upper-cased', async () => {
+        const ref = createFormRef<Pair>();
+        const { container } = render(
+          <Parent<Pair>
+            ref={ref}
+            schema={pair}
+            initial={{ a: 'one', b: '' }}
+            answer={(reported) => ({ ...reported, a: reported.a?.toUpperCase() })}
+            change={(held) => ({ ...held, b: 'Seattle' })}
+          />,
+        );
+        await user.type(input(container, 'root_a'), 'x');
+
+        await user.click(changeButton());
+
+        expect(input(container, 'root_a')).toHaveValue('ONEX');
+        expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { a: true } });
+      });
+
+      it('holds at a field the user cleared, which the JSON copy the parent stores leaves out', async () => {
+        const ref = createFormRef<Pair>();
+        const { container } = render(
+          <Parent<Pair>
+            ref={ref}
+            schema={pair}
+            initial={{ a: 'one', b: '' }}
+            answer={(reported) => JSON.parse(JSON.stringify(reported)) as Pair}
+            change={(held) => ({ ...held, b: 'Seattle' })}
+          />,
+        );
+        await user.clear(input(container, 'root_a'));
+
+        await user.click(changeButton());
+
+        expect(input(container, 'root_a')).toHaveValue('');
+        expect(input(container, 'root_b')).toHaveValue('Seattle');
+        expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { a: true } });
+      });
+
+      it.each<[string, (rows: (string | undefined)[]) => (string | undefined)[], (true | undefined)[]]>([
+        ['changes another item', ([first]) => [first, 'TWO'], [true, undefined]],
+        ['appends an item', (rows) => [...rows, 'three'], [true, undefined, undefined]],
+        ['removes the last item', (rows) => rows.slice(0, -1), [true]],
+      ])('holds at the array item the user edited when the parent %s', async (_, changeRows, dirtyRows) => {
+        const ref = createFormRef<Order>();
+        const { container } = render(
+          <Parent<Order>
+            ref={ref}
+            schema={order}
+            initial={{ rows: ['one', 'two'] }}
+            change={(held) => ({ ...held, rows: changeRows(held.rows ?? []) })}
+          />,
+        );
+        await user.type(input(container, 'root_rows_0'), 'x');
+
+        await user.click(changeButton());
+
+        expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: dirtyRows } });
+      });
+
+      it('holds at an item the user added until the user removes it, when the parent changes another item', async () => {
+        const ref = createFormRef<Order>();
+        const { container } = render(
+          <Parent<Order>
+            ref={ref}
+            schema={order}
+            initial={{ rows: ['one'] }}
+            change={(held) => ({ ...held, rows: ['ONE', ...(held.rows ?? []).slice(1)] })}
+          />,
+        );
+        await user.click(screen.getByRole('button', { name: 'Add Item' }));
+
+        await user.click(changeButton());
+
+        expect(input(container, 'root_rows_0')).toHaveValue('ONE');
+        expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [undefined, true] } });
+
+        await user.click(screen.getAllByRole('button', { name: 'Remove' })[1]);
+
+        expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
+      });
+
+      it('holds at an item the user removed, when the parent changes another item', async () => {
+        const ref = createFormRef<Order>();
+        const { container } = render(
+          <Parent<Order>
+            ref={ref}
+            schema={order}
+            initial={{ rows: ['one', 'two'] }}
+            change={(held) => ({ ...held, rows: ['ONE', ...(held.rows ?? []).slice(1)] })}
+          />,
+        );
+        await user.click(screen.getAllByRole('button', { name: 'Remove' })[1]);
+
+        await user.click(changeButton());
+
+        expect(input(container, 'root_rows_0')).toHaveValue('ONE');
+        expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [undefined, true] } });
+      });
+
+      it('is not at an array the user and then the parent changed the length of', async () => {
+        const ref = createFormRef<Order>();
+        const { container } = render(
+          <Parent<Order>
+            ref={ref}
+            schema={order}
+            initial={{ rows: ['one'] }}
+            change={(held) => ({ ...held, rows: [...(held.rows ?? []), 'three'] })}
+          />,
+        );
+        await user.click(screen.getByRole('button', { name: 'Add Item' }));
+
+        await user.click(changeButton());
+
+        expect(input(container, 'root_rows_2')).toHaveValue('three');
+        expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
+      });
     });
   });
 });
