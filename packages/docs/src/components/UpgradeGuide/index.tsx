@@ -3,7 +3,7 @@ import Link from '@docusaurus/Link';
 import { useHistory, useLocation } from '@docusaurus/router';
 import MDXContent from '@theme/MDXContent';
 
-import { AFFECTS, DEPRECATIONS, byHeading } from '../../../plugins/upgrade-guide/vocabulary.js';
+import { DEPRECATIONS, byHeading, headingNumber } from '../../../plugins/upgrade-guide/vocabulary.js';
 import {
   CORE_ONLY,
   NO_FILTERS,
@@ -297,6 +297,13 @@ function FilteredGuide({ version, guide }: { version: string; guide: Guide }): R
   const hashEntryShown = hashEntry !== undefined && rows.includes(hashEntry);
   const [moreOpen, setMoreOpen] = useState(() => opensMore(guide, filters));
 
+  // Opens a row in place. The notice's links call it directly: their entry's id can also be an `_anchors.json` key,
+  // which the hash would read as the mapping again.
+  const openEntry = (entry: Entry) => {
+    setOpen((previous) => new Set(previous).add(entry.id));
+    document.getElementById(entry.id)?.scrollIntoView();
+  };
+
   // Only a new hash can name another old anchor or entry; a filter change mustn't scroll back to the hash's entry.
   useEffect(() => {
     if (target?.kind === 'moved') {
@@ -304,8 +311,7 @@ function FilteredGuide({ version, guide }: { version: string; guide: Guide }): R
     } else if (target?.kind === 'page') {
       history.replace(target.url);
     } else if (hashEntry && hashEntryShown) {
-      setOpen((previous) => new Set(previous).add(hashEntry.id));
-      document.getElementById(hashEntry.id)?.scrollIntoView();
+      openEntry(hashEntry);
     }
   }, [hash]);
 
@@ -316,12 +322,6 @@ function FilteredGuide({ version, guide }: { version: string; guide: Guide }): R
       search: writeFilters(next),
       hash: location.hash,
     });
-  };
-
-  // Opens the row in place rather than through the hash, which can be an `_anchors.json` key naming this entry too.
-  const openEntry = (entry: Entry) => {
-    setOpen((previous) => new Set(previous).add(entry.id));
-    document.getElementById(entry.id)?.scrollIntoView();
   };
 
   // Stable, so a row that neither opens nor closes skips the render.
@@ -570,7 +570,7 @@ function FilteredGuide({ version, guide }: { version: string; guide: Guide }): R
             </h2>
           ) : (
             <h2 id={`heading-${heading.id}`}>
-              {AFFECTS.indexOf(heading) + 1}. {heading.heading}
+              {headingNumber(heading)}. {heading.heading}
             </h2>
           )}
           <p className={styles.headingLine}>{heading.line}</p>

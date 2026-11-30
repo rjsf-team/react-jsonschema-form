@@ -210,8 +210,7 @@ function rewriteLinks(entry, version, site) {
     if (file === undefined) {
       switch (linkKind(destination)) {
         case 'site':
-          // `absolute` encodes the path, so a destination already written with `%` escapes is decoded first.
-          return absolute(site, `${site.baseUrl}${decodedPath(entry, destination).slice(1)}`);
+          return absolute(site, `${site.baseUrl}${destination.slice(1)}`);
         case 'relative':
           return new URL(destination, absolute(site, entry.permalink)).href;
         default:
@@ -233,18 +232,6 @@ function rewriteLinks(entry, version, site) {
 }
 
 /**
- * @param {ResolvedEntry} entry
- * @param {string} destination
- */
-function decodedPath(entry, destination) {
-  try {
-    return decodeURI(destination);
-  } catch {
-    throw new Error(`${entry.source}: the link \`${destination}\` has a malformed \`%\` escape.`);
-  }
-}
-
-/**
  * @param {string} id
  * @param {ResolvedVersion} version
  * @param {Site} site
@@ -254,11 +241,14 @@ function entryMarkdownUrl(id, version, site) {
 }
 
 /**
+ * The absolute URL of `sitePath`, escaping what a URL can't hold and keeping the `%` escapes it already has, so a
+ * link written as `/docs/v6.x%20upgrade%20guide` or `/docs/a%3Fb` stays as written.
+ *
  * @param {Site} site
  * @param {string} sitePath a path from the site root, base URL included
  */
 function absolute(site, sitePath) {
-  return `${site.siteUrl.replace(/\/$/, '')}${encodeURI(sitePath)}`;
+  return `${site.siteUrl.replace(/\/$/, '')}${encodeURI(sitePath).replace(/%25(?=[0-9A-Fa-f]{2})/g, '%')}`;
 }
 
 /**

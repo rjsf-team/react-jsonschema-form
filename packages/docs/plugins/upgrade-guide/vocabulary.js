@@ -166,6 +166,18 @@ const DEPRECATIONS = {
 const HEADINGS = [AFFECTS[0], DEPRECATIONS, ...AFFECTS.slice(1)];
 
 /**
+ * A heading's number on the filtered page: its place among the `affects` headings, so Deprecations, which has none,
+ * leaves no gap.
+ *
+ * @param {Heading} heading
+ * @returns {number | undefined}
+ */
+function headingNumber(heading) {
+  const index = AFFECTS.indexOf(heading);
+  return index === -1 ? undefined : index + 1;
+}
+
+/**
  * The id of the heading an entry is listed under: Deprecations for a deprecated entry, else its first `affects` value.
  *
  * @param {{ affects: string[]; deprecated: boolean }} entry
@@ -245,6 +257,7 @@ module.exports = {
   EVERY_USER_USE,
   ALWAYS_PACKAGES,
   headingId,
+  headingNumber,
   byHeading,
   packagesForVersion,
 };

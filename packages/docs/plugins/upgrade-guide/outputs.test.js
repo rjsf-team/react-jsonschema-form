@@ -10,7 +10,7 @@ const { DEFAULT_PARSE_FRONT_MATTER: parseFrontMatter } = require('@docusaurus/ut
 const { loadVersions } = require('./entries.js');
 const { renderOutputs } = require('./outputs.js');
 const { resolveVersions } = require('./resolve.js');
-const { byHeading } = require('./vocabulary.js');
+const { HEADINGS, byHeading, headingNumber } = require('./vocabulary.js');
 
 const BODY = '## Detect\n\nSomething.\n\n## Change\n\n### A step\n\nSomething.\n\n## Verify\n\nSomething.\n';
 
@@ -49,6 +49,12 @@ describe('byHeading', () => {
   });
 });
 
+describe('headingNumber', () => {
+  it('numbers the `affects` headings in order and leaves Deprecations, listed second, unnumbered', () => {
+    assert.deepEqual(HEADINGS.map(headingNumber), [1, undefined, 2, 3, 4, 5]);
+  });
+});
+
 describe('renderOutputs', () => {
   /** @type {string} */
   let siteDir;
@@ -65,7 +71,7 @@ describe('renderOutputs', () => {
         { affects: '[setup]', schema: '[arrays]' },
         BODY.replace(
           '## Verify\n\nSomething.',
-          '## Verify\n\nSee [the v6 guide](/docs/migration-guides/v6.x%20upgrade%20guide).',
+          '## Verify\n\nSee [the v6 guide](/docs/migration-guides/v6.x%20upgrade%20guide) and [a query](/docs/a%3Fb).',
         ),
       ),
       'migration-guides/v7/old-prop.md': entry({ affects: '[setup]', deprecated: 'true' }),
@@ -104,10 +110,9 @@ describe('renderOutputs', () => {
   });
 
   it('keeps the escapes of a site-root link already written with them', () => {
-    assert.match(
-      /** @type {string} */ (files.get('docs/migration-guides/v7/setup-change.md')),
-      /\[the v6 guide\]\(https:\/\/example\.com\/docs\/migration-guides\/v6\.x%20upgrade%20guide\)/,
-    );
+    const copy = /** @type {string} */ (files.get('docs/migration-guides/v7/setup-change.md'));
+    assert.match(copy, /\[the v6 guide\]\(https:\/\/example\.com\/docs\/migration-guides\/v6\.x%20upgrade%20guide\)/);
+    assert.match(copy, /\[a query\]\(https:\/\/example\.com\/docs\/a%3Fb\)/);
   });
 
   it("lists every entry under its first `affects` value's heading, deprecated ones under Deprecations after Installation and build", () => {

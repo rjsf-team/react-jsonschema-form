@@ -213,7 +213,7 @@ describe('loadVersions', () => {
       `- See [the guide](${docs}/v7.x%20upgrade%20guide#gone-anchor).`,
       `- See [the guide](${docs}/v7/gone-entry#detect).`,
       `- See <${docs}/v7.x upgrade guide#spaced-gone>.`,
-      `- See [the guide](${docs}/v7.x%20upgrade%20guide.md#extension-gone) and [again](${docs}/v7.x%20upgrade%20guide/?tab=1#query-gone).`,
+      `- See [a](${docs}/v7.x%20upgrade%20guide.md#md-gone), [b](${docs}/v7.x%20upgrade%20guide.mdx#mdx-gone), [c](${docs}/v7.x%20upgrade%20guide/#slash-gone) and [d](${docs}/v7.x%20upgrade%20guide?tab=1#query-gone).`,
     ].join('\n');
     const README = `See [the upgrade guide](${docs}/v7.x%20upgrade%20guide#readme-gone).\n`;
     // As a published package's warnings write it: in a template literal, in a subdirectory of `src`. Its first link
@@ -359,15 +359,25 @@ describe('loadVersions', () => {
         CHANGELOG,
         'the link `migration-guides/v7.x upgrade guide#spaced-gone` names neither',
       ],
-      'a changelog link that gives the page an extension': [
+      "a changelog link to the page's `.md` file": [
         'CHANGELOG.md:5',
         CHANGELOG,
-        'the link `migration-guides/v7.x%20upgrade%20guide.md#extension-gone` names neither',
+        'the link `migration-guides/v7.x%20upgrade%20guide.md#md-gone` names neither',
       ],
-      'a changelog link with a trailing slash and a query': [
+      "a changelog link to the page's `.mdx` file": [
         'CHANGELOG.md:5',
         CHANGELOG,
-        'the link `migration-guides/v7.x%20upgrade%20guide/?tab=1#query-gone` names neither',
+        'the link `migration-guides/v7.x%20upgrade%20guide.mdx#mdx-gone` names neither',
+      ],
+      'a changelog link to the page with a trailing slash': [
+        'CHANGELOG.md:5',
+        CHANGELOG,
+        'the link `migration-guides/v7.x%20upgrade%20guide/#slash-gone` names neither',
+      ],
+      'a changelog link to the page with a query': [
+        'CHANGELOG.md:5',
+        CHANGELOG,
+        'the link `migration-guides/v7.x%20upgrade%20guide?tab=1#query-gone` names neither',
       ],
       "a published package's README link to an anchor nothing maps": [
         path.join('packages', 'core', 'README.md:1'),
