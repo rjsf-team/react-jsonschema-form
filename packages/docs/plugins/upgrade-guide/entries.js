@@ -208,15 +208,17 @@ async function loadVersion(siteDir, dir, name, number, { parseFrontMatter, whyUn
   }
 
   const ids = new Set(entries.map(({ id }) => id));
+  const combinedShorts = packages
+    .filter(({ group }) => group === 'theme' || group === 'validator')
+    .map(({ short }) => short);
   const reserved = new Map([
     ...RESERVED_IDS,
     [name, `Docusaurus makes \`${name}.md\` in \`${name}/\` the directory's own page`],
-    ...packages
-      .filter(({ group }) => group === 'theme' || group === 'validator')
-      .map(
-        ({ short }) => /** @type {[string, string]} */ ([short, `the build writes \`${short}.md\` beside the entries`]),
-      ),
+    ...combinedShorts.map(
+      (short) => /** @type {[string, string]} */ ([short, `the build writes \`${short}.md\` beside the entries`]),
+    ),
   ]);
+  const writtenFiles = new Set(['llms.txt', 'all.md', ...combinedShorts.map((short) => `${short}.md`)]);
   const context = { siteDir, dir, name, ids, whyUnpublished };
   await mapInOrder(
     entries,
@@ -229,7 +231,7 @@ async function loadVersion(siteDir, dir, name, number, { parseFrontMatter, whyUn
   );
 
   const anchors = await loadAnchors(context, relativeDir, errors);
-  validateGuideLinks(linkingFiles, name, ids, anchors, errors);
+  validateGuideLinks(linkingFiles, name, ids, writtenFiles, anchors, errors);
 
   return {
     name,
@@ -305,30 +307,46 @@ async function isPrivatePackage(root) {
 
 /**
  * Every link a linking file makes into the guide must name an entry or an `_anchors.json` key: a link to the filtered
- * page's `#<anchor>`, which the page opens, or to an entry's own page `<name>/<id>`. A release's notes and a published
- * package's warnings can't be fixed once shipped, so every spelling of a link to the page is checked: its spaces as
- * `%20` or as written, with a `.md`/`.mdx` extension, a trailing `/` or a query before the `#`.
+ * page's `#<anchor>`, which the page opens, or to an entry's own page `<name>/<id>` or its `.md` copy. A release's notes
+ * and a published package's warnings can't be fixed once shipped, so every spelling of a link to the page is checked:
+ * its spaces as `%20` or as written, with a `.md`/`.mdx` extension, a trailing `/` or a query before the `#`. A link
+ * ends before the punctuation that follows it in prose, and one whose path or anchor a template literal fills in with
+ * `${…}` can't be checked.
  *
  * @param {LinkingFile[]} linkingFiles
  * @param {string} name
  * @param {Set<string>} ids
+ * @param {Set<string>} files the names of the files the build writes beside the entries
  * @param {Pick<Version, 'anchors' | 'pageAnchors'>} anchors
  * @param {string[]} errors
  */
-function validateGuideLinks(linkingFiles, name, ids, { anchors, pageAnchors }, errors) {
+function validateGuideLinks(linkingFiles, name, ids, files, { anchors, pageAnchors }, errors) {
   const pageName = filteredPageName(name).split(' ').map(escapeRegExp).join('(?:%20| )');
   const page = `${escapeRegExp(`${GUIDES_DIR}/`)}${pageName}(?:\\.mdx?)?/?(?:\\?[^#\\s()<>"'\`]*)?#`;
   const entryPage = escapeRegExp(`${GUIDES_DIR}/${name}/`);
-  // An entry's page path stops where its id does; `<name>/llms.txt` and the `.md` copies are files, not entries.
-  const link = new RegExp(`${page}([^\\s()<>"'\`\\]]+)|${entryPage}([a-z0-9-]+)(?![\\w.-])`, 'g');
+  const link = new RegExp(`${page}([^\\s()<>"'\`\\]]*)|${entryPage}([^\\s()<>"'\`\\]#?]*)`, 'g');
   /** @param {string} anchor */
-  const resolves = (anchor) => ids.has(anchor) || Object.hasOwn(anchors, anchor) || Object.hasOwn(pageAnchors, anchor);
+  const anchorResolves = (anchor) =>
+    ids.has(anchor) || Object.hasOwn(anchors, anchor) || Object.hasOwn(pageAnchors, anchor);
+  /** @param {string} file */
+  const entryPageResolves = (file) => {
+    const segment = file.replace(/\/$/, '');
+    return files.has(segment) || ids.has(segment.replace(/\.md$/, ''));
+  };
   for (const file of linkingFiles) {
     file.text.split('\n').forEach((line, index) => {
-      for (const [match, hash, id] of line.matchAll(link)) {
-        if (!resolves(hash === undefined ? id : decodeAnchor(hash))) {
+      for (const [match, hash, entryFile] of line.matchAll(link)) {
+        const raw = hash ?? entryFile;
+        const target = raw.replace(/[.,;:!?]+$/, '');
+        if (target.includes('${')) {
+          continue;
+        }
+        if (hash === undefined ? !entryPageResolves(target) : !anchorResolves(decodeAnchor(target))) {
+          const shown = match.slice(0, match.length - raw.length + target.length);
           errors.push(
-            `${file.path}:${index + 1}: the link \`${match}\` names neither an entry of ${name} nor an \`${ANCHORS_FILE}\` key.`,
+            hash === undefined
+              ? `${file.path}:${index + 1}: the link \`${shown}\` names no entry of ${name} or file the build writes beside them.`
+              : `${file.path}:${index + 1}: the link \`${shown}\` names neither an entry of ${name} nor an \`${ANCHORS_FILE}\` key.`,
           );
         }
       }

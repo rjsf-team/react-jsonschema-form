@@ -24,7 +24,7 @@ Before rendering a field, the form now computes its presentation plan: whether t
 
 ## Working with form data
 
-- A form passed `formData` reads it only when you pass a value it hasn't been passed before, so an unrelated prop change no longer replaces the edits you didn't store. A form passed `initialFormData` owns its data, as in v6. See [formData](../api-reference/form-props.md#formdata) and [initialFormData](../api-reference/form-props.md#initialformdata).
+- A form passed `formData` reads it only when you pass a value other than the one you passed before, so an unrelated prop change no longer replaces the edits you didn't store. A form passed `initialFormData` owns its data, as in v6. See [formData](../api-reference/form-props.md#formdata) and [initialFormData](../api-reference/form-props.md#initialformdata).
 - A React Server Component, such as a Next.js App Router page, can import and render `Form` directly, without a `'use client'` module of your own. See [Server components](../01-quickstart.md#server-components).
 - A ref typed `FormRef<T>` reads the current value with `getFormData()`, so you no longer have to copy every `onChange` into state to know what the form holds. See [The imperative handle](../advanced-customization/internals.md#the-imperative-handle).
 - `getStatus()` reports whether the data differs from its baseline, which fields the user touched and how many submits reached the form. You can warn before closing a page with unsaved edits or disable submit until something changed. See [Read the form status](../advanced-customization/internals.md#read-the-form-status) and [Unsaved changes](../usage/submitting.md#unsaved-changes).

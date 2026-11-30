@@ -100,6 +100,20 @@ describe('hashTarget', () => {
     assert.deepEqual(hashTarget(withAnchors, 'old-umd-section'), { kind: 'moved', id: 'umd-bundles-removed' });
   });
 
+  it('opens under the old anchor an entry whose id is itself a mapping, so the page never reads the mapping instead', () => {
+    const merged = { ...withAnchors, anchors: { ...withAnchors.anchors, 'old-esm': ['esm-only-packages'] } };
+    assert.deepEqual(hashTarget(merged, 'old-esm'), { kind: 'entry', entry: esm });
+  });
+
+  it('opens, rather than moves between, two entries mapped to each other', () => {
+    const swapped = {
+      ...withAnchors,
+      anchors: { 'esm-only-packages': ['umd-bundles-removed'], 'umd-bundles-removed': ['esm-only-packages'] },
+    };
+    assert.deepEqual(hashTarget(swapped, 'esm-only-packages'), { kind: 'entry', entry: umd });
+    assert.deepEqual(hashTarget(swapped, 'umd-bundles-removed'), { kind: 'entry', entry: esm });
+  });
+
   it('goes to the doc a page mapping names', () => {
     assert.deepEqual(hashTarget(withAnchors, 'transformchange'), {
       kind: 'page',

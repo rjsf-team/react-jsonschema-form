@@ -277,8 +277,9 @@ function FilteredGuide({ version, guide }: { version: string; guide: Guide }): R
   // The guide mounts only once its data has loaded, after hydration, so it reads the query and hash at once. The
   // search box keeps its text here: Docusaurus renders the old location until a query change has been preloaded, so a
   // box reading the URL would put back the text before each keystroke, moving the cursor and breaking IME input.
-  const [search, setSearch] = useState(() => readFilters(location.search, guide).search);
-  const filters = { ...readFilters(location.search, guide), search };
+  const urlFilters = readFilters(location.search, guide);
+  const [search, setSearch] = useState(urlFilters.search);
+  const filters = { ...urlFilters, search };
   const hash = decodeHash(location.hash);
   const byId = useMemo(() => new Map(guide.entries.map((entry) => [entry.id, entry])), [guide]);
   const packagesById = useMemo(() => new Map(guide.packages.map((pkg) => [pkg.id, pkg])), [guide]);
@@ -295,7 +296,17 @@ function FilteredGuide({ version, guide }: { version: string; guide: Guide }): R
   const more = moreUses(guide);
   const allOpen = rows.length > 0 && rows.every((entry) => open.has(entry.id));
   const hashEntryShown = hashEntry !== undefined && rows.includes(hashEntry);
-  const [moreOpen, setMoreOpen] = useState(() => opensMore(guide, filters));
+  const [moreOpen, setMoreOpen] = useState(() => opensMore(guide, urlFilters));
+
+  // A navigation the page didn't make, such as a sidebar link to the bare page or Back, brings a query the box and the
+  // More filters panel must follow. `update` only replaces the location, and may render an older query first, so a
+  // replace leaves them alone.
+  useEffect(() => {
+    if (history.action !== 'REPLACE') {
+      setSearch(urlFilters.search);
+      setMoreOpen(opensMore(guide, urlFilters));
+    }
+  }, [location.search]);
 
   // Opens a row in place. The notice's links call it directly: their entry's id can also be an `_anchors.json` key,
   // which the hash would read as the mapping again.
@@ -455,7 +466,7 @@ function FilteredGuide({ version, guide }: { version: string; guide: Guide }): R
                 type='button'
                 className={styles.linkButton}
                 aria-expanded={moreOpen}
-                aria-controls='upgrade-guide-more'
+                aria-controls={moreOpen ? 'upgrade-guide-more' : undefined}
                 onClick={() => setMoreOpen(!moreOpen)}
               >
                 {moreOpen ? 'Less filters' : 'More filters'}

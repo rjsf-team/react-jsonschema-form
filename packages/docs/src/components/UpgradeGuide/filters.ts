@@ -266,7 +266,7 @@ export function decodeHash(hash: string) {
 
 /** What the page does with its URL's hash. */
 export type HashTarget =
-  /** Open the entry and scroll to it. */
+  /** Open the entry and scroll to it; `hash` may be an old anchor that became it. */
   | { kind: 'entry'; entry: Entry }
   /** List the entries an old anchor became. */
   | { kind: 'entries'; entries: Entry[] }
@@ -277,7 +277,9 @@ export type HashTarget =
 
 /**
  * What `hash` (decoded, without its `#`) names. An `_anchors.json` mapping wins over an entry with the same id, so an
- * anchor that maps to that entry and others lists them all.
+ * anchor that maps to that entry and others lists them all. An old anchor that became one entry moves to the entry's
+ * id, unless that id is itself a mapping, which would read the hash as that mapping instead: then the entry opens under
+ * the old anchor.
  */
 export function hashTarget(guide: Guide, hash: string): HashTarget | undefined {
   if (Object.hasOwn(guide.pageAnchors, hash)) {
@@ -292,7 +294,8 @@ export function hashTarget(guide: Guide, hash: string): HashTarget | undefined {
   if (entry === undefined) {
     return undefined;
   }
-  return entry.id === hash ? { kind: 'entry', entry } : { kind: 'moved', id: entry.id };
+  const isMapping = Object.hasOwn(guide.anchors, entry.id) || Object.hasOwn(guide.pageAnchors, entry.id);
+  return entry.id === hash || isMapping ? { kind: 'entry', entry } : { kind: 'moved', id: entry.id };
 }
 
 /**

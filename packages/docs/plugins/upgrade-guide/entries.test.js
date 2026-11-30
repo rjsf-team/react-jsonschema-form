@@ -195,9 +195,9 @@ describe('loadVersions', () => {
 
   describe('an invalid guide', () => {
     // Each fixture breaks one rule and is otherwise valid, so the error lists exactly one problem per rule. The one
-    // `_anchors.json` breaks one rule per mapping, the changelog one rule per link after its first line, whose links
-    // all resolve, and the published package's README and source one each; the private package's files break it too,
-    // unreported.
+    // `_anchors.json` breaks one rule per mapping, the changelog one rule per link on its other lines, whose first and
+    // sixth lines' links all resolve, and the published package's README and source one each; the private package's
+    // files break it too, unreported.
     const BAD_ANCHORS = JSON.stringify({
       'old-section': 'gone',
       'no-heading': '../../intro.md#nowhere',
@@ -214,6 +214,8 @@ describe('loadVersions', () => {
       `- See [the guide](${docs}/v7/gone-entry#detect).`,
       `- See <${docs}/v7.x upgrade guide#spaced-gone>.`,
       `- See [a](${docs}/v7.x%20upgrade%20guide.md#md-gone), [b](${docs}/v7.x%20upgrade%20guide.mdx#mdx-gone), [c](${docs}/v7.x%20upgrade%20guide/#slash-gone) and [d](${docs}/v7.x%20upgrade%20guide?tab=1#query-gone).`,
+      `- See ${docs}/v7.x%20upgrade%20guide#unknown-key. Its copy is ${docs}/v7/unknown-key.md, every entry's ${docs}/v7/all.md; the warning's \`${docs}/v7.x%20upgrade%20guide#\${anchor}\`.`,
+      `- See ${docs}/v7/gone-copy.md and ${docs}/v7/Unknown-key.`,
     ].join('\n');
     const README = `See [the upgrade guide](${docs}/v7.x%20upgrade%20guide#readme-gone).\n`;
     // As a published package's warnings write it: in a template literal, in a subdirectory of `src`. Its first link
@@ -352,7 +354,17 @@ describe('loadVersions', () => {
       "a changelog link to a page that isn't an entry's": [
         'CHANGELOG.md:3',
         CHANGELOG,
-        'the link `migration-guides/v7/gone-entry` names neither an entry of v7 nor an `_anchors.json` key',
+        'the link `migration-guides/v7/gone-entry` names no entry of v7',
+      ],
+      "a changelog link to a `.md` copy that isn't an entry's": [
+        'CHANGELOG.md:7',
+        CHANGELOG,
+        'the link `migration-guides/v7/gone-copy.md` names no entry of v7',
+      ],
+      "a changelog link to an entry's page with an uppercase letter": [
+        'CHANGELOG.md:7',
+        CHANGELOG,
+        'the link `migration-guides/v7/Unknown-key` names no entry of v7',
       ],
       'a changelog link that spells the page with spaces': [
         'CHANGELOG.md:4',
