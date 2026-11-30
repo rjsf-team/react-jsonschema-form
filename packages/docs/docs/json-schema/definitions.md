@@ -28,7 +28,41 @@ const schema: RJSFSchema = {
 render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
 ```
 
-Note that this library only supports local definition referencing. The value in the `$ref` keyword should be a [JSON Pointer](https://tools.ietf.org/html/rfc6901) in URI fragment identifier format.
+Note that this library only supports local definition referencing. The value in the `$ref` keyword should be a [JSON Pointer](https://tools.ietf.org/html/rfc6901) in URI fragment identifier format, or the name of an [`$anchor`](#references-to-an-anchor).
+
+## References to an `$anchor`
+
+A subschema can name itself with `$anchor`, and a `$ref` whose fragment is that name, such as `#address`, resolves to it wherever the schema holds it:
+
+```tsx
+import { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = {
+  $defs: {
+    address: {
+      $anchor: 'address',
+      type: 'object',
+      properties: {
+        street_address: { type: 'string' },
+        city: { type: 'string' },
+      },
+    },
+  },
+  type: 'object',
+  properties: {
+    billing_address: { $ref: '#address' },
+    shipping_address: { $ref: '#address' },
+  },
+};
+
+render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+```
+
+The name is looked up in the resource the `$ref` sits in: the root schema, or the nearest subschema above it that declares an `$id`.
+The form reads `$anchor` where the root schema declares no `$schema`, or declares draft 2019-09 or 2020-12, the drafts that define the keyword.
+A root that declares any other `$schema`, such as draft-07, reads it as no keyword, so a `$ref` to the name throws `Could not find a definition for #address.`, as a name no subschema declares does.
+The plain-name form draft-07 writes as `$id: '#address'` is not read.
 
 ## uiSchema for Schema Definitions
 

@@ -266,12 +266,24 @@ describe('transformRJSFValidationErrors()', () => {
       );
     });
 
-    it('keeps the raw name of a missing property under a $ref to an $anchor', () => {
-      const schema: RJSFSchema = {
-        $defs: { I: { ...item, $anchor: 'i' } },
-        type: 'object',
-        properties: { a: { $ref: '#i' } },
-      };
+    const anchored: RJSFSchema = {
+      $defs: { I: { ...item, $anchor: 'i' } },
+      type: 'object',
+      properties: { a: { $ref: '#i' } },
+    };
+
+    it('for a missing property under a $ref to an $anchor, under a root declaring no $schema', () => {
+      const { errors } = customizeValidator().validateFormData({ a: {} }, anchored);
+      expect(errors.find((error) => error.property === '.a.name')).toEqual(
+        expect.objectContaining({
+          title: 'Full name',
+          message: "Instance does not have required property 'Full name'.",
+        }),
+      );
+    });
+
+    it('keeps the raw name of a missing property under a $ref to an $anchor a draft-07 root declares', () => {
+      const schema: RJSFSchema = { $schema: 'http://json-schema.org/draft-07/schema#', ...anchored };
       const { errors } = customizeValidator().validateFormData({ a: {} }, schema);
       expect(errors.find((error) => error.property === '.a.name')).toEqual(
         expect.objectContaining({ title: '', message: 'Instance does not have required property "name".' }),

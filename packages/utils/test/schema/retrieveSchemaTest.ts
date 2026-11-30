@@ -12,6 +12,8 @@ import {
   getRenderedOptionSchema,
   isObject,
   isSchemaObject,
+  JSON_SCHEMA_DRAFT_2019_09,
+  JSON_SCHEMA_DRAFT_2020_12,
   PROPERTIES_KEY,
   retrieveSchema,
   RJSF_PROVENANCE_KEY,
@@ -1850,6 +1852,71 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       };
 
       expect(() => retrieveSchema({ validator: testValidator }, schema, schema)).toThrow('Could not find a definition');
+    });
+    describe('a $ref to an $anchor', () => {
+      const named: RJSFSchema = { $anchor: 'name', type: 'string', title: 'Anchored' };
+      const resolved = { type: 'string', title: 'Anchored', $anchor: 'name', [RJSF_REF_KEY]: '#name' };
+      const retrieveA = (schema: RJSFSchema, formData?: unknown) =>
+        retrieveProperty(testValidator, schema, 'a', schema, formData);
+      it.each<[string, RJSFSchema]>([
+        ['$defs', { $defs: { n: named } }],
+        ['definitions', { definitions: { n: named } }],
+        ['a nested $defs', { $defs: { outer: { $defs: { n: named } } } }],
+        ['a property', { properties: { other: named } }],
+      ])('resolves to the subschema declaring it in %s, under a root declaring no $schema', (_, holder) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          ...holder,
+          properties: { ...holder.properties, a: { $ref: '#name' } },
+        };
+        expect(retrieveA(schema)).toEqual(resolved);
+      });
+      it.each([JSON_SCHEMA_DRAFT_2019_09, JSON_SCHEMA_DRAFT_2020_12])('resolves under a %s root', ($schema) => {
+        const schema: RJSFSchema = {
+          $schema,
+          type: 'object',
+          $defs: { n: named },
+          properties: { a: { $ref: '#name' } },
+        };
+        expect(retrieveA(schema)).toEqual(resolved);
+      });
+      it('resolves the option of an anyOf that names it, which the data is matched against', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          $defs: { n: named },
+          properties: { a: { anyOf: [{ type: 'number', title: 'Number' }, { $ref: '#name' }] } },
+        };
+        const a = retrieveA(schema, 'text');
+        expect(a.anyOf).toEqual([{ type: 'number', title: 'Number' }, { $ref: '#name' }]);
+        const schemaUtils = createSchemaUtils({ validator: testValidator }, schema);
+        expect(schemaUtils.getClosestMatchingOption('text', a.anyOf as RJSFSchema[])).toBe(1);
+        expect(retrieveSchema({ validator: testValidator }, schemaOf(a.anyOf?.[1]), schema)).toEqual(resolved);
+      });
+      it('reads it against the resource holding the $ref, rather than one the root holds beside it', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          $defs: {
+            other: { $id: 'https://example.com/other', $defs: { n: { $anchor: 'name', type: 'number' } } },
+            n: named,
+          },
+          properties: { a: { $ref: '#name' }, b: { $ref: 'https://example.com/other#name' } },
+        };
+        expect(retrieveA(schema)).toEqual(resolved);
+        expect(retrieveProperty(testValidator, schema, 'b', schema)).toMatchObject({ type: 'number' });
+      });
+      it('still throws under a root declaring draft-07, which has no $anchor', () => {
+        const schema: RJSFSchema = {
+          $schema: 'http://json-schema.org/draft-07/schema#',
+          type: 'object',
+          definitions: { n: named },
+          properties: { a: { $ref: '#name' } },
+        };
+        expect(() => retrieveA(schema)).toThrow('Could not find a definition for #name.');
+      });
+      it('still throws for a name no subschema declares', () => {
+        const schema: RJSFSchema = { type: 'object', $defs: { n: named }, properties: { a: { $ref: '#other' } } };
+        expect(() => retrieveA(schema)).toThrow('Could not find a definition for #other.');
+      });
     });
     it('should `resolve` escaped JSON Pointers', () => {
       const schema: RJSFSchema = { $ref: '#/definitions/a~0complex~1name' };

@@ -66,6 +66,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - **BREAKING CHANGE:** Fix `AnyOfField` and `OneOfField` dropping a string, number or boolean the new option holds when the user switches options, as they already kept an array. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide#sanitize-is-a-diff-of-the-field-trees-breaking-change) ([#5994](https://github.com/rjsf-team/react-jsonschema-form/pull/5994), [#5944](https://github.com/rjsf-team/react-jsonschema-form/issues/5944))
 - **BREAKING CHANGE:** Fix `Form` submitting a string unseen where a branch, an option or a new `schema` prop gives its field a date or time `format` whose input can't show it: it drops the string. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide#sanitize-is-a-diff-of-the-field-trees-breaking-change) ([#5994](https://github.com/rjsf-team/react-jsonschema-form/pull/5994), [#5944](https://github.com/rjsf-team/react-jsonschema-form/issues/5944))
 - Fix `ArrayField` rendering no field and no add button for the items past a `prefixItems` or `items` tuple that only `unevaluatedItems` describes, and `Form` dropping them under `omitExtraData` ([#PR_NUMBER](https://github.com/rjsf-team/react-jsonschema-form/pull/PR_NUMBER))
+- Fix `Form` throwing `Could not find a definition` for a `$ref` to an `$anchor` where the root schema declares no `$schema` ([#PR_NUMBER](https://github.com/rjsf-team/react-jsonschema-form/pull/PR_NUMBER))
 
 ## @rjsf/daisyui
 
@@ -142,6 +143,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - **BREAKING CHANGE:** Change `sanitizeDataForNewSchema()` to clear a string a new date or time `format` can't show. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide#sanitize-is-a-diff-of-the-field-trees-breaking-change) ([#5994](https://github.com/rjsf-team/react-jsonschema-form/pull/5994), [#5944](https://github.com/rjsf-team/react-jsonschema-form/issues/5944))
 - Add `formatChangeClears()`, which says whether a change of a field's `format` clears the value it holds ([#5994](https://github.com/rjsf-team/react-jsonschema-form/pull/5994), [#5944](https://github.com/rjsf-team/react-jsonschema-form/issues/5944))
 - Fix `getItemSchema()`, `getDefaultFormState()`, `omitExtraData()` and `sanitizeDataForNewSchema()` reading the items past a `prefixItems` or `items` tuple as undescribed where only `unevaluatedItems` describes them ([#PR_NUMBER](https://github.com/rjsf-team/react-jsonschema-form/pull/PR_NUMBER))
+- Fix `retrieveSchema()` and `getDefaultFormState()` throwing `Could not find a definition` for a `$ref` to an `$anchor` where the root schema declares no `$schema` ([#PR_NUMBER](https://github.com/rjsf-team/react-jsonschema-form/pull/PR_NUMBER))
 
 ## @rjsf/validator-ajv8
 
