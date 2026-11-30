@@ -117,9 +117,10 @@ export function heldOption<T, S extends StrictRJSFSchema, F extends FormContextT
   if (value === undefined || pins(options[selection.index])) {
     return selection.index;
   }
-  const matches = (option: S | undefined) => matchesOption<T, S, F>(schemaUtils, option, formData, discriminator);
+  const matches = (option: S | undefined, isShown = false) =>
+    matchesOption<T, S, F>(schemaUtils, option, formData, discriminator, isShown);
   const isMadeFor = selection.madeFor.some((data) => deepEquals(getByPath(data, discriminator), value));
-  if (isMadeFor && matches(options[selection.index])) {
+  if (isMadeFor && matches(options[selection.index], true)) {
     return selection.index;
   }
   const pinning = options.findIndex(pins);
@@ -130,18 +131,23 @@ export function heldOption<T, S extends StrictRJSFSchema, F extends FormContextT
   }
   // A value no option pins, as a user retyping one leaves it on the way, names another option only where that option
   // matches the data and the selected option doesn't, as a `pattern`, a `not` or a `false` tells them
-  return matches(options[selection.index]) || !options.some(matches) ? selection.index : undefined;
+  return matches(options[selection.index], true) ||
+    !options.some((option, at) => at !== selection.index && matches(option))
+    ? selection.index
+    : undefined;
 }
 
 /** Whether `option` matches `formData` as `getFirstMatchingOption()` matches it: on the declarations of the
  * `discriminator` as written, which a precompiled validator holds functions for, where they can tell it from others,
- * else on the data's `discriminator` value alone where the option declares it, and on the data as a whole where it
- * doesn't. No option, as a cleared selection names, matches none
+ * else on the data's `discriminator` value alone where the option declares it. One that doesn't is matched on the data
+ * as a whole, or, where it is the option shown and a field of its own is invalid, on the value alone, matching whatever
+ * the value where it rejects an empty object too. No option, as a cleared selection names, matches none
  *
  * @param schemaUtils - The schema utilities to match with
  * @param option - The option, retrieved for the field's data
  * @param formData - The field's data
  * @param discriminator - The property the options are told apart by
+ * @param isShown - Whether the option is the one shown, whose half-filled field is no sign it rejects the value
  * @returns - Whether the option matches the data
  */
 function matchesOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
@@ -149,6 +155,7 @@ function matchesOption<T, S extends StrictRJSFSchema, F extends FormContextType>
   option: S | undefined,
   formData: T | undefined,
   discriminator: string,
+  isShown: boolean,
 ): boolean {
   if (option === undefined) {
     return false;
@@ -167,11 +174,32 @@ function matchesOption<T, S extends StrictRJSFSchema, F extends FormContextType>
   ) {
     return true;
   }
+  // Tried before a `true` option, which matches anything, so the index says whether it matches
+  const matchesData = (data: unknown) =>
+    schemaUtils.getFirstMatchingOption(asFieldValue<T>(data), [option, true as unknown as S], discriminator) === 0;
   // An option declaring the discriminator is asked about its value alone, so a half-filled field of its own, which
   // another option doesn't declare, doesn't switch away from it mid-edit
-  const data = selector ? asFieldValue<T>(setByPath({}, discriminator, value, true)) : formData;
-  // Tried before a `true` option, which matches anything, so the index says whether it matches
-  return schemaUtils.getFirstMatchingOption(data, [option, true as unknown as S], discriminator) === 0;
+  const valueAlone = setByPath({}, discriminator, value, true);
+  if (selector) {
+    return matchesData(valueAlone);
+  }
+  const matchesWhole = matchesData(formData);
+  // A boolean option holds no field of its own to be half-filled
+  if (matchesWhole || !isShown || typeof option === 'boolean') {
+    return matchesWhole;
+  }
+  // One declaring none can still reject the value, through a `not`, `additionalProperties` or `propertyNames`. Where
+  // it rejects the data without the value too, a field of its own is invalid, so it is asked whether it takes the value
+  // alone, validated as written since matching asks for a key the option declares. One rejecting `{}` as well, for a
+  // `required` field, can't tell, and keeps the form.
+  // shortcut: one rejecting the value only beside another of its fields, or along with an empty object, keeps the form
+  // while that field is invalid; telling that apart needs the validator's errors for the option, which a precompiled one
+  // doesn't give
+  const { [discriminator]: _, ...withoutValue } = formData as Record<string, unknown>;
+  const rootSchema = schemaUtils.getRootSchema();
+  const target = getValidationTarget<S>(option, rootSchema);
+  const isValid = (data: unknown) => schemaUtils.getValidator().isValid(target, data, rootSchema);
+  return !matchesData(withoutValue) && (isValid(valueAlone) || !isValid({}));
 }
 
 /** Whether `option`'s `discriminator` property pins `value`, read as `findSelectedOptionInXxxOf()` reads it. No option,

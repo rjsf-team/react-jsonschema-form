@@ -1470,8 +1470,7 @@ describe('option selection as form state', () => {
       },
     );
 
-    // A declares no schema for `kind` that accepts it, so B, whose declaration does, is the option the value names
-    it.each<[string, RJSFSchema]>([
+    const rejectingKind: [string, RJSFSchema][] = [
       ['a false declaration', { properties: { kind: false, x: { type: 'string' } } }],
       ['a not requiring it', { properties: { x: { type: 'string' } }, not: { required: ['kind'] } }],
       ['additionalProperties: false', { properties: { x: { type: 'string' } }, additionalProperties: false }],
@@ -1479,6 +1478,15 @@ describe('option selection as form state', () => {
       [
         'a patternProperties entry',
         { properties: { x: { type: 'string' } }, patternProperties: { '^kind$': { type: 'string', pattern: '^a' } } },
+      ],
+    ];
+
+    // A declares no schema for `kind` that accepts it, so B, whose declaration does, is the option the value names
+    it.each<[string, RJSFSchema]>([
+      ...rejectingKind,
+      [
+        'a dependency on its own field',
+        { properties: { x: { type: 'string' } }, dependencies: { x: { not: { required: ['kind'] } } } },
       ],
     ])(
       'switches from an option rejecting a retyped discriminator by %s to the one accepting it (#5982)',
@@ -1499,6 +1507,59 @@ describe('option selection as form state', () => {
 
         expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
         expect(node.querySelector('#root_y')).toBeInTheDocument();
+      },
+    );
+
+    // A rejects the data with or without `kind` for its half-filled `x`, so it is asked about `kind` alone, which it rejects
+    it.each(rejectingKind)(
+      'switches from an option rejecting a retyped discriminator by %s while a field of its own is invalid (#5999)',
+      async (_, a) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { kind: { type: 'string' } },
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            { title: 'A', ...a, properties: { ...a.properties, x: { type: 'string', minLength: 3 } } },
+            { title: 'B', properties: { kind: { type: 'string', pattern: '^b' }, y: { type: 'string' } } },
+          ],
+        };
+        const { node } = createFormComponent({ schema, initialFormData: { x: 'abc' } });
+        await user.type(elementOf(node, '#root_x'), '{Backspace}');
+
+        await user.type(elementOf(node, '#root_kind'), 'b1');
+
+        expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
+        expect(node.querySelector('#root_y')).toBeInTheDocument();
+      },
+    );
+
+    // A declares no schema for `kind` and accepts it alone, or rejects an empty object as well, so its half-filled `x` is
+    // what it rejects
+    it.each<[string, Record<string, unknown>, RJSFSchema]>([
+      ['the plain form', {}, {}],
+      ['omitExtraData with liveOmit', { omitExtraData: true, liveOmit: 'onChange' }, {}],
+      ['the plain form, with x required', {}, { required: ['x'] }],
+    ])(
+      'keeps an option declaring no discriminator with an invalid field of its own through a typed discriminator, %s (#5999)',
+      async (_, props, a) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { kind: { type: 'string' } },
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            { title: 'A', ...a, properties: { x: { type: 'string', minLength: 3 } } },
+            { title: 'B', properties: { kind: { type: 'string', default: 'beta' }, y: { type: 'string' } } },
+          ],
+        };
+        const { node, onChange } = createFormComponent({ schema, initialFormData: { x: 'abc' }, ...props });
+        await user.type(elementOf(node, '#root_x'), '{Backspace}');
+
+        await user.type(elementOf(node, '#root_kind'), 'a');
+
+        expect(selectOf(node, 'root__oneof_select')).toHaveValue('0');
+        expect(node.querySelector('#root_x')).toHaveValue('ab');
+        expect(node.querySelector('#root_y')).not.toBeInTheDocument();
+        expect(onChange.mock.lastCall?.[0].formData).toEqual({ kind: 'a', x: 'ab' });
       },
     );
 
