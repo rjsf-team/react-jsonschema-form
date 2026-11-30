@@ -1661,7 +1661,8 @@ function soleUiSchemaOf<T, S extends StrictRJSFSchema, F extends FormContextType
   });
 }
 
-const DATE_INPUT_TYPES: unknown[] = ['date', 'time', 'datetime-local'];
+/** The types of a native input that shows any string */
+const TEXT_INPUT_TYPES: unknown[] = ['text', 'search', 'email', 'tel', 'url', 'password'];
 
 /** The `format` each stock date or time widget shows a string by, under the names `getWidget()` knows it by. The alternative
  * ones show any string that parses as a date, as a `date-time` input does
@@ -1701,16 +1702,16 @@ function showsString(uiSchema: GenericObjectType | undefined, value: unknown, fi
     return true;
   }
   const { widget, inputType } = getUiOptions(uiSchema);
-  // It takes the place of the date or time type of a native input
-  if (inputType !== undefined && !DATE_INPUT_TYPES.includes(inputType)) {
+  const format = typeof widget === 'string' ? DATE_WIDGET_FORMATS.get(widget) : undefined;
+  if (widget !== undefined && format === undefined) {
     return true;
   }
-  if (typeof widget !== 'string') {
-    return widget !== undefined;
+  // It takes the place of a native input's date or time type, which an alternative widget renders none of
+  if (format !== 'date-time' && TEXT_INPUT_TYPES.includes(inputType)) {
+    return true;
   }
-  const format = DATE_WIDGET_FORMATS.get(widget);
   if (format === undefined) {
-    return true;
+    return false;
   }
   // `DateTimeWidget` reads an `iso-date-time` as one
   const readAs = format === 'datetime' && fieldFormat === 'iso-date-time' ? fieldFormat : format;

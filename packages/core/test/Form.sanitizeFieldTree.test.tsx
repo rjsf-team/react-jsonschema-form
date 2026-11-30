@@ -2064,6 +2064,13 @@ describe('sanitize as a diff of the field trees before and after a change', () =
           ['a text inputType', { p: { 'ui:options': { inputType: 'text' } } }, KEPT, KEPT],
           ['a text inputType of a date widget', { p: { 'ui:widget': 'date', 'ui:inputType': 'text' } }, KEPT, KEPT],
           ['a date inputType', { p: { 'ui:inputType': 'date' } }, KEPT, {}],
+          ['a number inputType', { p: { 'ui:inputType': 'number' } }, KEPT, {}],
+          [
+            'a text inputType alt-date does not read',
+            { p: { 'ui:widget': 'alt-date', 'ui:inputType': 'text' } },
+            KEPT,
+            {},
+          ],
           ['a component', widget(() => <span>custom</span>), KEPT, KEPT],
           ['a memo component', widget(Memo), KEPT, KEPT],
           ['a custom name', widget('next-week'), KEPT, KEPT],
