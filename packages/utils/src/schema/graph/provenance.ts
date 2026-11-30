@@ -36,6 +36,8 @@ interface ProvenanceFields {
    * offering it renders no field of its own beside it to stub them with
    */
   readonly stubsOwnExtraKeys?: boolean;
+  /** For an extra key its parent stubs, which each view of it is flagged as and typed as the stub is */
+  readonly extraKey?: boolean;
 }
 
 /** A copy's provenance: the field it is the schema of, by the graph it was planned in and the seeds and chain the
@@ -134,6 +136,7 @@ function intern<S extends StrictRJSFSchema>(
     fields.optionOf?.setKey,
     JSON.stringify(fields.declared),
     fields.stubsOwnExtraKeys,
+    fields.extraKey,
   ].join('|');
   const interned = table.provenances.get(key);
   if (isProvenanceOf(interned, graph)) {
@@ -150,6 +153,7 @@ function intern<S extends StrictRJSFSchema>(
     optionOf: fields.optionOf,
     declared: fields.declared,
     stubsOwnExtraKeys: fields.stubsOwnExtraKeys,
+    extraKey: fields.extraKey,
   };
   // A printed schema shows its stamp through this rather than the whole graph the stamp points into, as the diff of a
   // failed comparison prints it
@@ -199,6 +203,15 @@ export function childProvenance<S extends StrictRJSFSchema = RJSFSchema>(
  */
 export function stamp<S extends StrictRJSFSchema = RJSFSchema>(schema: S, provenance: Provenance<S>): S {
   return { ...schema, [RJSF_PROVENANCE_KEY]: provenance };
+}
+
+/** Returns `provenance` for an extra key its parent stubs, see `ProvenanceFields.extraKey`
+ *
+ * @param provenance - The provenance of the key's subschema as retrieved
+ * @returns - The interned provenance
+ */
+export function extraKeyProvenance<S extends StrictRJSFSchema = RJSFSchema>(provenance: Provenance<S>): Provenance<S> {
+  return intern(provenance.graph, { ...provenance, extraKey: true }, provenance.parent);
 }
 
 /** Returns the provenance `schema` was stamped with, whatever graph it was planned in

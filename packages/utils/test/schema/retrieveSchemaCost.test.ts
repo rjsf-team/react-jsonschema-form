@@ -722,6 +722,44 @@ describe('the cost of an edit to a wide object', () => {
   });
 });
 
+// An extra key a parent's `then` describes too is merged from its declarations when it is retrieved, so retrieving the
+// object reads each level below it once, for its stub
+describe("the cost of an extra key a parent's then describes too (#5953)", () => {
+  it('reads the data of an extra key nested deeper no more often, each level read when it is retrieved', () => {
+    const root: RJSFSchema = {
+      $defs: {
+        N: {
+          type: 'object',
+          properties: { n: { type: 'string' } },
+          additionalProperties: { $ref: '#/$defs/N' },
+          if: { required: ['n'] },
+          then: { additionalProperties: { title: 'T' } },
+        },
+      },
+      $ref: '#/$defs/N',
+    };
+    // How often the innermost level's data is read
+    const reads = (depth: number) => {
+      let count = 0;
+      let data: object = new Proxy(
+        { n: 'x' },
+        {
+          ownKeys: (target) => {
+            count += 1;
+            return Reflect.ownKeys(target);
+          },
+        },
+      );
+      for (let level = 0; level < depth; level += 1) {
+        data = { n: 'x', k: data };
+      }
+      retrieveSchema({ validator: miniValidator() }, root, root, data);
+      return count;
+    };
+    expect(reads(12)).toBe(reads(2));
+  });
+});
+
 describe("the cost of scoring options under additionalPropertiesWhenAbsent: 'allow' (#5930)", () => {
   // Whether an option stubs the data's extra keys depends on the field offering the options, retrieved for the data,
   // which checks its `if`; a pick made before for the same data needs none of it

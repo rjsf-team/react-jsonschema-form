@@ -1949,6 +1949,144 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         expect(asked[1][0]).toBe(asked[0][0]);
       });
 
+      // The shallow merge keeps `A×B×D`, which retrieval leaves out as a superset of `A×B`, so the field's second option
+      // is `D×B` (#5977 review 6)
+      // Each row of an array reads the lists alike, whether or not an entry's condition keeps them from being remembered
+      it.each<[string, (item: RJSFSchema) => RJSFSchema, unknown]>([
+        ['an object', (item) => item, { b: 'x', d: 'y' }],
+        [
+          'each row of an array',
+          (items) => ({ type: 'array', items }),
+          [
+            { b: 'x', d: 'y' },
+            { b: 'z', d: 'w' },
+          ],
+        ],
+        [
+          'each row of an array beside an entry holding a condition',
+          (item) => ({ type: 'array', items: { ...item, allOf: [...(item.allOf ?? []), { if: true }] } }),
+          [
+            { b: 'x', d: 'y' },
+            { b: 'z', d: 'w' },
+          ],
+        ],
+      ])(
+        'reads the option the form state picks for %s among the lists an allOf conjoins as the field offers them',
+        (_, wrap, formData) => {
+          const req = (key: string): RJSFSchema => ({ properties: { [key]: { type: 'string' } }, required: [key] });
+          const B2 = { ...req('b'), title: 'B2' };
+          const schema = wrap({
+            type: 'object',
+            anyOf: [req('a'), req('d')],
+            allOf: [{ anyOf: [req('b')] }, { anyOf: [req('d'), B2] }],
+          });
+          const asked: RJSFSchema[][] = [];
+          const fieldState: FormFieldState = {
+            selectedOption: (_fieldPath, options) => {
+              asked.push(options);
+              return 1;
+            },
+            isExpanded: () => false,
+          };
+          expect(omitExtraData({ validator: testValidator }, schema, schema, formData, fieldState)).toEqual(formData);
+          const rows = Array.isArray(formData) ? formData.length : 1;
+          expect(asked.map((options) => options.map(({ required }) => required))).toEqual(
+            Array.from({ length: rows }, () => [
+              ['a', 'b'],
+              ['d', 'b'],
+            ]),
+          );
+        },
+      );
+
+      const r = (key: string): RJSFSchema => ({
+        title: key.toUpperCase(),
+        properties: { [key]: { type: 'string' } },
+        required: [key],
+      });
+      // The form's list holds the field's own then, and the then of an allOf entry once, so the option is read in it as
+      // it stands rather than in the list retrieved again from the merge (#5977 review 7)
+      it.each<[string, RJSFSchema, Record<string, string>]>([
+        [
+          'its own then',
+          {
+            anyOf: [r('a'), r('d'), r('c')],
+            allOf: [{ anyOf: [r('d'), r('c'), r('b')] }],
+            if: true,
+            then: { anyOf: [r('b'), r('a')] },
+          },
+          { a: 'x', b: 'y' },
+        ],
+        [
+          "an allOf entry's then",
+          { anyOf: [r('c')], allOf: [{ anyOf: [r('d'), r('b')] }, { if: true, then: { anyOf: [r('c'), r('b')] } }] },
+          { b: 'x', c: 'y' },
+        ],
+      ])(
+        'keeps the data of the option the form shows among the lists an allOf conjoins beside %s',
+        (_, def, formData) => {
+          const schema: RJSFSchema = { type: 'object', ...def };
+          const keys = (options: unknown) => (options as RJSFSchema[]).map(({ required }) => required);
+          const rendered = keys(
+            createSchemaUtils({ validator: testValidator }, schema).retrieveSchema(schema, formData).anyOf,
+          );
+          const shown = rendered.findIndex((required = []) =>
+            Object.keys(formData).every((key) => required.includes(key)),
+          );
+          const asked: unknown[] = [];
+          // The form holds its pick only for the list it was made in
+          const fieldState: FormFieldState = {
+            selectedOption: (_fieldPath, options) => {
+              asked.push(keys(options));
+              return shown;
+            },
+            isExpanded: () => false,
+          };
+          expect(omitExtraData({ validator: testValidator }, schema, schema, formData, fieldState)).toEqual(formData);
+          expect(asked[0]).toEqual(rendered);
+        },
+      );
+
+      it("reads each row's lists anew beside a nested allOf entry whose $ref names a condition", () => {
+        const req = (key: string): RJSFSchema => ({ properties: { [key]: { type: 'string' } }, required: [key] });
+        const items: RJSFSchema = {
+          type: 'object',
+          properties: { k: { type: 'number' } },
+          anyOf: [req('a'), req('b')],
+          allOf: [{ anyOf: [req('a'), req('b')] }, { allOf: [{ $ref: '#/definitions/cond' }] }],
+        };
+        const schema: RJSFSchema = {
+          definitions: {
+            cond: { if: { properties: { k: { const: 1 } }, required: ['k'] }, then: { anyOf: [req('c')] } },
+          },
+          type: 'array',
+          items,
+        };
+        // The `if`, the only schema validated, holds for the row whose `k` is 1
+        testValidator.setReturnValues({ isValid: (_checked, data) => isObject(data) && data.k === 1 });
+        const asked: unknown[] = [];
+        const fieldState: FormFieldState = {
+          selectedOption: (_fieldPath, options) => {
+            asked.push(options.map(({ required }) => required));
+            return 0;
+          },
+          isExpanded: () => false,
+        };
+        try {
+          omitExtraData({ validator: testValidator }, schema, schema, [{ k: 1 }, { k: 2 }], fieldState);
+        } finally {
+          // The answer is a function, which later tests' answers don't replace by running out
+          testValidator.setReturnValues({ isValid: [] });
+        }
+        expect(asked).toEqual([
+          [
+            ['a', 'c'],
+            ['b', 'c'],
+          ],
+          [['a'], ['b']],
+        ]);
+      });
+
       it('keeps the value under a false option the form state says the field shows', () => {
         const schema: RJSFSchema = {
           type: 'object',

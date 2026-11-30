@@ -138,7 +138,7 @@ describe('getAdditionalPropertySchema()', () => {
   it('returns false for a key a matching pattern forbids, whatever the other matching patterns allow', () => {
     const schema: RJSFSchema = { type: 'object', patternProperties: { '^a': { type: 'string' }, c$: false } };
     expect(getAdditionalPropertySchema(schema, 'abc')).toBe(false);
-    expect(getAdditionalPropertySchema(schema, 'ab')).toEqual({ allOf: [{ type: 'string' }] });
+    expect(getAdditionalPropertySchema(schema, 'ab')).toBe(schema.patternProperties!['^a']);
   });
   it('returns the additionalProperties for a key no pattern matches', () => {
     const schema: RJSFSchema = {
