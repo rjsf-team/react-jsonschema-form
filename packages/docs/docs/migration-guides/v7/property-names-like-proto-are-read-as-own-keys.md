@@ -1,5 +1,5 @@
 ---
-title: Property names such as __proto__ and toString are read as own keys
+title: Property names that Object.prototype holds, such as toString, are read as own keys
 description: The `@rjsf/utils` path and property helpers used to read inherited `Object.prototype` members and refuse `__proto__`; they now read and write own keys only. Check where a `ui:order` now places a `__proto__` key, and copy `setByPath()` results with spread.
 packages: ['@rjsf/core', '@rjsf/utils']
 uses: [utils-api, ui-schema]

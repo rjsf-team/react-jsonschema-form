@@ -10,6 +10,7 @@
         "{workspaceRoot}/tsconfig.base.json",
         "{workspaceRoot}/CHANGELOG.md",
         "{workspaceRoot}/packages/*/README.md",
+        "{workspaceRoot}/packages/*/package.json",
         "{workspaceRoot}/packages/*/src/**/*"
       ]
     }

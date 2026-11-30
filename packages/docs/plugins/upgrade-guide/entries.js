@@ -56,7 +56,7 @@ const MAX_DESCRIPTION_LENGTH = 260;
 const FIELDS = ['title', 'description', 'packages', 'uses', 'schema', 'affects', 'deprecated', 'related'];
 /** Docusaurus shows a frontmatter `title` as written, so Markdown in it would show literally. `_` is let through for
  * identifiers such as `ADDITIONAL_PROPERTY_FLAG`. */
-const TITLE_MARKDOWN = /[`*[<]/;
+const TITLE_MARKDOWN = /[`*[<]|\b__|__\b/;
 const SECTIONS = ['Detect', 'Change', 'Verify'];
 const OPTIONAL_LAST_SECTION = "If you can't preserve it";
 const ANCHORS_FILE = '_anchors.json';
@@ -184,7 +184,7 @@ async function loadVersion(siteDir, dir, name, number, { parseFrontMatter, whyUn
     files,
     (file, fileErrors) => {
       const relativePath = path.join(relativeDir, file.name);
-      if (file.name.startsWith('_')) {
+      if (/^[._]/.test(file.name)) {
         return Promise.resolve(undefined);
       }
       if (!file.isFile() || path.extname(file.name) !== '.md') {
@@ -196,7 +196,7 @@ async function loadVersion(siteDir, dir, name, number, { parseFrontMatter, whyUn
     errors,
   );
   const entries = loaded.flatMap((entry) => (entry ? [entry] : []));
-  if (files.every((file) => file.name.startsWith('_'))) {
+  if (files.every((file) => /^[._]/.test(file.name))) {
     errors.push(`${relativeDir}: holds no entries; the ${name} guide page needs at least one \`<id>.md\`.`);
   }
 
@@ -341,7 +341,7 @@ function validateGuideLinks(linkingFiles, name, ids, files, { anchors, pageAncho
         const target = raw.replace(/\.+$/, '');
         const end = start + match.length;
         if (
-          (target === '' && /^['"`]/.test(line.slice(end))) ||
+          (target === '' && /^['"`]\s*\+/.test(line.slice(end))) ||
           line.startsWith('${', end) ||
           /\/(?:blob|tree)\/[^\s()<>"'`*|,[\]]*$/.test(line.slice(0, start))
         ) {
@@ -656,7 +656,9 @@ async function validateLinks(entry, { siteDir, dir, name, ids, whyUnpublished },
     }
     const file = localMarkdownFile(destination);
     if (file === undefined) {
-      return undefined;
+      return ['relative', 'fragment'].includes(linkKind(destination))
+        ? `the link \`${destination}\` goes elsewhere from a row of the ${name} guide page than from the entry's own page; link a \`.md\`/\`.mdx\` file`
+        : undefined;
     }
     if (file === null) {
       return `the link \`${destination}\` has a malformed \`%\` escape`;

@@ -42,6 +42,7 @@ function upgradeGuidePlugin(context) {
         path.join(siteDir, 'versioned_docs', '*', GUIDES_DIR, '**'),
         path.join(repoDir, 'CHANGELOG.md'),
         path.join(repoDir, 'packages', '*', 'README.md'),
+        path.join(repoDir, 'packages', '*', 'package.json'),
         path.join(repoDir, 'packages', '*', 'src', '**', '*'),
       ];
     },
