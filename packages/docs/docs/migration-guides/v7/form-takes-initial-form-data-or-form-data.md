@@ -1,6 +1,6 @@
 ---
 title: Form takes its data as initialFormData or formData
-description: '`Form` took its data only as `formData`, and now also takes `initialFormData`, a seed it reads on mount and on `reset()` and then owns, while `formData` stays the data it shows. Pass one of the two, not both.'
+description: '`Form` takes `initialFormData`, a seed it reads on mount and on `reset()`, or `formData`, the data it shows, as in v6, and a form passed both, which took `formData` silently, now warns in development. Pass one of the two, not both.'
 packages: ['@rjsf/core']
 uses: [form]
 schema: []
@@ -15,7 +15,7 @@ related: [form-data-shows-each-new-value-you-pass, initial-form-data-changes-aft
 
 ## Change
 
-`Form` takes its data through one of two props, as an `<input>` takes `value` or `defaultValue`:
+`Form` takes its data through one of two props, as it did in v6 and as an `<input>` takes `value` or `defaultValue`:
 
 - `initialFormData` is the seed, like `defaultValue`. The form reads it when it mounts and when `reset()` is called, and fills it in with the schema's defaults. On every other render the form ignores it. After mount, the data belongs to the form. Each edit is applied, validated and shown before `onChange` reports it, whatever your handler does with the event.
 - `formData` is the form's data. The form shows what you pass when it mounts, filled in with the schema's defaults, and again whenever you pass another value. An edit is shown as it is made and reported through `onChange`. Pass back what the event reported and nothing changes. Pass another value and the form shows that one. Pass the value you passed before, or a copy of it, and the edit stays shown, see [A form passed formData shows each new value you pass](./form-data-shows-each-new-value-you-pass.md).
