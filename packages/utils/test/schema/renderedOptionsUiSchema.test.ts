@@ -6,7 +6,7 @@ import {
   renderedOptionsUiSchema,
   retrieveSchema,
 } from '../../src/index.ts';
-import { writtenListOf } from '../../src/schema/fieldShownOption.ts';
+import { writtenListOf, writtenOptionIndices } from '../../src/schema/fieldShownOption.ts';
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
 import getTestValidator from '../testUtils/getTestValidator.ts';
@@ -299,8 +299,49 @@ describe('renderedOptionsUiSchema()', () => {
         entries.map((index) => (index === undefined ? undefined : ui[index])),
       );
       expect(renderedOptionTitles({ anyOf: ui }, view, field, englishStringTranslator)).toEqual(titles);
+      // The defaults read the entry the field renders the option with
+      expect(writtenOptionIndices(view.anyOf as RJSFSchema[], own, field)).toEqual(entries.map((index) => index ?? -1));
     },
   );
+
+  it.each<[string, string[], number[]]>([
+    ['narrows', ['b', 'c'], [1, 2]],
+    ['reverses', ['c', 'b', 'a'], [2, 1, 0]],
+  ])(
+    "gives each option a parent's then %s an allOf entry's list of $refs to, written inline, its own option's entry",
+    (_, keys, entries) => {
+      const pinned = (key: string): RJSFSchema => ({
+        title: key.toUpperCase(),
+        properties: { [key]: { type: 'string' } },
+        required: [key],
+      });
+      const root: RJSFSchema = {
+        $defs: { A: pinned('a'), B: pinned('b'), C: pinned('c') },
+        type: 'object',
+        allOf: [
+          {
+            properties: {
+              p: { type: 'object', oneOf: ['A', 'B', 'C'].map((name) => ({ $ref: `#/$defs/${name}` })) },
+            },
+          },
+        ],
+        if: true,
+        then: { properties: { p: { oneOf: keys.map(pinned) } } },
+      };
+      const parent = retrieveSchema({ validator: testValidator }, root, root, { p: {} });
+      const view = retrieveSchema({ validator: testValidator }, parent.properties?.p as RJSFSchema, root, {});
+      const ui: UiSchema[] = [{ 'ui:title': 'U0' }, { 'ui:title': 'U1' }, { 'ui:title': 'U2' }];
+      expect(renderedOptionsUiSchema({ oneOf: ui }, view, root)).toEqual(entries.map((index) => ui[index]));
+    },
+  );
+
+  it('reads the entries of a list holding a null option, as a schema built in code can', () => {
+    const field = { type: 'object', anyOf: [null, { title: 'A', ...A }] } as unknown as RJSFSchema;
+    const view = retrieveSchema({ validator: testValidator }, field, field);
+    const ui = { anyOf: [uiA, uiB] };
+    expect(renderedOptionsUiSchema(ui, view, field)).toEqual([uiA, uiB]);
+    expect(renderedOptionTitles(ui, view, field, englishStringTranslator)).toEqual([undefined, undefined]);
+  });
 
   // The `then` is merged over the dependency's declaration, whose options come first in each pair
   it.each<[string, Record<string, RJSFSchema>]>([

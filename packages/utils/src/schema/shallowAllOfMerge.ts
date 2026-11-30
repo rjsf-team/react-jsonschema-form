@@ -612,7 +612,7 @@ export function sameAnnotations(left: unknown, right: unknown): boolean {
 /** Returns the definition `resolve` finds for `schema` where it only names one, as an inline repeat of it writes it,
  * the annotations written beside the `$ref` over its own, else `schema`
  */
-function namedDefinition(schema: unknown, resolve?: (schema: JSONSchema7) => JSONSchema7 | undefined) {
+export function namedDefinition(schema: unknown, resolve?: (schema: JSONSchema7) => JSONSchema7 | undefined) {
   if (!isSchemaObject(schema) || Object.keys(annotationsPart(schema)).join() !== '$ref') {
     return schema as JSONSchema7Definition;
   }
@@ -854,10 +854,22 @@ export function mergeOptionLists(
         // the list holding both fails; an `anyOf` is met by fewer options, see `withoutSupersets()`
         const offered =
           (!echo || chosen[from].includes(at)) && !(exclusive && crosses(left.leaves, added, lists, right.lists));
+        // A branch's `$ref` echo relabels by its definition's annotations, unless they are the option's already or the
+        // option names the same `$ref`, so a `$ref` both lists name keeps the annotations written beside it. An `allOf`
+        // entry's keeps the option's, as one written inline does, and those of a branch merged before it
+        const sameRef = (written: JSONSchema7Definition) =>
+          isSchemaObject(written) &&
+          isSchemaObject(option) &&
+          written.$ref !== undefined &&
+          written.$ref === option.$ref;
+        const relabel =
+          echo && !dropEqual && !repeats(left, at, sameAnnotations) && !left.written.some(sameRef)
+            ? namedDefinition(option, resolve)
+            : option;
         // An echo's constraints are the option's own already, and merging them again isn't idempotent: it sorts an
         // `enum` and multiplies a list the option holds, so only its annotations are paired
         let paired = offered
-          ? pair(left.option, echo ? annotationsPart(option, true) : option, outside, unchecked, resolve)
+          ? pair(left.option, echo ? annotationsPart(relabel, true) : option, outside, unchecked, resolve)
           : undefined;
         try {
           paired = paired === undefined ? undefined : closedBy(paired, closing);

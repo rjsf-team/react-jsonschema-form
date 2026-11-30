@@ -2525,6 +2525,135 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       };
       expect(retrieveSchema({ validator: testValidator }, root, root)[keyword]).toEqual([{ $ref: '#/$defs/L' }]);
     });
+    it.each(
+      (['anyOf', 'oneOf'] as const).flatMap((keyword) =>
+        (
+          [
+            [
+              'relabels',
+              ['S', 'L'],
+              ['S2', 'L2'],
+              [
+                ['S2', 20],
+                ['L2', 200],
+              ],
+            ],
+            [
+              'adds to',
+              ['S', 'L'],
+              ['S2', 'M', 'L2'],
+              [
+                ['S2', 20],
+                ['L2', 200],
+                ['M', 50],
+              ],
+            ],
+            [
+              'narrows',
+              ['Any'],
+              ['S', 'L'],
+              [
+                ['S', 10],
+                ['L', 100],
+              ],
+            ],
+            [
+              'relabels inline',
+              [weighted('S', 10), weighted('L', 100)],
+              ['S2', 'L2'],
+              [
+                ['S2', 20],
+                ['L2', 200],
+              ],
+            ],
+            [
+              'repeats one of',
+              ['S', 'L'],
+              ['S', 'L2'],
+              [
+                ['S', 10],
+                ['L2', 200],
+              ],
+            ],
+          ] as [string, (string | RJSFSchema)[], string[], [string, unknown][]][]
+        ).map(([name, own, branch, expected]) => [keyword, name, own, branch, expected] as const),
+      ),
+    )(
+      "relabels an %s by the definitions a then's list of $refs names where it %s options equal but for their annotations",
+      (keyword, _, own, branch, expected) => {
+        const ref = (option: string | RJSFSchema): RJSFSchema =>
+          typeof option === 'string' ? { $ref: `#/$defs/${option}` } : option;
+        const root: RJSFSchema = {
+          $defs: {
+            S: weighted('S', 10),
+            L: weighted('L', 100),
+            S2: weighted('S2', 20),
+            M: weighted('M', 50),
+            L2: weighted('L2', 200),
+            Any: anyWeight('Any'),
+          },
+          type: 'object',
+          [keyword]: own.map(ref),
+          if: true,
+          then: { [keyword]: branch.map(ref) },
+        };
+        const options = retrieveSchema({ validator: testValidator }, root, root)[keyword] as RJSFSchema[];
+        expect(
+          options
+            .map((option) => retrieveSchema({ validator: testValidator }, option, root))
+            .map((option) => [option.title, (option.properties as Record<string, RJSFSchema>).w.default]),
+        ).toEqual(expected);
+      },
+    );
+    it.each<[string, RJSFSchema, [string, unknown][]]>([
+      [
+        "beside an allOf entry's list of $refs from the field's, as inline lists",
+        {
+          oneOf: [{ $ref: '#/$defs/S' }, { $ref: '#/$defs/L' }],
+          allOf: [{ oneOf: [{ $ref: '#/$defs/S2' }, { $ref: '#/$defs/L2' }] }],
+        },
+        [
+          ['S', 10],
+          ['L', 100],
+        ],
+      ],
+      [
+        "only in an allOf entry from a parent then's list of $refs",
+        {
+          allOf: [{ oneOf: [{ $ref: '#/$defs/S' }, { $ref: '#/$defs/L' }] }],
+          if: true,
+          then: { oneOf: [{ $ref: '#/$defs/S2' }, { $ref: '#/$defs/L2' }] },
+        },
+        [
+          ['S2', 20],
+          ['L2', 200],
+        ],
+      ],
+      [
+        'titled beside a $ref a then repeats bare from the title written there',
+        {
+          oneOf: [{ $ref: '#/$defs/S', title: 'Mine' }, { $ref: '#/$defs/L' }],
+          if: true,
+          then: { oneOf: [{ $ref: '#/$defs/S' }, { $ref: '#/$defs/L2' }] },
+        },
+        [
+          ['Mine', 10],
+          ['L2', 200],
+        ],
+      ],
+    ])('reads the titles and defaults of a oneOf of $refs %s', (_, lists, expected) => {
+      const root: RJSFSchema = {
+        $defs: { S: weighted('S', 10), L: weighted('L', 100), S2: weighted('S2', 20), L2: weighted('L2', 200) },
+        type: 'object',
+        ...lists,
+      };
+      const options = retrieveSchema({ validator: testValidator }, root, root).oneOf as RJSFSchema[];
+      expect(
+        options
+          .map((option) => retrieveSchema({ validator: testValidator }, option, root))
+          .map((option) => [option.title, (option.properties as Record<string, RJSFSchema>).w.default]),
+      ).toEqual(expected);
+    });
     it.each<[string, RJSFSchema, RJSFSchema[], [string, unknown][]]>([
       [
         "an allOf entry's list",

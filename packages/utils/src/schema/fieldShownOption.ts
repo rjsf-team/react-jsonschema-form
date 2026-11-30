@@ -31,6 +31,7 @@ import {
   equalButForAnnotations,
   isHandedBack,
   keepsDefaultsOf,
+  namedDefinition,
   sameAnnotations,
   sameTitle,
   sourcesOfOption,
@@ -95,18 +96,25 @@ export function optionPlace<S extends StrictRJSFSchema = RJSFSchema>(option: S, 
  * to `false` is, records nothing it was built from, so it stands for none of them, -1, rather than leaving the whole
  * list untraced. Undefined where no position traces every other entry to an option
  */
-function writtenIndices(built: readonly (readonly unknown[])[], options: readonly unknown[]): number[] | undefined {
+function writtenIndices<S extends StrictRJSFSchema>(
+  built: readonly (readonly unknown[])[],
+  options: readonly unknown[],
+  rootSchema: S,
+): number[] | undefined {
+  const resolve = (schema: object) => definitionOf<S>(schema as S, rootSchema);
   const positions = Math.max(1, ...built.map((sources) => sources.length));
   // An option a merge of lists handed back as another list writes it stands for the option of this list it equals but
   // for its annotations: one with its annotations, else one with its title, else the first no other stands for, else
   // the first, as the merge pairs them. One a `customMergeAllOf` hands back is read by its position instead
   const like = (same: (option: unknown, source: unknown) => boolean) => (option: unknown, source: unknown) =>
-    same(option, source) && equalButForAnnotations(option, source);
+    same(namedDefinition(option, resolve), namedDefinition(source, resolve)) &&
+    equalButForAnnotations(option, source, resolve);
+  const relabels = (option: unknown, source: unknown) => equalButForAnnotations(option, source, resolve);
   const passes: [(option: unknown, source: unknown) => boolean, boolean][] = [
     [like(sameAnnotations), true],
     [like(sameTitle), true],
-    [equalButForAnnotations, true],
-    [equalButForAnnotations, false],
+    [relabels, true],
+    [relabels, false],
   ];
   // Where no position traces every option so, one merged again with another list, as a second `allOf` entry's, is
   // read the same way by its source at the position, which the later merge may have copied
@@ -206,43 +214,60 @@ function writtenTrace<S extends StrictRJSFSchema>(view: S, rootSchema: S): Writt
   const built = listed.options.map((option) => builtFrom<S>(option, rootSchema));
   const stamped = isHandedOut(view) ? readProvenance<S>(view, parseSchemaGraph<S>(rootSchema)) : undefined;
   const written = stamped && seedsWrittenList<S>(stamped.graph, stamped.seeds, listed.key);
-  const traced = written && writtenIndices(built, written);
-  const resolve = (schema: object) => definitionOf<S>(schema as S, rootSchema);
-  // Of the options relabelling one option of the field's, the one as written keeps its entry, else those a later list
-  // repeats under its title, else the first; any other is another option of that list, reading no entry
-  const indices = traced?.map((index, at) => {
-    const option = written?.[index];
-    const titled = { title: optionName<S>(option, rootSchema) };
-    const relabels = (sources: readonly unknown[]) =>
-      sources.every((source) => equalButForAnnotations(source, option, resolve));
-    const alike = built.filter((sources, other) => traced[other] === index && relabels(sources));
-    const keeps =
-      [
-        (sources: readonly unknown[]) => sources.length === 1,
-        (sources: readonly unknown[]) => sources.some((source) => source !== option && sameTitle(source, titled)),
-      ].find((keep) => alike.some(keep)) ?? ((sources: readonly unknown[]) => sources === alike[0]);
-    return relabels(built[at]) && !keeps(built[at]) ? -1 : index;
-  });
+  const traced = written && writtenIndices<S>(built, written, rootSchema);
+  const indices = traced && entryIndices<S>(built, written, traced, rootSchema);
   return { listed, built, written, indices };
 }
 
-/** Returns the index in `written`, a field's list as written, of the option each of `options` stands for, as
- * `writtenIndices()` traces it, or undefined where an option can't be traced to one of them
+/** Returns `traced`, the index in `written` each option `built` from its sources stands for, with -1 for each option
+ * reading no uiSchema entry: of the options relabelling one option of the field's, the one as written keeps its
+ * entry, else those a later list repeats under its title, else the first; any other is another option of that list
+ */
+function entryIndices<S extends StrictRJSFSchema>(
+  built: readonly (readonly unknown[])[],
+  written: readonly unknown[],
+  traced: readonly number[],
+  rootSchema: S,
+): number[] {
+  const resolve = (schema: object) => definitionOf<S>(schema as S, rootSchema);
+  // Each option is compared once, and not with itself, as a `null` option can't be
+  const relabelled = traced.map((index, at) =>
+    built[at].every((source) => source === written[index] || equalButForAnnotations(source, written[index], resolve)),
+  );
+  return traced.map((index, at) => {
+    const alike = built.filter((_, other) => traced[other] === index && relabelled[other]);
+    if (!relabelled[at] || alike.length === 1) {
+      return index;
+    }
+    const option = written[index];
+    const titled = { title: optionName<S>(option, rootSchema) };
+    const keeps =
+      [
+        (sources: readonly unknown[]) => sources.length === 1,
+        (sources: readonly unknown[]) =>
+          sources.some((source) => source !== option && sameTitle(namedDefinition(source, resolve), titled)),
+      ].find((keep) => alike.some(keep)) ?? ((sources: readonly unknown[]) => sources === alike[0]);
+    return keeps(built[at]) ? index : -1;
+  });
+}
+
+/** Returns the index in `written`, a field's list as written, of the uiSchema entry each of `options` reads, as
+ * `renderedOptionsUiSchema()` reads them, -1 for one reading none, or undefined where an option can't be traced to one
+ * of them
  *
  * @param options - The options the field renders, or a list a plan merged them into
  * @param written - The field's list as written
  * @param rootSchema - The root schema
- * @returns - The index of each option in `written`, or undefined
+ * @returns - The index of each option's entry in `written`, or undefined
  */
 export function writtenOptionIndices<S extends StrictRJSFSchema>(
   options: readonly unknown[],
   written: readonly unknown[],
   rootSchema: S,
 ): number[] | undefined {
-  return writtenIndices(
-    options.map((option) => builtFrom<S>(option, rootSchema)),
-    written,
-  );
+  const built = options.map((option) => builtFrom<S>(option, rootSchema));
+  const traced = writtenIndices<S>(built, written, rootSchema);
+  return traced && entryIndices<S>(built, written, traced, rootSchema);
 }
 
 /** Returns the `anyOf`/`oneOf` entries of `uiSchema` in the order of the options `view`, a field's schema
@@ -316,7 +341,7 @@ function definitionOf<S extends StrictRJSFSchema>(source: S, rootSchema: S): S |
  * of the field's own list it was built from is named by its uiSchema entry's title first, see
  * `renderedOptionsUiSchema()`, and each other option by its `title`; one a later option equals but for its annotations
  * only relabels, so the later's name alone stands for both, even as the only one, unless the uiSchema names the
- * earlier; an option a branch declares inline is later than an `allOf` entry's, and one of the same name only repeats
+ * earlier; an option a branch declares is later than an `allOf` entry's, and one of the same name only repeats
  * the earlier. A later option repeating more than one option of a list renames none of them, nor does one leaving out
  * a `default` the earlier gives, unless it outranks it, as a branch's does an `allOf` entry's. Where one of them is
  * named, an untitled one is named by its place in its list, as `TranslatableString.OptionPrefix` gives it. An option
@@ -491,7 +516,7 @@ function renderedOptions<S extends StrictRJSFSchema, F extends FormContextType>(
   data: unknown,
 ): RenderedOptions<S> {
   const built = retrieved?.map((entry) => builtFrom<S>(entry, rootSchema));
-  const written = built && writtenIndices(built, options);
+  const written = built && writtenIndices<S>(built, options, rootSchema);
   const offered = written && retrieved ? retrieved : options;
   return {
     views: () =>
