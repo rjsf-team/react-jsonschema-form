@@ -26,6 +26,7 @@ import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
 import {
   expandRefCycle,
   getAdditionalPropertyType,
+  getScoringTarget,
   getValidationTarget,
   resolveMergedOwnRef,
   resolveOwnRef,
@@ -142,6 +143,18 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         $ref: '#/definitions/a',
       });
       expect(getValidationTarget({ type: 'number' }, rootSchema)).toEqual({ type: 'number' });
+    });
+  });
+  describe('getScoringTarget()', () => {
+    it('names an option by its place, and leaves out the required lists of one stating any, as matching scores it', () => {
+      const plain: RJSFSchema = { properties: { x: { type: 'string' } } };
+      const requiring: RJSFSchema = { properties: { x: { type: 'string', minLength: 3 } }, required: ['x'] };
+      const rootSchema: RJSFSchema = { oneOf: [plain, requiring] };
+      expect(getScoringTarget(plain, rootSchema)).toEqual({ $ref: '#/oneOf/0' });
+      // The copy keeps the option's property by its place, and drops the `required` beside it
+      expect(getScoringTarget(requiring, rootSchema)).toEqual({
+        properties: { x: { $ref: '#/oneOf/1/properties/x' } },
+      });
     });
   });
   describe('resolveOwnRef()', () => {

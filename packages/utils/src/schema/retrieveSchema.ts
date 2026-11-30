@@ -77,7 +77,7 @@ import type { GuardChain, Provenance } from './graph/provenance.ts';
 import { childField, collapses, restartSeeds } from './graph/recursionRule.ts';
 import type { ContainmentEdge, FieldPosition } from './graph/recursionRule.ts';
 import { schemaFrom, schemaOfBoolean } from './graph/schemaFrom.ts';
-import { pointerTo, withVariantId } from './graph/validationTargets.ts';
+import { pointerTo, scoringTarget, withVariantId } from './graph/validationTargets.ts';
 import { constrainsValue, EXCLUDED_STUB_KEYWORDS, EXTRA_KEY_KEYWORDS, UNSTUBBABLE_KEYWORDS } from './schemaKeywords.ts';
 
 /** Retrieves the schema of one field: the `schema` with its own `$ref`, `allOf`, `if`/`then`/`else`, `dependencies`
@@ -516,6 +516,21 @@ export function dependencyOption<S extends StrictRJSFSchema, F extends FormConte
 export function getValidationTarget<S extends StrictRJSFSchema = RJSFSchema>(schema: S, rootSchema: S): S {
   const { graph, node } = nodeOfSchema<S>(schema, rootSchema);
   return pointerTo<S>(graph, node) ?? withVariantId<S>(schema);
+}
+
+/** Returns the schema `getFirstMatchingOption()` scores `schema` with as an `anyOf`/`oneOf` option: its place in
+ * `rootSchema`, or a copy without the `required` lists and `dependencies` names in its scope where it states any, so
+ * data that has yet to fill in a key the option requires still matches it. An option declaring no `properties` keeps its
+ * `required`s, which are what it is chosen by. A precompiled validator holds a function for it wherever the root holds
+ * the schema as an option.
+ *
+ * @param schema - The option to score data against
+ * @param rootSchema - The root schema it belongs to
+ * @returns - The schema to hand the validator
+ */
+export function getScoringTarget<S extends StrictRJSFSchema = RJSFSchema>(schema: S, rootSchema: S): S {
+  const { graph, node } = nodeOfSchema<S>(schema, rootSchema);
+  return scoringTarget<S>(graph, node, false);
 }
 
 /** Returns whether `data` satisfies the `if` `condition`: a schema one is checked as `getValidationTarget()` names it,
