@@ -75,9 +75,10 @@ export interface Seed {
 }
 
 /** A path of steps from a field's own seeds to a seed declared inside a branch or an `allOf` entry. A `then`/`else` or
- * `dependencies` entry or the option of one the data picks (`b<node>`) is merged over the schema declaring it and an `allOf` entry (`a<node>`) is
- * conjoined with it, so the seeds of each step are merged first and then into the seeds around them the same way. A
- * chosen option (`o<node>`) is merged over the whole field wherever it sits, as the form merges the option it renders.
+ * `dependencies` entry or the option of one the data picks (`b<node>`) is merged over the schema declaring it and an
+ * `allOf` entry (`a<node>`) is conjoined with it, so the seeds of each step are merged first and then into the seeds
+ * around them the same way. A chosen option (`o<node>`) is merged over the whole field wherever it sits, as the form
+ * merges the option it renders.
  */
 type Scope = readonly string[];
 
@@ -606,8 +607,8 @@ function mergeOver<S extends StrictRJSFSchema>(part: Part<S>, branch: Part<S>): 
 }
 
 /** Merges the branch declared at `node` into `part` as `mergeOver()` does, with the branch's chains scoped by `kind`
- * (`b` for a `then`/`else`, a `dependencies` entry or its option the data picks, `o` for a chosen option), so that a child they seed is merged
- * the same way
+ * (`b` for a `then`/`else`, a `dependencies` entry or its option the data picks, `o` for a chosen option), so that a
+ * child they seed is merged the same way
  */
 function mergeBranch<S extends StrictRJSFSchema>(
   part: Part<S>,

@@ -583,6 +583,18 @@ export function sourcesOfOption(option: object): readonly unknown[] | undefined 
   return optionSources.get(option);
 }
 
+/** The options a merge of option lists handed back as written, see `mergeOptionLists()` */
+const handedBack = new WeakSet<object>();
+
+/** Returns whether a merge of option lists handed `option` back as written, as an option no other list changed
+ *
+ * @param option - The option
+ * @returns - Whether a merge of option lists handed it back
+ */
+export function isHandedBack(option: unknown): boolean {
+  return isSchemaObject(option) && handedBack.has(option);
+}
+
 /** Whether options `left` and `right` hold the same `title`. A boolean option holds none */
 export function sameTitle(left: unknown, right: unknown): boolean {
   const title = (left as JSONSchema7 | null)?.title;
@@ -765,10 +777,14 @@ export function mergeOptionLists(
     const claims: [JSONSchema7Definition[], number][] = [];
     const firstKeys: (JSONSchema7Definition[] | undefined)[] = list.map(() => undefined);
     for (const [from, held] of echoes.entries()) {
-      for (const at of exact[from] === undefined ? held : []) {
+      for (const at of held) {
         const key = keyOf(merged[from], at);
         firstKeys[at] ??= key;
-        if (!claims.some(([claimed, claim]) => sameKey(claimed, key) || claim === at) && !alone.has(at)) {
+        if (
+          exact[from] === undefined &&
+          !claims.some(([claimed, claim]) => sameKey(claimed, key) || claim === at) &&
+          !alone.has(at)
+        ) {
           claims.push([key, at]);
         }
       }
@@ -776,8 +792,14 @@ export function mergeOptionLists(
     const taken = new Set([...alone, ...claims.map(([, at]) => at)]);
     const chosen = merged.map((left, from, built) => {
       const held = echoes[from];
-      if (exact[from] !== undefined) {
-        return [exact[from]];
+      const own = exact[from];
+      if (own !== undefined) {
+        // An echo none takes pairs with the first option it echoes, an exact match or not, only for a branch's list:
+        // where an `allOf` entry's list comes after a branch's, such an echo is an option the branch left out
+        const added = dropEqual
+          ? []
+          : held.filter((at) => !taken.has(at) && sameKey(firstKeys[at] as JSONSchema7Definition[], keyOf(left, at)));
+        return [own, ...added].filter((at) => right.rows[at].join() === right.rows[own].join());
       }
       const offered = held.filter((at) => {
         const key = keyOf(left, at);
@@ -853,8 +875,12 @@ export function mergeOptionLists(
   }
   return merged.map(({ option, sources }) => {
     // An option handed back as written is one no merge built
-    if (isSchemaObject(option) && !sources.includes(option)) {
-      optionSources.set(option, sources);
+    if (isSchemaObject(option)) {
+      if (sources.includes(option)) {
+        handedBack.add(option);
+      } else {
+        optionSources.set(option, sources);
+      }
     }
     return { option, sources };
   });

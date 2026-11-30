@@ -29,6 +29,7 @@ import { readProvenance } from './graph/provenance.ts';
 import retrieveSchema, { getValidationTarget, OPTION_KEYWORDS } from './retrieveSchema.ts';
 import {
   equalButForAnnotations,
+  isHandedBack,
   keepsDefaultsOf,
   sameAnnotations,
   sameTitle,
@@ -96,32 +97,38 @@ export function optionPlace<S extends StrictRJSFSchema = RJSFSchema>(option: S, 
  */
 function writtenIndices(built: readonly (readonly unknown[])[], options: readonly unknown[]): number[] | undefined {
   const positions = Math.max(1, ...built.map((sources) => sources.length));
-  for (let at = 0; at < positions; at += 1) {
-    const indices = built.map((sources) =>
-      options.findIndex((option) => sourcesOf(option).every((source, i) => sources[at + i] === source)),
-    );
-    // An option handed back as another list writes it stands for the option of this list it equals but for its
-    // annotations: one with its annotations, else one with its title, else the first no other stands for, else the
-    // first, as the merge pairs them
-    const like = (same: (option: unknown, source: unknown) => boolean) => (option: unknown, source: unknown) =>
-      same(option, source) && equalButForAnnotations(option, source);
-    const passes: [(option: unknown, source: unknown) => boolean, boolean][] = [
-      [like(sameAnnotations), true],
-      [like(sameTitle), true],
-      [equalButForAnnotations, true],
-      [equalButForAnnotations, false],
-    ];
-    for (const [equal, unclaimed] of passes) {
-      for (const [entry, sources] of built.entries()) {
-        if (indices[entry] < 0 && sources.length === 1) {
-          indices[entry] = options.findIndex(
-            (option, index) => (!unclaimed || !indices.includes(index)) && equal(option, sources[0]),
-          );
+  // An option a merge of lists handed back as another list writes it stands for the option of this list it equals but
+  // for its annotations: one with its annotations, else one with its title, else the first no other stands for, else
+  // the first, as the merge pairs them. One a `customMergeAllOf` hands back is read by its position instead
+  const like = (same: (option: unknown, source: unknown) => boolean) => (option: unknown, source: unknown) =>
+    same(option, source) && equalButForAnnotations(option, source);
+  const passes: [(option: unknown, source: unknown) => boolean, boolean][] = [
+    [like(sameAnnotations), true],
+    [like(sameTitle), true],
+    [equalButForAnnotations, true],
+    [equalButForAnnotations, false],
+  ];
+  // Where no position traces every option so, one merged again with another list, as a second `allOf` entry's, is
+  // read the same way by its source at the position, which the later merge may have copied
+  for (const spanned of [false, true]) {
+    for (let at = 0; at < positions; at += 1) {
+      const indices = built.map((sources) =>
+        options.findIndex((option) => sourcesOf(option).every((source, i) => sources[at + i] === source)),
+      );
+      for (const [equal, unclaimed] of passes) {
+        for (const [entry, sources] of built.entries()) {
+          const single = sources.length === 1;
+          const source = single ? sources[0] : sources[at];
+          if (indices[entry] < 0 && (single ? isHandedBack(source) : spanned)) {
+            indices[entry] = options.findIndex(
+              (option, index) => (!unclaimed || !indices.includes(index)) && equal(option, source),
+            );
+          }
         }
       }
-    }
-    if (indices.every((index, entry) => index >= 0 || built[entry][0] === false)) {
-      return indices;
+      if (indices.every((index, entry) => index >= 0 || built[entry][0] === false)) {
+        return indices;
+      }
     }
   }
   return undefined;
@@ -227,8 +234,9 @@ export function writtenOptionIndices<S extends StrictRJSFSchema>(
  * a merge of lists rebuilt, as an `allOf` or a `then` holding a list beside the field's own rebuilds them, stands for
  * the option of the field's own list it was built from, so each option the field renders reads that option's entry.
  * The entries are returned as they stand where the order is the same, where the field declares no list of its own, as
- * one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as one a
- * `customMergeAllOf` merges from two options can't; each option then reads the entry at its own position
+ * one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as under a
+ * `customMergeAllOf`, which keeps no record of what it built or handed back; each option then reads the entry at its
+ * own position
  *
  * @param uiSchema - The field's uiSchema
  * @param view - The field's schema as `retrieveSchema()` handed it out
@@ -393,18 +401,20 @@ export function renderedOptionTitles<
           /(?<!\/(?:properties|patternProperties|definitions|\$defs|dependencies|dependentSchemas))\/(?:then|else|dependencies)(?=\/)/g,
         )?.length ?? 0,
     );
-    // A later source relabels an earlier one only where it repeats no other option of that list, so the options it
-    // stands for read apart, and, unless it outranks it, drops no `default` of its, since one without a `default`
-    // stands for each option differing in theirs rather than renaming it
+    // A later source relabels an earlier one only where it repeats no other option of a list but a later one it doesn't
+    // outrank, as a branch's source outranks a later `allOf` entry's, so the options it stands for read apart, and,
+    // unless it outranks it, drops no `default` of its, since one without a `default` stands for each option differing
+    // in theirs rather than renaming it
     const relabels = (slot: number, best: number) =>
       (ranks[slot] === ranks[best]
         ? slot > best && keepsDefaultsOf(sources[slot], sources[best])
         : ranks[slot] > ranks[best]) &&
-      (repeats.get(sources[slot]) ?? []).slice(0, slot).every((list) => list.size < 2);
+      (repeats.get(sources[slot]) ?? []).every((list, at) => list.size < 2 || (at > slot && ranks[at] >= ranks[slot]));
     const groups = sources.map((source) => sources.findIndex((other) => equalButForAnnotations(source, other)));
     const placeOfGroup = (group: number) => {
       const members = [...groups.keys()].filter((slot) => groups[slot] === group);
-      const titled = members.filter((slot) => own[slot] !== undefined);
+      const titled = members.filter((slot) => own[slot] !== undefined).sort((one, other) => ranks[one] - ranks[other]);
+      // Read from the lowest rank, since the merge takes a branch's list before the entries it lists the field in
       const latest = titled.reduce((best, slot) => (relabels(slot, best) ? slot : best), titled[0]);
       return (
         members.find((slot) => fromUi[slot]) ??

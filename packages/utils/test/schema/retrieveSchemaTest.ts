@@ -2436,6 +2436,59 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         expect(options).toEqual([w('Small', expected[0]), w('Large', expected[1])]);
       },
     );
+    // An option of the then no other takes pairs with the first it echoes, though that one took another by its title
+    const weighted = (title: string, value: number): RJSFSchema => ({
+      title,
+      properties: { w: { type: 'number', default: value } },
+    });
+    it.each<[string, RJSFSchema[], RJSFSchema[], [string, unknown][]]>([
+      [
+        'adds an option between',
+        [weighted('S', 10), weighted('L', 100)],
+        [weighted('S', 20), weighted('M', 50), weighted('L', 200)],
+        [
+          ['S', 20],
+          ['M', 50],
+          ['L', 200],
+        ],
+      ],
+      [
+        'repeats two of',
+        [weighted('S', 10), weighted('S', 50), weighted('L', 100)],
+        [weighted('S', 20), weighted('S', 60), weighted('L', 200)],
+        [
+          ['S', 20],
+          ['S', 60],
+          ['L', 200],
+        ],
+      ],
+      [
+        'keeps the annotations of',
+        [weighted('S', 10), weighted('L', 100)],
+        [weighted('S', 10), weighted('M', 50), weighted('L', 100)],
+        [
+          ['S', 10],
+          ['M', 50],
+          ['L', 100],
+        ],
+      ],
+    ])('offers each option of a then that %s options equal but for their defaults', (_, own, branch, expected) => {
+      const options = retrieved({ type: 'object', anyOf: own, if: true, then: { anyOf: branch } })
+        .anyOf as RJSFSchema[];
+      expect(
+        options.map((option) => [option.title, (option.properties as Record<string, RJSFSchema>).w.default]),
+      ).toEqual(expected);
+    });
+    it("offers an option a then adds beside one relabelling the field's by its title", () => {
+      const phone: RJSFSchema = { title: 'Phone', type: 'string' };
+      const num: RJSFSchema = { title: 'Num', type: 'number' };
+      const options = retrieved({
+        anyOf: [phone, num],
+        if: true,
+        then: { anyOf: [{ ...phone, description: 'x' }, { title: 'Email', type: 'string' }, num] },
+      }).anyOf as RJSFSchema[];
+      expect(options.map(({ title }) => title)).toEqual(['Phone', 'Email', 'Num']);
+    });
     it('pairs an option with each option of an allOf entry differing only in its annotations, which none other claims', () => {
       const options = retrieved({
         type: 'object',

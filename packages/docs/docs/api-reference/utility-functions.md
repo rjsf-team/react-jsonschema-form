@@ -2996,6 +2996,7 @@ An option equal to a later one but for its annotations is named by the later alo
 A later option repeating more than one option of a list renames none of them, nor does one that leaves out a `default` the earlier gives, unless it outranks it, as a branch's does an `allOf` entry's.
 An option built from a single option, or from options with no two different names, has no title and is labelled as any other option is.
 So is one whose entry has a `ui:title` where the field has no list of its own, as when its lists sit only in `allOf` entries, since the entries then describe the options at their positions.
+Known limitation: an option a `then` narrows an `allOf` entry's list to, merged again with a second entry's list, is titled after the `title`s of the options it was built from, as "B, C", rather than by its `uiSchema` entry's `ui:title`.
 
 #### Parameters
 
@@ -3015,7 +3016,8 @@ Returns the `uiSchema.anyOf`/`uiSchema.oneOf` entries of a field in the order of
 An entry describes the option at its index in the field's list as written.
 Where an `allOf` entry, or a `then` or `else`, holds a list beside the field's own, each option the field renders is one of its own options merged with one of the other list's, and it reads the entry of the option of its own list it was built from.
 An option a merge hands back as another list writes it, as a `then` narrowing or reordering the list does, reads the entry of the option of the field's list it equals, else of the one it equals but for its annotations with the same `title`, else of the first such option no other reads, else of the first such option.
-The entries come back as they stand where the field declares no list of its own, as one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as one a `customMergeAllOf` merges from two options can't, since it keeps no record of what it was built from; each option then reads the entry at its own position.
+So does such an option merged again with another list, as a second `allOf` entry's.
+The entries come back as they stand where the field declares no list of its own, as one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as under a `customMergeAllOf`, which keeps no record of what it built or handed back; each option then reads the entry at its own position.
 
 #### Parameters
 
@@ -4102,6 +4104,7 @@ Every other key is stubbed as the field's keywords and the option's describe it,
 The options of an object field are handed out without stubs; a field of any other type renders no field of its own beside the option, so it leaves the option to stub its own extra keys.
 A selected option that offers options of its own renders a field of its own beside them, which takes the extra keys of the field, the option and the option it selects in turn (see [`getRenderedOptionSchema()`](#getrenderedoptionschemas-extends-strictrjsfschema--rjsfschema)), so the field stubs none and is handed out without its `additionalProperties`, `patternProperties` and `unevaluatedProperties`, marked with a flag.
 Without a `selectedOption`, the extra keys are stubbed for the field alone, a key an option declares included.
+Known limitation: where a field's list sits only in a parent's `allOf` entry, an option a parent's `then` or `else` adds to it that differs from the entry's options only in its annotations, as a `default`, is left out, since the entry's list is conjoined after the branch's and reads it as an option the branch left out.
 
 #### Parameters
 

@@ -190,6 +190,42 @@ describe('renderedOptionsUiSchema()', () => {
     expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual(entries);
   });
 
+  // A customMergeAllOf hands back the then's options, copies of the field's as parsed JSON holds them, as written,
+  // which replace the field's, so each reads the entry at its own position
+  it.each<[string, RJSFSchema[]]>([
+    ['narrows', [{ ...B }, { ...C }]],
+    ['reorders', [{ ...C }, { ...A }]],
+  ])(
+    "gives each option of a then that %s the field's list the entry at its position under a customMergeAllOf",
+    (_, branch) => {
+      const customMergeAllOf = (schema: RJSFSchema) => shallowAllOfMerge(schema) as RJSFSchema;
+      const root = structuredClone({
+        type: 'object',
+        properties: { p: { type: 'object', oneOf: [A, B, C] } },
+        if: true,
+        then: { properties: { p: { oneOf: branch } } },
+      }) as RJSFSchema;
+      const view = retrieveSchema({ validator: testValidator, customMergeAllOf }, root, root, {});
+      expect(entriesOf(view.properties?.p as RJSFSchema, root, customMergeAllOf)).toEqual([uiA, uiB]);
+    },
+  );
+
+  // The option the then keeps is merged again with the second entry's, so it is traced through its first source
+  it("gives the option a parent's then narrows an allOf entry's list to, merged with another entry's, its own entry", () => {
+    const pinned = (kind: string): RJSFSchema => ({ properties: { [kind]: { type: 'string' } }, required: [kind] });
+    const root = structuredClone({
+      type: 'object',
+      allOf: [
+        { properties: { p: { type: 'object', oneOf: [pinned('a'), pinned('b')] } } },
+        { properties: { p: { oneOf: [pinned('c')] } } },
+      ],
+      if: true,
+      then: { properties: { p: { oneOf: [pinned('b')] } } },
+    }) as RJSFSchema;
+    const view = retrieveSchema({ validator: testValidator }, root, root, {});
+    expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual([uiB]);
+  });
+
   // The `then` is merged over the dependency's declaration, whose options come first in each pair
   it.each<[string, Record<string, RJSFSchema>]>([
     ['only branches declare', {}],
@@ -609,15 +645,17 @@ describe('renderedOptionTitles()', () => {
       ['S', 'L'],
     ],
     ['one option', [sizedOf('Small', 10)], ['Any']],
-  ])("titles %s a parent's then's more general option echoes", (_, options, expected) => {
-    const root = structuredClone({
-      type: 'object',
-      properties: { p: { type: 'object', anyOf: options } },
-      if: true,
-      then: { properties: { p: { anyOf: [titled('Any', sizedOf())] } } },
-    }) as RJSFSchema;
-    expect(propertyTitlesOf(root)).toEqual(expected);
-  });
+  ])(
+    "titles %s a parent's then's more general option echoes, on the parent or in its allOf entry",
+    (_, options, expected) => {
+      const then = { if: true, then: { properties: { p: { anyOf: [titled('Any', sizedOf())] } } } };
+      const p = { type: 'object', anyOf: options };
+      const onParent = structuredClone({ type: 'object', properties: { p }, ...then }) as RJSFSchema;
+      const inEntry = structuredClone({ type: 'object', allOf: [{ properties: { p } }], ...then }) as RJSFSchema;
+      expect(propertyTitlesOf(onParent)).toEqual(expected);
+      expect(propertyTitlesOf(inEntry)).toEqual(expected);
+    },
+  );
 
   it('titles each option one later option relabels by its own title, as it repeats more than one of them', () => {
     const field = structuredClone({
