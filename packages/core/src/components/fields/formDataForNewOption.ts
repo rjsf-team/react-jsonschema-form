@@ -494,7 +494,7 @@ export default function formDataForNewOption<
      * `oneOf`, where a value both options hold can't be submitted */
     const listsScalar = ({ const: constant, enum: values = [] }: S) => {
       const listed: unknown[] = [constant, ...values];
-      return getXxxOfKey<S>(parentSchema ?? {}) === ANY_OF_KEY && listed.includes(formData);
+      return parentSchema !== undefined && getXxxOfKey<S>(parentSchema) === ANY_OF_KEY && listed.includes(formData);
     };
     /** Computes what the field holds when it held nothing, for an option whose defaults are an object: `sanitized`,
      * what `sanitizeDataForNewSchema()` made of nothing for the option, filled with the defaults of the field holding
