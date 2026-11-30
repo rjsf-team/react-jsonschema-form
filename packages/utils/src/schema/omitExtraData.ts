@@ -6,7 +6,16 @@ import {
   getAdditionalPropertySchema,
   getMatchingPatternProperties,
 } from '../additionalPropertiesUtils.ts';
-import { ADDITIONAL_PROPERTY_FLAG } from '../constants.ts';
+import {
+  ADDITIONAL_PROPERTY_FLAG,
+  ANY_OF_KEY,
+  DEPENDENCIES_KEY,
+  ELSE_KEY,
+  IF_KEY,
+  ONE_OF_KEY,
+  REF_KEY,
+  THEN_KEY,
+} from '../constants.ts';
 import getDiscriminatorFieldFromSchema from '../getDiscriminatorFieldFromSchema.ts';
 import getRenderedOptionSchema from '../getRenderedOptionSchema.ts';
 import getSchemaType from '../getSchemaType.ts';
@@ -400,7 +409,9 @@ export default function omitExtraData<
     }
     let winning: unknown;
     if (fieldState) {
-      winning = oneOf[fieldShownOption<S, F>(context, fieldState, path, childSchema, oneOf, rootSchema, source)];
+      const retrieved = renderedLists.has(oneOf) ? oneOf : undefined;
+      winning =
+        oneOf[fieldShownOption<S, F>(context, fieldState, path, childSchema, oneOf, rootSchema, source, retrieved)];
     } else {
       // `additionalProperties: false` is relaxed for matching only, so the data's extra keys don't rule out the option
       // that is then applied with it, to omit them
@@ -499,6 +510,8 @@ export default function omitExtraData<
    * this call's `rootSchema`, which is why it lives here rather than at module scope
    */
   const mergedAllOfSchemas = new WeakMap<object, S | JSONSchema7Definition>();
+  const retrievedListSchemas = new WeakMap<object, S>();
+  const renderedLists = new WeakSet<readonly unknown[]>();
 
   /** Resolves the reference of one `allOf` entry. Only its own `$ref` needs resolving: the merge would hoist it rather
    * than follow it, where the ones below are resolved as `omit()` reaches them
@@ -508,6 +521,45 @@ export default function omitExtraData<
    */
   function resolveAllOfEntry(entry: JSONSchema7Definition): JSONSchema7Definition {
     return isSchemaObject<S>(entry) ? resolveOwnRef<S>(entry, rootSchema, context.customMergeAllOf) : entry;
+  }
+
+  /** Returns `merged`, the `allOf` of `schemaDef` merged, with the `anyOf`/`oneOf` lists it conjoins as retrieval
+   * builds them, which leaves out options the shallow merge keeps, so the option the field shows is read among those
+   * it offers. `schemaDef` is retrieved with its conditions, so each list is the one the form renders. A list alone is
+   * merged as retrieval merges it, and lists of a schema none of whose entries holds a condition are remembered for
+   * the rest of this call, since nothing else in the data changes which options they offer. The others are recorded
+   * in `renderedLists`, so the field's option is read in them as they stand rather than in a retrieval that applies
+   * the conditions again
+   */
+  function withRetrievedLists(merged: S, schemaDef: S, allOf: NonNullable<S['allOf']>, source: unknown): S {
+    // The shallow merge flattens nested `allOf`s, so their lists are conjoined too
+    const flat = (entry: unknown): S[] =>
+      isObject(entry) ? [entry as S, ...(Array.isArray(entry.allOf) ? entry.allOf.flatMap(flat) : [])] : [];
+    const entries = [schemaDef, ...allOf.map(resolveAllOfEntry).flatMap(flat)];
+    const keywords = ([ANY_OF_KEY, ONE_OF_KEY] as const).filter(
+      (keyword) => entries.filter((entry) => Array.isArray(entry[keyword])).length > 1,
+    );
+    if (keywords.length === 0 || context.customMergeAllOf) {
+      return merged;
+    }
+    const remembered = retrievedListSchemas.get(schemaDef);
+    if (remembered) {
+      return remembered;
+    }
+    const retrieved = retrieveSchema<unknown, S, F>(context, schemaDef, rootSchema, source);
+    const rebuilt = { ...merged, ...Object.fromEntries(keywords.map((keyword) => [keyword, retrieved[keyword]])) };
+    // A nested entry's `$ref` isn't followed here, so the condition it may name keeps the lists from being remembered
+    const conditional = [IF_KEY, THEN_KEY, ELSE_KEY, DEPENDENCIES_KEY, REF_KEY];
+    if (!entries.some((entry) => conditional.some((key) => key in entry))) {
+      retrievedListSchemas.set(schemaDef, rebuilt);
+    } else {
+      // Only a list retrieved for this data is read as it stands; a remembered one holds options retrieved for the
+      // first data the call met
+      for (const list of keywords.map((keyword) => retrieved[keyword]).filter(Array.isArray)) {
+        renderedLists.add(list);
+      }
+    }
+    return rebuilt;
   }
 
   /** Returns the merge of a schema's `allOf`, made once per schema object and remembered for the rest of this call.
@@ -589,7 +641,7 @@ export default function omitExtraData<
       if (merged === undefined) {
         return undefined;
       }
-      localSchema = merged;
+      localSchema = withRetrievedLists(merged, schemaDef, allOf, source);
       // Schemas whose allOf entries contain if/then/else keywords may not fully merge: the merger
       // can only hoist one if/then/else triple to the parent level, so additional entries stay in
       // allOf. Process any that remain so their conditional properties are not silently dropped.

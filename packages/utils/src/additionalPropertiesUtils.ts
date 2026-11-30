@@ -239,7 +239,13 @@ function describesKey<S extends StrictRJSFSchema>(schema: S, key: string, readsU
   if (schema.patternProperties) {
     const matchingPatterns: unknown[] = Object.values(getMatchingPatternProperties<S>(schema, key));
     if (matchingPatterns.length > 0) {
-      return matchingPatterns.includes(false) ? false : patternConjunction<S>(schema, matchingPatterns);
+      if (matchingPatterns.includes(false)) {
+        return false;
+      }
+      // A lone pattern describes the key as written, so a list it narrows with an `allOf` is traced to its own
+      return matchingPatterns.length === 1 && isSchemaObject<S>(matchingPatterns[0])
+        ? matchingPatterns[0]
+        : patternConjunction<S>(schema, matchingPatterns);
     }
   }
   return additionalPropertiesKeyword<S>(
@@ -249,11 +255,11 @@ function describesKey<S extends StrictRJSFSchema>(schema: S, key: string, readsU
 
 /** Returns the schema an object says applies to a `key` its own `properties` don't name, so that everything that
  * renders such a property, seeds it or decides whether it is allowed at all reads one answer rather than its own. A key
- * one or more `patternProperties` patterns match is described by all of them together, returned as an `allOf` for the
- * caller to resolve into the one schema that describes it, the same object for every key the same patterns match; a
- * `false` among them rejects the key whatever the others allow, since no value satisfies it. A key no pattern matches
- * is `additionalProperties`' to describe, `false` and `true` included, read with the precedence
- * `additionalProperties` and `unevaluatedProperties` have.
+ * one `patternProperties` pattern matches is described by its subschema itself, and a key several match by all of them
+ * together, returned as an `allOf` for the caller to resolve into the one schema that describes it, the same object
+ * for every key the same patterns match; a `false` among them rejects the key whatever the others allow, since no
+ * value satisfies it. A key no pattern matches is `additionalProperties`' to describe, `false` and `true` included,
+ * read with the precedence `additionalProperties` and `unevaluatedProperties` have.
  *
  * A schema `retrieveSchema()` joined with the option selected beside it answers for the object and for the option
  * apart, and conjoins the two: the object's `unevaluatedProperties` says nothing about a key the option evaluates.

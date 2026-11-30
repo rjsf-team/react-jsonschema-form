@@ -1969,6 +1969,13 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
         props,
         mergesOwnSubschemas(view.schema)
           ? (data) => {
+              // The field's own list is rendered for its data, or for any value it starts at, as the fold last merged
+              // it, decided by the defaults of its last pass, which hold that value, so a condition reading a property
+              // with a default renders the list that default leaves. A list adopted from an `allOf` entry is read in
+              // the option the fold picked, whose merged schema no longer renders the others
+              if (adopted === undefined && (data === rawFormData || rawFormData === undefined)) {
+                return mergedSchemaOf<S, F>(context, view);
+              }
               const { graph, seeds, declared } = view.field;
               return retrieveField<S, F>(context, rootProvenance<S>(graph, seeds, declared), data);
             }
@@ -2376,14 +2383,6 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
     !Array.isArray(type) &&
     (PRIMITIVE_TYPES.includes(type) || picksWholeOption) &&
     defaultFormStateBehavior?.constAsDefaults === 'skipOneOf';
-  // A list of several constants is a choice the user has yet to make, as an `enum` is, so none of them is the field's
-  // default unless `constAsDefaults` is explicitly `'always'`. A list of one leaves nothing to choose, so its constant
-  // fills as a `default` would, giving way to a declared one. The option is folded with `constAsDefaults: 'never'`,
-  // which takes none of its constants
-  const leavesUnpicked =
-    defaultFormStateBehavior?.constAsDefaults !== 'always' && offersConstants && constants.length > 1;
-  const optionContext: SchemaContext<S, F> =
-    skipsOneOfConstants || leavesUnpicked ? takingNoConstants(context) : context;
   // An ancestor default that wins picks the option, so the option it is checked against is one that can hold it; one no
   // option holds gives way, so the field's own default picks the option, as it does with no ancestor default
   const ancestorPicks =
@@ -2413,9 +2412,10 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
       ? -1
       : shownOptionIndex<T, S, F>(context, view, options, rawFormData, props, renderedList);
   // With no option stored, a list an `allOf` rebuilt is scored as the field renders it, so the first render picks the
-  // option an edit or a reset goes on to show
+  // option an edit or a reset goes on to show. With no value either, a field merging an `allOf` of its own shows the
+  // first option it renders, which a list an entry narrowed can hold in another place
   const renderedIndex =
-    picksWholeOption || shownIndex !== -1 || valueToMatch === undefined || !rendered
+    picksWholeOption || shownIndex !== -1 || (valueToMatch === undefined && !(ALL_OF_KEY in schema)) || !rendered
       ? shownIndex
       : (rebuiltOptionPick<S, F>(
           context,
@@ -2426,6 +2426,23 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
           getDiscriminatorFieldFromSchema<S>(schema),
         ) ?? -1);
   const pickedIndex = picksWholeOption ? equalOptionIndex : renderedIndex;
+  // A list of several constants is a choice the user has yet to make, as an `enum` is, so none of them is the field's
+  // default unless `constAsDefaults` is explicitly `'always'`. A list of one leaves nothing to choose, so its constant
+  // fills as a `default` would, giving way to a declared one. The option is folded with `constAsDefaults: 'never'`,
+  // which takes none of its constants. With no value, a field merging an `allOf` of its own offers the list it renders
+  // under the same keyword, which an entry can narrow to constants or to one of them, and which the retrieve hands out
+  // with their `$ref`s resolved. A list of constants none of whose rendered options was traced to the field's own keeps
+  // its own, as the option picked is then the first of that list
+  const shownConstants: unknown =
+    valueToMatch !== undefined || !rendered || !(ALL_OF_KEY in schema) || (offersConstants && pickedIndex === -1)
+      ? constants
+      : Reflect.get(rendered(valueToMatch), key);
+  const leavesUnpicked =
+    defaultFormStateBehavior?.constAsDefaults !== 'always' &&
+    isConstantOptionList<S>(shownConstants) &&
+    shownConstants.length > 1;
+  const optionContext: SchemaContext<S, F> =
+    skipsOneOfConstants || leavesUnpicked ? takingNoConstants(context) : context;
   const index =
     pickedIndex !== -1
       ? pickedIndex
@@ -2465,9 +2482,9 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
     startsNull,
     isWholeValue,
     offersConstants,
-    listedConstants: offersConstants ? constants : undefined,
+    listedConstants: isConstantOptionList<S>(shownConstants) ? shownConstants : undefined,
     leavesUnpicked,
-    rendersAsSelect: rendersOptionsAsSelect<S>(select, constants),
+    rendersAsSelect: rendersOptionsAsSelect<S>(select, shownConstants),
     wholeOptions,
   };
 }

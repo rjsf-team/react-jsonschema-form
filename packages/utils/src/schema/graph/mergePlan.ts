@@ -2,6 +2,7 @@ import type { JSONSchema7, JSONSchema7Definition } from 'json-schema';
 
 import { patternRegExp } from '../../additionalPropertiesUtils.ts';
 import {
+  ADDITIONAL_ITEMS_KEY,
   ADDITIONAL_PROPERTIES_KEY,
   ALL_OF_KEY,
   ANY_OF_KEY,
@@ -30,7 +31,14 @@ import mergeSchemas from '../../mergeSchemas.ts';
 import { getByPath } from '../../pathUtils.ts';
 import setOwn from '../../setOwn.ts';
 import type { CustomMergeAllOf, FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../../types.ts';
-import shallowAllOfMerge, { mergedPair, mergeOptionLists, markedAs, withoutInPlaceKeys } from '../shallowAllOfMerge.ts';
+import shallowAllOfMerge, {
+  ANNOTATION_KEYS,
+  mergedPair,
+  mergeOptionLists,
+  markedAs,
+  sourcesOfOption,
+  withoutInPlaceKeys,
+} from '../shallowAllOfMerge.ts';
 import KeyedMemo from './keyedMemo.ts';
 import type { NodeId, ObjectNode, SchemaGraph, SchemaNode } from './parseSchemaGraph.ts';
 import { booleanSchema, schemaFrom } from './schemaFrom.ts';
@@ -67,9 +75,10 @@ export interface Seed {
 }
 
 /** A path of steps from a field's own seeds to a seed declared inside a branch or an `allOf` entry. A `then`/`else` or
- * `dependencies` entry (`b<node>`) is merged over the schema declaring it and an `allOf` entry (`a<node>`) is
- * conjoined with it, so the seeds of each step are merged first and then into the seeds around them the same way. A
- * chosen option (`o<node>`) is merged over the whole field wherever it sits, as the form merges the option it renders.
+ * `dependencies` entry or the option of one the data picks (`b<node>`) is merged over the schema declaring it and an
+ * `allOf` entry (`a<node>`) is conjoined with it, so the seeds of each step are merged first and then into the seeds
+ * around them the same way. A chosen option (`o<node>`) is merged over the whole field wherever it sits, as the form
+ * merges the option it renders.
  */
 type Scope = readonly string[];
 
@@ -598,8 +607,8 @@ function mergeOver<S extends StrictRJSFSchema>(part: Part<S>, branch: Part<S>): 
 }
 
 /** Merges the branch declared at `node` into `part` as `mergeOver()` does, with the branch's chains scoped by `kind`
- * (`b` for a `then`/`else` or `dependencies` entry, `o` for a chosen option), so that a child they seed is merged
- * the same way
+ * (`b` for a `then`/`else`, a `dependencies` entry or its option the data picks, `o` for a chosen option), so that a
+ * child they seed is merged the same way
  */
 function mergeBranch<S extends StrictRJSFSchema>(
   part: Part<S>,
@@ -914,9 +923,6 @@ export function refDefinition<S extends StrictRJSFSchema = RJSFSchema>(
     : schemaFrom(graph.rawRoot, {});
 }
 
-/** The options of the lists each option a merge of lists rebuilt was built from, see `recorded()` */
-const optionSources = new WeakMap<object, readonly unknown[]>();
-
 /** The options a `customMergeAllOf` returned under a keyword two or more of the lists it merged hold, other than one
  * of those lists' own options, which keep no record of what they were built from. The set is module-wide, so a
  * written option handed back unchanged is never marked, or it would read as built in every form
@@ -930,17 +936,7 @@ const customBuilt = new WeakSet<object>();
  * @returns - Whether a merge of lists built it
  */
 export function isMergeBuilt(option: object): boolean {
-  return optionSources.has(option) || customBuilt.has(option);
-}
-
-/** Returns the options of the `anyOf`/`oneOf` lists the option `option` a plan's merge of lists rebuilt was built from,
- * one from each list in the order they were merged, or undefined for an option no such merge built
- *
- * @param option - The option
- * @returns - The options it was built from
- */
-export function sourcesOfOption(option: object): readonly unknown[] | undefined {
-  return optionSources.get(option);
+  return sourcesOfOption(option) !== undefined || customBuilt.has(option);
 }
 
 /** Returns the lists `schemas` hold under a keyword two or more of them hold one under, by keyword, each rebuilt as the
@@ -969,11 +965,15 @@ function rebuiltLists<S extends StrictRJSFSchema>(
     const [beside, resolve] = besideLists(graph, keyword, schemas, enclosing);
     const options =
       first !== undefined && rest.length > 0
-        ? recorded(
-            mergeOptionLists(first, rest, beside, mergedPair, true, resolve, [
-              ...schemas.slice(1),
-              ...closing,
-            ] as JSONSchema7[]),
+        ? mergeOptionLists(
+            first,
+            rest,
+            beside,
+            mergedPair,
+            true,
+            resolve,
+            [...schemas.slice(1), ...closing] as JSONSchema7[],
+            keyword === ONE_OF_KEY,
           )
         : undefined;
     return options === undefined ? [] : [[keyword, options]];
@@ -1027,10 +1027,13 @@ function besideLists<S extends StrictRJSFSchema>(
       .find((id) => id !== undefined);
   const resolve = (schema: object) => {
     const id = nodeOf(schema);
-    /* v8 ignore next -- a schema holding a `$ref` beside the lists is one the graph parsed, a copy of one, or an option
-     * a merge built from one; the plan's own copies leave the `$ref` keyword out */
+    /* v8 ignore next -- a schema holding a `$ref`, beside the lists or among their options, is one the graph parsed, a
+     * copy of one, or an option a merge built from one: `inPlaceResolved()` passes the schemas beside the lists, a
+     * pair's `withoutClosedAdditionalProperties()` the subschemas describing a value, and `namedDefinition()` the
+     * lists' written options, for `optionLeaves()` and the exact-match test; the plan's own copies leave `$ref` out */
     const ref = id === undefined ? undefined : (graph.node(id) as ObjectNode<S>).ref;
-    /* v8 ignore next -- a `$ref` the graph parsed records what it resolves to, an invalid node for nothing */
+    /* v8 ignore next -- a `$ref` the graph parsed records what it resolves to, an invalid node for nothing, for each of
+     * the callers above */
     const definition = ref === undefined ? undefined : graph.node(ref);
     return definition?.kind === 'schema' ? (definition.raw as JSONSchema7) : undefined;
   };
@@ -1040,19 +1043,6 @@ function besideLists<S extends StrictRJSFSchema>(
   ] as JSONSchema7[];
   return [beside, resolve];
 }
-
-/** Returns `options`, each recording the options it was built from, see `sourcesOfOption()` */
-function recorded(options: ReturnType<typeof mergeOptionLists>): ReturnType<typeof mergeOptionLists> {
-  for (const { option, sources } of options ?? []) {
-    if (isObject(option)) {
-      optionSources.set(option, sources);
-    }
-  }
-  return options;
-}
-
-/** The meta-data keywords a branch's option relabels a field's option by, where the pair's constraints are both's */
-const ANNOTATION_KEYS = ['title', 'description', 'default', 'examples', 'deprecated', 'readOnly', 'writeOnly'];
 
 /** Returns the option a field's `left` and a branch's `right` merge to: the data meets both, so the pair keeps both's
  * constraints, merged as an `allOf` pair is with the field's keys first, and the branch's annotations, so a `then`
@@ -1338,7 +1328,10 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
   /** Merges the expanded seeds at `depth` of their scopes, see `Scope`. Several seeds of one step are merged as the
    * `allOf` of them all, which is how a property is merged with the patterns its name matches, so a `customMergeAllOf`
    * is handed them as it is handed every other conjunction. The branches are merged over them last to first, as they
-   * were merged over the schema declaring them, and the `allOf` entries are conjoined with the result.
+   * were merged over the schema declaring them, and the `allOf` entries are conjoined with the result, as the parent's
+   * `allOf` is merged into it after its branches are, so a branch's keyword can't replace an entry's and a branch
+   * closing the field leaves out the properties the entries add. Where there are no branches the entries are
+   * conjoined with the seeds, or stand for them where no seed is outside a step.
    */
   private mergeSeeds(expanded: readonly { scope: Scope; part: Part<S> }[], depth: number): Part<S> {
     const own: Part<S>[] = [];
@@ -1351,24 +1344,35 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         steps.set(step, [...(steps.get(step) ?? []), item]);
       }
     }
-    const over: Part<S>[] = [];
+    const over: [string, Part<S>][] = [];
     const entries: Part<S>[] = [];
     for (const [step, items] of steps) {
-      (step.startsWith('a') ? entries : over).push(this.mergeSeeds(items, depth + 1));
+      if (step.startsWith('a')) {
+        entries.push(this.mergeSeeds(items, depth + 1));
+      } else {
+        over.push([step, this.mergeSeeds(items, depth + 1)]);
+      }
     }
     const empty = { schema: schemaFrom(this.graph.rawRoot, {}), chains: [] };
-    const [first = over.pop(), ...rest] = own;
+    const last = over.length > 0;
+    const [first = over.pop()?.[1], ...rest] = last ? own : [...own, ...entries];
     if (first === undefined) {
-      return entries.length === 1 ? entries[0] : this.conjoin(empty, entries);
-    }
-    if (over.length === 0) {
-      return rest.length === 0 && entries.length === 0 ? first : this.conjoin(empty, [first, ...rest, ...entries]);
+      return this.conjoin(empty, []);
     }
     let merged = rest.length === 0 ? first : this.conjoin(empty, [first, ...rest]);
     for (let index = over.length - 1; index >= 0; index -= 1) {
-      merged = mergeOver(merged, over[index]);
+      const [step, branch] = over[index];
+      const field = merged;
+      // A parent's `then`, `else` or `dependencies` schema declaring the field is met as one on the field is, the
+      // `allOf` members of the field and of the branch's declaration, merged in already, closing a pair as they do there
+      merged = step.startsWith('b')
+        ? this.mergeBranchListsOver(field, branch, () => [
+            branch.schema,
+            ...[...field.chains, ...branch.chains].flatMap((chain) => this.allOfOthers(chain.get(ALL_OF_KEY))),
+          ])
+        : mergeOver(field, branch);
     }
-    return entries.length === 0 ? merged : this.conjoin(empty, [merged, ...entries]);
+    return last && entries.length > 0 ? this.conjoin(empty, [merged, ...entries]) : merged;
   }
 
   private enter(node: NodeId, edge: PlanEdge, refPath: RefPath): boolean {
@@ -1559,41 +1563,106 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
    * `else`, can close a pair's own keys too
    */
   private mergeBranchOver(part: Part<S>, branch: Part<S>, node: NodeId, allOf?: Provider<S>): Part<S> {
-    const merged = mergeBranch(part, branch, 'b', node);
-    if (this.context.customMergeAllOf) {
-      return merged;
-    }
-    for (const keyword of [ANY_OF_KEY, ONE_OF_KEY]) {
-      const own: unknown = Reflect.get(part.schema, keyword);
-      const other: unknown = Reflect.get(branch.schema, keyword);
-      const [beside, resolve] = besideLists(this.graph, keyword, [part.schema, branch.schema], this.enclosing);
-      const options =
-        Array.isArray(own) &&
-        Array.isArray(other) &&
-        !this.choices.some(({ list, selected }) => selected !== undefined && (list === own || list === other))
-          ? recorded(
-              mergeOptionLists(own, [other], beside, branchPair, false, resolve, [
-                branch.schema,
-                ...this.allOfOthers(allOf),
-                ...this.closing,
-              ] as JSONSchema7[]),
-            )
-          : undefined;
-      if (
-        options !== undefined &&
-        !sharesDiscriminator(
-          merged.schema,
-          options.map(({ option }) => option),
-        )
-      ) {
-        Reflect.set(
-          merged.schema,
-          keyword,
-          options.map(({ option }) => option),
-        );
-      }
+    return this.mergeBranchListsOver(
+      part,
+      scopedPart(branch, `b${node}`),
+      () => [branch.schema, ...this.allOfOthers(allOf), ...this.closing],
+      this.enclosing,
+    );
+  }
+
+  /** Returns `branch` merged over `part`, with the lists both hold merged too, see `mergeListsOver()`. `closers` gives
+   * the schemas that can close a pair, read only where a pair is built
+   */
+  private mergeBranchListsOver(
+    part: Part<S>,
+    branch: Part<S>,
+    closers: () => readonly object[],
+    enclosing: readonly object[] = [],
+  ): Part<S> {
+    const merged = mergeOver(part, branch);
+    if (!this.context.customMergeAllOf) {
+      this.mergeListsOver(part.schema, branch.schema, merged.schema, closers, enclosing);
     }
     return merged;
+  }
+
+  /** Sets on `merged`, the merge of `branch` over `own`, the options `mergeBranchOver()` offers for each list both hold
+   * under a keyword, and does so for each property both declare, as a parent's `then` declaring a property's list, which
+   * `mergeSchemas()` would let replace the property's own, is met alike
+   */
+  private mergeListsOver(
+    own: object,
+    branch: object,
+    merged: object,
+    closers: () => readonly object[],
+    enclosing: readonly object[] = [],
+  ): void {
+    for (const keyword of [ANY_OF_KEY, ONE_OF_KEY]) {
+      const ownList: unknown = Reflect.get(own, keyword);
+      const other: unknown = Reflect.get(branch, keyword);
+      if (
+        Array.isArray(ownList) &&
+        Array.isArray(other) &&
+        !this.choices.some(({ list, selected }) => selected !== undefined && (list === ownList || list === other))
+      ) {
+        // Built only for a keyword both hold, since this runs for each property both declare
+        const [beside, resolve] = besideLists(this.graph, keyword, [own, branch], enclosing);
+        const options = mergeOptionLists(
+          ownList,
+          [other],
+          beside,
+          branchPair,
+          false,
+          resolve,
+          closers(),
+          keyword === ONE_OF_KEY,
+        );
+        if (
+          options !== undefined &&
+          !sharesDiscriminator(
+            merged,
+            options.map(({ option }) => option),
+          )
+        ) {
+          Reflect.set(
+            merged,
+            keyword,
+            options.map(({ option }) => option),
+          );
+        }
+      }
+    }
+    // `mergeSchemas()` built each subschema both declare anew from both declarations, so it is set on in place. A
+    // pattern, an `additionalProperties` or `unevaluatedProperties` and an `items` describing every item are met as a
+    // property is, since an extra key or an item is rendered from what this merge leaves under them
+    // shortcut: a subschema's own `allOf` entries close a pair as written, so a `$ref` among them isn't followed to a
+    // closing definition, which the field's own plan, retrieving it again, follows; upgrade if this merge's result has to
+    // close such a pair itself
+    const meet = (holder: object, other: object, mergedHolder: object, key: string) => {
+      const [subschema, declared, mergedSubschema] = [holder, other, mergedHolder].map((schema): unknown =>
+        Reflect.get(schema, key),
+      );
+      if (isObject(subschema) && isObject(declared) && isObject(mergedSubschema)) {
+        this.mergeListsOver(subschema, declared, mergedSubschema, () => [
+          declared,
+          ...ownAllOf([subschema, declared]).filter(isObject),
+        ]);
+      }
+    };
+    for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY]) {
+      const [holders, others, mergedHolders] = [own, branch, merged].map((schema): unknown =>
+        Reflect.get(schema, keyword),
+      );
+      if (isObject(holders) && isObject(others) && isObject(mergedHolders)) {
+        for (const key of Object.keys(others).filter((name) => Object.hasOwn(holders, name))) {
+          meet(holders, others, mergedHolders, key);
+        }
+      }
+    }
+    for (const keyword of [ADDITIONAL_PROPERTIES_KEY, UNEVALUATED_PROPERTIES_KEY, ITEMS_KEY, ADDITIONAL_ITEMS_KEY]) {
+      meet(own, branch, merged, keyword);
+    }
   }
 
   private mergeAll(schema: S, unmerged: S): S {
@@ -1749,9 +1818,9 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     next = withoutList(next, ONE_OF_KEY, oneOf !== undefined);
     if (anyOf !== undefined) {
       const keyed = declaredProperties(this.graph, anyOf.id, key).length > 0;
-      next = mergeBranch(next, keyed ? withoutProperty(anyOf.option, key) : anyOf.option, 'o', anyOf.id);
+      next = mergeBranch(next, keyed ? withoutProperty(anyOf.option, key) : anyOf.option, 'b', anyOf.id);
     }
-    return oneOf === undefined ? next : mergeBranch(next, oneOf.option, 'o', oneOf.id);
+    return oneOf === undefined ? next : mergeBranch(next, oneOf.option, 'b', oneOf.id);
   }
 
   /** Applies the one option of a dependency's `oneOf` whose `properties[key]` the data satisfies, less that property;
