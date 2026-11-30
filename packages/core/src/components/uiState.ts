@@ -191,22 +191,32 @@ function matchesOption<T, S extends StrictRJSFSchema, F extends FormContextType>
   }
   // One declaring none can still reject the value, through a `not`, `additionalProperties` or `propertyNames`. Where,
   // as matching scores it, without the `required`s and `dependencies` names the data leaves unmet, it rejects the data
-  // without the value too, a field of its own is invalid, so it is asked whether it takes the value alone. With nothing
-  // but the value filled in, no field can be invalid, even where the option rejects `{}`, so it switches as the value
-  // is rejected.
+  // without the value too, a field of its own is invalid, so it is asked whether it takes the value alone. A field
+  // holding what the form starts the option with, such as a list's `minItems` rows or a `default`, is not half-filled,
+  // even where the option rejects it, so it is left out, and with nothing else filled in it switches as the value is
+  // rejected.
   // shortcut: one rejecting the value only beside another of its fields, as a `dependencies` entry or `maxProperties`
   // can, keeps the form while that field is invalid and switches as it turns valid; telling that apart needs the
   // validator's errors for the option, which a precompiled one doesn't give
-  // shortcut: one rejecting `{}`, as `minProperties` can, is kept while only data beside its fields is filled in;
-  // telling that apart needs `holdsDeclaredKey()`, which `@rjsf/utils` keeps internal
+  // shortcut: one rejecting `{}` or what the form starts it with, as `minProperties` can, is kept while only data beside
+  // its fields is filled in, such as a `default` of a property the object declares beside its options; telling that
+  // apart needs `holdsDeclaredKey()`, which `@rjsf/utils` keeps internal
+  // shortcut: a `ui:initialValue` the option's field starts with reads as filled in, since the option's defaults are
+  // computed without the uiSchema, which no caller of `heldOption()` holds
   const { [discriminator]: _, ...withoutValue } = formData as Record<string, unknown>;
-  if (Object.values(withoutValue).every((field) => field === undefined)) {
+  const start: unknown = schemaUtils.getDefaultFormState(option);
+  const filled = Object.fromEntries(
+    Object.entries(withoutValue).filter(
+      ([key, field]) => field !== undefined && !deepEquals(field, getByPath(start, [key])),
+    ),
+  );
+  if (Object.keys(filled).length === 0) {
     return false;
   }
   const rootSchema = schemaUtils.getRootSchema();
   const validator = schemaUtils.getValidator();
   const target = getScoringTarget<S>(option, rootSchema);
-  return !validator.isValid(target, withoutValue, rootSchema) && validator.isValid(target, valueAlone, rootSchema);
+  return !validator.isValid(target, filled, rootSchema) && validator.isValid(target, valueAlone, rootSchema);
 }
 
 /** Whether `option`'s `discriminator` property pins `value`, read as `findSelectedOptionInXxxOf()` reads it. No option,

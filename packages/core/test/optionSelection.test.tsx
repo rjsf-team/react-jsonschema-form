@@ -1605,12 +1605,18 @@ describe('option selection as form state', () => {
       },
     );
 
-    // Other, with nothing but `kind` filled in, holds no invalid field, even where it rejects `{}`, so v2, the only option
-    // matching the data, is shown, as on 6.11.1
+    // Other, with nothing but `kind` and what the form starts it with filled in, holds no half-filled field, even where it
+    // rejects that data, so v2, the only option matching the data, is shown, as on 6.11.1
     it.each<[string, RJSFSchema]>([
       ['requiring its field', { required: ['note'] }],
       ['not requiring its field', {}],
       ['with minProperties', { minProperties: 1 }],
+      ['with a minItems list', { properties: { tags: { type: 'array', items: { type: 'string' }, minItems: 1 } } }],
+      [
+        'with a fixed tuple',
+        { properties: { pair: { type: 'array', items: [{ type: 'string' }, { type: 'number' }] } } },
+      ],
+      ['with a default its field rejects', { properties: { code: { type: 'string', default: '', minLength: 1 } } }],
     ])(
       'switches from a catch-all option %s on a new form to the one a typed discriminator names (#5999)',
       async (_, other) => {
@@ -1619,7 +1625,7 @@ describe('option selection as form state', () => {
           properties: { kind: { type: 'string' } },
           discriminator: { propertyName: 'kind' },
           oneOf: [
-            { title: 'Other', ...other, properties: { note: { type: 'string' } } },
+            { title: 'Other', properties: { note: { type: 'string' } }, ...other },
             { title: 'v2', properties: { kind: { type: 'string', pattern: '^v2\\.' }, y: { type: 'string' } } },
           ],
         };
@@ -1631,6 +1637,30 @@ describe('option selection as form state', () => {
         expect(node.querySelector('#root_y')).toBeInTheDocument();
       },
     );
+
+    // Other's `minItems` list holds only the row the form starts it with, so it isn't half-filled and the valid `note`
+    // beside it leaves Other no invalid field to keep it for
+    it('switches from a catch-all option whose own filled field is valid beside a list it starts to the one a typed discriminator names (#5999)', async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { kind: { type: 'string' } },
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          {
+            title: 'Other',
+            properties: { note: { type: 'string' }, tags: { type: 'array', items: { type: 'string' }, minItems: 1 } },
+          },
+          { title: 'v2', properties: { kind: { type: 'string', pattern: '^v2\\.' }, y: { type: 'string' } } },
+        ],
+      };
+      const { node } = createFormComponent({ schema });
+      await user.type(elementOf(node, '#root_note'), 'hello');
+
+      await user.type(elementOf(node, '#root_kind'), 'v2.1');
+
+      expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
+      expect(node.querySelector('#root_y')).toBeInTheDocument();
+    });
 
     // A rejects `kind` only beside `x`, so, kept while `x` is invalid, it switches once, as `x` turns valid, and the omitted `x` doesn't bring it back
     it('switches once from an option rejecting a typed discriminator beside its own field as that field turns valid, under liveOmit (#5999)', async () => {
