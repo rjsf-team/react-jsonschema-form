@@ -1094,6 +1094,30 @@ describe('a form controlled through formData', () => {
           expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [{ zip: true }, { zip: true }] } });
         });
 
+        it('holds at a row the user added, when the parent removes the field the user filled in', async () => {
+          const ref = createFormRef<{ rows: Address[] }>();
+          const { container } = render(
+            <Parent<{ rows: Address[] }>
+              ref={ref}
+              schema={{
+                type: 'object',
+                properties: {
+                  rows: { type: 'array', items: { type: 'object', properties: { zip: { type: 'string' } } } },
+                },
+              }}
+              initial={{ rows: [] }}
+              change={({ rows }) => ({ rows: rows.map(() => ({})) })}
+            />,
+          );
+          await addItem();
+          await user.type(input(container, 'root_rows_0_zip'), '98101');
+
+          await user.click(changeButton());
+
+          expect(input(container, 'root_rows_0_zip')).toHaveValue('');
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [true] } });
+        });
+
         it('holds at a row the user added and left at its defaults, through each field the parent sets in it', async () => {
           const ref = createFormRef<{ rows: Address[] }>();
           const { container } = render(
