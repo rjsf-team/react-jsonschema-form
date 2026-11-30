@@ -6,7 +6,7 @@ const path = require('node:path');
 
 const { createSlugger, parseMarkdownHeadingId } = require('@docusaurus/utils');
 
-const { GUIDES_DIR, VERSION_DIR, filteredPageFile, filteredPageName } = require('./layout.js');
+const { GUIDES_DIR, VERSION_DIR, filteredPageFile, filteredPageName, isFilteredPageFile } = require('./layout.js');
 const { FRONT_MATTER, headings, linkDestinations } = require('./markdown.js');
 const { AFFECTS, SCHEMA, USES, packagesForVersion } = require('./vocabulary.js');
 
@@ -44,7 +44,7 @@ const { AFFECTS, SCHEMA, USES, packagesForVersion } = require('./vocabulary.js')
  * `sourceDir` is the version's directory with the `@site` alias. `anchors` and `pageAnchors` are `_anchors.json`'s
  * mappings to entries and to other docs (see loadAnchors).
  *
- * @typedef {import('@docusaurus/types').ParseFrontMatter} ParseFrontMatter
+ * @typedef {import('@docusaurus/types').DefaultParseFrontMatter} DefaultParseFrontMatter
  *
  * @typedef {(target: string) => Promise<string | undefined>} WhyUnpublished
  * Why the docs plugin makes no page of the Markdown file `target`, or `undefined` if it makes one.
@@ -73,16 +73,17 @@ const RESERVED_IDS = new Map([
 /**
  * @param {string} siteDir
  * @param {string} docsDir
- * @param {ParseFrontMatter} parseFrontMatter
- * @param {string} changelogDir the directory holding each version's `CHANGELOG-v<N>.md`, if it has one
+ * @param {DefaultParseFrontMatter} parseFrontMatter
+ * @param {string} repoDir the repository's root, holding `CHANGELOG.md` and the published packages' `packages/*\/src`
  * @returns {Promise<Version[]>}
  */
-async function loadVersions(siteDir, docsDir, parseFrontMatter, changelogDir) {
+async function loadVersions(siteDir, docsDir, parseFrontMatter, repoDir) {
   const guidesDir = path.join(docsDir, GUIDES_DIR);
   const dirs = await fs.readdir(guidesDir, { withFileTypes: true }).catch(() => []);
   const whyUnpublished = cachedWhyUnpublished(docsDir, parseFrontMatter);
   /** @type {string[]} */
   const errors = [];
+  const linkingFiles = await readLinkingFiles(repoDir, errors);
   const versions = await mapInOrder(
     dirs,
     (dir, versionErrors) => {
@@ -93,13 +94,14 @@ async function loadVersions(siteDir, docsDir, parseFrontMatter, changelogDir) {
             path.join(guidesDir, dir.name),
             dir.name,
             Number(match[1]),
-            { parseFrontMatter, whyUnpublished, changelogDir },
+            { parseFrontMatter, whyUnpublished, linkingFiles },
             versionErrors,
           )
         : Promise.resolve(undefined);
     },
     errors,
   );
+  await validateNoVersionedGuides(siteDir, errors);
   if (errors.length > 0) {
     throw new Error(
       `The upgrade guide has ${errors.length} ${errors.length === 1 ? 'problem' : 'problems'}:\n${errors
@@ -108,6 +110,30 @@ async function loadVersions(siteDir, docsDir, parseFrontMatter, changelogDir) {
     );
   }
   return versions.flatMap((version) => (version ? [version] : [])).sort((a, b) => a.number - b.number);
+}
+
+/**
+ * A frozen docs version (`versioned_docs/version-<x.y.z>/`) holds no upgrade guide: its filtered page would render the
+ * entries and data of `docs/`, which this plugin reads alone, and link `docs/` routes. `docs/` keeps every major's
+ * guide, so the copy needs none.
+ *
+ * @param {string} siteDir
+ * @param {string[]} errors
+ */
+async function validateNoVersionedGuides(siteDir, errors) {
+  const versionedDir = path.join(siteDir, 'versioned_docs');
+  const versions = await fs.readdir(versionedDir, { withFileTypes: true }).catch(() => []);
+  for (const version of versions.filter((dir) => dir.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
+    const guidesDir = path.join(versionedDir, version.name, GUIDES_DIR);
+    const files = await fs.readdir(guidesDir, { withFileTypes: true }).catch(() => []);
+    for (const file of files.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (file.isDirectory() ? VERSION_DIR.test(file.name) : isFilteredPageFile(file.name)) {
+        errors.push(
+          `${path.relative(siteDir, path.join(guidesDir, file.name))}: a frozen docs version holds no upgrade guide, since its page would list the entries in \`docs/\`; delete it from the copy.`,
+        );
+      }
+    }
+  }
 }
 
 /**
@@ -135,7 +161,10 @@ async function mapInOrder(items, map, errors) {
 }
 
 /**
- * @typedef {{ parseFrontMatter: ParseFrontMatter; whyUnpublished: WhyUnpublished; changelogDir: string }} Sources
+ * @typedef {{ path: string; text: string }} LinkingFile
+ * A repository file that can link into a guide, `path` being relative to the repository's root.
+ *
+ * @typedef {{ parseFrontMatter: DefaultParseFrontMatter; whyUnpublished: WhyUnpublished; linkingFiles: LinkingFile[] }} Sources
  */
 
 /**
@@ -147,7 +176,7 @@ async function mapInOrder(items, map, errors) {
  * @param {string[]} errors
  * @returns {Promise<Version>}
  */
-async function loadVersion(siteDir, dir, name, number, { parseFrontMatter, whyUnpublished, changelogDir }, errors) {
+async function loadVersion(siteDir, dir, name, number, { parseFrontMatter, whyUnpublished, linkingFiles }, errors) {
   const packages = packagesForVersion(number);
   const files = (await fs.readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
   const relativeDir = path.relative(siteDir, dir);
@@ -167,6 +196,9 @@ async function loadVersion(siteDir, dir, name, number, { parseFrontMatter, whyUn
     errors,
   );
   const entries = loaded.flatMap((entry) => (entry ? [entry] : []));
+  if (files.every((file) => file.name.startsWith('_'))) {
+    errors.push(`${relativeDir}: holds no entries; the ${name} guide page needs at least one \`<id>.md\`.`);
+  }
 
   const filteredPage = path.join(path.dirname(dir), filteredPageFile(name));
   if (!(await isFile(filteredPage))) {
@@ -197,7 +229,7 @@ async function loadVersion(siteDir, dir, name, number, { parseFrontMatter, whyUn
   );
 
   const anchors = await loadAnchors(context, relativeDir, errors);
-  await validateChangelogLinks(changelogDir, name, ids, anchors, errors);
+  validateGuideLinks(linkingFiles, name, ids, anchors, errors);
 
   return {
     name,
@@ -209,44 +241,94 @@ async function loadVersion(siteDir, dir, name, number, { parseFrontMatter, whyUn
   };
 }
 
+const CHANGELOG = 'CHANGELOG.md';
+const SOURCE_FILE = /\.[cm]?[jt]sx?$/;
+
 /**
- * Every link `CHANGELOG-<name>.md` makes into the guide must name an entry or an `_anchors.json` key: a link to the
- * filtered page's `#<anchor>`, which the page opens, or to an entry's own page `<name>/<id>`. A release copies its
- * changelog into a GitHub Release, where a link that stops working can't be fixed.
+ * The repository files whose links into a guide must keep working: `CHANGELOG.md`, which a release copies into a
+ * GitHub Release, and the published packages' sources, whose warnings link readers to the guide.
  *
- * @param {string} changelogDir
+ * @param {string} repoDir
+ * @param {string[]} errors
+ * @returns {Promise<LinkingFile[]>}
+ */
+async function readLinkingFiles(repoDir, errors) {
+  /** @type {string[]} */
+  const paths = [];
+  if (await isFile(path.join(repoDir, CHANGELOG))) {
+    paths.push(CHANGELOG);
+  }
+  const packagesDir = path.join(repoDir, 'packages');
+  const packageDirs = await fs.readdir(packagesDir, { withFileTypes: true }).catch(() => []);
+  for (const packageDir of packageDirs.sort((a, b) => a.name.localeCompare(b.name))) {
+    const root = path.join(packagesDir, packageDir.name);
+    if (!packageDir.isDirectory() || (await isPrivatePackage(root))) {
+      continue;
+    }
+    const sources = await fs.readdir(path.join(root, 'src'), { recursive: true }).catch(() => []);
+    paths.push(
+      ...sources
+        .filter((file) => SOURCE_FILE.test(file))
+        .sort()
+        .map((file) => path.join('packages', packageDir.name, 'src', file)),
+    );
+  }
+  const files = await Promise.all(
+    paths.map(async (file) => {
+      try {
+        return { path: file, text: await readText(path.join(repoDir, file)) };
+      } catch (error) {
+        errors.push(`${file}: ${errorMessage(error)}`);
+        return undefined;
+      }
+    }),
+  );
+  return files.flatMap((file) => (file ? [file] : []));
+}
+
+/**
+ * Whether the package at `root` is unpublished (`"private": true`, as the docs site and the playground are), so no
+ * reader sees its links.
+ *
+ * @param {string} root
+ */
+async function isPrivatePackage(root) {
+  try {
+    return JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).private === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Every link a linking file makes into the guide must name an entry or an `_anchors.json` key: a link to the filtered
+ * page's `#<anchor>`, which the page opens, or to an entry's own page `<name>/<id>`. A release's notes and a published
+ * package's warnings can't be fixed once shipped.
+ *
+ * @param {LinkingFile[]} linkingFiles
  * @param {string} name
  * @param {Set<string>} ids
  * @param {Pick<Version, 'anchors' | 'pageAnchors'>} anchors
  * @param {string[]} errors
  */
-async function validateChangelogLinks(changelogDir, name, ids, { anchors, pageAnchors }, errors) {
-  const file = `CHANGELOG-${name}.md`;
-  /** @type {string} */
-  let changelog;
-  try {
-    changelog = await readText(path.join(changelogDir, file));
-  } catch (error) {
-    if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') {
-      errors.push(`${file}: ${errorMessage(error)}`);
-    }
-    return;
-  }
+function validateGuideLinks(linkingFiles, name, ids, { anchors, pageAnchors }, errors) {
   const page = escapeRegExp(`${GUIDES_DIR}/${encodeURI(filteredPageName(name))}#`);
   const entryPage = escapeRegExp(`${GUIDES_DIR}/${name}/`);
   // An entry's page path stops where its id does; `<name>/llms.txt` and the `.md` copies are files, not entries.
-  const link = new RegExp(`${page}([^\\s()<>"'\\]]+)|${entryPage}([a-z0-9-]+)(?![\\w.-])`, 'g');
+  const link = new RegExp(`${page}([^\\s()<>"'\`\\]]+)|${entryPage}([a-z0-9-]+)(?![\\w.-])`, 'g');
   /** @param {string} anchor */
   const resolves = (anchor) => ids.has(anchor) || Object.hasOwn(anchors, anchor) || Object.hasOwn(pageAnchors, anchor);
-  changelog.split('\n').forEach((line, index) => {
-    for (const [match, hash, id] of line.matchAll(link)) {
-      if (!resolves(hash === undefined ? id : decodeAnchor(hash))) {
-        errors.push(
-          `${file}:${index + 1}: the link \`${match}\` names neither an entry of ${name} nor an \`${ANCHORS_FILE}\` key.`,
-        );
+  for (const file of linkingFiles) {
+    file.text.split('\n').forEach((line, index) => {
+      for (const [match, hash, id] of line.matchAll(link)) {
+        if (!resolves(hash === undefined ? id : decodeAnchor(hash))) {
+          errors.push(
+            `${file.path}:${index + 1}: the link \`${match}\` names neither an entry of ${name} nor an \`${ANCHORS_FILE}\` key.`,
+          );
+        }
       }
-    }
-  });
+    });
+  }
 }
 
 /** @param {string} anchor */
@@ -297,7 +379,7 @@ function isFile(filePath) {
  * @param {string} siteDir
  * @param {string} filePath
  * @param {string} relativePath
- * @param {ParseFrontMatter} parseFrontMatter
+ * @param {DefaultParseFrontMatter} parseFrontMatter
  * @param {string[]} errors
  * @returns {Promise<Entry | undefined>}
  */
@@ -311,7 +393,7 @@ async function loadEntry(siteDir, filePath, relativePath, parseFrontMatter, erro
   /** @type {Record<string, unknown>} */
   let frontMatter;
   try {
-    ({ frontMatter } = await parseFrontMatter({ filePath, fileContent, defaultParseFrontMatter: parseFrontMatter }));
+    ({ frontMatter } = await parseFrontMatter({ filePath, fileContent }));
   } catch (error) {
     errors.push(`${relativePath}: unreadable frontmatter: ${errorMessage(error)}`);
     return undefined;
@@ -570,7 +652,7 @@ async function validateLinks(entry, { siteDir, dir, name, ids, whyUnpublished },
  * whyUnpublished, reading and parsing each target once however many entries link it.
  *
  * @param {string} docsDir
- * @param {ParseFrontMatter} parseFrontMatter
+ * @param {DefaultParseFrontMatter} parseFrontMatter
  * @returns {WhyUnpublished}
  */
 function cachedWhyUnpublished(docsDir, parseFrontMatter) {
@@ -592,7 +674,7 @@ function cachedWhyUnpublished(docsDir, parseFrontMatter) {
  *
  * @param {string} target
  * @param {string} docsDir
- * @param {ParseFrontMatter} parseFrontMatter
+ * @param {DefaultParseFrontMatter} parseFrontMatter
  * @returns {Promise<string | undefined>}
  */
 async function whyUnpublished(target, docsDir, parseFrontMatter) {
@@ -608,11 +690,7 @@ async function whyUnpublished(target, docsDir, parseFrontMatter) {
   }
   const fileContent = await readText(target);
   try {
-    const { frontMatter } = await parseFrontMatter({
-      filePath: target,
-      fileContent,
-      defaultParseFrontMatter: parseFrontMatter,
-    });
+    const { frontMatter } = await parseFrontMatter({ filePath: target, fileContent });
     return frontMatter.draft === true ? 'which is a draft' : undefined;
   } catch (error) {
     return `whose frontmatter is unreadable: ${errorMessage(error)}`;
@@ -739,6 +817,9 @@ async function loadAnchors(version, relativeDir, errors) {
       if (!ids.has(target)) {
         errors.push(`${at}: \`${anchor}\` maps to \`${target}\`, which is not an entry of this version.`);
       }
+    }
+    if (new Set(targets).size !== targets.length) {
+      errors.push(`${at}: \`${anchor}\` lists an entry twice.`);
     }
     anchors[anchor] = targets;
   }

@@ -1,12 +1,12 @@
 // @ts-check
 // Upgrade guides as one Markdown entry per action a reader takes: `docs/migration-guides/v<N>/<id>.md`. The plugin
-// validates every entry and every link the repository's `CHANGELOG-v<N>.md` makes into the guide (failing the build on
-// any problem), writes each version's entries' frontmatter and the vocabulary to `v<N>.json` in its generated data
-// directory for the filtered page (`v<N>.x upgrade guide.mdx`, which renders src/components/UpgradeGuide), and writes
-// agent-readable copies beside the entries after the build. The page imports that file lazily, so it ships only with
-// the page; global data would put it in every page's bundle. An entry's body loads only when its row opens. An entry's
-// own page lists its `related` entries through the swizzled src/theme/DocItem/Footer, which takes their titles from the
-// docs plugin's version metadata.
+// validates every entry and every link the repository's `CHANGELOG.md` and its published packages' sources make into
+// the guide (failing the build on any problem), writes each version's entries' frontmatter and the vocabulary to
+// `v<N>.json` in its generated data directory for the filtered page (`v<N>.x upgrade guide.mdx`, which renders
+// src/components/UpgradeGuide), and writes agent-readable copies beside the entries after the build. The page imports
+// that file lazily, so it ships only with the page; global data would put it in every page's bundle. An entry's body
+// loads only when its row opens. An entry's own page lists its `related` entries through the swizzled
+// src/theme/DocItem/Footer, which takes their titles from the docs plugin's version metadata.
 
 const path = require('node:path');
 
@@ -29,8 +29,8 @@ const NAME = 'rjsf-upgrade-guide';
 function upgradeGuidePlugin(context) {
   const { siteDir, siteConfig, baseUrl } = context;
   const docsDir = path.join(siteDir, 'docs');
-  // The site is packages/docs; the changelogs are at the repository's root.
-  const changelogDir = path.resolve(siteDir, '..', '..');
+  // The site is packages/docs; the changelog and the packages are at the repository's root.
+  const repoDir = path.resolve(siteDir, '..', '..');
 
   return {
     name: NAME,
@@ -39,14 +39,16 @@ function upgradeGuidePlugin(context) {
       return [
         path.join(docsDir, GUIDES_DIR, 'v*', '*'),
         path.join(docsDir, GUIDES_DIR, 'v*.x upgrade guide.mdx'),
-        path.join(changelogDir, 'CHANGELOG-v*.md'),
+        path.join(siteDir, 'versioned_docs', '*', GUIDES_DIR, '**'),
+        path.join(repoDir, 'CHANGELOG.md'),
+        path.join(repoDir, 'packages', '*', 'src', '**', '*'),
       ];
     },
 
     // Docusaurus's own front matter parser rather than the site's, which adds `displayed_sidebar` to every entry (see
     // sidebar.js): the plugin checks the fields an entry's file declares.
     loadContent() {
-      return loadVersions(siteDir, docsDir, DEFAULT_PARSE_FRONT_MATTER, changelogDir);
+      return loadVersions(siteDir, docsDir, DEFAULT_PARSE_FRONT_MATTER, repoDir);
     },
 
     // allContentLoaded rather than contentLoaded: the permalinks come from the docs plugin's content.

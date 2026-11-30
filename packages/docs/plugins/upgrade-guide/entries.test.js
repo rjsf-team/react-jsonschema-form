@@ -39,17 +39,18 @@ function linking(link) {
   return entry({}, BODY.replace('## Verify\n\nSomething.', `## Verify\n\nSee [it](${link}).`));
 }
 
+/** @type {string[]} */
 const roots = [];
 
 /**
  * A site whose docs directory holds `docs` and whose v7 guide directory holds `entries`; the filtered page is there.
- * `changelog` is the site directory's `CHANGELOG-v7.md`, which `load` reads as the repository's.
+ * `repoFiles` are written relative to the site directory, which `load` reads as the repository's root.
  *
  * @param {Record<string, string>} entries
  * @param {Record<string, string>} [docs]
- * @param {string} [changelog]
+ * @param {Record<string, string>} [repoFiles]
  */
-async function site(entries, docs = {}, changelog = undefined) {
+async function site(entries, docs = {}, repoFiles = {}) {
   const siteDir = await fs.mkdtemp(path.join(os.tmpdir(), 'upgrade-guide-'));
   roots.push(siteDir);
   const docsDir = path.join(siteDir, 'docs');
@@ -58,12 +59,15 @@ async function site(entries, docs = {}, changelog = undefined) {
     ...docs,
     ...Object.fromEntries(Object.entries(entries).map(([name, text]) => [`migration-guides/v7/${name}`, text])),
   };
+  const write = async (/** @type {string} */ file, /** @type {string} */ text) => {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, text);
+  };
   for (const [name, text] of Object.entries(files)) {
-    await fs.mkdir(path.dirname(path.join(docsDir, name)), { recursive: true });
-    await fs.writeFile(path.join(docsDir, name), text);
+    await write(path.join(docsDir, name), text);
   }
-  if (changelog !== undefined) {
-    await fs.writeFile(path.join(siteDir, 'CHANGELOG-v7.md'), changelog);
+  for (const [name, text] of Object.entries(repoFiles)) {
+    await write(path.join(siteDir, name), text);
   }
   return { siteDir, docsDir };
 }
@@ -189,8 +193,8 @@ describe('loadVersions', () => {
 
   describe('an invalid guide', () => {
     // Each fixture breaks one rule and is otherwise valid, so the error lists exactly one problem per rule. The one
-    // `_anchors.json` breaks one rule per mapping, and the one changelog one rule per line after its first, whose
-    // links all resolve.
+    // `_anchors.json` breaks one rule per mapping, the changelog one rule per line after its first, whose links all
+    // resolve, and the published package's source one; the private package's source breaks it too, unreported.
     const BAD_ANCHORS = JSON.stringify({
       'old-section': 'gone',
       'no-heading': '../../intro.md#nowhere',
@@ -198,12 +202,19 @@ describe('loadVersions', () => {
       'to-entry-file': './all.md',
       'to-draft': '../../draft.md',
       'to-bad-escape': '../../bad%zz.md',
+      twice: ['unknown-key', 'unknown-key'],
     });
     const docs = 'https://example.com/docs/migration-guides';
     const CHANGELOG = [
       `- See [an entry](${docs}/v7.x%20upgrade%20guide#unknown-key), [a mapping](${docs}/v7.x%20upgrade%20guide#old-section), [its page](${docs}/v7/unknown-key) and [the index](${docs}/v7/llms.txt).`,
       `- See [the guide](${docs}/v7.x%20upgrade%20guide#gone-anchor).`,
       `- See [the guide](${docs}/v7/gone-entry#detect).`,
+    ].join('\n');
+    // As a published package's warnings write it: in a template literal, in a subdirectory of `src`. Its first link
+    // resolves, so only the second is a problem.
+    const WARNING = [
+      `console.warn(\`Kept. See ${docs}/v7.x%20upgrade%20guide#unknown-key\`);`,
+      `console.warn(\`Dropped. See ${docs}/v7.x%20upgrade%20guide#gone-warning\`);`,
     ].join('\n');
     const problems = {
       'unknown frontmatter key': ['unknown-key.md', entry({ extra: 'yes' }), 'unknown frontmatter field `extra`'],
@@ -322,15 +333,25 @@ describe('loadVersions', () => {
         BAD_ANCHORS,
         '`to-bad-escape` maps to `../../bad%zz.md`, which has a malformed `%` escape',
       ],
+      'an `_anchors.json` mapping listing an entry twice': [
+        '_anchors.json',
+        BAD_ANCHORS,
+        '`twice` lists an entry twice',
+      ],
       'a changelog link to an anchor nothing maps': [
-        'CHANGELOG-v7.md:2',
+        'CHANGELOG.md:2',
         CHANGELOG,
         'the link `migration-guides/v7.x%20upgrade%20guide#gone-anchor` names neither an entry of v7 nor an `_anchors.json` key',
       ],
       "a changelog link to a page that isn't an entry's": [
-        'CHANGELOG-v7.md:3',
+        'CHANGELOG.md:3',
         CHANGELOG,
         'the link `migration-guides/v7/gone-entry` names neither an entry of v7 nor an `_anchors.json` key',
+      ],
+      "a published package's source link to an anchor nothing maps": [
+        path.join('packages', 'core', 'src', 'hooks', 'warn.ts:2'),
+        WARNING,
+        'the link `migration-guides/v7.x%20upgrade%20guide#gone-warning` names neither an entry of v7 nor an `_anchors.json` key',
       ],
     };
     /** @type {string} */
@@ -338,9 +359,10 @@ describe('loadVersions', () => {
 
     before(async () => {
       const paths = await site(
+        // A repository file's problem is named `<path>:<line>`; the others are files of the entries' directory.
         Object.fromEntries(
           Object.values(problems)
-            .filter(([name]) => !name.startsWith('CHANGELOG'))
+            .filter(([name]) => !/:\d+$/.test(name))
             .map(([name, text]) => [name, text]),
         ),
         {
@@ -348,7 +370,12 @@ describe('loadVersions', () => {
           'draft.md': '---\ndraft: true\n---\n\n# Draft\n',
           'intro.md': '# Intro\n\n## Top\n',
         },
-        CHANGELOG,
+        {
+          'CHANGELOG.md': CHANGELOG,
+          'packages/core/src/hooks/warn.ts': WARNING,
+          'packages/docs/package.json': '{ "private": true }',
+          'packages/docs/src/warn.ts': WARNING,
+        },
       );
       // Beside the docs directory, not in it.
       await fs.writeFile(path.join(paths.siteDir, 'README.md'), '');
@@ -367,6 +394,31 @@ describe('loadVersions', () => {
         assert.ok(line.includes(name), `the problem names ${name}: ${line}`);
       });
     }
+  });
+
+  it('fails on a version directory with no entries', async () => {
+    const message = await failure(load(await site({ '_anchors.json': '{}' })));
+    assert.match(message, /migration-guides\/v7: holds no entries; the v7 guide page needs at least one `<id>\.md`\./);
+  });
+
+  it("fails on a frozen docs version's copy of a guide, but not on an older single-page guide", async () => {
+    const frozen = 'versioned_docs/version-7.0.0/migration-guides';
+    const message = await failure(
+      load(
+        await site(
+          { 'a-change.md': entry() },
+          {},
+          {
+            [`${frozen}/v6.x upgrade guide.md`]: '# v6\n',
+            [`${frozen}/v7.x upgrade guide.mdx`]: '# Upgrade\n',
+            [`${frozen}/v7/a-change.md`]: entry(),
+          },
+        ),
+      ),
+    );
+    assert.match(message, /^The upgrade guide has 2 problems:/);
+    assert.match(message, /version-7\.0\.0\/migration-guides\/v7: a frozen docs version holds no upgrade guide/);
+    assert.match(message, /version-7\.0\.0\/migration-guides\/v7\.x upgrade guide\.mdx: a frozen docs version/);
   });
 });
 

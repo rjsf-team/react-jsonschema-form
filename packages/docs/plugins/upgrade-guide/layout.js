@@ -22,6 +22,15 @@ function filteredPageFile(versionDir) {
 }
 
 /**
+ * Whether `fileName` is a version's filtered page, e.g. `v7.x upgrade guide.mdx`.
+ *
+ * @param {string} fileName
+ */
+function isFilteredPageFile(fileName) {
+  const versionDir = fileName.split('.', 1)[0];
+  return VERSION_DIR.test(versionDir) && fileName === filteredPageFile(versionDir);
+}
+/**
  * Whether a doc in `sourceDirName` (POSIX, relative to the docs content directory) is an upgrade guide entry.
  *
  * @param {string} sourceDirName
@@ -31,4 +40,4 @@ function isUpgradeGuideDir(sourceDirName) {
   return guides === GUIDES_DIR && version !== undefined && VERSION_DIR.test(version);
 }
 
-module.exports = { GUIDES_DIR, VERSION_DIR, filteredPageFile, filteredPageName, isUpgradeGuideDir };
+module.exports = { GUIDES_DIR, VERSION_DIR, filteredPageFile, filteredPageName, isFilteredPageFile, isUpgradeGuideDir };

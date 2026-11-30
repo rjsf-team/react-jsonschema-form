@@ -75,7 +75,7 @@ A change to a package's peer dependency range goes under that package, and so do
 Tests, CI, refactors, docs changes, playground changes and dependency bumps users can't notice need no entry, and neither does a change to something that isn't released yet: edit that change's entry instead, keeping its PR link and adding yours after it.
 While a major version is only out as prereleases, such as `7.0.0-beta.1`, judge whether a change is breaking against the last stable release, such as `6.11.1`.
 A change to an API or behavior only a prerelease has, including one that goes back to the stable release's behavior, edits or removes that change's entry, even under a dated prerelease heading, rather than adding a breaking one, and the upgrade guide covers the move from the stable release only.
-Where prerelease users have to redo something, such as regenerating precompiled code, a plain entry under the new heading can still say so, with no upgrade guide section.
+Where prerelease users have to redo something, such as regenerating precompiled code, a plain entry under the new heading can still say so, with no upgrade guide entry.
 
 Write the entry for someone deciding whether to upgrade, who won't open the PR:
 
@@ -133,7 +133,7 @@ The body has no `#` title (the frontmatter `title` is the page title) and these 
 
 Write plain reference prose in short declarative sentences, as the rest of the docs do: no em or en dashes, no bold labels on list items, no "not X but Y" contrasts, no closing one-liners.
 
-Link another entry as `./<id>.md` and other docs with relative links to their `.md` or `.mdx` file under `packages/docs/docs`, which must be a published page: not a draft, and not a `_` file or in a `_` directory. Never link the `vN.x upgrade guide` page itself. `pnpm --filter ./packages/docs build` checks every entry against these rules, and checks that every link the root `CHANGELOG-vN.md` makes to an entry's page or to an anchor of the filtered page names an entry or an `_anchors.json` key. It fails listing every problem it finds. It also writes the guide's `llms.txt`, a Markdown copy of each entry, and one combined file per theme and validator for agents.
+Link another entry as `./<id>.md` and other docs with relative links to their `.md` or `.mdx` file under `packages/docs/docs`, which must be a published page: not a draft, and not a `_` file or in a `_` directory. Never link the `vN.x upgrade guide` page itself. `pnpm --filter ./packages/docs build` checks every entry against these rules, and checks that every link the root `CHANGELOG.md` or a published package's `src`, such as a warning's message, makes to an entry's page or to an anchor of the filtered page names an entry or an `_anchors.json` key. It fails listing every problem it finds. It also writes the guide's `llms.txt`, a Markdown copy of each entry, and one combined file per theme and validator for agents.
 
 New features, the reasons behind a change and comparisons of alternatives belong in the reference docs, not in the guide; link them from the entry.
 
@@ -283,6 +283,7 @@ Once a new major lands on `main`, freeze the outgoing major's docs:
 1. Check out the outgoing major's last release commit (e.g. `Releasing 6.11.1`), run `pnpm install`, then `pnpm --filter ./packages/docs docusaurus docs:version <x.y.z>` with that release's version.
    It writes `versioned_docs/version-<x.y.z>/`, `versioned_sidebars/version-<x.y.z>-sidebars.json` and the `versions.json` entry; copy those onto a branch from `main`.
    In the copy, point the `blob/main` and `tree/main` GitHub links at the release's tag (e.g. `blob/v6.11.1`), so they keep showing that release's code.
+   Delete the copy's upgrade guide, `migration-guides/v<N>/` and `migration-guides/v<N>.x upgrade guide.mdx`, and point the copy's links into it at the current docs' pages, such as `/docs/migration-guides/v<N>/<id>`: `packages/docs/docs` keeps every major's guide, and a frozen copy of the page would list the entries in `packages/docs/docs`, so the build fails on one.
 2. Add the version to `versions` in `packages/docs/docusaurus.config.js` with `label: 'v<major>'` and `path: 'version-<x.y.z>'`. The `current` label reads `@rjsf/docs`'s version, so it names the outgoing major until the new major's first release, such as `7.0.0-beta.1`, is versioned.
    Until the new major's first stable release (e.g. `7.0.0`) is published, also give the frozen version `banner: 'none'`: until then, npm's `latest` tag still installs the frozen major, so its docs are the ones that match.
 3. Check that `pnpm --filter ./packages/docs build` passes and that the version dropdown links the frozen pages.
