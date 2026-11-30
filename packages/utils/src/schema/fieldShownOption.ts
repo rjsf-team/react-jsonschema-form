@@ -395,6 +395,7 @@ export function renderedOptionTitles<
   }
   const given: unknown = uiSchema?.[listed.key];
   const entries = Array.isArray(given) ? given : [];
+  const ordered = orderedEntries.has(entries);
   const owns = built.map((sources, position) => {
     const writtenAt = indices?.[position];
     if (
@@ -407,7 +408,8 @@ export function renderedOptionTitles<
     const entry =
       writtenAt === undefined
         ? undefined
-        : mergeOptionDefinitions<T, S, F>([definitionRef(writtenOption)], [entries[writtenAt]], {
+        : // Entries `renderedOptionsUiSchema()` ordered already sit at the option's own position
+          mergeOptionDefinitions<T, S, F>([definitionRef(writtenOption)], [entries[ordered ? position : writtenAt]], {
             rootSchema,
             uiSchemaDefinitions,
           })[0];

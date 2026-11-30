@@ -1,6 +1,8 @@
-import { fieldPathFromList } from '@rjsf/utils';
+import { createSchemaUtils, fieldPathFromList } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
 
-import { createUiState, withSelectionsAsOf } from '../src/components/uiState.ts';
+import { createUiState, optionListKey, withSelectionsAsOf } from '../src/components/uiState.ts';
 
 describe('withSelectionsAsOf()', () => {
   const path = fieldPathFromList(['pet']);
@@ -65,5 +67,19 @@ describe('fallback UI types', () => {
 
     expect(uiState.fallbackType(at(0), '1')?.type).toBe('number');
     expect(uiState.fallbackType(at(0), '2')?.type).toBe('boolean');
+  });
+});
+
+describe('optionListKey()', () => {
+  it('keys a list holding a boolean option by its place, so a schema growing the list in place keeps it', () => {
+    const keyOf = (oneOf: RJSFSchema['oneOf']) => {
+      const schema: RJSFSchema = { type: 'object', properties: { p: { oneOf } } };
+      const schemaUtils = createSchemaUtils({ validator }, schema);
+      const field = schemaUtils.retrieveSchema(schemaUtils.retrieveSchema(schema, {}).properties!.p as RJSFSchema, 'x');
+      return optionListKey(field.oneOf as RJSFSchema[], schema);
+    };
+
+    expect(keyOf([{ type: 'string' }, true])).toBe('#/properties/p/oneOf');
+    expect(keyOf([{ type: 'string' }, true, { type: 'number' }])).toBe('#/properties/p/oneOf');
   });
 });

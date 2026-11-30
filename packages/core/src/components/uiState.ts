@@ -76,7 +76,8 @@ export function optionListKey<S extends StrictRJSFSchema>(options: readonly S[],
     return '';
   }
   const list = first.slice(0, first.lastIndexOf('/'));
-  return places.every((place, index) => place === `${list}/${index}`) ? list : places.join(' ');
+  // A boolean option has no place, so it sits nowhere else
+  return places.every((place, index) => place === '' || place === `${list}/${index}`) ? list : places.join(' ');
 }
 
 /** The option `selection` holds a field at for `formData`, see `shownOption()`, -1 for a cleared one where the

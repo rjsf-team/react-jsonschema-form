@@ -473,6 +473,18 @@ describe('renderedOptionTitles()', () => {
     ]);
   });
 
+  it('titles the options by entries renderedOptionsUiSchema() ordered already, as a field handed them reads them', () => {
+    const field: RJSFSchema = { type: 'object', oneOf: own, allOf: [{ oneOf: other }] };
+    const view = retrieveSchema({ validator: testValidator }, field, field);
+    const ordered = renderedOptionsUiSchema({ oneOf: [{ 'ui:title': 'UI-A' }, { 'ui:title': 'UI-B' }] }, view, field);
+    expect(renderedOptionTitles({ oneOf: ordered }, view, field, englishStringTranslator)).toEqual([
+      'UI-A, C',
+      'UI-A, D',
+      'UI-B, C',
+      'UI-B, D',
+    ]);
+  });
+
   it('titles each option a then rebuilds over an allOf entry by all three options it was built from', () => {
     const field: RJSFSchema = {
       type: 'object',

@@ -321,10 +321,12 @@ function ArrayAsMultiSelect<
   // For computing `enumOptions`, fallback to the array property's uiSchema if there is no `items` schema
   // Avoids a breaking change reported in https://github.com/rjsf-team/react-jsonschema-form/issues/4985
   const itemsUiSchema = (uiSchema?.items ?? uiSchema) as UiSchema<T[], S, F>;
-  const enumOptions = optionsList<T[], S, F>(
-    itemsSchema,
-    withRenderedOptionEntries<T[], S, F>(itemsUiSchema, itemsSchema, registry.rootSchema),
+  // Memoized since tracing the entries compares each option with each written one
+  const orderedItemsUiSchema = useMemo(
+    () => withRenderedOptionEntries<T[], S, F>(itemsUiSchema, itemsSchema, registry.rootSchema),
+    [itemsUiSchema, itemsSchema, registry.rootSchema],
   );
+  const enumOptions = optionsList<T[], S, F>(itemsSchema, orderedItemsUiSchema);
   const {
     widget = ARRAY_MODE_DEFAULT_WIDGETS.multiSelect,
     title: uiTitle,
