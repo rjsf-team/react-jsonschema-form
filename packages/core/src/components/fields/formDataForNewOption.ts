@@ -562,7 +562,10 @@ export default function formDataForNewOption<
           declaresOwnValue<S>(oldOptionForDefaults) &&
           holdsOldOptionDefault() &&
           defaultsForNewOption() !== undefined
-        : (holdsOldOptionScalar(oldOptionForDefaults) || holdsOldOptionDefault()) &&
+        : // A `readOnly` option shows its own value, which the user couldn't change the one carried over to
+          (newOptionForDefaults.readOnly === true ||
+            holdsOldOptionScalar(oldOptionForDefaults) ||
+            holdsOldOptionDefault()) &&
           (defaultsForNewOption() !== undefined ||
             (holdsOldOptionScalar(oldOptionForDefaults) && !listsScalar(newOptionForDefaults))))
     ) {

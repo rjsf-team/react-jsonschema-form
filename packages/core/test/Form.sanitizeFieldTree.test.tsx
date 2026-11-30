@@ -2133,6 +2133,11 @@ describe('sanitize as a diff of the field trees before and after a change', () =
           ['TimeWidget, a string it shows', widget('TimeWidget'), { p: '10:00' }, { p: '10:00' }],
           ['alt-datetime, a string it shows', widget('alt-datetime'), AT_TEN, AT_TEN],
           ['time, a string it cannot show', widget('time'), KEPT, {}],
+          ['date-time, a string it cannot show', widget('date-time'), KEPT, {}],
+          ['iso-date-time, a string it cannot show', widget('iso-date-time'), KEPT, {}],
+          ['iso-time, a string it cannot show', widget('iso-time'), KEPT, {}],
+          ['iso-time, a string it shows', widget('iso-time'), { p: '10:00' }, { p: '10:00' }],
+          ['a name like a date widget', widget('alt-time'), KEPT, KEPT],
           ['alt-date, a date-time it shows', widget('alt-date'), AT_TEN, AT_TEN],
           ['AltDateWidget, a spelled out date', widget('AltDateWidget'), SPELLED_OUT, SPELLED_OUT],
           [
@@ -2228,7 +2233,7 @@ describe('sanitize as a diff of the field trees before and after a change', () =
               validator,
               uiSchema,
               initialFormData: data,
-              widgets: { 'next-week': Memo },
+              widgets: { 'next-week': Memo, 'alt-time': Memo },
               fields: OWN_FIELDS,
             };
             const { rerender } = render(<Form ref={ref} schema={before} {...props} />);

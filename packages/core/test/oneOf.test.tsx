@@ -5417,6 +5417,18 @@ describe('oneOf', () => {
           'y',
         ],
         [
+          'takes the default of a readOnly option, which the user could not change the value to',
+          { type: 'string', anyOf: [{ title: 'A' }, { title: 'B', readOnly: true, default: 'fixed' }] },
+          'mine',
+          'fixed',
+        ],
+        [
+          'keeps a value in a readOnly option with no default',
+          { type: 'string', oneOf: [{ title: 'A' }, { title: 'B', readOnly: true, maxLength: 9 }] },
+          'mine',
+          'mine',
+        ],
+        [
           "clears the old option's const the field's default repeats",
           { type: 'string', default: 'auto', oneOf: [{ title: 'A', const: 'auto' }, { title: 'B' }] },
           'auto',

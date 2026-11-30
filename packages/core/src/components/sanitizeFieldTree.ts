@@ -1658,8 +1658,17 @@ function soleUiSchemaOf<T, S extends StrictRJSFSchema, F extends FormContextType
   });
 }
 
-/** A date or time widget's name, whose groups are whether it is an alternative one and the `format` it is named by */
-const DATE_WIDGET = /^(alt-?)?(date|datetime|time)(?:widget)?$/i;
+/** The `format` each stock date or time widget shows a string by, under the names `getWidget()` knows it by. The alternative
+ * ones show any string that parses as a date, as a `date-time` input does
+ */
+const DATE_WIDGET_FORMATS = new Map(
+  Object.entries({
+    date: ['date', 'DateWidget'],
+    time: ['time', 'iso-time', 'TimeWidget'],
+    datetime: ['datetime', 'date-time', 'iso-date-time', 'DateTimeWidget'],
+    'date-time': ['alt-date', 'AltDateWidget', 'alt-datetime', 'AltDateTimeWidget'],
+  }).flatMap(([format, names]) => names.map((name) => [name, format])),
+);
 
 /** Whether a field with `layers`, rendered with `uiSchema`, is rendered by a field of the app's own, which can show its
  * value, and all it holds, in any way: one its `ui:field` gives, or one the app registers that its `ui:field` or `$id`
@@ -1690,13 +1699,13 @@ function showsString(uiSchema: GenericObjectType | undefined, value: unknown, fi
   if (typeof widget !== 'string') {
     return widget !== undefined;
   }
-  const [, isAlternative, named] = DATE_WIDGET.exec(widget.toLowerCase()) ?? [];
-  if (!named) {
+  const format = DATE_WIDGET_FORMATS.get(widget);
+  if (format === undefined) {
     return true;
   }
-  // An alternative widget shows any string that parses as a date, and `DateTimeWidget` reads an `iso-date-time` as one
-  const ownFormat = named === 'datetime' && fieldFormat === 'iso-date-time' ? fieldFormat : named;
-  return !formatChangeClears(undefined, isAlternative ? 'datetime' : ownFormat, value);
+  // `DateTimeWidget` reads an `iso-date-time` as one
+  const readAs = format === 'datetime' && fieldFormat === 'iso-date-time' ? fieldFormat : format;
+  return !formatChangeClears(undefined, readAs, value);
 }
 
 /** Where `uiSchema`, the one the field with `layers` renders with, offers `anyOf`/`oneOf` ones, the one its shown
