@@ -1665,7 +1665,10 @@ function namesOwnField<T, S extends StrictRJSFSchema, F extends FormContextType>
   layers: readonly S[],
 ): boolean {
   const named: unknown[] = [getUiOptions(uiSchema).field, ...layers.map((layer) => layer[ID_KEY])];
-  return named.some((field) => Boolean(typeof field === 'string' && field ? getByPath<unknown>(fields, field) : field));
+  return named.some((field) => {
+    const own = typeof field === 'string' && field ? getByPath(fields, field) : field;
+    return Boolean(own);
+  });
 }
 
 /** Whether the widget `uiSchema` names shows any string, whatever the field's `format`, as every one but a date or time
