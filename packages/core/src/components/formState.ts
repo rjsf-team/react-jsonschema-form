@@ -2295,12 +2295,17 @@ function followedBy(baseline: unknown, held: unknown, passed: unknown, given: un
       const items = passed.map((item: unknown, index) =>
         followedBy(getByPath(baseline, index), getByPath(held, index), item, getByPath(given, index)),
       );
-      const lastFollowed = items.findLastIndex((item) => item !== UNFOLLOWED);
-      if (isLengthKept && lastFollowed < 0) {
-        return UNFOLLOWED;
+      let { length } = passed;
+      if (isLengthKept) {
+        // An item the user added enters the baseline only if every added item before it does: a baseline holding a
+        // later one would hold an empty slot for the earlier, which stays dirty once the user removes both and is
+        // filled with its defaults at the next settle
+        const firstKept = items.indexOf(UNFOLLOWED, baseline.length);
+        length = firstKept < 0 ? Math.max(length, baseline.length) : firstKept;
+        if (items.slice(0, length).every((item) => item === UNFOLLOWED)) {
+          return UNFOLLOWED;
+        }
       }
-      // An item the user added stays out of the baseline unless it or one after it is followed
-      const length = isLengthKept ? Math.max(baseline.length, lastFollowed + 1) : passed.length;
       return Array.from({ length }, (_, index) =>
         index < items.length && items[index] !== UNFOLLOWED ? items[index] : getByPath(baseline, index),
       );

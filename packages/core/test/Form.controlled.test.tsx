@@ -1134,6 +1134,59 @@ describe('a form controlled through formData', () => {
           expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
         });
 
+        it('holds at each row the user added, when the parent replaces the last one, until the user removes them', async () => {
+          const ref = createFormRef<Addresses>();
+          const { container } = render(
+            <Parent<Addresses>
+              ref={ref}
+              schema={addresses}
+              initial={{ note: '', rows: [] }}
+              change={({ rows, ...held }) => ({ ...held, rows: [...rows.slice(0, -1), { zip: '98101-0000' }] })}
+            />,
+          );
+          await addItem();
+          await addItem(1);
+          await user.type(input(container, 'root_rows_0_zip'), '98101');
+          await user.type(input(container, 'root_rows_1_zip'), '98102');
+
+          await user.click(changeButton());
+
+          expect(input(container, 'root_rows_1_zip')).toHaveValue('98101-0000');
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [{ zip: true }, { zip: true }] } });
+
+          await removeItem(1);
+          await removeItem();
+
+          expect(handleOf(ref).getFormData()).toEqual({ note: '', rows: [] });
+          expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
+        });
+
+        it('holds at each string item the user added, when the parent changes the last one, until the user removes them', async () => {
+          const ref = createFormRef<Order>();
+          const { container } = render(
+            <Parent<Order>
+              ref={ref}
+              schema={order}
+              initial={{ rows: [] }}
+              change={(held) => ({ ...held, rows: [held.rows?.[0], held.rows?.[1]?.toUpperCase()] })}
+            />,
+          );
+          await addItem();
+          await addItem();
+          await user.type(input(container, 'root_rows_0'), 'x');
+          await user.type(input(container, 'root_rows_1'), 'y');
+
+          await user.click(changeButton());
+
+          expect(input(container, 'root_rows_1')).toHaveValue('Y');
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [true, true] } });
+
+          await removeItem(1);
+          await removeItem();
+
+          expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
+        });
+
         it('holds at a row the user added, when the parent removes one of the fields the user filled in', async () => {
           const ref = createFormRef<Addresses>();
           const { container } = render(
@@ -1201,14 +1254,19 @@ describe('a form controlled through formData', () => {
         });
 
         it.each<[string, (rows: Address[]) => Address[], object[]]>([
-          ['the row', (rows) => rows.map((row) => withCity(row)), [{ zip: true, city: true }]],
+          ['set a field of the row', (rows) => rows.map((row) => withCity(row)), [{ zip: true, city: true }]],
           [
-            'a later row the user added',
+            'set a field of a later row the user added',
             ([first, second]) => [first, withCity(second)],
             [{ zip: true }, { zip: true, city: true }],
           ],
+          [
+            'replaced a later row the user added',
+            ([first]) => [first, { zip: '98101-0000' }],
+            [{ zip: true }, { zip: true }],
+          ],
         ])(
-          'holds at a row the user added and left at its defaults, through a schema change after the parent set a field of %s',
+          'holds at a row the user added and left at its defaults, through a schema change after the parent %s',
           async (_, changeRows, dirtyRows) => {
             const ref = createFormRef<Addresses>();
             const form = (schema: RJSFSchema, formData: Addresses | undefined) => (
