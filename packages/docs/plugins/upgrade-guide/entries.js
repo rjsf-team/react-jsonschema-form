@@ -310,8 +310,9 @@ async function isPrivatePackage(root) {
  * page's `#<anchor>`, which the page opens, or to an entry's own page `<name>/<id>` or its `.md` copy. A release's notes
  * and a published package's warnings can't be fixed once shipped, so every spelling of a link to the page is checked:
  * its spaces as `%20` or as written, with a `.md`/`.mdx` extension, a trailing `/` or a query before the `#`. A link
- * ends before the punctuation that follows it in prose, and one whose path or anchor a template literal fills in with
- * `${…}` can't be checked.
+ * ends at the first character no anchor or file name holds, such as the `**` of emphasis or the `\n` of a string, and
+ * before a sentence's closing `.`. A link left empty for a string concatenation to complete, one a template literal
+ * completes with `${…}`, and one into the guide's source on GitHub, under `/blob/` or `/tree/`, can't be checked.
  *
  * @param {LinkingFile[]} linkingFiles
  * @param {string} name
@@ -324,7 +325,7 @@ function validateGuideLinks(linkingFiles, name, ids, files, { anchors, pageAncho
   const pageName = filteredPageName(name).split(' ').map(escapeRegExp).join('(?:%20| )');
   const page = `${escapeRegExp(`${GUIDES_DIR}/`)}${pageName}(?:\\.mdx?)?/?(?:\\?[^#\\s()<>"'\`]*)?#`;
   const entryPage = escapeRegExp(`${GUIDES_DIR}/${name}/`);
-  const link = new RegExp(`${page}([^\\s()<>"'\`\\]]*)|${entryPage}([^\\s()<>"'\`\\]#?]*)`, 'g');
+  const link = new RegExp(`${page}([\\w%-]*)|${entryPage}([\\w./-]*)`, 'g');
   /** @param {string} anchor */
   const anchorResolves = (anchor) =>
     ids.has(anchor) || Object.hasOwn(anchors, anchor) || Object.hasOwn(pageAnchors, anchor);
@@ -335,16 +336,21 @@ function validateGuideLinks(linkingFiles, name, ids, files, { anchors, pageAncho
   };
   for (const file of linkingFiles) {
     file.text.split('\n').forEach((line, index) => {
-      for (const [match, hash, entryFile] of line.matchAll(link)) {
-        const raw = hash ?? entryFile;
-        const target = raw.replace(/[.,;:!?]+$/, '');
-        if (target.includes('${')) {
+      for (const { 0: match, 1: anchor, 2: entryFile, index: start } of line.matchAll(link)) {
+        const raw = anchor ?? entryFile;
+        const target = raw.replace(/\.+$/, '');
+        const end = start + match.length;
+        if (
+          target === '' ||
+          line.startsWith('${', end) ||
+          /\/(?:blob|tree)\/[^\s()<>"'`*|,[\]]*$/.test(line.slice(0, start))
+        ) {
           continue;
         }
-        if (hash === undefined ? !entryPageResolves(target) : !anchorResolves(decodeAnchor(target))) {
+        if (anchor === undefined ? !entryPageResolves(target) : !anchorResolves(decodeAnchor(target))) {
           const shown = match.slice(0, match.length - raw.length + target.length);
           errors.push(
-            hash === undefined
+            anchor === undefined
               ? `${file.path}:${index + 1}: the link \`${shown}\` names no entry of ${name} or file the build writes beside them.`
               : `${file.path}:${index + 1}: the link \`${shown}\` names neither an entry of ${name} nor an \`${ANCHORS_FILE}\` key.`,
           );

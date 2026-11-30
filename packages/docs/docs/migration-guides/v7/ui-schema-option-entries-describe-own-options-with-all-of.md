@@ -20,6 +20,8 @@ Before, `uiSchema.oneOf[i]` described the merged option at `i`, its title, widge
 
 Now `uiSchema.oneOf[i]` describes the field's own option at `i`, which each option built from it reads, and each merged option is labelled after both, as "A, C" ([#5930](https://github.com/rjsf-team/react-jsonschema-form/issues/5930)). Entries past the field's own options are ignored.
 
+A field whose lists sit only in `allOf` entries has no list of its own, so each entry describes the merged option at its position, and entries written for the options before narrowing have to be rewritten for the options left (see [An option both lists hold is offered alone](./option-both-lists-hold-is-offered-alone.md)).
+
 ```ts
 const schema: RJSFSchema = {
   type: 'object',

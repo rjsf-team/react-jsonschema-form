@@ -1,11 +1,12 @@
 import type { CustomMergeAllOf, RJSFSchema, UiSchema } from '../../src/index.ts';
 import {
   englishStringTranslator,
+  optionPlace,
   renderedOptionTitles,
   renderedOptionsUiSchema,
   retrieveSchema,
 } from '../../src/index.ts';
-import { writtenListOf } from '../../src/schema/fieldShownOption.ts';
+import { writtenListOf, writtenOptionIndices } from '../../src/schema/fieldShownOption.ts';
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
 import getTestValidator from '../testUtils/getTestValidator.ts';
@@ -27,6 +28,13 @@ function entriesOf(field: RJSFSchema, root: RJSFSchema = field, customMergeAllOf
 }
 
 describe('renderedOptionsUiSchema()', () => {
+  it('hands back the entries it reordered as they stand', () => {
+    const root: RJSFSchema = { type: 'object', oneOf: [A, B], allOf: [{ oneOf: [B] }] };
+    const view = retrieveSchema({ validator: testValidator }, root, root);
+    const ordered = renderedOptionsUiSchema(uiSchema, view, root);
+    expect(ordered).toEqual([uiB]);
+    expect(renderedOptionsUiSchema({ oneOf: ordered }, view, root)).toBe(ordered);
+  });
   it.each<[string, RJSFSchema]>([
     ['an allOf entry', { allOf: [{ oneOf: [C, D] }] }],
     ['a then', { if: true, then: { oneOf: [C, D] } }],
@@ -90,6 +98,300 @@ describe('renderedOptionsUiSchema()', () => {
       allOf: [{ properties: { p: { oneOf: [C, D] } } }],
     };
     const view = retrieveSchema({ validator: testValidator }, root, root, {});
+    expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual([uiA, uiA, uiB, uiB]);
+  });
+
+  // The branch's list is merged over the field's own, which the entries describe (#5953)
+  it("reads the field's own list rather than that of a parent's then declaring it", () => {
+    const root: RJSFSchema = {
+      type: 'object',
+      properties: { p: { type: 'object', oneOf: [A, B] } },
+      if: true,
+      then: { properties: { p: { oneOf: [C, D] } } },
+    };
+    const view = retrieveSchema({ validator: testValidator }, root, root, {});
+    expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual([uiA, uiA, uiB, uiB]);
+  });
+
+  // The then's list is the left one in the last merge, so each option is handed back as the then writes it
+  const pinned = (kind: string): RJSFSchema => ({ properties: { kind: { const: kind } }, required: ['kind'] });
+  it.each<[string, RJSFSchema[], UiSchema[]]>([
+    ['narrows', [pinned('b')], [uiB]],
+    ['reorders', [pinned('b'), pinned('a')], [uiB, uiA]],
+  ])("gives each option of an allOf entry's list a parent's then %s the entry of that option", (_, branch, entries) => {
+    const root = structuredClone({
+      type: 'object',
+      allOf: [{ properties: { p: { type: 'object', oneOf: [pinned('a'), pinned('b')] } } }],
+      if: true,
+      then: { properties: { p: { oneOf: branch } } },
+    }) as RJSFSchema;
+    const view = retrieveSchema({ validator: testValidator }, root, root, {});
+    expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual(entries);
+  });
+
+  it("gives the constant an allOf entry narrows a list of $refs to the entry of the field's $ref it names", () => {
+    const ref = (name: string): RJSFSchema => ({ $ref: `#/definitions/${name}` });
+    const field: RJSFSchema = {
+      definitions: { S: { type: 'string', default: 'zzz' }, A: { const: 'a' }, B: { const: 'b' } },
+      oneOf: [ref('S'), ref('A'), ref('B')],
+      allOf: [{ oneOf: [ref('B')] }],
+    };
+    const entries: UiSchema[] = [{ 'ui:title': 'S' }, uiA, uiB];
+    const view = retrieveSchema({ validator: testValidator }, field, field);
+    expect(renderedOptionsUiSchema({ oneOf: entries }, view, field)).toEqual([uiB]);
+  });
+
+  // Each option of the then's list equals both of the field's but for annotations, so it stands for the one it is titled
+  // as, or for each in turn
+  const sized = (title: string, size: number): RJSFSchema => ({
+    title,
+    properties: { size: { type: 'number', default: size } },
+  });
+  it.each<[string, string, RJSFSchema[], UiSchema[]]>([
+    ['relabels', 'an allOf entry', [sized('Small', 20), sized('Large', 200)], [uiA, uiB]],
+    ['narrows', 'an allOf entry', [sized('Large', 200)], [uiB]],
+    ['reorders', 'an allOf entry', [sized('Large', 200), sized('Small', 20)], [uiB, uiA]],
+    ['narrows', 'the parent', [sized('Large', 200)], [uiB]],
+    [
+      'relabels untitled',
+      'an allOf entry',
+      [{ ...sized('Small', 20), title: undefined }, sized('Other', 200)],
+      [uiA, uiB],
+    ],
+  ])(
+    "gives each option a parent's then %s in %s's list of options equal but for annotations its own option's entry",
+    (_, where, branch, entries) => {
+      const p: RJSFSchema = { type: 'object', oneOf: [sized('Small', 10), sized('Large', 100)] };
+      const declared = where === 'the parent' ? { properties: { p } } : { allOf: [{ properties: { p } }] };
+      const root = structuredClone({
+        type: 'object',
+        ...declared,
+        if: true,
+        then: { properties: { p: { oneOf: branch } } },
+      }) as RJSFSchema;
+      const view = retrieveSchema({ validator: testValidator }, root, root, {});
+      expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual(entries);
+    },
+  );
+
+  // An option holding the then's option's annotations stands for it over an earlier one holding only its title, and
+  // an option the then adds past the field's list reads the entry of the first it equals, as the merge pairs it
+  const ordered = (size: number, required: string[]): RJSFSchema => ({
+    properties: { size: { type: 'number', default: size }, a: {}, b: {} },
+    required,
+  });
+  it.each<[string, string, RJSFSchema[], RJSFSchema[], (UiSchema | undefined)[]]>([
+    [
+      'reorders required',
+      'an allOf entry',
+      [ordered(10, ['a', 'b']), ordered(100, ['a', 'b'])],
+      [ordered(100, ['b', 'a'])],
+      [uiB],
+    ],
+    ['holds annotations', 'the parent', [sized('Small', 10), sized('Small', 100)], [sized('Small', 100)], [uiB]],
+    [
+      'adds an option',
+      'an allOf entry',
+      [sized('Small', 10), sized('Large', 100)],
+      [sized('X', 1), sized('Y', 2), sized('Z', 3)],
+      [uiA, uiB, undefined],
+    ],
+  ])("gives each option of a then that %s in %s's list its own option's entry", (_, where, own, branch, entries) => {
+    const p: RJSFSchema = { type: 'object', oneOf: own };
+    const declared = where === 'the parent' ? { properties: { p } } : { allOf: [{ properties: { p } }] };
+    const root = structuredClone({
+      type: 'object',
+      ...declared,
+      if: true,
+      then: { properties: { p: { oneOf: branch } } },
+    }) as RJSFSchema;
+    const view = retrieveSchema({ validator: testValidator }, root, root, {});
+    expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual(entries);
+  });
+
+  // A customMergeAllOf hands back the then's options, copies of the field's as parsed JSON holds them, as written,
+  // which replace the field's, so each reads the entry at its own position
+  it.each<[string, RJSFSchema[]]>([
+    ['narrows', [{ ...B }, { ...C }]],
+    ['reorders', [{ ...C }, { ...A }]],
+  ])(
+    "gives each option of a then that %s the field's list the entry at its position under a customMergeAllOf",
+    (_, branch) => {
+      const customMergeAllOf = (schema: RJSFSchema) => shallowAllOfMerge(schema) as RJSFSchema;
+      const root = structuredClone({
+        type: 'object',
+        properties: { p: { type: 'object', oneOf: [A, B, C] } },
+        if: true,
+        then: { properties: { p: { oneOf: branch } } },
+      }) as RJSFSchema;
+      const view = retrieveSchema({ validator: testValidator, customMergeAllOf }, root, root, {});
+      expect(entriesOf(view.properties?.p as RJSFSchema, root, customMergeAllOf)).toEqual([uiA, uiB]);
+    },
+  );
+
+  // The then's options are constants, which the view hands out resolved, each resolving a `$ref` the field's own list
+  // writes, which it stands for wherever it sits
+  it("gives each constant of a then that reorders the field's list of $refs its $ref's entry under a customMergeAllOf", () => {
+    const customMergeAllOf = (schema: RJSFSchema) => shallowAllOfMerge(schema) as RJSFSchema;
+    const ref = (name: string): RJSFSchema => ({ $ref: `#/definitions/${name}` });
+    const root = structuredClone({
+      definitions: { S: { type: 'string', default: 'zzz' }, A: { const: 'a' }, B: { const: 'b' } },
+      type: 'object',
+      properties: { p: { oneOf: [ref('S'), ref('A'), ref('B')] } },
+      if: true,
+      then: { properties: { p: { oneOf: [ref('B'), ref('A')] } } },
+    }) as RJSFSchema;
+    const view = retrieveSchema({ validator: testValidator, customMergeAllOf }, root, root, {});
+    const p = retrieveSchema({ validator: testValidator, customMergeAllOf }, view.properties?.p as RJSFSchema, root);
+    expect(renderedOptionsUiSchema({ oneOf: [{ 'ui:title': 'S' }, uiA, uiB] }, p, root)).toEqual([uiB, uiA]);
+  });
+
+  // The option the then keeps is merged again with the second entry's, so it is traced through its first source
+  it("gives the option a parent's then narrows an allOf entry's list to, merged with another entry's, its own entry", () => {
+    const pinned = (kind: string): RJSFSchema => ({ properties: { [kind]: { type: 'string' } }, required: [kind] });
+    const root = structuredClone({
+      type: 'object',
+      allOf: [
+        { properties: { p: { type: 'object', oneOf: [pinned('a'), pinned('b')] } } },
+        { properties: { p: { oneOf: [pinned('c')] } } },
+      ],
+      if: true,
+      then: { properties: { p: { oneOf: [pinned('b')] } } },
+    }) as RJSFSchema;
+    const view = retrieveSchema({ validator: testValidator }, root, root, {});
+    expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual([uiB]);
+  });
+
+  const weighted = (title: string, value: number): RJSFSchema => ({
+    title,
+    properties: { w: { type: 'number', default: value } },
+  });
+  const phone: RJSFSchema = { title: 'Phone', type: 'string' };
+  const num: RJSFSchema = { title: 'Num', type: 'number' };
+  // The field's option as written, else one a then repeats under its title, keeps the entry
+  it.each<[string, RJSFSchema[], RJSFSchema[], (number | undefined)[], (string | undefined)[]]>([
+    [
+      'as written',
+      [weighted('S', 10), weighted('L', 100)],
+      [weighted('S', 10), weighted('L', 100), weighted('H', 1000)],
+      [0, 1, undefined],
+      [undefined, undefined, 'H'],
+    ],
+    [
+      'with other defaults',
+      [weighted('S', 10), weighted('L', 100)],
+      [weighted('S', 20), weighted('L', 200), weighted('H', 1000)],
+      [0, 1, undefined],
+      ['Small', 'Large', 'H'],
+    ],
+    [
+      'with other defaults, between them',
+      [weighted('S', 10), weighted('L', 100)],
+      [weighted('S', 20), weighted('M', 50), weighted('L', 200)],
+      [0, undefined, 1],
+      ['Small', 'M', 'Large'],
+    ],
+    [
+      'with a description',
+      [phone, num],
+      [{ ...phone, description: 'x' }, { title: 'Email', type: 'string' }, num],
+      [0, undefined, 1],
+      ['Small', 'Email', undefined],
+    ],
+    [
+      'under a new title',
+      [phone, num],
+      [{ ...phone, title: 'Mobile' }, { title: 'Email', type: 'string' }, num],
+      [0, undefined, 1],
+      ['Small', 'Email', undefined],
+    ],
+    [
+      'as a $ref',
+      [{ $ref: '#/$defs/Phone' }, num],
+      [{ $ref: '#/$defs/Phone' }, { title: 'Email', type: 'string' }, num],
+      [0, undefined, 1],
+      [undefined, 'Email', undefined],
+    ],
+    [
+      'as a $ref, under its title after another',
+      [{ $ref: '#/$defs/Phone' }, num],
+      [{ title: 'Email', type: 'string' }, { ...phone, description: 'x' }, num],
+      [undefined, 0, 1],
+      ['Email', 'Small', undefined],
+    ],
+  ])(
+    "reads no entry for an option a then adds beside one repeating the field's %s, equal to it but for its annotations",
+    (_, own, branch, entries, titles) => {
+      const field: RJSFSchema = {
+        $defs: { Phone: phone },
+        type: 'object',
+        anyOf: own,
+        if: true,
+        then: { anyOf: branch },
+      };
+      const view = retrieveSchema({ validator: testValidator }, field, field);
+      const ui: UiSchema[] = [{ 'ui:title': 'Small' }, { 'ui:title': 'Large' }];
+      expect(renderedOptionsUiSchema({ anyOf: ui }, view, field)).toEqual(
+        entries.map((index) => (index === undefined ? undefined : ui[index])),
+      );
+      expect(renderedOptionTitles({ anyOf: ui }, view, field, englishStringTranslator)).toEqual(titles);
+      // The defaults read the entry the field renders the option with
+      expect(writtenOptionIndices(view.anyOf as RJSFSchema[], own, field)).toEqual(entries.map((index) => index ?? -1));
+    },
+  );
+
+  it.each<[string, string[], number[]]>([
+    ['narrows', ['b', 'c'], [1, 2]],
+    ['reverses', ['c', 'b', 'a'], [2, 1, 0]],
+  ])(
+    "gives each option a parent's then %s an allOf entry's list of $refs to, written inline, its own option's entry",
+    (_, keys, entries) => {
+      const pinned = (key: string): RJSFSchema => ({
+        title: key.toUpperCase(),
+        properties: { [key]: { type: 'string' } },
+        required: [key],
+      });
+      const root: RJSFSchema = {
+        $defs: { A: pinned('a'), B: pinned('b'), C: pinned('c') },
+        type: 'object',
+        allOf: [
+          {
+            properties: {
+              p: { type: 'object', oneOf: ['A', 'B', 'C'].map((name) => ({ $ref: `#/$defs/${name}` })) },
+            },
+          },
+        ],
+        if: true,
+        then: { properties: { p: { oneOf: keys.map(pinned) } } },
+      };
+      const parent = retrieveSchema({ validator: testValidator }, root, root, { p: {} });
+      const view = retrieveSchema({ validator: testValidator }, parent.properties?.p as RJSFSchema, root, {});
+      const ui: UiSchema[] = [{ 'ui:title': 'U0' }, { 'ui:title': 'U1' }, { 'ui:title': 'U2' }];
+      expect(renderedOptionsUiSchema({ oneOf: ui }, view, root)).toEqual(entries.map((index) => ui[index]));
+    },
+  );
+
+  it('reads the entries of a list holding a null option, as a schema built in code can', () => {
+    const field = { type: 'object', anyOf: [null, { title: 'A', ...A }] } as unknown as RJSFSchema;
+    const view = retrieveSchema({ validator: testValidator }, field, field);
+    const ui = { anyOf: [uiA, uiB] };
+    expect(renderedOptionsUiSchema(ui, view, field)).toEqual([uiA, uiB]);
+    expect(renderedOptionTitles(ui, view, field, englishStringTranslator)).toEqual([undefined, undefined]);
+  });
+
+  // The `then` is merged over the dependency's declaration, whose options come first in each pair
+  it.each<[string, Record<string, RJSFSchema>]>([
+    ['only branches declare', {}],
+    ['whose own declaration holds no list', { p: { type: 'object' } }],
+  ])('reads the list the other declarations are merged over, for a field %s', (_, own) => {
+    const root: RJSFSchema = {
+      type: 'object',
+      properties: { x: { type: 'string' }, ...own },
+      if: true,
+      then: { properties: { p: { type: 'object', oneOf: [C, D] } } },
+      dependencies: { x: { properties: { p: { oneOf: [A, B] } } } },
+    };
+    const view = retrieveSchema({ validator: testValidator }, root, root, { x: '1', p: {} });
     expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual([uiA, uiA, uiB, uiB]);
   });
 
@@ -171,6 +473,18 @@ describe('renderedOptionTitles()', () => {
     ]);
   });
 
+  it('titles the options by entries renderedOptionsUiSchema() ordered already, as a field handed them reads them', () => {
+    const field: RJSFSchema = { type: 'object', oneOf: own, allOf: [{ oneOf: other }] };
+    const view = retrieveSchema({ validator: testValidator }, field, field);
+    const ordered = renderedOptionsUiSchema({ oneOf: [{ 'ui:title': 'UI-A' }, { 'ui:title': 'UI-B' }] }, view, field);
+    expect(renderedOptionTitles({ oneOf: ordered }, view, field, englishStringTranslator)).toEqual([
+      'UI-A, C',
+      'UI-A, D',
+      'UI-B, C',
+      'UI-B, D',
+    ]);
+  });
+
   it('titles each option a then rebuilds over an allOf entry by all three options it was built from', () => {
     const field: RJSFSchema = {
       type: 'object',
@@ -180,6 +494,119 @@ describe('renderedOptionTitles()', () => {
       then: { oneOf: [titled('E', { properties: { e: { type: 'string' } } })] },
     };
     expect(titlesOf(field)).toEqual(['A, E, C']);
+  });
+
+  // A later option equal to an earlier one but for its annotations relabels it
+  it.each<[string, RJSFSchema, string[]]>([
+    [
+      "a then relabelling the field's option",
+      { oneOf: own, if: true, then: { oneOf: [titled('New A', A)] } },
+      ['New A'],
+    ],
+    [
+      'a then relabelling an option of an allOf entry',
+      {
+        oneOf: [titled('A', A)],
+        allOf: [{ oneOf: [titled('C', C)] }],
+        if: true,
+        then: { oneOf: [titled('New C', C)] },
+      },
+      ['A, New C'],
+    ],
+    [
+      'a then relabelling an option of an allOf entry describing it',
+      {
+        oneOf: [titled('A', A)],
+        allOf: [{ oneOf: [{ ...titled('C', C), description: 'An allOf entry describes C' }] }],
+        if: true,
+        then: { oneOf: [titled('New C', C)] },
+      },
+      ['A, New C'],
+    ],
+    [
+      'a nested then relabelling an option of an allOf entry its parent then holds',
+      {
+        oneOf: [titled('A', A)],
+        if: true,
+        then: {
+          allOf: [{ oneOf: [{ ...titled('C', C), description: 'An allOf entry describes C' }] }],
+          if: true,
+          then: { oneOf: [titled('New C', C)] },
+        },
+      },
+      ['A, New C'],
+    ],
+    [
+      'a then relabelling an option of an allOf entry naming a definition called then',
+      {
+        definitions: { then: { oneOf: [titled('C', C)] } },
+        oneOf: [titled('A', A)],
+        allOf: [{ $ref: '#/definitions/then' }],
+        if: true,
+        then: { oneOf: [titled('New C', C)] },
+      },
+      ['A, New C'],
+    ],
+    [
+      "an allOf entry retitling the field's option",
+      { oneOf: own, allOf: [{ oneOf: [titled('A2', A), titled('C', C)] }] },
+      ['A2', 'B, C'],
+    ],
+    [
+      "an allOf entry retitling the field's option without its description",
+      {
+        oneOf: [titled('A', { description: 'about A', ...A }), titled('B', B)],
+        allOf: [{ oneOf: [titled('A2', A), titled('C', C)] }],
+      },
+      ['A2', 'B, C'],
+    ],
+    [
+      "an allOf entry retitling the field's option, writing a described property as true",
+      {
+        oneOf: [titled('A', { properties: { a: { description: 'about a' } } }), titled('B', B)],
+        allOf: [{ oneOf: [titled('A2', { properties: { a: true } }), titled('C', C)] }],
+      },
+      ['A2', 'B, C'],
+    ],
+    [
+      'an allOf entry whose options differ from the field’s only in their defaults',
+      {
+        anyOf: [titled('Any', { properties: { w: { type: 'number' } } })],
+        allOf: [
+          {
+            anyOf: [
+              titled('Small', { properties: { w: { type: 'number', default: 10 } } }),
+              titled('Large', { properties: { w: { type: 'number', default: 100 } } }),
+            ],
+          },
+        ],
+      },
+      ['Small', 'Large'],
+    ],
+  ])('titles an option relabelled by %s by the later name alone', (_, rest, expected) => {
+    expect(titlesOf({ type: 'object', ...rest })).toEqual(expected);
+  });
+
+  // The uiSchema names the option as the field shows it, which a branch's title doesn't override
+  // An empty ui:title names nothing, so the branch's title still relabels the option
+  it.each([
+    ['Alpha', 'Alpha'],
+    ['A', 'A'],
+    ['', 'New A'],
+  ])('titles an option a then relabels, given the ui:title "%s", as "%s"', (uiTitle, expected) => {
+    const field: RJSFSchema = { type: 'object', oneOf: own, if: true, then: { oneOf: [titled('New A', A)] } };
+    expect(titlesOf(field, { oneOf: [{ 'ui:title': uiTitle }, {}] })).toEqual([expected]);
+  });
+
+  // An untitled relabelling names nothing, so the option keeps the name it had
+  it('titles an option a then relabels without a title by its own name', () => {
+    const field: RJSFSchema = {
+      type: 'object',
+      oneOf: own,
+      if: true,
+      then: { oneOf: [{ ...A, description: 'Pick A' }] },
+    };
+    expect(titlesOf(field)).toEqual(['A']);
   });
 
   // An option written as a `$ref` is commonly titled in its definition, which `MultiSchemaField` labels a lone one by
@@ -194,6 +621,283 @@ describe('renderedOptionTitles()', () => {
       ...rest,
     };
     expect(titlesOf(field)).toEqual(['A, C', 'A, D', 'Own B, C', 'Own B, D']);
+  });
+
+  // An option written with the same name repeats the earlier rather than relabelling it, so the field's own entry and
+  // place stand
+  it.each<[string, RJSFSchema, UiSchema | undefined, (string | undefined)[]]>([
+    [
+      'a then describing it',
+      { oneOf: own, if: true, then: { oneOf: [{ ...own[0], description: 'x' }, own[1]] } },
+      { oneOf: [{ 'ui:title': 'UI A' }, { 'ui:title': 'UI B' }] },
+      ['UI A', undefined],
+    ],
+    [
+      "a third list repeating the field's, with a uiSchema",
+      structuredClone({ oneOf: own, allOf: [{ oneOf: other }, { oneOf: own }] }),
+      { oneOf: [{ 'ui:title': 'UI A' }, { 'ui:title': 'UI B' }] },
+      ['UI A, C', 'UI A, D', 'UI B, C', 'UI B, D'],
+    ],
+    [
+      "a third list repeating the field's",
+      structuredClone({ oneOf: own, allOf: [{ oneOf: other }, { oneOf: own }] }),
+      undefined,
+      ['A, C', 'A, D', 'B, C', 'B, D'],
+    ],
+  ])('titles an option repeated by %s by its own name in its own place', (_, rest, ui, expected) => {
+    expect(titlesOf({ type: 'object', ...rest }, ui)).toEqual(expected);
+  });
+
+  /** The titles the property `p` of `root` labels its options with, retrieved as `SchemaField` retrieves it */
+  const propertyTitlesOf = (root: RJSFSchema, ui?: UiSchema) => {
+    const view = retrieveSchema({ validator: testValidator }, root, root, { p: {} });
+    const p = retrieveSchema({ validator: testValidator }, view.properties?.p as RJSFSchema, root, {});
+    return renderedOptionTitles(ui, p, root, englishStringTranslator);
+  };
+  const relabelled = [titled('A2', A), titled('B2', B)];
+  // The field's option, a later relabel of it and a branch's or a third list's repeat of it are one group, named once
+  it.each<[string, RJSFSchema, RJSFSchema | undefined]>([
+    [
+      "a parent's then repeating the field's list",
+      { allOf: [{ oneOf: other }, { oneOf: relabelled }] },
+      { oneOf: own },
+    ],
+    [
+      "a third list repeating the field's",
+      { allOf: [{ oneOf: other }, { oneOf: relabelled }, { oneOf: own }] },
+      undefined,
+    ],
+  ])('titles each option relabelled by one list and repeated by %s by one name', (_, rest, then) => {
+    const root = structuredClone({
+      type: 'object',
+      properties: { p: { type: 'object', oneOf: own, ...rest } },
+      ...(then && { if: true, then: { properties: { p: then } } }),
+    }) as RJSFSchema;
+    expect(propertyTitlesOf(root)).toEqual(['A, C', 'A, D', 'B, C', 'B, D']);
+  });
+
+  // A field declared on the parent reads its own options first, the then's merged over them; one declared only in a
+  // parent's allOf entry reads the then's first, as the entry is conjoined after the then
+  it.each<[string, RJSFSchema[], string[], string[], string[], string[]]>([
+    [
+      'another list',
+      other,
+      ['A, C', 'A, D', 'B, C', 'B, D'],
+      ['UI-A, C', 'UI-A, D', 'B, C', 'B, D'],
+      ['C, A', 'C, B', 'D, A', 'D, B'],
+      ['C, UI-A', 'C, B', 'D, UI-A', 'D, B'],
+    ],
+    [
+      'a list relabelling one option',
+      [titled('A2', A), titled('C', C)],
+      ['A2', 'B, C'],
+      ['UI-A', 'B, C'],
+      ['A2', 'C, B'],
+      ['UI-A', 'C, B'],
+    ],
+  ])(
+    "titles the options a parent's then merges %s over, declared on the parent or in a parent's allOf entry",
+    (_, branch, titles, uiTitles, entryTitles, entryUiTitles) => {
+      const then = { if: true, then: { properties: { p: { oneOf: branch } } } };
+      const ui: UiSchema = { oneOf: [{ 'ui:title': 'UI-A' }, {}] };
+      const onParent = structuredClone({ type: 'object', properties: { p: { oneOf: own } }, ...then }) as RJSFSchema;
+      const inEntry = structuredClone({
+        type: 'object',
+        allOf: [{ properties: { p: { oneOf: own } } }],
+        ...then,
+      }) as RJSFSchema;
+      expect(propertyTitlesOf(onParent)).toEqual(titles);
+      expect(propertyTitlesOf(onParent, ui)).toEqual(uiTitles);
+      expect(propertyTitlesOf(inEntry)).toEqual(entryTitles);
+      expect(propertyTitlesOf(inEntry, ui)).toEqual(entryUiTitles);
+    },
+  );
+
+  // Neither then outranks the other, so the later one leaving out the earlier's default stands for options of it
+  it.each<[string, number | undefined, string[]]>([
+    ['leaving out', undefined, ['A, S', 'B, S']],
+    ['keeping', 10, ['A, S2', 'B, S2']],
+  ])(
+    "titles the option a parent's then %s the default of the field's own then's by the later name only where kept",
+    (_, value, titles) => {
+      const sized = (title: string, held?: number) =>
+        titled(title, {
+          properties: { w: held === undefined ? { type: 'number' } : { type: 'number', default: held } },
+        });
+      const root = structuredClone({
+        type: 'object',
+        properties: { p: { type: 'object', oneOf: own, if: true, then: { oneOf: [sized('S', 10)] } } },
+        if: true,
+        then: { properties: { p: { oneOf: [sized('S2', value)] } } },
+      }) as RJSFSchema;
+      expect(propertyTitlesOf(root)).toEqual(titles);
+    },
+  );
+
+  it("titles each option a parent's then built alike repeats by the field's uiSchema entry", () => {
+    const sizes = [
+      titled('Small', { properties: { w: { default: 10 } } }),
+      titled('Large', { properties: { w: { default: 100 } } }),
+    ];
+    const X: RJSFSchema = { type: 'object', anyOf: sizes, allOf: [{ anyOf: other }] };
+    const root = JSON.parse(
+      JSON.stringify({ type: 'object', properties: { p: X }, if: true, then: { properties: { p: X } } }),
+    );
+    expect(propertyTitlesOf(root, { anyOf: [{ 'ui:title': 'UI Small' }, { 'ui:title': 'UI Large' }] })).toEqual([
+      'UI Small, C',
+      'UI Small, D',
+      'UI Large, C',
+      'UI Large, D',
+    ]);
+  });
+
+  it('titles an option by the title written beside its $ref where an allOf entry repeats the bare $ref', () => {
+    const ref = { $ref: '#/definitions/A' };
+    const field = structuredClone({
+      type: 'object',
+      definitions: { A: titled('A-def', A) },
+      oneOf: [{ ...ref, title: 'Mine' }, titled('B', B)],
+      allOf: [{ oneOf: [ref, titled('B', B)] }, { oneOf: other }],
+    }) as RJSFSchema;
+    expect(titlesOf(field)).toEqual(['Mine, C', 'Mine, D', 'B, C', 'B, D']);
+  });
+
+  it("names an option a parent's then relabels where the merge first took it, as its siblings are", () => {
+    const root = structuredClone({
+      type: 'object',
+      properties: {
+        p: { type: 'object', oneOf: own, allOf: [{ oneOf: relabelled }, { oneOf: [titled('C', C)] }] },
+      },
+      if: true,
+      then: { properties: { p: { oneOf: [titled('A3', A), titled('B', B)] } } },
+    }) as RJSFSchema;
+    expect(propertyTitlesOf(root)).toEqual(['A3, C', 'B, C']);
+  });
+
+  // The allOf entry's option holds no default, so it stands for each of the field's options rather than renaming them
+  it("titles each option an allOf entry's more general option echoes by its own title", () => {
+    const sized = (title: string, value?: number) =>
+      titled(title, {
+        properties: { w: value === undefined ? { type: 'number' } : { type: 'number', default: value } },
+      });
+    const field: RJSFSchema = {
+      type: 'object',
+      anyOf: [sized('Small', 10), sized('Large', 100)],
+      allOf: [{ anyOf: [sized('Any')] }],
+    };
+    expect(titlesOf(field)).toEqual(['Small', 'Large']);
+  });
+
+  it("keeps the title of the field's option whose property's default an allOf entry's writes as true", () => {
+    const field: RJSFSchema = {
+      type: 'object',
+      oneOf: [titled('A', { properties: { a: { default: 'x' } } }), titled('B', B)],
+      allOf: [{ oneOf: [titled('A2', { properties: { a: true } }), titled('C', C)] }],
+    };
+    expect(titlesOf(field)).toEqual(['A', 'B, C']);
+  });
+
+  // A branch's option standing for one option alone renames it, so several read apart only by their own titles
+  const sizedOf = (title?: string, value?: number): RJSFSchema => ({
+    ...(title === undefined ? {} : { title }),
+    properties: { w: value === undefined ? { type: 'number' } : { type: 'number', default: value } },
+  });
+  it.each<[string, RJSFSchema[], string[]]>([
+    ['several options', [sizedOf('Small', 10), sizedOf('Large', 100)], ['Small', 'Large']],
+    [
+      'options differing in a description',
+      [titled('S', { description: 's', ...sizedOf() }), titled('L', { description: 'l', ...sizedOf() })],
+      ['S', 'L'],
+    ],
+    ['one option', [sizedOf('Small', 10)], ['Any']],
+  ])(
+    "titles %s a parent's then's more general option echoes, on the parent or in its allOf entry",
+    (_, options, expected) => {
+      const then = { if: true, then: { properties: { p: { anyOf: [titled('Any', sizedOf())] } } } };
+      const p = { type: 'object', anyOf: options };
+      const onParent = structuredClone({ type: 'object', properties: { p }, ...then }) as RJSFSchema;
+      const inEntry = structuredClone({ type: 'object', allOf: [{ properties: { p } }], ...then }) as RJSFSchema;
+      expect(propertyTitlesOf(onParent)).toEqual(expected);
+      expect(propertyTitlesOf(inEntry)).toEqual(expected);
+    },
+  );
+
+  it('titles each option one later option relabels by its own title, as it repeats more than one of them', () => {
+    const field = structuredClone({
+      type: 'object',
+      oneOf: [sizedOf('S', 1), sizedOf('L', 2)],
+      allOf: [{ oneOf: [sizedOf('X')] }, { oneOf: [sizedOf('Y', 3)] }],
+    }) as RJSFSchema;
+    expect(titlesOf(field)).toEqual(['S', 'L']);
+  });
+
+  it('titles an option an allOf entry relabels by the relabel where a later list repeats the relabel twice', () => {
+    const field = structuredClone({
+      type: 'object',
+      anyOf: [sizedOf('S', 10)],
+      allOf: [
+        { anyOf: [sizedOf('X', 20)] },
+        {
+          anyOf: [
+            { ...sizedOf('Y1'), description: 'one' },
+            { ...sizedOf('Y2'), description: 'two' },
+          ],
+        },
+      ],
+    }) as RJSFSchema;
+    expect(titlesOf(field)).toEqual(['X', 'X']);
+  });
+
+  it("titles one option an allOf entry relabels by a parent's then's more general option echoing both", () => {
+    const root = structuredClone({
+      type: 'object',
+      properties: { p: { type: 'object', anyOf: [sizedOf('Small', 10)], allOf: [{ anyOf: [sizedOf('Small2', 10)] }] } },
+      if: true,
+      then: { properties: { p: { anyOf: [titled('Any', sizedOf())] } } },
+    }) as RJSFSchema;
+    expect(propertyTitlesOf(root)).toEqual(['Any']);
+  });
+
+  // The second entry's pair spans the field's option and the first entry's pair, which no one of them repeats
+  it('titles an option after the options it was built from where an echo repeats options merged apart', () => {
+    const req = (key: string): RJSFSchema => ({ properties: { [key]: { type: 'string' } }, required: [key] });
+    const field: RJSFSchema = {
+      type: 'object',
+      anyOf: [titled('B', req('b'))],
+      allOf: [
+        { anyOf: [titled('C', req('c'))], allOf: [{ anyOf: [titled('D', req('d'))] }] },
+        { anyOf: [req('b')], allOf: [{ anyOf: [req('c')] }] },
+      ],
+    };
+    expect(titlesOf(field)).toEqual(['B, C, D']);
+  });
+
+  it("titles an option by an allOf entry's relabel giving an object default of other keys", () => {
+    const withDefault = (title: string, value: object) => ({ ...titled(title, A), type: 'object', default: value });
+    const field = {
+      type: 'object',
+      anyOf: [withDefault('A', { a: 'x' }), titled('B', B)],
+      allOf: [{ anyOf: [withDefault('A2', {}), titled('B', B)] }],
+    } as RJSFSchema;
+    expect(titlesOf(field)).toEqual(['A2', undefined]);
+  });
+
+  it('titles the options of a list repeating one declaring a null property', () => {
+    const U = { title: 'U', properties: { a: { type: 'string' }, b: null } } as unknown as RJSFSchema;
+    const field = structuredClone({ type: 'object', oneOf: [U, titled('B', B)], if: true, then: { oneOf: [U] } });
+    expect(titlesOf(field as RJSFSchema)).toEqual([undefined]);
+  });
+
+  // The allOf entry's options repeat the field's, so the option it built names them as the field's list does
+  it("titles an option written as a $ref by the title beside it, where an allOf entry repeats the field's list", () => {
+    const ref: RJSFSchema = { $ref: '#/definitions/A', title: 'Mine' };
+    const field: RJSFSchema = {
+      type: 'object',
+      definitions: { A: titled('Def A', A) },
+      oneOf: [ref, titled('B', B)],
+      allOf: [{ oneOf: [titled('C', C)] }, { oneOf: [ref, titled('B', B)] }],
+    };
+    expect(titlesOf(field)).toEqual(['Mine, C', 'B, C']);
   });
 
   // `resolveUiSchema()` doesn't merge the entry under a field whose lists a merge rebuilds, as `MultiSchemaField` does
@@ -298,5 +1002,28 @@ describe('renderedOptionTitles()', () => {
   it('gives none where the field offers no options', () => {
     const plain: RJSFSchema = { type: 'object' };
     expect(renderedOptionTitles(undefined, plain, plain, englishStringTranslator)).toBeUndefined();
+  });
+});
+
+describe('optionPlace()', () => {
+  it('names an option by its place, a merged one by those of its sources, and one with neither by nothing', () => {
+    const root: RJSFSchema = {
+      type: 'object',
+      oneOf: [A, B],
+      allOf: [{ oneOf: [C] }],
+      if: true,
+      then: { oneOf: [true] },
+    };
+    const options = (retrieveSchema({ validator: testValidator }, root, root).oneOf ?? []) as RJSFSchema[];
+    expect(options.map((option) => optionPlace(option, root))).toEqual([
+      '#/oneOf/0++#/allOf/0/oneOf/0',
+      '#/oneOf/1++#/allOf/0/oneOf/0',
+    ]);
+    expect(optionPlace(A, root)).toBe('#/oneOf/0');
+    expect(optionPlace({ title: 'elsewhere' }, root)).toBe('');
+    const elsewhere: RJSFSchema = { type: 'object', oneOf: [A, B], allOf: [{ oneOf: [C] }] };
+    const other: RJSFSchema = {};
+    const merged = (retrieveSchema({ validator: testValidator }, elsewhere, other).oneOf ?? []) as RJSFSchema[];
+    expect(merged.map((option) => optionPlace(option, other))).toEqual(['', '']);
   });
 });

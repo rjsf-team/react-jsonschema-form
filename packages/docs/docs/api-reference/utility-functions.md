@@ -943,7 +943,7 @@ A custom `WrapIfAdditionalTemplate` spreads the result onto its free-text key in
 ### getAdditionalPropertySchema&lt;S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the schema an object says applies to a `key` its own `properties` don't name, so that everything that renders such a property, seeds it or decides whether it is allowed at all reads one answer rather than its own.
-A key one or more `patternProperties` patterns match is described by all of them together, returned as an `allOf` for the caller to resolve into the one schema that describes it, the same object for every key the same patterns match, so read it rather than change it; a `false` among them rejects the key whatever the others allow, since no value satisfies it.
+A key one `patternProperties` pattern matches is described by that pattern's subschema itself, and a key several match by all of them together, returned as an `allOf` for the caller to resolve into the one schema that describes it, the same object for every key the same patterns match; read either rather than change it; a `false` among them rejects the key whatever the others allow, since no value satisfies it.
 A key no pattern matches is `additionalProperties`' to describe, `false` and `true` included.
 
 An `unevaluatedProperties` answers for the key only where the object names no `additionalProperties` at all: the keys the `properties` and the `patternProperties` leave over are exactly the ones that go unevaluated, so that keyword is what then describes or rejects them.
@@ -1797,6 +1797,21 @@ If the type is not explicitly defined, then an attempt is made to infer it from 
 #### Returns
 
 - string | undefined: The type of the schema
+
+### getScoringTarget&lt;S extends StrictRJSFSchema = RJSFSchema>()
+
+Returns the schema [`getFirstMatchingOption()`](#getfirstmatchingoptiont--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) scores `schema` with as an `anyOf`/`oneOf` option: the `{ $ref }` naming its place in `rootSchema`, as [`getValidationTarget()`](#getvalidationtargets-extends-strictrjsfschema--rjsfschema) names it, or, where something in its scope states a `required` or lists names under `dependencies`, a copy without them, so data that has yet to fill in a key the option requires still matches it. An option declaring no `properties` keeps its `required`s, which are what it is chosen by.
+A precompiled validator holds a function for it wherever the root holds the schema as an option.
+`@rjsf/core` asks with it whether the option shown, which declares no schema for the `discriminator`, takes the data without the discriminator's value, and the value alone.
+
+#### Parameters
+
+- schema: S - The option to score data against
+- rootSchema: S - The root schema it belongs to
+
+#### Returns
+
+- S: The schema to hand the validator
 
 ### getSelectFieldType()
 
@@ -2836,6 +2851,21 @@ An option is labelled with the first of its names. One with no name is labelled 
 
 - \{ schema?: S, label: string, value: unknown }[] | undefined: The list of options from the schema, or `undefined` when it has none
 
+### optionPlace&lt;S extends StrictRJSFSchema = RJSFSchema>()
+
+Returns the place in `rootSchema` of an option [`retrieveSchema()`](#retrieveschemat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) handed out: the pointer [`getValidationTarget()`](#getvalidationtargets-extends-strictrjsfschema--rjsfschema) names it by.
+An option built by merging lists, such as a field's own option merged with one a `then` or an `allOf` entry holds, has no place of its own, so it is named by the places of the options it was built from, in the order they were merged, joined by `+`, each empty where that option has none.
+`@rjsf/core` keys the option a field stores for its list by these, so a pick made in one list isn't read as an index into another.
+
+#### Parameters
+
+- option: S - The option, as `retrieveSchema()` handed it out
+- rootSchema: S - The root schema
+
+#### Returns
+
+- string: The option's place, empty where neither it nor any option it was built from has one
+
 ### orderProperties()
 
 Given a list of `properties` and an `order` list, returns a list that contains the `properties` ordered correctly.
@@ -2977,8 +3007,12 @@ At least one star is drawn, so a schema no such value meets draws one it rejects
 Returns, for each option a field renders, the title of an option built by merging lists, as `MultiSchemaField` and `LayoutMultiSchemaField` label it.
 An option built by merging the field's own list with one an `allOf` entry, `then` or `else` holds is titled after each option it was built from, in the order they were merged, the names joined pairwise with `TranslatableString.MergedOptionTitle`: the field's own option by the `ui:title` of its `uiSchema.anyOf`/`uiSchema.oneOf` entry, merged with the `ui:definitions` entry its `$ref` names, or else its `title`, and each other option by its `title`, an option written as a `$ref` taking its definition's `title` where none is written beside it.
 Where one of them is named, an untitled one is named by its place in its list with `TranslatableString.OptionPrefix`, as "A, Option 2".
+An option equal to a later one but for its annotations is named by the later alone, unless the field's uiSchema entry gives it a `ui:title`; an option a `then`, `else` or `dependencies` schema declares counts as later than an `allOf` entry's, and one with the same name only repeats the earlier.
+A later option repeating more than one option of a list renames none of them, nor does one that leaves out a `default` the earlier gives, unless it outranks it, as a branch's does an `allOf` entry's.
 An option built from a single option, or from options with no two different names, has no title and is labelled as any other option is.
 So is one whose entry has a `ui:title` where the field has no list of its own, as when its lists sit only in `allOf` entries, since the entries then describe the options at their positions.
+Known limitation: an option a `then` narrows an `allOf` entry's list to, merged again with a second entry's list, is titled after the `title`s of the options it was built from, as "B, C", rather than by its `uiSchema` entry's `ui:title`.
+Known limitation: a `title` written beside a field option's `$ref`, as `{ $ref: '#/$defs/S', title: 'Mine' }`, gives way to the definition's `title` where a `then`, `else` or `dependencies` list repeats the bare `$ref` after another list has merged with or relabelled the option, as an `allOf` entry's or a `dependencies` list does; the option's defaults are the definition's either way.
 
 #### Parameters
 
@@ -2997,7 +3031,12 @@ So is one whose entry has a `ui:title` where the field has no list of its own, a
 Returns the `uiSchema.anyOf`/`uiSchema.oneOf` entries of a field in the order of the options it renders, to look an option's entry up by its position among them with `selectOptionUiSchema()`.
 An entry describes the option at its index in the field's list as written.
 Where an `allOf` entry, or a `then` or `else`, holds a list beside the field's own, each option the field renders is one of its own options merged with one of the other list's, and it reads the entry of the option of its own list it was built from.
-The entries come back as they stand where the field declares no list of its own, as one whose lists sit only in `allOf` entries, or under a `customMergeAllOf`, whose merged options keep no record of what they were built from; each option then reads the entry at its own position.
+An option a merge hands back as another list writes it, as a `then` narrowing or reordering the list does, reads the entry of the option of the field's list it equals, else of the one it equals but for its annotations with the same `title`, else of the first such option no other reads, else of the first such option.
+So does such an option merged again with another list, as a second `allOf` entry's.
+Of the options equal but for their annotations to one option of the field's, an option that only names a definition by `$ref` read as that definition, the one rendered as written reads its entry, else those another list repeats under its `title` do, else the first, and any other, as one a `then` adds beside them, reads none.
+The entries come back as they stand where the field declares no list of its own, as one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as under a `customMergeAllOf`, which keeps no record of what it built or handed back; each option then reads the entry at its own position.
+A constant the field's view resolved from a `$ref` its own list writes, as a select of constants hands them out, reads that option's entry wherever it sits, under a `customMergeAllOf` too, so a `then` reordering `[$ref S, $ref A, $ref B]` to `[$ref B, $ref A]`, where `A` and `B` are constants, reads the entries of `B` and `A`.
+Entries it returned reordered come back as they stand, so a field handed them, as a field named over a select of constants is by `SchemaField`, can pass them on to one that orders them again.
 
 #### Parameters
 
@@ -3899,6 +3938,8 @@ Returns the superset of `formData` that includes the given set updated to includ
 
 - T | T[] | null | undefined: The resulting `formData` with all the defaults provided. A missing value of a `type: 'null'` schema, or one the data holds as `undefined`, is filled in as `null`, whatever `emptyObjectFields` says, as its `allOf` or `if` resolves it, except for an `anyOf`/`oneOf` option of `type: 'null'` shown by a field that is optional or whose own `type` leaves `null` out, or where it would add an optional object, and inside an optional object the `enableOptionalDataFieldForType` UI option renders without its fields; so the result is `null` for such a root
 
+Known limitation: a required field whose `oneOf`/`anyOf` lists sit only in its `allOf` entries, narrowed by a later entry to one constant, as `allOf: [{ oneOf: [{ const: 'a' }, { const: 'b' }] }, { oneOf: [{ const: 'b' }] }]`, starts empty, while a field whose own list an entry narrows the same way starts at that constant.
+
 ### getClosestMatchingOption&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Determines which of the given `options` provided most closely matches the `formData`.
@@ -4084,6 +4125,7 @@ Every other key is stubbed as the field's keywords and the option's describe it,
 The options of an object field are handed out without stubs; a field of any other type renders no field of its own beside the option, so it leaves the option to stub its own extra keys.
 A selected option that offers options of its own renders a field of its own beside them, which takes the extra keys of the field, the option and the option it selects in turn (see [`getRenderedOptionSchema()`](#getrenderedoptionschemas-extends-strictrjsfschema--rjsfschema)), so the field stubs none and is handed out without its `additionalProperties`, `patternProperties` and `unevaluatedProperties`, marked with a flag.
 Without a `selectedOption`, the extra keys are stubbed for the field alone, a key an option declares included.
+Known limitation: where a field's list sits only in a parent's `allOf` entry, an option a parent's `then` or `else` adds to it that differs from the entry's options only in its annotations, as a `default`, is left out, since the entry's list is conjoined after the branch's and reads it as an option the branch left out.
 
 #### Parameters
 

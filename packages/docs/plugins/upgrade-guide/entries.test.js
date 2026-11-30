@@ -214,14 +214,15 @@ describe('loadVersions', () => {
       `- See [the guide](${docs}/v7/gone-entry#detect).`,
       `- See <${docs}/v7.x upgrade guide#spaced-gone>.`,
       `- See [a](${docs}/v7.x%20upgrade%20guide.md#md-gone), [b](${docs}/v7.x%20upgrade%20guide.mdx#mdx-gone), [c](${docs}/v7.x%20upgrade%20guide/#slash-gone) and [d](${docs}/v7.x%20upgrade%20guide?tab=1#query-gone).`,
-      `- See ${docs}/v7.x%20upgrade%20guide#unknown-key. Its copy is ${docs}/v7/unknown-key.md, every entry's ${docs}/v7/all.md; the warning's \`${docs}/v7.x%20upgrade%20guide#\${anchor}\`.`,
-      `- See ${docs}/v7/gone-copy.md and ${docs}/v7/Unknown-key.`,
+      `- See ${docs}/v7.x%20upgrade%20guide#unknown-key. Its copy is ${docs}/v7/unknown-key.md, every entry's ${docs}/v7/all.md; the warning's \`${docs}/v7.x%20upgrade%20guide#\${anchor}\`, **${docs}/v7/unknown-key**, **${docs}/v7.x%20upgrade%20guide#unknown-key**, | ${docs}/v7/unknown-key/ |, ${docs}/v7/, https://github.com/o/r/blob/main/packages/docs/docs/migration-guides/v7/_anchors.json and https://github.com/o/r/tree/main/packages/docs/docs/migration-guides/v7/_partials.`,
+      `- See ${docs}/v7/gone-copy.md and ${docs}/v7/Unknown-key, beside https://github.com/o/r/blob/main/x.md,${docs}/v7.x%20upgrade%20guide#after-source-gone.`,
     ].join('\n');
     const README = `See [the upgrade guide](${docs}/v7.x%20upgrade%20guide#readme-gone).\n`;
-    // As a published package's warnings write it: in a template literal, in a subdirectory of `src`. Its first link
-    // resolves, so only the second is a problem.
+    // As a published package's warnings write it: in a template literal, in a subdirectory of `src`. The links on its
+    // first two lines resolve or can't be checked, so only the third line's is a problem.
     const WARNING = [
-      `console.warn(\`Kept. See ${docs}/v7.x%20upgrade%20guide#unknown-key\`);`,
+      `console.warn(\`Kept. See ${docs}/v7.x%20upgrade%20guide#unknown-key\\nor ${docs}/v7/unknown-key\\nor ${docs}/v7/unknown-\${suffix}\`);`,
+      `const page = '${docs}/v7/' + id + ' or ${docs}/v7.x%20upgrade%20guide#' + anchor;`,
       `console.warn(\`Dropped. See ${docs}/v7.x%20upgrade%20guide#gone-warning\`);`,
     ].join('\n');
     const problems = {
@@ -391,13 +392,18 @@ describe('loadVersions', () => {
         CHANGELOG,
         'the link `migration-guides/v7.x%20upgrade%20guide?tab=1#query-gone` names neither',
       ],
+      'a changelog link right after a link into GitHub source': [
+        'CHANGELOG.md:7',
+        CHANGELOG,
+        'the link `migration-guides/v7.x%20upgrade%20guide#after-source-gone` names neither',
+      ],
       "a published package's README link to an anchor nothing maps": [
         path.join('packages', 'core', 'README.md:1'),
         README,
         'the link `migration-guides/v7.x%20upgrade%20guide#readme-gone` names neither',
       ],
       "a published package's source link to an anchor nothing maps": [
-        path.join('packages', 'core', 'src', 'hooks', 'warn.ts:2'),
+        path.join('packages', 'core', 'src', 'hooks', 'warn.ts:3'),
         WARNING,
         'the link `migration-guides/v7.x%20upgrade%20guide#gone-warning` names neither an entry of v7 nor an `_anchors.json` key',
       ],

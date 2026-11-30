@@ -738,6 +738,7 @@
   "uischemaoneofanyof-entries-describe-a-fields-own-options-where-an-allof-entry-merges-a-list-with-them-breaking-change": [
     "ui-schema-option-entries-describe-own-options-with-all-of"
   ],
+  "an-option-both-lists-hold-is-offered-alone-breaking-change": ["option-both-lists-hold-is-offered-alone"],
   "totalitems-is-removed-from-the-array-item-templates-breaking-change": ["array-item-templates-lose-total-items"],
   "an-error-is-named-by-the-label-its-field-shows-breaking-change": [
     "errors-named-by-the-label-their-field-shows",
