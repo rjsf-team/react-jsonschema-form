@@ -1969,9 +1969,11 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
         props,
         mergesOwnSubschemas(view.schema)
           ? (data) => {
-              // The field's own data is rendered as the fold last merged it, decided by the defaults of its last pass,
-              // so a condition reading a property with a default renders the list that default leaves
-              if (data === rawFormData) {
+              // The field's own list is rendered for its data, or for any value it starts at, as the fold last merged
+              // it, decided by the defaults of its last pass, which hold that value, so a condition reading a property
+              // with a default renders the list that default leaves. A list adopted from an `allOf` entry is read in
+              // the option the fold picked, whose merged schema no longer renders the others
+              if (adopted === undefined && (data === rawFormData || rawFormData === undefined)) {
                 return mergedSchemaOf<S, F>(context, view);
               }
               const { graph, seeds, declared } = view.field;
@@ -2427,13 +2429,14 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // A list of several constants is a choice the user has yet to make, as an `enum` is, so none of them is the field's
   // default unless `constAsDefaults` is explicitly `'always'`. A list of one leaves nothing to choose, so its constant
   // fills as a `default` would, giving way to a declared one. The option is folded with `constAsDefaults: 'never'`,
-  // which takes none of its constants. With no value, a field merging an `allOf` of its own offers the list it renders,
-  // which an entry can narrow to constants or to one of them, and which the retrieve hands out with their `$ref`s
-  // resolved
-  const shownConstants =
-    valueToMatch !== undefined || !rendered || !(ALL_OF_KEY in schema)
+  // which takes none of its constants. With no value, a field merging an `allOf` of its own offers the list it renders
+  // under the same keyword, which an entry can narrow to constants or to one of them, and which the retrieve hands out
+  // with their `$ref`s resolved. A list of constants none of whose rendered options was traced to the field's own keeps
+  // its own, as the option picked is then the first of that list
+  const shownConstants: unknown =
+    valueToMatch !== undefined || !rendered || !(ALL_OF_KEY in schema) || (offersConstants && pickedIndex === -1)
       ? constants
-      : getXxxOfOptions<S>(rendered(valueToMatch))?.options;
+      : Reflect.get(rendered(valueToMatch), key);
   const leavesUnpicked =
     defaultFormStateBehavior?.constAsDefaults !== 'always' &&
     isConstantOptionList<S>(shownConstants) &&
