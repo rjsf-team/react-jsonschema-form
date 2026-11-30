@@ -5393,7 +5393,7 @@ describe('oneOf', () => {
           'y',
         ],
         [
-          "clears the old option's only enum value a new oneOf option lists, as both would match",
+          "keeps the old option's only enum value where the new oneOf option lists it",
           {
             type: 'string',
             oneOf: [
@@ -5402,7 +5402,19 @@ describe('oneOf', () => {
             ],
           },
           'x',
-          undefined,
+          'x',
+        ],
+        [
+          "takes the default of a new option that lists the old one's only enum value",
+          {
+            type: 'string',
+            anyOf: [
+              { title: 'A', enum: ['x'] },
+              { title: 'B', enum: ['x', 'y'], default: 'y' },
+            ],
+          },
+          'x',
+          'y',
         ],
         [
           "clears the old option's const the field's default repeats",

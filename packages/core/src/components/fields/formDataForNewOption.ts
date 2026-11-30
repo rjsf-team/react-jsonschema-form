@@ -562,8 +562,9 @@ export default function formDataForNewOption<
           declaresOwnValue<S>(oldOptionForDefaults) &&
           holdsOldOptionDefault() &&
           defaultsForNewOption() !== undefined
-        : (holdsOldOptionScalar(oldOptionForDefaults) && !listsScalar(newOptionForDefaults)) ||
-          (holdsOldOptionDefault() && defaultsForNewOption() !== undefined))
+        : (holdsOldOptionScalar(oldOptionForDefaults) || holdsOldOptionDefault()) &&
+          (defaultsForNewOption() !== undefined ||
+            (holdsOldOptionScalar(oldOptionForDefaults) && !listsScalar(newOptionForDefaults))))
     ) {
       newFormData = undefined;
     }
