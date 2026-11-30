@@ -878,6 +878,196 @@ describe('a form controlled through formData', () => {
         expect(input(container, 'root_rows_2')).toHaveValue('three');
         expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
       });
+
+      describe('inside a value the baseline holds none of', () => {
+        interface Address {
+          zip?: string;
+          city?: string;
+          phones?: (string | undefined)[];
+        }
+        const address: RJSFSchema = {
+          type: 'object',
+          properties: {
+            zip: { type: 'string' },
+            city: { type: 'string' },
+            phones: { type: 'array', items: { type: 'string' } },
+          },
+        };
+        const addresses: RJSFSchema = { type: 'object', properties: { rows: { type: 'array', items: address } } };
+        const textOrAddress: RJSFSchema = {
+          oneOf: [
+            { type: 'string', title: 'text' },
+            { ...address, title: 'address' },
+          ],
+        };
+        const withCity = (held?: Address): Address => ({ ...held, city: 'Seattle' });
+        const addItem = (index = 0) => user.click(screen.getAllByRole('button', { name: 'Add Item' })[index]);
+
+        it('holds at a field of a row the user added, beside a field the parent set', async () => {
+          const ref = createFormRef<{ rows: Address[] }>();
+          const { container } = render(
+            <Parent<{ rows: Address[] }>
+              ref={ref}
+              schema={addresses}
+              initial={{ rows: [] }}
+              change={({ rows }) => ({ rows: rows.map((row) => withCity(row)) })}
+            />,
+          );
+          await addItem();
+          await user.type(input(container, 'root_rows_0_zip'), '98101');
+
+          await user.click(changeButton());
+
+          expect(input(container, 'root_rows_0_city')).toHaveValue('Seattle');
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [{ zip: true }] } });
+        });
+
+        it('holds at a field of an object the data had none of, beside a field the parent set', async () => {
+          const ref = createFormRef<{ addr?: Address }>();
+          const { container } = render(
+            <Parent<{ addr?: Address }>
+              ref={ref}
+              schema={{ type: 'object', properties: { addr: address } }}
+              defaultFormStateBehavior={{ emptyObjectFields: 'skipDefaults' }}
+              initial={{}}
+              change={(held) => ({ ...held, addr: withCity(held.addr) })}
+            />,
+          );
+          await user.type(input(container, 'root_addr_zip'), '98101');
+
+          await user.click(changeButton());
+
+          expect(input(container, 'root_addr_city')).toHaveValue('Seattle');
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { zip: true } } });
+        });
+
+        it('holds at a field of an additional property the user added, beside a field the parent set', async () => {
+          const ref = createFormRef<Record<string, Address>>();
+          const { container } = render(
+            <Parent<Record<string, Address>>
+              ref={ref}
+              schema={{ type: 'object', additionalProperties: address }}
+              initial={{}}
+              change={(held) => ({ ...held, newKey: withCity(held.newKey) })}
+            />,
+          );
+          await addItem();
+          await user.type(input(container, 'root_newKey_zip'), '98101');
+
+          await user.click(changeButton());
+
+          expect(input(container, 'root_newKey_city')).toHaveValue('Seattle');
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { newKey: { zip: true } } });
+        });
+
+        it('holds at a field of an item the user added to a root array, beside a field the parent set', async () => {
+          const ref = createFormRef<Address[]>();
+          const { container } = render(
+            <Parent<Address[]>
+              ref={ref}
+              schema={{ type: 'array', items: address }}
+              initial={[]}
+              change={(held) => held.map((row) => withCity(row))}
+            />,
+          );
+          await addItem();
+          await user.type(input(container, 'root_0_zip'), '98101');
+
+          await user.click(changeButton());
+
+          expect(input(container, 'root_0_city')).toHaveValue('Seattle');
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: [{ zip: true }] });
+        });
+
+        it('holds at a field of an object the user switched a string to, beside a field the parent set', async () => {
+          const ref = createFormRef<{ addr: string | Address }>();
+          const { container } = render(
+            <Parent<{ addr: string | Address }>
+              ref={ref}
+              schema={{ type: 'object', properties: { addr: textOrAddress } }}
+              initial={{ addr: 'x' }}
+              change={({ addr }) => ({ addr: typeof addr === 'string' ? addr : withCity(addr) })}
+            />,
+          );
+          await user.selectOptions(screen.getByRole('combobox'), 'address');
+          await user.type(input(container, 'root_addr_zip'), '98101');
+
+          await user.click(changeButton());
+
+          expect(input(container, 'root_addr_city')).toHaveValue('Seattle');
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { zip: true, phones: true } } });
+        });
+
+        it('holds at a field of a root object the user switched a string to, beside a field the parent set', async () => {
+          const ref = createFormRef<string | Address>();
+          const { container } = render(
+            <Parent<string | Address>
+              ref={ref}
+              schema={textOrAddress}
+              initial='x'
+              change={(held) => (typeof held === 'string' ? held : withCity(held))}
+            />,
+          );
+          await user.selectOptions(screen.getByRole('combobox'), 'address');
+          await user.type(input(container, 'root_zip'), '98101');
+
+          await user.click(changeButton());
+
+          expect(input(container, 'root_city')).toHaveValue('Seattle');
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { zip: true, phones: true } });
+        });
+
+        it.each<[string, (row: Address) => Address, (true | undefined)[]]>([
+          ['sets a field of the row', withCity, [true, true]],
+          [
+            'sets another item of that array',
+            (row) => ({ ...row, phones: [row.phones?.[0], '555'] }),
+            [true, undefined],
+          ],
+        ])(
+          'holds at an item of an array in a row the user added, when the parent %s',
+          async (_, changeRow, dirtyPhones) => {
+            const ref = createFormRef<{ rows: Address[] }>();
+            const { container } = render(
+              <Parent<{ rows: Address[] }>
+                ref={ref}
+                schema={addresses}
+                initial={{ rows: [] }}
+                change={({ rows }) => ({ rows: rows.map(changeRow) })}
+              />,
+            );
+            await addItem();
+            await addItem();
+            await addItem();
+            await user.type(input(container, 'root_rows_0_phones_0'), '206');
+
+            await user.click(changeButton());
+
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [{ phones: dirtyPhones }] } });
+          },
+        );
+
+        it('holds at each row the user added, when the parent sets a field of the last one', async () => {
+          const ref = createFormRef<{ rows: Address[] }>();
+          const { container } = render(
+            <Parent<{ rows: Address[] }>
+              ref={ref}
+              schema={addresses}
+              initial={{ rows: [] }}
+              change={({ rows }) => ({ rows: [...rows.slice(0, -1), withCity(rows.at(-1))] })}
+            />,
+          );
+          await addItem();
+          await addItem(1);
+          await user.type(input(container, 'root_rows_0_zip'), '98101');
+          await user.type(input(container, 'root_rows_1_zip'), '98102');
+
+          await user.click(changeButton());
+
+          expect(input(container, 'root_rows_1_city')).toHaveValue('Seattle');
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [{ zip: true }, { zip: true }] } });
+        });
+      });
     });
   });
 });

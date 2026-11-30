@@ -2219,38 +2219,42 @@ export function deriveState<T, S extends StrictRJSFSchema, F extends FormContext
  * the form held, which `passed` shares every equal subtree with. Objects are compared key by key, and a key `passed`
  * lacks is one the parent removed only where `held` has a value there: a field the user cleared is `undefined` in
  * `held` and left out of a JSON copy. Arrays are compared by position while the parent or the user kept the length,
- * and follow the parent whole once both changed it. The overload is the one trust point that a baseline put together
- * from members of the baseline and of the data is data of the form's type
+ * and follow the parent whole once both changed it. Where `held` and `passed` hold an object or an array and the
+ * baseline holds none, as in a row the user added, the comparison starts from an empty one, so the baseline takes what
+ * the parent changed in there and the rest stays dirty. The overload is the one trust point that a baseline put
+ * together from members of the baseline and of the data is data of the form's type
  */
 function followParent<T>(baseline: T | undefined, held: T | undefined, passed: T | undefined): T | undefined;
 function followParent(baseline: unknown, held: unknown, passed: unknown): unknown {
   if (Object.is(held, passed)) {
     return baseline;
   }
-  if (isPlainObject(baseline) && isPlainObject(held) && isPlainObject(passed)) {
+  if (isPlainObject(held) && isPlainObject(passed)) {
+    const base = isPlainObject(baseline) ? baseline : {};
     const followed: GenericObjectType = {};
-    for (const key of new Set([...Object.keys(baseline), ...Object.keys(passed)])) {
+    for (const key of new Set([...Object.keys(base), ...Object.keys(passed)])) {
       const heldMember = getByPath(held, key);
       const passedMember = getByPath(passed, key);
       if (Object.is(heldMember, passedMember)) {
-        if (hasByPath(baseline, key)) {
-          setOwn(followed, key, getByPath(baseline, key));
+        if (hasByPath(base, key)) {
+          setOwn(followed, key, getByPath(base, key));
         }
       } else if (hasByPath(passed, key)) {
-        setOwn(followed, key, followParent(getByPath(baseline, key), heldMember, passedMember));
+        setOwn(followed, key, followParent(getByPath(base, key), heldMember, passedMember));
       }
     }
     return followed;
   }
-  if (Array.isArray(baseline) && Array.isArray(held) && Array.isArray(passed)) {
+  if (Array.isArray(held) && Array.isArray(passed)) {
+    const base = Array.isArray(baseline) ? baseline : [];
     const isLengthKept = held.length === passed.length;
-    if (isLengthKept || baseline.length === held.length) {
+    if (isLengthKept || base.length === held.length) {
       // An item the user added stays out of the baseline unless the parent changed it or one after it
       const length = isLengthKept
-        ? Math.max(baseline.length, passed.findLastIndex((item, index) => !Object.is(item, getByPath(held, index))) + 1)
+        ? Math.max(base.length, passed.findLastIndex((item, index) => !Object.is(item, getByPath(held, index))) + 1)
         : passed.length;
       return Array.from({ length }, (_, index) => {
-        const item: unknown = getByPath(baseline, index);
+        const item: unknown = getByPath(base, index);
         return index < passed.length ? followParent(item, getByPath(held, index), getByPath(passed, index)) : item;
       });
     }
