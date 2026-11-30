@@ -148,13 +148,15 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
   const keepSelection = useCallback(() => {
     if (list !== undefined) {
       const { current } = shown;
+      const below = shownBelow.current?.();
+      // A reported index is the option the field below shows, even one it offers beyond the schema's list
       uiState.keep(
         fieldPath,
         list,
-        shownBelow.current?.() ?? current.index,
+        below ?? current.index,
         current.data,
         current.pick,
-        current.options?.length,
+        below === undefined ? current.options?.length : undefined,
         discriminatorField,
       );
     }
@@ -207,7 +209,8 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
  *
  * @param registry - The `registry` of the field
  * @param fieldPath - The path of the field offering the options
- * @param options - The field's options, each retrieved for its data as `SchemaField` retrieves them, if it offers any
+ * @param options - The field's options, each retrieved for its data as `SchemaField` retrieves them, if it offers any:
+ *   the ones the component renders, since an edit records the option read from them
  * @param formData - The field's data
  * @param [discriminatorField] - The property the options are told apart by, if any
  * @returns - The option shown and the function that selects one

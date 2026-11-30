@@ -595,8 +595,9 @@ export function createUiState() {
      * data at that option: the edit must not change which option the data is shown under. A selection that holds for
      * the data at another option, as one an edit to the discriminator switched away from does, is replaced while its
      * pick is still the `pick` the render showed, so a pick made since stands, and while its index is one of the `count`
-     * options rendered, so an option a custom field offers beyond the schema's list stands too. `discriminator` is the
-     * property the options are told apart by, if any, which a selection made without it learns
+     * options rendered, so an option a custom field offers beyond the schema's list stands too. A caller recording the
+     * option such a field reports it shows leaves `count` out. `discriminator` is the property the options are told
+     * apart by, if any, which a selection made without it learns
      */
     keep: (
       path: FieldPath,

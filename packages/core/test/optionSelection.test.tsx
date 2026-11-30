@@ -2695,6 +2695,44 @@ describe('option selection as form state', () => {
     expect(select().selectedOptions[0]).toHaveTextContent('C');
   });
 
+  it('keeps the option the user typed into after leaving an option a custom OneOfField offers beyond the list, once the discriminator is cleared (#5982)', async () => {
+    const extra: RJSFSchema = {
+      title: 'X',
+      properties: { kind: { type: 'string', const: 'ex' }, e: { type: 'string' } },
+    };
+    function Extended(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(() => [...props.options, extra], [props.options]);
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const { node } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: {
+          thing: {
+            type: 'object',
+            discriminator: { propertyName: 'kind' },
+            oneOf: [
+              { title: 'A', properties: { kind: { type: 'string', const: 'alpha' }, x: { type: 'string' } } },
+              { title: 'Other', properties: { kind: { type: 'string' }, note: { type: 'string' } } },
+            ],
+          },
+        },
+      },
+      fields: { OneOfField: Extended },
+      initialFormData: { thing: { kind: 'ex' } },
+    });
+    const kind = () => elementOf(node, '#root_thing_kind');
+    await user.type(elementOf(node, '#root_thing_e'), 'q');
+    await user.clear(kind());
+    await user.type(kind(), 'zed');
+    await user.type(elementOf(node, '#root_thing_note'), 'abc');
+
+    await user.clear(kind());
+
+    expect(selectOf(node, 'root_thing__oneof_select').selectedOptions[0]).toHaveTextContent('Other');
+    expect(elementOf(node, '#root_thing_note')).toHaveValue('abc');
+  });
+
   it('shows no option once a custom field passing options of its own clears its selection (#5982)', async () => {
     function Clearing({ registry, fieldPath, formData, options }: FieldProps & { options: RJSFSchema[] }) {
       const { selectedOption, selectOption } = useOptionSelection(registry, fieldPath, [...options], formData);
