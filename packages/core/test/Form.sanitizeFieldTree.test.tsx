@@ -2053,6 +2053,7 @@ describe('sanitize as a diff of the field trees before and after a change', () =
           objectOf({ anyOf: [{ title: 'A', type: 'object', properties: { q: property } }] });
         const extraOf = (property: RJSFSchema): RJSFSchema => ({ type: 'object', additionalProperties: property });
         const KEPT = { p: 'x' };
+        const SPELLED_OUT = { p: 'March 5, 2026' };
         const AT_TEN = { p: '2026-01-02T10:00:00Z' };
         const own = () => <span>field</span>;
         const OWN_FIELDS: RegistryFieldsType = { LayoutOwnField: own, OwnById: own };
@@ -2132,6 +2133,24 @@ describe('sanitize as a diff of the field trees before and after a change', () =
           ['TimeWidget, a string it shows', widget('TimeWidget'), { p: '10:00' }, { p: '10:00' }],
           ['alt-datetime, a string it shows', widget('alt-datetime'), AT_TEN, AT_TEN],
           ['time, a string it cannot show', widget('time'), KEPT, {}],
+          ['alt-date, a date-time it shows', widget('alt-date'), AT_TEN, AT_TEN],
+          ['AltDateWidget, a spelled out date', widget('AltDateWidget'), SPELLED_OUT, SPELLED_OUT],
+          [
+            'datetime under iso-date-time, a string it cannot show',
+            widget('datetime'),
+            SPELLED_OUT,
+            {},
+            objectOf({ type: 'string' }),
+            objectOf({ type: 'string', format: 'iso-date-time' }),
+          ],
+          [
+            'alt-datetime under iso-date-time, a string it shows',
+            widget('alt-datetime'),
+            SPELLED_OUT,
+            SPELLED_OUT,
+            objectOf({ type: 'string' }),
+            objectOf({ type: 'string', format: 'iso-date-time' }),
+          ],
           ['date', widget('date'), KEPT, {}],
           ['alt-date', widget('alt-date'), KEPT, {}],
           ['DateWidget', widget('DateWidget'), KEPT, {}],

@@ -558,7 +558,7 @@ function guessedStubRenders<S extends StrictRJSFSchema>(value: unknown, layers: 
  * its stub renders, see `guessedStubRenders()`, unless the value equals what the old field's defaults fill in, such as
  * its `default`, its `const` or an empty object, which no data can tell apart from a value the user chose.
  *
- * @param isShown - Whether the new field shows any string, whatever its `format`, asked only of one its `format` hides
+ * @param isShown - Whether the new field shows the value after all, asked only of a string its `format` hides
  * @param acceptsNull - Whether the field's new schema holds `null`, asked only of a `null` item
  * @param isFilledByOldDefaults - Whether a value is what the defaults filled the old field with, asked only of a field
  *   that turns into a guessed extra key
@@ -1162,14 +1162,17 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
     multiSelect ??= isNewMultiSelect() || ctx.oldSchemaUtils.isMultiSelect(oldFillSchema);
     return multiSelect;
   };
-  let renderedUiSchema: GenericObjectType | undefined;
+  let renderedUiSchema: { known: GenericObjectType | undefined } | undefined;
   const newRenderedUiSchema = () => {
     const isOwn = (uiSchema: GenericObjectType | undefined) => namesOwnField<T, S, F>(ctx.newTree, uiSchema, newLayers);
-    renderedUiSchema ??= isOwn(pair.newUiSchema)
-      ? undefined
-      : (shownOptionUiSchemaOf<T, S, F>(ctx.schemaUtils, newLayers, newValue, shown, pair.newUiSchema) ??
-        pair.newUiSchema);
-    return isOwn(renderedUiSchema) ? undefined : renderedUiSchema;
+    if (!renderedUiSchema) {
+      const uiSchema = isOwn(pair.newUiSchema)
+        ? undefined
+        : (shownOptionUiSchemaOf<T, S, F>(ctx.schemaUtils, newLayers, newValue, shown, pair.newUiSchema) ??
+          pair.newUiSchema);
+      renderedUiSchema = { known: isOwn(uiSchema) ? undefined : uiSchema };
+    }
+    return renderedUiSchema.known;
   };
   // The edited value and the values holding it are the user's
   if (!edited && judgesAt(ctx, path, newValue, isItem)) {
@@ -1204,7 +1207,9 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
       oldDefault,
       newDefault,
       isItem,
-      () => pair.isShownByArray?.() === true || showsString(newRenderedUiSchema(), newValue),
+      () =>
+        pair.isShownByArray?.() === true ||
+        showsString(newRenderedUiSchema(), newValue, keywordOf(newLayers, 'format')),
       acceptsNull,
       (value) => isOldFill(ctx, oldLayers, oldFieldDefault(), oldPath, shownHere, value),
       // The field filled alone reads the uiSchema, which its own fill, through the option it showed, doesn't
@@ -1653,8 +1658,8 @@ function soleUiSchemaOf<T, S extends StrictRJSFSchema, F extends FormContextType
   });
 }
 
-/** A date or time widget's name, whose group is the `format` it shows */
-const DATE_WIDGET = /^(?:alt-?)?(date|datetime|time)(?:widget)?$/i;
+/** A date or time widget's name, whose groups are whether it is an alternative one and the `format` it is named by */
+const DATE_WIDGET = /^(alt-?)?(date|datetime|time)(?:widget)?$/i;
 
 /** Whether a field with `layers`, rendered with `uiSchema`, is rendered by a field of the app's own, which can show its
  * value, and all it holds, in any way: one its `ui:field` gives, or one the app registers that its `ui:field` or `$id`
@@ -1674,10 +1679,10 @@ function namesOwnField<T, S extends StrictRJSFSchema, F extends FormContextType>
 
 /** Whether the widget `uiSchema` names shows the string `value`, whatever the field's `format`, so that no value the user
  * can see is dropped: a date or time widget one in its own syntax, and every other any string. A `hidden` one shows no
- * value before or after, so the `format` hides none. `true` where the walk can't tell what renders the field, as at or below a field of the app's
- * own, which keeps the value
+ * value before or after, so the `format` hides none. `true` where the walk can't tell what renders the field, as at or
+ * below a field of the app's own, which keeps the value
  */
-function showsString(uiSchema: GenericObjectType | undefined, value: unknown): boolean {
+function showsString(uiSchema: GenericObjectType | undefined, value: unknown, fieldFormat?: unknown): boolean {
   if (!uiSchema || ANY_OF_KEY in uiSchema || ONE_OF_KEY in uiSchema) {
     return true;
   }
@@ -1685,8 +1690,13 @@ function showsString(uiSchema: GenericObjectType | undefined, value: unknown): b
   if (typeof widget !== 'string') {
     return widget !== undefined;
   }
-  const format = DATE_WIDGET.exec(widget)?.[1].toLowerCase();
-  return format === undefined || !formatChangeClears(undefined, format, value);
+  const [, isAlternative, named] = DATE_WIDGET.exec(widget.toLowerCase()) ?? [];
+  if (!named) {
+    return true;
+  }
+  // An alternative widget shows any string that parses as a date, and `DateTimeWidget` reads an `iso-date-time` as one
+  const ownFormat = named === 'datetime' && fieldFormat === 'iso-date-time' ? fieldFormat : named;
+  return !formatChangeClears(undefined, isAlternative ? 'datetime' : ownFormat, value);
 }
 
 /** Where `uiSchema`, the one the field with `layers` renders with, offers `anyOf`/`oneOf` ones, the one its shown
