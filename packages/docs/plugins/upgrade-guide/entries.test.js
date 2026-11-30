@@ -303,7 +303,7 @@ describe('loadVersions', () => {
       'a link to a `_` file': [
         'links-partial.md',
         linking('../../_partial.md'),
-        'which the docs plugin skips as a `_` file or directory',
+        'which the docs plugin skips as a `_` or `.` file or directory',
       ],
       'a link to a draft': ['links-draft.md', linking('../../draft.md'), 'which is a draft'],
       'a link to a missing doc': ['links-missing.md', linking('../../missing.md'), "which doesn't exist"],

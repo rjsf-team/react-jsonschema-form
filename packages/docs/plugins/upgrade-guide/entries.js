@@ -56,7 +56,7 @@ const MAX_DESCRIPTION_LENGTH = 260;
 const FIELDS = ['title', 'description', 'packages', 'uses', 'schema', 'affects', 'deprecated', 'related'];
 /** Docusaurus shows a frontmatter `title` as written, so Markdown in it would show literally. `_` is let through for
  * identifiers such as `ADDITIONAL_PROPERTY_FLAG`. */
-const TITLE_MARKDOWN = /[`*[<]|\b__|__\b/;
+const TITLE_MARKDOWN = /[`*[<]|(?<!\w)__\S(?:.*?\S)?__(?!\w)/;
 const SECTIONS = ['Detect', 'Change', 'Verify'];
 const OPTIONAL_LAST_SECTION = "If you can't preserve it";
 const ANCHORS_FILE = '_anchors.json';
@@ -524,7 +524,7 @@ function validateEntry(entry, packages, ids, reserved, at, errors) {
     errors.push(`${at}: \`title\` has no \`BREAKING CHANGE\` suffix.`);
   }
   if (TITLE_MARKDOWN.test(title)) {
-    errors.push(`${at}: \`title\` is plain text, with no backtick, \`*\`, \`[\` or \`<\`.`);
+    errors.push(`${at}: \`title\` is plain text, with no backtick, \`*\`, \`[\`, \`<\` or \`__\` pair.`);
   }
   if (/\n/.test(description)) {
     errors.push(`${at}: \`description\` must be one line.`);
@@ -656,7 +656,8 @@ async function validateLinks(entry, { siteDir, dir, name, ids, whyUnpublished },
     }
     const file = localMarkdownFile(destination);
     if (file === undefined) {
-      return ['relative', 'fragment'].includes(linkKind(destination))
+      const kind = linkKind(destination);
+      return kind === 'fragment' || (kind === 'relative' && !/\.\w+$/.test(destination.replace(/[?#].*$/, '')))
         ? `the link \`${destination}\` goes elsewhere from a row of the ${name} guide page than from the entry's own page; link a \`.md\`/\`.mdx\` file`
         : undefined;
     }
@@ -713,8 +714,8 @@ async function whyUnpublished(target, docsDir, parseFrontMatter) {
   if (relative.startsWith('..') || path.isAbsolute(relative)) {
     return 'which is outside the docs directory';
   }
-  if (relative.split(path.sep).some((segment) => segment.startsWith('_'))) {
-    return 'which the docs plugin skips as a `_` file or directory';
+  if (relative.split(path.sep).some((segment) => /^[._]/.test(segment))) {
+    return 'which the docs plugin skips as a `_` or `.` file or directory';
   }
   if (!(await isFile(target))) {
     return "which doesn't exist";

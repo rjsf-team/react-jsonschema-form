@@ -2,7 +2,7 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "targets": {
     "build": {
-      "//inputs": "the build checks the upgrade guide links in CHANGELOG.md and the published packages' READMEs and src (plugins/upgrade-guide readLinkingFiles); without them a warm cache serves a stale pass when one of those links breaks",
+      "//inputs": "the build checks the upgrade guide links in CHANGELOG.md and the published packages' READMEs and src, and each package's package.json says whether it is published (plugins/upgrade-guide readLinkingFiles); without them a warm cache serves a stale pass when one of those links breaks",
       "inputs": [
         "default",
         "^default",
