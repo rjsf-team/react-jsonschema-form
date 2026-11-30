@@ -1605,12 +1605,14 @@ describe('option selection as form state', () => {
       },
     );
 
-    // Other, with nothing of its own filled in, holds no invalid field, so v2, the only option matching the data, is shown, as on 6.11.1
+    // Other, with nothing but `kind` filled in, holds no invalid field, even where it rejects `{}`, so v2, the only option
+    // matching the data, is shown, as on 6.11.1
     it.each<[string, RJSFSchema]>([
-      ['requiring', { required: ['note'] }],
-      ['not requiring', {}],
+      ['requiring its field', { required: ['note'] }],
+      ['not requiring its field', {}],
+      ['with minProperties', { minProperties: 1 }],
     ])(
-      'switches from a catch-all option %s its empty field on a new form to the one a typed discriminator names (#5999)',
+      'switches from a catch-all option %s on a new form to the one a typed discriminator names (#5999)',
       async (_, other) => {
         const schema: RJSFSchema = {
           type: 'object',
