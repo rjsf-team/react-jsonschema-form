@@ -773,7 +773,7 @@ interface FieldPair<S> {
   shownAbove?: ShownAbove;
   /** The uiSchema the previous tree renders `oldValue` with, where no other can, see `soleUiSchemaOf()` */
   readonly oldUiSchema?: GenericObjectType;
-  /** The uiSchema the new tree renders `newValue` with, likewise */
+  /** The uiSchema the new tree renders `newValue` with, likewise, and unknown below a `ui:field`, see `namesOwnField()` */
   readonly newUiSchema?: GenericObjectType;
 }
 
@@ -1159,9 +1159,11 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   };
   let renderedUiSchema: GenericObjectType | undefined;
   const newRenderedUiSchema = () => {
-    renderedUiSchema ??=
-      shownOptionUiSchemaOf<T, S, F>(ctx.schemaUtils, newLayers, newValue, shown, pair.newUiSchema) ?? pair.newUiSchema;
-    return renderedUiSchema;
+    renderedUiSchema ??= namesOwnField(pair.newUiSchema)
+      ? undefined
+      : (shownOptionUiSchemaOf<T, S, F>(ctx.schemaUtils, newLayers, newValue, shown, pair.newUiSchema) ??
+        pair.newUiSchema);
+    return namesOwnField(renderedUiSchema) ? undefined : renderedUiSchema;
   };
   // The edited value and the values holding it are the user's
   if (!edited && judgesAt(ctx, path, newValue, isItem)) {
@@ -1646,16 +1648,26 @@ function soleUiSchemaOf<T, S extends StrictRJSFSchema, F extends FormContextType
 }
 
 const DATE_WIDGET = /^(alt-?)?(date|datetime|time)(widget)?$/i;
+const STOCK_FIELD = /^(AnyOf|Array|Fallback|Layout\w+|Object|OneOf|Schema|String)Field$/;
 
-/** Whether the `ui:field` or widget `uiSchema` names shows any string, whatever the field's `format`, as every one but a
- * date or time widget is taken to, so that no value the user can see is dropped. A `hidden` one shows no value
- * before or after, so the `format` hides none. `true` where the walk can't tell the field's uiSchema, which keeps the value
+/** Whether `uiSchema` names a `ui:field` of the app's own, which can show the field's value, and all it holds, in any way.
+ * A stock field shows them as it does where the schema's type picks it
+ */
+function namesOwnField(uiSchema: GenericObjectType | undefined): boolean {
+  const { field } = getUiOptions(uiSchema);
+  return Boolean(field) && !(typeof field === 'string' && STOCK_FIELD.test(field));
+}
+
+/** Whether the widget `uiSchema` names shows any string, whatever the field's `format`, as every one but a date or time
+ * widget is taken to, so that no value the user can see is dropped. A `hidden` one shows no value before or after, so
+ * the `format` hides none. `true` where the walk can't tell what renders the field, as at or below a `ui:field`, which
+ * keeps the value
  */
 function showsAnyString(uiSchema: GenericObjectType | undefined): boolean {
-  const { field, widget } = getUiOptions(uiSchema);
-  if (!uiSchema || ANY_OF_KEY in uiSchema || ONE_OF_KEY in uiSchema || field) {
+  if (!uiSchema || ANY_OF_KEY in uiSchema || ONE_OF_KEY in uiSchema) {
     return true;
   }
+  const { widget } = getUiOptions(uiSchema);
   return typeof widget === 'string' ? !DATE_WIDGET.test(widget) : widget !== undefined;
 }
 
