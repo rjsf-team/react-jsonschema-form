@@ -879,6 +879,32 @@ describe('a form controlled through formData', () => {
         expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
       });
 
+      it('is against the defaults of a schema passed with the value, as of one passed alone', async () => {
+        const ref = createFormRef<Pair>();
+        const form = (schema: RJSFSchema, formData: Pair | undefined) => (
+          <Form<Pair> ref={ref} schema={schema} validator={validator} formData={formData} />
+        );
+        const { container, rerender } = render(form(pair, { a: 'one' }));
+        await user.type(input(container, 'root_b'), 'x');
+        const stored = handleOf(ref).getFormData();
+        rerender(form(pair, stored));
+
+        rerender(
+          form(
+            { ...pair, properties: { ...pair.properties, b: { type: 'string', default: 'two' } } },
+            { ...stored, a: 'ONE' },
+          ),
+        );
+
+        expect(input(container, 'root_a')).toHaveValue('ONE');
+        expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { b: true } });
+
+        await user.clear(input(container, 'root_b'));
+        await user.type(input(container, 'root_b'), 'two');
+
+        expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
+      });
+
       describe('inside a value the baseline holds none of', () => {
         interface Address {
           zip?: string;
@@ -1066,6 +1092,38 @@ describe('a form controlled through formData', () => {
 
           expect(input(container, 'root_rows_1_city')).toHaveValue('Seattle');
           expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [{ zip: true }, { zip: true }] } });
+        });
+
+        it('holds at a row the user added and left at its defaults, through each field the parent sets in it', async () => {
+          const ref = createFormRef<{ rows: Address[] }>();
+          const { container } = render(
+            <Parent<{ rows: Address[] }>
+              ref={ref}
+              schema={{
+                type: 'object',
+                properties: {
+                  rows: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: { zip: { type: 'string', default: '00000' }, city: { type: 'string' } },
+                    },
+                  },
+                },
+              }}
+              initial={{ rows: [] }}
+              change={({ rows }) => ({ rows: rows.map((row) => ({ ...row, city: `${row.city ?? ''}Seattle` })) })}
+            />,
+          );
+          await addItem();
+          await user.click(changeButton());
+
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [{ zip: true }] } });
+
+          await user.click(changeButton());
+
+          expect(input(container, 'root_rows_0_city')).toHaveValue('SeattleSeattle');
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [{ zip: true }] } });
         });
       });
     });
