@@ -7521,6 +7521,30 @@ describe('oneOf with a precompiled validator', () => {
     return element;
   }
 
+  it.each<[string, RJSFSchema]>([
+    ['as written', { title: 'A', properties: { x: { type: 'string', minLength: 3 } } }],
+    [
+      'merged from its allOf',
+      { title: 'A', properties: { x: { type: 'string' } }, allOf: [{ properties: { x: { minLength: 3 } } }] },
+    ],
+  ])(
+    'keeps an option declaring no discriminator, %s, with an invalid field of its own through a typed one (#5999)',
+    async (_, a) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { kind: { type: 'string' } },
+        discriminator: { propertyName: 'kind' },
+        oneOf: [a, { title: 'B', properties: { kind: { type: 'string', default: 'beta' }, y: { type: 'string' } } }],
+      };
+      const { node } = createFormComponent({ schema, initialFormData: { x: 'abc' } }, precompiledValidator(schema));
+      await user.type(input(node, 'root_x'), '{Backspace}');
+
+      await user.type(input(node, 'root_kind'), 'a');
+
+      expect(input(node, 'root_x')).toHaveValue('ab');
+      expect(node.querySelector('#root_y')).toBeNull();
+    },
+  );
   it('renders an option whose if has no else before the if holds, and adds the then once it does (#5453)', async () => {
     const schema = oneOfField({
       type: 'object',

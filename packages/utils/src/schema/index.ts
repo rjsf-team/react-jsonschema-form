@@ -1,4 +1,4 @@
-import { renderedOptionTitles, renderedOptionsUiSchema } from './fieldShownOption.ts';
+import { optionPlace, renderedOptionTitles, renderedOptionsUiSchema } from './fieldShownOption.ts';
 import findFieldInSchema from './findFieldInSchema.ts';
 import findSelectedOptionInXxxOf from './findSelectedOptionInXxxOf.ts';
 import getClosestMatchingOption from './getClosestMatchingOption.ts';
@@ -13,7 +13,12 @@ import isFilesArray from './isFilesArray.ts';
 import isMultiSelect from './isMultiSelect.ts';
 import isSelect from './isSelect.ts';
 import omitExtraData from './omitExtraData.ts';
-import retrieveSchema, { expandRefCycle, getAdditionalPropertyType, getValidationTarget } from './retrieveSchema.ts';
+import retrieveSchema, {
+  expandRefCycle,
+  getAdditionalPropertyType,
+  getScoringTarget,
+  getValidationTarget,
+} from './retrieveSchema.ts';
 import sanitizeDataForNewSchema, {
   constrainsAlike,
   constrainsAlikeAsideDefault,
@@ -43,12 +48,14 @@ export {
   getOpenPrefixLength,
   getPrefixLength,
   getUiRequiredErrorSchema,
+  getScoringTarget,
   getValidationTarget,
   isFilesArray,
   isMultiSelect,
   isSelect,
   isTupleSchema,
   omitExtraData,
+  optionPlace,
   renderedOptionTitles,
   renderedOptionsUiSchema,
   retrieveSchema,

@@ -1,6 +1,7 @@
 import {
   absentKeywordAllows,
   additionalPropertiesKeyword,
+  additionalPropertiesKeywordName,
   allowsAdditionalProperties,
   conjoin,
   copyJoinedSchemas,
@@ -52,6 +53,7 @@ import buildPlan, {
   cachedPolicy,
   childSeeds,
   conjoinDefinition,
+  extraKeySeeds,
   conjunctionOf,
   refDefinition,
   seedsAt,
@@ -65,6 +67,7 @@ import type { AdoptedSchema, NodeId, SchemaGraph } from './graph/parseSchemaGrap
 import {
   childProvenance,
   extendChain,
+  extraKeyProvenance,
   provenanceOf,
   readProvenance,
   rootProvenance,
@@ -74,7 +77,7 @@ import type { GuardChain, Provenance } from './graph/provenance.ts';
 import { childField, collapses, restartSeeds } from './graph/recursionRule.ts';
 import type { ContainmentEdge, FieldPosition } from './graph/recursionRule.ts';
 import { schemaFrom, schemaOfBoolean } from './graph/schemaFrom.ts';
-import { pointerTo, withVariantId } from './graph/validationTargets.ts';
+import { pointerTo, scoringTarget, withVariantId } from './graph/validationTargets.ts';
 import { constrainsValue, EXCLUDED_STUB_KEYWORDS, EXTRA_KEY_KEYWORDS, UNSTUBBABLE_KEYWORDS } from './schemaKeywords.ts';
 
 /** Retrieves the schema of one field: the `schema` with its own `$ref`, `allOf`, `if`/`then`/`else`, `dependencies`
@@ -515,6 +518,21 @@ export function getValidationTarget<S extends StrictRJSFSchema = RJSFSchema>(sch
   return pointerTo<S>(graph, node) ?? withVariantId<S>(schema);
 }
 
+/** Returns the schema `getFirstMatchingOption()` scores `schema` with as an `anyOf`/`oneOf` option: its place in
+ * `rootSchema`, or a copy without the `required` lists and `dependencies` names in its scope where it states any, so
+ * data that has yet to fill in a key the option requires still matches it. An option declaring no `properties` keeps its
+ * `required`s, which are what it is chosen by. A precompiled validator holds a function for it wherever the root holds
+ * the schema as an option.
+ *
+ * @param schema - The option to score data against
+ * @param rootSchema - The root schema it belongs to
+ * @returns - The schema to hand the validator
+ */
+export function getScoringTarget<S extends StrictRJSFSchema = RJSFSchema>(schema: S, rootSchema: S): S {
+  const { graph, node } = nodeOfSchema<S>(schema, rootSchema);
+  return scoringTarget<S>(graph, node, false);
+}
+
 /** Returns whether `data` satisfies the `if` `condition`: a schema one is checked as `getValidationTarget()` names it,
  * and a boolean one holds whatever it says
  *
@@ -852,11 +870,11 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     extended ??= extendChain(graph, field.chain, plan.setKey);
     return extended;
   };
-  const child = (seedsOfChild: readonly Seed[], edge: ContainmentEdge, inData: boolean) => {
+  const child = (seedsOfChild: readonly Seed[], edge: ContainmentEdge, inData: boolean, extraKey?: boolean) => {
     const next = childField(extendedChain, { seeds: seedsOfChild, edge, inData });
     return {
       next,
-      provenance: childProvenance(field, { seeds: next.seeds, chain: next.chain }),
+      provenance: childProvenance(field, { seeds: next.seeds, chain: next.chain, extraKey }),
     };
   };
   // A subschema already handed out was decided where it was handed out, and a stub for an extra key is a field of its
@@ -1001,15 +1019,42 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     EXTRA_KEY_KEYWORDS.some((keyword) => Object.hasOwn(option, keyword))
       ? `${xxxOf.key}[${selectedOption}]`
       : undefined;
-  const view = handOut(
-    takesExtraKeys
-      ? stubExistingAdditionalProperties<unknown, S, F>(context, merged, graph.rawRoot, data, option, extraKeyOption)
-      : fieldSchema,
-    field,
-  );
+  const stubbed = takesExtraKeys
+    ? stubExistingAdditionalProperties<unknown, S, F>(context, merged, graph.rawRoot, data, option, extraKeyOption)
+    : fieldSchema;
+  if (
+    stubsExtraKeys &&
+    (option === undefined || !EXTRA_KEY_KEYWORDS.some((keyword) => Object.hasOwn(option, keyword)))
+  ) {
+    const extraKeyword = additionalPropertiesKeywordName<S>(merged);
+    // `stubExistingAdditionalProperties()` always sets the stubs' `properties`
+    const keyStubs = stubbed.properties as GenericObjectType;
+    for (const [key, stub] of Object.entries(keyStubs)) {
+      const keySeeds =
+        isSchemaObject<S>(stub) &&
+        hasSchemaMarker(stub, ADDITIONAL_PROPERTY_FLAG) &&
+        extraKeySeeds(plan, key, extraKeyword);
+      // An extra key a parent's `then`, `else` or `dependencies` describes too is merged from its declarations, as a
+      // property is, rather than from the parent's merge of them, which reads a `$ref` as written. It is handed out with
+      // their provenance, as a property is, so it is merged only when it is retrieved
+      if (keySeeds && keySeeds.seeds.some(({ scope }) => scope?.some((step) => step.startsWith('b')))) {
+        setOwn(keyStubs, key, handOut(stub, child(keySeeds.seeds, keySeeds.edge, true, true).provenance));
+      }
+    }
+  }
+  // An extra key retrieved from its declarations is typed and flagged as its stub is, by its data where they name no type
+  const typedAsKey = field.extraKey === true && stubbed.type === undefined;
+  const keyView = field.extraKey
+    ? stubSchemaForSubSchema<S>(stubbed, data, additionalTypeOf<S, F>(context, graph.rawRoot))
+    : stubbed;
+  if (field.extraKey) {
+    Reflect.set(keyView, ADDITIONAL_PROPERTY_FLAG, true);
+  }
+  const view = handOut(keyView, field);
   const resolvedOptions = resolveOptions && OPTION_KEYWORDS.some((keyword) => Array.isArray(merged[keyword]));
-  // A view whose own plan read the data, or whose options or extra keys were resolved for it, holds for that data alone
-  if (!plan.readsData && !resolvedOptions && !stubsExtraKeys) {
+  // A view whose own plan read the data, whose options or extra keys were resolved for it, or typed by it, holds for
+  // that data alone
+  if (!plan.readsData && !resolvedOptions && !stubsExtraKeys && !typedAsKey) {
     views.set(viewKey, { view, holds });
   }
   return view;
@@ -1274,6 +1319,17 @@ function holdsNoExtraKeyOf<S extends StrictRJSFSchema>(
   return (data) => extraKeysOf<S>(schema, joined, option, data).length === 0;
 }
 
+/** Returns what `getAdditionalPropertyType()` reads out of a subschema, its options resolved against `rootSchema` */
+function additionalTypeOf<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  rootSchema?: S,
+): (subSchema: S) => string | undefined {
+  return (subSchema) =>
+    namedTypes.get([context.validator, context.customMergeAllOf, rootSchema, subSchema], () =>
+      getAdditionalPropertyType<S>(retrieveSchema<unknown, S, F>(context, subSchema, rootSchema, undefined, true)),
+    );
+}
+
 /** Stubs each key of `aFormData` that neither the schema's `properties` nor those of the `option` selected beside it
  * declare among the schema's `properties`, flagged with `ADDITIONAL_PROPERTY_FLAG`, and returns the schema with the
  * option's extra-key keywords joined to its own (see `withOptionExtraKeys()`). A key the option declares is left to the
@@ -1305,10 +1361,7 @@ export function stubExistingAdditionalProperties<
   };
   const formData: GenericObjectType = aFormData && isObject(aFormData) ? aFormData : {};
   const extraKeys = extraKeysOf<S>(theSchema, joined, option, formData);
-  const typeOf = (subSchema: S) =>
-    namedTypes.get([context.validator, context.customMergeAllOf, rootSchema, subSchema], () =>
-      getAdditionalPropertyType<S>(retrieveSchema<T, S, F>(context, subSchema, rootSchema, undefined, true)),
-    );
+  const typeOf = additionalTypeOf<S, F>(context, rootSchema);
   for (const key of extraKeys) {
     const keySchema = getAdditionalPropertySchema<S>(joined, key);
     let stub: S;
@@ -1318,13 +1371,27 @@ export function stubExistingAdditionalProperties<
       stub = { type: 'null' } as S;
     } else if (isSchemaObject<S>(keySchema)) {
       // A `$ref` and an `allOf` describe the property through other schemas, so they are resolved into the one schema
-      // they describe before it is stubbed. A subschema that describes the property itself is stubbed as it stands,
-      // and `SchemaField` resolves the stub again to render it
+      // they describe before it is stubbed, and so is a pattern's subschema, which the patterns a key matches describe
+      // it by as one. A subschema that describes the property itself is stubbed as it stands, and `SchemaField`
+      // resolves the stub again to render it
       const described =
-        REF_KEY in keySchema || Array.isArray(keySchema[ALL_OF_KEY])
+        REF_KEY in keySchema ||
+        Array.isArray(keySchema[ALL_OF_KEY]) ||
+        Object.values(joined[PATTERN_PROPERTIES_KEY] ?? {}).includes(keySchema)
           ? retrieveSchema<unknown, S, F>(context, keySchema, rootSchema, formData[key])
           : keySchema;
       stub = stubSchemaForSubSchema<S>(described, formData[key], typeOf);
+      // A stub of a list retrieved for it stands for that retrieval, so the list it renders is traced to the one
+      // written, as `renderedOptionsUiSchema()` traces it, where a copy would be planned afresh. It is handed out as an
+      // extra key, whose view is flagged and typed as the stub is; the view carries no `EXTRA_KEY_OPTION_KEY`, so a
+      // stub needing one stays a copy
+      const retrieval =
+        described !== keySchema && extraKeyOption === undefined && getXxxOfOptions<S>(described)
+          ? provenanceOf<S>(described)
+          : undefined;
+      if (retrieval) {
+        stub = handOut(stub, extraKeyProvenance<S>(retrieval));
+      }
     } else {
       // A `true`: anything goes, so the property gets a field for the data it holds
       stub = guessedTypeSchema<S>(formData[key]);
