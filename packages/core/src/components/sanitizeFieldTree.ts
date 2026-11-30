@@ -1652,11 +1652,11 @@ const DATE_WIDGET = /^(alt-?)?(date|datetime|time)(widget)?$/i;
  * before or after, so the `format` hides none. `true` where the walk can't tell the field's uiSchema, which keeps the value
  */
 function showsAnyString(uiSchema: GenericObjectType | undefined): boolean {
-  if (!uiSchema || ANY_OF_KEY in uiSchema || ONE_OF_KEY in uiSchema) {
+  const { field, widget } = getUiOptions(uiSchema);
+  if (!uiSchema || ANY_OF_KEY in uiSchema || ONE_OF_KEY in uiSchema || field) {
     return true;
   }
-  const { field, widget } = getUiOptions(uiSchema);
-  return field !== undefined || (widget !== undefined && !(typeof widget === 'string' && DATE_WIDGET.test(widget)));
+  return typeof widget === 'string' ? !DATE_WIDGET.test(widget) : widget !== undefined;
 }
 
 /** Where `uiSchema`, the one the field with `layers` renders with, offers `anyOf`/`oneOf` ones, the one its shown
