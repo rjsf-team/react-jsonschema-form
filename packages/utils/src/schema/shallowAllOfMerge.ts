@@ -747,11 +747,11 @@ export function mergeOptionLists(
     // whose written options are its own, annotations included, else their titles where no option took it by those, as
     // a list repeating, reordering or narrowing an earlier one does. Otherwise the written options it comes down to at
     // the echo's leaves take one echo for every option built from them, the first no other takes, and an echo none
-    // takes is paired with each option built from the first it echoes, so options of one list equal but for their
-    // annotations each keep their own. An option left without one is left out where each of its echoes was taken
-    // alone, one by an option coming down to the same leaves, as a branch narrowing the list leaves it out, else pairs
-    // with its first echo none took alone, or its first. It is offered only echoes coming down to the leaves its first
-    // does
+    // takes is paired with each option built from the first without an exact match it echoes, so options of one list
+    // equal but for their annotations each keep their own. An option left without one is left out where each of its
+    // echoes was taken alone, one by an option coming down to the same leaves, as a branch narrowing the list leaves it
+    // out, else pairs with its first echo none took alone, or its first. It is offered only echoes coming down to the
+    // leaves its first does
     const echoes = merged.map((left) =>
       [...list.keys()].filter((at) => right.rows[at].every((leaf) => left.leaves.includes(leaf))),
     );
@@ -777,16 +777,18 @@ export function mergeOptionLists(
     const claims: [JSONSchema7Definition[], number][] = [];
     const firstKeys: (JSONSchema7Definition[] | undefined)[] = list.map(() => undefined);
     for (const [from, held] of echoes.entries()) {
-      for (const at of held) {
+      for (const at of exact[from] === undefined ? held : []) {
         const key = keyOf(merged[from], at);
         firstKeys[at] ??= key;
-        if (
-          exact[from] === undefined &&
-          !claims.some(([claimed, claim]) => sameKey(claimed, key) || claim === at) &&
-          !alone.has(at)
-        ) {
+        if (!claims.some(([claimed, claim]) => sameKey(claimed, key) || claim === at) && !alone.has(at)) {
           claims.push([key, at]);
         }
+      }
+    }
+    // An option with an exact match takes only the echoes of a branch's list no option without one could
+    for (const [from, held] of echoes.entries()) {
+      for (const at of dropEqual || exact[from] === undefined ? [] : held) {
+        firstKeys[at] ??= keyOf(merged[from], at);
       }
     }
     const taken = new Set([...alone, ...claims.map(([, at]) => at)]);
@@ -794,8 +796,9 @@ export function mergeOptionLists(
       const held = echoes[from];
       const own = exact[from];
       if (own !== undefined) {
-        // An echo none takes pairs with the first option it echoes, an exact match or not, only for a branch's list:
-        // where an `allOf` entry's list comes after a branch's, such an echo is an option the branch left out
+        // An echo none takes and no option without an exact match echoes pairs with the first exact match echoing it,
+        // only for a branch's list: where an `allOf` entry's list comes after a branch's, such an echo is an option the
+        // branch left out
         const added = dropEqual
           ? []
           : held.filter((at) => !taken.has(at) && sameKey(firstKeys[at] as JSONSchema7Definition[], keyOf(left, at)));
@@ -819,6 +822,8 @@ export function mergeOptionLists(
       const kept = offered.length > 0 || (narrowed && spare.length === 0) ? offered : [...spare, ...held].slice(0, 1);
       return kept.filter((at) => right.rows[at].join() === right.rows[kept[0]].join());
     });
+    const exacts: [LeafedOption, number][] = [];
+    const besides: [LeafedOption, number][] = [];
     for (const [from, left] of merged.entries()) {
       for (const [at, option] of list.entries()) {
         const added = right.rows[at];
@@ -857,15 +862,25 @@ export function mergeOptionLists(
           // Options of one list equal but for their annotations a branch relabels alike are offered once
           !(echo && next.some((kept) => deepEquals(kept.option, paired)))
         ) {
-          next.push({
+          const entry = {
             option: paired,
             // An echo no one source repeats, as one spanning sources an earlier merge built apart, stands for itself
             sources: [...left.sources, unchanged ? (echoedBy(left.sources, option) ?? option) : option],
             leaves: [...left.leaves, ...added],
             written: [...left.written, ...right.written[at]],
-          });
+          };
+          next.push(entry);
+          if (echo && exact[from] !== undefined) {
+            (at === exact[from] ? exacts : besides).push([entry, at]);
+          }
         }
       }
+    }
+    // An echo an exact match takes beside its own is an option of the list's own, offered where that list places it
+    for (const [entry, at] of besides) {
+      next.splice(next.indexOf(entry), 1);
+      const before = exacts.find(([, own]) => own > at)?.[0];
+      next.splice(before ? next.indexOf(before) : next.length, 0, entry);
     }
     if (next.length === 0) {
       return undefined;

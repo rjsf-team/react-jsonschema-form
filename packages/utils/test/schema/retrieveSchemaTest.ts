@@ -2441,6 +2441,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       title,
       properties: { w: { type: 'number', default: value } },
     });
+    const anyWeight = (title: string): RJSFSchema => ({ title, properties: { w: { type: 'number' } } });
     it.each<[string, RJSFSchema[], RJSFSchema[], [string, unknown][]]>([
       [
         'adds an option between',
@@ -2489,6 +2490,37 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       }).anyOf as RJSFSchema[];
       expect(options.map(({ title }) => title)).toEqual(['Phone', 'Email', 'Num']);
     });
+    it.each<[string, RJSFSchema, RJSFSchema[], [string, unknown][]]>([
+      [
+        "an allOf entry's list",
+        { allOf: [{ anyOf: [weighted('Small', 10), weighted('Large', 100), weighted('Medium', 50)] }] },
+        [weighted('Small', 10), anyWeight('Any')],
+        [
+          ['Small', 10],
+          ['Any', 100],
+          ['Any', 50],
+        ],
+      ],
+      [
+        'the field list',
+        { anyOf: [weighted('Small', 10), anyWeight('Other')] },
+        [weighted('Small', 10), anyWeight('Medium'), anyWeight('Own size')],
+        [
+          ['Small', 10],
+          ['Medium', undefined],
+          ['Own size', undefined],
+        ],
+      ],
+    ])(
+      'leaves the echoes a then repeating one option of %s holds to the options without an exact match',
+      (_, field, branch, expected) => {
+        const options = retrieved({ type: 'object', ...field, if: true, then: { anyOf: branch } })
+          .anyOf as RJSFSchema[];
+        expect(
+          options.map((option) => [option.title, (option.properties as Record<string, RJSFSchema>).w.default]),
+        ).toEqual(expected);
+      },
+    );
     it('pairs an option with each option of an allOf entry differing only in its annotations, which none other claims', () => {
       const options = retrieved({
         type: 'object',

@@ -206,7 +206,17 @@ function writtenTrace<S extends StrictRJSFSchema>(view: S, rootSchema: S): Writt
   const built = listed.options.map((option) => builtFrom<S>(option, rootSchema));
   const stamped = isHandedOut(view) ? readProvenance<S>(view, parseSchemaGraph<S>(rootSchema)) : undefined;
   const written = stamped && seedsWrittenList<S>(stamped.graph, stamped.seeds, listed.key);
-  return { listed, built, written, indices: written && writtenIndices(built, written) };
+  // An option relabelling one the field also offers as written is another option of a later list, reading no entry
+  const indices =
+    written &&
+    writtenIndices(built, written)?.map((index, at) =>
+      built[at].length > 1 &&
+      built.some((sources) => sources.length === 1 && sources[0] === written[index]) &&
+      built[at].every((source) => equalButForAnnotations(source, written[index]))
+        ? -1
+        : index,
+    );
+  return { listed, built, written, indices };
 }
 
 /** Returns the index in `written`, a field's list as written, of the option each of `options` stands for, as
@@ -232,7 +242,8 @@ export function writtenOptionIndices<S extends StrictRJSFSchema>(
  * `retrieveSchema()` handed out, offers, for an option's entry to be looked up by its position among them, as with
  * `selectOptionUiSchema()`. An entry describes the option of the field's list as written at its index, and an option
  * a merge of lists rebuilt, as an `allOf` or a `then` holding a list beside the field's own rebuilds them, stands for
- * the option of the field's own list it was built from, so each option the field renders reads that option's entry.
+ * the option of the field's own list it was built from, so each option the field renders reads that option's entry,
+ * but for one only relabelling an option the field also renders as written, which reads none.
  * The entries are returned as they stand where the order is the same, where the field declares no list of its own, as
  * one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as under a
  * `customMergeAllOf`, which keeps no record of what it built or handed back; each option then reads the entry at its

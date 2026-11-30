@@ -608,6 +608,30 @@ describe('option selection as form state', () => {
     },
   );
 
+  it("keeps the option picked in an allOf entry's list once a then repeats another of its options", async () => {
+    const w = (title: string, d?: number): RJSFSchema => ({
+      title,
+      properties: { w: { type: 'number', ...(d !== undefined && { default: d }) } },
+    });
+    const { node, onChange } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { x: { type: 'string' } },
+        allOf: [{ properties: { p: { type: 'object', anyOf: [w('Small', 10), w('Large', 100), w('Medium', 50)] } } }],
+        if: { properties: { x: { const: 'on' } }, required: ['x'] },
+        then: { properties: { p: { anyOf: [w('Small', 10), w('Any')] } } },
+      },
+      initialFormData: { x: 'o', p: {} },
+    });
+
+    await user.selectOptions(selectOf(node, 'root_p__anyof_select'), 'Medium');
+    await user.type(elementOf(node, '#root_x'), 'n');
+    await user.type(elementOf(node, '#root_x'), 'z');
+
+    expect(getSelectedOptionValue(selectOf(node, 'root_p__anyof_select'))).toBe('Medium');
+    expectToHaveBeenCalledWithFormData(onChange, { x: 'onz', p: { w: 50 } }, 'root_x');
+  });
+
   it('matches the root data setFieldValue sets again when transformChange rewrites it', async () => {
     const schema: RJSFSchema = {
       type: 'object',

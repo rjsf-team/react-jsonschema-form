@@ -226,6 +226,24 @@ describe('renderedOptionsUiSchema()', () => {
     expect(entriesOf(view.properties?.p as RJSFSchema, root)).toEqual([uiB]);
   });
 
+  it("reads no entry for an option a then adds beside one repeating the field's, equal to it but for its annotations", () => {
+    const weighted = (title: string, value: number): RJSFSchema => ({
+      title,
+      properties: { w: { type: 'number', default: value } },
+    });
+    const field: RJSFSchema = {
+      type: 'object',
+      anyOf: [weighted('S', 10), weighted('L', 100)],
+      if: true,
+      then: { anyOf: [weighted('S', 10), weighted('L', 100), weighted('H', 1000)] },
+    };
+    const view = retrieveSchema({ validator: testValidator }, field, field);
+    const ui: UiSchema = { anyOf: [{ 'ui:title': 'Small' }, { 'ui:title': 'Large' }] };
+    expect((view.anyOf as RJSFSchema[]).map(({ title }) => title)).toEqual(['S', 'L', 'H']);
+    expect(renderedOptionsUiSchema(ui, view, field)).toEqual([...(ui.anyOf as UiSchema[]), undefined]);
+    expect(renderedOptionTitles(ui, view, field, englishStringTranslator)).toEqual([undefined, undefined, 'H']);
+  });
+
   // The `then` is merged over the dependency's declaration, whose options come first in each pair
   it.each<[string, Record<string, RJSFSchema>]>([
     ['only branches declare', {}],
