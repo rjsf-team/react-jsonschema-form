@@ -15,6 +15,9 @@ export default defineConfig({
     clearMocks: false,
     globals: true,
     environment: 'jsdom',
+    // A test is CPU-bound, and CI runs more vitest workers than it has CPUs, so a heavy render that takes 0.3 s alone can
+    // pass the default 5 s there. The first test of a file pays for compiling what it renders on top
+    testTimeout: 15_000,
     // resolved against this file, so it works regardless of where a consuming config lives
     setupFiles: [fileURLToPath(new URL('./testSetup.ts', import.meta.url))],
     coverage: {
