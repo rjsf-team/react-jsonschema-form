@@ -2236,7 +2236,7 @@ export function deriveState<T, S extends StrictRJSFSchema, F extends FormContext
   const baseline =
     isEdited || Object.is(next.baseline, next.formData)
       ? next.baseline
-      : followParent(next.baseline, state.formData, next.formData);
+      : followParent(next.baseline, state.formData, next.formData, passed);
   return asControlledBy(props, shareState(state, { ...next, baseline }));
 }
 
@@ -2244,23 +2244,25 @@ export function deriveState<T, S extends StrictRJSFSchema, F extends FormContext
 const UNFOLLOWED = Symbol('unfollowed');
 
 /** `baseline` with the parent's value wherever `passed`, the data its `formData` gave, differs from `held`, the data
- * the form held, see `followedBy()`. The overload is the one trust point that a baseline put together from members of
- * the baseline and of the data is data of the form's type
+ * the form held, see `followedBy()`. `given` is that `formData` as passed, before the defaults were filled in. The
+ * overload is the one trust point that a baseline put together from members of the baseline and of the data is data of
+ * the form's type
  */
-function followParent<T>(baseline: T | undefined, held: T | undefined, passed: T | undefined): T | undefined;
-function followParent(baseline: unknown, held: unknown, passed: unknown): unknown {
-  const followed = followedBy(baseline, held, passed);
+function followParent<T>(baseline: T | undefined, held: T | undefined, passed: T | undefined, given: T): T | undefined;
+function followParent(baseline: unknown, held: unknown, passed: unknown, given: unknown): unknown {
+  const followed = followedBy(baseline, held, passed, given);
   return followed === UNFOLLOWED ? baseline : followed;
 }
 
 /** What `baseline` becomes where `passed` differs from `held`, which it shares every equal subtree with, or
  * `UNFOLLOWED` where the parent changed nothing in there. Objects are compared key by key, and a key `passed` lacks is
  * one the parent removed only where `held` has a value there: a field the user cleared is `undefined` in `held` and
- * left out of a JSON copy. Arrays are compared by position while the parent or the user kept the length, and follow
- * the parent whole once both changed it. An object or array the baseline holds none of, as a row the user added, is
+ * left out of a JSON copy. That is read from `given`, since `passed` holds the field's default again where the copy
+ * left the key out. Arrays are compared by position while the parent or the user kept the length, and follow the
+ * parent whole once both changed it. An object or array the baseline holds none of, as a row the user added, is
  * followed whole or not at all, see `followedWhole()`
  */
-function followedBy(baseline: unknown, held: unknown, passed: unknown): unknown {
+function followedBy(baseline: unknown, held: unknown, passed: unknown, given: unknown): unknown {
   if (Object.is(held, passed)) {
     return UNFOLLOWED;
   }
@@ -2271,7 +2273,11 @@ function followedBy(baseline: unknown, held: unknown, passed: unknown): unknown 
     const followed: GenericObjectType = {};
     let isFollowed = false;
     for (const key of new Set([...Object.keys(baseline), ...Object.keys(passed)])) {
-      const member = followedBy(getByPath(baseline, key), getByPath(held, key), getByPath(passed, key));
+      const isCleared =
+        hasByPath(held, key) && getByPath(held, key) === undefined && isPlainObject(given) && !hasByPath(given, key);
+      const member = isCleared
+        ? UNFOLLOWED
+        : followedBy(getByPath(baseline, key), getByPath(held, key), getByPath(passed, key), getByPath(given, key));
       const isKept = member === UNFOLLOWED;
       isFollowed ||= !isKept;
       if (hasByPath(isKept ? baseline : passed, key)) {
@@ -2287,7 +2293,7 @@ function followedBy(baseline: unknown, held: unknown, passed: unknown): unknown 
     const isLengthKept = held.length === passed.length;
     if (isLengthKept || baseline.length === held.length) {
       const items = passed.map((item: unknown, index) =>
-        followedBy(getByPath(baseline, index), getByPath(held, index), item),
+        followedBy(getByPath(baseline, index), getByPath(held, index), item, getByPath(given, index)),
       );
       const lastFollowed = items.findLastIndex((item) => item !== UNFOLLOWED);
       if (isLengthKept && lastFollowed < 0) {

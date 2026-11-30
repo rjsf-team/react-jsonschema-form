@@ -1518,6 +1518,140 @@ describe('a form controlled through formData', () => {
 
           expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
         });
+
+        describe('at a field with a default, which is filled in again where the copy leaves the field out', () => {
+          const defaulted: RJSFSchema = {
+            type: 'object',
+            properties: { zip: { type: 'string', default: '00000' }, city: { type: 'string' } },
+          };
+          const defaultedBook: RJSFSchema = {
+            type: 'object',
+            properties: { note: { type: 'string' }, home: defaulted, rows: { type: 'array', items: defaulted } },
+          };
+          const jsonCopy = <T,>(reported: T) => JSON.parse(JSON.stringify(reported)) as T;
+          function renderDefaulted<T>(schema: RJSFSchema, initial: T, change: (held: T) => T, answer?: Answer<T>) {
+            const ref = createFormRef<T>();
+            const { container } = render(
+              <Parent<T> ref={ref} schema={schema} initial={initial} answer={answer ?? jsonCopy} change={change} />,
+            );
+            return { ref, container };
+          }
+
+          it('holds at the field the user cleared, when the parent sets another field', async () => {
+            const { ref, container } = renderDefaulted<Place>(defaulted, { zip: '98101', city: '' }, inSeattle);
+            await user.clear(input(container, 'root_zip'));
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { zip: true } });
+
+            await user.click(changeButton());
+
+            expect(input(container, 'root_zip')).toHaveValue('00000');
+            expect(input(container, 'root_city')).toHaveValue('Seattle');
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { zip: true } });
+          });
+
+          it.each<[string, string, Book, string, (held: Book) => Book, object]>([
+            ['a row', 'a field outside it', { rows: [one] }, 'root_rows_0_zip', withNote, { rows: [{ zip: true }] }],
+            [
+              'a row',
+              'another field of it',
+              { rows: [one] },
+              'root_rows_0_zip',
+              (held) => ({ ...held, rows: held.rows?.map((row) => inSeattle(row)) }),
+              { rows: [{ zip: true }] },
+            ],
+            ['an object', 'a field outside it', { home: one }, 'root_home_zip', withNote, { home: { zip: true } }],
+            [
+              'an object',
+              'another field of it',
+              { home: one },
+              'root_home_zip',
+              (held) => ({ ...held, home: inSeattle(held.home) }),
+              { home: { zip: true } },
+            ],
+          ])(
+            'holds at the field the user cleared in %s, when the parent sets %s',
+            async (_, __, initial, cleared, change, dirtyFields) => {
+              const { ref, container } = renderDefaulted<Book>(defaultedBook, initial, change);
+              await user.clear(input(container, cleared));
+
+              await user.click(changeButton());
+
+              expect(input(container, cleared)).toHaveValue('00000');
+              expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields });
+            },
+          );
+
+          it.each<[string, (held: Book) => Book, object]>([
+            ['a field outside it', withNote, { rows: [{ zip: true }] }],
+            [
+              'another field of it',
+              (held) => ({ ...held, rows: held.rows?.map((row) => inSeattle(row)) }),
+              { rows: [{ zip: true, city: true }] },
+            ],
+          ])(
+            'holds at a row the user added and cleared the field of, when the parent sets %s, until the user removes it',
+            async (_, change, dirtyFields) => {
+              const { ref, container } = renderDefaulted<Book>(defaultedBook, { rows: [] }, change);
+              await user.click(addButtons()[0]);
+              await user.clear(input(container, 'root_rows_0_zip'));
+
+              await user.click(changeButton());
+
+              expect(input(container, 'root_rows_0_zip')).toHaveValue('00000');
+              expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields });
+
+              await user.click(screen.getByRole('button', { name: 'Remove' }));
+
+              expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
+            },
+          );
+
+          it.each([
+            ['its default', '00000'],
+            ['another value', '12345'],
+          ])('is not at the field the user cleared, once the parent sets it to %s', async (_, zip) => {
+            const { ref, container } = renderDefaulted<Place>(defaulted, { zip: '98101', city: '' }, (held) => ({
+              ...held,
+              zip,
+            }));
+            await user.clear(input(container, 'root_zip'));
+
+            await user.click(changeButton());
+
+            expect(input(container, 'root_zip')).toHaveValue(zip);
+            expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
+          });
+
+          it('holds at the field the user cleared, which stays cleared, under a parent that stores the data as reported', async () => {
+            const { ref, container } = renderDefaulted<Place>(defaulted, { zip: '98101', city: '' }, inSeattle, accept);
+            await user.clear(input(container, 'root_zip'));
+
+            await user.click(changeButton());
+
+            expect(input(container, 'root_zip')).toHaveValue('');
+            expect(input(container, 'root_city')).toHaveValue('Seattle');
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { zip: true } });
+          });
+
+          it.each<[string, RJSFSchema, string]>([
+            ['with a default', defaulted, '00000'],
+            ['without one', place, ''],
+          ])(
+            'holds at the field the user cleared, %s, when the next record leaves the field out',
+            async (_, schema, shown) => {
+              const { ref, container } = renderDefaulted<Place>(schema, { zip: '98101', city: 'Tacoma' }, () => ({
+                city: 'New York',
+              }));
+              await user.clear(input(container, 'root_zip'));
+
+              await user.click(changeButton());
+
+              expect(input(container, 'root_zip')).toHaveValue(shown);
+              expect(input(container, 'root_city')).toHaveValue('New York');
+              expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { zip: true } });
+            },
+          );
+        });
       });
     });
   });
