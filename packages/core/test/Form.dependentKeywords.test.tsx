@@ -149,6 +149,40 @@ describe.each([
     expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ formData: {} }), expect.anything());
   });
 
+  it.each(['dependencies', 'dependentSchemas'])(
+    'labels the options a %s schema repeats under other titles by those titles',
+    (keyword) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { a: string },
+        allOf: [
+          {
+            anyOf: [
+              { title: 'One', properties: { x: string } },
+              { title: 'Two', properties: { y: string } },
+            ],
+          },
+        ],
+        [keyword]: {
+          a: {
+            allOf: [
+              {
+                anyOf: [
+                  { title: 'Uno', properties: { x: string } },
+                  { title: 'Dos', properties: { y: string } },
+                ],
+              },
+            ],
+          },
+        },
+      };
+      const { container } = createFormComponent({ schema, initialFormData: { a: 'x' } }, dialectValidator);
+
+      const select = elementOf(container, '#root__anyof_select');
+      expect(Array.from(select.querySelectorAll('option'), (option) => option.text)).toEqual(['Uno', 'Dos']);
+    },
+  );
+
   describe('beside an anyOf or oneOf of the field', () => {
     const options: RJSFSchema[] = [
       { title: 'Person', properties: { first: string }, required: ['first'] },
