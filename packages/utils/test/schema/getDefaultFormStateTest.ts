@@ -9550,6 +9550,26 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             ).toStrictEqual(filled === undefined ? { x: 'on' } : { x: 'on', p: filled });
           },
         );
+        // The form renders the constants the entry narrows the field's list to as one select, which reads no option's
+        // uiSchema entry
+        it('reads no option uiSchema entry where an entry narrows a list holding other options to constants', () => {
+          const constants = [
+            { title: 'CA', const: 'a' },
+            { title: 'CB', const: 'b' },
+          ];
+          const schema: RJSFSchema = {
+            type: 'object',
+            required: ['p'],
+            properties: {
+              x: { type: 'string' },
+              p: { oneOf: [{ title: 'None', type: 'null' }, ...constants], allOf: [{ oneOf: constants }] },
+            },
+          };
+          const uiSchema = { p: { oneOf: [{}, { 'ui:emptyValue': 'z' }, { 'ui:emptyValue': 'y' }] } };
+          expect(
+            getDefaultFormState({ validator: testValidator }, { schema, formData: { x: 'on' }, uiSchema }),
+          ).toStrictEqual({ x: 'on' });
+        });
         it.each<[string, RJSFSchema, unknown]>([
           [
             'starts a required boolean or string at no false where an entry narrows it to constants without one',

@@ -3922,6 +3922,8 @@ Returns the superset of `formData` that includes the given set updated to includ
 
 - T | T[] | null | undefined: The resulting `formData` with all the defaults provided. A missing value of a `type: 'null'` schema, or one the data holds as `undefined`, is filled in as `null`, whatever `emptyObjectFields` says, as its `allOf` or `if` resolves it, except for an `anyOf`/`oneOf` option of `type: 'null'` shown by a field that is optional or whose own `type` leaves `null` out, or where it would add an optional object, and inside an optional object the `enableOptionalDataFieldForType` UI option renders without its fields; so the result is `null` for such a root
 
+Known limitation: a required field whose `oneOf`/`anyOf` lists sit only in its `allOf` entries, narrowed by a later entry to one constant, as `allOf: [{ oneOf: [{ const: 'a' }, { const: 'b' }] }, { oneOf: [{ const: 'b' }] }]`, starts empty, while a field whose own list an entry narrows the same way starts at that constant.
+
 ### getClosestMatchingOption&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Determines which of the given `options` provided most closely matches the `formData`.

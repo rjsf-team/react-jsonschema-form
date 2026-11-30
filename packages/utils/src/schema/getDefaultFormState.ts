@@ -2484,7 +2484,7 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
     offersConstants,
     listedConstants: isConstantOptionList<S>(shownConstants) ? shownConstants : undefined,
     leavesUnpicked,
-    rendersAsSelect: rendersOptionsAsSelect<S>(select, constants),
+    rendersAsSelect: rendersOptionsAsSelect<S>(select, shownConstants),
     wholeOptions,
   };
 }
