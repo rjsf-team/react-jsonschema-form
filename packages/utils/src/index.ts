@@ -9,6 +9,7 @@ import asNumber from './asNumber.ts';
 import callerInputProps from './callerInputProps.ts';
 import callWithDeferredThrow from './callWithDeferredThrow.ts';
 import createErrorHandler from './createErrorHandler.ts';
+import createFieldTitleLookup from './createFieldTitleLookup.ts';
 import createRootSchemaGuard from './createRootSchemaGuard.ts';
 import createSchemaUtils from './createSchemaUtils.ts';
 import dateElementLabel, { dateElementAriaLabel } from './dateElementLabel.ts';
@@ -61,6 +62,7 @@ import getExampleSuggestions from './getExampleSuggestions.ts';
 import getFieldClassNames from './getFieldClassNames.ts';
 import type { FieldLabelSources } from './getFieldLabel.ts';
 import getFieldLabel from './getFieldLabel.ts';
+import getFieldTitle from './getFieldTitle.ts';
 import getFreePropertyNames from './getFreePropertyNames.ts';
 import getGroupAttributes from './getGroupAttributes.ts';
 import type { GroupRole } from './getGroupAttributes.ts';
@@ -162,7 +164,7 @@ import omitConsumedStyling from './omitConsumedStyling.ts';
 import optionsList from './optionsList.ts';
 import orderProperties from './orderProperties.ts';
 import padTimeSeconds from './padTimeSeconds.ts';
-import { getByPath, hasByPath, propertyToPath, setByPath, toPath, unsetByPath } from './pathUtils.ts';
+import { getByPath, hasByPath, pathToProperty, propertyToPath, setByPath, toPath, unsetByPath } from './pathUtils.ts';
 import type { ObjectPath } from './pathUtils.ts';
 import pickGlobalUiOptions from './pickGlobalUiOptions.ts';
 import rangeSpec from './rangeSpec.ts';
@@ -231,6 +233,7 @@ export {
   PATTERN_PROPERTIES_KEY,
   PINNED_TYPE_FLAG,
   PROPERTIES_KEY,
+  REUSES_DEFAULTS_FLAG,
   READONLY_KEY,
   REQUIRED_KEY,
   SUBMIT_BTN_OPTIONS_KEY,
@@ -270,7 +273,10 @@ export {
   getPrefixLength,
   getValidationTarget,
   isTupleSchema,
-  namesEveryType,
+  renderedOptionTitles,
+  renderedOptionsUiSchema,
+  formatChangeClears,
+  typeChangeClears,
 } from './schema/index.ts';
 /** @public The validator-based API that `createSchemaUtils()` binds, which consumers call directly with a validator */
 export {
@@ -338,6 +344,7 @@ export {
   callerInputProps,
   callWithDeferredThrow,
   createErrorHandler,
+  createFieldTitleLookup,
   createRootSchemaGuard,
   createSchemaUtils,
   DateElement,
@@ -514,6 +521,7 @@ export {
   fieldPathToName,
   toPath,
   propertyToPath,
+  pathToProperty,
   uiBooleanOption,
   unsetByPath,
   unwrapErrorHandler,
@@ -542,6 +550,10 @@ export {
  * own packages, `prefixItems` included
  */
 export { allowAdditionalItems, isFixedItems };
+/** @public The title the form labels one field with, which the validator packages read for many fields at once through
+ * `createFieldTitleLookup()`
+ */
+export { getFieldTitle };
 /** @public Set from an app's development entry point or a test setup to make chosen warnings throw, which no other RJSF
  * package's source does
  */

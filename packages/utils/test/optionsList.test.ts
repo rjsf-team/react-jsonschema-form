@@ -850,6 +850,18 @@ describe('optionsList()', () => {
       const uiSchema: UiSchema = { 'ui:options': { optionsSchemaSelector: 'kind' } };
       expect(optionsList(schema, uiSchema)?.map(({ value }) => value)).toEqual([true, false]);
     });
+    it('should read a selector pinned by an enum of one entry by that entry, after its default and const (#5981)', () => {
+      const schema: RJSFSchema = {
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          { type: 'object', properties: { kind: { enum: ['a'] } } },
+          { type: 'object', properties: { kind: { enum: ['b', 'c'] } } },
+          { type: 'object', properties: { kind: { const: 'd', enum: ['e'] } } },
+          { type: 'object', properties: { kind: { default: 'f', enum: ['g'] } } },
+        ],
+      };
+      expect(optionsList(schema)?.map(({ value }) => value)).toEqual(['a', undefined, 'd', 'f']);
+    });
   });
   describe('ui:enumOrder on constant anyOf and oneOf options (#4298)', () => {
     it('should reorder constant anyOf options, keeping the ui:title each takes from its schema position', () => {

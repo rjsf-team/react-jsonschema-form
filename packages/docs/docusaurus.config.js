@@ -7,6 +7,8 @@ const darkCodeTheme = themes.dracula;
 
 const { parseFrontMatter, sidebarItemsGenerator } = require('./plugins/upgrade-guide/sidebar.js');
 
+const currentProjectVersion = require('./package.json').version;
+
 /** @type {import('@docusaurus/types').Config} */
 const config = {
   title: 'react-jsonschema-form',
@@ -50,7 +52,7 @@ const config = {
           lastVersion: 'current',
           versions: {
             current: {
-              label: 'Current (v7)',
+              label: `Current (v${currentProjectVersion})`,
               path: '',
             },
             '6.11.1': {

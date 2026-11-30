@@ -1,6 +1,6 @@
 {
   "name": "@rjsf/shadcn",
-  "version": "6.11.1",
+  "version": "7.0.0-beta.1",
   "main": "lib/index.js",
   "typings": "lib/index.d.ts",
   "type": "module",
@@ -71,5 +71,9 @@
   "contributors": [
     "tuanphung2308 <tuanphung2308@gmail.com"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "funding": {
+    "type": "opencollective",
+    "url": "https://opencollective.com/react-jsonschema-form"
+  }
 }

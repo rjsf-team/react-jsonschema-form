@@ -37,7 +37,7 @@ ata is a JSON Schema validator that targets Draft 2020-12 (98.5% spec compliance
 ## Installation
 
 ```bash
-npm install @rjsf/validator-ata
+npm install @rjsf/validator-ata@next
 ```
 
 `ata-validator` is a dependency of this package and is installed with it.
@@ -89,6 +89,10 @@ The `ValidatorType` contract is identical, and the shared `@rjsf/utils` schema t
 ## Contributing
 
 See the monorepo [CONTRIBUTING.md](../../CONTRIBUTING.md). Issues and PRs welcome on either the validator package or [ata-validator](https://github.com/ata-core/ata-validator) itself.
+
+## Sponsoring
+
+The maintainers of react-jsonschema-form use agentic coding tools for triage, reviews and fixes, and those tools have real monthly costs. If RJSF saves you or your team time, please consider sponsoring the project on [Open Collective](https://opencollective.com/react-jsonschema-form). Contributions of any size help cover those costs and keep releases coming.
 
 [license-shield]: https://img.shields.io/badge/license-Apache%202.0-blue
 [license-url]: https://github.com/rjsf-team/react-jsonschema-form/blob/main/LICENSE.md

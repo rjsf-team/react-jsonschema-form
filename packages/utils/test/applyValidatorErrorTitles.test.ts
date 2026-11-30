@@ -1,107 +1,56 @@
 import type { RJSFSchema, UiSchema } from '../src/index.ts';
-import { applyValidatorErrorTitles } from '../src/index.ts';
+import { applyValidatorErrorTitles, createFieldTitleLookup } from '../src/index.ts';
+import getTestValidator from './testUtils/getTestValidator.ts';
 
+const context = { validator: getTestValidator({}) };
+const lookupIn = (schema: RJSFSchema, uiSchema?: UiSchema) =>
+  createFieldTitleLookup(context, schema, undefined, uiSchema);
 const message = "must have required property 'name'";
 
 describe('applyValidatorErrorTitles()', () => {
   it('returns the message as it is when no name has a title', () => {
     expect(
-      applyValidatorErrorTitles({ message, names: ['name'], quote: "'", property: '', schemaPath: '#/required' }),
-    ).toEqual({
-      message,
-      titles: new Map(),
-    });
-  });
-
-  describe('looks a title up', () => {
-    const titleOf = (source: { uiSchema?: UiSchema; parentSchema?: unknown; schema?: RJSFSchema }) =>
       applyValidatorErrorTitles({
         message,
         names: ['name'],
         quote: "'",
-        property: '.user',
-        schemaPath: '#/properties/account/required',
-        ...source,
-      }).titles.get('name');
-
-    it('as the ui:title at the property first', () => {
-      const uiSchema: UiSchema = {
-        user: { name: { 'ui:title': 'At property' } },
-        account: { name: { 'ui:title': 'At schema path' } },
-      };
-      expect(titleOf({ uiSchema })).toEqual('At property');
-    });
-    it('then as the ui:title at the schema path', () => {
-      const uiSchema: UiSchema = {
-        account: { name: { 'ui:title': 'At schema path' } },
-        user: { name: { title: 'Raw' } },
-      };
-      expect(titleOf({ uiSchema })).toEqual('At schema path');
-    });
-    it('then as the title the uiSchema holds at the property', () => {
-      expect(titleOf({ uiSchema: { user: { name: { title: 'Raw' } } }, parentSchema: parentSchema('Parent') })).toEqual(
-        'Raw',
-      );
-    });
-    it('then as the title in the parentSchema', () => {
-      expect(titleOf({ parentSchema: parentSchema('Parent'), schema: rootSchema('Root') })).toEqual('Parent');
-    });
-    it('then as the title in the root schema', () => {
-      expect(titleOf({ parentSchema: {}, schema: rootSchema('Root') })).toEqual('Root');
-    });
-    it('past a uiSchema `title` that is a sub-field rather than a string', () => {
-      expect(titleOf({ uiSchema: { user: { name: { title: { 'ui:placeholder': 'Title' } } } } })).toBeUndefined();
-    });
-    it('past an empty ui:title', () => {
-      expect(titleOf({ uiSchema: { user: { name: { 'ui:title': '' } } }, schema: rootSchema('Root') })).toEqual('Root');
-    });
-
-    function parentSchema(title: string) {
-      return { properties: { name: { type: 'string', title } } };
-    }
-    function rootSchema(title: string): RJSFSchema {
-      return {
-        type: 'object',
-        properties: { user: { type: 'object', properties: { name: { type: 'string', title } } } },
-      };
-    }
+        property: '',
+        titleOf: lookupIn({ type: 'object', properties: { name: { type: 'string' } } }),
+      }),
+    ).toEqual({ message, titles: new Map() });
   });
 
-  it('reads the root property at a top-level name', () => {
-    const { message: titled } = applyValidatorErrorTitles({
-      message,
-      names: ['name'],
-      quote: "'",
-      property: '',
-      schemaPath: '#/required',
-      uiSchema: { name: { 'ui:title': 'Full name' } },
+  it('names each name by the title the form labels its field under the property with', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { user: { type: 'object', properties: { name: { type: 'string', title: 'Schema name' } } } },
+    };
+    const uiSchema: UiSchema = { user: { name: { 'ui:title': 'UI name' } } };
+    const source = { message, names: ['name'], quote: "'" as const, property: '.user' };
+    expect(applyValidatorErrorTitles({ ...source, titleOf: lookupIn(schema) })).toEqual({
+      message: "must have required property 'Schema name'",
+      titles: new Map([['name', 'Schema name']]),
     });
-    expect(titled).toEqual("must have required property 'Full name'");
+    expect(applyValidatorErrorTitles({ ...source, titleOf: lookupIn(schema, uiSchema) }).titles).toEqual(
+      new Map([['name', 'UI name']]),
+    );
   });
 
-  it('reads a name holding a dot as one key at the property', () => {
+  it('reads a name holding a dot as one key at a property holding a dot', () => {
     const { titles } = applyValidatorErrorTitles({
-      message: "must have required property 'a.b'",
-      names: ['a.b'],
+      message: "must have required property 'c.d'",
+      names: ['c.d'],
       quote: "'",
-      property: '',
-      schemaPath: '#/allOf/0/required',
-      uiSchema: { a: { b: { 'ui:title': 'Inner b' } }, 'a.b': { 'ui:title': 'Dotted' } },
+      property: "['a.b']",
+      titleOf: lookupIn(
+        {
+          type: 'object',
+          properties: { 'a.b': { type: 'object', properties: { 'c.d': { type: 'string', title: 'Right' } } } },
+        },
+        { a: { b: { c: { d: { 'ui:title': 'Wrong' } } } } },
+      ),
     });
-    expect(titles).toEqual(new Map([['a.b', 'Dotted']]));
-  });
-
-  it('decodes the keys of the schema path with decodeSchemaPathKey', () => {
-    const { titles } = applyValidatorErrorTitles({
-      message: 'Instance does not have required property "name".',
-      names: ['name'],
-      quote: '"',
-      property: '.a/b',
-      schemaPath: '#/properties/a~1b/required',
-      decodeSchemaPathKey: (key) => key.replaceAll('~1', '/'),
-      uiSchema: { 'a/b': { name: { 'ui:title': 'Name' } } },
-    });
-    expect(titles).toEqual(new Map([['name', 'Name']]));
+    expect(titles).toEqual(new Map([['c.d', 'Right']]));
   });
 
   it("replaces every quoted name in one pass, in single quotes, so a title matching another name isn't replaced", () => {
@@ -110,8 +59,7 @@ describe('applyValidatorErrorTitles()', () => {
       names: ['b', 'a'],
       quote: '"',
       property: '',
-      schemaPath: '#/dependentRequired',
-      schema: { type: 'object', properties: { a: { title: '"b"' }, b: { title: 'B' } } },
+      titleOf: lookupIn({ type: 'object', properties: { a: { title: '"b"' }, b: { title: 'B' } } }),
     });
     expect(titled).toEqual(`must have property 'B' when property '"b"' is present, and '"b"' again`);
   });
@@ -122,8 +70,7 @@ describe('applyValidatorErrorTitles()', () => {
       names: ['a.b', 'a+b'],
       quote: "'",
       property: '',
-      schemaPath: '#/dependentRequired',
-      schema: { type: 'object', properties: { 'a.b': { title: "Price ($$$&$')" } } },
+      titleOf: lookupIn({ type: 'object', properties: { 'a.b': { title: "Price ($$$&$')" } } }),
     });
     expect(titled).toEqual("must have properties 'Price ($$$&$')', 'a+b' when property 'c' is present");
   });
@@ -134,8 +81,7 @@ describe('applyValidatorErrorTitles()', () => {
       names: ['it', "it's"],
       quote: "'",
       property: '',
-      schemaPath: '#/dependentRequired',
-      schema: { type: 'object', properties: { it: { title: 'It' }, "it's": { title: 'Its' } } },
+      titleOf: lookupIn({ type: 'object', properties: { it: { title: 'It' }, "it's": { title: 'Its' } } }),
     });
     expect(titled).toEqual("must have property 'Its' when property 'It' is present");
   });
@@ -146,9 +92,54 @@ describe('applyValidatorErrorTitles()', () => {
       names: ['it', "it's"],
       quote: "'",
       property: '',
-      schemaPath: '#/dependentRequired',
-      schema: { type: 'object', properties: { it: { title: 'It' } } },
+      titleOf: lookupIn({ type: 'object', properties: { it: { title: 'It' } } }),
     });
     expect(titled).toEqual("must have property 'it's' when property 'It' is present");
+  });
+
+  // `.kids.0` is one step of the kids' `$ref: '#'` or two of `additionalProperties`'; the walk follows the data, so it
+  // stays linear in the path. The uiSchema names `q` one kid deep only, so 40 kids down `q.name` takes its schema title
+  it.each<[string, string, Map<string, string>]>([
+    ['a field', `${'.kids.0'.repeat(40)}.q`, new Map([['name', 'Q name']])],
+    ['no field', `${'.kids.0'.repeat(40)}.zz.q.r`, new Map()],
+  ])('reads a path to %s where the root names itself from places that overlap', (_, property, expected) => {
+    const q: RJSFSchema = { type: 'object', properties: { name: { title: 'Q name' } } };
+    const { titles } = applyValidatorErrorTitles({
+      message,
+      names: ['name'],
+      quote: "'",
+      property,
+      titleOf: lookupIn(
+        {
+          type: 'object',
+          properties: { name: { type: 'string' }, q, kids: { type: 'array', items: { $ref: '#' } } },
+          additionalProperties: { $ref: '#' },
+        },
+        { kids: { items: { q: { name: { 'ui:title': 'Q UI name' } } } } },
+      ),
+    });
+    expect(titles).toEqual(expected);
+  });
+
+  it.each<[string, string, Map<string, string>]>([
+    ['a definition path', '#/$defs/M', new Map([['name', 'Map UI name']])],
+    ['an $anchor, which retrieveSchema() can’t resolve,', '#m', new Map()],
+  ])('reads a field of an extra key under a $ref to %s', (_, $ref, expected) => {
+    const map: RJSFSchema = { type: 'object', required: ['name'], properties: { name: {} } };
+    const { titles } = applyValidatorErrorTitles({
+      message,
+      names: ['name'],
+      quote: "'",
+      property: '.map.foo',
+      titleOf: lookupIn(
+        {
+          $defs: { M: { $anchor: 'm', type: 'object', additionalProperties: map } },
+          type: 'object',
+          properties: { map: { $ref } },
+        },
+        { map: { additionalProperties: { name: { 'ui:title': 'Map UI name' } } } },
+      ),
+    });
+    expect(titles).toEqual(expected);
   });
 });

@@ -297,15 +297,104 @@ describe('an entry holding null in a custom container field, which provides no c
 });
 
 describe('a declared field', () => {
-  it('holds nothing on a null option', async () => {
-    const { onChange } = createFormComponent({
-      schema: { type: 'object', properties: { x: { anyOf: [{ title: 'Num', type: 'number' }, NIL] } } },
-      initialFormData: { x: 5 },
+  const TEXT: RJSFSchema = { title: 'Text', type: 'string' };
+  const nullableField = (key: 'anyOf' | 'oneOf', none: RJSFSchema = NIL, required = true): RJSFSchema => ({
+    type: 'object',
+    ...(required && { required: ['x'] }),
+    definitions: { none: { title: 'Nil', type: 'null' } },
+    properties: { x: { [key]: [TEXT, none] } },
+  });
+  const nullSpellings: [string, RJSFSchema][] = [
+    ["type: 'null'", NIL],
+    ['const: null', { title: 'Nil', const: null }],
+    ['a typed const: null', { title: 'Nil', type: 'null', const: null }],
+    ['enum: [null]', { title: 'Nil', enum: [null] }],
+    ["type: ['null']", { title: 'Nil', type: ['null'] }],
+    ['a $ref', { $ref: '#/definitions/none' }],
+    ['an allOf', { title: 'Nil', allOf: [{ type: 'null' }] }],
+  ];
+
+  describe.each(['anyOf', 'oneOf'] as const)('offering a null option by %s', (key) => {
+    it.each(nullSpellings)('holds null once the user picks it, spelled as %s', async (_spelling, none) => {
+      const { node, getFormData, onSubmit, onError } = createFormComponent({
+        schema: nullableField(key, none),
+        initialFormData: { x: 'a' },
+        noHtml5Validate: true,
+      });
+
+      await user.selectOptions(selector(), 'Nil');
+
+      expect(getFormData()).toStrictEqual({ x: null });
+      await submitForm(node, user);
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts at null where it is required and shows that option', async () => {
+      const { node, getFormData, onSubmit } = createFormComponent({
+        schema: nullableField(key),
+        noHtml5Validate: true,
+      });
+
+      expect(selector()).toHaveDisplayValue('Nil');
+      expect(getFormData()).toStrictEqual({ x: null });
+      await submitForm(node, user);
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts with nothing where it is optional', () => {
+      const { getFormData } = createFormComponent({ schema: nullableField(key, NIL, false) });
+
+      expect(selector()).toHaveDisplayValue('Nil');
+      expect(getFormData()).toStrictEqual({});
+    });
+
+    it('stays on another option the user picks and has not filled in', async () => {
+      const { getFormData } = createFormComponent({ schema: nullableField(key) });
+
+      await user.selectOptions(selector(), 'Text');
+
+      expect(selector()).toHaveDisplayValue('Text');
+      expect(getFormData()).toStrictEqual({ x: undefined });
+    });
+  });
+
+  describe.each(['anyOf', 'oneOf'] as const)('whose own type leaves null out, offering a null option by %s', (key) => {
+    const objectField = (none: RJSFSchema): RJSFSchema => ({
+      type: 'object',
+      definitions: nullableField(key).definitions,
+      properties: { x: { type: 'object', [key]: [{ ...OBJ, title: 'Obj' }, none] } },
+    });
+
+    it.each(nullSpellings)('holds nothing once the user picks it, spelled as %s', async (_spelling, none) => {
+      const { node, getFormData, onSubmit, onError } = createFormComponent({
+        schema: objectField(none),
+        initialFormData: { x: { a: 'A' } },
+        noHtml5Validate: true,
+      });
+
+      await user.selectOptions(selector(), 'Nil');
+
+      expect(selector()).toHaveDisplayValue('Nil');
+      expect(getFormData()).toStrictEqual({ x: undefined });
+      await submitForm(node, user);
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('holds null on a null option its own type leaves out but nullable allows', async () => {
+    const { getFormData } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { x: { type: 'object', nullable: true, oneOf: [{ ...OBJ, title: 'Obj' }, NIL] } },
+      },
+      initialFormData: { x: { a: 'A' } },
     });
 
     await user.selectOptions(selector(), 'Nil');
 
-    expect(onChange.mock.lastCall![0].formData).toStrictEqual({ x: undefined });
+    expect(getFormData()).toStrictEqual({ x: null });
   });
 
   it('keeps its Optional Data Controls', () => {

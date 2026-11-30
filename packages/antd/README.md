@@ -40,6 +40,7 @@
   - [Custom fields](#custom-fields)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
+- [Sponsoring](#sponsoring)
 - [Contact](#contact)
 
 <!-- ABOUT THE PROJECT -->
@@ -69,13 +70,13 @@ Ant Design theme, fields and widgets for `react-jsonschema-form`.
 - `@rjsf/validator-ajv8 >= 7`
 
 ```sh
-npm install antd @ant-design/icons dayjs @rjsf/core @rjsf/utils @rjsf/validator-ajv8
+npm install antd @ant-design/icons dayjs @rjsf/core@next @rjsf/utils@next @rjsf/validator-ajv8@next
 ```
 
 ### Installation
 
 ```sh
-npm install @rjsf/antd
+npm install @rjsf/antd@next
 ```
 
 ## Usage
@@ -121,6 +122,12 @@ See the general [open issues](https://github.com/rjsf-team/react-jsonschema-form
 ## Contributing
 
 Read our [contributors' guide](https://rjsf-team.github.io/react-jsonschema-form/docs/contributing/) to get started.
+
+<!-- SPONSORING -->
+
+## Sponsoring
+
+The maintainers of react-jsonschema-form use agentic coding tools for triage, reviews and fixes, and those tools have real monthly costs. If RJSF saves you or your team time, please consider sponsoring the project on [Open Collective](https://opencollective.com/react-jsonschema-form). Contributions of any size help cover those costs and keep releases coming.
 
 <!-- CONTACT -->
 

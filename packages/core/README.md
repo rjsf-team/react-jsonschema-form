@@ -39,6 +39,7 @@
 - [Usage](#usage)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
+- [Sponsoring](#sponsoring)
 - [Contact](#contact)
 
 <!-- ABOUT THE PROJECT -->
@@ -65,7 +66,7 @@ Core logic and the unstyled default theme for `react-jsonschema-form`: toolkit-i
 - `@rjsf/validator-ajv8 >= 7`, or another validator to pass to `Form`
 
 ```sh
-npm install @rjsf/utils @rjsf/validator-ajv8
+npm install @rjsf/utils@next @rjsf/validator-ajv8@next
 ```
 
 No UI library is needed: the form renders the browser's own controls. To style them without a CSS framework, import the optional stylesheets, the layout and, on top of it, the default look:
@@ -82,7 +83,7 @@ The Bootstrap 3 markup `@rjsf/core` rendered through v6 is the deprecated [`@rjs
 ### Installation
 
 ```sh
-npm install @rjsf/core
+npm install @rjsf/core@next
 ```
 
 ## Usage
@@ -102,6 +103,12 @@ See the general [open issues](https://github.com/rjsf-team/react-jsonschema-form
 ## Contributing
 
 Read our [contributors' guide](https://rjsf-team.github.io/react-jsonschema-form/docs/contributing/) to get started.
+
+<!-- SPONSORING -->
+
+## Sponsoring
+
+The maintainers of react-jsonschema-form use agentic coding tools for triage, reviews and fixes, and those tools have real monthly costs. If RJSF saves you or your team time, please consider sponsoring the project on [Open Collective](https://opencollective.com/react-jsonschema-form). Contributions of any size help cover those costs and keep releases coming.
 
 <!-- CONTACT -->
 

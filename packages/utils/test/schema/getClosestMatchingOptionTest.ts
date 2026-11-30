@@ -1,4 +1,4 @@
-import type { RJSFSchema, SchemaUtilsType } from '../../src/index.ts';
+import type { CustomMergeAllOf, RJSFSchema, SchemaContext, SchemaUtilsType } from '../../src/index.ts';
 import { createSchemaUtils, getByPath, getClosestMatchingOption, isSchemaObject } from '../../src/index.ts';
 import { calculateIndexScore } from '../../src/schema/getClosestMatchingOption.ts';
 import { DECLARED_ABOVE_KEY } from '../../src/schemaMarkers.ts';
@@ -251,6 +251,256 @@ export default function getClosestMatchingOptionTest(testValidator: TestValidato
           OPTIONAL_ONE_OF_SCHEMA_ONEOF,
         ),
       ).toEqual(2);
+    });
+    describe('a tie among matching options whose properties have defaults (#5930)', () => {
+      const withDefault = (key: string): RJSFSchema => ({ type: 'string', default: `${key}-default` });
+      // A then×own pair each, as a `then` list merged with the field's own builds them: matching passes over the
+      // missing `required` key and the typed values differ from the defaults, so both score 0
+      const options: RJSFSchema[] = [
+        { properties: { a: withDefault('a'), d: withDefault('d') }, required: ['a', 'd'] },
+        { properties: { b: withDefault('b'), d: withDefault('d') }, required: ['b', 'd'] },
+      ];
+      const rootSchema: RJSFSchema = { oneOf: options };
+      it('goes to the first option holding each key it requires', () => {
+        testValidator.setReturnValues({ isValid: [true, true] });
+        expect(
+          getClosestMatchingOption({ validator: testValidator }, rootSchema, { b: 'typed b', d: 'typed d' }, options),
+        ).toEqual(1);
+      });
+      it('goes to the option declaring the most keys the data holds where none requires any', () => {
+        const unrequired = options.map(({ properties }) => ({ properties }));
+        testValidator.setReturnValues({ isValid: [true, true] });
+        expect(
+          getClosestMatchingOption(
+            { validator: testValidator },
+            { oneOf: unrequired },
+            { b: 'typed b', d: 'typed d' },
+            unrequired,
+          ),
+        ).toEqual(1);
+      });
+      it('ranks holding each key an option requires over declaring more of the keys the data holds', () => {
+        const ranked: RJSFSchema[] = [
+          { properties: { a: withDefault('a'), b: withDefault('b'), d: withDefault('d') }, required: ['a'] },
+          { properties: { d: withDefault('d') }, required: ['d'] },
+        ];
+        testValidator.setReturnValues({ isValid: [true, true] });
+        expect(
+          getClosestMatchingOption(
+            { validator: testValidator },
+            { oneOf: ranked },
+            { b: 'typed b', d: 'typed d' },
+            ranked,
+          ),
+        ).toEqual(1);
+      });
+      it('passes over a selected pair a merge of lists built where another ranks above it', () => {
+        const merged: RJSFSchema = {
+          type: 'object',
+          oneOf: [
+            { properties: { a: withDefault('a') }, required: ['a'] },
+            { properties: { b: withDefault('b') }, required: ['b'] },
+          ],
+          if: true,
+          then: { oneOf: [{ properties: { d: withDefault('d') }, required: ['d'] }] },
+        };
+        const formData = { b: 'typed b', d: 'typed d' };
+        const { oneOf = [] } = createSchemaUtils({ validator: testValidator }, merged).retrieveSchema(merged, formData);
+        const pairs = oneOf.filter(isSchemaObject);
+        testValidator.setReturnValues({ isValid: [true, true] });
+        expect(pairs).toHaveLength(2);
+        expect(getClosestMatchingOption({ validator: testValidator }, merged, formData, pairs, 0)).toEqual(1);
+      });
+      // A custom merge builds its pairs as fresh objects, which record nothing of what they were built from
+      const pairing: CustomMergeAllOf = (schema) => {
+        const { allOf, oneOf, ...rest } = schema;
+        const other = (allOf?.[0] as RJSFSchema | undefined)?.oneOf as RJSFSchema[] | undefined;
+        const own = (oneOf ?? other) as RJSFSchema[];
+        return {
+          ...rest,
+          oneOf: (oneOf && other ? oneOf : [{}]).flatMap((left) =>
+            (oneOf && other ? other : own).map((right) => ({
+              properties: { ...(left as RJSFSchema).properties, ...right.properties },
+              required: [...((left as RJSFSchema).required ?? []), ...(right.required ?? [])],
+            })),
+          ),
+        };
+      };
+      it('passes over a selected pair a customMergeAllOf built from two lists where another ranks above it', () => {
+        const merged: RJSFSchema = {
+          type: 'object',
+          oneOf: [
+            { properties: { a: withDefault('a') }, required: ['a'] },
+            { properties: { b: withDefault('b') }, required: ['b'] },
+          ],
+          allOf: [{ oneOf: [{ properties: { d: withDefault('d') }, required: ['d'] }] }],
+        };
+        const formData = { b: 'typed b', d: 'typed d' };
+        const context = { validator: testValidator, customMergeAllOf: pairing };
+        const { oneOf = [] } = createSchemaUtils(context, merged).retrieveSchema(merged, formData);
+        const pairs = oneOf.filter(isSchemaObject);
+        testValidator.setReturnValues({ isValid: [true, true] });
+        expect(pairs).toHaveLength(2);
+        expect(getClosestMatchingOption(context, merged, formData, pairs, 0)).toEqual(1);
+      });
+      it('keeps a selected option a customMergeAllOf returns for one list, as it merged no lists', () => {
+        const single: RJSFSchema = { type: 'object', allOf: [{ oneOf: options }] };
+        const formData = { b: 'typed b', d: 'typed d' };
+        const context = { validator: testValidator, customMergeAllOf: pairing };
+        const { oneOf = [] } = createSchemaUtils(context, single).retrieveSchema(single, formData);
+        const hoisted = oneOf.filter(isSchemaObject);
+        testValidator.setReturnValues({ isValid: [true, true] });
+        expect(hoisted).toHaveLength(2);
+        expect(getClosestMatchingOption(context, single, formData, hoisted, 0)).toEqual(0);
+      });
+      it('keeps a selected option a customMergeAllOf hands back unchanged from one of the lists it merges', () => {
+        const own: RJSFSchema = {
+          type: 'object',
+          oneOf: options,
+          allOf: [{ oneOf: [{ properties: { d: withDefault('d') }, required: ['d'] }] }],
+        };
+        const formData = { b: 'typed b', d: 'typed d' };
+        const ownWins: CustomMergeAllOf = ({ allOf, ...rest }) => rest;
+        const context = { validator: testValidator, customMergeAllOf: ownWins };
+        const { oneOf = [] } = createSchemaUtils(context, own).retrieveSchema(own, formData);
+        const written = oneOf.filter(isSchemaObject);
+        testValidator.setReturnValues({ isValid: [true, true] });
+        expect(written).toHaveLength(2);
+        expect(getClosestMatchingOption(context, own, formData, written, 0)).toEqual(0);
+      });
+      it('keeps a selected `true` option where another ranks above it, as no merge builds one', () => {
+        const withTrue = [true, options[1]] as unknown as RJSFSchema[];
+        testValidator.setReturnValues({ isValid: [true, true] });
+        expect(
+          getClosestMatchingOption(
+            { validator: testValidator },
+            { oneOf: withTrue },
+            { b: 'typed b', d: 'typed d' },
+            withTrue,
+            0,
+          ),
+        ).toEqual(0);
+      });
+      it('keeps a selected written option where another ranks above it, as an explicit pick', () => {
+        const written: RJSFSchema[] = [
+          { title: 'Card', properties: { name: { type: 'string' }, card: { type: 'string' } } },
+          { title: 'Bank', properties: { name: { type: 'string' }, iban: { type: 'string' } }, required: ['iban'] },
+        ];
+        testValidator.setReturnValues({ isValid: [true, true] });
+        expect(
+          getClosestMatchingOption({ validator: testValidator }, { oneOf: written }, { name: 'Jo' }, written, 1),
+        ).toEqual(1);
+      });
+      it('ranks the tied options where a selected written option scores below them', () => {
+        const written: RJSFSchema[] = [
+          { properties: { name: { type: 'number' } } },
+          { properties: { name: { type: 'string' } } },
+          { properties: { name: { type: 'string' }, b: withDefault('b') }, required: ['b'] },
+        ];
+        testValidator.setReturnValues({ isValid: [true, true, true] });
+        expect(
+          getClosestMatchingOption(
+            { validator: testValidator },
+            { oneOf: written },
+            { name: 'Jo', b: 'x' },
+            written,
+            0,
+          ),
+        ).toEqual(2);
+      });
+      it('keeps the selected option where it ranks as well', () => {
+        testValidator.setReturnValues({ isValid: [true, true] });
+        expect(
+          getClosestMatchingOption({ validator: testValidator }, rootSchema, { d: 'typed d' }, options, 1),
+        ).toEqual(1);
+      });
+      it('goes to the first option where none holds each key it requires', () => {
+        testValidator.setReturnValues({ isValid: [true, true] });
+        expect(getClosestMatchingOption({ validator: testValidator }, rootSchema, { d: 'typed d' }, options)).toEqual(
+          0,
+        );
+      });
+      it('reads the keys a definition an option names requires', () => {
+        const definitions = { AD: options[0], BD: options[1] };
+        const refs: RJSFSchema[] = [{ $ref: '#/definitions/AD' }, { $ref: '#/definitions/BD' }];
+        testValidator.setReturnValues({ isValid: [true, true] });
+        expect(
+          getClosestMatchingOption(
+            { validator: testValidator },
+            { definitions, oneOf: refs },
+            { b: 'typed b', d: 'typed d' },
+            refs,
+          ),
+        ).toEqual(1);
+      });
+      describe('ranks an option by the keys it takes, not only those it names (#5961)', () => {
+        const named: RJSFSchema = { type: 'object', properties: { y: withDefault('y') } };
+        const pattern: RJSFSchema = { ...named, patternProperties: { '^x': withDefault('x') } };
+        const extra: RJSFSchema = { ...named, additionalProperties: withDefault('x') };
+        const open: RJSFSchema = { ...named, additionalProperties: true };
+        const data = { x1: 'typed x', y: 'typed y' };
+        const closest = (tied: RJSFSchema[], selectedOption?: number) => {
+          testValidator.setReturnValues({ isValid: [true, true] });
+          return getClosestMatchingOption({ validator: testValidator }, { anyOf: tied }, data, tied, selectedOption);
+        };
+        it('goes to the option a pattern of which takes a key the data holds', () => {
+          expect(closest([named, pattern])).toEqual(1);
+        });
+        it('goes to the option whose schema-valued additionalProperties takes a key the data holds', () => {
+          expect(closest([named, extra])).toEqual(1);
+        });
+        it('goes to the option whose additionalProperties: true takes a key the data holds', () => {
+          expect(closest([named, open])).toEqual(1);
+        });
+        it('reads an unevaluatedProperties standing in for an absent additionalProperties', () => {
+          expect(closest([named, { ...named, unevaluatedProperties: withDefault('x') }])).toEqual(1);
+        });
+        it('reads the extra-key keywords of an allOf entry the option holds', () => {
+          expect(closest([named, { ...named, allOf: [{ patternProperties: { '^x': withDefault('x') } }] }])).toEqual(1);
+        });
+        it('reads the extra-key keywords of a then applying to the data', () => {
+          const conditional: RJSFSchema = {
+            ...named,
+            if: { properties: { y: { const: 'typed y' } } },
+            then: { patternProperties: { '^x': withDefault('x') } },
+          };
+          testValidator.setReturnValues({ isValid: [] });
+          expect(
+            getClosestMatchingOption({ validator: testValidator }, { anyOf: [named, conditional] }, data, [
+              named,
+              conditional,
+            ]),
+          ).toEqual(1);
+        });
+        it('counts no key an option forbids', () => {
+          const forbidding: RJSFSchema = { ...named, patternProperties: { '^x': false }, additionalProperties: true };
+          expect(closest([forbidding, extra])).toEqual(1);
+          expect(closest([{ ...named, additionalProperties: false }, extra])).toEqual(1);
+        });
+        it('goes to the first option where both take the key', () => {
+          expect(closest([pattern, extra])).toEqual(0);
+          expect(closest([extra, pattern])).toEqual(0);
+        });
+        it("reads an absent keyword as taking the key where additionalPropertiesWhenAbsent is 'allow'", () => {
+          const tied = [named, open];
+          testValidator.setReturnValues({ isValid: [true, true] });
+          expect(
+            getClosestMatchingOption(
+              { validator: testValidator, additionalPropertiesWhenAbsent: 'allow' },
+              { anyOf: tied },
+              data,
+              tied,
+            ),
+          ).toEqual(0);
+        });
+      });
+      it('reads a boolean option as requiring nothing it rejects', () => {
+        const withBoolean = [options[0], true] as unknown as RJSFSchema[];
+        testValidator.setReturnValues({ isValid: [true] });
+        expect(
+          getClosestMatchingOption({ validator: testValidator }, { oneOf: withBoolean }, { d: 'typed d' }, withBoolean),
+        ).toEqual(1);
+      });
     });
     it('returns the second option when data matches for oneOf', () => {
       // From https://github.com/rjsf-team/react-jsonschema-form/issues/2944
@@ -665,6 +915,325 @@ export default function getClosestMatchingOptionTest(testValidator: TestValidato
         for (const rootSchema of [rootOf(false), rootOf(true)]) {
           expect(getClosestMatchingOption(context, rootSchema, formData, optionsOf(rootSchema))).toBe(0);
         }
+      });
+    });
+    describe("the options an object rendering its own field hands out, by the extra keys each one's own keyword takes (#5886)", () => {
+      const rootSchema: RJSFSchema = {
+        type: 'object',
+        properties: { k: { type: 'string' } },
+        oneOf: [
+          { type: 'object', properties: { a: { type: 'number' } } },
+          { type: 'object', properties: { b: { type: 'number' } }, additionalProperties: true },
+        ],
+      };
+      const handedOut = (context: SchemaContext, formData: unknown) => {
+        const utils = createSchemaUtils(context, rootSchema);
+        const { oneOf = [] } = utils.retrieveSchema(rootSchema, formData);
+        return oneOf.filter(isSchemaObject).map((option) => utils.retrieveSchema(option, formData));
+      };
+      it.each(['forbid', 'allow'] as const)(
+        "picks the option whose additionalProperties takes the data's extra key, extra keys %s",
+        (additionalPropertiesWhenAbsent) => {
+          const context = { validator: testValidator, additionalPropertiesWhenAbsent };
+          const formData = { t: 2 };
+          const options = handedOut(context, formData);
+          expect(calculateIndexScore(context, rootSchema, options[1], formData)).toBe(1);
+          expect(getClosestMatchingOption(context, rootSchema, formData, options)).toBe(1);
+        },
+      );
+      it.each<[string, RJSFSchema]>([
+        ['through an allOf', { allOf: [{ properties: { b: { type: 'number' } } }] }],
+        ['beside an if', { properties: { b: { type: 'number' } }, if: { required: ['z'] }, then: {} }],
+        ['beside dependencies', { properties: { b: { type: 'number' } }, dependencies: { z: {} } }],
+      ])("scores the data's extra key an option declaring its properties %s takes", (_, declaring) => {
+        const options: RJSFSchema[] = [
+          { type: 'object', properties: { a: { type: 'number' } } },
+          { type: 'object', ...declaring, additionalProperties: true },
+        ];
+        expect(getClosestMatchingOption({ validator: testValidator }, rootSchema, { t: 2 }, options)).toBe(1);
+      });
+      it("stubs a key only a dependencies schema that doesn't apply to the data declares, as the option retrieved for it holds", () => {
+        const options: RJSFSchema[] = [
+          { type: 'object', properties: { a: { type: 'number' } } },
+          {
+            type: 'object',
+            properties: { a: { type: 'number' } },
+            additionalProperties: true,
+            dependencies: { z: { properties: { t: { type: 'string' } } } },
+          },
+        ];
+        expect(getClosestMatchingOption({ validator: testValidator }, rootSchema, { a: 1, t: 2 }, options)).toBe(1);
+      });
+      it('scores no stub for a key a then declares, which retrieval declares through it', () => {
+        // A stub would score `t` by the type its value guesses, where the `then` gives it its own
+        const option: RJSFSchema = {
+          type: 'object',
+          properties: { k: { type: 'string' } },
+          additionalProperties: true,
+          if: { required: ['t'] },
+          then: { properties: { t: { type: 'number' } } },
+        };
+        expect(calculateIndexScore({ validator: testValidator }, rootSchema, option, { t: 'x' })).toBe(0);
+      });
+      it.each<[string, RJSFSchema]>([
+        ['an allOf entry', { allOf: [{ additionalProperties: true }] }],
+        ['a then', { if: { required: ['t'] }, then: { additionalProperties: true } }],
+      ])("scores the data's extra key the additionalProperties of %s takes, as retrieval merges it", (_, taking) => {
+        const options: RJSFSchema[] = [
+          { type: 'object', properties: { b: { type: 'number', default: 5 } } },
+          { type: 'object', properties: { a: { type: 'string' } }, ...taking },
+        ];
+        expect(getClosestMatchingOption({ validator: testValidator }, rootSchema, { t: 'x' }, options)).toBe(1);
+      });
+      it("matches the options retrieved for the data by the keys each declares, not those stubbed for the data's extra keys", () => {
+        const options: RJSFSchema[] = [
+          { type: 'object', properties: { a: { type: 'number' } }, additionalProperties: true },
+          { type: 'object', properties: { b: { type: 'number' } } },
+        ];
+        const formData = { b: 1, z: 2 };
+        const context = { validator: testValidator };
+        const utils = createSchemaUtils(context, rootSchema);
+        const retrieved = options.map((option) => utils.retrieveSchema(option, formData));
+        expect(getClosestMatchingOption(context, rootSchema, formData, options)).toBe(1);
+        expect(getClosestMatchingOption(context, rootSchema, formData, retrieved)).toBe(1);
+      });
+      describe("options a direct call lists as the root declares them, read as the field offering them reads them under 'allow'", () => {
+        const options: RJSFSchema[] = [
+          { type: 'object', properties: { a: { type: 'number' } } },
+          { type: 'object', properties: { b: { type: 'number' } }, additionalProperties: true },
+        ];
+        const context = { validator: testValidator, additionalPropertiesWhenAbsent: 'allow' as const };
+        // Both take `t` beside a field with no type of its own, and only the second beside an object's own field
+        it.each<[string, RJSFSchema, number]>([
+          ['with no type', {}, 0],
+          ['typed object', { type: 'object' }, 1],
+        ])('a field %s', (_, field, expected) => {
+          const declaring: RJSFSchema = { type: 'object', properties: { p: { ...field, oneOf: options } } };
+          expect(getClosestMatchingOption(context, declaring, { t: 2 }, options)).toBe(expected);
+        });
+        it.each<[string, (declaring: RJSFSchema) => RJSFSchema[]]>([
+          ['part of a list', () => options.slice(0, 1).concat({ ...options[1] })],
+          [
+            'options the root declares elsewhere',
+            (declaring) => [getByPath(declaring, ['definitions', 'a']), options[1]],
+          ],
+          // A boolean option, which the options' type leaves out, declares nothing to read the field from
+          ['a list opening with a boolean option', () => [false, options[1]] as unknown as RJSFSchema[]],
+        ])('reads %s as forbidding extra keys an absent keyword takes', (_, listed) => {
+          const declaring: RJSFSchema = {
+            type: 'object',
+            definitions: { a: { type: 'object', properties: { a: { type: 'number' } } } },
+            properties: { p: { oneOf: options } },
+          };
+          expect(getClosestMatchingOption(context, declaring, { t: 2 }, listed(declaring))).toBe(1);
+        });
+        it('reads a copy of the list, which the root declares nowhere, as forbidding extra keys an absent keyword takes', () => {
+          const declaring: RJSFSchema = { type: 'object', properties: { p: { oneOf: options } } };
+          const copies = options.map((option) => ({ ...option }));
+          expect(getClosestMatchingOption(context, declaring, { t: 2 }, copies)).toBe(1);
+        });
+        // The schema holding the list there merges into the field, which the options sit beside
+        const holders: [string, (list: RJSFSchema[]) => RJSFSchema][] = [
+          ['an allOf entry', (list) => ({ allOf: [{ oneOf: list }] })],
+          ['an allOf entry of an allOf entry', (list) => ({ allOf: [{ allOf: [{ oneOf: list }] }] })],
+          ['a then', (list) => ({ if: true, then: { oneOf: list } })],
+          ['an else', (list) => ({ if: false, else: { oneOf: list } })],
+          ['a dependencies schema', (list) => ({ dependencies: { t: { oneOf: list } } })],
+        ];
+        // Retrieval merges the option a `dependencies` schema's list matches into the field, which types it as that
+        // option's object
+        it.each(
+          holders.flatMap(([holder, holding]) => [
+            { holder, holding, field: 'a typed object', type: { type: 'object' as const }, expected: 1 },
+            {
+              holder,
+              holding,
+              field: 'a field with no type',
+              type: {},
+              expected: holder === 'a dependencies schema' ? 1 : 0,
+            },
+          ]),
+        )('reads a list $holder holds as $field it merges into reads it', ({ holding, type, expected }) => {
+          const declaring: RJSFSchema = { type: 'object', properties: { p: { ...type, ...holding(options) } } };
+          expect(getClosestMatchingOption(context, declaring, { t: 2 }, options)).toBe(expected);
+        });
+        // The field is an object rendering its own field once its `then` or `dependencies` schema applies to the data
+        it.each<[string, (list: RJSFSchema[]) => RJSFSchema]>([
+          ['a then beside the list', (list) => ({ if: true, then: { type: 'object' }, oneOf: list })],
+          ['a then holding the list', (list) => ({ if: true, then: { type: 'object', oneOf: list } })],
+          ['a dependencies schema', (list) => ({ dependencies: { t: { type: 'object' } }, oneOf: list })],
+        ])('reads a list beside a field typed through %s as that field reads it', (_, typed) => {
+          const declaring: RJSFSchema = { type: 'object', properties: { p: typed(options) } };
+          expect(getClosestMatchingOption(context, declaring, { t: 2 }, options)).toBe(1);
+        });
+        it('reads a list beside a $ref as the field it resolves to reads it', () => {
+          const declaring: RJSFSchema = {
+            type: 'object',
+            definitions: { base: { type: 'object', properties: { k: { type: 'string' } } } },
+            properties: { p: { $ref: '#/definitions/base', oneOf: options } },
+          };
+          expect(getClosestMatchingOption(context, declaring, { t: 2 }, options)).toBe(1);
+        });
+        // The root's own `base` is a string, which the `$ref` resolved against the root would read
+        it('reads a list beside a $ref in a nested resource as the field it resolves to in that resource reads it', () => {
+          const declaring: RJSFSchema = {
+            $schema: 'https://json-schema.org/draft/2020-12/schema',
+            type: 'object',
+            $defs: {
+              base: { type: 'string' },
+              r: {
+                $id: 'https://example.com/r',
+                $defs: { base: { type: 'object' } },
+                properties: { p: { $ref: '#/$defs/base', oneOf: options } },
+              },
+            },
+            properties: { q: { $ref: 'https://example.com/r' } },
+          };
+          expect(getClosestMatchingOption(context, declaring, { t: 2 }, options)).toBe(1);
+        });
+        // A definition is read with its own type, which a `$ref` naming it with no type of its own keeps
+        it('reads a list a definition offers, named through a $ref, as the field naming it reads it', () => {
+          const declaring: RJSFSchema = {
+            type: 'object',
+            definitions: { list: { oneOf: options } },
+            properties: { p: { $ref: '#/definitions/list' } },
+          };
+          expect(getClosestMatchingOption(context, declaring, { t: 2 }, options)).toBe(0);
+        });
+        // A property of a definition has the one type it declares, however many fields name the definition
+        it('reads a list a property of a definition offers as that property reads it', () => {
+          const declaring: RJSFSchema = {
+            $ref: '#/definitions/root',
+            definitions: { root: { type: 'object', properties: { p: { oneOf: options } } } },
+          };
+          expect(getClosestMatchingOption(context, declaring, { t: 2 }, options)).toBe(0);
+        });
+        // The graph names one place for an option object, which can be another list holding the same object
+        it.each<[string, (shared: RJSFSchema[]) => RJSFSchema['properties']]>([
+          [
+            "an allOf entry's list beside it",
+            (list) => ({ p: { allOf: [{ oneOf: [list[0], { properties: { d: {} } }] }], oneOf: list } }),
+          ],
+          ["another field's list declared first", (list) => ({ q: { oneOf: [list[0]] }, p: { oneOf: list } })],
+        ])('reads a list whose first option %s holds too as the field offering it reads it', (_, properties) => {
+          const declaring: RJSFSchema = { type: 'object', properties: properties(options) };
+          expect(getClosestMatchingOption(context, declaring, { t: 2 }, options)).toBe(0);
+        });
+        // Only a `then` or `else` keyword merges into the schema holding it, not a property of that name
+        it.each(['then', 'else'])('reads a list a property named %s offers as that field reads it', (name) => {
+          const declaring: RJSFSchema = { type: 'object', properties: { [name]: { oneOf: options } } };
+          expect(getClosestMatchingOption(context, declaring, { t: 2 }, options)).toBe(0);
+        });
+        describe('named as offeredBy, the field offering them (#5958)', () => {
+          const copies = () => options.map((option) => ({ ...option }));
+          const fields: [string, RJSFSchema, number][] = [
+            ['with no type', {}, 0],
+            ['typed object', { type: 'object' }, 1],
+          ];
+          it.each(fields)('reads a copy of the list as a field %s offering it reads it', (_, type, expected) => {
+            const offeredBy: RJSFSchema = { ...type, oneOf: options };
+            const declaring: RJSFSchema = { type: 'object', properties: { p: offeredBy } };
+            expect(getClosestMatchingOption(context, declaring, { t: 2 }, copies(), -1, undefined, offeredBy)).toBe(
+              expected,
+            );
+          });
+          it.each(fields)('reads options built in code as a field %s offering them reads them', (_, type, expected) => {
+            const rootSchema: RJSFSchema = { type: 'object' };
+            const offeredBy: RJSFSchema = { ...type, oneOf: copies() };
+            expect(getClosestMatchingOption(context, rootSchema, { t: 2 }, copies(), -1, undefined, offeredBy)).toBe(
+              expected,
+            );
+          });
+          // Several fields can name one definition, each with a type of its own beside the `$ref`
+          it.each<[string, string, number]>([
+            ['typed', 'typed', 1],
+            ['untyped', 'untyped', 0],
+          ])('reads a list a definition offers as the %s $ref site naming it reads it', (_, site, expected) => {
+            const declaring: RJSFSchema = {
+              type: 'object',
+              definitions: { list: { oneOf: options } },
+              properties: {
+                typed: { type: 'object', properties: { z: { type: 'string' } }, $ref: '#/definitions/list' },
+                untyped: { $ref: '#/definitions/list' },
+              },
+            };
+            const offeredBy = getByPath<RJSFSchema>(declaring, ['properties', site]);
+            expect(getClosestMatchingOption(context, declaring, { t: 2 }, options, -1, undefined, offeredBy)).toBe(
+              expected,
+            );
+          });
+          it.each<[string, (list: RJSFSchema) => RJSFSchema]>([
+            ['an allOf entry', (list) => ({ type: 'object', allOf: [list] })],
+            ['a then', (list) => ({ type: 'object', if: { properties: {} }, then: list })],
+          ])('reads %s holding the list as the field it merges into reads it', (_, field) => {
+            const offeredBy: RJSFSchema = { oneOf: options };
+            const declaring: RJSFSchema = { type: 'object', properties: { p: field(offeredBy) } };
+            expect(getClosestMatchingOption(context, declaring, { t: 2 }, options)).toBe(1);
+            expect(getClosestMatchingOption(context, declaring, { t: 2 }, options, -1, undefined, offeredBy)).toBe(1);
+          });
+          // One object in two places could stand for either field, so it is read as it stands whichever comes first
+          it.each<[string, (shared: RJSFSchema) => Record<string, RJSFSchema>]>([
+            ['merged into another field first', (shared) => ({ q: { type: 'object', allOf: [shared] }, p: shared })],
+            ['a field itself first', (shared) => ({ p: shared, q: { type: 'object', allOf: [shared] } })],
+          ])('reads an offeredBy the root holds in two places as it stands, %s', (_, fields) => {
+            const shared: RJSFSchema = { oneOf: options };
+            const declaring: RJSFSchema = { type: 'object', properties: fields(shared) };
+            expect(getClosestMatchingOption(context, declaring, { t: 2 }, copies(), -1, undefined, shared)).toBe(0);
+          });
+          it('reads an offeredBy the root holds under two bases as it stands', () => {
+            const shared: RJSFSchema = { oneOf: options };
+            const declaring: RJSFSchema = {
+              type: 'object',
+              $defs: { other: { $id: 'https://example.com/other', type: 'object', allOf: [shared] } },
+              properties: { p: shared },
+            };
+            expect(getClosestMatchingOption(context, declaring, { t: 2 }, copies(), -1, undefined, shared)).toBe(0);
+          });
+          // The entry has one node, merged into a holder two fields hold, so it could stand for either of them too
+          it('reads an offeredBy merging into a schema the root holds in two places as it stands', () => {
+            const entry: RJSFSchema = { oneOf: options };
+            const holder: RJSFSchema = { allOf: [entry] };
+            const declaring: RJSFSchema = {
+              type: 'object',
+              properties: { q: { type: 'object', allOf: [holder] }, r: holder },
+            };
+            expect(getClosestMatchingOption(context, declaring, { t: 2 }, copies(), -1, undefined, entry)).toBe(0);
+          });
+          // What a custom field holds: its schema retrieved for the data, and the options that schema hands out, which
+          // are read as retrieval left them, so only copies of them take what `offeredBy` says
+          it('reads the options a retrieved field hands out as retrieval left them, whatever offeredBy says', () => {
+            const declaring: RJSFSchema = { type: 'object', properties: { p: { oneOf: options } } };
+            const field = createSchemaUtils(context, declaring).retrieveSchema({ oneOf: options }, { t: 2 });
+            const listed = field.oneOf as RJSFSchema[];
+            const listedCopies = listed.map((option) => ({ ...option }));
+            expect(getClosestMatchingOption(context, declaring, { t: 2 }, listed, -1, undefined, field)).toBe(1);
+            expect(getClosestMatchingOption(context, declaring, { t: 2 }, listedCopies, -1, undefined, field)).toBe(0);
+          });
+          it('reads a copy of the list as the field it names reads it through SchemaUtils', () => {
+            const offeredBy: RJSFSchema = { oneOf: options };
+            const declaring: RJSFSchema = { type: 'object', properties: { p: offeredBy } };
+            const utils = createSchemaUtils(context, declaring);
+            expect(utils.getClosestMatchingOption({ t: 2 }, copies(), -1, undefined, offeredBy)).toBe(0);
+          });
+        });
+      });
+      it('scores an option as it stands where the data holds no extra key', () => {
+        const context = { validator: testValidator };
+        const formData = { b: 1 };
+        expect(calculateIndexScore(context, rootSchema, handedOut(context, formData)[1], formData)).toBe(1);
+      });
+      it('scores an option holding an allOf as it stands, as written', () => {
+        const context = { validator: testValidator };
+        const withAllOf: RJSFSchema = {
+          type: 'object',
+          oneOf: [
+            { properties: { t: { type: 'string', default: 'y' } } },
+            { allOf: [{ properties: { t: { type: 'string', default: 'y' } } }], additionalProperties: true },
+          ],
+        };
+        const formData = { t: 'x' };
+        const { oneOf = [] } = createSchemaUtils(context, withAllOf).retrieveSchema(withAllOf, formData);
+        expect(getClosestMatchingOption(context, withAllOf, formData, oneOf.filter(isSchemaObject))).toBe(0);
       });
     });
   });

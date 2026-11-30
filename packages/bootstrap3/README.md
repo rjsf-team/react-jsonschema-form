@@ -45,13 +45,13 @@ top margin core leaves to its optional stylesheet. Everything else is `@rjsf/cor
 - `@rjsf/validator-ajv8 >= 7`
 
 ```bash
-npm install @rjsf/core @rjsf/utils @rjsf/validator-ajv8
+npm install @rjsf/core@next @rjsf/utils@next @rjsf/validator-ajv8@next
 ```
 
 ### Installation
 
 ```bash
-npm install @rjsf/bootstrap3
+npm install @rjsf/bootstrap3@next
 ```
 
 Load the Bootstrap 3 stylesheet on the page yourself; this package ships none.
@@ -78,6 +78,10 @@ Import from the package itself; it publishes no deep `@rjsf/bootstrap3/lib/*` pa
 ## Contributing
 
 Read our [contributors' guide](https://rjsf-team.github.io/react-jsonschema-form/docs/contributing/) to get started.
+
+## Sponsoring
+
+The maintainers of react-jsonschema-form use agentic coding tools for triage, reviews and fixes, and those tools have real monthly costs. If RJSF saves you or your team time, please consider sponsoring the project on [Open Collective](https://opencollective.com/react-jsonschema-form). Contributions of any size help cover those costs and keep releases coming.
 
 ## Contact
 

@@ -1,3 +1,4 @@
+import { renderedOptionTitles, renderedOptionsUiSchema } from './fieldShownOption.ts';
 import findFieldInSchema from './findFieldInSchema.ts';
 import findSelectedOptionInXxxOf from './findSelectedOptionInXxxOf.ts';
 import getClosestMatchingOption from './getClosestMatchingOption.ts';
@@ -16,7 +17,8 @@ import retrieveSchema, { expandRefCycle, getAdditionalPropertyType, getValidatio
 import sanitizeDataForNewSchema, {
   constrainsAlike,
   constrainsAlikeAsideDefault,
-  namesEveryType,
+  formatChangeClears,
+  typeChangeClears,
 } from './sanitizeDataForNewSchema.ts';
 import { constrainsValue } from './schemaKeywords.ts';
 
@@ -46,8 +48,11 @@ export {
   isMultiSelect,
   isSelect,
   isTupleSchema,
-  namesEveryType,
   omitExtraData,
+  renderedOptionTitles,
+  renderedOptionsUiSchema,
   retrieveSchema,
   sanitizeDataForNewSchema,
+  formatChangeClears,
+  typeChangeClears,
 };

@@ -12,6 +12,7 @@ import type {
 } from 'react';
 import type { JSONSchema7 } from 'json-schema';
 
+import type { REUSES_DEFAULTS_FLAG } from './constants.ts';
 import type { TranslatableString } from './enums.ts';
 import type { DateElementFormat } from './getDateElementProps.ts';
 import './jsonSchemaAugmentation.ts';
@@ -41,9 +42,11 @@ declare class SlotComponentClass<P> extends Component<object> {
 export type SlotComponent<P> = Bivariant<[props: P], ReactNode | Promise<ReactNode>> | typeof SlotComponentClass<P>;
 
 /** Map the JSONSchema7 to our own type so that we can easily bump to a more recent version at some future date and only
- * have to update this one type.
+ * have to update this one type. An interface, since an alias is written out as `JSONSchema7` wherever a declaration
+ * infers it, and only `@rjsf/utils` depends on the types of `json-schema`.
  */
-export type StrictRJSFSchema = JSONSchema7;
+// oxlint-disable-next-line typescript/no-empty-object-type -- the interface only names the type it extends
+export interface StrictRJSFSchema extends JSONSchema7 {}
 
 /** The schema RJSF reads: JSON Schema draft 7 with the keywords of later drafts, OpenAPI and Ajv that RJSF supports,
  * which `jsonSchemaAugmentation.ts` declares. A schema with keywords of its own declares them by augmenting
@@ -95,8 +98,11 @@ export interface ArrayMinItems {
    * `SchemaContext`, schema, and root schema.
    * If the function returns true, the array will not be populated with default values.
    * If the function returns false, the array will be populated with default values according to the `populate` option.
-   * @param context - The `SchemaContext` in effect, to pass along to any schema function the callback calls. Within a
-   *        `oneOf` of a primitive type under `constAsDefaults: 'skipOneOf'`, its `constAsDefaults` is `'never'`
+   * @param context - The `SchemaContext` in effect, to pass along to any schema function the callback calls. Within
+   *        an option of a `oneOf`/`anyOf` of several const values, unless `constAsDefaults` is `'always'`, and, under
+   *        `constAsDefaults: 'skipOneOf'`, within the option of a non-empty `oneOf` on a field with a single primitive
+   *        `type` or none, or on a select over object or array const values with a single `type` or none, its
+   *        `constAsDefaults` is `'never'`
    * @param schema - The array schema whose defaults are being computed
    * @param [rootSchema] - The root schema that will be forwarded to all the APIs
    * @returns A boolean indicating whether to skip populating the array with default values.
@@ -166,17 +172,25 @@ export interface DefaultFormStateBehavior {
    */
   mergeDefaultsIntoFormData?: 'useFormDataIfPresent' | 'useDefaultIfFormDataUndefined';
   /** Optional enumerated flag controlling how const values are merged into the form data as defaults when dealing with
-   * undefined values, defaulting to `always`. The defaulting behavior for this flag will always be controlled by the
-   * `emptyObjectField` flag value. For instance, if `populateRequiredDefaults` is set and the const value is not
-   * required, it will not be set.
-   * - `always`: A const value will always be merged into the form as a default. If there is are const values in a
-   *        `oneOf` (for instance to create an enumeration with title different from the values), the first const value
-   *        will be defaulted
-   * - `skipOneOf`: If const is in a `oneOf` it will NOT pick the first value as a default
+   * undefined values. The defaulting behavior for this flag will always be controlled by the `emptyObjectField` flag
+   * value. For instance, if `populateRequiredDefaults` is set and the const value is not required, it will not be set.
+   * - `always`: A const value will always be merged into the form as a default. If there are const values in a
+   *        `oneOf`/`anyOf` (for instance to create an enumeration with title different from the values), the first
+   *        const value will be defaulted
+   * - `skipOneOf`: Deprecated, leave the flag unset instead. A `oneOf`/`anyOf` of several const values is left unpicked,
+   *        as it is with the flag unset. It differs from unset only for a non-empty `oneOf` on a field with a single
+   *        primitive `type` or none, or on a select over object or array const values with a single `type` or none: no
+   *        const inside the option that field shows, such as the const of a property the option declares or the one
+   *        const value of the `oneOf`, is used as a default
    * - `never`: A const value will never be used as a default
    *
-   * Left unset, a const value is used as a default as under `always`, but only an explicit `always` lets it take the
-   * place of a value the `formData` holds, or of a `default` that names none of the constants of a `oneOf`/`anyOf`.
+   * Left unset, a field's own const value, and the const of a property inside the `oneOf`/`anyOf` option a field
+   * shows, is used as a default as under `always`, while a `oneOf`/`anyOf` whose options are several const values is a
+   * choice left unpicked, as an `enum` is: it starts on the value its `default` names, and is otherwise left empty. A
+   * `oneOf`/`anyOf` of one const value leaves nothing to choose, so that value is used as a default, except that a
+   * `default` wins over it. Only an explicit `always` picks the first const value of a list of several, lets a const
+   * value take the place of a value the `formData` holds, or of a `default` that names none of the constants of a
+   * `oneOf`/`anyOf`.
    */
   constAsDefaults?: 'always' | 'skipOneOf' | 'never';
   /** Optional enumerated flag controlling how defaults defined on multiple levels are merged together for overlapping
@@ -187,7 +201,8 @@ export interface DefaultFormStateBehavior {
   nestedDefaultsPrecedence?: 'descendantWins' | 'ancestorWins';
   /** Optional enumerated flag controlling whether a boolean listed in its parent's `required` array, with no `default`
    * of its own, is populated with `false`, defaulting to `populateFalse`.
-   * - `populateFalse`: A required boolean with no `default` is set to `false`
+   * - `populateFalse`: A required boolean with no `default` is set to `false`, unless the values its schema lists leave
+   *        `false` out
    * - `skip`: No value is synthesized; the property stays `undefined` until the user answers it, so `required` remains
    *        a validation concern
    */
@@ -221,6 +236,10 @@ export interface SchemaContext<S extends StrictRJSFSchema = RJSFSchema, F extend
    * list on the type it resolves to. Only the names are read.
    */
   readonly widgets?: Readonly<Record<string, unknown>>;
+  /** Set by `Form`, which hands `getDefaultFormState()` back the state it returned with an edit, so the defaults of
+   * what the edit left alone are reused, see `REUSES_DEFAULTS_FLAG`
+   */
+  readonly [REUSES_DEFAULTS_FLAG]?: true;
 }
 
 /** What the defaults hand a field, which they fill it by, see `getFilledDefault()`. `{}` is the root's. A field's
@@ -399,8 +418,9 @@ export interface RJSFValidationError {
    * for more info)
    */
   params?: Record<string, unknown>;
-  /** A string in Javascript property accessor notation to the data path of the field with the error. For example,
-   * `.name` or `['first-name']`
+  /** A string in Javascript property accessor notation to the data path of the field with the error, as
+   * `pathToProperty()` writes it. For example, `.name`, `.list.0.name` or, for a key that is empty or holds a `.`, `[`
+   * or `]`, `['a.b'].name`; `propertyToPath()` reads it back
    */
   property?: string;
   /** JSON pointer to the schema of the keyword that failed validation. For example, `#/fields/firstName/required`.
@@ -1567,8 +1587,6 @@ export type ArrayFieldItemButtonsTemplateProps<
   hasRemove: boolean;
   /** A number stating the index the array item occurs in `items` */
   index: number;
-  /** A number stating the total number `items` in the array */
-  totalItems: number;
   /** Callback function that adds a new item below this item, or does nothing where its button can't act. React clears the event's `currentTarget` once dispatch ends, so it is `null` in a handler that reads it after an `await` */
   onAddItem: (event?: SyntheticEvent<HTMLElement>) => void;
   /** Callback function that copies this item below itself, or does nothing where its button can't act. Its event follows the same rule as `onAddItem`'s */
@@ -1614,8 +1632,6 @@ export type ArrayFieldItemTemplateProps<
   hasToolbar: boolean;
   /** A number stating the index the array item occurs in `items` */
   index: number;
-  /** A number stating the total number `items` in the array */
-  totalItems: number;
   /** Whether the array item's buttons are read-only, by the array's lock or the item's own; its inputs can stay editable, under an item's `ui:readonly: false` */
   readonly?: boolean;
   /** A stable, unique key for the array item */
@@ -2721,7 +2737,8 @@ export interface SchemaUtilsType<
    */
   findFieldInSchema(schema: S, path: SchemaFieldPath, formData?: T): FoundFieldType<S>;
   /** Finds the option of `schema['any/oneOf']` a field renders for `formData`: with a discriminator, the option whose
-   * `properties[discriminator].default` or `.const` matches the `formData[discriminator]` value, and with none, the option
+   * `properties[discriminator].default` or `.const` matches the `formData[discriminator]` value, or whose `.enum` holds
+   * it, the one `getClosestMatchingOption()` picks for the data among several holding it, and with none, the option
    * `getClosestMatchingOption()` picks for the data.
    *
    * @param schema - The schema element in which to search for the selected oneOf option
@@ -2798,6 +2815,9 @@ export interface SchemaUtilsType<
    * @param [selectedOption] - The index of the currently selected option, defaulted to -1 if not specified
    * @param [discriminatorField] - The optional name of the field within the options object whose value is used to
    *          determine which option is selected
+   * @param [offeredBy] - The schema of the field offering the options, as written where it offers them, which says
+   *          whether an option takes the data's extra keys an absent keyword takes (see `getClosestMatchingOption()`); it
+   *          has no effect on the options `retrieveSchema()` hands out, so pass copies of a retrieved field's options
    * @returns - The index of the option that is the closest match to the `formData` or the `selectedOption` if no match
    */
   getClosestMatchingOption(
@@ -2805,6 +2825,7 @@ export interface SchemaUtilsType<
     options: S[],
     selectedOption?: number,
     discriminatorField?: string,
+    offeredBy?: S,
   ): number;
   /** Given the `formData` and list of `options`, attempts to find the index of the first option that matches the data.
    * Always returns the first option if there is nothing that matches.
@@ -2892,17 +2913,19 @@ export interface SchemaUtilsType<
     fieldState?: FormFieldState<S>,
   ): ErrorSchema<T>;
   /** Sanitize the `data` associated with the `oldSchema` so it is considered appropriate for the `newSchema`. If the
-   * new schema does not contain any properties, then `undefined` is returned to clear all the form data. Due to the
+   * new schema does not contain any properties, then `undefined` is returned to clear an object. Due to the
    * nature of schemas, this sanitization happens recursively for nested objects of data. Also, any properties in the
-   * old schema that are non-existent in the new schema, or that it declares with another type, are removed from the
-   * data at every level, as is a property whose value the new schema rejects. A property the data holds as `undefined`
-   * stays so where both schemas constrain it alike, and is otherwise removed unless a value replaces it.
+   * old schema that are non-existent in the new schema, or that hold a value the `type` it changes them to can't hold
+   * or a string the date or time `format` it changes them to can't show, are removed from the data at every level, as is
+   * a property whose value the new schema rejects. A property the data holds as `undefined` stays so where both schemas
+   * constrain it alike, and is otherwise removed unless a value replaces it. Scalar `data` is returned as it is where the
+   * new schema holds it and, for a string, a new date or time `format` can show it.
    *
    * @param [newSchema] - The new schema for which the data is being sanitized
    * @param [oldSchema] - The old schema from which the data originated
    * @param [data={}] - The form data associated with the schema, defaulting to an empty object when undefined
    * @returns - The new form data, without the fields uniquely associated with the old schema. Will return `undefined`
-   *      if the new schema is not an object containing properties, or where its object or array `const` rejects the
+   *      if the new schema holds none of the data, or where its object or array `const` rejects the
    *      data, and a copy of that `const` where the data holds the old schema's
    */
   sanitizeDataForNewSchema(newSchema?: S, oldSchema?: S, data?: unknown): T;

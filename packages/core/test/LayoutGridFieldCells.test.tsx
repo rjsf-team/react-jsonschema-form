@@ -1,12 +1,19 @@
 import type { FieldProps, FieldTemplateProps, GenericObjectType, RJSFSchema, UiSchema, WidgetProps } from '@rjsf/utils';
-import { ADDITIONAL_PROPERTY_FLAG } from '@rjsf/utils';
+import { ADDITIONAL_PROPERTY_FLAG, toFieldPath } from '@rjsf/utils';
 import { act, cleanup, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 import FieldTemplate from '../src/components/templates/FieldTemplate/index.ts';
 import RadioWidget from '../src/components/widgets/RadioWidget.tsx';
 import { SIMPLE_ONEOF, SIMPLE_ONEOF_SCHEMAS, withTypelessSelector } from './testData/layoutData.ts';
-import { createFormComponent, createFormRef, handleOf, setupConsoleWarnSuppression, submitForm } from './testUtils.tsx';
+import {
+  createFormComponent,
+  createFormRef,
+  getSelectedOptionValue,
+  handleOf,
+  setupConsoleWarnSuppression,
+  submitForm,
+} from './testUtils.tsx';
 
 const user = userEvent.setup();
 
@@ -875,6 +882,804 @@ describe('a discriminated cell of a layout grid', () => {
     expect(screen.getByLabelText('B')).toBeInTheDocument();
     expect(screen.queryByLabelText('A')).not.toBeInTheDocument();
   });
+
+  it('shows and switches the option an enum discriminator pins (#5981)', async () => {
+    const { onChange } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: {
+          thing: {
+            type: 'object',
+            discriminator: { propertyName: 'kind' },
+            oneOf: [
+              { title: 'Option A', properties: { kind: { enum: ['a'] }, a: { type: 'string', title: 'A' } } },
+              { title: 'Option B', properties: { kind: { enum: ['b'] }, b: { type: 'string', title: 'B' } } },
+            ],
+          },
+        },
+      },
+      uiSchema: {
+        'ui:field': 'LayoutGridField',
+        'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.a', 'thing.b'] }] },
+      },
+      initialFormData: { thing: { kind: 'a' } },
+    });
+    expect(screen.getByRole('radio', { name: 'Option A' })).toBeChecked();
+
+    await user.click(screen.getByRole('radio', { name: 'Option B' }));
+
+    expect(onChange.mock.lastCall?.[0].formData.thing).toHaveProperty('kind', 'b');
+    expect(screen.getByRole('radio', { name: 'Option B' })).toBeChecked();
+    expect(screen.getByLabelText('B')).toBeInTheDocument();
+    expect(screen.queryByLabelText('A')).not.toBeInTheDocument();
+  });
+
+  const kindCellSchema: RJSFSchema = {
+    type: 'object',
+    properties: {
+      thing: {
+        type: 'object',
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          {
+            title: 'Option A',
+            properties: {
+              kind: { type: 'string', title: 'Kind', default: 'alpha' },
+              a: { type: 'string', title: 'AA' },
+            },
+            required: ['kind'],
+          },
+          {
+            title: 'Option B',
+            properties: {
+              kind: { type: 'string', title: 'Kind', default: 'beta' },
+              b: { type: 'string', title: 'BB' },
+            },
+            required: ['kind'],
+          },
+        ],
+      },
+    },
+  };
+  const kindCellUiSchema: UiSchema = {
+    'ui:field': 'LayoutGridField',
+    'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.a', 'thing.b'] }] },
+  };
+
+  it.each([
+    { when: 'after a pick', picks: true },
+    { when: 'before any pick', picks: false },
+  ])(
+    'keeps the option shown while a user clears and retypes its discriminator cell, $when (#5982)',
+    async ({ picks }) => {
+      const { onChange } = createFormComponent({
+        schema: kindCellSchema,
+        uiSchema: kindCellUiSchema,
+        initialFormData: { thing: { kind: 'alpha' } },
+      });
+      const kindCell = () => document.getElementById('root_thing_kind');
+      if (picks) {
+        await user.click(screen.getAllByRole('radio')[1]);
+        await user.click(screen.getAllByRole('radio')[0]);
+      }
+
+      await user.clear(kindCell()!);
+
+      expect(kindCell()).toHaveValue('');
+      expect(screen.getByLabelText('AA')).toBeInTheDocument();
+      screen.getAllByRole('radio').forEach((radio) => expect(radio).not.toBeChecked());
+
+      await user.type(kindCell()!, 'alpha');
+
+      expect(kindCell()).toHaveValue('alpha');
+      expect(screen.getByLabelText('AA')).toBeInTheDocument();
+      expect(screen.getAllByRole('radio')[0]).toBeChecked();
+      expect(onChange.mock.lastCall?.[0].formData.thing).toHaveProperty('kind', 'alpha');
+    },
+  );
+
+  it('keeps the option a retyped discriminator cell switched to while the user edits it again (#5982)', async () => {
+    createFormComponent({
+      schema: kindCellSchema,
+      uiSchema: kindCellUiSchema,
+      initialFormData: { thing: { kind: 'alpha' } },
+    });
+    const kindCell = () => document.getElementById('root_thing_kind');
+    await user.clear(kindCell()!);
+    await user.type(kindCell()!, 'beta');
+    await user.type(screen.getByLabelText('BB'), 'bb');
+
+    await user.type(kindCell()!, '{Backspace}');
+
+    expect(screen.getByLabelText('BB')).toHaveValue('bb');
+    expect(screen.queryByLabelText('AA')).not.toBeInTheDocument();
+  });
+
+  it('keeps the option shown while a user clears and retypes a discriminator the object declares beside its options (#5982)', async () => {
+    const thing = kindCellSchema.properties?.thing as RJSFSchema;
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { thing: { ...thing, properties: { kind: { type: 'string', title: 'Kind' } } } },
+    };
+    createFormComponent({ schema, uiSchema: kindCellUiSchema, initialFormData: { thing: { kind: 'alpha' } } });
+    const kindCell = () => document.getElementById('root_thing_kind');
+
+    await user.clear(kindCell()!);
+
+    expect(kindCell()).toHaveValue('');
+    expect(screen.getByLabelText('AA')).toBeInTheDocument();
+
+    await user.type(kindCell()!, 'beta');
+
+    expect(screen.getByLabelText('BB')).toBeInTheDocument();
+    expect(screen.queryByLabelText('AA')).not.toBeInTheDocument();
+  });
+
+  // The selector shows the data, which names no option, so picking the option the cells show writes the value again
+  it('lets the selector write the discriminator a user cleared from its cell back (#5982)', async () => {
+    const { onChange } = createFormComponent({
+      schema: kindCellSchema,
+      uiSchema: kindCellUiSchema,
+      initialFormData: { thing: { kind: 'alpha' } },
+    });
+    await user.clear(document.getElementById('root_thing_kind')!);
+
+    await user.click(screen.getAllByRole('radio')[0]);
+
+    expect(onChange.mock.lastCall?.[0].formData.thing).toHaveProperty('kind', 'alpha');
+    expect(screen.getAllByRole('radio')[0]).toBeChecked();
+    expect(screen.getByLabelText('AA')).toBeInTheDocument();
+  });
+
+  it('switches to the option a value retyped into a cleared discriminator cell pins (#5982)', async () => {
+    createFormComponent({
+      schema: kindCellSchema,
+      uiSchema: kindCellUiSchema,
+      initialFormData: { thing: { kind: 'alpha' } },
+    });
+    const kindCell = () => document.getElementById('root_thing_kind');
+    await user.clear(kindCell()!);
+
+    await user.type(kindCell()!, 'beta');
+
+    expect(kindCell()).toHaveValue('beta');
+    expect(screen.getByLabelText('BB')).toBeInTheDocument();
+    expect(screen.queryByLabelText('AA')).not.toBeInTheDocument();
+  });
+
+  // B's declaration accepts the retyped value where A's doesn't, so the cells switch to B as `MultiSchemaField` does
+  it.each<[string, RJSFSchema]>([
+    ['a not', { type: 'string', title: 'Kind', not: { const: 'a1' } }],
+    ['a free string', { type: 'string', title: 'Kind' }],
+  ])(
+    'switches the cells to the option whose declaration accepts a retyped discriminator, %s, no option pinning it (#5982)',
+    async (_, bKind) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          thing: {
+            type: 'object',
+            discriminator: { propertyName: 'kind' },
+            oneOf: [
+              {
+                title: 'Option A',
+                properties: {
+                  kind: { type: 'string', title: 'Kind', const: 'a1' },
+                  x: { type: 'string', title: 'XX' },
+                },
+              },
+              { title: 'Option B', properties: { kind: bKind, y: { type: 'string', title: 'YY' } } },
+            ],
+          },
+        },
+      };
+      const uiSchema: UiSchema = {
+        'ui:field': 'LayoutGridField',
+        'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.x', 'thing.y'] }] },
+      };
+      const { onChange } = createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a1' } } });
+      const kindCell = () => document.getElementById('root_thing_kind');
+      await user.clear(kindCell()!);
+
+      await user.type(kindCell()!, 'zed');
+
+      expect(kindCell()).toHaveValue('zed');
+      expect(screen.getByLabelText('YY')).toBeInTheDocument();
+      expect(onChange.mock.lastCall?.[0].formData.thing).toHaveProperty('kind', 'zed');
+    },
+  );
+
+  // B alone pins `beta`, so the cells follow the selector there although A, a free string, also accepts it
+  it('switches the cells to the one option pinning a retyped discriminator by its default (#5982)', async () => {
+    const option = (title: string, kind: string, key: string): RJSFSchema => ({
+      title,
+      properties: { kind: { type: 'string', title: 'Kind', default: kind }, [key]: { type: 'string', title: key } },
+      additionalProperties: false,
+    });
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          properties: { kind: { type: 'string', title: 'Kind' } },
+          discriminator: { propertyName: 'kind' },
+          oneOf: [option('Option A', 'alpha', 'XX'), option('Option B', 'beta', 'YY')],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      'ui:field': 'LayoutGridField',
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.XX', 'thing.YY'] }] },
+    };
+    createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'alpha' } } });
+    const kindCell = () => document.getElementById('root_thing_kind');
+    await user.type(screen.getByLabelText('XX'), 'q');
+    await user.clear(kindCell()!);
+
+    await user.type(kindCell()!, 'beta');
+
+    expect(screen.getByLabelText('YY')).toBeInTheDocument();
+    expect(screen.queryByLabelText('XX')).not.toBeInTheDocument();
+  });
+
+  // A is asked about the value of `kind` alone, so its own half-filled `XX`, which B doesn't declare, can't switch it
+  it('keeps the cells of an option with an invalid field of its own through a retyped discriminator (#5982)', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            {
+              title: 'Option A',
+              properties: {
+                kind: { type: 'string', title: 'Kind', default: 'alpha' },
+                XX: { type: 'string', title: 'XX', minLength: 3 },
+              },
+            },
+            {
+              title: 'Option B',
+              properties: {
+                kind: { type: 'string', title: 'Kind', default: 'beta' },
+                YY: { type: 'string', title: 'YY' },
+              },
+            },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      'ui:field': 'LayoutGridField',
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.XX', 'thing.YY'] }] },
+    };
+    createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'alpha' } } });
+    const kindCell = () => document.getElementById('root_thing_kind');
+    await user.type(screen.getByLabelText('XX'), 'q');
+    await user.clear(kindCell()!);
+
+    await user.type(kindCell()!, 'alpha');
+
+    expect(screen.getByLabelText('XX')).toHaveValue('q');
+    expect(screen.queryByLabelText('YY')).not.toBeInTheDocument();
+  });
+
+  // Person requires one of `XX` and `ZZ`, which `{ kind }` alone holds neither of, so it is asked about its free string
+  it('keeps the cells of an option requiring one of several fields with an invalid one through a retyped discriminator (#5982)', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            {
+              title: 'Person',
+              properties: {
+                kind: { type: 'string', title: 'Kind', default: 'person' },
+                XX: { type: 'string', title: 'XX', format: 'email' },
+                ZZ: { type: 'string', title: 'ZZ' },
+              },
+              anyOf: [{ required: ['XX'] }, { required: ['ZZ'] }],
+            },
+            {
+              title: 'Company',
+              properties: {
+                kind: { type: 'string', title: 'Kind', default: 'company' },
+                YY: { type: 'string', title: 'YY' },
+              },
+            },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      'ui:field': 'LayoutGridField',
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.XX', 'thing.YY'] }] },
+    };
+    createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'person', XX: 'q@e.se' } } });
+    const kindCell = () => document.getElementById('root_thing_kind');
+    await user.clear(kindCell()!);
+    await user.type(screen.getByLabelText('XX'), '@');
+
+    await user.type(kindCell()!, 'p');
+
+    expect(screen.getByLabelText('XX')).toHaveValue('q@e.se@');
+    expect(screen.queryByLabelText('YY')).not.toBeInTheDocument();
+  });
+
+  // B and C both pin `beta`, so the cells are matched again rather than kept on A, as `MultiSchemaField` matches them
+  it('leaves the cells of the option a retyped discriminator two other options pin (#5982)', async () => {
+    const option = (title: string, kind: string, key: string): RJSFSchema => ({
+      title,
+      properties: { kind: { type: 'string', title: 'Kind', default: kind }, [key]: { type: 'string', title: key } },
+      additionalProperties: false,
+    });
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          properties: { kind: { type: 'string', title: 'Kind' } },
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            option('Option A', 'alpha', 'XX'),
+            option('Option B', 'beta', 'YY'),
+            option('Option C', 'beta', 'ZZ'),
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      'ui:field': 'LayoutGridField',
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.XX', 'thing.YY', 'thing.ZZ'] }] },
+    };
+    createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'alpha' } } });
+    const kindCell = () => document.getElementById('root_thing_kind');
+    await user.type(screen.getByLabelText('XX'), 'q');
+    await user.clear(kindCell()!);
+
+    await user.type(kindCell()!, 'beta');
+
+    expect(screen.getByLabelText('YY')).toBeInTheDocument();
+    expect(screen.queryByLabelText('XX')).not.toBeInTheDocument();
+  });
+
+  // Other accepts any `kind` but not the `XX` the data holds, so the closest match keeps A, as `MultiSchemaField` does
+  it('keeps the cells of the selected option through a discriminator another option accepts but the data does not fit (#5982)', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            {
+              title: 'A',
+              properties: { kind: { type: 'string', title: 'Kind', const: 'a1' }, XX: { type: 'string', title: 'XX' } },
+            },
+            {
+              title: 'Other',
+              properties: { kind: { type: 'string', title: 'Kind' }, YY: { type: 'string', title: 'YY' } },
+              additionalProperties: false,
+            },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      'ui:field': 'LayoutGridField',
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.XX', 'thing.YY'] }] },
+    };
+    const { onChange } = createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a1', XX: 'q' } } });
+    const kindCell = () => document.getElementById('root_thing_kind');
+    await user.type(screen.getByLabelText('XX'), 'w');
+    await user.clear(kindCell()!);
+
+    await user.type(kindCell()!, 'zed');
+
+    expect(kindCell()).toHaveValue('zed');
+    expect(screen.getByLabelText('XX')).toHaveValue('qw');
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { kind: 'zed', XX: 'qw' } });
+  });
+
+  // XX, kept from A, makes A the closest match for `kind: 'z'` while B is selected, and A rejects it
+  it('keeps the cells through a discriminator retyped after a switch by retyping, where the closest match is a third option (#5982)', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            {
+              title: 'A',
+              properties: {
+                kind: { type: 'string', title: 'Kind', const: 'alpha' },
+                XX: { type: 'string', title: 'XX' },
+              },
+            },
+            {
+              title: 'B',
+              properties: {
+                kind: { type: 'string', title: 'Kind', const: 'beta' },
+                YY: { type: 'string', title: 'YY' },
+              },
+            },
+            {
+              title: 'Other',
+              properties: { kind: { type: 'string', title: 'Kind' }, ZZ: { type: 'string', title: 'ZZ' } },
+              additionalProperties: false,
+            },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      'ui:field': 'LayoutGridField',
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.XX', 'thing.YY', 'thing.ZZ'] }] },
+    };
+    const { onChange } = createFormComponent({
+      schema,
+      uiSchema,
+      initialFormData: { thing: { kind: 'alpha', XX: 'q' } },
+    });
+    const kindCell = () => document.getElementById('root_thing_kind');
+    await user.type(screen.getByLabelText('XX'), 'w');
+    await user.clear(kindCell()!);
+    await user.type(kindCell()!, 'beta');
+    expect(screen.getByLabelText('YY')).toBeInTheDocument();
+    await user.clear(kindCell()!);
+
+    await user.type(kindCell()!, 'zed');
+
+    expect(kindCell()).toHaveValue('zed');
+    expect(onChange.mock.lastCall?.[0].formData.thing.kind).toBe('zed');
+  });
+
+  it('keeps the cells of the option a discriminator written elsewhere switched to through a later edit written elsewhere (#5982)', async () => {
+    function Setter({ onChange }: FieldProps) {
+      const write = (property: string, value: string) => onChange(value, toFieldPath(property, toFieldPath('thing')));
+      return (
+        <>
+          <button id='custom' type='button' onClick={() => write('kind', 'custom')}>
+            Custom
+          </button>
+          <button id='beta' type='button' onClick={() => write('kind', 'beta')}>
+            Beta
+          </button>
+          <button id='vat' type='button' onClick={() => write('vat', 'v1')}>
+            VAT
+          </button>
+        </>
+      );
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        setter: { type: 'string' },
+        thing: {
+          type: 'object',
+          properties: { vat: { type: 'string' } },
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            {
+              title: 'B',
+              properties: { kind: { type: 'string', const: 'beta' }, YY: { type: 'string', title: 'YY' } },
+            },
+            {
+              title: 'C',
+              properties: { kind: { type: 'string', const: 'gamma' }, ZZ: { type: 'string', title: 'ZZ' } },
+            },
+            { title: 'Other', properties: { kind: { type: 'string' }, NOTE: { type: 'string', title: 'NOTE' } } },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      'ui:field': 'LayoutGridField',
+      setter: { 'ui:field': Setter },
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['setter', 'thing', 'thing.YY', 'thing.NOTE'] }] },
+    };
+    const { node } = createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'beta' } } });
+    await user.click(node.querySelector('#root_thing__2')!);
+    await user.click(node.querySelector('#custom')!);
+    await user.click(node.querySelector('#beta')!);
+
+    await user.click(node.querySelector('#vat')!);
+
+    expect(screen.getByLabelText('YY')).toBeInTheDocument();
+    expect(screen.queryByLabelText('NOTE')).toBeNull();
+  });
+
+  // No selector renders the options, so only the cells record the switch to B
+  it('keeps the cells a discriminator written elsewhere switched to through a later edit written elsewhere, with no selector (#5982)', async () => {
+    function Setter({ onChange }: FieldProps) {
+      const write = (property: string, value: string) => onChange(value, toFieldPath(property, toFieldPath('thing')));
+      return (
+        <>
+          <button id='custom' type='button' onClick={() => write('kind', 'custom')}>
+            Custom
+          </button>
+          <button id='beta' type='button' onClick={() => write('kind', 'beta')}>
+            Beta
+          </button>
+          <button id='vat' type='button' onClick={() => write('vat', 'v1')}>
+            VAT
+          </button>
+        </>
+      );
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        setter: { type: 'string' },
+        thing: {
+          type: 'object',
+          properties: { vat: { type: 'string' } },
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            {
+              title: 'B',
+              properties: { kind: { type: 'string', const: 'beta' }, YY: { type: 'string', title: 'YY' } },
+            },
+            {
+              title: 'C',
+              properties: { kind: { type: 'string', const: 'gamma' }, ZZ: { type: 'string', title: 'ZZ' } },
+            },
+            { title: 'Other', properties: { kind: { type: 'string' }, NOTE: { type: 'string', title: 'NOTE' } } },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      'ui:field': 'LayoutGridField',
+      setter: { 'ui:field': Setter },
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['setter', 'thing.YY', 'thing.NOTE'] }] },
+    };
+    const { node } = createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'beta' } } });
+    await user.type(screen.getByLabelText('YY'), 'y');
+    await user.click(node.querySelector('#custom')!);
+    await user.type(screen.getByLabelText('NOTE'), 'n');
+    await user.click(node.querySelector('#beta')!);
+    expect(screen.getByLabelText('YY')).toBeInTheDocument();
+
+    await user.click(node.querySelector('#vat')!);
+
+    expect(screen.getByLabelText('YY')).toBeInTheDocument();
+    expect(screen.queryByLabelText('NOTE')).toBeNull();
+  });
+
+  it('switches the cells to the option the first of two edits written elsewhere in one handler names (#5982)', async () => {
+    function Filler({ onChange }: FieldProps) {
+      const write = (property: string, value: string) => onChange(value, toFieldPath(property, toFieldPath('thing')));
+      return (
+        <button
+          id='fill'
+          type='button'
+          onClick={() => {
+            write('kind', 'beta');
+            write('YY', 'yy');
+          }}
+        >
+          Fill
+        </button>
+      );
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        go: { type: 'string' },
+        thing: {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            {
+              title: 'B',
+              properties: { kind: { type: 'string', default: 'beta' }, YY: { type: 'string', title: 'YY' } },
+            },
+            {
+              title: 'C',
+              properties: { kind: { type: 'string', default: 'gamma' }, ZZ: { type: 'string', title: 'ZZ' } },
+            },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      'ui:field': 'LayoutGridField',
+      go: { 'ui:field': Filler },
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['go', 'thing', 'thing.YY', 'thing.ZZ'] }] },
+    };
+    const { node } = createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'gamma' } } });
+    await user.type(screen.getByLabelText('ZZ'), 'w');
+
+    await user.click(node.querySelector('#fill')!);
+
+    expect(screen.getByLabelText('YY')).toHaveValue('yy');
+    expect(screen.queryByLabelText('ZZ')).toBeNull();
+  });
+
+  // The `allOf` list merges into A×X and A×Y, which both pin `kind: 'a'`
+  const sharedValueSchema: RJSFSchema = {
+    type: 'object',
+    properties: {
+      thing: {
+        type: 'object',
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          { title: 'Option A', properties: { kind: { type: 'string', const: 'a' } }, required: ['kind'] },
+          { title: 'Option B', properties: { kind: { type: 'string', const: 'b' } }, required: ['kind'] },
+        ],
+        allOf: [
+          {
+            oneOf: [
+              { title: 'X', properties: { x: { type: 'string', title: 'X' } }, required: ['x'] },
+              { title: 'Y', properties: { y: { type: 'string', title: 'Y' } }, required: ['y'] },
+            ],
+          },
+        ],
+      },
+    },
+  };
+  const sharedValueUiSchema: UiSchema = {
+    'ui:field': 'LayoutGridField',
+    'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.x', 'thing.y'] }] },
+  };
+
+  const enumSharedValueSchema: RJSFSchema = {
+    type: 'object',
+    properties: {
+      thing: {
+        ...(sharedValueSchema.properties?.thing as RJSFSchema),
+        oneOf: [
+          { title: 'Option A', properties: { kind: { type: 'string', enum: ['a'] } }, required: ['kind'] },
+          { title: 'Option B', properties: { kind: { type: 'string', enum: ['b'] } }, required: ['kind'] },
+        ],
+      },
+    },
+  };
+
+  // The rest of the data tells the options sharing the value apart
+  it('renders the cells of the option the data matches among options sharing the discriminator value (#5957)', () => {
+    createFormComponent({
+      schema: sharedValueSchema,
+      uiSchema: sharedValueUiSchema,
+      initialFormData: { thing: { kind: 'a', y: 'yy' } },
+    });
+
+    expect(screen.getByLabelText(/^Y/)).toHaveValue('yy');
+    expect(screen.queryByLabelText(/^X/)).not.toBeInTheDocument();
+  });
+
+  it('renders the cells of the option the data matches among options sharing a discriminator value an enum pins (#5957)', () => {
+    createFormComponent({
+      schema: enumSharedValueSchema,
+      uiSchema: sharedValueUiSchema,
+      initialFormData: { thing: { kind: 'a', y: 'yy' } },
+    });
+
+    expect(screen.getByLabelText(/^Y/)).toHaveValue('yy');
+    expect(screen.queryByLabelText(/^X/)).not.toBeInTheDocument();
+  });
+
+  // The value names both options, so the cells follow the user's pick, whatever the data scores
+  it.each(
+    [
+      { pinnedBy: 'const', schema: sharedValueSchema },
+      { pinnedBy: 'enum', schema: enumSharedValueSchema },
+    ].flatMap((pin) => [
+      { ...pin, from: {}, pick: 'Option A, Y', shows: /^Y/, hides: /^X/ },
+      { ...pin, from: { y: 'yy' }, pick: 'Option A, X', shows: /^X/, hides: /^Y/ },
+    ]),
+  )(
+    'renders the cells of the picked option among options sharing the discriminator value pinned by $pinnedBy, picking $pick (#5957, #5981)',
+    async ({ schema, from, pick, shows, hides }) => {
+      const { onChange } = createFormComponent({
+        schema,
+        uiSchema: sharedValueUiSchema,
+        initialFormData: { thing: { kind: 'a', ...from } },
+      });
+
+      await user.click(screen.getByRole('radio', { name: pick }));
+
+      expect(onChange.mock.lastCall?.[0].formData.thing).toHaveProperty('kind', 'a');
+      expect(screen.getByRole('radio', { name: pick })).toBeChecked();
+      expect(screen.getByLabelText(shows)).toBeInTheDocument();
+      expect(screen.queryByLabelText(hides)).not.toBeInTheDocument();
+    },
+  );
+
+  it('renders the picked option among options pinning the discriminator value by a const and by an enum of one (#5981)', async () => {
+    createFormComponent({
+      schema: {
+        type: 'object',
+        properties: {
+          thing: {
+            type: 'object',
+            discriminator: { propertyName: 'kind' },
+            oneOf: [
+              { title: 'Option X', properties: { kind: { const: 'a' }, x: { type: 'string', title: 'X' } } },
+              { title: 'Option Y', properties: { kind: { enum: ['a'] }, y: { type: 'string', title: 'Y' } } },
+            ],
+          },
+        },
+      },
+      uiSchema: sharedValueUiSchema,
+      initialFormData: { thing: { kind: 'a' } },
+    });
+
+    await user.click(screen.getByRole('radio', { name: 'Option Y' }));
+
+    expect(screen.getByRole('radio', { name: 'Option Y' })).toBeChecked();
+    expect(screen.getByLabelText(/^Y/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^X/)).not.toBeInTheDocument();
+  });
+
+  // A key neither option declares ties them, and the tie stays on the pick, as the selector shows it
+  it('keeps the cells of the picked option among options sharing the discriminator value on new data (#5957)', async () => {
+    const { rerender } = createFormComponent({
+      schema: sharedValueSchema,
+      uiSchema: sharedValueUiSchema,
+      formData: { thing: { kind: 'a' } },
+    });
+    await user.click(screen.getByRole('radio', { name: 'Option A, Y' }));
+
+    rerender({ schema: sharedValueSchema, uiSchema: sharedValueUiSchema, formData: { thing: { kind: 'a', z: 'z' } } });
+
+    expect(screen.getByRole('radio', { name: 'Option A, Y' })).toBeChecked();
+    expect(screen.getByLabelText(/^Y/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^X/)).not.toBeInTheDocument();
+  });
+
+  // The edit records the option shown, as `SchemaField` does, so clearing the key that tells the options apart keeps it
+  it('keeps the cells of the option the data matches among options sharing the discriminator value while the key telling them apart is cleared (#5957)', async () => {
+    const { onChange } = createFormComponent({
+      schema: sharedValueSchema,
+      uiSchema: sharedValueUiSchema,
+      initialFormData: { thing: { kind: 'a', y: 'yy' } },
+    });
+
+    await user.type(screen.getByLabelText(/^Y/), '{Backspace}{Backspace}zz');
+
+    expect(screen.getByRole('radio', { name: 'Option A, Y' })).toBeChecked();
+    expect(screen.getByLabelText(/^Y/)).toHaveValue('zz');
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { kind: 'a', y: 'zz' } });
+  });
+
+  // An edit to a property of the object's own that the options disagree about releases the pick, as `SchemaField` does
+  it("matches the data again on an edit to a property of the object's own after a pick among options sharing the discriminator value (#5957)", async () => {
+    const thing = sharedValueSchema.properties?.thing as RJSFSchema;
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          ...thing,
+          properties: { n: { type: 'string', title: 'N', enum: ['p', 'q'] } },
+          allOf: [
+            {
+              oneOf: [
+                { title: 'X', properties: { x: { type: 'string', title: 'X' }, n: { enum: ['p'] } }, required: ['x'] },
+                { title: 'Y', properties: { y: { type: 'string', title: 'Y' }, n: { enum: ['q'] } }, required: ['y'] },
+              ],
+            },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      'ui:field': 'LayoutGridField',
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.n', 'thing.x', 'thing.y'] }] },
+    };
+    createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a', n: 'p' } } });
+    await user.click(screen.getByRole('radio', { name: 'Option A, Y' }));
+
+    await user.selectOptions(screen.getByLabelText(/^N/), 'p');
+
+    expect(screen.getByRole('radio', { name: 'Option A, X' })).toBeChecked();
+    expect(screen.getByLabelText(/^X/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Y/)).not.toBeInTheDocument();
+  });
 });
 
 describe('a cell in options with no discriminator', () => {
@@ -1124,6 +1929,238 @@ describe('a cell in options with no discriminator', () => {
 
     expect(screen.getByLabelText('B')).toBeInTheDocument();
     expect(screen.queryByLabelText('A')).not.toBeInTheDocument();
+  });
+
+  // A×X and A×Y share A's selector value, so the widget offers each by its index
+  it("shows and switches to each option a then's list merge built, where several share a selector value (#5930)", async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          ...(selectorSchema.properties?.thing as RJSFSchema),
+          if: true,
+          then: {
+            anyOf: [
+              { title: 'X', properties: { x: { type: 'string', title: 'X field' } }, required: ['x'] },
+              { title: 'Y', properties: { y: { type: 'string', title: 'Y field' } }, required: ['y'] },
+            ],
+          },
+        } as RJSFSchema,
+      },
+    };
+    const uiSchema: UiSchema = {
+      ...selectorUiSchema,
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.x', 'thing.y'] }] },
+    };
+    const ref = createFormRef();
+    createFormComponent({ ref, schema, uiSchema, initialFormData: { thing: { kind: 'b', y: 'yy' } } });
+    const select = screen.getByRole<HTMLSelectElement>('combobox');
+    expect(getSelectedOptionValue(select)).toBe('Option B, Y');
+    expect(screen.getByLabelText(/^Y field/)).toHaveValue('yy');
+
+    // The data holds `y`, yet the entry picked decides
+    await user.selectOptions(select, 'Option A, X');
+
+    expect(getSelectedOptionValue(select)).toBe('Option A, X');
+    expect(screen.getByLabelText(/^X field/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Y field/)).not.toBeInTheDocument();
+    expect(handleOf(ref).getFormData()).toMatchObject({ thing: { kind: 'a' } });
+  });
+
+  // `ui:enumDisabled` and the form's `onFocus` name selector values, though the widget offers the options by index
+  it('disables by selector value and reports focus with it where options share a selector value (#5930)', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          ...(selectorSchema.properties?.thing as RJSFSchema),
+          if: true,
+          then: { anyOf: [{ title: 'X' }, { title: 'Y', properties: { y: { type: 'string' } } }] },
+        } as RJSFSchema,
+      },
+    };
+    const uiSchema: UiSchema = {
+      ...selectorUiSchema,
+      thing: { ...selectorCellUiSchema, 'ui:options': { optionsSchemaSelector: 'kind', enumDisabled: ['b'] } },
+    };
+    const onFocus = vi.fn();
+    createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a' } }, onFocus });
+    const select = screen.getByRole<HTMLSelectElement>('combobox');
+
+    expect([...select.options].filter((option) => option.disabled).map((option) => option.textContent)).toEqual([
+      'Option B, X',
+      'Option B, Y',
+    ]);
+
+    await user.click(select);
+
+    expect(onFocus).toHaveBeenLastCalledWith(expect.any(String), 'a');
+  });
+
+  // Neither option pins `kind`, so both read `undefined` and the widget offers them by index
+  it("shows the option the form selects where the options don't pin the selector property (#5930)", async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          anyOf: [
+            { title: 'Option A', properties: { a: { type: 'string', title: 'A' } } },
+            { title: 'Option B', properties: { b: { type: 'string', title: 'B' } } },
+          ],
+        },
+      },
+    };
+    const { onChange } = createFormComponent({ schema, uiSchema: selectorUiSchema, initialFormData: { thing: {} } });
+    const select = screen.getByRole<HTMLSelectElement>('combobox');
+
+    await user.selectOptions(select, 'Option B');
+
+    expect(getSelectedOptionValue(select)).toBe('Option B');
+    expect(screen.getByLabelText('B')).toBeInTheDocument();
+    expect(screen.queryByLabelText('A')).not.toBeInTheDocument();
+    // No option pins `kind`, so the switch has no value to write under it
+    expect(onChange.mock.lastCall?.[0].formData.thing).not.toHaveProperty('kind');
+  });
+
+  // A and A2 share `kind: 'a'`, so the widget offers by index, and C declares `kind` without pinning it
+  it("drops the old option's selector value on a switch to an option that declares the selector without pinning it (#5930)", async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          anyOf: [
+            {
+              title: 'Option A',
+              properties: { kind: { type: 'string', const: 'a' }, a: { type: 'string', title: 'A' } },
+            },
+            {
+              title: 'Option A2',
+              properties: { kind: { type: 'string', const: 'a' }, a2: { type: 'string', title: 'A2' } },
+            },
+            { title: 'Option C', properties: { kind: { type: 'string' }, c: { type: 'string', title: 'C' } } },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      ...selectorUiSchema,
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.a', 'thing.a2', 'thing.c'] }] },
+    };
+    const { onChange } = createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a' } } });
+    const select = screen.getByRole<HTMLSelectElement>('combobox');
+
+    await user.selectOptions(select, 'Option C');
+
+    expect(getSelectedOptionValue(select)).toBe('Option C');
+    expect(screen.getByLabelText('C')).toBeInTheDocument();
+    expect(screen.queryByLabelText('A')).not.toBeInTheDocument();
+    expect(onChange.mock.lastCall?.[0].formData.thing).not.toHaveProperty('kind');
+  });
+
+  // A pins `kind` and C alone doesn't, so the widget offers the options by index
+  const loneUnpinnedSchema: RJSFSchema = {
+    type: 'object',
+    properties: {
+      thing: {
+        type: 'object',
+        anyOf: [
+          {
+            title: 'Option A',
+            properties: { kind: { type: 'string', const: 'a' }, a: { type: 'string', title: 'A' } },
+          },
+          { title: 'Option C', properties: { kind: { type: 'string' }, c: { type: 'string', title: 'C' } } },
+        ],
+      },
+    },
+  };
+  const loneUnpinnedUiSchema: UiSchema = {
+    ...selectorUiSchema,
+    'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.a', 'thing.c'] }] },
+  };
+
+  // C alone doesn't pin `kind`, so its selector value, `undefined`, would read as clearing the selection
+  it('switches to a lone option that declares the selector without pinning it (#5962)', async () => {
+    const onFocus = vi.fn();
+    const { onChange } = createFormComponent({
+      schema: loneUnpinnedSchema,
+      uiSchema: loneUnpinnedUiSchema,
+      initialFormData: { thing: { kind: 'a' } },
+      onFocus,
+    });
+    const select = screen.getByRole<HTMLSelectElement>('combobox');
+    expect(getSelectedOptionValue(select)).toBe('Option A');
+
+    await user.selectOptions(select, 'Option C');
+
+    expect(onFocus).toHaveBeenCalledWith(expect.any(String), 'a');
+    expect(getSelectedOptionValue(select)).toBe('Option C');
+    expect(screen.getByLabelText('C')).toBeInTheDocument();
+    expect(screen.queryByLabelText('A')).not.toBeInTheDocument();
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: {} });
+  });
+
+  // The cleared select's `null` names no option, so it reaches the form's `onBlur` as it is
+  it("hands a blur of the cleared selector its `ui:emptyValue`, not the first option's value", async () => {
+    const uiSchema: UiSchema = {
+      ...loneUnpinnedUiSchema,
+      thing: {
+        ...selectorCellUiSchema,
+        'ui:placeholder': 'None',
+        'ui:options': { optionsSchemaSelector: 'kind', emptyValue: null },
+      },
+    };
+    const onBlur = vi.fn();
+    createFormComponent({ schema: loneUnpinnedSchema, uiSchema, initialFormData: { thing: { kind: 'a' } }, onBlur });
+
+    await user.selectOptions(screen.getByRole('combobox'), 'None');
+    await user.tab();
+
+    expect(onBlur.mock.lastCall).toEqual([expect.any(String), null]);
+  });
+
+  // `ui:optgroups` names selector values, though the widget offers the options by index; each `'a'` claims the next
+  // option holding it, and C, which pins none, is left out of every group
+  it('groups by selector value where the widget offers the options by index', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          anyOf: [
+            {
+              title: 'Option A',
+              properties: { kind: { type: 'string', const: 'a' }, a: { type: 'string', title: 'A' } },
+            },
+            {
+              title: 'Option A2',
+              properties: { kind: { type: 'string', const: 'a' }, a2: { type: 'string', title: 'A2' } },
+            },
+            { title: 'Option C', properties: { kind: { type: 'string' }, c: { type: 'string', title: 'C' } } },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = {
+      ...selectorUiSchema,
+      'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.a', 'thing.a2', 'thing.c'] }] },
+      thing: {
+        ...selectorCellUiSchema,
+        'ui:options': { optionsSchemaSelector: 'kind', optgroups: { Pinned: ['a', 'a'] } },
+      },
+    };
+    createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a' } } });
+    const select = screen.getByRole<HTMLSelectElement>('combobox');
+    const group = within(screen.getByRole('group', { name: 'Pinned' }));
+
+    expect(group.getAllByRole('option').map((option) => option.textContent)).toEqual(['Option A', 'Option A2']);
+    expect(screen.getByRole('option', { name: 'Option C' }).closest('optgroup')).toBeNull();
+
+    await user.selectOptions(select, 'Option A2');
+
+    expect(getSelectedOptionValue(select)).toBe('Option A2');
+    expect(screen.getByLabelText('A2')).toBeInTheDocument();
   });
 
   // The form's sanitize judges a key only the old option declares, as for the option selector (#5812)

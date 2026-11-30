@@ -1,4 +1,5 @@
 import type {
+  DefaultFormStateBehavior,
   FieldProps,
   FieldTemplateProps,
   FormValidation,
@@ -3158,6 +3159,137 @@ describe('oneOf', () => {
       const select = node.querySelector('select#root__oneof_select');
       expect(select).toHaveValue('2');
     });
+    it('switches to the option picked in the selector', async () => {
+      const { node, getFormData } = createFormComponent({ schema });
+      const select = elementOf(node, 'select#root__oneof_select');
+
+      await user.selectOptions(select, 'Bar');
+
+      expect(getFormData()).toEqual({ code: 'bar_coding' });
+      expect(select).toHaveValue('1');
+
+      await user.selectOptions(select, 'Foo');
+
+      expect(getFormData()).toEqual({ code: 'foo_coding' });
+      expect(select).toHaveValue('0');
+    });
+    it('switches between options that pin the discriminator with a const, dropping the key only the old one declares', async () => {
+      const optionFor = (code: string, own: string): RJSFSchema => ({
+        title: code,
+        type: 'object',
+        properties: { code: { type: 'string', const: code }, [own]: { type: 'string' } },
+      });
+      const { node, getFormData } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: {
+            thing: {
+              discriminator: { propertyName: 'code' },
+              oneOf: [optionFor('foo', 'onlyFoo'), optionFor('bar', 'onlyBar')],
+            },
+          },
+        },
+        initialFormData: { thing: { code: 'foo', onlyFoo: 'x' } },
+      });
+      const select = elementOf(node, 'select#root_thing__oneof_select');
+
+      await user.selectOptions(select, 'bar');
+
+      expect(getFormData()).toEqual({ thing: { code: 'bar' } });
+      expect(select).toHaveValue('1');
+      expect(node.querySelector('#root_thing_onlyBar')).toBeInTheDocument();
+      expect(node.querySelector('#root_thing_onlyFoo')).not.toBeInTheDocument();
+    });
+    it.each<{
+      name: string;
+      at?: string;
+      initialFormData?: GenericObjectType;
+      defaultFormStateBehavior?: DefaultFormStateBehavior;
+    }>(
+      [undefined, 'thing'].flatMap((at) => {
+        const under = (data: GenericObjectType) => (at ? { [at]: data } : data);
+        const where = at ? ` under ${at}` : '';
+        return [
+          { name: `seeded${where}`, at, initialFormData: under({ code: 'foo', a: 'x' }) },
+          { name: `unseeded${where}`, at },
+          {
+            name: `under useDefaultIfFormDataUndefined${where}`,
+            at,
+            initialFormData: under({ code: 'foo', a: 'x' }),
+            defaultFormStateBehavior: { mergeDefaultsIntoFormData: 'useDefaultIfFormDataUndefined' },
+          },
+        ];
+      }),
+    )(
+      'switches ($name) to an option that writes no discriminator value, past a default the field declares for it',
+      async ({ at, initialFormData, defaultFormStateBehavior }) => {
+        const field: RJSFSchema = {
+          type: 'object',
+          properties: { code: { type: 'string', default: 'foo' } },
+          discriminator: { propertyName: 'code' },
+          oneOf: [
+            { title: 'foo', properties: { code: { type: 'string', const: 'foo' }, a: { type: 'string' } } },
+            { title: 'other', properties: { b: { type: 'string' } } },
+          ],
+        };
+        const under = (data: GenericObjectType) => (at ? { [at]: data } : data);
+        const id = at ? `root_${at}` : 'root';
+        const { node, getFormData } = createFormComponent({
+          schema: at ? { type: 'object', properties: { [at]: field } } : field,
+          initialFormData,
+          defaultFormStateBehavior,
+        });
+        const select = elementOf(node, `select#${id}__oneof_select`);
+
+        await user.selectOptions(select, 'other');
+
+        expect(getFormData()).toEqual(under({}));
+        expect(select).toHaveValue('1');
+
+        await user.type(elementOf(node, `#${id}_b`), 'y');
+
+        expect(getFormData()).toEqual(under({ b: 'y' }));
+        expect(select).toHaveValue('1');
+
+        await user.selectOptions(select, 'foo');
+
+        expect(getFormData()).toEqual(under({ code: 'foo' }));
+        expect(select).toHaveValue('0');
+      },
+    );
+    // An object `default` fills a field only while it holds no data, so once the switch leaves an object it fills nothing
+    it.each<{ name: string; at?: string }>([{ name: 'the field' }, { name: 'an ancestor', at: 'thing' }])(
+      'switches to an option that writes no discriminator value where $name fills it from an object default',
+      async ({ at }) => {
+        const field: RJSFSchema = {
+          type: 'object',
+          discriminator: { propertyName: 'code' },
+          oneOf: [
+            { title: 'foo', properties: { code: { type: 'string', const: 'foo' }, a: { type: 'string' } } },
+            { title: 'other', properties: { b: { type: 'string' } } },
+          ],
+        };
+        const under = (data: GenericObjectType) => (at ? { [at]: data } : data);
+        const id = at ? `root_${at}` : 'root';
+        const { node, getFormData } = createFormComponent({
+          schema: at
+            ? { type: 'object', default: { [at]: { code: 'foo' } }, properties: { [at]: field } }
+            : { ...field, default: { code: 'foo' } },
+        });
+        const select = elementOf(node, `select#${id}__oneof_select`);
+        expect(getFormData()).toEqual(under({ code: 'foo' }));
+
+        await user.selectOptions(select, 'other');
+
+        expect(getFormData()).toEqual(under({}));
+        expect(select).toHaveValue('1');
+
+        await user.type(elementOf(node, `#${id}_b`), 'y');
+
+        expect(getFormData()).toEqual(under({ b: 'y' }));
+        expect(select).toHaveValue('1');
+      },
+    );
     describe('a non-string discriminator.propertyName', () => {
       const consoleWarnSuppression = setupConsoleWarnSuppression();
 
@@ -5112,6 +5244,423 @@ describe('oneOf', () => {
       expect(node.querySelector<HTMLInputElement>('input#root_opt_1')).toHaveValue('y');
     });
 
+    describe('a switch of a field holding a scalar (#5944)', () => {
+      const DATE: RJSFSchema = { title: 'B', format: 'date' };
+      it.each<[string, RJSFSchema, unknown, unknown]>([
+        ['keeps a string', { type: 'string', anyOf: [{ title: 'A', maxLength: 9 }, { title: 'B' }] }, 'abcd', 'abcd'],
+        [
+          'keeps a string both options type',
+          {
+            oneOf: [
+              { title: 'A', type: 'string' },
+              { title: 'B', type: 'string', minLength: 2 },
+            ],
+          },
+          'abcd',
+          'abcd',
+        ],
+        [
+          'keeps a string an option the type of which is wider takes',
+          {
+            anyOf: [
+              { title: 'A', type: 'string' },
+              { title: 'B', type: ['string', 'null'] },
+            ],
+          },
+          'abcd',
+          'abcd',
+        ],
+        ['keeps a boolean', { type: 'boolean', anyOf: [{ title: 'A' }, { title: 'B' }] }, true, true],
+        ['keeps false', { type: 'boolean', anyOf: [{ title: 'A' }, { title: 'B' }] }, false, false],
+        ['keeps 0', { type: 'number', anyOf: [{ title: 'A' }, { title: 'B' }] }, 0, 0],
+        [
+          'clears a string the new type cannot hold',
+          {
+            anyOf: [
+              { title: 'A', type: 'string' },
+              { title: 'B', type: 'number' },
+            ],
+          },
+          'abcd',
+          undefined,
+        ],
+        [
+          'keeps a string the new enum lists',
+          { type: 'string', anyOf: [{ title: 'A' }, { title: 'B', enum: ['x', 'y'] }] },
+          'x',
+          'x',
+        ],
+        [
+          'clears a string the new enum leaves out',
+          { type: 'string', anyOf: [{ title: 'A' }, { title: 'B', enum: ['x', 'y'] }] },
+          'q',
+          undefined,
+        ],
+        [
+          'keeps the value over the default of the new option',
+          { type: 'string', anyOf: [{ title: 'A' }, { title: 'B', default: 'b' }] },
+          'x',
+          'x',
+        ],
+        [
+          'replaces the default of the old option',
+          {
+            type: 'string',
+            anyOf: [
+              { title: 'A', default: 'a' },
+              { title: 'B', default: 'b' },
+            ],
+          },
+          'a',
+          'b',
+        ],
+        [
+          "replaces the field's own default by the default of the new option",
+          { type: 'string', default: 'p', anyOf: [{ title: 'A' }, { title: 'B', default: 'b' }] },
+          'p',
+          'b',
+        ],
+        [
+          "keeps the field's own default for an option with none",
+          { type: 'string', default: 'p', anyOf: [{ title: 'A' }, { title: 'B' }] },
+          'p',
+          'p',
+        ],
+        [
+          "clears the old option's const for an option that fills nothing",
+          { type: 'string', oneOf: [{ title: 'A', const: 'auto' }, { title: 'B' }] },
+          'auto',
+          undefined,
+        ],
+        [
+          "clears the old option's only enum value for an option that fills nothing",
+          { type: 'string', oneOf: [{ title: 'A', enum: ['auto'] }, { title: 'B' }] },
+          'auto',
+          undefined,
+        ],
+        [
+          'keeps a value the old option lists among others',
+          { type: 'string', anyOf: [{ title: 'A', enum: ['auto', 'mine'] }, { title: 'B' }] },
+          'mine',
+          'mine',
+        ],
+        [
+          "keeps the old option's only enum value where the new anyOf option lists it",
+          {
+            type: 'string',
+            anyOf: [
+              { title: 'A', enum: ['x'] },
+              { title: 'B', enum: ['x', 'y'] },
+            ],
+          },
+          'x',
+          'x',
+        ],
+        [
+          "keeps the old option's const where the new anyOf option lists it",
+          {
+            type: 'string',
+            anyOf: [
+              { title: 'A', const: 'x' },
+              { title: 'B', enum: ['x', 'y'] },
+            ],
+          },
+          'x',
+          'x',
+        ],
+        [
+          "keeps the old option's default where the new anyOf option lists it",
+          {
+            type: 'string',
+            anyOf: [
+              { title: 'A', default: 'x' },
+              { title: 'B', enum: ['x', 'y'] },
+            ],
+          },
+          'x',
+          'x',
+        ],
+        [
+          'takes the default of a new anyOf option that lists the old one',
+          {
+            type: 'string',
+            anyOf: [
+              { title: 'A', default: 'x' },
+              { title: 'B', enum: ['x', 'y'], default: 'y' },
+            ],
+          },
+          'x',
+          'y',
+        ],
+        [
+          "keeps the old option's only enum value where the new oneOf option lists it",
+          {
+            type: 'string',
+            oneOf: [
+              { title: 'A', enum: ['x'] },
+              { title: 'B', enum: ['x', 'y'] },
+            ],
+          },
+          'x',
+          'x',
+        ],
+        [
+          "takes the default of a new option that lists the old one's only enum value",
+          {
+            type: 'string',
+            anyOf: [
+              { title: 'A', enum: ['x'] },
+              { title: 'B', enum: ['x', 'y'], default: 'y' },
+            ],
+          },
+          'x',
+          'y',
+        ],
+        [
+          "keeps the old option's const where the new option lists it through constant options",
+          {
+            type: 'string',
+            anyOf: [
+              { title: 'A', const: 'x' },
+              { title: 'B', oneOf: [{ const: 'x' }, { const: 'y' }] },
+            ],
+          },
+          'x',
+          'x',
+        ],
+        [
+          'keeps a value the constant options of a new option with no type list',
+          {
+            anyOf: [
+              { title: 'A', oneOf: [{ const: 'x' }, { const: 'y' }] },
+              { title: 'B', oneOf: [{ const: 'x' }, { const: 'z' }] },
+            ],
+          },
+          'x',
+          'x',
+        ],
+        [
+          'clears a value the constant options of a new option with no type leave out',
+          {
+            anyOf: [
+              { title: 'A', oneOf: [{ const: 'x' }, { const: 'y' }] },
+              { title: 'B', oneOf: [{ const: 'x' }, { const: 'z' }] },
+            ],
+          },
+          'y',
+          undefined,
+        ],
+        [
+          'takes the default of a readOnly option, which the user could not change the value to',
+          { type: 'string', anyOf: [{ title: 'A' }, { title: 'B', readOnly: true, default: 'fixed' }] },
+          'mine',
+          'fixed',
+        ],
+        [
+          'keeps a value in a readOnly option with no default',
+          { type: 'string', oneOf: [{ title: 'A' }, { title: 'B', readOnly: true, maxLength: 9 }] },
+          'mine',
+          'mine',
+        ],
+        [
+          "clears the old option's const the field's default repeats",
+          { type: 'string', default: 'auto', oneOf: [{ title: 'A', const: 'auto' }, { title: 'B' }] },
+          'auto',
+          undefined,
+        ],
+        [
+          "clears the old option's default for an option that fills nothing",
+          { type: 'string', anyOf: [{ title: 'A', default: 'auto' }, { title: 'B' }] },
+          'auto',
+          undefined,
+        ],
+        [
+          "clears a boolean the old option's default filled for an option that fills nothing",
+          { type: 'boolean', anyOf: [{ title: 'A', default: false }, { title: 'B' }] },
+          false,
+          undefined,
+        ],
+        [
+          "keeps a value other than the old option's default for an option that fills nothing",
+          { type: 'string', anyOf: [{ title: 'A', default: 'auto' }, { title: 'B' }] },
+          'mine',
+          'mine',
+        ],
+        [
+          'clears a string a date input cannot show',
+          { type: 'string', anyOf: [{ title: 'A' }, DATE] },
+          'abcd',
+          undefined,
+        ],
+        [
+          'keeps a string a date input shows',
+          { type: 'string', anyOf: [{ title: 'A' }, DATE] },
+          '2026-01-02',
+          '2026-01-02',
+        ],
+      ])('%s', async (_, v, value, expected) => {
+        const { node, getFormData } = createFormComponent({
+          schema: { type: 'object', properties: { v } },
+          initialFormData: { v: value },
+        });
+
+        await user.selectOptions(elementOf(node, 'select[id^="root_v__"]'), 'B');
+
+        expect(getFormData()).toEqual({ v: expected });
+      });
+
+      it("clears the old option's const the defaults do not fill", async () => {
+        const { node, getFormData } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: { v: { type: 'string', oneOf: [{ title: 'A', const: 'auto' }, { title: 'B' }] } },
+          },
+          initialFormData: { v: 'auto' },
+          defaultFormStateBehavior: { constAsDefaults: 'never' },
+        });
+
+        await user.selectOptions(elementOf(node, 'select[id^="root_v__"]'), 'B');
+
+        expect(getFormData()).toEqual({ v: undefined });
+      });
+
+      it('takes the ui:initialValue of the new option where the field still holds that of the old one', async () => {
+        const { node, getFormData } = createFormComponent({
+          schema: { type: 'object', properties: { v: { type: 'string', anyOf: [{ title: 'A' }, { title: 'B' }] } } },
+          uiSchema: { v: { anyOf: [{ 'ui:initialValue': 'a' }, { 'ui:initialValue': 'b' }] } },
+        });
+        expect(getFormData()).toEqual({ v: 'a' });
+
+        await user.selectOptions(elementOf(node, 'select[id^="root_v__"]'), 'B');
+
+        expect(getFormData()).toEqual({ v: 'b' });
+      });
+
+      it.each<[string, RJSFSchema, RJSFSchema, UiSchema, unknown, unknown]>([
+        [
+          'keeps a property',
+          { type: 'object', properties: { p: { type: 'string' } } },
+          { type: 'object', properties: { p: { type: 'string', format: 'date' } } },
+          { p: { 'ui:widget': 'text' } },
+          { p: 'abcd' },
+          { p: 'abcd' },
+        ],
+        [
+          "keeps a property the new option's uiSchema shows",
+          { type: 'object', properties: { p: { type: 'string' } } },
+          { type: 'object', properties: { p: { type: 'string', format: 'date' } } },
+          { oneOf: [{}, { p: { 'ui:widget': 'text' } }] },
+          { p: 'abcd' },
+          { p: 'abcd' },
+        ],
+        [
+          "clears a property only the old option's uiSchema shows",
+          { type: 'object', properties: { p: { type: 'string' } } },
+          { type: 'object', properties: { p: { type: 'string', format: 'date' } } },
+          { oneOf: [{ p: { 'ui:widget': 'text' } }, {}] },
+          { p: 'abcd' },
+          {},
+        ],
+        // The switch itself sanitizes a scalar and an array's items, which reads no uiSchema
+        [
+          'clears a scalar',
+          { type: 'string' },
+          { type: 'string', format: 'date' },
+          { 'ui:widget': 'text' },
+          'abcd',
+          undefined,
+        ],
+        [
+          'clears an array item',
+          { type: 'array', items: { type: 'string' } },
+          { type: 'array', items: { type: 'string', format: 'date' } },
+          { items: { 'ui:widget': 'text' } },
+          ['abcd'],
+          [],
+        ],
+      ])('%s under a date format the uiSchema names a text widget for', async (_, a, b, v, value, expected) => {
+        const { node, getFormData } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: {
+              v: {
+                oneOf: [
+                  { ...a, title: 'A' },
+                  { ...b, title: 'B' },
+                ],
+              },
+            },
+          },
+          uiSchema: { v },
+          initialFormData: { v: value },
+        });
+
+        await user.selectOptions(elementOf(node, 'select[id^="root_v__"]'), 'B');
+
+        expect(getFormData()).toEqual({ v: expected });
+      });
+
+      it.each<[string, RJSFSchema, unknown, unknown]>([
+        ['property', { type: 'object', properties: { p: { type: 'string' } } }, { p: 'abcd' }, {}],
+        ['array item', { type: 'array', items: { type: 'string' } }, ['abcd', '2026-01-02'], ['2026-01-02']],
+      ])('clears a string a date input cannot show from a %s', async (_, option, value, expected) => {
+        const dated: RJSFSchema = option.properties
+          ? { ...option, properties: { p: { type: 'string', format: 'date' } } }
+          : { ...option, items: { type: 'string', format: 'date' } };
+        const { node, getFormData } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: {
+              v: {
+                oneOf: [
+                  { ...option, title: 'A' },
+                  { ...dated, title: 'B' },
+                ],
+              },
+            },
+          },
+          initialFormData: { v: value },
+        });
+        expect(node.querySelector('select')).toHaveDisplayValue('A');
+
+        await user.selectOptions(elementOf(node, 'select[id^="root_v__"]'), 'B');
+
+        expect(getFormData()).toEqual({ v: expected });
+      });
+    });
+
+    it('should keep a string and an array across a switch between options that only narrow the field (#5944)', async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          s: {
+            type: 'string',
+            anyOf: [
+              { title: 'Short', maxLength: 10 },
+              { title: 'Long', minLength: 2 },
+            ],
+          },
+          a: {
+            type: 'array',
+            items: { type: 'string' },
+            anyOf: [
+              { title: 'Some', minItems: 1 },
+              { title: 'Few', maxItems: 3 },
+            ],
+          },
+        },
+      };
+      const { node, onChange } = createFormComponent({ schema, initialFormData: { s: 'abcd', a: ['x', 'y'] } });
+
+      await user.selectOptions(node.querySelector<HTMLSelectElement>('#root_s__anyof_select')!, 'Long');
+      await user.selectOptions(node.querySelector<HTMLSelectElement>('#root_a__anyof_select')!, 'Few');
+
+      expect(onChange.mock.lastCall![0].formData).toEqual({ s: 'abcd', a: ['x', 'y'] });
+      expect(node.querySelector<HTMLInputElement>('input#root_s')).toHaveValue('abcd');
+      expect(getSelectedOptionValue(node.querySelector<HTMLSelectElement>('#root_s__anyof_select')!)).toBe('Long');
+      expect(getSelectedOptionValue(node.querySelector<HTMLSelectElement>('#root_a__anyof_select')!)).toBe('Few');
+    });
+
     it.each<[string, RJSFSchema, unknown]>([
       ['keep', { maxItems: 3 }, { opt: { 0: { __errors: ['Custom error'] } } }],
       ['drop', { items: { maxLength: 5 } }, {}],
@@ -6123,11 +6672,35 @@ describe.each(['oneOf', 'anyOf'] as const)('an %s option switch the form takes',
     );
 
     // The keys an option's object `const` fills are a default, whether or not the option declares them, so switching
-    // back clears them rather than leaving a key no field renders
-    it.each<{ declares: string; option: RJSFSchema }>([
-      { declares: 'beside properties', option: { properties: { b: {} }, const: { b: 1 } } },
-      { declares: 'alone', option: { const: { b: 1 } } },
-    ])('clears the keys a const $declares filled on switching back', async ({ option }) => {
+    // back clears them rather than leaving a key no field renders. A key neither option declares is judged against one
+    // fill without all such keys (`undeclaredFillOf`), where the keys the switch leaves elsewhere share one fill without
+    // every key of the object (`fillWithoutKeys`, #5836). A probe of every shape below found the two agree, but they are
+    // kept apart, as an `if` or `dependencies` reading the object's keys turns the second off and not the first, so
+    // these pin what that judgement gives, should the two ever be merged
+    it.each<{ declares: string; option: RJSFSchema; filled: Record<string, unknown> }>([
+      { declares: 'beside properties', option: { properties: { b: {} }, const: { b: 1 } }, filled: { b: 1 } },
+      { declares: 'alone', option: { const: { b: 1 } }, filled: { b: 1 } },
+      {
+        declares: 'beside a declared key it fills',
+        option: { properties: { c: { type: 'string' } }, const: { b: 1, c: 'k' } },
+        filled: { b: 1, c: 'k' },
+      },
+      {
+        declares: "beside a declared key's own default",
+        option: { properties: { c: { type: 'string', default: 'd' } }, const: { b: 1, c: 'd' } },
+        filled: { b: 1, c: 'd' },
+      },
+      {
+        declares: 'beside a required boolean it leaves',
+        option: { properties: { c: { type: 'boolean' } }, required: ['c'], const: { b: 1 } },
+        filled: { b: 1, c: false },
+      },
+      {
+        declares: 'closing the object',
+        option: { properties: { c: { type: 'string' } }, additionalProperties: false, const: { b: 1, c: 'k' } },
+        filled: { b: 1, c: 'k' },
+      },
+    ])('clears the keys a const $declares filled on switching back', async ({ option, filled }) => {
       const schema: RJSFSchema = {
         type: 'object',
         [keyword]: [
@@ -6138,10 +6711,44 @@ describe.each(['oneOf', 'anyOf'] as const)('an %s option switch the form takes',
       const { node, onChange } = createFormComponent({ schema, initialFormData: { a: 'x' } });
 
       await user.selectOptions(elementOf(node, selectorId), 'T');
-      expect(onChange.mock.lastCall?.[0].formData).toEqual({ b: 1 });
+      expect(onChange.mock.lastCall?.[0].formData).toEqual(filled);
       await user.selectOptions(elementOf(node, selectorId), 'S');
 
       expect(onChange.mock.lastCall?.[0].formData).toEqual({});
+    });
+
+    // As above, for an object switched below the root, beside a sibling the switch doesn't reach
+    it.each<{ declares: string; option: RJSFSchema }>([
+      { declares: 'alone', option: { const: { b: 1 } } },
+      {
+        declares: 'beside a declared key it fills',
+        option: { properties: { c: { type: 'string' } }, const: { b: 1, c: 'k' } },
+      },
+      {
+        declares: 'closing the object',
+        option: { properties: { c: { type: 'string' } }, additionalProperties: false, const: { b: 1, c: 'k' } },
+      },
+    ])('clears the keys a const $declares filled in a nested object on switching back', async ({ option }) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          z: { type: 'string' },
+          o: {
+            type: 'object',
+            [keyword]: [
+              { title: 'S', properties: { a: { type: 'string' } }, required: ['a'] },
+              { title: 'T', ...option },
+            ],
+          },
+        },
+      };
+      const { node, onChange } = createFormComponent({ schema, initialFormData: { z: 'zz', o: { a: 'x' } } });
+      const nestedSelectorId = `#root_o__${keyword.toLowerCase()}_select`;
+
+      await user.selectOptions(elementOf(node, nestedSelectorId), 'T');
+      await user.selectOptions(elementOf(node, nestedSelectorId), 'S');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ z: 'zz', o: {} });
     });
 
     it('fills the old data as many times on switching back for five keys a const filled as for one', async () => {
@@ -6262,6 +6869,193 @@ describe.each(['oneOf', 'anyOf'] as const)('an %s option switch the form takes',
       expect(formData).toEqual({ kind: 't', a: { kind: 'B', n: 1 } });
       expect(node.querySelector('#root_a_n__key')).not.toBeNull();
     });
+
+    // The keys of an object no condition reads share one fill without them all, so each place a condition can be
+    // read from has to keep the fill per key
+    const conditionalA: RJSFSchema = {
+      type: 'object',
+      properties: { kind: { type: 'string' }, n: { type: 'number' } },
+      if: { properties: { kind: { const: 'A' } } },
+      then: { properties: { n: { default: 1 } } },
+    };
+    it.each<{ held: string; schema: RJSFSchema; a: unknown }>([
+      {
+        held: "an `if` the object's `$ref` reaches",
+        schema: unionOf({ definitions: { a: conditionalA } }, { $ref: '#/definitions/a' }),
+        a: { kind: 'B', n: 1 },
+      },
+      {
+        // The root's definition of the same name holds no `if`
+        held: "an `if` the object's `$ref` reaches in the resource an `$id` above it names",
+        schema: unionOf(
+          { definitions: { a: { type: 'object' } } },
+          { $ref: '#/definitions/a' },
+          { $id: 'https://example.com/s', definitions: { a: conditionalA } },
+        ),
+        a: { kind: 'B', n: 1 },
+      },
+      {
+        held: 'an `if` above the object',
+        schema: unionOf(
+          {
+            if: { properties: { a: { properties: { kind: { const: 'A' } } } } },
+            then: { properties: { a: { properties: { n: { default: 1 } } } } },
+          },
+          { type: 'object', properties: { kind: { type: 'string' }, n: { type: 'number' } } },
+        ),
+        a: { kind: 'B', n: 1 },
+      },
+      {
+        held: 'an `if` in the option the object shows',
+        schema: unionOf({}, { anyOf: [conditionalA] }),
+        a: { kind: 'B', n: 1 },
+      },
+      {
+        // With `m` beside it the dependency fills `n` with 2, and without it `n` takes its own 1
+        held: "the object's `dependencies`",
+        schema: unionOf(
+          {},
+          {
+            type: 'object',
+            properties: { m: { type: 'string' }, n: { type: 'number', default: 1 } },
+            dependencies: { m: { properties: { n: { default: 2 } } } },
+          },
+        ),
+        a: { m: 'x', n: 1 },
+      },
+      // The fill merges every declaration of `a`, where the field is judged by the option's alone
+      {
+        held: 'an `if` on the object the shown option declares again without one',
+        schema: unionOf(
+          { properties: { a: { type: 'object', if: conditionalA.if, then: conditionalA.then } } },
+          { type: 'object', properties: { kind: { type: 'string' }, n: { type: 'number' } } },
+        ),
+        a: { kind: 'B', n: 1 },
+      },
+      {
+        held: 'an `if` on the object declaring a sibling, the shown option adding the key',
+        schema: unionOf(
+          {
+            properties: {
+              a: {
+                type: 'object',
+                properties: { kind: { type: 'string' } },
+                if: conditionalA.if,
+                then: conditionalA.then,
+              },
+            },
+          },
+          { type: 'object', properties: { n: { type: 'number' } } },
+        ),
+        a: { kind: 'B', n: 1 },
+      },
+      {
+        held: 'an `if` on the items the shown option declares again without one',
+        schema: unionOf(
+          {
+            properties: {
+              a: { type: 'array', items: { type: 'object', if: conditionalA.if, then: conditionalA.then } },
+            },
+          },
+          { type: 'array', items: { type: 'object', properties: { kind: { type: 'string' }, n: { type: 'number' } } } },
+        ),
+        a: [{ kind: 'B', n: 1 }],
+      },
+      {
+        // The option `a` shows is matched by its data, and an inline list's isn't pinned to the one the old tree showed
+        held: "an inline option list the object's data matches",
+        schema: unionOf(
+          {},
+          {
+            type: 'object',
+            oneOf: [
+              { properties: { m: { type: 'number' }, n: { type: 'number', default: 1 } } },
+              { properties: { m: { type: 'string' }, n: { type: 'number' } } },
+            ],
+          },
+        ),
+        a: { m: 's', n: 1 },
+      },
+      {
+        // The retrieved extra key's schema has its `$ref` resolved and its `if` evaluated away
+        held: "an `if` the `$ref` of the object's `additionalProperties` reaches",
+        schema: unionOf(
+          { definitions: { c: conditionalA } },
+          { type: 'object', additionalProperties: { $ref: '#/definitions/c' } },
+        ),
+        a: { e: { kind: 'B', n: 1 } },
+      },
+      {
+        // The shown option's retrieved layer holds the extra key as a property, resolved as above
+        held: "an `if` the `$ref` of the `additionalProperties` of the object's option reaches",
+        schema: unionOf(
+          { definitions: { c: conditionalA } },
+          { type: 'object', oneOf: [{ title: 'O', additionalProperties: { $ref: '#/definitions/c' } }] },
+        ),
+        a: { e: { kind: 'B', n: 1 } },
+      },
+      {
+        held: "an `if` in the object's `patternProperties`",
+        schema: unionOf({}, { type: 'object', patternProperties: { '^e': conditionalA } }),
+        a: { e: { kind: 'B', n: 1 } },
+      },
+      {
+        held: "an `if` the `$ref` of the object's `patternProperties` reaches",
+        schema: unionOf(
+          { definitions: { c: conditionalA } },
+          { type: 'object', patternProperties: { '^e': { $ref: '#/definitions/c' } } },
+        ),
+        a: { e: { kind: 'B', n: 1 } },
+      },
+      {
+        held: "an `if` in the object's `patternProperties` matching a declared property",
+        schema: unionOf(
+          {},
+          {
+            type: 'object',
+            properties: { e: { type: 'object', properties: { kind: { type: 'string' }, n: { type: 'number' } } } },
+            patternProperties: { '^e': conditionalA },
+          },
+        ),
+        a: { e: { kind: 'B', n: 1 } },
+      },
+      {
+        held: "an `if` the `$ref` of the object's `patternProperties` reaches, matching a declared property",
+        schema: unionOf(
+          { definitions: { c: conditionalA } },
+          {
+            type: 'object',
+            properties: { e: { type: 'object', properties: { kind: { type: 'string' }, n: { type: 'number' } } } },
+            patternProperties: { '^e': { $ref: '#/definitions/c' } },
+          },
+        ),
+        a: { e: { kind: 'B', n: 1 } },
+      },
+      {
+        held: "an `if` the `$ref` of the object's `unevaluatedProperties` reaches",
+        schema: unionOf(
+          { definitions: { c: conditionalA } },
+          { type: 'object', unevaluatedProperties: { $ref: '#/definitions/c' } },
+        ),
+        a: { e: { kind: 'B', n: 1 } },
+      },
+      // The object's `default` names the extra key, so the object's fill writes it
+      ...(['additionalProperties', 'unevaluatedProperties'] as const).map((keyword) => ({
+        held: `an \`if\` the \`$ref\` of the object's \`${keyword}\` reaches, the object's \`default\` naming the key`,
+        schema: unionOf(
+          { definitions: { c: conditionalA } },
+          { type: 'object', [keyword]: { $ref: '#/definitions/c' }, default: { e: {} } },
+        ),
+        a: { e: { kind: 'B', n: 1 } },
+      })),
+    ])(
+      'judges a nested value by the fill made with its siblings in place, read through $held',
+      async ({ schema, a }) => {
+        const { formData } = await selectT(schema, { whenAbsent: 'allow', initialFormData: { kind: 's', a } });
+
+        expect(formData).toEqual({ kind: 't', a });
+      },
+    );
 
     it('keeps an object whose keys its extra key renders, as extra keys of their own', async () => {
       const schema = unionOf({}, { type: 'object', properties: { b: { type: 'string' } } });
@@ -6803,5 +7597,74 @@ describe('oneOf with a precompiled validator', () => {
       expect.objectContaining({ formData: { v: { id: 'ab', extra: 'x' } } }),
       'root_v_id',
     );
+  });
+  it.each([
+    ['on the object', true],
+    ['in each option', false],
+  ])(
+    'switches to the option whose declaration accepts a discriminator retyped %s, no option pinning it (#5982)',
+    async (_, own) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        ...(own && { properties: { kind: { type: 'string' } } }),
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          { title: 'A', properties: { kind: { type: 'string', pattern: '^a' }, x: { type: 'string' } } },
+          { title: 'B', properties: { kind: { type: 'string', pattern: '^b' }, y: { type: 'string' } } },
+        ],
+      };
+      const { node } = createFormComponent({ schema, initialFormData: { kind: 'a1' } }, precompiledValidator(schema));
+      await user.clear(input(node, 'root_kind'));
+
+      await user.type(input(node, 'root_kind'), 'b1');
+
+      expect(node.querySelector('#root_y')).toBeInTheDocument();
+    },
+  );
+
+  // Each option's discriminator is merged from the base and the option's own declaration, which have places in the root
+  function baseMergedSchema(a: RJSFSchema, b: RJSFSchema): RJSFSchema {
+    return {
+      type: 'object',
+      definitions: {
+        Base: { type: 'object', properties: { kind: { type: 'string', title: 'Kind' } }, required: ['kind'] },
+      },
+      properties: { kind: { type: 'string' } },
+      discriminator: { propertyName: 'kind' },
+      oneOf: [
+        { title: 'A', allOf: [{ $ref: '#/definitions/Base' }, { properties: { kind: a, x: { type: 'string' } } }] },
+        { title: 'B', allOf: [{ $ref: '#/definitions/Base' }, { properties: { kind: b, y: { type: 'string' } } }] },
+      ],
+    };
+  }
+
+  it('keeps the option shown while a user retypes a discriminator merged from an allOf, no option pinning it (#5982)', async () => {
+    const schema = baseMergedSchema({ const: 'alpha' }, { const: 'beta' });
+    const { node } = createFormComponent(
+      { schema, initialFormData: { kind: 'alpha', x: 'q' } },
+      precompiledValidator(schema),
+    );
+    await user.type(input(node, 'root_x'), 'q');
+    await user.clear(input(node, 'root_kind'));
+
+    await user.type(input(node, 'root_kind'), 'be');
+
+    expect(input(node, 'root_kind')).toHaveValue('be');
+    expect(input(node, 'root_x')).toHaveValue('qq');
+  });
+
+  it('switches to the option a discriminator merged from an allOf accepts, no option pinning it (#5982)', async () => {
+    const schema = baseMergedSchema({ pattern: '^a' }, { pattern: '^b' });
+    const { node } = createFormComponent(
+      { schema, initialFormData: { kind: 'a1', x: 'q' } },
+      precompiledValidator(schema),
+    );
+    await user.type(input(node, 'root_x'), 'q');
+    await user.clear(input(node, 'root_kind'));
+
+    await user.type(input(node, 'root_kind'), 'b1');
+
+    expect(input(node, 'root_kind')).toHaveValue('b1');
+    expect(node.querySelector('#root_y')).toBeInTheDocument();
   });
 });

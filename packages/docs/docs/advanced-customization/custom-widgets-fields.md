@@ -115,11 +115,19 @@ While these errors are retained during validation, it is still preferred for you
 :::
 
 ```tsx
-import { ErrorSchema, RegistryWidgetsType, RJSFSchema, toInputValue, UiSchema, WidgetProps } from '@rjsf/utils';
+import type { ChangeEvent } from 'react';
+import {
+  type ErrorSchema,
+  type RegistryWidgetsType,
+  type RJSFSchema,
+  toInputValue,
+  type UiSchema,
+  type WidgetProps,
+} from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
-  type: 'text',
+  type: 'string',
   default: 'hello',
 };
 
@@ -165,10 +173,10 @@ You can provide your own custom widgets to a uiSchema for the following json dat
 - `array`
 
 ```tsx
-import { RJSFSchema, toInputValue, UiSchema, WidgetProps } from '@rjsf/utils';
+import { type RJSFSchema, toInputValue, type UiSchema, type WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
-const schema: Schema = {
+const schema: RJSFSchema = {
   type: 'string',
 };
 
@@ -321,7 +329,8 @@ You can provide your own field components to a uiSchema for basically any json s
 For example, let's create and register a dumb `geo` component handling a _latitude_ and a _longitude_:
 
 ```tsx
-import { RJSFSchema, UiSchema, FieldProps, RegistryFieldsType } from '@rjsf/utils';
+import { type ChangeEvent, Component } from 'react';
+import type { RJSFSchema, UiSchema, FieldProps, RegistryFieldsType } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
@@ -339,19 +348,19 @@ interface GeoData {
 }
 
 // Define a custom component for handling the root position object
-class GeoPosition extends React.Component<FieldProps<GeoData>, GeoData> {
+class GeoPosition extends Component<FieldProps<GeoData>, GeoData> {
   constructor(props: FieldProps<GeoData>) {
     super(props);
     this.state = { ...props.formData };
   }
 
-  onChange(name) {
-    return (event) => {
+  onChange(name: keyof GeoData) {
+    return (event: ChangeEvent<HTMLInputElement>) => {
       this.setState(
         {
-          [name]: parseFloat(event.target.value),
+          [name]: event.target.value === '' ? undefined : parseFloat(event.target.value),
         },
-        () => this.props.onChange(this.state),
+        () => this.props.onChange(this.state, this.props.fieldPath),
       );
     };
   }
@@ -360,8 +369,8 @@ class GeoPosition extends React.Component<FieldProps<GeoData>, GeoData> {
     const { lat, lon } = this.state;
     return (
       <div>
-        <input type='number' value={lat} onChange={this.onChange('lat')} />
-        <input type='number' value={lon} onChange={this.onChange('lon')} />
+        <input type='number' value={lat ?? ''} onChange={this.onChange('lat')} />
+        <input type='number' value={lon ?? ''} onChange={this.onChange('lon')} />
       </div>
     );
   }
@@ -381,6 +390,9 @@ render(
   document.getElementById('app'),
 );
 ```
+
+`GeoPosition` copies `formData` into its state once, in its constructor, so it keeps showing the old values after a reset or when the parent sends new `formData`.
+A field that has to follow such changes syncs its state in `componentDidUpdate`.
 
 > Note: Registered fields can be reused across the entire schema.
 
@@ -438,9 +450,10 @@ A custom `AnyOfField` or `OneOfField` reads and writes it with `useOptionSelecti
 
 ```tsx
 import { useOptionSelection } from '@rjsf/core';
+import { type FieldProps, getDiscriminatorFieldFromSchema, type RJSFSchema } from '@rjsf/utils';
 
 function MyAnyOfField(props: FieldProps & { options: RJSFSchema[] }) {
-  const { fieldPath, formData, options, registry, schema } = props;
+  const { fieldPath, formData, onChange, options, registry, schema } = props;
   const { selectedOption, selectOption } = useOptionSelection(
     registry,
     fieldPath,
@@ -452,9 +465,11 @@ function MyAnyOfField(props: FieldProps & { options: RJSFSchema[] }) {
 }
 ```
 
+Pass `useOptionSelection()` the options the component renders, not a subset of them: an edit inside the field records the option read from them.
+
 With no selection, the option shown is the one `getClosestMatchingOption()` picks for the data.
 A selection holds for the data the form last rendered under it and for the data the form's own changes inside the option leave at the field, whatever those edits made of it, so a switch or an edit `transformChange` refuses keeps it too.
-Other data, such as `setFieldValue()`'s, a reset, a parent field answering a switch with data of its own, or an edit to a property the object declares beside its options that the options can disagree about, one an option names under `properties`, such as with a `const` that tells the options apart, or under `required`, or any such property where an option carries a keyword that reads the object whole, such as `minProperties`, `not` or `additionalProperties`, is shown under the option `getClosestMatchingOption()` picks for it, the selection winning a tie, even when it is the data the field showed before the switch; that pick does not replace the selection.
+Other data, such as `setFieldValue()`'s, a reset, a parent field answering a switch with data of its own, or an edit to a property the object declares beside its options that the options can disagree about, one an option names under `properties`, such as with a `const` that tells the options apart, or under `required`, or any such property where an option carries a keyword that reads the object whole, such as `minProperties`, `not` or `additionalProperties`, is shown under the option `getClosestMatchingOption()` picks for it, the selection winning a tie, even when it is the data the field showed before the switch; that pick does not replace the selection. An edit to the declared `discriminator` the object holds itself is the exception: it keeps the option shown where the value it leaves, such as one the user cleared or is partway through typing, names no other option, or where the option shown pins it too, and switches where only other options name it. An option the user picked, or the one shown when an edit began, stays for the value it was picked or shown for where it accepts that value, even one only other options name, so an edit elsewhere in the option doesn't switch it, until the discriminator itself is edited: a value retyped there names its option again, even the one the pick was made for. A value no option names keeps the option shown unless that option doesn't match the data and another does, as `getFirstMatchingOption()` matches them, such as by a `pattern` on the property.
 An edit to a property every option is silent about, where each carries only `type`, annotations such as `title`, and `properties` and `required` that leave the property out, holds the option shown, as an edit inside the option does.
 Outside a `Form`, the outermost `SchemaField` keeps the selections of the fields below it, and a component with no `SchemaField` or `Form` above it keeps its own.
 The selection is kept by the place of the option list in the root schema, so a condition that swaps the list the field offers starts the choice over and finds it again when it swaps back, while a schema that changes the list in place, such as by adding an option, keeps it.
@@ -524,7 +539,7 @@ If you want to customize how the individual items for an array are rendered, pro
 An item's move, copy and remove buttons follow how `SchemaField` reads `ui:disabled`, `ui:readonly` and `readOnly`, so a field that treats them differently leaves its inputs and those buttons out of step.
 
 ```tsx
-import { RJSFSchema, UiSchema, FieldProps, RegistryFieldsType } from '@rjsf/utils';
+import type { RJSFSchema, FieldProps, RegistryFieldsType } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
 const CustomArraySchemaField = function (props: FieldProps) {
@@ -539,7 +554,8 @@ const fields: RegistryFieldsType = {
 };
 
 const schema: RJSFSchema = {
-  type: 'string',
+  type: 'array',
+  items: { type: 'string' },
 };
 
 render(<Form schema={schema} validator={validator} fields={fields} />, document.getElementById('app'));
@@ -589,15 +605,15 @@ Here is an example of wrapping the `ObjectField` to tweak the `onChange` handler
 
 ```tsx
 import { useCallback } from 'react';
-import { FieldProps } from '@rjsf/utils';
+import type { ErrorSchema, FieldPath, FieldProps } from '@rjsf/utils';
 import { ObjectField } from '@rjsf/core';
 
 import checkBadData from './checkBadData';
 
-function MyObjectField(props: FieldProps) {
+function MyObjectField<T = unknown>(props: FieldProps<T>) {
   const { onChange } = props;
   const onChangeHandler = useCallback(
-    (newFormData: T | undefined, path: (number | string)[], es?: ErrorSchema<T>, id?: string) => {
+    (newFormData: unknown, path: FieldPath, es?: ErrorSchema, id?: string) => {
       let data = newFormData;
       let error = es;
       if (checkBadData(newFormData)) {

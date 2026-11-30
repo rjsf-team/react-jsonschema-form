@@ -1,6 +1,6 @@
 {
   "name": "@rjsf/chakra-ui",
-  "version": "6.11.1",
+  "version": "7.0.0-beta.1",
   "description": "Chakra UI theme, fields, and widgets for react-jsonschema-form",
   "main": "lib/index.js",
   "typings": "lib/index.d.ts",
@@ -47,6 +47,10 @@
     "url": "git+https://github.com/rjsf-team/react-jsonschema-form.git"
   },
   "license": "Apache-2.0",
+  "funding": {
+    "type": "opencollective",
+    "url": "https://opencollective.com/react-jsonschema-form"
+  },
   "devDependencies": {
     "@chakra-ui/react": "^3.38.0",
     "@emotion/jest": "^11.14.2",

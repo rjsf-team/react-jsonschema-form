@@ -19,10 +19,12 @@ import {
   ITEMS_KEY,
   ONE_OF_KEY,
   PROPERTIES_KEY,
+  UNEVALUATED_PROPERTIES_KEY,
   REF_KEY,
   THEN_KEY,
   UI_DEFINITIONS_KEY,
   UI_GLOBAL_OPTIONS_KEY,
+  REUSES_DEFAULTS_FLAG,
 } from '../constants.ts';
 import constIsAjvDataReference from '../constIsAjvDataReference.ts';
 import deepEquals from '../deepEquals.ts';
@@ -73,7 +75,12 @@ import type {
   StrictRJSFSchema,
   UiSchema,
 } from '../types.ts';
-import fieldShownOption, { rendersOptionsAsSelect } from './fieldShownOption.ts';
+import fieldShownOption, {
+  rebuiltOptionPick,
+  rendersOptionsAsSelect,
+  seedsWrittenList,
+  writtenOptionIndices,
+} from './fieldShownOption.ts';
 import { closestOption } from './getClosestMatchingOption.ts';
 import { typeAllows } from './getFirstMatchingOption.ts';
 import { AdditionalItemsHandling, getInnerSchemaForArrayItem } from './getInnerSchemaForArrayItem.ts';
@@ -103,7 +110,9 @@ import buildPlan, {
   withoutKeys,
 } from './graph/mergePlan.ts';
 import type {
+  Branches,
   CheckedCondition,
+  DeclaredTypes,
   FixedCondition,
   Keywords,
   MergePlan,
@@ -116,19 +125,21 @@ import type {
   Seeding,
 } from './graph/mergePlan.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
-import type { NodeId, ObjectNode, SchemaGraph } from './graph/parseSchemaGraph.ts';
+import type { NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
 import { readProvenance, rootProvenance } from './graph/provenance.ts';
 import type { Provenance } from './graph/provenance.ts';
 import { collapses, restartSeeds } from './graph/recursionRule.ts';
 import type { ContainmentEdge } from './graph/recursionRule.ts';
 import { schemaFrom } from './graph/schemaFrom.ts';
-import { declaresUnconditionally, scopeOf } from './graph/validationTargets.ts';
+import { declaresUnconditionally, scopeOf, targetOf } from './graph/validationTargets.ts';
 import isMultiSelect from './isMultiSelect.ts';
 import { resolveDeclaredConstantOptions } from './resolveConstantOptions.ts';
-import retrieveSchema, {
+import {
   dependencyOption,
   fieldOf,
+  fieldTypeSchema,
   isLeafSchema,
+  mergesOwnSubschemas,
   optionMatchContext,
   optionMatchKey,
   OPTION_KEYWORDS,
@@ -339,9 +350,13 @@ interface ComputeDefaultsProps<
   /** Any defaults provided by the parent field in the schema */
   parentDefaults?: T;
   /** Whether the schema is the `anyOf`/`oneOf` option a field renders, whose `null` option renders no field and so is
-   * left without a value
+   * left without a value, unless `fieldStartsNull` says otherwise
    */
   isRenderedOption?: boolean;
+  /** Whether the field the schema is the rendered option of starts at the `null` of a `null` option, see
+   * `chooseOption()`
+   */
+  fieldStartsNull?: boolean;
   /** The current formData, if any, onto which to provide any missing defaults */
   rawFormData?: T;
   /** Optional flag, if true, indicates this schema was required in the parent schema. */
@@ -420,6 +435,10 @@ interface NullFills {
    * no `null` schema in it would
    */
   isCollapsed?: boolean;
+  /** Set below an optional property the data doesn't hold, until something else is found to add it: the `null` a required
+   * field would start at, see `FoldProps.fieldStartsNull`, is no reason to add the objects around it
+   */
+  isAbsent?: boolean;
 }
 
 /** `context` with settings under which the defaults of a schema hold nothing but its `null` fills and the objects
@@ -469,6 +488,27 @@ function skippingDefaults<S extends StrictRJSFSchema, F extends FormContextType>
  */
 const skippingContexts = new KeyedMemo<object>();
 
+/** `context` under `constAsDefaults: 'never'`, which an option of a list of constants is folded in so that none of
+ * them is picked
+ *
+ * @param context - The `SchemaContext` the defaults are computed in
+ * @returns - The context that takes no constant
+ */
+function takingNoConstants<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+): SchemaContext<S, F> {
+  // Only `context` with `constAsDefaults: 'never'` is kept under `context`, but the memo can't carry its type parameters
+  return noConstantContexts.get([context], () => ({
+    ...context,
+    defaultFormStateBehavior: { ...context.defaultFormStateBehavior, constAsDefaults: 'never' },
+  })) as SchemaContext<S, F>;
+}
+
+/** The context `takingNoConstants()` returns, per context it is built from, so it keeps its identity across the passes
+ * and calls whose memos compare the context first
+ */
+const noConstantContexts = new KeyedMemo<object>();
+
 /** The schema `foldView()` reads under `skippingDefaults()`, per schema it is read from, so it keeps its identity across
  * the passes and calls that read it, as the caches keyed on a schema need
  */
@@ -500,8 +540,14 @@ function skippingBranchDefaults<S extends StrictRJSFSchema, F extends FormContex
   return skipping as SchemaContext<S, F>;
 }
 
-/** What in `schema` a `null` fill can come from: the `null` type, named somewhere in it, or else a `$ref`, which can
- * lead to one elsewhere in the root; worked out once for each schema
+/** Whether `schema` lists `null` as its one value */
+function listsOnlyNull(schema: object): boolean {
+  const listed: unknown = Reflect.get(schema, 'enum');
+  return Array.isArray(listed) && listed.length === 1 && listed[0] === null;
+}
+
+/** What in `schema` a `null` fill can come from: the `null` type, or a list of `null` alone, somewhere in it, or else a
+ * `$ref`, which can lead to one elsewhere in the root; worked out once for each schema
  */
 type NullSource = 'nullType' | 'ref' | 'none';
 const nullSourceMemo = new WeakMap<object, NullSource>();
@@ -517,7 +563,7 @@ function nullSourceOf(schema: unknown): NullSource {
   nullSourceMemo.set(schema, 'none');
   const type = Array.isArray(schema) ? undefined : Reflect.get(schema, 'type');
   let source: NullSource = 'none';
-  if (type === 'null' || (Array.isArray(type) && type.includes('null'))) {
+  if (type === 'null' || (Array.isArray(type) && type.includes('null')) || listsOnlyNull(schema)) {
     source = 'nullType';
   } else {
     if (!Array.isArray(schema) && typeof Reflect.get(schema, REF_KEY) === 'string') {
@@ -576,6 +622,30 @@ function fillOverUndefined(nullFills: NullFills | undefined, formData: unknown, 
 /** The `null` fills of `nullFills` with none recorded yet, for a fold whose fills count only if its value is kept */
 function freshFills(nullFills: NullFills | undefined): NullFills | undefined {
   return nullFills && { ...nullFills, overUndefined: new KeysByObject() };
+}
+
+/** Folds a field with `nullFills`, or, where the data holds nothing that adds the field, below `NullFills.isAbsent`
+ * unless that fold finds something else that adds it
+ *
+ * @param nullFills - The `null` fills of the call
+ * @param mayStayAbsent - Whether only its defaults can add the field
+ * @param fold - Folds the field with the `null` fills given, under a memo key with the prefix given
+ * @param adds - Whether the defaults folded below `NullFills.isAbsent` add the field
+ * @returns - What `fold` returned
+ */
+function foldIfAdded<R>(
+  nullFills: NullFills | undefined,
+  mayStayAbsent: boolean,
+  fold: (fills: NullFills | undefined, memoPrefix: string) => R,
+  adds: (absent: R) => boolean,
+): R {
+  if (mayStayAbsent && nullFills && !nullFills.isAbsent) {
+    const absent = fold({ ...nullFills, isAbsent: true }, 'absent-');
+    if (!adds(absent)) {
+      return absent;
+    }
+  }
+  return fold(nullFills, '');
 }
 
 /** Records the `null` fills of `from` in `into` */
@@ -649,6 +719,10 @@ interface DefaultsField<S extends StrictRJSFSchema> {
   readonly retrieves?: boolean;
   /** The schema of a field no subschema seeds, such as the stub of an extra key whose type is guessed from its data */
   readonly fallback?: S;
+  /** For an option `retrieveSchema()` handed out, what the field offering it declares of its `type`, see
+   * `Provenance.declared`
+   */
+  readonly declared?: DeclaredTypes;
 }
 
 /** A field's schema as the fold reads it, with the seeds of its children */
@@ -698,11 +772,11 @@ interface MergedSchema<S extends StrictRJSFSchema> {
   readers?: Reader<S>[];
 }
 
-/** The options selected for a field: the option chosen from each list, by the node holding it, and the lists chosen
- * from, which an option leading back to one of them does not offer again
+/** The options selected for a field: the option chosen from each list, by `selectionKey()`, and the lists chosen from,
+ * which an option leading back to one of them does not offer again
  */
 interface OptionState {
-  readonly selections: ReadonlyMap<NodeId, number>;
+  readonly selections: ReadonlyMap<string, number>;
   readonly chosen: ReadonlySet<unknown>;
   /** The option chosen from each list an `allOf` the field's plan left unmerged offers, by the node holding the list,
    * which seeds the field where that `allOf` sits, see `adoptableList()`. The last one chosen comes first: the plan
@@ -713,6 +787,13 @@ interface OptionState {
 }
 
 const NO_OPTIONS: OptionState = { selections: new Map(), chosen: new Set() };
+
+/** The key an option chosen from a list is selected under: the node holding the list and its keyword, since a node can
+ * hold an `anyOf` and a `oneOf` beside it, and the option chosen from one says nothing of the other
+ */
+function selectionKey({ provider, keyword }: Pick<OptionChoice, 'provider' | 'keyword'>): string {
+  return `${provider}:${keyword}`;
+}
 
 /** A child computed in an earlier pass of its object's dependency fixed point, and what it was computed from */
 interface MemoEntry {
@@ -726,6 +807,8 @@ interface MemoEntry {
   reachedDefault?: boolean;
   /** The `null` fills the fold of `value` recorded, which a hit records as its fold did */
   fills?: NullFills;
+  /** Whether the fold handed back the data it was given, which a hit hands back as the data its call gives */
+  echoesData?: boolean;
 }
 
 /** The props the fold hands each field: those of `computeDefaults()`, holding the data as it comes */
@@ -758,6 +841,16 @@ interface FoldProps<T, S extends StrictRJSFSchema, F extends FormContextType> ex
    * doesn't call it
    */
   onHandDown?: (defaults: unknown, givenConst: unknown) => void;
+  /** Whether the field this is the option of, and each field that one is an option of, allows a required boolean to
+   * start at `false`, see `allowsFalse()`. Asked only where a required boolean has nothing else to start at, once the
+   * option has found its value is a boolean
+   */
+  fieldStartsFalse?: () => boolean;
+  /** Whether the field is the option of a list of several constants left unpicked, see `chooseOption()`. Its constant is
+   * not the field's value, so neither the `null` nor the boolean type the option takes from it fills the field, which
+   * fills itself from its own type, see `unpickedStart()`
+   */
+  isUnpickedOption?: boolean;
   /** Whether `parentDefaults` come from a `default` an ancestor declares, its `const` or one they inherit, rather than
    * from values the ancestor computed, as a tuple's items are
    */
@@ -907,13 +1000,13 @@ function policyFor<S extends StrictRJSFSchema, F extends FormContextType>(
   graph: SchemaGraph<S>,
   allOf: boolean | 'if',
   conditions: boolean,
-  selections: ReadonlyMap<NodeId, number>,
+  selections: ReadonlyMap<string, number>,
   cutRecursion = false,
   optionPolicy?: OptionPolicy,
 ): PlanPolicy<S> {
   let key = `defaults|${optionMatchKey(context)}|${allOf}|${conditions}|${cutRecursion}|${optionPolicy?.allOf}|${optionPolicy?.conditions}`;
-  for (const [provider, index] of selections) {
-    key += `|${provider}:${index}`;
+  for (const [list, index] of selections) {
+    key += `|${list}:${index}`;
   }
   return cachedPolicy<S>(context.validator, graph, key, () => {
     const matchContext = optionMatchContext(context);
@@ -922,7 +1015,7 @@ function policyFor<S extends StrictRJSFSchema, F extends FormContextType>(
       conditions,
       cutRecursion,
       selectOption: (request) =>
-        selections.get(request.provider) ?? dependencyOption(matchContext, request, request.depData),
+        selections.get(selectionKey(request)) ?? dependencyOption(matchContext, request, request.depData),
       // An option the fold selects keeps the ref path of the node offering it: restarting it, as render does, would
       // restart it at every level of a recursion through an option chosen without data, which nothing then bounds
       optionsInheritRefPath: true,
@@ -1041,17 +1134,18 @@ interface PlanRequest<S extends StrictRJSFSchema> {
   readonly seeds: readonly Seed[];
   readonly data: unknown;
   readonly depData: unknown;
-  readonly selections: ReadonlyMap<NodeId, number>;
+  readonly selections: ReadonlyMap<string, number>;
   readonly cutRecursion: boolean;
+  readonly declared?: DeclaredTypes;
 }
 
 function planWith<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
-  { graph, seeds, data, depData, selections, cutRecursion }: PlanRequest<S>,
+  { graph, seeds, data, depData, selections, cutRecursion, declared }: PlanRequest<S>,
   { allOf, conditions }: OptionPolicy,
   optionPolicy?: OptionPolicy,
 ): PlannedField<S> {
-  const policy = policyFor(context, graph, allOf, conditions, selections, cutRecursion, optionPolicy);
+  const policy = { ...policyFor(context, graph, allOf, conditions, selections, cutRecursion, optionPolicy), declared };
   return { plan: buildPlan<S, F>({ context, graph, seeds, data, depData, policy }), allOf, conditions, optionPolicy };
 }
 
@@ -1098,7 +1192,15 @@ function settle<S extends StrictRJSFSchema, F extends FormContextType>(
     return ownView(field, leaf, data);
   }
   const planFor = (seeds: readonly Seed[], cutRecursion = false): PlannedField<S> => {
-    const fieldData = { graph, seeds, data, depData, selections: options.selections, cutRecursion };
+    const fieldData = {
+      graph,
+      seeds,
+      data,
+      depData,
+      selections: options.selections,
+      cutRecursion,
+      declared: field.declared,
+    };
     if (inherited) {
       return planWith(context, fieldData, inherited, inherited.optionPolicy);
     }
@@ -1274,8 +1376,9 @@ interface HandedDown {
  * then no pass ends them: once a pass would decide as an earlier one did, each condition that flipped since is decided
  * by the data alone, and the passes go on to settle the others. Once they settle, each such condition but the last is
  * decided by the defaults again where the passes still settle, as one that flipped only because it reads the default
- * of another does. Where anything else flipped, the field's data is no object, or the passes outnumber the decisions
- * of the last one, the field is computed as its data alone decides it.
+ * of another does. Where anything else flipped, the field's data is no object, or the passes outnumber the decisions of
+ * the last one, not counting a first pass that only fills the value the field starts from, the field is computed as its
+ * data alone decides it.
  * A child computed in an earlier pass from the same inputs is not computed again.
  */
 function foldField<T, S extends StrictRJSFSchema, F extends FormContextType>(
@@ -1284,6 +1387,8 @@ function foldField<T, S extends StrictRJSFSchema, F extends FormContextType>(
   props: FoldProps<T, S, F>,
 ): unknown {
   const data = props.rawFormData;
+  // A `NaN` the defaults replace leaves the field as empty as no data does, so the field is planned for none
+  const plannedData = Number.isNaN(data) ? undefined : data;
   const passes = fieldPasses<S, F>(context, field.graph.rawRoot, data);
   const memo = new Map<string, MemoEntry>();
   const fold = (depData: unknown): FieldPass<S> => {
@@ -1296,7 +1401,7 @@ function foldField<T, S extends StrictRJSFSchema, F extends FormContextType>(
       reachedDefault: false,
     };
     const fills = freshFills(props.nullFills);
-    let last = settle(context, field, data, depData);
+    let last = settle(context, field, plannedData, depData);
     const folded = foldView(context, last, {
       ...props,
       memo,
@@ -1344,7 +1449,7 @@ function foldField<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const optionFor = (reader: Reader<S>, choice: OptionChoice, depData: unknown) => {
     matchContext ??= optionMatchContext(context);
     return (
-      reader.options?.selections.get(choice.provider) ??
+      reader.options?.selections.get(selectionKey(choice)) ??
       dependencyOption(matchContext, { ...choice, graph: reader.graph, data, depData }, depData)
     );
   };
@@ -1376,8 +1481,8 @@ function foldField<T, S extends StrictRJSFSchema, F extends FormContextType>(
       }
       for (const choice of reader.choices.filter(({ dependencies }) => dependencies)) {
         // A reader the fold selected the option for decides as selected, whatever another one matched
-        const selection = reader.options?.selections.get(choice.provider);
-        decide(reader.graph, `o${choice.provider}:${selection ?? ''}`, () =>
+        const selection = reader.options?.selections.get(selectionKey(choice));
+        decide(reader.graph, `o${selectionKey(choice)}:${selection ?? ''}`, () =>
           redecides ? optionFor(reader, choice, depData) : choice.selected,
         );
       }
@@ -1391,7 +1496,12 @@ function foldField<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // it was planned with, or once a pass would decide as an earlier one did, with what each pass since decided and the
   // data the next would be planned for. Past the pass cap, no pass since is known to repeat
   const passesFrom = (start: FieldPass<S>, fixed: readonly FixedCondition<S>[]): PassesEnd<S> => {
-    const seen = new Map<string, Decisions>();
+    const seen = new Map<string, Cycled<S>>();
+    // A start pass that resolved neither branch of a condition, or left its conditions unresolved for an empty field,
+    // only fills the value the field starts from
+    const fillsStart = start.readers.some(
+      ({ checked, present }) => present === false || checked.some(({ satisfied }) => satisfied === undefined),
+    );
     const cycleFrom = (key: string, depData: unknown) => ({
       cycle: [...seen.values()].slice([...seen.keys()].indexOf(key)),
       depData,
@@ -1405,20 +1515,24 @@ function foldField<T, S extends StrictRJSFSchema, F extends FormContextType>(
       if (seen.has(plannedKey)) {
         return cycleFrom(plannedKey, pass.depData);
       }
-      seen.set(plannedKey, planned);
       // Merged into the data, the defaults are the data as the fill leaves it at every level, a nested default beside
       // the data of its object and one replacing data the field doesn't take included, which a fill of that data
       // reads again, with the `null`s it puts over the data's `undefined`; otherwise the data is merged over them, a
       // default standing in for a value it lacks
-      const filled: unknown = props.shouldMergeDefaultsIntoFormData
+      const merged: unknown = props.shouldMergeDefaultsIntoFormData
         ? withNullFills(pass.folded, data, pass.fills)
         : mergeDefaultsWithFormData(pass.folded, data, false, true);
-      // The plans checked their conditions against their dependency data, `{}` standing in for none, so they decide
+      // A `NaN` left in the field holds no value, as where the field is planned for it
+      const filled = Number.isNaN(merged) ? undefined : merged;
+      seen.set(plannedKey, { decisions: planned, pass, filled });
+      // The plans checked their conditions against their dependency data, `{}` standing in for none unless the field
+      // holds no value, see `CheckedCondition.noValue`, which a fill that leaves the field empty is checked as
+      // again. A `null` was checked as itself, so a fill that puts `{}` over it is checked again. The plans decide
       // alike for data equal to it, as the data of an edit is once it holds the defaults. Data that differs is handed
       // to the next pass as a copy of the one the comparison built, which shares with this pass's data what the two
       // hold alike, and which the fill owns, so the next pass's plans reuse the checks made against it here
-      const plannedFor: unknown = pass.depData ?? {};
-      const shared = replaceEqualDeep(plannedFor, filled ?? {});
+      const plannedFor: unknown = pass.depData === undefined ? {} : pass.depData;
+      const shared = replaceEqualDeep(plannedFor, filled === undefined ? {} : filled);
       const redecides = shared !== plannedFor;
       const next = redecides ? ownedDepData(shared, fixed) : shared;
       const depData = filled === undefined || filled === null ? filled : next;
@@ -1429,37 +1543,54 @@ function foldField<T, S extends StrictRJSFSchema, F extends FormContextType>(
       if (seen.has(decisionsKey)) {
         return cycleFrom(decisionsKey, depData);
       }
-      if (count > planned.size) {
+      if (count > planned.size + (fillsStart ? 1 : 0)) {
         return { cycle: [], depData };
       }
       pass = fold(depData);
     }
   };
-  const first = fold(data);
+  // The first pass fills the value the field starts from, as a field holding no value resolves none of its conditions
+  // without data, and the next is planned for it
+  const first = fold(plannedData);
   // The conditions decided by the data alone, as the first pass decided them, whatever the defaults, by decision
   const fixed = new Map<string, FixedCondition<S>>();
   let end = passesFrom(first, []);
-  // The passes since the one a pass would repeat decide alike but for what flips from pass to pass. Each condition
-  // that flips is fixed as the data alone decides it, for the passes to settle the rest. Should anything else flip, or
-  // nothing new, the field is computed as its data alone decides it
+  // The passes since the one a pass would repeat decide alike but for what flips from pass to pass. Where each that
+  // flips is an `if`, the one pass whose fill each of them accepts, as JSON Schema applies it, is kept: what the rest of
+  // the field holds has no say. Otherwise each condition that flips is fixed as the data alone decides it, for the
+  // passes to settle the rest. Should anything else flip, or nothing new, the field is computed as its data alone
+  // decides it
   while (!('settled' in end)) {
-    const { cycle, depData } = end;
-    const flipping = [...new Set(cycle.flatMap((decisions) => [...decisions.keys()]))].filter(
-      (key) =>
-        !fixed.has(key) &&
-        cycle.every((decisions) => decisions.has(key)) &&
-        cycle.some((decisions) => decisions.get(key) !== cycle[0].get(key)),
-    );
+    const { depData } = end;
+    const cycle = end.cycle.map(({ decisions }) => decisions);
+    const flipping = [...new Set(cycle.flatMap((decisions) => [...decisions.keys()]))]
+      .filter(
+        (key) =>
+          !fixed.has(key) &&
+          cycle.every((decisions) => decisions.has(key)) &&
+          cycle.some((decisions) => decisions.get(key) !== cycle[0].get(key)),
+      )
+      .map((key) => [key, conditions.get(key)] as const);
+    const flips = flipping.flatMap(([, condition]) => {
+      const branches = condition?.checked.branches;
+      return branches ? [{ ...condition, branches }] : [];
+    });
+    const valid =
+      flipping.length > 0 && flips.length === flipping.length
+        ? end.cycle.filter(({ filled }) => filled !== undefined && flips.every((flip) => meets(context, flip, filled)))
+        : [];
+    if (valid.length === 1) {
+      return kept(valid[0].pass);
+    }
     if (flipping.length === 0) {
       return kept(first);
     }
-    for (const key of flipping) {
-      const condition = conditions.get(key);
+    for (const [key, condition] of flipping) {
       if (condition === undefined) {
         return kept(first);
       }
       const { graph, checked } = condition;
-      fixed.set(key, { graph, site: checked.site, satisfied: checkCondition(context, graph, checked, data) });
+      fixed.set(key, { graph, site: checked.site, satisfied: checkCondition(context, graph, checked, plannedData) });
     }
     const all = [...fixed.values()];
     end = passesFrom(fold(ownedDepData(depData, all)), all);
@@ -1482,13 +1613,37 @@ function foldField<T, S extends StrictRJSFSchema, F extends FormContextType>(
   return kept(settled);
 }
 
+/** Whether `filled`, a value the field holds, meets the `if` of `checked`, a condition of `graph`, as JSON Schema
+ * applies one: the one of `branches` the `if` selects for it, if any, accepts it
+ */
+function meets<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  { graph, checked, branches }: { graph: SchemaGraph<S>; checked: CheckedCondition<S>; branches: Branches },
+  filled: unknown,
+): boolean {
+  // A field holding a value is checked against it, so the `if` holds or fails
+  const branch = branches[checkCondition(context, graph, checked, filled) ? 0 : 1];
+  const node = branch === undefined ? undefined : graph.node(branch);
+  if (node?.kind === 'schema') {
+    return context.validator.isValid(targetOf(graph, node.id), filled, graph.rawRoot);
+  }
+  return node?.kind !== 'boolean' || node.value;
+}
+
 /** How the passes of a field's fixed point end: on the pass whose defaults decide what it was planned with, or in a
  * cycle, with what each pass of it decided, none where the passes outnumbered the decisions, and the data the next
  * pass would be planned for
  */
 type PassesEnd<S extends StrictRJSFSchema> =
   | { readonly settled: FieldPass<S> }
-  | { readonly cycle: readonly Decisions[]; readonly depData: unknown };
+  | { readonly cycle: readonly Cycled<S>[]; readonly depData: unknown };
+
+/** A pass of a cycle, what it was planned with, and the data its defaults leave the field with */
+interface Cycled<S extends StrictRJSFSchema> {
+  readonly decisions: Decisions;
+  readonly pass: FieldPass<S>;
+  readonly filled: unknown;
+}
 
 /** A decision a plan made from its dependency data: whether a condition held, a set of `dependencies` qualified or
  * there was data, or the option chosen of a list
@@ -1526,8 +1681,29 @@ function leafOf<S extends StrictRJSFSchema>(field: DefaultsField<S>): object | u
   return node?.kind === 'schema' && isLeafSchema(node.raw) ? node.raw : undefined;
 }
 
+/** The defaults last computed for a child holding an object or an array, by the snapshot of that data, see
+ * `snapshotOf()`, and what they were computed from, the snapshot standing for the data, under a context marked
+ * `REUSES_DEFAULTS_FLAG`, as `Form`'s is: an edit leaves every other row
+ * of a long list as it was, whose defaults are then not computed again (#3183). The state a call hands back is copied
+ * off them, so no caller holds one. Only a fold that read nothing else of the call is kept: one that asked no
+ * `fieldState` which option a field shows, see `stateAsks`, and recorded no `null` fill, which names the object of the
+ * data it is for. Held by the child's key too, as two children of a field can fold the same data, as an array's
+ * row and the item of its `default` do, but not by its index, so a row an insert or a remove shifts is still found
+ */
+const dataDefaults = new WeakMap<object, Map<string, MemoEntry>>();
+
+/** How many times the fold has asked a `fieldState` which option a field shows, which tells `foldChild()` whether the
+ * fold of a child asked
+ */
+let stateAsks = 0;
+
+/** Whether `held` was computed from `inputs` */
+function isHeldFor(held: MemoEntry | undefined, inputs: readonly unknown[]): held is MemoEntry {
+  return held?.inputs.every((input, index) => Object.is(input, inputs[index])) ?? false;
+}
+
 /** Computes the defaults of the child `child` of a field, memoized across the passes of the field's fixed point, and
- * across calls for a child seeded by a leaf
+ * across calls for a child seeded by a leaf or holding data an earlier call computed it for, see `dataDefaults`
  */
 function foldChild<T, S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
@@ -1536,15 +1712,14 @@ function foldChild<T, S extends StrictRJSFSchema, F extends FormContextType>(
   props: FoldProps<T, S, F>,
   memo: Map<string, MemoEntry> | undefined,
 ): unknown {
-  const inputs = [
+  const inputsOf = (data: unknown, parents: readonly unknown[] = [props.parentDefaults, props.parentConst]) => [
+    ...parents,
     context,
     child.graph,
     seedsKey(child.seeds),
     child.expanded,
     child.fallback,
-    props.parentDefaults,
-    props.parentConst,
-    props.rawFormData,
+    data,
     props.required,
     props.requiredAsRoot,
     props.includeUndefinedValues,
@@ -1553,16 +1728,43 @@ function foldChild<T, S extends StrictRJSFSchema, F extends FormContextType>(
     props.uiSchemaDefinitions,
     props.shouldMergeDefaultsIntoFormData,
     props.isRenderedOption,
+    props.fieldStartsNull,
     props.nullFills?.isCollapsed,
+    props.nullFills?.isAbsent,
     props.leavesOutObjectConst,
     props.inheritsDeclared,
   ];
+  const data = props.rawFormData;
+  const inputs = inputsOf(data);
   const leaf = leafOf(child);
-  let entry = [memo?.get(memoKey), leaf && leafDefaults.get(leaf)].find((held) =>
-    held?.inputs.every((input, index) => Object.is(input, inputs[index])),
+  let entry = [memo?.get(memoKey), leaf && leafDefaults.get(leaf)].find((held) => isHeldFor(held, inputs));
+  // An option's fold reads the parent it is an option of through `optionOf`, which no input stands for
+  const snapshot =
+    entry === undefined &&
+    context[REUSES_DEFAULTS_FLAG] === true &&
+    !props.optionOf &&
+    (Array.isArray(data) || isPlainObject(data))
+      ? snapshotOf(data)
+      : undefined;
+  const dataKey = memoKey.replace(/:\d+$/, '');
+  const held = snapshot && dataDefaults.get(snapshot)?.get(dataKey);
+  // A declared `default` is copied afresh on every call, so the defaults and `const` a row inherits from one are
+  // matched by what they hold, the held entry's own standing in for equal ones
+  const parents = [props.parentDefaults, props.parentConst].map((parent, at) =>
+    held && deepEquals(parent, held.inputs[at]) ? held.inputs[at] : parent,
   );
+  const dataInputs = snapshot && [
+    ...inputsOf(snapshot, parents),
+    props.nullFills?.globalUiOptions,
+    // A field offering options picks one by its data without a `fieldState`, which asks none
+    props.fieldState !== undefined,
+  ];
+  if (dataInputs && isHeldFor(held, dataInputs)) {
+    entry = held;
+  }
   if (entry === undefined) {
     const computed: MemoEntry = { inputs, fills: freshFills(props.nullFills) };
+    const asksBefore = stateAsks;
     computed.value = foldField<T, S, F>(context, child, {
       ...props,
       nullFills: computed.fills,
@@ -1581,6 +1783,16 @@ function foldChild<T, S extends StrictRJSFSchema, F extends FormContextType>(
     if (leaf !== undefined && (typeof computed.value !== 'object' || computed.value === null)) {
       leafDefaults.set(leaf, computed);
     }
+    if (snapshot && dataInputs) {
+      const byChild = dataDefaults.get(snapshot) ?? new Map<string, MemoEntry>();
+      if (stateAsks === asksBefore && computed.fills?.overUndefined.isEmpty !== false) {
+        byChild.set(dataKey, { ...computed, inputs: dataInputs, echoesData: computed.value === data });
+        dataDefaults.set(snapshot, byChild);
+      } else {
+        // An entry for other inputs would only keep what it was computed from alive
+        byChild.delete(dataKey);
+      }
+    }
     entry = computed;
   }
   if (entry.holdsNull) {
@@ -1593,7 +1805,7 @@ function foldChild<T, S extends StrictRJSFSchema, F extends FormContextType>(
   if (entry.reachedDefault) {
     props.onReachedDefault?.();
   }
-  return entry.value;
+  return entry === held && entry.echoesData === true ? data : entry.value;
 }
 
 /** Computes the defaults of a field from its view: the `const`, `default` and parent defaults that apply to it, the
@@ -1737,6 +1949,15 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
         ),
       );
     } else if (xxxOf) {
+      // The value the field is given: the one it inherits, or its own object `const`, which wins over a `default` of its
+      // own as well. A `ui:initialValue` takes the place of either, so an option that can't hold it would drop it. A
+      // `default: null` of its own, or one spelled out as `undefined`, is a default, as it is to the fold, and wins over
+      // the inherited one. A value the field's type can't hold picks no option, since one that holds it would fill the
+      // field with a value its type rejects
+      const isGiven = defaults !== undefined && (constDefault || !(DEFAULT_KEY in schema));
+      const startValue = uiInitialValue !== undefined && !initialDefaultsGenerated ? uiInitialValue : defaults;
+      const givenValue =
+        isGiven && takesValueOf<S>(typedSchemaOf<S, F>(context, view), startValue) ? startValue : undefined;
       const choice = chooseOption<T, S, F>(
         context,
         offering,
@@ -1744,7 +1965,15 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
         rawFormData,
         defaults,
         preferParentDefaults,
+        givenValue,
         props,
+        mergesOwnSubschemas(view.schema)
+          ? (data) => {
+              const { graph, seeds, declared } = view.field;
+              return retrieveField<S, F>(context, rootProvenance<S>(graph, seeds, declared), data);
+            }
+          : undefined,
+        adopted !== undefined,
       );
       isWholeValue = choice.isWholeValue;
       // A list of constants holds one of them whole, as an `enum` does, so a default naming none of them is the field's
@@ -1778,6 +2007,10 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
         const { onHandDown } = props;
         const optionHandDown =
           onHandDown && constDefault ? (optionDefaults: unknown) => onHandDown(optionDefaults, givenConst) : onHandDown;
+        // The value the option starts at is the field's too, so the field keeps its say beside the option's own
+        const fieldStartsFalse = () => allowsFalse<T, S, F>(context, view, props, true, choice.listedConstants);
+        // An array hands its items its own `required`, which says nothing about what an item has to hold
+        const isItem = view.field.edge === 'item' || view.field.edge === 'tupleItem';
         const foldedOption = foldOption<T, S, F>(
           choice.context,
           view,
@@ -1790,10 +2023,24 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
             parentConst,
             inheritsDeclared: reachesDefault,
             onHandDown: optionHandDown,
+            fieldStartsFalse,
+            fieldStartsNull: !isItem && choice.startsNull(),
+            isUnpickedOption: choice.leavesUnpicked,
           },
           initialValue,
           adopted?.choice,
         );
+        // The option of a list left unpicked gives no value, so the field starts as its own type says, at the `false` a
+        // required boolean starts at or the `null` a `null` field holds. Data the defaults replace, which the option
+        // hands back as it stands, is no value either, so the field's start replaces it, as an `enum`'s does
+        const unpickedValue =
+          choice.leavesUnpicked &&
+          (foldedOption === undefined ||
+            (Object.is(foldedOption, rawFormData) &&
+              defaultsReplace(rawFormData, props.requiredAsRoot === true, defaultFormStateBehavior)))
+            ? unpickedStart<T, S, F>(context, view, props, choice.listedConstants)
+            : undefined;
+        const startedOption = unpickedValue === undefined ? foldedOption : unpickedValue;
         // Under the object's own `const`, or the value an ancestor's gives it, a key only the option declares, which the
         // `const` doesn't name and the data doesn't hold, is left out: its default would make the object a value the
         // `const` rejects. A key the `ui:initialValue` names is kept, since that value stands in the `const`'s place, and
@@ -1805,7 +2052,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
           ? [constSchema[CONST_KEY], schema.properties, rawFormData, initialValue]
           : givenObjectConst && [givenObjectConst, schema.properties, rawFormData, defaults, schema.default];
         const optionValue =
-          keeping && isObjectData(foldedOption) ? withoutKeysOutside(foldedOption, keeping) : foldedOption;
+          keeping && isObjectData(startedOption) ? withoutKeysOutside(startedOption, keeping) : startedOption;
         // Data the field takes is its own even where the option it renders through holds none of it, as an option with
         // no value, or one that is no object or takes no object, holds none of object data. Its defaults are merged
         // beneath the data, as an object field's are
@@ -1980,16 +2227,16 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
 
 /** Whether the field of `view` holds the `null` a `null` schema allows as its one value, so a missing value is that
  * value, as is its `default: null`. An option of `type: 'null'` itself is the exception, since `MultiSchemaField`
- * renders no field for it; one that is `null` only through a `type` list renders `NullField`. The type is read off the
- * schema as the field renders it, its `allOf` and `if` merged, and an optional object the Optional Data Controls show
- * collapsed renders none of its fields
+ * renders no field for it, unless its field starts at the option's `null`, see `chooseOption()`; one that is `null` only
+ * through a `type` list renders `NullField`. The type is read off the schema as the field renders it, its `allOf` and
+ * `if` merged, and an optional object the Optional Data Controls show collapsed renders none of its fields
  */
 function rendersNull<T, S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
   view: DefaultsView<S>,
-  { isRenderedOption, nullFills }: FoldProps<T, S, F>,
+  { isRenderedOption, fieldStartsNull, isUnpickedOption, nullFills }: FoldProps<T, S, F>,
 ): boolean {
-  if (nullFills?.isCollapsed) {
+  if (nullFills?.isCollapsed || isUnpickedOption) {
     return false;
   }
   const { schema } = view;
@@ -1999,7 +2246,10 @@ function rendersNull<T, S extends StrictRJSFSchema, F extends FormContextType>(
     mayHoldNullType(schema, view.graph.rawRoot)
       ? mergedSchemaOf<S, F>(context, view)
       : schema;
-  return !(isRenderedOption && rendered.type === 'null') && getSchemaType<S>(rendered) === 'null';
+  if (isRenderedOption && fieldStartsNull && listsOnlyNull(rendered)) {
+    return true;
+  }
+  return !(isRenderedOption && !fieldStartsNull && rendered.type === 'null') && getSchemaType<S>(rendered) === 'null';
 }
 
 /** Returns `value` with every array and plain object in it copied, as `ownValue()` copies a `default`. Anything else,
@@ -2039,7 +2289,10 @@ export function ownValue<V>(value: V): V {
 }
 
 /** Returns the index of the option a field offering `options` shows, as `fieldState` says, or -1 without a
- * `fieldState`, for a select, or for an index naming none of the options, see `fieldShownOption()`
+ * `fieldState`, for a select, or for an index naming none of the options, see `fieldShownOption()`. A list an `allOf`
+ * entry offers a field holding no list of its own is shown among the options the field renders, `renderedList()`, the
+ * product its merge makes of the lists, which is the list the form stores the field's pick for; it is retrieved only
+ * once a `fieldState` asks
  */
 function shownOptionIndex<T, S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
@@ -2047,10 +2300,12 @@ function shownOptionIndex<T, S extends StrictRJSFSchema, F extends FormContextTy
   options: readonly S[],
   rawFormData: unknown,
   { fieldState, fieldPath }: FoldProps<T, S, F>,
+  renderedList: () => readonly unknown[] | undefined,
 ): number {
   if (!fieldState || rendersOptionsAsSelect<S>(view.schema, options)) {
     return -1;
   }
+  stateAsks += 1;
   return fieldShownOption<S, F>(
     context,
     fieldState,
@@ -2059,6 +2314,7 @@ function shownOptionIndex<T, S extends StrictRJSFSchema, F extends FormContextTy
     options,
     view.graph.rawRoot,
     rawFormData,
+    renderedList(),
   );
 }
 
@@ -2067,10 +2323,13 @@ interface OfferingSchema<S extends StrictRJSFSchema> extends Seeding<S> {
   readonly schema: S;
 }
 
-/** Picks the option of a field offering `anyOf`/`oneOf` options that it shows, or else the one its data, or its
- * default, matches, and the context the option's defaults are computed in. The option a `fieldState` says the field
- * shows is matched as the field on screen matches it, over its options retrieved for its data; otherwise each option
- * is scored where it is declared, or where the merge that rebuilt its list adopted it.
+/** Picks the option of a field offering `anyOf`/`oneOf` options that it shows, or else the one its data, or the value
+ * it starts at, `givenValue` or its own `default`, matches, and the context the option's defaults are computed in. The
+ * option a `fieldState` says the field shows is matched as the field on screen matches it, over its options retrieved
+ * for its data. Otherwise, for a field merging subschemas of its own, a list its merge rebuilds where `rendered`, the
+ * field as `SchemaField` retrieves it for the value matched, renders it is scored as rendered, whether the list is the
+ * field's own or one an `allOf` member offers, and each option of any other list is scored where it is declared, or
+ * where the merge that rebuilt its list adopted it.
  */
 function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
@@ -2079,12 +2338,19 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   rawFormData: unknown,
   defaults: unknown,
   preferParentDefaults: boolean,
+  givenValue: unknown,
   props: FoldProps<T, S, F>,
+  rendered: ((data: unknown) => S) | undefined,
+  adoptsList: boolean,
 ): {
   context: SchemaContext<S, F>;
   index: number;
+  /** Whether the field starts at `null` where the option is a `null` one and the field is no array item */
+  startsNull: () => boolean;
   isWholeValue: boolean;
   offersConstants: boolean;
+  listedConstants: S[] | undefined;
+  leavesUnpicked: boolean;
   rendersAsSelect: boolean;
   wholeOptions: S[] | undefined;
 } {
@@ -2101,44 +2367,65 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const offersConstants = isConstantOptionList<S>(constants);
   const wholeOptions = isWholeValue && offersConstants ? constants : undefined;
   const picksWholeOption = wholeOptions !== undefined;
-  // Checked on the schema rather than on the keyword read, so a `oneOf` beside the `anyOf` that is read still skips,
-  // unless it is empty, which counts as no option list here as it does for the keyword read
+  // The deprecated `skipOneOf` takes no `const` of any option of a `oneOf` on a primitive or untyped field, a list of
+  // constants or not, nor any of a `oneOf` of object or array constants that a select picks whole. Checked on the
+  // schema rather than on the keyword read, so a `oneOf` beside the `anyOf` that is read still skips, unless it is
+  // empty, which counts as no option list here as it does for the keyword read
   const skipsOneOfConstants =
     Boolean(schema[ONE_OF_KEY]?.length) &&
     !Array.isArray(type) &&
     (PRIMITIVE_TYPES.includes(type) || picksWholeOption) &&
     defaultFormStateBehavior?.constAsDefaults === 'skipOneOf';
-  // If we are in a oneOf of a primitive type, or of whole object or array values, then we want to pass
-  // constAsDefaults as 'never' for the recursion
-  const optionContext: SchemaContext<S, F> = skipsOneOfConstants
-    ? { ...context, defaultFormStateBehavior: { ...defaultFormStateBehavior, constAsDefaults: 'never' } }
-    : context;
-  // A whole value is picked as it stands, so an inherited default naming one of the options is the one to pick. An
-  // ancestor default that wins picks the option too, so the option it is checked against is one that can hold it; one
-  // no option holds gives way, so the field's own default picks the option, as it does with no ancestor default. A list
-  // of constants is a select holding one of them whole, as an `enum` is, so where the field has no `default` of its own
-  // the inherited one picks among them whatever the precedence, rather than the first constant replacing it
+  // A list of several constants is a choice the user has yet to make, as an `enum` is, so none of them is the field's
+  // default unless `constAsDefaults` is explicitly `'always'`. A list of one leaves nothing to choose, so its constant
+  // fills as a `default` would, giving way to a declared one. The option is folded with `constAsDefaults: 'never'`,
+  // which takes none of its constants
+  const leavesUnpicked =
+    defaultFormStateBehavior?.constAsDefaults !== 'always' && offersConstants && constants.length > 1;
+  const optionContext: SchemaContext<S, F> =
+    skipsOneOfConstants || leavesUnpicked ? takingNoConstants(context) : context;
+  // An ancestor default that wins picks the option, so the option it is checked against is one that can hold it; one no
+  // option holds gives way, so the field's own default picks the option, as it does with no ancestor default
   const ancestorPicks =
-    (preferParentDefaults || (offersConstants && schema.default === undefined && defaults !== undefined)) &&
+    preferParentDefaults &&
     options.some((option, index) => optionTakesValueOf<S, F>(context, view, key, index, option, defaults));
-  // A `default: null` of its own is a default, which wins over the inherited one as it does for any other field
-  const inheritedDefault = ancestorPicks || schema.default === undefined ? defaults : schema.default;
+  // A field given a value is matched by it, whatever the precedence: the option's fold is handed that value as its
+  // parent's defaults, so an option that can't hold it would drop it
+  const ownPick = givenValue === undefined ? schema.default : givenValue;
+  const defaultToMatch = ancestorPicks ? defaults : ownPick;
   // Data the defaults replace, as a `NaN`, is matched as no data, by the default that replaces it
   const heldData = defaultsReplace(rawFormData, props.requiredAsRoot === true, defaultFormStateBehavior)
     ? undefined
     : rawFormData;
-  const valueToMatch = heldData ?? (picksWholeOption || ancestorPicks ? inheritedDefault : schema.default);
+  const valueToMatch = heldData ?? defaultToMatch;
   // A constant option equal to the value is the one it picked, whatever the validator makes of the others
   const equalOptionIndex = picksWholeOption
     ? wholeOptions.findIndex((option) => deepEquals(toConstant<S>(option), valueToMatch))
     : -1;
   // The option a field shows is the one it renders, which can be another than its data matches, as after a switch to
   // an option the data fits no better than the one before. A field holding no data yet is matched by its `default`
+  // A list an `allOf` entry offers a field holding none of its own is one the form stores no pick for: it picks among
+  // the options the field renders, the product the merge makes of the lists
+  const renderedList = (): unknown[] | undefined =>
+    adoptsList && rendered ? Reflect.get(rendered(rawFormData), key) : undefined;
   const shownIndex =
     picksWholeOption || rawFormData === undefined
       ? -1
-      : shownOptionIndex<T, S, F>(context, view, options, rawFormData, props);
-  const pickedIndex = picksWholeOption ? equalOptionIndex : shownIndex;
+      : shownOptionIndex<T, S, F>(context, view, options, rawFormData, props, renderedList);
+  // With no option stored, a list an `allOf` rebuilt is scored as the field renders it, so the first render picks the
+  // option an edit or a reset goes on to show
+  const renderedIndex =
+    picksWholeOption || shownIndex !== -1 || valueToMatch === undefined || !rendered
+      ? shownIndex
+      : (rebuiltOptionPick<S, F>(
+          context,
+          Reflect.get(rendered(valueToMatch), key),
+          options,
+          rootSchema,
+          valueToMatch,
+          getDiscriminatorFieldFromSchema<S>(schema),
+        ) ?? -1);
+  const pickedIndex = picksWholeOption ? equalOptionIndex : renderedIndex;
   const index =
     pickedIndex !== -1
       ? pickedIndex
@@ -2147,16 +2434,39 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
           rootSchema,
           valueToMatch,
           options,
-          0,
+          -1,
           false,
           getDiscriminatorFieldFromSchema<S>(schema),
-          { seeding: view, keyword: key },
+          { seeding: view, keyword: key, offeredBy: view.schema },
         );
+  // A required field can't be submitted without a value, and its selector offers no way to choose the option it already
+  // shows, so one holding no data starts at the `null` of a `null` option it shows. One the user switched to another
+  // option holds nothing yet, and no `null` fits a field whose own `type` leaves it out
+  const startsNull = () => {
+    if (
+      !props.required ||
+      rawFormData !== undefined ||
+      props.nullFills?.isAbsent ||
+      // Asked before the retrieve and the `fieldState`, whose answer keeps the fold from being reused
+      !mayHoldNullType(options[index], rootSchema)
+    ) {
+      return false;
+    }
+    const own = rendered ? rendered(rawFormData) : view.schema;
+    if (own.nullable !== true && !typeAllows(own.type, null)) {
+      return false;
+    }
+    const shown = shownOptionIndex<T, S, F>(context, view, options, rawFormData, props, renderedList);
+    return shown === -1 || shown === index;
+  };
   return {
     context: optionContext,
     index,
+    startsNull,
     isWholeValue,
     offersConstants,
+    listedConstants: offersConstants ? constants : undefined,
+    leavesUnpicked,
     rendersAsSelect: rendersOptionsAsSelect<S>(select, constants),
     wholeOptions,
   };
@@ -2210,15 +2520,18 @@ function foldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const rootSchema = graph.rawRoot;
   const remaining = withoutKeys(schema, key);
   const chosen = new Set(view.options.chosen).add(options);
-  // Which of the two the field is gets asked of it with its `allOf` merged, as the fields ask it, since its `type` can
-  // come through one. A field naming one type already has it, which an `allOf` can't change, so it is spared the merge
-  const fieldSchema =
-    ALL_OF_KEY in remaining && typeof getSchemaType<S>(remaining) !== 'string'
-      ? retrieveSchema<unknown, S, F>(context, remaining, rootSchema, props.rawFormData)
-      : remaining;
+  // Which of the two the field is gets asked of it as the fields ask it
+  const fieldSchema = fieldTypeSchema<S, F>(context, remaining, rootSchema, props.rawFormData);
   const listedOption: unknown = options[index];
   const rendersOwnField = rendersOwnFieldBesideOption<S>(fieldSchema, listedOption);
-  const optionUiSchema = getOptionUiSchema<T, S, F>(props.uiSchema, key, index);
+  // An entry of the field's uiSchema list describes the option of its list as written that the option was built from,
+  // as the field reads it, see `renderedOptionsUiSchema()`
+  const written = Array.isArray(props.uiSchema?.[key]) ? seedsWrittenList<S>(graph, field.seeds, key) : undefined;
+  const writtenIndex =
+    written === undefined || written === options
+      ? undefined
+      : writtenOptionIndices<S>(options, written, rootSchema)?.[index];
+  const optionUiSchema = getOptionUiSchema<T, S, F>(props.uiSchema, key, writtenIndex ?? index);
   const retrievedOption = isSchemaObject<S>(listedOption)
     ? () => props.passes.retrieveOnce(listedOption, 'option', listedOption, view.depData)
     : undefined;
@@ -2319,7 +2632,7 @@ function foldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
     return foldView<T, S, F>(context, { ...optionView, options: { ...optionView.options, chosen } }, branchProps);
   }
   const optionNode = choice.options[index];
-  const selections = new Map(view.options.selections).set(choice.provider, index);
+  const selections = new Map(view.options.selections).set(selectionKey(choice), index);
   // A field read whole merges its own `allOf` and `if`, but its option is read as the same option under a property is
   const optionPolicy = field.retrieves
     ? planUnretrieved(context, {
@@ -2348,23 +2661,24 @@ function foldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
     return foldView<T, S, F>(context, merged, branchProps);
   }
   // The option as rendered is planned from where the field's settled plan offers it, and cut where that plan was cut
+  const offered = merged.choices.filter(({ list }) => list === options).slice(0, 1);
   const optionAlone = buildPlan<S, F>({
     context,
     graph,
-    seeds: merged.choices
-      .filter(({ list }) => list === options)
-      .slice(0, 1)
-      .map(({ refPath }) => ({ node: optionNode, refPath })),
+    seeds: offered.map(({ refPath }) => ({ node: optionNode, refPath })),
     data: view.data,
     depData: view.depData,
-    policy: policyFor(
-      context,
-      graph,
-      inherited.optionPolicy?.allOf ?? view.allOf,
-      inherited.optionPolicy?.conditions ?? view.conditions,
-      NO_OPTIONS.selections,
-      merged.collapsed,
-    ),
+    policy: {
+      ...policyFor(
+        context,
+        graph,
+        inherited.optionPolicy?.allOf ?? view.allOf,
+        inherited.optionPolicy?.conditions ?? view.conditions,
+        NO_OPTIONS.selections,
+        merged.collapsed,
+      ),
+      declared: offered.map(({ declared }) => declared)[0],
+    },
   });
   const rendered = renderOption<S>(remaining, optionAlone.schema);
   return foldView<T, S, F>(
@@ -2583,8 +2897,9 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
   const computed: GenericObjectType = {};
   // Whether the property `key`, seeded by `seeds`, takes a `const`: one of its own, the object's `const` for it, or one
   // its `allOf` or unmerged `if`/`then` brings in, read from its schema merged for its data where a merge can reach
-  // one, as the fold takes it. Worked out only where a default is added, as the data holds most keys on an edit, and
-  // then once
+  // one, as the fold takes it. A `then`/`else` of a property the data leaves out is not counted, so the setting still
+  // decides whether such a property is added. Worked out only where a default is added, as the data holds most keys on
+  // an edit, and then once
   const constCheck = (key: string, graph: SchemaGraph<S>, seeds: readonly Seed[], readProperty: S) => {
     let holdsConst: boolean | undefined;
     return () => {
@@ -2600,6 +2915,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
               formData[key],
               () => rootProvenance<S>(graph, seeds),
               (field) => retrieveField<S, F>(context, field, formData[key]),
+              formData[key] !== undefined,
             ) !== undefined));
       return holdsConst;
     };
@@ -2665,6 +2981,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
   // leaves the `allOf`'s properties out beside `additionalProperties: false`. Each key is asked about in several places,
   // so it is worked out once per call, from the graph first, so the field is merged only for a key its `allOf` declares
   const allOfField = ALL_OF_KEY in view.schema ? fieldOfView<S>(view) : undefined;
+  const allOfCloses = allOfField?.seeds.some(({ node }) => constFillersOf<S>(allOfField.graph, node).closes) === true;
   const allOfKeys = new Map<string, boolean>();
   let leftOutAdoptedKeys: ReadonlySet<string> | undefined;
   // A key only an option adopted from a list the `allOf` offers declares is left out where merging the field with the
@@ -2716,12 +3033,24 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
   const isComputed = (key: string) => isDeclared(key) || unmergedProperties.has(key) || declaredInAllOf(key);
   const ownProperties = [...propertyKeys, ...unmergedProperties.keys()].map((key) => {
     const skipsBranchDefaults = unmergedProperties.has(key);
-    const propertySchema = unmergedProperties.get(key) ?? getPropertySchema<S>(schema, key);
+    // A property the merge of the field's `allOf` leaves out, as an `unevaluatedProperties` in it rejects the key, takes
+    // no value, as one whose schema is `false`, so it is read as that. The field is merged only where its scope holds
+    // that keyword
+    const leftOut =
+      !skipsBranchDefaults &&
+      allOfCloses &&
+      getByPath(mergedSchemaOf<S, F>(context, view).properties, key) === undefined;
+    const propertySchema = leftOut
+      ? (false as unknown as S)
+      : (unmergedProperties.get(key) ?? getPropertySchema<S>(schema, key));
     // A key the fold left unmerged has no seed under the object's `properties`, so it is seeded where the field as
     // `SchemaField` retrieves it declares it, its `$ref`, recursion and `dependencies` with it, rather than from the
     // `additionalProperties` or `patternProperties` its seeds in the fold would be
     const seeding = skipsBranchDefaults ? retrievedView() : view;
-    const { seeds, edge } = childSeeds(seeding, key);
+    const declared = childSeeds(seeding, key);
+    // A property whose schema is `false` takes no value, so it is folded from no seeds rather than from a declaration
+    // of it holding a default, which the merge found no value to meet
+    const { seeds, edge } = Object.is(propertySchema, false) ? { ...declared, seeds: [] } : declared;
     // A property written as a `$ref` keeps its `const` and `type` in the definition it names, which is read where the
     // declaration holding that `$ref` sits, since a property declared twice is merged into one no graph holds
     const readProperty = isSchemaObject<S>(propertySchema)
@@ -2848,26 +3177,39 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
       );
       return { ...folded, value: parentDefaults === undefined && !folded.holdsNull ? undefined : over(folded.value) };
     };
-    // Compute the defaults for this node, with the parent defaults we might have from a previous run: defaults[key].
-    let property = foldProperty(propertyNullFills === nullFills ? `property:${key}` : `collapsed:${key}`, {
-      ...ownProps,
-      nullFills: propertyNullFills,
-    });
-    if (propertyNullFills !== nullFills) {
-      // Its own defaults can add it all the same, and an object added with a value renders its fields, whose `null`s
-      // it then holds, as it does once the user adds it
+    const addedValue = (value: unknown): unknown => {
       const added: GenericObjectType = {};
       maybeAddDefaultToObject(
         added,
         key,
-        property.value,
+        value,
         includeUndefinedValues,
         required,
         declaredIn.required,
         defaultFormStateBehavior?.emptyObjectFields,
         hasConst(),
       );
-      if (isFormDataAvailable(added[key])) {
+      return added[key];
+    };
+    const isCollapsed = propertyNullFills !== nullFills;
+    // Compute the defaults for this node, with the parent defaults we might have from a previous run: defaults[key].
+    let property = foldIfAdded(
+      propertyNullFills,
+      !isCollapsed &&
+        !ownProps.required &&
+        ownProps.rawFormData === undefined &&
+        mayHoldNullType(propertySchema, rootSchema),
+      (fills, memoPrefix) =>
+        foldProperty(`${memoPrefix}${isCollapsed ? 'collapsed' : 'property'}:${key}`, {
+          ...ownProps,
+          nullFills: fills,
+        }),
+      ({ value, holdsNull }) => holdsNull || isFormDataAvailable(addedValue(value)),
+    );
+    if (isCollapsed) {
+      // Its own defaults can add it all the same, and an object added with a value renders its fields, whose `null`s
+      // it then holds, as it does once the user adds it
+      if (isFormDataAvailable(addedValue(property.value))) {
         // Such an object starts out without a value where only an object `const` gives it one, its own, a branch's or
         // its option's, as an empty default would: the `const` is its value once the user adds it. Whatever else gives
         // it a value, a default or `const` of its properties, a default of its own, a `ui:initialValue` or the
@@ -3039,14 +3381,16 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
       if (child === undefined) {
         return;
       }
-      const { value, holdsNull } = foldReporting(
-        context,
-        `additional:${key}`,
-        child,
-        // Matches ObjectField's convention for properties added by `additionalProperties`: they all share
-        // `uiSchema.additionalProperties` rather than each having its own dynamically-named entry in `uiSchema`.
-        childProps(key, ADDITIONAL_PROPERTIES_KEY),
-        key,
+      // Matches ObjectField's convention for properties added by `additionalProperties`: they all share
+      // `uiSchema.additionalProperties` rather than each having its own dynamically-named entry in `uiSchema`.
+      const extraKeyProps = childProps(key, ADDITIONAL_PROPERTIES_KEY);
+      const { value, holdsNull } = foldIfAdded(
+        nullFills,
+        !extraKeyProps.required && !Object.hasOwn(formData, key) && mayHoldNullType(extraKeysField, rootSchema),
+        (fills, memoPrefix) =>
+          foldReporting(context, `${memoPrefix}additional:${key}`, child, { ...extraKeyProps, nullFills: fills }, key),
+        (absent) =>
+          absent.holdsNull || includeUndefinedValues === true || writesPropertyDefault(absent.value, false, required),
       );
       // Added whatever the form's settings say, below, so its `null` only has to reach the objects above
       if (holdsNull) {
@@ -3086,19 +3430,28 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     Object.keys(formData)
       .filter((key) => !isComputed(key) && isPinned(key))
       .forEach((key) => {
-        const { value, holdsNull } = foldReporting(
-          nullsOnly,
-          `additionalNull:${key}`,
-          child,
-          {
-            rawFormData: getByPath(formData, key),
-            initialDefaultsGenerated,
-            uiSchema: getByPath<UiSchema<T, S, F> | undefined>(uiSchema, ADDITIONAL_PROPERTIES_KEY),
-            uiSchemaDefinitions,
-            nullFills,
-            ...childPathProps<T, S, F>(props, key),
-          },
-          key,
+        const keyData: unknown = getByPath(formData, key);
+        // The value set below replaces the data, so the `null` a required field would start at is no reason to put an
+        // object in place of the `null`, array or other value the user left
+        const { value, holdsNull } = foldIfAdded(
+          nullFills,
+          !isObjectData(keyData),
+          (fills, memoPrefix) =>
+            foldReporting(
+              nullsOnly,
+              `${memoPrefix}additionalNull:${key}`,
+              child,
+              {
+                rawFormData: keyData,
+                initialDefaultsGenerated,
+                uiSchema: getByPath<UiSchema<T, S, F> | undefined>(uiSchema, ADDITIONAL_PROPERTIES_KEY),
+                uiSchemaDefinitions,
+                nullFills: fills,
+                ...childPathProps<T, S, F>(props, key),
+              },
+              key,
+            ),
+          (absent) => absent.holdsNull || (Array.isArray(keyData) && Array.isArray(absent.value)),
         );
         if (holdsNull) {
           setOwn(computed, key, value);
@@ -3284,26 +3637,36 @@ function branchNullFills<T, S extends StrictRJSFSchema, F extends FormContextTyp
         uiSchema,
         hasSchemaMarker(propertySchema, ADDITIONAL_PROPERTY_FLAG) ? ADDITIONAL_PROPERTIES_KEY : key,
       );
-      const { value, holdsNull } = foldReporting(
-        nullsOnly,
-        `branch:${key}`,
-        child,
-        {
-          rawFormData: propertyFormData,
-          uiSchema: propertyUiSchema,
-          uiSchemaDefinitions,
-          // An optional object the Optional Data Controls render while it has no value is left out with its `null`s, as
-          // one the object names is: under these settings nothing else could add it
-          nullFills: nullFillsForProperty<T, S, F>(context, child, propertySchema, {
-            uiSchema: propertyUiSchema,
-            uiSchemaDefinitions,
-            nullFills,
-            isRequired: rendered.required?.includes(key),
-            formData: propertyFormData,
-          }),
-          ...childPathProps<T, S, F>(props, key),
-        },
-        key,
+      const isRequired = rendered.required?.includes(key);
+      // An optional object the Optional Data Controls render while it has no value is left out with its `null`s, as
+      // one the object names is: under these settings nothing else could add it
+      const propertyNullFills = nullFillsForProperty<T, S, F>(context, child, propertySchema, {
+        uiSchema: propertyUiSchema,
+        uiSchemaDefinitions,
+        nullFills,
+        isRequired,
+        formData: propertyFormData,
+      });
+      const { value, holdsNull } = foldIfAdded(
+        propertyNullFills,
+        !isRequired && propertyFormData === undefined,
+        (fills, memoPrefix) =>
+          foldReporting(
+            nullsOnly,
+            `${memoPrefix}branch:${key}`,
+            child,
+            {
+              required: isRequired,
+              rawFormData: propertyFormData,
+              uiSchema: propertyUiSchema,
+              uiSchemaDefinitions,
+              nullFills: fills,
+              ...childPathProps<T, S, F>(props, key),
+            },
+            key,
+          ),
+        // Only a `null` adds an optional property under these settings
+        (absent) => absent.holdsNull,
       );
       return holdsNull ? [{ key, value }] : [];
     });
@@ -3643,16 +4006,12 @@ function typeDefaults<T, S extends StrictRJSFSchema, F extends FormContextType>(
       return arrayDefaults<T, S, F>(context, view, props, defaults, givenConst, reachesDefault);
     }
     case 'boolean': {
-      // A required boolean with no explicit default gets false — it must be
-      // present in the submitted data, and false is the natural zero-value.
-      // `requiredBooleanDefault: 'skip'` opts out for forms that treat an
-      // unanswered boolean as a distinct state and rely on `required` to flag it.
-      const requiredBooleanDefault = context.defaultFormStateBehavior?.requiredBooleanDefault;
+      // The option of a list left unpicked is no value of the field, which fills itself, see `unpickedStart()`. The
+      // value folds as a boolean here, so a field that neither types nor lists it holds one
       if (
-        requiredBooleanDefault !== 'skip' &&
-        !(SKIPS_DEFAULTS in context) &&
-        props.required &&
-        defaults === undefined
+        !props.isUnpickedOption &&
+        defaults === undefined &&
+        startsRequiredFalse<T, S, F>(context, props, () => allowsFalse<T, S, F>(context, view, props, true))
       ) {
         return false;
       }
@@ -3663,13 +4022,145 @@ function typeDefaults<T, S extends StrictRJSFSchema, F extends FormContextType>(
   }
 }
 
+/** Whether a required boolean with no explicit default starts at `false`: it must be present in the submitted data, and
+ * `false` is the natural zero-value. `requiredBooleanDefault: 'skip'` opts out for forms that treat an unanswered boolean
+ * as a distinct state and rely on `required` to flag it. A field that isn't a boolean, or lists its values without
+ * `false`, never holds it, so it is left for validation to report missing rather than started invalid, see
+ * `startsFalse()`
+ */
+function startsRequiredFalse<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  { required }: FoldProps<T, S, F>,
+  fieldAllowsFalse: () => boolean,
+): boolean {
+  return (
+    context.defaultFormStateBehavior?.requiredBooleanDefault !== 'skip' &&
+    !(SKIPS_DEFAULTS in context) &&
+    required === true &&
+    fieldAllowsFalse()
+  );
+}
+
+/** What a field offering a list of several constants left unpicked starts at, where its option gives nothing: `false`
+ * for a required boolean, see `startsRequiredFalse()`, or the `null` a field whose own type is `null` holds, see
+ * `rendersNull()`. The list decides, not the constant its option holds, so a list whose first constant is `null` or
+ * `false` starts as it would with that constant anywhere else in it, as an `enum` does. The list, `constants`, says
+ * whether the value is a boolean, so a list of strings in an option of a field that types and lists nothing is none
+ */
+function unpickedStart<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  view: DefaultsView<S>,
+  props: FoldProps<T, S, F>,
+  constants: S[] | undefined,
+): false | null | undefined {
+  if (
+    startsRequiredFalse<T, S, F>(context, props, () => allowsFalse<T, S, F>(context, view, props, false, constants))
+  ) {
+    return false;
+  }
+  if (rendersNull<T, S, F>(context, view, props)) {
+    props.onNullFill?.();
+    return null;
+  }
+  return undefined;
+}
+
+/** Whether a required boolean the field of `view` may start at `false`: its own listed values allow it, see
+ * `viewStartsFalse()`, and so does each field it is the option of, see `FoldProps.fieldStartsFalse`. The value is one
+ * the option a field starts on holds, so a list the option makes, its `enum`, `const` or list of constants, counts as
+ * much as the field's own: `{ anyOf: [{ enum: [true, null] }, { const: true }] }` never holds `false`. `isBoolean`
+ * says whether the value is known to be a boolean where the field's own schema neither types nor lists it; once the
+ * field allows `false`, its value is one, so the fields above it are asked with that known
+ */
+function allowsFalse<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  view: DefaultsView<S>,
+  props: FoldProps<T, S, F>,
+  isBoolean: boolean,
+  constants?: S[],
+): boolean {
+  return viewStartsFalse<S, F>(context, view, isBoolean, constants) && (props.fieldStartsFalse?.() ?? true);
+}
+
+/** The schema whose `type`, `enum` and `const` say what the field of `view` holds: the merged one where an `allOf` or a
+ * condition can bring any of them
+ */
+function typedSchemaOf<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  view: DefaultsView<S>,
+): S {
+  const { schema } = view;
+  return ALL_OF_KEY in schema || IF_KEY in schema ? mergedSchemaOf<S, F>(context, view) : schema;
+}
+
+/** Whether a required boolean the field of `view` is starts at `false`, see `startsFalse()`: its `type`, `enum` and
+ * `const` are read with its `allOf` and condition merged, see `typedSchemaOf()`, so one an `allOf` or the branch its
+ * condition takes brings counts as its own. `constants` are those of the list of constant `anyOf`/`oneOf` options the
+ * field offers, as `chooseOption()` reads it
+ */
+function viewStartsFalse<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  view: DefaultsView<S>,
+  isBoolean: boolean,
+  constants?: S[],
+): boolean {
+  return startsFalse<S>(typedSchemaOf<S, F>(context, view), isBoolean, constants);
+}
+
+/** The values `schema` lists: those of its `enum` and `const` and `constants`, where each lists any. A `const` that is
+ * an Ajv `$data` reference, or spelled out as `undefined`, lists no value
+ */
+function listedValues<S extends StrictRJSFSchema>(schema: S, constants: S[] = []): unknown[] {
+  const listedConst = constValueOf<S>(schema);
+  const listed: unknown[] = constants.map((option) => toConstant<S>(option));
+  if (Array.isArray(schema.enum)) {
+    listed.push(...schema.enum);
+  }
+  if (listedConst !== undefined) {
+    listed.push(listedConst);
+  }
+  return listed;
+}
+
+/** Whether `schema` holds a boolean: its `type` is `boolean`, alone or beside `null`, or names `boolean` and every value
+ * it lists, see `listedValues()`, is a boolean or `null`, or, with no `type`, it lists values and every one is, so a
+ * list mixing `false` with values of other types isn't one. With no `type` and nothing listed the schema doesn't say,
+ * so `isBoolean`, what the caller knows of the value from elsewhere, decides
+ */
+function isBooleanSchema<S extends StrictRJSFSchema>(schema: S, constants?: S[], isBoolean = false): boolean {
+  const listed = listedValues<S>(schema, constants);
+  const listsBooleans = listed.every((value) => typeof value === 'boolean' || value === null);
+  if (schema.type === undefined) {
+    return listed.length > 0 ? listsBooleans : isBoolean;
+  }
+  const types: unknown[] = Array.isArray(schema.type) ? schema.type : [schema.type];
+  return types.includes('boolean') && (listsBooleans || types.every((type) => type === 'boolean' || type === 'null'));
+}
+
+/** Whether `schema` is a boolean, see `isBooleanSchema()`, that lists `false` among its values, or lists none. Only
+ * listed values count, so an exclusion through another keyword, such as a `not`, is not looked for. The option a field
+ * starts on is asked on its own, see `allowsFalse()`
+ */
+function startsFalse<S extends StrictRJSFSchema>(schema: S, isBoolean: boolean, constants: S[] = []): boolean {
+  const listedConst = constValueOf<S>(schema);
+  return (
+    isBooleanSchema<S>(schema, constants, isBoolean) &&
+    (!Array.isArray(schema.enum) || schema.enum.includes(false)) &&
+    (listedConst === undefined || listedConst === false) &&
+    (!constants.length || constants.some((option) => toConstant<S>(option) === false))
+  );
+}
+
 /** Returns the field a call to one of the exported helpers starts from: `rawSchema` as a call root of the graph of
  * `rootSchema`. A subschema `retrieveSchema()` handed out is the field it was handed out for, so its `$ref`s resolve in
  * the resource it sits in, as retrieving it resolves them; its ref path restarts all the same
  */
 function callRoot<S extends StrictRJSFSchema>(rootSchema: S | undefined, rawSchema: S): DefaultsField<S> {
-  const { graph, seeds } = fieldOf<S>(parseSchemaGraph<S>(rootSchema ?? schemaFrom(rawSchema, {})), rawSchema);
-  return { graph, seeds: restartSeeds(seeds), expanded: false, edge: 'root' };
+  const { graph, seeds, declared } = fieldOf<S>(
+    parseSchemaGraph<S>(rootSchema ?? schemaFrom(rawSchema, {})),
+    rawSchema,
+  );
+  return { graph, seeds: restartSeeds(seeds), expanded: false, edge: 'root', declared };
 }
 
 /** The view the exported helpers read `rawSchema` through: the schema as it stands, or, for one with an `if` (unless
@@ -3740,22 +4231,54 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
   let handedDown: HandedDown = { defaults: undefined, givenConst: undefined };
   let reachedDefault = false;
   // A handed-out schema stands for the field it was retrieved from, which the fold would plan again with no data. A copy
-  // is planned from its own keywords, in the field's place, so its `$ref`s resolve where they were written
-  const read = isHandedOut(schema) ? { ...schema } : schema;
+  // is planned from its own keywords, in the field's place, so its `$ref`s resolve where they were written. The extra
+  // keys `retrieveSchema()` stubbed among its properties are the data's, so they are left out: with no data the fold
+  // reaches an extra key only through the object's default, by the subschemas that take it, as it does on mount, not
+  // through a stub that merged an `allOf` the fill may skip
+  const properties = Object.entries(schema.properties ?? {});
+  const unstubbed = properties.filter(([, property]) => !hasSchemaMarker(property, ADDITIONAL_PROPERTY_FLAG));
+  let read = schema;
+  if (unstubbed.length < properties.length) {
+    read = { ...schema, properties: Object.fromEntries(unstubbed) };
+  } else if (isHandedOut(schema)) {
+    read = { ...schema };
+  }
   const parentDefaults = fill.inheritedDefault;
-  const value = foldField<unknown, S, F>(context, callRoot<S>(rootSchema, read), {
-    parentDefaults,
-    // What a fill hands down is what its field's own defaults gave it, see `FieldFill.inheritedDefault`
-    inheritsDeclared: parentDefaults !== undefined,
-    parentConst: fill.inheritedConst,
-    required: fill.isRequired,
-    onHandDown: (defaults, givenConst) => {
-      handedDown = { defaults, givenConst };
+  const { value } = foldIfAdded(
+    // Shared as `getDefaultFormState()` shares them, since only they tell an optional object nothing adds, see
+    // `NullFills.isAbsent`
+    { overUndefined: new KeysByObject() },
+    fill.isProperty === true && !fill.isRequired && mayHoldNullType(read, rootSchema),
+    (nullFills) => {
+      let holdsNull = false;
+      const filled = foldField<unknown, S, F>(context, callRoot<S>(rootSchema, read), {
+        parentDefaults,
+        // What a fill hands down is what its field's own defaults gave it, see `FieldFill.inheritedDefault`
+        inheritsDeclared: parentDefaults !== undefined,
+        parentConst: fill.inheritedConst,
+        required: fill.isRequired,
+        nullFills,
+        onNullFill: () => {
+          holdsNull = true;
+        },
+        onHandDown: (defaults, givenConst) => {
+          handedDown = { defaults, givenConst };
+        },
+        onReachedDefault: () => {
+          reachedDefault = true;
+        },
+      });
+      return { value: filled, holdsNull };
     },
-    onReachedDefault: () => {
-      reachedDefault = true;
-    },
-  });
+    (absent) =>
+      absent.holdsNull ||
+      writesPropertyDefault(
+        absent.value,
+        false,
+        fill.isParentRequired,
+        context.defaultFormStateBehavior?.emptyObjectFields,
+      ),
+  );
   return { value: asDeclared(value), ...handedDown, reachedDefault };
 }
 
@@ -3920,6 +4443,7 @@ function constSchemaOf<S extends StrictRJSFSchema, F extends FormContextType>(
         view.depData,
         () => fieldOfView<S>(view),
         () => mergedSchemaOf<S, F>(context, view),
+        resolvesConditions(context, view.depData),
         () => {
           merged.readers ??= [];
           merged.readers.push({ graph: view.graph, entries: [], checked: [], choices: [], present: false });
@@ -3930,13 +4454,24 @@ function constSchemaOf<S extends StrictRJSFSchema, F extends FormContextType>(
   return merged.constSchema;
 }
 
+/** Whether a merge of a field for its `data` resolves the field's `if`s: it does unless the field is empty and
+ * `emptyObjectFields` is `skipEmptyDefaults`, which leaves an empty field's conditions unresolved wherever they sit, as
+ * the plan of a field holding one itself does
+ */
+function resolvesConditions<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  data: unknown,
+): boolean {
+  return data !== undefined || context.defaultFormStateBehavior?.emptyObjectFields !== 'skipEmptyDefaults';
+}
+
 /** The schema of a field, `schema` as written, merged for its `data` by `merge`, where that brings in a `const`. A
  * `const` a merging keyword the plan left unmerged brings in is the field's as one of its own is: it fills the field
  * under any `constAsDefaults` but `'never'`, and under `'always'` takes precedence over the data. So it is read from the
  * merged schema, so that a condition on the data picks the `const`, as `formDataMatching()` reads it. A merged schema
- * left with no `const`, as where the branch holding it isn't taken, gives the field none. A field that holds no data
- * gives a condition nothing to test, so no `then`/`else` gives it a `const`, and `onAbsent` is told where one would
- * have
+ * left with no `const`, as where the branch holding it isn't taken, gives the field none. Where the merge resolves no
+ * condition, `withConditions` false, no `then`/`else` gives the field a `const`, and for a field that holds no data
+ * `onAbsent` is told where one would have
  */
 function mergedConstSchemaOf<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
@@ -3944,6 +4479,7 @@ function mergedConstSchemaOf<S extends StrictRJSFSchema, F extends FormContextTy
   data: unknown,
   field: () => Provenance<S>,
   merge: (field: Provenance<S>) => S,
+  withConditions: boolean,
   onAbsent?: () => void,
 ): S | undefined {
   if (context.defaultFormStateBehavior?.constAsDefaults === 'never' || !holdsAnyOf(schema, MERGING_KEYWORDS)) {
@@ -3951,7 +4487,7 @@ function mergedConstSchemaOf<S extends StrictRJSFSchema, F extends FormContextTy
   }
   const provenance = field();
   const { graph, seeds } = provenance;
-  if (!seeds.some(({ node }) => mergeReachesConst<S>(graph, node, false, data !== undefined))) {
+  if (!seeds.some(({ node }) => mergeReachesConst<S>(graph, node, false, withConditions))) {
     if (data === undefined && onAbsent && seeds.some(({ node }) => mergeReachesConst<S>(graph, node, false, true))) {
       onAbsent();
     }
@@ -3959,15 +4495,6 @@ function mergedConstSchemaOf<S extends StrictRJSFSchema, F extends FormContextTy
   }
   const mergedSchema = merge(provenance);
   return constValueOf<S>(mergedSchema) === undefined ? undefined : mergedSchema;
-}
-
-/** Whether an `anyOf`/`oneOf` list the node `id` holds has an option that can give the field, or a key of it, a
- * `const`, see `optionReachesConst()`
- */
-function offersConstOption<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, { id }: ObjectNode<S>): boolean {
-  return OPTION_KEYWORDS.some((keyword) =>
-    graph.subschemas(id, keyword).some(([, option]) => optionReachesConst<S>(graph, option)),
-  );
 }
 
 /** Returns a walk over a graph whose nodes each reach something or not, as Tarjan's strongly connected components walk
@@ -4013,38 +4540,17 @@ function reachWalk(): (keys: readonly unknown[], reach: () => boolean) => boolea
   };
 }
 
-const optionConstWalk = reachWalk();
-
-/** Whether the option `option` can give the field, or a key of it, a `const`, as the fold reads the option where
- * `adoptableList()` adopts it: one its own `$ref`, `allOf` and options merge in, one a property it declares reaches or
- * its `dependencies` may bring in, as `objectDefaults()` reads the keys only an unmerged `allOf` declares, or one an
- * option of a list it offers gives in turn, which the fold adopts next. Worked out once per graph and option, a list
- * leading back to an option still being read giving nothing of its own, as for `mergeReachesConst()`
- *
- * @testSeam Exported for utils' own tests
- */
-export function optionReachesConst<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, option: NodeId): boolean {
-  return optionConstWalk([graph, option], () => {
-    const { dependencies, constKeys } = constFillersOf<S>(graph, option);
-    return (
-      mergeReachesConst<S>(graph, option, true, false) ||
-      dependencies ||
-      constKeys.length > 0 ||
-      scopeOf<S>(graph, option, 'unconditional').some((node) => offersConstOption<S>(graph, node))
-    );
-  });
-}
-
 /** What in the scope of a node, see `scopeOf()`, can give a key of its object a `const`: whether a declaration in it
  * holds `dependencies`, whose options can bring one in, and the keys of the properties it declares whose merge reaches
  * one, worked out once per graph and node
  */
-const constFillers = new KeyedMemo<{ dependencies: boolean; constKeys: readonly string[] }>();
+const constFillers = new KeyedMemo<{ dependencies: boolean; closes: boolean; constKeys: readonly string[] }>();
 function constFillersOf<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, node: NodeId) {
   return constFillers.get([graph, node], () => {
     const scope = scopeOf<S>(graph, node);
     return {
       dependencies: scope.some(({ raw }) => Object.hasOwn(raw, DEPENDENCIES_KEY)),
+      closes: scope.some(({ raw }) => Object.hasOwn(raw, UNEVALUATED_PROPERTIES_KEY)),
       constKeys: scope.flatMap(({ id }) =>
         graph
           .subschemas(id, PROPERTIES_KEY)
@@ -4094,8 +4600,8 @@ export function mergeReachesConst<S extends StrictRJSFSchema>(
 }
 
 /** Whether the field `view` stands for is a select over whole object or array values, see `isWholeValueSelect()`. Options
- * an `allOf` brings in make the field a select as options of its own do, whatever the data, so an `allOf` the plan left
- * unmerged is merged for no data to ask, once for the view, and only where a subschema it merges in offers options
+ * an `allOf` brings in make the field a select as options of its own do, so an `allOf` the plan left unmerged is merged
+ * for the view's data to ask, once for the view, and only where a subschema it merges in offers options
  */
 function isWholeValueField<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
@@ -4103,9 +4609,7 @@ function isWholeValueField<S extends StrictRJSFSchema, F extends FormContextType
 ): boolean {
   const { merged } = view;
   if (merged.wholeValue === undefined || merged.wholeContext !== context) {
-    const field = optionsMergedField<S, F>(context, view, (_, { raw }) =>
-      holdsAnyOf(raw, [ENUM_KEY, ONE_OF_KEY, ANY_OF_KEY]),
-    );
+    const field = optionsMergedField<S, F>(context, view, [ENUM_KEY, ONE_OF_KEY, ANY_OF_KEY]);
     const { schema, seeding } = field ?? { schema: view.schema, seeding: view };
     merged.wholeValue = isWholeValueSelect<S>(resolveDeclaredConstantOptions<S>(schema, () => seeding));
     merged.wholeContext = context;
@@ -4113,33 +4617,51 @@ function isWholeValueField<S extends StrictRJSFSchema, F extends FormContextType
   return merged.wholeValue;
 }
 
-/** The field of `view` with the `allOf` its plan left unmerged merged for no data, where a subschema that merges in,
- * not one of the field's own seeds, holds what `offers` looks for, and the `anyOf`/`oneOf` lists the merge met that the
- * field may still choose from. A list the field has chosen from already, or chosen an option of where an `allOf`
- * offers it, is closed: the field's seeds bring it back, though `foldView()` doesn't offer it again, so a keyword only
- * such lists hold is left out of the merge, where it would hide the list of the other keyword
+/** The field of `view` with the `allOf` its plan left unmerged merged for its data, its conditions resolved as
+ * `resolvesConditions()` says, where a subschema that merges in, not one of the field's own seeds, holds any of the
+ * keywords `offers`, and the `anyOf`/`oneOf` lists the merge met that the field may still choose from. A list the field
+ * has chosen from already, or chosen an option of where an `allOf` offers it, is closed: the field's seeds bring it
+ * back, though `foldView()` doesn't offer it again, so a keyword only such lists hold is left out of the merge, where it
+ * would hide the list of the other keyword. So is a list a `dependencies` entry offers, or one beside `dependencies`,
+ * which the merge, given no `selectOption`, leaves unchosen where the plan of a field holding it itself chooses its
+ * option by the data
  */
 function optionsMergedField<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
   view: DefaultsView<S>,
-  offers: (graph: SchemaGraph<S>, node: ObjectNode<S>) => boolean,
+  offers: readonly string[],
 ): { schema: S; seeding: Seeding<S>; open: readonly OptionChoice[] } | undefined {
   if (!(ALL_OF_KEY in view.schema)) {
     return undefined;
   }
   const field = fieldOfView<S>(view);
   const ownSeeds = new Set(view.field.seeds.map(({ node }) => node));
+  const conditions = resolvesConditions(context, view.depData);
   const mergesOptions = field.seeds.some(({ node }) =>
-    scopeOf<S>(field.graph, node, 'unconditional').some(
-      (merged) => !ownSeeds.has(merged.id) && offers(field.graph, merged),
+    scopeOf<S>(field.graph, node, conditions ? 'conditional' : 'unconditional').some(
+      (merged) => !ownSeeds.has(merged.id) && holdsAnyOf(merged.raw, offers),
     ),
   );
   if (!mergesOptions) {
     return undefined;
   }
-  const plan = buildPlan<S, F>({ context, ...field, policy: { allOf: true, conditions: false } });
+  const { data, depData, merged } = view;
+  const plan = buildPlan<S, F>({
+    context,
+    ...field,
+    data,
+    depData,
+    policy: { allOf: true, conditions, declared: field.declared },
+  });
+  // The fixed point of the field reads the conditions the merge checked and the dependencies it qualified, as it reads
+  // those of its own plan, but not the options of the lists those offer, which the merge leaves unchosen
+  if (plan.readsData) {
+    merged.readers ??= [];
+    merged.readers.push({ ...plan, choices: [] });
+  }
   const { chosen, adopted } = view.options;
-  const isClosed = ({ provider, list }: OptionChoice) => chosen.has(list) || adopted?.has(provider) === true;
+  const isClosed = ({ provider, list, dependencies }: OptionChoice) =>
+    dependencies || chosen.has(list) || adopted?.has(provider) === true;
   const closedKeys = OPTION_KEYWORDS.filter((keyword) => {
     const lists = plan.choices.filter((choice) => choice.keyword === keyword);
     return lists.length > 0 && lists.every(isClosed);
@@ -4164,9 +4686,10 @@ interface AdoptableList<S extends StrictRJSFSchema> {
  * 'populateDefaults'` offers it: the field offers it as one of its own, choosing the option it shows by its own
  * `default` and its data, and `foldOption()` seeds the field with that option where the `allOf` sits. So the fold reads
  * the option as it reads the rest of that `allOf`: its `const`, and that of a key only it declares, is the field's, as
- * one the `allOf` holds itself is, while its `default`s, its `required` and its recursion stay skipped. Only a list an
- * option of which can give the field or a key of it a `const` is offered, as nothing else of it reaches the defaults,
- * an `anyOf` before a `oneOf`, as the field renders them; one a `dependencies` entry offers is chosen by the plan.
+ * one the `allOf` holds itself is, and so is each key it declares, which keeps that key of the field's defaults, while
+ * its `default`s, its `required` and its recursion stay skipped. The option is the one the field shows, scored over the
+ * list the field renders, see `rebuiltOptionPick()`. An `anyOf` is offered before a `oneOf`, as the field renders them;
+ * one a `dependencies` entry offers is chosen by the plan.
  * Each list is offered by itself, so of two the `allOf` merges under one keyword each is chosen from in turn. That is
  * where it parts from `populateDefaults`: a `oneOf` the merge brings beside an `anyOf` of the field's own is chosen from
  * once the field has chosen its option, where `populateDefaults` reads only the `anyOf`, as for a field offering both
@@ -4179,13 +4702,10 @@ function adoptableList<S extends StrictRJSFSchema, F extends FormContextType>(
   if (view.collapsed) {
     return undefined;
   }
-  const field = optionsMergedField<S, F>(context, view, offersConstOption<S>);
+  const field = optionsMergedField<S, F>(context, view, OPTION_KEYWORDS);
   // A list the merge leaves out, as a `customMergeAllOf` may, is not offered, as the merged field doesn't render it
   const offered = field?.open.filter(
-    ({ dependencies, keyword, options }) =>
-      !dependencies &&
-      field.schema[keyword] !== undefined &&
-      options.some((option) => optionReachesConst<S>(field.seeding.graph, option)),
+    ({ dependencies, keyword }) => !dependencies && field.schema[keyword] !== undefined,
   );
   const choice = offered?.find(({ keyword }) => keyword === ANY_OF_KEY) ?? offered?.[0];
   if (field === undefined || choice === undefined) {
@@ -4218,14 +4738,19 @@ function constValueOf<S extends StrictRJSFSchema>(schema: S): unknown {
  * too, each merged over the field's own seeds as the fold merged it
  */
 function viewField<S extends StrictRJSFSchema>(view: DefaultsView<S>): Provenance<S> {
-  return rootProvenance<S>(view.graph, [
-    ...view.field.seeds,
-    ...view.choices.flatMap(({ provider, options, refPath }): Seed[] => {
-      const index = view.options.selections.get(provider);
-      return index === undefined ? [] : [{ node: options[index], refPath, scope: [`o${options[index]}`] }];
-    }),
-    ...(view.options.adopted?.values() ?? []),
-  ]);
+  return rootProvenance<S>(
+    view.graph,
+    [
+      ...view.field.seeds,
+      ...view.choices.flatMap((choice): Seed[] => {
+        const { options, refPath } = choice;
+        const index = view.options.selections.get(selectionKey(choice));
+        return index === undefined ? [] : [{ node: options[index], refPath, scope: [`o${options[index]}`] }];
+      }),
+      ...(view.options.adopted?.values() ?? []),
+    ],
+    view.field.declared,
+  );
 }
 
 /** `ensureFormDataMatchingSchema()` for the field `view` the fold computed, retrieved as `viewField()` gives it and
@@ -4314,7 +4839,8 @@ function optionTakesValueOf<S extends StrictRJSFSchema, F extends FormContextTyp
 }
 
 /** Whether `schema` takes a value of the type `value` has, as its own types say them, see `typeAllows()`. It decides
- * whether an ancestor's default can win under `nestedDefaultsPrecedence: 'ancestorWins'`
+ * whether an ancestor's default can win under `nestedDefaultsPrecedence: 'ancestorWins'`, and whether the value a field
+ * is given picks its `anyOf`/`oneOf` option
  */
 function takesValueOf<S extends StrictRJSFSchema>(schema: S, value: unknown): boolean {
   return typeAllows(getSchemaOwnTypes<S>(schema), value);
@@ -4476,12 +5002,94 @@ function previousSnapshotOf(data: unknown, walked: WeakSet<object>): unknown {
     : Object.fromEntries(Object.entries(data).map(([key, entry]) => [key, previousSnapshotOf(entry, walked)]));
 }
 
+/** Stands in the snapshot of data that holds an object no copy stands for, see `snapshotFrom()` */
+const OPAQUE = Symbol('opaque');
+
+/** Returns the snapshot of `data`: `previous`, the snapshot last taken of it, where that still holds what `data` does,
+ * and otherwise a copy of `data` that shares each member of `previous` still holding its own. So a long list is
+ * copied by the rows an edit changed, and one nothing changed is not copied at all (#3183). Arrays and plain objects
+ * are read member by member and a `Date` by its time, which the snapshot holds in a `Date` of its own. Any other
+ * object could be changed in place without a copy to show it, so data holding one has no snapshot: `OPAQUE`. So has
+ * data holding itself, which the fold stops reading where the schema does, as under a key the schema doesn't describe
+ *
+ * @param data - The caller's data
+ * @param previous - The snapshot last taken of it, if any
+ * @param [onPath] - The arrays and objects on the way down to `data`
+ * @returns - The snapshot, or `OPAQUE`
+ */
+function snapshotFrom(data: unknown, previous: unknown, onPath = new Set<object>()): unknown {
+  if (typeof data !== 'object' || data === null) {
+    return data;
+  }
+  if (onPath.has(data)) {
+    return OPAQUE;
+  }
+  if (data instanceof Date) {
+    // By `Object.is()`, as an invalid `Date` holds `NaN`
+    return previous instanceof Date && Object.is(previous.getTime(), data.getTime())
+      ? previous
+      : new Date(data.getTime());
+  }
+  if (Array.isArray(data)) {
+    const held = Array.isArray(previous) ? previous : undefined;
+    // Made at the first member `previous` doesn't hold, so an unchanged array costs no copy. Read index by index, which
+    // `every()` would skip a hole of. A hole stays a hole in the snapshot, apart from an item holding `undefined`: the
+    // fold leaves the one as it is and fills the other with its default
+    let copy = held?.length === data.length ? undefined : new Array<unknown>(data.length);
+    onPath.add(data);
+    for (let index = 0; index < data.length; index++) {
+      const member = snapshotFrom(data[index], held?.[index], onPath);
+      if (member === OPAQUE) {
+        return OPAQUE;
+      }
+      const isItem = index in data;
+      if (held && copy === undefined && !(Object.is(member, held[index]) && index in held === isItem)) {
+        copy = held.slice(0, index);
+        copy.length = data.length;
+      }
+      if (copy && isItem) {
+        copy[index] = member;
+      }
+    }
+    onPath.delete(data);
+    return copy ?? held;
+  }
+  if (!isPlainObject(data)) {
+    return OPAQUE;
+  }
+  const keys = Object.keys(data);
+  const held = isPlainObject(previous) ? previous : undefined;
+  // Held key by key in the order of `data`, which the fold hands the keys of an object back in
+  const heldKeys = held && Object.keys(held);
+  let copy: GenericObjectType | undefined = heldKeys?.length === keys.length ? undefined : {};
+  onPath.add(data);
+  for (const [index, key] of keys.entries()) {
+    const holdsKey = held !== undefined && Object.hasOwn(held, key);
+    const member = snapshotFrom(data[key], holdsKey ? held[key] : undefined, onPath);
+    if (member === OPAQUE) {
+      return OPAQUE;
+    }
+    if (held && copy === undefined && !(heldKeys?.[index] === key && Object.is(member, held[key]))) {
+      copy = {};
+      for (const earlier of keys.slice(0, index)) {
+        setOwn(copy, earlier, held[earlier]);
+      }
+    }
+    if (copy) {
+      setOwn(copy, key, member);
+    }
+  }
+  onPath.delete(data);
+  return copy ?? held;
+}
+
 /** Returns the snapshot of the object `data` of the call under way: a copy of it the fold owns, which shares every
  * subtree equal to the snapshot last taken of it, or of the state a call handed back for it, see
- * `previousSnapshotOf()`. A
- * match is keyed on the snapshot rather than on `data`, which the caller may change in place between calls, so an
- * object equal to one matched before is matched once. Only the object a match asks for is copied, with what it holds,
- * and the hint only says which snapshot to compare it with, so data changed in place gets a snapshot of its own
+ * `previousSnapshotOf()` and `snapshotFrom()`. A match is keyed on the snapshot rather than on `data`, which the caller
+ * may change in place between calls, so an object equal to one matched before is matched once. Only the object a match
+ * asks for is copied, with what it holds, and the hint only says which snapshot to compare it with, so data changed in
+ * place gets a snapshot of its own. None for data holding an object no copy stands for, which is then matched and
+ * folded on every call
  */
 function snapshotOf(data: object): object | undefined {
   if (callSnapshots === undefined) {
@@ -4489,7 +5097,11 @@ function snapshotOf(data: object): object | undefined {
   }
   let snapshot = callSnapshots.get(data);
   if (snapshot === undefined) {
-    snapshot = replaceEqualDeep(previousSnapshotOf(data, new WeakSet()), ownValue(data));
+    const made = snapshotFrom(data, previousSnapshotOf(data, new WeakSet()));
+    if (typeof made !== 'object' || made === null) {
+      return undefined;
+    }
+    snapshot = made;
     pairSnapshots(data, snapshot, callSnapshots);
   }
   return snapshot;

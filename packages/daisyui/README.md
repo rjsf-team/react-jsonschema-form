@@ -42,7 +42,7 @@ This package integrates [DaisyUI](https://daisyui.com/), [Tailwind CSS](https://
 ### Installation
 
 ```bash
-npm install @rjsf/daisyui @rjsf/core @rjsf/utils @rjsf/validator-ajv8 tailwindcss daisyui
+npm install @rjsf/daisyui@next @rjsf/core@next @rjsf/utils@next @rjsf/validator-ajv8@next tailwindcss daisyui
 ```
 
 ## Usage
@@ -214,6 +214,10 @@ pnpm start
 ```
 
 To test the DaisyUI theme specifically, select it from the themes dropdown in the playground.
+
+## Sponsoring
+
+The maintainers of react-jsonschema-form use agentic coding tools for triage, reviews and fixes, and those tools have real monthly costs. If RJSF saves you or your team time, please consider sponsoring the project on [Open Collective](https://opencollective.com/react-jsonschema-form). Contributions of any size help cover those costs and keep releases coming.
 
 ## License
 

@@ -68,7 +68,7 @@ uiSchema:
 - `textarea`: a `textarea` element is used;
 - `password`: an `input[type=password]` element is used;
 - `color`: an `input[type=color]` element is used;
-- `checkbox`: for a string with a string `const` only, a checkbox that sets the value to the `const` when checked and clears it when unchecked, or writes `ui:emptyValue` where one is set. Any `ui:emptyValue` other than `undefined` fails the `const`, even on an optional field. Under the default `defaultFormStateBehavior.constAsDefaults: 'always'` the `const` is filled in as a default, so the box starts checked; set `constAsDefaults: 'never'` to start it unchecked. `CheckboxWidget` named by its key, and a theme's switch such as `@rjsf/daisyui`'s `toggle`, do the same;
+- `checkbox`: for a string with a string `const` only, a checkbox that sets the value to the `const` when checked and clears it when unchecked, or writes `ui:emptyValue` where one is set. Any `ui:emptyValue` other than `undefined` fails the `const`, even on an optional field. With `defaultFormStateBehavior.constAsDefaults` left unset, or set to `'always'`, the `const` is filled in as a default, so the box starts checked; set `constAsDefaults: 'never'` to start it unchecked. `CheckboxWidget` named by its key, and a theme's switch such as `@rjsf/daisyui`'s `toggle`, do the same;
 - by default, a regular `input[type=text]` element is used.
 
 `@rjsf/mantine` draws `color` with Mantine's `ColorInput`, and `ui:options.colorFormat` sets its format, such as `rgba`.
@@ -88,7 +88,7 @@ The built-in string field also supports the JSON Schema `format` property, and w
 
 `@rjsf/mantine` draws `date` with Mantine's `DateInput`, and `date-time`, `datetime` and `iso-date-time` with its `DateTimePicker`: a button with the `combobox` role that opens a calendar and a time picker, so a screen reader announces the field's label, the value it shows, and whether it is required or invalid. Down Arrow, or Alt+Down Arrow, opens it as Enter and Space do, moving focus onto its selected day, and the time segments are named by the field's label, such as `When, hour`. Both show a Clear button while they hold a value, unless the field is disabled or read-only or `ui:options.clearable` is `false`.
 
-Please note that, even though they are standardized, `datetime-local`, `date` and `time` input elements are not supported by IE. If you plan on targeting IE, two alternative widgets are available:
+Two alternative widgets draw a date, or a date and time, from `select` elements, so they do not depend on the browser's own date control where a theme's default is a native `input[type=date]` or `input[type=datetime-local]`:
 
 - `alt-datetime`: Six `select` elements are used to select the year, the month, the day, the hour, the minute and the second;
 - `alt-date`: Three `select` elements are used to select the year, month and the day.

@@ -30,7 +30,6 @@ import {
   getFieldLabel,
   getFieldTypeForUiSchema,
   getFieldTypeForWidget,
-  getOptionUiSchema,
   getRenderedOptionSchema,
   getSchemaOwnTypes,
   getSchemaType,
@@ -53,10 +52,12 @@ import {
   omitConsumedStyling,
   ONE_OF_KEY,
   optionsList,
+  renderedOptionsUiSchema,
   rendersOwnFieldBesideOption,
   resolveUiSchema,
   resolveWidget,
   RJSF_REF_CYCLE_KEY,
+  selectOptionUiSchema,
   shouldRenderOptionalField,
   toConstant,
   UI_FIELD_KEY,
@@ -64,13 +65,13 @@ import {
   UI_WIDGET_KEY,
   uiBooleanOption,
 } from '@rjsf/utils';
-import type { JSONSchema7TypeName } from 'json-schema';
 
 import fieldLabelForLog from '../../fieldLabelForLog.ts';
 import hasOptionLabels from '../../hasOptionLabels.ts';
 import { useShownOption } from '../../hooks/useOptionSelection.ts';
 import useSendBlur from '../../hooks/useSendBlur.ts';
 import useUiState from '../../hooks/useUiState.ts';
+import type { SchemaTypeName } from '../schemaTypeName.ts';
 import { retrievedOptionsOf, shownOption as pickShownOption } from '../uiState.ts';
 import type { UiState } from '../uiState.ts';
 import UiStateContext from '../UiStateContext.ts';
@@ -629,16 +630,7 @@ export function createSchemaFieldRenderedAs<
     // shortcut: plans the outer option only, so an option that is itself an untyped anyOf/oneOf reports none of its own
     // option; recurse while the option is withheld if nested unions need keying
     planShownOption ??= createShownOptionPlanner<T, S, F>();
-    const option = planShownOption(
-      shownSchema,
-      resolved.uiSchema,
-      xxxOfKey,
-      options[index],
-      index,
-      formData,
-      registry,
-      false,
-    );
+    const option = planShownOption(shownSchema, resolved.uiSchema, options[index], index, formData, registry, false);
     return option ? withOption(rendering, option.rendering) : rendering;
   };
 }
@@ -941,14 +933,7 @@ function renderingOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
 function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormContextType>() {
   const { resolve } = createFieldWidgetResolver<T, S, F>();
   const optionInput = memoizeLast(
-    (
-      schema: S,
-      uiSchema: UiSchema<T, S, F>,
-      xxxOfKey: typeof ANY_OF_KEY | typeof ONE_OF_KEY,
-      option: S,
-      index: number,
-      registry: Registry<T, S, F>,
-    ) => {
+    (schema: S, uiSchema: UiSchema<T, S, F>, option: S, index: number, registry: Registry<T, S, F>) => {
       const renderedOption = getRenderedOptionSchema<S>(schema, option);
       return {
         schema: renderedOption,
@@ -956,7 +941,11 @@ function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormC
           schema,
           option,
           uiSchema,
-          getOptionUiSchema<T, S, F>(uiSchema, xxxOfKey, index),
+          selectOptionUiSchema<T, S, F>(
+            renderedOptionsUiSchema<T, S, F>(uiSchema, schema, registry.rootSchema),
+            uiSchema,
+            index,
+          ),
           renderedOption,
           registry,
         ),
@@ -993,7 +982,6 @@ function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormC
   return (
     schema: S,
     uiSchema: UiSchema<T, S, F>,
-    xxxOfKey: typeof ANY_OF_KEY | typeof ONE_OF_KEY,
     option: S | undefined,
     index: number,
     formData: T | undefined,
@@ -1003,7 +991,7 @@ function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormC
     if (!option) {
       return null;
     }
-    const input = optionInput(schema, uiSchema, xxxOfKey, option, index, registry);
+    const input = optionInput(schema, uiSchema, option, index, registry);
     const isRefCycle = hasSchemaMarker(input.schema, RJSF_REF_CYCLE_KEY);
     const resolved = resolve(input.schema, input.uiSchema, formData, registry, isRefCycle, namedAbove);
     const { selectSchemaInfo, uiField, uiSchema: optionUiSchema, ownUiOptions, hidden } = resolved;
@@ -1109,7 +1097,7 @@ export function schemaFieldFallbackType<T, S extends StrictRJSFSchema, F extends
   uiSchema: UiSchema<T, S, F>,
   formData: T | undefined,
   depth: number,
-): JSONSchema7TypeName | undefined {
+): SchemaTypeName | undefined {
   if (!registry.globalFormOptions.useFallbackUiForUnsupportedType) {
     return undefined;
   }
@@ -1395,7 +1383,7 @@ export function useSchemaFieldPlan<
   // field beside the option, whose extra keys are stubbed once, with the selected option: a key the option declares is
   // left to it, and any other is described by the object's extra-key keywords and the option's together
   const { uiState, isOwn: ownsUiState } = useUiState();
-  const { list, selectedOption, selectOption, keepSelection, editOwnProperty } = useShownOption<T, S, F>(
+  const { list, selectedOption, selectOption, keepSelection, editOwnProperty, reportShown } = useShownOption<T, S, F>(
     uiState,
     registry,
     fieldPath,
@@ -1405,8 +1393,10 @@ export function useSchemaFieldPlan<
   );
   const shownOption = useMemo(
     () =>
-      xxxOfOptions ? { fieldPath, options: xxxOfOptions, uiSchema, list, selectedOption, selectOption } : undefined,
-    [xxxOfOptions, uiSchema, list, selectedOption, selectOption, fieldPath],
+      xxxOfOptions
+        ? { fieldPath, options: xxxOfOptions, uiSchema, list, selectedOption, selectOption, reportShown }
+        : undefined,
+    [xxxOfOptions, uiSchema, list, selectedOption, selectOption, reportShown, fieldPath],
   );
   // The field below a named one is the field beside the options the `SchemaField` that named it renders. Read there
   // alone: the options are retrieved afresh with every change of the data, so a field reading them re-renders with
@@ -1447,7 +1437,6 @@ export function useSchemaFieldPlan<
             schema,
             // Below a named field the options render above, so the option shown and its uiSchema are read from there
             fieldShownOption.uiSchema as UiSchema<T, S, F>,
-            xxxOfKey,
             fieldShownOption.options[optionBeside] as S | undefined,
             optionBeside,
             formData,
