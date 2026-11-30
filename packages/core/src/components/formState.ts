@@ -2256,49 +2256,70 @@ function followParent(baseline: unknown, held: unknown, passed: unknown): unknow
 /** What `baseline` becomes where `passed` differs from `held`, which it shares every equal subtree with, or
  * `UNFOLLOWED` where the parent changed nothing in there. Objects are compared key by key, and a key `passed` lacks is
  * one the parent removed only where `held` has a value there: a field the user cleared is `undefined` in `held` and
- * left out of a JSON copy. An object that differs from `held` in such keys alone is not shared with it and is
- * unfollowed all the same, so one the baseline holds none of, as a row the user added, stays out of the baseline.
- * Arrays are compared by position while the parent or the user kept the length, and follow the parent whole once both
- * changed it. Where `held` and `passed` hold an object or an array and the baseline holds none, the comparison starts
- * from an empty one, so the baseline takes what the parent changed in there and the rest stays dirty
+ * left out of a JSON copy. Arrays are compared by position while the parent or the user kept the length, and follow
+ * the parent whole once both changed it. An object or array the baseline holds none of, as a row the user added, is
+ * followed whole or not at all, see `followedWhole()`
  */
 function followedBy(baseline: unknown, held: unknown, passed: unknown): unknown {
   if (Object.is(held, passed)) {
     return UNFOLLOWED;
   }
   if (isPlainObject(held) && isPlainObject(passed)) {
-    const base = isPlainObject(baseline) ? baseline : {};
+    if (!isPlainObject(baseline)) {
+      return followedWhole(held, passed);
+    }
     const followed: GenericObjectType = {};
     let isFollowed = false;
-    for (const key of new Set([...Object.keys(base), ...Object.keys(passed)])) {
-      const member = followedBy(getByPath(base, key), getByPath(held, key), getByPath(passed, key));
+    for (const key of new Set([...Object.keys(baseline), ...Object.keys(passed)])) {
+      const member = followedBy(getByPath(baseline, key), getByPath(held, key), getByPath(passed, key));
       const isKept = member === UNFOLLOWED;
       isFollowed ||= !isKept;
-      if (hasByPath(isKept ? base : passed, key)) {
-        setOwn(followed, key, isKept ? getByPath(base, key) : member);
+      if (hasByPath(isKept ? baseline : passed, key)) {
+        setOwn(followed, key, isKept ? getByPath(baseline, key) : member);
       }
     }
     return isFollowed ? followed : UNFOLLOWED;
   }
   if (Array.isArray(held) && Array.isArray(passed)) {
-    const base = Array.isArray(baseline) ? baseline : [];
+    if (!Array.isArray(baseline)) {
+      return followedWhole(held, passed);
+    }
     const isLengthKept = held.length === passed.length;
-    if (isLengthKept || base.length === held.length) {
+    if (isLengthKept || baseline.length === held.length) {
       const items = passed.map((item: unknown, index) =>
-        followedBy(getByPath(base, index), getByPath(held, index), item),
+        followedBy(getByPath(baseline, index), getByPath(held, index), item),
       );
       const lastFollowed = items.findLastIndex((item) => item !== UNFOLLOWED);
       if (isLengthKept && lastFollowed < 0) {
         return UNFOLLOWED;
       }
-      // An item the user added stays out of the baseline unless the parent changed it or one after it
-      const length = isLengthKept ? Math.max(base.length, lastFollowed + 1) : passed.length;
+      // An item the user added stays out of the baseline unless it or one after it is followed
+      const length = isLengthKept ? Math.max(baseline.length, lastFollowed + 1) : passed.length;
       return Array.from({ length }, (_, index) =>
-        index < items.length && items[index] !== UNFOLLOWED ? items[index] : getByPath(base, index),
+        index < items.length && items[index] !== UNFOLLOWED ? items[index] : getByPath(baseline, index),
       );
     }
   }
   return passed;
+}
+
+/** What the baseline takes of an object or array it holds none of, as a row the user added, an additional property or
+ * an object a string was switched to. A baseline holding the parent's values of it alone would read as a record's own
+ * member: still dirty once the user removes it, and filled with its defaults at the next settle. So it is the user's,
+ * out of the baseline and unsaved as a whole, while `passed` keeps a value of it or it holds none to keep, and the
+ * parent's, as the row another record holds there, once `passed` keeps none of its values
+ */
+function followedWhole(held: unknown, passed: unknown): unknown {
+  return keepsLeaf(held, held) && !keepsLeaf(held, passed) ? passed : UNFOLLOWED;
+}
+
+/** Whether `passed` holds a value of `held` unchanged: a leaf other than `undefined` at the same place in both, so a
+ * key `held` holds as `undefined` and a JSON copy leaves out is none, and neither is an empty array both share
+ */
+function keepsLeaf(held: unknown, passed: unknown): boolean {
+  return (isPlainObject(held) && isPlainObject(passed)) || (Array.isArray(held) && Array.isArray(passed))
+    ? Object.entries<unknown>(held).some(([key, member]) => keepsLeaf(member, getByPath(passed, key)))
+    : held !== undefined && Object.is(held, passed);
 }
 
 /** Whether `state` holds edits a parent passing `formData` has yet to pass back: data other than its `formData` gave */
