@@ -437,6 +437,28 @@ export default function precompiledCoverageTests(buildValidator: BuildPrecompile
         q: 'Q',
       });
     });
+    it.each<[string, RJSFSchema]>([
+      ['dependentRequired', { dependentRequired: { card: ['billing'] } }],
+      ['dependentSchemas', { dependentSchemas: { card: { properties: { cvc: { type: 'string', default: '000' } } } } }],
+    ])('covers the options of a list the field offers beside %s', (_, dependent) => {
+      const field: RJSFSchema = {
+        type: 'object',
+        properties: { card: { type: 'string' }, billing: { type: 'string' } },
+        ...dependent,
+        oneOf: [
+          { title: 'Person', properties: { first: { type: 'string' } }, required: ['first'] },
+          { title: 'Company', properties: { vat: { type: 'string', default: 'V' } }, required: ['vat'] },
+        ],
+      };
+      const rootSchema: RJSFSchema = { type: 'object', properties: { pay: field } };
+      const schemaUtils = createSchemaUtils({ validator: buildValidator(rootSchema) }, rootSchema);
+      const formData = { card: '4', vat: 'V1', junk: 1 };
+      const retrieved = schemaUtils.retrieveSchema(field, formData);
+      expect(schemaUtils.getClosestMatchingOption(formData, (retrieved.oneOf ?? []).filter(isObject), 0)).toBe(1);
+      const cvc = 'dependentSchemas' in dependent ? { cvc: '000' } : {};
+      expect(schemaUtils.getDefaultFormState(rootSchema, { pay: formData })).toEqual({ pay: { ...formData, ...cvc } });
+      expect(schemaUtils.omitExtraData(rootSchema, { pay: formData })).toEqual({ pay: { card: '4', vat: 'V1' } });
+    });
     const discriminatedOptions: RJSFSchema[] = [
       { properties: { kind: { type: 'string', const: 'a' }, a: { type: 'string' } } },
       { properties: { kind: { type: 'string', const: 'b' }, b: { type: 'string' } } },

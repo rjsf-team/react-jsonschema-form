@@ -3,7 +3,7 @@ import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 import { userEvent } from '@testing-library/user-event';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 
-import { createFormComponent, errorListMessages, input, submitForm } from './testUtils.tsx';
+import { createFormComponent, elementOf, errorListMessages, input, submitForm } from './testUtils.tsx';
 
 const user = userEvent.setup();
 
@@ -147,5 +147,136 @@ describe.each([
     expect(container.querySelector('#root_b')).toBeNull();
     await submitForm(node, user);
     expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ formData: {} }), expect.anything());
+  });
+
+  describe('beside an anyOf or oneOf of the field', () => {
+    const options: RJSFSchema[] = [
+      { title: 'Person', properties: { first: string }, required: ['first'] },
+      { title: 'Company', properties: { vat: string }, required: ['vat'] },
+    ];
+    const optionTitles = (select: Element) => Array.from(select.querySelectorAll('option'), (option) => option.text);
+
+    describe.each<[string, (field: RJSFSchema) => RJSFSchema, string, (data: object) => object]>([
+      ['the root', (field) => field, 'root', (data) => data],
+      [
+        'a property',
+        (field) => ({ type: 'object', properties: { pay: field } }),
+        'root_pay',
+        (data) => ({ pay: data }),
+      ],
+    ])('of %s', (_where, placed, id, dataAt) => {
+      it.each<[string, 'anyOf' | 'oneOf', RJSFSchema]>([
+        ['dependentRequired', 'oneOf', { dependentRequired: { card: ['billing'] } }],
+        ['dependentRequired', 'anyOf', { dependentRequired: { card: ['billing'] } }],
+        ['an empty dependentRequired', 'oneOf', { dependentRequired: {} }],
+        ['dependentSchemas', 'oneOf', { dependentSchemas: { card: { properties: { cvc: string } } } }],
+        ['dependentSchemas', 'anyOf', { dependentSchemas: { card: { properties: { cvc: string } } } }],
+        ['an empty dependentSchemas', 'anyOf', { dependentSchemas: {} }],
+      ])('offers every option beside %s (%s), and submits the second', async (_keyword, list, dependent) => {
+        const schema = placed({
+          type: 'object',
+          properties: { card: string, billing: string },
+          ...dependent,
+          [list]: options,
+        });
+        const { container, node, onSubmit, onError } = createFormComponent({ schema }, dialectValidator);
+        const select = elementOf(container, `#${id}__${list.toLowerCase()}_select`);
+        expect(optionTitles(select)).toEqual(['Person', 'Company']);
+        expect(input(container, `${id}_first`)).toBeRequired();
+        expect(container.querySelector(`#${id}_vat`)).toBeNull();
+
+        await user.selectOptions(select, 'Company');
+
+        expect(container.querySelector(`#${id}_first`)).toBeNull();
+        await user.type(input(container, `${id}_vat`), 'V1');
+        await submitForm(node, user);
+        expect(errorListMessages(node)).toEqual([]);
+        expect(onError).not.toHaveBeenCalled();
+        expect(onSubmit).toHaveBeenLastCalledWith(
+          expect.objectContaining({ formData: dataAt({ vat: 'V1' }) }),
+          expect.anything(),
+        );
+      });
+
+      it('marks a field dependentRequired lists as required under the option the user picked', async () => {
+        const schema = placed({
+          type: 'object',
+          properties: { card: string, billing: string },
+          dependentRequired: { card: ['billing'] },
+          oneOf: options,
+        });
+        const { container, node, onSubmit } = createFormComponent({ schema }, dialectValidator);
+        await user.selectOptions(elementOf(container, `#${id}__oneof_select`), 'Company');
+        await user.type(input(container, `${id}_vat`), 'V1');
+        expect(input(container, `${id}_billing`)).not.toBeRequired();
+
+        await user.type(input(container, `${id}_card`), '4');
+
+        expect(input(container, `${id}_billing`)).toBeRequired();
+        expect(elementOf(container, `#${id}__oneof_select`)).toHaveDisplayValue('Company');
+        await user.type(input(container, `${id}_billing`), 'B');
+        await submitForm(node, user);
+        expect(onSubmit).toHaveBeenLastCalledWith(
+          expect.objectContaining({ formData: dataAt({ vat: 'V1', card: '4', billing: 'B' }) }),
+          expect.anything(),
+        );
+      });
+
+      it('renders and drops a field a dependentSchemas schema declares under the option the user picked', async () => {
+        const schema = placed({
+          type: 'object',
+          properties: { card: string },
+          dependentSchemas: { card: { properties: { cvc: { type: 'string', default: '000' } } } },
+          anyOf: options,
+        });
+        const { container, node, onSubmit } = createFormComponent({ schema }, dialectValidator);
+        await user.selectOptions(elementOf(container, `#${id}__anyof_select`), 'Company');
+        await user.type(input(container, `${id}_vat`), 'V1');
+        expect(container.querySelector(`#${id}_cvc`)).toBeNull();
+
+        await user.type(input(container, `${id}_card`), '4');
+
+        expect(input(container, `${id}_cvc`)).toHaveValue('000');
+        expect(elementOf(container, `#${id}__anyof_select`)).toHaveDisplayValue('Company');
+        await submitForm(node, user);
+        expect(onSubmit).toHaveBeenLastCalledWith(
+          expect.objectContaining({ formData: dataAt({ vat: 'V1', card: '4', cvc: '000' }) }),
+          expect.anything(),
+        );
+
+        await user.clear(input(container, `${id}_card`));
+
+        expect(container.querySelector(`#${id}_cvc`)).toBeNull();
+        expect(input(container, `${id}_vat`)).toHaveValue('V1');
+        await submitForm(node, user);
+        expect(onSubmit).toHaveBeenLastCalledWith(
+          expect.objectContaining({ formData: dataAt({ vat: 'V1' }) }),
+          expect.anything(),
+        );
+      });
+
+      it.each<[string, 'anyOf' | 'oneOf', RJSFSchema]>([
+        ['dependencies', 'oneOf', { dependencies: { card: ['billing'] } }],
+        ['dependencies', 'anyOf', { dependencies: { card: { properties: { cvc: string } } } }],
+        ['an empty dependencies', 'oneOf', { dependencies: {} }],
+        ['dependencies and dependentRequired', 'oneOf', { dependencies: {}, dependentRequired: { card: ['billing'] } }],
+      ])('merges the option the data matches beside %s (%s), with no selector', (_keyword, list, dependent) => {
+        const schema = placed({
+          type: 'object',
+          properties: { card: string, billing: string },
+          ...dependent,
+          [list]: options,
+        });
+        const empty = createFormComponent({ schema }, dialectValidator);
+        expect(empty.container.querySelector('select')).toBeNull();
+        expect(input(empty.container, `${id}_first`)).toBeRequired();
+        expect(empty.container.querySelector(`#${id}_vat`)).toBeNull();
+
+        const filled = createFormComponent({ schema, initialFormData: dataAt({ vat: 'V1' }) }, dialectValidator);
+        expect(filled.container.querySelector('select')).toBeNull();
+        expect(input(filled.container, `${id}_vat`)).toHaveValue('V1');
+        expect(filled.container.querySelector(`#${id}_first`)).toBeNull();
+      });
+    });
   });
 });

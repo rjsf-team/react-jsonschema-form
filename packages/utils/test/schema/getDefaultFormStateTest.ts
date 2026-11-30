@@ -14440,6 +14440,46 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
       });
     });
     describe('with dependencies', () => {
+      describe('a select over object constants beside the keyword, under skipOneOf', () => {
+        const defaultOfSelect = (dependent: RJSFSchema, place: 'root' | 'property') => {
+          const select: RJSFSchema = {
+            type: 'object',
+            oneOf: [{ const: { kind: 'x' } }, { const: { kind: 'y' } }],
+            ...dependent,
+          };
+          const defaults: unknown = getDefaultFormState(
+            { validator: testValidator, defaultFormStateBehavior: { constAsDefaults: 'skipOneOf' } },
+            { schema: place === 'root' ? select : { type: 'object', properties: { pick: select } } },
+          );
+          return place === 'root' || !isObject(defaults) ? defaults : defaults.pick;
+        };
+        const places = ['root', 'property'] as const;
+
+        it.each<[string, RJSFSchema]>([
+          ['dependentRequired', { dependentRequired: { kind: ['other'] } }],
+          ['an empty dependentRequired', { dependentRequired: {} }],
+          ['dependentSchemas', { dependentSchemas: { kind: { properties: { other: { type: 'string' } } } } }],
+          ['an empty dependentSchemas', { dependentSchemas: {} }],
+        ])(
+          'leaves the select beside %s unset, as one beside neither keyword, since the field offers the list',
+          (_, dependent) => {
+            for (const place of places) {
+              expect(defaultOfSelect({}, place)).toBeUndefined();
+              expect(defaultOfSelect(dependent, place)).toBeUndefined();
+            }
+          },
+        );
+
+        it.each<[string, RJSFSchema]>([
+          ['dependencies', { dependencies: { kind: ['other'] } }],
+          ['an empty dependencies', { dependencies: {} }],
+          ['dependencies and dependentRequired', { dependencies: {}, dependentRequired: { kind: ['other'] } }],
+        ])('starts the select beside %s on the constant of the option merged in', (_, dependent) => {
+          for (const place of places) {
+            expect(defaultOfSelect(dependent, place)).toEqual({ kind: 'x' });
+          }
+        });
+      });
       describe('a select over object constants (#5407)', () => {
         type Dependencies = NonNullable<RJSFSchema['dependencies']>;
         const defaultOfSelect = (

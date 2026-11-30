@@ -2006,8 +2006,7 @@ describe('mergeReachesConst()', () => {
               if (members.some((member) => 'const' in member.raw)) {
                 return true;
               }
-              const readsOptions =
-                options || members.some((member) => dependentKeywords.some((keyword) => keyword in member.raw));
+              const readsOptions = options || members.some((member) => 'dependencies' in member.raw);
               members.forEach((member) => {
                 if (readsOptions) {
                   ['anyOf', 'oneOf'].forEach((keyword) =>
@@ -2046,7 +2045,7 @@ describe('mergeReachesConst()', () => {
 
   it.each(DEPENDENCY_SPELLINGS)(
     'reads the options of a field only where retrieving it merges one, beside its own dependencies or in an entry (%s)',
-    (_, spell) => {
+    (spelling, spell) => {
       const graph = parseSchemaGraph(
         spell({
           definitions: {
@@ -2058,8 +2057,10 @@ describe('mergeReachesConst()', () => {
         }),
       );
       const node = (pointer: string) => graph.byPointer(pointer) ?? -1;
-      expect(mergeReachesConst(graph, node('/definitions/Beside'))).toBe(true);
-      expect(mergeReachesConst(graph, node('/definitions/BesideList'))).toBe(true);
+      // Retrieving merges an option of a list beside `dependencies` alone: beside the other two the field offers it
+      const mergesBeside = spelling === 'dependencies';
+      expect(mergeReachesConst(graph, node('/definitions/Beside'))).toBe(mergesBeside);
+      expect(mergeReachesConst(graph, node('/definitions/BesideList'))).toBe(mergesBeside);
       expect(mergeReachesConst(graph, node('/definitions/InThen'))).toBe(false);
       expect(mergeReachesConst(graph, node('/definitions/InEntry'))).toBe(true);
     },

@@ -12,6 +12,7 @@ import {
   ANY_OF_KEY,
   CONST_KEY,
   DEFAULT_KEY,
+  DEPENDENCIES_KEY,
   ELSE_KEY,
   ENUM_KEY,
   IF_KEY,
@@ -4599,9 +4600,9 @@ export function mergeReachesConst<S extends StrictRJSFSchema>(
 ): boolean {
   return constWalk([graph, from, withOptions, withConditions], () => {
     const group = scopeOf<S>(graph, from, 'unconditional');
-    // The `dependencies` entries are always merged in, an option only of a list beside `dependencies`
+    // The dependent schemas are always merged in, an option only of a list beside `dependencies` itself
     const mergedLists =
-      withOptions || group.some((node) => holdsDependencies(node.raw))
+      withOptions || group.some((node) => Object.hasOwn(node.raw, DEPENDENCIES_KEY))
         ? [ANY_OF_KEY, ONE_OF_KEY, ...DEPENDENT_SCHEMA_KEYWORDS]
         : DEPENDENT_SCHEMA_KEYWORDS;
     const reachesAny = (subschemas: (NodeId | undefined)[], options: boolean) =>

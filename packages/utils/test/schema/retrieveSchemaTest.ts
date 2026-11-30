@@ -3651,6 +3651,71 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         });
       });
     });
+    describe('an anyOf or oneOf beside the keyword', () => {
+      const string = { type: 'string' } as const;
+      const options: RJSFSchema[] = [
+        { title: 'Person', properties: { first: string }, required: ['first'] },
+        { title: 'Company', properties: { vat: string }, required: ['vat'] },
+      ];
+      const properties = { card: string, billing: string };
+      const cvc = { properties: { cvc: string } };
+
+      describe.each(['anyOf', 'oneOf'] as const)('%s', (list) => {
+        it.each<[string, RJSFSchema, RJSFSchema]>([
+          ['dependentRequired', { dependentRequired: { card: ['billing'] } }, { required: ['billing'] }],
+          ['an empty dependentRequired', { dependentRequired: {} }, {}],
+          ['dependentSchemas', { dependentSchemas: { card: cvc } }, { properties: { ...properties, cvc: string } }],
+          ['an empty dependentSchemas', { dependentSchemas: {} }, {}],
+          [
+            'both',
+            { dependentRequired: { card: ['billing'] }, dependentSchemas: { card: cvc } },
+            { properties: { ...properties, cvc: string }, required: ['billing'] },
+          ],
+        ])('keeps the list beside %s for the field to offer, with the entries applied', (_, dependent, applied) => {
+          const field: RJSFSchema = { type: 'object', properties, ...dependent, [list]: options };
+          const offered = { type: 'object', properties, [list]: options };
+          for (const rootSchema of [field, { type: 'object', properties: { pay: field } }]) {
+            expect(retrieveSchema({ validator: testValidator }, field, rootSchema, {})).toEqual(offered);
+            expect(retrieveSchema({ validator: testValidator }, field, rootSchema, { card: '4', vat: 'V1' })).toEqual({
+              ...offered,
+              ...applied,
+            });
+          }
+        });
+
+        it.each<[string, RJSFSchema, string[]]>([
+          ['dependencies', { dependencies: { card: ['billing'] } }, ['billing']],
+          ['an empty dependencies', { dependencies: {} }, []],
+          [
+            'dependencies and dependentRequired',
+            { dependencies: {}, dependentRequired: { card: ['billing'] } },
+            ['billing'],
+          ],
+        ])(
+          'merges the option the data matches of the list beside %s, leaving none to offer',
+          (_, dependent, required) => {
+            const field: RJSFSchema = { type: 'object', properties, ...dependent, [list]: options };
+            for (const rootSchema of [field, { type: 'object', properties: { pay: field } }]) {
+              expect(retrieveSchema({ validator: testValidator }, field, rootSchema, {})).toEqual({
+                type: 'object',
+                title: 'Person',
+                properties: { ...properties, first: string },
+                required: ['first'],
+              });
+              expect(retrieveSchema({ validator: testValidator }, field, rootSchema, { card: '4', vat: 'V1' })).toEqual(
+                {
+                  type: 'object',
+                  title: 'Company',
+                  properties: { ...properties, vat: string },
+                  required: ['vat', ...required],
+                },
+              );
+            }
+          },
+        );
+      });
+    });
+
     describe('schema dependencies', () => {
       describe('conditional', () => {
         describe('false condition', () => {
@@ -4454,12 +4519,13 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
               properties: { a: { type: 'string' } },
               dependencies: { a: { oneOf } },
             });
-            const beside: RJSFSchema = spell({
+            // Only `dependencies` merges a list beside it, so that half is written with it under either spelling
+            const beside: RJSFSchema = {
               type: 'object',
               properties: { a: { type: 'string' } },
               oneOf,
               dependencies: { a: ['a'] },
-            });
+            };
             const expected = { type: 'object', properties: { a: { type: 'string' }, b: { type: 'string' } } };
             expect(retrieveSchema({ validator: testValidator }, dependent, dependent, { a: 'x' })).toEqual(expected);
             expect(retrieveSchema({ validator: testValidator }, beside, beside, { a: 'x' })).toEqual({
@@ -4603,12 +4669,13 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
               properties: { a: { type: 'string' } },
               dependencies: { a: { anyOf } },
             });
-            const beside: RJSFSchema = spell({
+            // Only `dependencies` merges a list beside it, so that half is written with it under either spelling
+            const beside: RJSFSchema = {
               type: 'object',
               properties: { a: { type: 'string' } },
               anyOf,
               dependencies: { a: ['a'] },
-            });
+            };
             const expected = { type: 'object', properties: { a: { type: 'string' }, c: { type: 'number' } } };
             expect(retrieveSchema({ validator: testValidator }, dependent, dependent, { a: 'x', c: 1 })).toEqual(
               expected,
