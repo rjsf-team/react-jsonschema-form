@@ -99,7 +99,7 @@ export function compileSchemaValidatorsCode<S extends StrictRJSFSchema = RJSFSch
       // The code is compiled with the Ajv class of the schema's draft, which no entry point of this package hands over
       const passAjvClass = (subpath: string) =>
         `Pass the Ajv class of "ajv${subpath && `/dist${subpath}`}" as the "AjvClass" option.`;
-      throw dialectMismatch(compiled, error, passAjvClass) ?? error;
+      throw dialectMismatch(ajv, compiled, passAjvClass) ?? error;
     }
   }
 

@@ -7,7 +7,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import metaSchemaDraft6 from 'ajv/lib/refs/json-schema-draft-06.json' with { type: 'json' };
 
 import validator2019, { customizeValidator as customizeValidator2019 } from '../src/2019/index.ts';
-import type { AJV8Validator as AJV8ValidatorType, CustomValidatorOptionsType } from '../src/2020/index.ts';
+import type { AJV8Validator as AJV8ValidatorType, CustomValidatorOptionsType, Localizer } from '../src/2020/index.ts';
 import validator2020, { customizeValidator as customizeValidator2020 } from '../src/2020/index.ts';
 import { compileSchemaValidatorsCode } from '../src/compileSchemaValidators.ts';
 import validator, { AJV8Validator, customizeValidator } from '../src/index.ts';
@@ -178,18 +178,13 @@ describe('a schema declaring a draft the validator does not support', () => {
 
     expect(stacks(validating, schema, { a: 1 })).toEqual([`${unsupported($schema)} ${ADD_META_SCHEMA}`]);
   });
-  it("keeps Ajv's error as the cause in rawValidation()", () => {
-    const { errors, validationError } = validator.rawValidation({ $schema: JSON_SCHEMA_DRAFT_2020_12 }, 1);
-
-    expect(errors).toBeUndefined();
-    expect(validationError).toEqual(
-      new Error(
+  it('is the validationError of rawValidation(), which validates nothing', () => {
+    expect(validator.rawValidation({ $schema: JSON_SCHEMA_DRAFT_2020_12, type: 'string' }, 1)).toEqual({
+      errors: undefined,
+      validationError: new Error(
         'This validator does not support the schema\'s "$schema", "https://json-schema.org/draft/2020-12/schema". Import the validator from "@rjsf/validator-ajv8/2020" instead.',
       ),
-    );
-    expect(validationError?.cause).toEqual(
-      new Error('no schema with key or ref "https://json-schema.org/draft/2020-12/schema"'),
-    );
+    });
   });
   it('warns once when isValid() is handed a root declaring it, and still resolves a $ref into it', () => {
     const custom = customizeValidator();
@@ -241,6 +236,20 @@ describe('errors that are not about the draft', () => {
       new Error('schema is invalid: data/anyOf must NOT have fewer than 1 items'),
     );
   });
+  it("reports what Ajv throws for a meta-schema it holds and can't compile", () => {
+    const $schema = 'https://example.com/meta.json';
+    const custom = customizeValidator({
+      additionalMetaSchemas: [{ $id: $schema, $ref: 'https://example.com/missing.json' }],
+    });
+
+    expect(stacks(custom, { $schema, type: 'string' }, 'a')).toEqual([
+      "can't resolve reference https://example.com/missing.json from id https://example.com/meta.json",
+    ]);
+  });
+  it('reads an empty `$schema` as none, as Ajv does', () => {
+    expect(stacks(validator, { $schema: '', type: 'string' }, 1)).toEqual(['must be string']);
+    expect(stacks(validator2020, { $schema: '', type: 'string' }, 1)).toEqual(['must be string']);
+  });
   it('does not guess the draft of a schema that declares none', () => {
     const [stack] = stacks(validator2020, draft07Tuple, ['a']);
 
@@ -279,22 +288,175 @@ describe('the root entry', () => {
     expect(stacks(validator, unevaluatedProperties, { a: 'x', z: 1 })).toEqual([]);
     expect(stacks(validator, tuple, [true, false])).toEqual([]);
   });
-  it.each([
-    ['under its $id', { $id: 'https://example.com/later.json' }],
-    ['without an $id', {}],
-  ])('still validates a root declaring a later draft once isValid() holds it %s, with a warning', (_, idProps) => {
-    const custom = customizeValidator();
-    const rootSchema: RJSFSchema = {
-      $schema: JSON_SCHEMA_DRAFT_2020_12,
-      ...idProps,
-      type: 'object',
-      properties: { a: { type: 'string' } },
-    };
+});
 
-    expectWarn(
-      () => custom.isValid({ type: 'string' }, 'a', rootSchema),
-      `${unsupported(JSON_SCHEMA_DRAFT_2020_12)} Import the validator from "${ENTRY_2020}" instead.`,
-    );
+/** A root holding a `oneOf`, which a form asks `isValid()` about before it validates anything */
+const rootWithOptions = (declared: RJSFSchema): RJSFSchema => ({
+  ...declared,
+  definitions: { text: { type: 'string' } },
+  type: 'object',
+  properties: { a: { $ref: '#/definitions/text' } },
+  oneOf: [{ required: ['a'] }, { required: ['b'] }],
+});
+const TEXT: RJSFSchema = { $ref: '#/definitions/text' };
+const ROOT_ID = 'https://example.com/root.json';
+
+describe.each([
+  ['the root entry', JSON_SCHEMA_DRAFT_2020_12, customizeValidator, ENTRY_2020],
+  ['the root entry', `${JSON_SCHEMA_DRAFT_2020_12}#`, customizeValidator, ENTRY_2020],
+  ['the 2020 entry', DRAFT_07, customizeValidator2020, ROOT_ENTRY],
+  ['the 2020 entry', 'http://json-schema.org/draft-07/schema', customizeValidator2020, ROOT_ENTRY],
+] as const)('%s and a root declaring %s that a form asks isValid() about', (_, $schema, customize, entry) => {
+  const message = `${unsupported($schema)} Import the validator from "${entry}" instead.`;
+
+  /** A validator `isValid()` was asked about a part of `rootSchema` of, as a form asks before it validates */
+  function holding(rootSchema: RJSFSchema, localizer?: Localizer): AJV8ValidatorType {
+    const custom: AJV8ValidatorType = customize({}, localizer);
+    expectWarn(() => expect(custom.isValid(TEXT, 'a', rootSchema)).toBe(true), message);
+    return custom;
+  }
+
+  it.each([
+    ['without an $id', {}],
+    ['under its $id', { $id: ROOT_ID }],
+  ])('reports the error for the root %s, on every validation', (__, idProps) => {
+    const rootSchema = rootWithOptions({ $schema, ...idProps });
+    const custom = holding(rootSchema);
+
+    expect(custom.rawValidation(rootSchema, { a: 1 })).toEqual({
+      errors: undefined,
+      validationError: new Error(message),
+    });
+    const { errors, errorSchema } = custom.validateFormData({ a: 1 }, rootSchema);
+    expect(errors).toEqual([{ stack: message }]);
+    expect(errorSchema).toEqual({ $schema: { __errors: [message] } });
+    expect(stacks(custom, rootSchema, { a: 'a' })).toEqual([message]);
+  });
+  it.each([
+    ['without an $id', {}],
+    ['under its $id', { $id: ROOT_ID }],
+  ])('reports the error for a copy of the root %s, as a form passes one resolved for its data', (__, idProps) => {
+    const rootSchema = rootWithOptions({ $schema, ...idProps });
+    const custom = holding(rootSchema);
+
+    expect(stacks(custom, { ...rootSchema }, { a: 1 })).toEqual([message]);
+    expect(stacks(custom, { ...rootSchema }, { a: 'a' })).toEqual([message]);
+  });
+  it.each([
+    ['without an $id', {}],
+    ['under its $id', { $id: ROOT_ID }],
+  ])('keeps answering isValid() against the root %s once a validation reported the error', (__, idProps) => {
+    const rootSchema = rootWithOptions({ $schema, ...idProps });
+    const custom = holding(rootSchema);
+
+    expect(stacks(custom, rootSchema, { a: 'a' })).toEqual([message]);
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(custom.isValid(TEXT, 1, rootSchema)).toBe(false);
+      expect(custom.isValid(TEXT, 'b', rootSchema)).toBe(true);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+    expect(stacks(custom, rootSchema, { a: 'a' })).toEqual([message]);
+  });
+  it.each([
+    ['without an $id', {}],
+    ['under its $id', { $id: ROOT_ID }],
+  ])('reports the error once isValid() checked data against the root itself %s', (__, idProps) => {
+    const rootSchema = rootWithOptions({ $schema, ...idProps });
+    const custom = customize();
+
+    expectWarn(() => expect(custom.isValid(rootSchema, { a: 1 }, rootSchema)).toBe(false), message);
+
+    // Not the errors `isValid()` left on the function it checked the root with
+    expect(custom.rawValidation(rootSchema, { a: 'a' })).toEqual({
+      errors: undefined,
+      validationError: new Error(message),
+    });
+  });
+  it('reports the error before isValid() is asked and after', () => {
+    const rootSchema = rootWithOptions({ $schema });
+    const custom = customize();
+
+    expect(stacks(custom, rootSchema, { a: 'a' })).toEqual([message]);
+    expectWarn(() => expect(custom.isValid(TEXT, 'a', rootSchema)).toBe(true), message);
+    expect(stacks(custom, rootSchema, { a: 'a' })).toEqual([message]);
+  });
+  it('reports the error once handleSchemaUpdate() registered the root', () => {
+    const rootSchema = rootWithOptions({ $schema, $id: ROOT_ID });
+    const custom = customize();
+
+    expectWarn(() => custom.handleSchemaUpdate(rootSchema), message);
+
+    expect(stacks(custom, rootSchema, { a: 'a' })).toEqual([message]);
+  });
+  it('reports the error for a root reached again after two others replaced it', () => {
+    const rootSchema = rootWithOptions({ $schema, $id: ROOT_ID });
+    const custom = holding(rootSchema);
+
+    expect(custom.isValid({ type: 'string' }, 'a', { title: 'second' })).toBe(true);
+    expect(custom.isValid({ type: 'string' }, 'a', { title: 'third' })).toBe(true);
+
+    expect(stacks(custom, rootSchema, { a: 'a' })).toEqual([message]);
+    expect(stacks(custom, rootSchema, { a: 1 })).toEqual([message]);
+  });
+  it('does not hand the error to the localizer', () => {
+    const rootSchema = rootWithOptions({ $schema, $id: ROOT_ID });
+    const localizer = vi.fn((errors?: null | ErrorObject[]) => ajvI18n.es(errors));
+    const custom = holding(rootSchema, localizer);
+
+    expect(stacks(custom, rootSchema, { a: 1 })).toEqual([message]);
+    expect(localizer).not.toHaveBeenCalled();
+  });
+});
+
+describe.each([
+  ['the root entry', 'no draft', customizeValidator, {}],
+  ['the root entry', 'its own draft', customizeValidator, { $schema: DRAFT_07 }],
+  ['the 2019 entry', 'its own draft', customizeValidator2019, { $schema: JSON_SCHEMA_DRAFT_2019_09 }],
+  ['the 2020 entry', 'no draft', customizeValidator2020, {}],
+  ['the 2020 entry', 'its own draft', customizeValidator2020, { $schema: JSON_SCHEMA_DRAFT_2020_12 }],
+] as const)('%s and a root declaring %s that a form asks isValid() about', (_, __, customize, declared) => {
+  it.each([
+    ['without an $id', {}],
+    ['under its $id', { $id: ROOT_ID }],
+  ])('validates the root %s as before, without a warning', (___, idProps) => {
+    const rootSchema = rootWithOptions({ ...declared, ...idProps });
+    const localizer = vi.fn();
+    const custom: AJV8ValidatorType = customize({}, localizer);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(custom.isValid(TEXT, 'a', rootSchema)).toBe(true);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+
+    expect(stacks(custom, rootSchema, { a: 'a' })).toEqual([]);
     expect(stacks(custom, rootSchema, { a: 1 })).toEqual(['.a must be string']);
+    expect(stacks(custom, { ...rootSchema }, { a: 1 })).toEqual(['.a must be string']);
+    expect(localizer).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('a validator told not to check schemas, with `validateSchema: false`', () => {
+  it.each([
+    ['before isValid() holds it', false],
+    ['once isValid() holds it', true],
+  ])('validates a root declaring another draft as its own draft, %s', (_, held) => {
+    const rootSchema = rootWithOptions({ $schema: JSON_SCHEMA_DRAFT_2020_12 });
+    const custom = customizeValidator({ ajvOptionsOverrides: { validateSchema: false } });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      if (held) {
+        expect(custom.isValid(TEXT, 'a', rootSchema)).toBe(true);
+      }
+      expect(stacks(custom, rootSchema, { a: 1 })).toEqual(['.a must be string']);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

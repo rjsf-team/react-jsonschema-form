@@ -187,6 +187,12 @@ export default class AJV8Validator<
     schema: S,
     formData?: unknown,
   ): { result: RawValidationResult<ErrorObject>; validated?: ValidateFunction } {
+    // Ajv checks a schema's `$schema` while it adds the schema, so not that of one it already holds, such as a root
+    // `isValid()` registered unvalidated, which it would validate the data against as this instance's own dialect
+    const mismatch = dialectMismatch(this.ajv, schema);
+    if (mismatch) {
+      return { result: { validationError: mismatch } };
+    }
     let compilationError: Error | undefined = undefined;
     let compiledValidator: ValidateFunction | undefined;
     try {
@@ -196,7 +202,7 @@ export default class AJV8Validator<
       compiledValidator ??= this.ajv.compile(schema);
       compiledValidator(formData);
     } catch (err) {
-      compilationError = dialectMismatch(schema, err) ?? (err as Error);
+      compilationError = err as Error;
       // AJV registers a schema in its internal cache before running meta-schema
       // validation. When that check throws, the broken schema stays cached so
       // subsequent compile() calls skip revalidation and return silently. Remove
@@ -327,11 +333,11 @@ export default class AJV8Validator<
         this.removeRootSchema(id);
         this.ajv.addSchema(rootSchema, id);
       }
-    } catch (e) {
-      const mismatch = dialectMismatch(rootSchema, e);
+    } catch {
+      const mismatch = dialectMismatch(this.ajv, rootSchema);
       if (mismatch) {
-        // The root's options and conditions are matched as this instance's dialect reads them from here on, and Ajv
-        // validates a root it already holds without checking its `$schema`, so there is no error for the form to show
+        // `isValid()` has no error to return, and matches the root's options and conditions as this instance's dialect
+        // reads them from here on
         logOnce(mismatch.message);
       }
       // A root this instance's dialect rejects, such as a 2020-12 root under the default draft-07 Ajv, is still
@@ -429,7 +435,7 @@ export default class AJV8Validator<
         compiled
           ? `Error encountered validating form data against schema${named}:`
           : `Error encountered compiling schema${named}:`,
-        { error: dialectMismatch(schema, e) ?? e },
+        { error: compiled ? e : (dialectMismatch(this.ajv, schema) ?? e) },
       );
       // Remove the broken schema from AJV's registry so a subsequent rawValidation
       // or isValid call does not silently reuse a cached entry that bypassed
