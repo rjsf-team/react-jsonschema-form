@@ -2401,24 +2401,24 @@ describe('option selection as form state', () => {
       expect(node.querySelector('#root_b')).toBeNull();
     });
 
-    it('shows a form passed formData the option a mount on the data it holds shows', async () => {
+    it('puts a form passed formData back on the options it showed before the picks its parent stored', async () => {
       const ref = createFormRef();
       const schema: RJSFSchema = {
         type: 'object',
         properties: { plain: { oneOf: optionsOf(false) }, filled: { oneOf: optionsOf(true) } },
       };
       const { container } = render(<AcceptingParent ref={ref} schema={schema} initialValue={{ plain: {} }} />);
+      const atMount = handleOf(ref).getFormData();
+      expect(atMount).toEqual({ plain: {}, filled: { a: 'A!' } });
       await user.selectOptions(selectOf(container, 'root_plain__oneof_select'), 'B');
       await user.selectOptions(selectOf(container, 'root_filled__oneof_select'), 'B');
       expect(handleOf(ref).getFormData()).toEqual({ plain: {}, filled: { b: 'B!' } });
 
       act(() => handleOf(ref).reset());
 
-      // The parent stored both switches, so the data stays: `filled` holds what only B fills, and `plain` nothing to
-      // tell its options apart by
-      expect(handleOf(ref).getFormData()).toEqual({ plain: {}, filled: { b: 'B!' } });
+      expect(handleOf(ref).getFormData()).toEqual(atMount);
       expect(selectOf(container, 'root_plain__oneof_select')).toHaveDisplayValue('A');
-      expect(selectOf(container, 'root_filled__oneof_select')).toHaveDisplayValue('B');
+      expect(selectOf(container, 'root_filled__oneof_select')).toHaveDisplayValue('A');
       expect(handleOf(ref).getStatus().dirty).toBe(false);
     });
 

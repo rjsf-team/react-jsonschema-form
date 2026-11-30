@@ -41,7 +41,7 @@ import {
   isBlurValidated,
   isLiveValidated,
   omitExtraDataOf,
-  seedOf,
+  resetSeedOf,
   settledPaths,
   shareState,
   toEventFormData,
@@ -275,7 +275,8 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
   // What a throw from the submit `submit()` is running became, for `submit()` to throw it to its own caller: the
   // submit runs inside the event it fires, where the browser would report the throw instead
   let submission: { error?: unknown; isThrown: boolean } | undefined;
-  // The data `reset()` was last passed, which seeds every later `reset()` in place of the props' seed
+  // The data `reset()` was last passed, which seeds every later `reset()` of a form that owns its data in place of
+  // `initialFormData`, see `resetSeedOf()`
   let resetSeed: { seed: T } | undefined;
   // Set while the form ignores another submit: while `onSubmit` runs, then while the promise it returned is pending.
   // Ignoring it, which TanStack Form leaves to the app's `disabled={!canSubmit}` button, is decided in the submit event,
@@ -897,8 +898,9 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
     },
 
     /** Resets the form, see `FormRef.reset()`: re-derives its data from the seed the way an initial render does, makes
-     * it the baseline, clears every error and the submit count and tells `onChange`. Called with no seed, it puts the
-     * option selections back to the baseline's too. `extraErrors` are the props' and stay.
+     * it the baseline, clears every error and the submit count and tells `onChange`. Called with no seed, it goes back
+     * to what `resetSeedOf()` gives, and puts the option selections back to the baseline's too. `extraErrors` are the
+     * props' and stay.
      */
     reset: (seed?: T) => {
       if (isDetached) {
@@ -906,16 +908,17 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
         return;
       }
       const props = committedProps;
-      const nextReset = seed !== undefined ? { seed } : resetSeed;
-      const nextSeed = nextReset ? nextReset.seed : seedOf(props);
-      const reset = settled((base) => applyReset(base, props, nextSeed, seed !== undefined));
+      const passed = seed !== undefined ? { seed } : undefined;
+      const reset = settled((base) =>
+        applyReset(base, props, passed ? passed.seed : resetSeedOf(props, base, resetSeed), passed !== undefined),
+      );
       // Only once the seed derives: one that throws is not replayed by every later `reset()`, and leaves the options
       // selected and a pending submit pending
       if (seed === undefined) {
         uiState.resetSelections(reset.baselineUiState.selections);
       }
       const committed = commit(reset);
-      resetSeed = nextReset;
+      resetSeed = passed ?? resetSeed;
       attemptsBeforeReset = attempts;
       resets += 1;
       // A promise that never settles would otherwise keep the form ignoring submits until it remounts

@@ -784,6 +784,17 @@ describe('reset', () => {
     expect(handle.getStatus().dirty).toBe(false);
   });
 
+  it('takes reset(null) as a seed that holds nothing, which a later reset() goes back to', async () => {
+    const { container, handle } = mountWithHandle({ schema, initialFormData: { name: 'Ada' } });
+
+    act(() => handle.reset(null));
+    expect(handle.getFormData()).toEqual({ city: 'Oslo' });
+    await user.type(input(container, 'root_name'), 'x');
+
+    act(() => handle.reset());
+    expect(handle.getFormData()).toEqual({ city: 'Oslo' });
+  });
+
   it("leaves the app's own object unfrozen, nested objects and arrays included", async () => {
     const tagged: RJSFSchema = {
       type: 'object',

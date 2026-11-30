@@ -7,7 +7,15 @@ import { userEvent } from '@testing-library/user-event';
 
 import Form from '../src/index.ts';
 import type { FormProps } from '../src/index.ts';
-import { createFormRef, fieldErrorsById, handleOf, input, submitForm } from './testUtils.tsx';
+import {
+  AcceptingParent,
+  createFormRef,
+  createParentLog,
+  fieldErrorsById,
+  handleOf,
+  input,
+  submitForm,
+} from './testUtils.tsx';
 
 const user = userEvent.setup();
 
@@ -289,6 +297,282 @@ describe('a form controlled through formData', () => {
       expect(input(container, 'root_a')).toHaveValue('other');
       expect(handleOf(ref).getStatus().dirty).toBe(false);
     });
+
+    describe('called with nothing, after edits', () => {
+      const changeButton = () => screen.getByRole('button', { name: 'change' });
+      const upper: Answer<Pair> = (proposed) => ({ ...proposed, a: proposed.a?.toUpperCase() });
+      const jsonCopy: Answer<Pair> = (proposed) => JSON.parse(JSON.stringify(proposed)) as Pair;
+
+      it('goes back to the data without the edits, which the parent stores', async () => {
+        const ref = createFormRef<Pair>();
+        const log = createParentLog<Pair>();
+        const { container } = render(
+          <AcceptingParent<Pair> ref={ref} schema={pair} initialValue={{ a: '98101' }} log={log} />,
+        );
+        await user.type(input(container, 'root_a'), 'x');
+        expect(log.value).toEqual({ a: '98101x' });
+
+        act(() => handleOf(ref).reset());
+
+        expect(log.reported.at(-1)).toEqual({ a: '98101' });
+        expect(log.value).toEqual({ a: '98101' });
+        expect(input(container, 'root_a')).toHaveValue('98101');
+        expect(handleOf(ref).getFormData()).toEqual({ a: '98101' });
+        expect(handleOf(ref).getStatus().dirty).toBe(false);
+      });
+
+      it('clears the errors, the touched fields and the submit count along with the edits', async () => {
+        const ref = createFormRef<Pair>();
+        const { container } = render(
+          <Parent<Pair> ref={ref} schema={seeded} initial={{ a: 'abc' }} onError={noop} noHtml5Validate />,
+        );
+        await user.type(input(container, 'root_a'), '{Backspace}');
+        await submitForm(container, user);
+        expect(fieldErrorsById(container)).toEqual({ root_a: ['must NOT have fewer than 3 characters'] });
+        expect(handleOf(ref).getStatus()).toMatchObject({ dirty: true, touched: true, submitCount: 1 });
+
+        act(() => handleOf(ref).reset());
+
+        expect(input(container, 'root_a')).toHaveValue('abc');
+        expect(fieldErrorsById(container)).toEqual({});
+        expect(handleOf(ref).getStatus()).toEqual({
+          dirty: false,
+          dirtyFields: {},
+          touched: false,
+          touchedFields: {},
+          submitCount: 0,
+        });
+      });
+
+      it('goes back to the data it mounted with under a parent that stores nothing', async () => {
+        const ref = createFormRef<Pair>();
+        const reported: Pair[] = [];
+        const { container } = render(
+          <Parent<Pair> ref={ref} schema={pair} initial={{ a: '98101' }} answer={ignore} reported={reported} />,
+        );
+        await user.type(input(container, 'root_a'), 'x');
+
+        act(() => handleOf(ref).reset());
+
+        expect(reported.at(-1)).toEqual({ a: '98101' });
+        expect(input(container, 'root_a')).toHaveValue('98101');
+        expect(handleOf(ref).getStatus().dirty).toBe(false);
+      });
+
+      it('keeps the data it went back to while the parent passes the edit it stored before', async () => {
+        const ref = createFormRef<Pair>();
+        const { container } = render(
+          <Parent<Pair>
+            ref={ref}
+            schema={pair}
+            initial={{ a: '98101' }}
+            answer={(proposed, held) => (proposed.a === '98101' ? held : proposed)}
+            change={(held) => ({ ...held })}
+          />,
+        );
+        await user.type(input(container, 'root_a'), 'x');
+
+        act(() => handleOf(ref).reset());
+        await user.click(changeButton());
+
+        expect(input(container, 'root_a')).toHaveValue('98101');
+        expect(handleOf(ref).getStatus().dirty).toBe(false);
+      });
+
+      it('is clean once a parent that rewrites what it stores has answered', async () => {
+        const ref = createFormRef<Pair>();
+        const { container } = render(<Parent<Pair> ref={ref} schema={pair} initial={{ a: 'one' }} answer={upper} />);
+        await user.type(input(container, 'root_a'), 'x');
+        expect(input(container, 'root_a')).toHaveValue('ONEX');
+
+        act(() => handleOf(ref).reset());
+
+        expect(input(container, 'root_a')).toHaveValue('ONE');
+        expect(handleOf(ref).getStatus().dirty).toBe(false);
+      });
+
+      it('keeps a field the parent filled in itself, and drops the edit beside it', async () => {
+        const ref = createFormRef<Pair>();
+        const reported: Pair[] = [];
+        const { container } = render(
+          <Parent<Pair>
+            ref={ref}
+            schema={pair}
+            initial={{ a: '', b: '' }}
+            reported={reported}
+            change={(held) => ({ ...held, b: 'Seattle' })}
+          />,
+        );
+        await user.type(input(container, 'root_a'), '98101');
+        await user.click(changeButton());
+
+        act(() => handleOf(ref).reset());
+
+        expect(reported.at(-1)).toEqual({ a: '', b: 'Seattle' });
+        expect(input(container, 'root_a')).toHaveValue('');
+        expect(input(container, 'root_b')).toHaveValue('Seattle');
+        expect(handleOf(ref).getStatus().dirty).toBe(false);
+      });
+
+      it('goes back to the record the parent passed last, not the one the form mounted with', async () => {
+        const ref = createFormRef<Pair>();
+        const { container } = render(
+          <Parent<Pair> ref={ref} schema={pair} initial={{ a: 'one' }} change={() => ({ a: 'record two' })} />,
+        );
+        await user.type(input(container, 'root_a'), 'x');
+        await user.click(changeButton());
+        await user.type(input(container, 'root_a'), 'y');
+
+        act(() => handleOf(ref).reset());
+
+        expect(input(container, 'root_a')).toHaveValue('record two');
+        expect(handleOf(ref).getStatus().dirty).toBe(false);
+      });
+
+      it('goes back to the data reset(saved) passed', async () => {
+        const ref = createFormRef<Pair>();
+        const { container } = render(<Parent<Pair> ref={ref} schema={pair} initial={{ a: 'one' }} />);
+        await user.type(input(container, 'root_a'), '!');
+        act(() => handleOf(ref).reset({ a: 'saved' }));
+        await user.type(input(container, 'root_a'), 'x');
+
+        act(() => handleOf(ref).reset());
+
+        expect(input(container, 'root_a')).toHaveValue('saved');
+        expect(handleOf(ref).getStatus().dirty).toBe(false);
+      });
+
+      it('goes back to a record the parent passed after reset(saved), not to the saved data', async () => {
+        const ref = createFormRef<Pair>();
+        const { container } = render(
+          <Parent<Pair> ref={ref} schema={pair} initial={{ a: 'one' }} change={() => ({ a: 'record two' })} />,
+        );
+        act(() => handleOf(ref).reset({ a: 'saved' }));
+        await user.click(changeButton());
+        await user.type(input(container, 'root_a'), 'x');
+
+        act(() => handleOf(ref).reset());
+
+        expect(input(container, 'root_a')).toHaveValue('record two');
+        expect(handleOf(ref).getStatus().dirty).toBe(false);
+      });
+
+      it('keeps the data and clears the errors when passed the data the form holds', async () => {
+        const ref = createFormRef<Pair>();
+        const { container } = render(
+          <Parent<Pair> ref={ref} schema={seeded} initial={{ a: 'abc' }} onError={noop} noHtml5Validate />,
+        );
+        await user.type(input(container, 'root_a'), '{Backspace}');
+        await user.clear(input(container, 'root_b'));
+        await submitForm(container, user);
+        expect(fieldErrorsById(container)).not.toEqual({});
+
+        act(() => handleOf(ref).reset(handleOf(ref).getFormData()));
+
+        expect(input(container, 'root_a')).toHaveValue('ab');
+        expect(input(container, 'root_b')).toHaveValue('');
+        expect(fieldErrorsById(container)).toEqual({});
+        expect(handleOf(ref).getStatus()).toEqual({
+          dirty: false,
+          dirtyFields: {},
+          touched: false,
+          touchedFields: {},
+          submitCount: 0,
+        });
+      });
+
+      describe('and the defaults', () => {
+        const initialValues = { b: { 'ui:initialValue': 'first' } };
+
+        it.each([
+          ['the object reported', accept],
+          ['a JSON copy of it', jsonCopy],
+        ])('puts back a default the user cleared, under a parent that stores %s', async (_, answer) => {
+          const ref = createFormRef<Pair>();
+          const { container } = render(
+            <Parent<Pair> ref={ref} schema={seeded} initial={{ a: 'abc' }} answer={answer} />,
+          );
+          await user.clear(input(container, 'root_b'));
+          expect(handleOf(ref).getFormData()).toEqual({ a: 'abc' });
+
+          act(() => handleOf(ref).reset());
+
+          expect(handleOf(ref).getFormData()).toEqual({ a: 'abc', b: 'B' });
+          expect(input(container, 'root_b')).toHaveValue('B');
+        });
+
+        it('puts back a ui:initialValue the user cleared', async () => {
+          const ref = createFormRef<Pair>();
+          const { container } = render(
+            <Parent<Pair> ref={ref} schema={pair} uiSchema={initialValues} initial={{ a: 'abc' }} />,
+          );
+          expect(input(container, 'root_b')).toHaveValue('first');
+          await user.clear(input(container, 'root_b'));
+
+          act(() => handleOf(ref).reset());
+
+          expect(input(container, 'root_b')).toHaveValue('first');
+          expect(handleOf(ref).getStatus().dirty).toBe(false);
+        });
+
+        it('fills a ui:initialValue into a record passed since the mount, as a mount on it does', async () => {
+          const ref = createFormRef<Pair>();
+          const reported: Pair[] = [];
+          const { container } = render(
+            <Parent<Pair>
+              ref={ref}
+              schema={pair}
+              uiSchema={initialValues}
+              initial={{ a: 'one' }}
+              reported={reported}
+              change={() => ({ a: 'record two' })}
+            />,
+          );
+          await user.click(changeButton());
+          expect(handleOf(ref).getFormData()).toEqual({ a: 'record two' });
+          await user.type(input(container, 'root_a'), 'x');
+
+          act(() => handleOf(ref).reset());
+
+          expect(reported.at(-1)).toEqual({ a: 'record two', b: 'first' });
+          expect(handleOf(ref).getStatus().dirty).toBe(false);
+        });
+
+        it('goes back to the data a new schema left, without a value that schema dropped', async () => {
+          interface Sized {
+            a?: string;
+            size?: string | number;
+            unit?: string;
+          }
+          const text: RJSFSchema = { type: 'object', properties: { a: { type: 'string' }, size: { type: 'string' } } };
+          const numeric: RJSFSchema = {
+            type: 'object',
+            properties: { a: { type: 'string' }, size: { type: 'number' }, unit: { type: 'string', default: 'cm' } },
+          };
+          const ref = createFormRef<Sized>();
+          function Versions() {
+            const [schema, setSchema] = useState(text);
+            return (
+              <>
+                <Parent<Sized> ref={ref} schema={schema} initial={{ a: 'one', size: 'large' }} />
+                <button type='button' onClick={() => setSchema(numeric)}>
+                  next schema
+                </button>
+              </>
+            );
+          }
+          const { container } = render(<Versions />);
+          await user.type(input(container, 'root_a'), 'x');
+          await user.click(screen.getByRole('button', { name: 'next schema' }));
+          expect(handleOf(ref).getFormData()).toEqual({ a: 'onex', unit: 'cm' });
+
+          act(() => handleOf(ref).reset());
+
+          expect(handleOf(ref).getFormData()).toEqual({ a: 'one', unit: 'cm' });
+          expect(handleOf(ref).getStatus().dirty).toBe(false);
+        });
+      });
+    });
   });
 
   describe('a blur under liveOmit onBlur', () => {
@@ -517,6 +801,25 @@ describe('a form controlled through formData', () => {
 
       expect(input(container, 'root_a')).toHaveValue('');
       expect(input(container, 'root_b')).toHaveValue('xy');
+    });
+
+    it('keeps the data reset() went back to while it stores the edits made before the reset', async () => {
+      const ref = createFormRef<Pair>();
+      const { container } = render(
+        <QueueingParent<Pair> formRef={ref} schema={pair} initial={{ a: '98101', b: '' }} stored={[]} />,
+      );
+      await user.type(input(container, 'root_a'), 'x');
+      await storeNext();
+      await user.type(input(container, 'root_a'), 'y');
+
+      act(() => handleOf(ref).reset());
+      expect(input(container, 'root_a')).toHaveValue('98101');
+      await storeNext();
+      expect(input(container, 'root_a')).toHaveValue('98101');
+      await storeNext();
+
+      expect(input(container, 'root_a')).toHaveValue('98101');
+      expect(handleOf(ref).getStatus().dirty).toBe(false);
     });
 
     it('shows an older edit the parent puts back once it has stored the latest', async () => {

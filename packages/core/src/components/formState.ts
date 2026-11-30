@@ -1956,7 +1956,7 @@ function extraErrorsAlone<T>(extraErrors: ErrorSchema<T> | undefined): ErrorStat
  *
  * @param current - The state being reset
  * @param props - The current props
- * @param seed - The seed: the data `reset()` was last passed, or else the props' own, see `seedOf()`
+ * @param seed - The seed: the data this call passed, or else what `resetSeedOf()` gives
  * @param isSeedPassed - Whether this call passed the seed, rather than going back to the baseline the form has
  * @returns - The reset state, sharing every unchanged subtree with `current`
  */
@@ -2164,21 +2164,40 @@ export function applySubmit<T, S extends StrictRJSFSchema, F extends FormContext
   };
 }
 
-/** The data the props seed the form with on mount and on `reset()`: `formData`, or else `initialFormData`. Only
- * `undefined` leaves a prop unpassed, so a `null` `formData` is the seed, and seeds the same defaults an `undefined`
- * does.
+/** The data the props seed the form with on mount: `formData`, or else `initialFormData`. Only `undefined` leaves a
+ * prop unpassed, so a `null` `formData` is the seed, and seeds the same defaults an `undefined` does.
  *
  * @param props - The current props
  * @returns - The seed, or `undefined` when the props pass none
  */
-export function seedOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
-  props: FormProps<T, S, F>,
-): T | undefined {
+function seedOf<T, S extends StrictRJSFSchema, F extends FormContextType>(props: FormProps<T, S, F>): T | undefined {
   const { formData } = props;
   if (formData === undefined) {
     return props.initialFormData;
   }
   return formData;
+}
+
+/** The data a `reset()` passed no seed goes back to. A form passed `formData` goes back to its baseline, the data it
+ * holds without the user's edits: the prop itself holds those edits once the parent stores them, and the baseline has
+ * followed every value the parent passed since the form mounted or `reset(seed)` last seeded it, see `followParent()`.
+ * A form that owns its data goes back to the seed `reset(seed)` last passed, or else to `initialFormData` as it is now,
+ * which no baseline follows
+ *
+ * @param props - The current props
+ * @param state - The state being reset
+ * @param lastSeed - The data `reset()` was last passed, if any
+ * @returns - The seed, or `undefined` when there is none
+ */
+export function resetSeedOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  props: FormProps<T, S, F>,
+  state: FormState<T, S, F>,
+  lastSeed: { seed: T } | undefined,
+): T | undefined {
+  if (props.formData !== undefined) {
+    return state.baseline;
+  }
+  return lastSeed ? lastSeed.seed : props.initialFormData;
 }
 
 /** Records that `state`'s data is what the `formData` prop derives to */
