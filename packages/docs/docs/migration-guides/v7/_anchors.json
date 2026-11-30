@@ -3,7 +3,6 @@
   "form-owns-its-data-breaking-change": [
     "form-takes-initial-form-data-or-form-data",
     "form-data-shows-each-new-value-you-pass",
-    "initial-form-data-changes-after-mount-are-ignored",
     "refuse-or-rewrite-edits-in-transform-change",
     "defaults-are-filled-in-without-onchange",
     "reset-goes-back-to-the-seed",
@@ -26,7 +25,6 @@
   "what-to-change": [
     "form-takes-initial-form-data-or-form-data",
     "form-data-shows-each-new-value-you-pass",
-    "initial-form-data-changes-after-mount-are-ignored",
     "refuse-or-rewrite-edits-in-transform-change",
     "defaults-are-filled-in-without-onchange",
     "reset-goes-back-to-the-seed",
@@ -37,7 +35,7 @@
     "custom-field-passes-form-data-to-array-object-field",
     "callback-errors-no-longer-reach-error-boundary"
   ],
-  "show-other-data-after-mount": ["initial-form-data-changes-after-mount-are-ignored"],
+  "show-other-data-after-mount": ["form-data-shows-each-new-value-you-pass"],
   "refuse-or-rewrite-an-edit-in-transformchange": ["refuse-or-rewrite-edits-in-transform-change"],
   "defaults-are-filled-in-without-onchange": [
     "defaults-are-filled-in-without-onchange",

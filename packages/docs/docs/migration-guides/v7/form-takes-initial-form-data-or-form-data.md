@@ -5,7 +5,7 @@ packages: ['@rjsf/core']
 uses: [form]
 schema: []
 affects: [code]
-related: [form-data-shows-each-new-value-you-pass, initial-form-data-changes-after-mount-are-ignored, refuse-or-rewrite-edits-in-transform-change, defaults-are-filled-in-without-onchange, reset-goes-back-to-the-seed]
+related: [form-data-shows-each-new-value-you-pass, refuse-or-rewrite-edits-in-transform-change, defaults-are-filled-in-without-onchange, reset-goes-back-to-the-seed]
 ---
 
 ## Detect
@@ -44,7 +44,7 @@ These patterns need no change:
 - Passing a `formData` that changes after mount: a record that loads, the next record, an outside edit. The form shows it in the render that passes it, and is not dirty against the record before.
 - Computing a field from other fields in `onChange` and passing the result back as `formData`.
 
-Other patterns have their own entries: storing an edit late, storing a rewritten copy or putting a record back by passing it again ([A form passed formData shows each new value you pass](./form-data-shows-each-new-value-you-pass.md)), refusing an edit by not storing it ([Refusing or rewriting an edit moves from onChange to transformChange](./refuse-or-rewrite-edits-in-transform-change.md)), an `initialFormData` that changes after mount ([An initialFormData that changes after mount is ignored](./initial-form-data-changes-after-mount-are-ignored.md)), an `onChange` expected on mount ([Form no longer calls onChange on mount for defaults or null fields](./defaults-are-filled-in-without-onchange.md)) and calls to `reset()` ([reset() goes back to the seed](./reset-goes-back-to-the-seed.md)).
+Other patterns have their own entries: storing an edit late, storing a rewritten copy or putting a record back by passing it again ([A form passed formData shows each new value you pass](./form-data-shows-each-new-value-you-pass.md)), refusing an edit by not storing it ([Refusing or rewriting an edit moves from onChange to transformChange](./refuse-or-rewrite-edits-in-transform-change.md)), an `onChange` expected on mount ([Form no longer calls onChange on mount for defaults or null fields](./defaults-are-filled-in-without-onchange.md)) and calls to `reset()` ([reset() goes back to the seed](./reset-goes-back-to-the-seed.md)).
 
 ## Verify
 
