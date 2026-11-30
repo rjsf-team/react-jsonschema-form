@@ -905,6 +905,74 @@ describe('a form controlled through formData', () => {
         expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
       });
 
+      // The followed baseline is put together from two settled values, and a conditional can leave it a field that the
+      // data no longer holds and the form no longer shows, so nothing the user does ends the dirty state
+      describe('under a conditional schema', () => {
+        interface Gated {
+          a?: string;
+          b?: string;
+          extra?: string;
+        }
+
+        it('holds at a field the parent brought in with its default, once an edit takes the field away again', async () => {
+          const ref = createFormRef<Gated>();
+          const { container } = render(
+            <Parent<Gated>
+              ref={ref}
+              schema={{
+                type: 'object',
+                properties: { a: { type: 'string' }, b: { type: 'string' } },
+                allOf: [
+                  {
+                    if: { properties: { a: { const: 'wx' }, b: { const: 'y' } }, required: ['a', 'b'] },
+                    then: { properties: { extra: { type: 'string', default: 'D' } } },
+                  },
+                ],
+              }}
+              initial={{ a: 'w', b: '' }}
+              change={(held) => ({ ...held, b: 'y' })}
+            />,
+          );
+          await user.type(input(container, 'root_a'), 'x');
+
+          await user.click(changeButton());
+
+          expect(input(container, 'root_extra')).toHaveValue('D');
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { a: true } });
+
+          await user.type(input(container, 'root_a'), '{Backspace}');
+
+          expect(container.querySelector('#root_extra')).toBeNull();
+          expect(handleOf(ref).getFormData()).toEqual({ a: 'w', b: 'y' });
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { extra: true } });
+        });
+
+        it('holds at a field the user cleared, once the parent takes the field away', async () => {
+          const ref = createFormRef<Gated>();
+          const { container } = render(
+            <Parent<Gated>
+              ref={ref}
+              schema={{
+                type: 'object',
+                properties: { a: { type: 'string', enum: ['shown', 'hidden'] }, b: { type: 'string' } },
+                if: { properties: { a: { const: 'shown' } } },
+                then: { properties: { extra: { type: 'string' } } },
+              }}
+              initial={{ a: 'shown', b: '', extra: 'E' }}
+              change={(held) => ({ ...held, a: 'hidden' })}
+            />,
+          );
+          await user.clear(input(container, 'root_extra'));
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { extra: true } });
+
+          await user.click(changeButton());
+
+          expect(container.querySelector('#root_extra')).toBeNull();
+          expect(handleOf(ref).getFormData()).toEqual({ a: 'hidden', b: '' });
+          expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { extra: true } });
+        });
+      });
+
       describe('at an object or array the baseline holds none of', () => {
         interface Address {
           zip?: string;
