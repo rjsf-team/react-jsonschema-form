@@ -31,7 +31,11 @@ import {
   resolveOwnRef,
   stubExistingAdditionalProperties,
 } from '../../src/schema/retrieveSchema.ts';
-import shallowAllOfMerge, { mergedPair, mergeOptionLists } from '../../src/schema/shallowAllOfMerge.ts';
+import shallowAllOfMerge, {
+  keepsDefaultsOf,
+  mergedPair,
+  mergeOptionLists,
+} from '../../src/schema/shallowAllOfMerge.ts';
 import {
   PROPERTY_DEPENDENCIES,
   RECURSIVE_REF,
@@ -578,6 +582,12 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         }),
       ).toEqual({ properties: { a: shared, b: false }, additionalProperties: shared });
       expect(mergedPair({ properties: { kind: shared } }, { properties: { kind: number } })).toBeUndefined();
+    });
+    it("reads a property written true, or left out, as keeping no default of another option's", () => {
+      const earlier: RJSFSchema = { properties: { w: { default: 1 }, u: { title: 'U' } } };
+      expect(keepsDefaultsOf({ properties: { w: true, u: true } }, earlier)).toBe(false);
+      expect(keepsDefaultsOf({ properties: {} }, earlier)).toBe(false);
+      expect(keepsDefaultsOf({ properties: { w: { default: 2 } } }, earlier)).toBe(true);
     });
     it('drops a pair of options whose properties conflict, though one was merged with an unevaluatedProperties schema', () => {
       const a: RJSFSchema = { properties: { kind: { enum: ['a'] } } };
@@ -2664,6 +2674,26 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         ).toEqual(expected);
       },
     );
+    it("keeps each of a field's $ref options where two dependencies list one option without a default", () => {
+      const any = (): RJSFSchema => ({ properties: { p: { anyOf: [{ $ref: '#/$defs/Any' }] } } });
+      const root: RJSFSchema = {
+        $defs: { S: weighted('S', 10), L: weighted('L', 100), Any: anyWeight('Any') },
+        type: 'object',
+        properties: {
+          x: { type: 'string' },
+          y: { type: 'string' },
+          p: { type: 'object', anyOf: [{ $ref: '#/$defs/S' }, { $ref: '#/$defs/L' }] },
+        },
+        dependencies: { x: any(), y: any() },
+      };
+      const field = retrieveSchema({ validator: testValidator }, root, root, { x: 'on', y: 'on', p: {} }).properties
+        ?.p as RJSFSchema;
+      expect(
+        (field.anyOf as RJSFSchema[])
+          .map((option) => retrieveSchema({ validator: testValidator }, option, root))
+          .map((option) => (option.properties as Record<string, RJSFSchema>).w.default),
+      ).toEqual([10, 100]);
+    });
     it.each<[string, RJSFSchema, [string, unknown][]]>([
       [
         "beside an allOf entry's list of $refs from the field's, as inline lists",

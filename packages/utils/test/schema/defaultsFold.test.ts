@@ -1654,8 +1654,9 @@ describe('getDefaultFormState() termination and cost', { timeout: 30_000 }, () =
       },
     };
     expect(defaultsOf(schema, undefined, { allOf: 'skipDefaults' }, counting)).toEqual({ x: { t: 'a' } });
-    // `x` is retrieved once, checking its `if`, to read the options its `allOf` renders, as an entry can narrow them
-    expect(counting.calls).toBe(1);
+    // `x` is retrieved to read the options its `allOf` renders, as an entry can narrow them, and its `if` is checked
+    // again once `t` holds its default, which the condition reads
+    expect(counting.calls).toBe(2);
     // Where the unmerged `allOf` reaches one itself in a `then`, the field is retrieved to test the `if` against the
     // `{}` an empty object field holds, once, as a `then` of the field's own is (#5895)
     const branch: RJSFSchema = {
@@ -1663,7 +1664,7 @@ describe('getDefaultFormState() termination and cost', { timeout: 30_000 }, () =
       properties: { x: { type: 'object', allOf: [{ if: { required: ['t'] }, then: { const: { a: 1 } } }] } },
     };
     expect(defaultsOf(branch, undefined, { allOf: 'skipDefaults' }, counting)).toEqual({});
-    expect(counting.calls).toBe(2);
+    expect(counting.calls).toBe(3);
   });
 
   it("decides the then offering an option const in an allOf member as a then of the field's own, at the same cost, keeping the pass that validates (#5895)", () => {

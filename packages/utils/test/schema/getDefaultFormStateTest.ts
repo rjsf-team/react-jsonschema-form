@@ -9517,6 +9517,60 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             expect(passes(schema, formData)).toStrictEqual([{ p: { b: 'db' } }, { p: { b: 'db' } }]);
           },
         );
+        it.each<[string, string, DefaultFormStateBehavior | undefined, unknown]>(
+          (
+            [
+              ['leaves unpicked', undefined, undefined],
+              ["fills the first of under constAsDefaults: 'always'", { constAsDefaults: 'always' }, 'a'],
+            ] as [string, DefaultFormStateBehavior | undefined, unknown][]
+          ).flatMap(([name, behavior, filled]) => [
+            [name, 'inline', behavior, filled],
+            [name, 'as $refs', behavior, filled],
+          ]),
+        )(
+          '%s a list of constants an entry narrows the field to, written %s',
+          (_, written, defaultFormStateBehavior, filled) => {
+            const $defs = { A: { title: 'CA', const: 'a' }, B: { title: 'CB', const: 'b' } };
+            const constants =
+              written === 'inline' ? [$defs.A, $defs.B] : [{ $ref: '#/$defs/A' }, { $ref: '#/$defs/B' }];
+            const schema: RJSFSchema = {
+              $defs,
+              type: 'object',
+              required: ['p'],
+              properties: {
+                x: { type: 'string' },
+                p: { oneOf: [{ title: 'None', type: 'null' }, ...constants], allOf: [{ oneOf: constants }] },
+              },
+            };
+            expect(
+              getDefaultFormState(
+                { validator: testValidator, defaultFormStateBehavior },
+                { schema, formData: { x: 'on' } },
+              ),
+            ).toStrictEqual(filled === undefined ? { x: 'on' } : { x: 'on', p: filled });
+          },
+        );
+        it.each<[string, RJSFSchema, unknown]>([
+          [
+            'starts a required boolean or string at no false where an entry narrows it to constants without one',
+            {
+              type: ['boolean', 'string'],
+              oneOf: [{ title: 'S', type: 'string' }, { const: true }, { const: 'x' }],
+              allOf: [{ oneOf: [{ const: true }, { const: 'x' }] }],
+            },
+            undefined,
+          ],
+          [
+            'fills the one constant an entry narrows a list of constants to',
+            { oneOf: [{ const: 'a' }, { const: 'b' }], allOf: [{ oneOf: [{ const: 'a' }] }] },
+            'a',
+          ],
+        ])('%s', (_, p, filled) => {
+          const schema: RJSFSchema = { type: 'object', required: ['p'], properties: { x: { type: 'string' }, p } };
+          expect(getDefaultFormState({ validator: testValidator }, { schema, formData: { x: 'on' } })).toStrictEqual(
+            filled === undefined ? { x: 'on' } : { x: 'on', p: filled },
+          );
+        });
         // The form stores its pick for the options the field renders, the product of both lists, so the option the
         // fieldState names, B×C at 2, is read among them as the option of each list it was built from
         it('takes the const of the option the fieldState says it shows among the options it renders', () => {

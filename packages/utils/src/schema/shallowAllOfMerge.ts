@@ -1099,7 +1099,11 @@ function annotationsPart(schema: JSONSchema7Definition, annotations = false): JS
       part[keyword] = Object.fromEntries(
         Object.entries(held)
           .filter(([, subschema]) => subschema !== null)
-          .map(([key, subschema]) => [key, annotationsPart(subschema, annotations)]),
+          // A `true` subschema annotates nothing, so it leaves the value it describes as read elsewhere
+          .map(([key, subschema]) => [
+            key,
+            annotationsPart(annotations && subschema === true ? {} : subschema, annotations),
+          ]),
       );
     }
   }

@@ -3794,6 +3794,133 @@ describe('option selection as form state', () => {
       expect(onError).not.toHaveBeenCalled();
       expectToHaveBeenCalledWithFormData(onSubmit, { x: 'on', p: { b: 'db' } }, true);
     });
+    // The entry's `if` reads `t`, which only its default fills, so the list is the one that default leaves
+    it.each<[string, object | undefined, RJSFSchema, object]>(
+      (
+        [
+          [
+            "a condition on the field's property with a default",
+            {
+              type: 'object',
+              properties: { t: { type: 'string', enum: ['x', 'y'], default: 'x' } },
+              oneOf: [option('a'), option('b'), option('c')],
+              allOf: [
+                {
+                  if: { properties: { t: { const: 'x' } }, required: ['t'] },
+                  then: { oneOf: [option('b'), option('c')] },
+                },
+              ],
+            },
+            { t: 'x', b: 'db' },
+          ],
+          [
+            'an option whose own list an entry narrows',
+            {
+              type: 'object',
+              oneOf: [
+                {
+                  title: 'Z',
+                  oneOf: [option('a'), option('b'), option('c')],
+                  allOf: [{ oneOf: [option('b'), option('c')] }],
+                },
+                option('y'),
+              ],
+            },
+            { b: 'db' },
+          ],
+        ] as [string, RJSFSchema, object][]
+      ).flatMap(([name, p, filled]) => [
+        [name, undefined, p, filled],
+        [name, { p: {} }, p, filled],
+      ]),
+    )('starts at the first option left by %s and submits it, from %j', async (_, initialFormData, p, filled) => {
+      const schema: RJSFSchema = { type: 'object', properties: { p } };
+      const { node, onSubmit, onError } = createFormComponent({ schema, initialFormData });
+
+      expect(elementOf(node, '#root_p_b')).toHaveValue('db');
+      expect(node.querySelector('#root_p_a')).toBeNull();
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expectToHaveBeenCalledWithFormData(onSubmit, { p: filled }, true);
+    });
+    const constants = { a: { title: 'CA', const: 'a' }, b: { title: 'CB', const: 'b' } } as const;
+    it.each<[string, RJSFSchema, RJSFSchema]>([
+      ['a null', { title: 'None', type: 'null' }, { $ref: '#/$defs/Set' }],
+      ['a number', { title: 'N', type: 'number' }, { oneOf: [constants.a, constants.b] }],
+      ['a string', { title: 'S', type: 'string' }, { if: true, then: { oneOf: [constants.a, constants.b] } }],
+    ])(
+      'leaves a list of constants an entry narrows the field to unpicked beside %s option',
+      async (_, first, entry) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          $defs: { Set: { oneOf: [constants.a, constants.b] } },
+          required: ['p'],
+          properties: { x: { type: 'string' }, p: { oneOf: [first, constants.a, constants.b], allOf: [entry] } },
+        };
+        const { node, onSubmit, onError } = createFormComponent({ schema, initialFormData: { x: 'on' } });
+
+        expect(getSelectedOptionValue(selectOf(node, 'root_p'))).toBe('');
+        // Forced past the browser's own check of the required select, so the form's validation is what rejects it
+        await submitForm(node, user, true);
+
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(onError).toHaveBeenCalled();
+      },
+    );
+    it("fills the first constant an entry narrows the field to under constAsDefaults: 'always'", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        required: ['p'],
+        properties: {
+          x: { type: 'string' },
+          p: {
+            oneOf: [{ title: 'None', type: 'null' }, constants.a, constants.b],
+            allOf: [{ oneOf: [constants.a, constants.b] }],
+          },
+        },
+      };
+      const { node } = createFormComponent({
+        schema,
+        initialFormData: { x: 'on' },
+        defaultFormStateBehavior: { constAsDefaults: 'always' },
+      });
+
+      expect(getSelectedOptionValue(selectOf(node, 'root_p'))).toBe('CA');
+    });
+    it.each<[string, RJSFSchema]>([
+      ['two dependencies', {}],
+      ['a dependencies and a then on the field', { if: true, then: { anyOf: [{ $ref: '#/$defs/Any' }] } }],
+    ])(
+      "keeps each of the field's $ref options and the pick where %s list one option without a default",
+      async (name, own) => {
+        const weighted = (title: string, value?: number): RJSFSchema => ({
+          title,
+          properties: { w: { type: 'number', ...(value !== undefined && { default: value }) } },
+        });
+        const any = (): RJSFSchema => ({ properties: { p: { anyOf: [{ $ref: '#/$defs/Any' }] } } });
+        const twice = name === 'two dependencies';
+        const schema: RJSFSchema = {
+          $defs: { S: weighted('S', 10), L: weighted('L', 100), Any: weighted('Any') },
+          type: 'object',
+          properties: {
+            x: { type: 'string' },
+            y: { type: 'string' },
+            p: { type: 'object', anyOf: [{ $ref: '#/$defs/S' }, { $ref: '#/$defs/L' }], ...own },
+          },
+          dependencies: twice ? { x: any(), y: any() } : { x: any() },
+        };
+        const { node, onChange } = createFormComponent({ schema, initialFormData: { x: 'on', p: {} } });
+        const select = selectOf(node, 'root_p__anyof_select');
+        expect(select.options).toHaveLength(2);
+
+        await user.selectOptions(select, select.options[1]);
+        await user.type(elementOf(node, '#root_y'), 'o');
+
+        expect(selectOf(node, 'root_p__anyof_select').options).toHaveLength(2);
+        expectToHaveBeenCalledWithFormData(onChange, { x: 'on', y: 'o', p: { w: 100 } }, 'root_y');
+      },
+    );
   });
 
   // `uiSchema.oneOf` describes the field's own options, which the parent's branch list is merged over (#5953)
