@@ -3651,6 +3651,66 @@ describe('option selection as form state', () => {
     expectToHaveBeenCalledWithFormData(onChange, { p: { q: 'high' } }, 'root_p_q');
   });
 
+  const closingP: RJSFSchema = { properties: { a: { type: 'string' } }, additionalProperties: false };
+  // The parent's allOf entry is conjoined after the branch, so the branch's `additionalProperties: false` closes `p` to
+  // the entry's `b` too, which is neither rendered nor filled (#5977 review 9)
+  it.each<[string, RJSFSchema]>([
+    [
+      'then',
+      { if: { properties: { kind: { const: 'k' } }, required: ['kind'] }, then: { properties: { p: closingP } } },
+    ],
+    ['dependencies schema', { dependencies: { kind: { properties: { p: closingP } } } }],
+  ])("submits an object a parent's %s closes to a property a parent's allOf entry declares", async (_, branch) => {
+    const schema: RJSFSchema = {
+      $defs: {
+        Base: {
+          type: 'object',
+          properties: { p: { type: 'object', properties: { b: { type: 'string', default: 'DEF' } } } },
+        },
+      },
+      type: 'object',
+      properties: { kind: { type: 'string' } },
+      allOf: [{ $ref: '#/$defs/Base' }],
+      ...branch,
+    };
+    const { node, onSubmit, onError } = createFormComponent({ schema, initialFormData: { kind: 'k', p: {} } });
+
+    expect(node.querySelector('#root_p_b')).toBeNull();
+    expect(node.querySelector('#root_p_a')).toBeInTheDocument();
+    await submitForm(node, user);
+    expect(onError).not.toHaveBeenCalled();
+    expectToHaveBeenCalledWithFormData(onSubmit, { kind: 'k', p: {} }, true);
+  });
+
+  // The parent's view conjoins the entry's and the then's lists, but `q` merges its own declarations, so each option
+  // the then relabels pairs with itself (#5977 review 9)
+  it("offers once a nested list of a parent's allOf entry that the parent's then relabels", () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      allOf: [
+        { properties: { p: { type: 'object', properties: { q: { anyOf: [{ minimum: 0 }, { maximum: 10 }] } } } } },
+      ],
+      if: true,
+      then: {
+        properties: {
+          p: {
+            properties: {
+              q: {
+                anyOf: [
+                  { minimum: 0, title: 'X' },
+                  { maximum: 10, title: 'Y' },
+                ],
+              },
+            },
+          },
+        },
+      },
+    };
+    const { node } = createFormComponent({ schema, formData: { p: {} } });
+
+    expect([...selectOf(node, 'root_p_q__anyof_select').options].map(({ text }) => text)).toEqual(['X', 'Y']);
+  });
+
   // `uiSchema.oneOf` describes the field's own options, which the parent's branch list is merged over (#5953)
   describe("beside a parent's then declaring the list", () => {
     const option = (key: string): RJSFSchema => ({

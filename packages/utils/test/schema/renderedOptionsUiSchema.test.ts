@@ -391,23 +391,40 @@ describe('renderedOptionTitles()', () => {
     expect(propertyTitlesOf(root)).toEqual(['A, C', 'A, D', 'B, C', 'B, D']);
   });
 
-  // A field declared only in a parent's allOf entry reads as declared on the parent, which its then is merged over
-  it.each<[string, RJSFSchema[], string[], string[]]>([
-    ['another list', other, ['A, C', 'A, D', 'B, C', 'B, D'], ['UI-A, C', 'UI-A, D', 'B, C', 'B, D']],
-    ['a list relabelling one option', [titled('A2', A), titled('C', C)], ['A2', 'B, C'], ['UI-A', 'B, C']],
+  // A field declared on the parent reads its own options first, the then's merged over them; one declared only in a
+  // parent's allOf entry reads the then's first, as the entry is conjoined after the then
+  it.each<[string, RJSFSchema[], string[], string[], string[], string[]]>([
+    [
+      'another list',
+      other,
+      ['A, C', 'A, D', 'B, C', 'B, D'],
+      ['UI-A, C', 'UI-A, D', 'B, C', 'B, D'],
+      ['C, A', 'C, B', 'D, A', 'D, B'],
+      ['C, UI-A', 'C, B', 'D, UI-A', 'D, B'],
+    ],
+    [
+      'a list relabelling one option',
+      [titled('A2', A), titled('C', C)],
+      ['A2', 'B, C'],
+      ['UI-A', 'B, C'],
+      ['A2', 'C, B'],
+      ['UI-A', 'C, B'],
+    ],
   ])(
-    "titles the options a parent's then merges %s over, a parent's allOf entry declaring the field's, as declared on the parent",
-    (_, branch, titles, uiTitles) => {
+    "titles the options a parent's then merges %s over, declared on the parent or in a parent's allOf entry",
+    (_, branch, titles, uiTitles, entryTitles, entryUiTitles) => {
       const then = { if: true, then: { properties: { p: { oneOf: branch } } } };
       const ui: UiSchema = { oneOf: [{ 'ui:title': 'UI-A' }, {}] };
-      for (const declared of [
-        { allOf: [{ properties: { p: { oneOf: own } } }] },
-        { properties: { p: { oneOf: own } } },
-      ]) {
-        const root = structuredClone({ type: 'object', ...declared, ...then }) as RJSFSchema;
-        expect(propertyTitlesOf(root)).toEqual(titles);
-        expect(propertyTitlesOf(root, ui)).toEqual(uiTitles);
-      }
+      const onParent = structuredClone({ type: 'object', properties: { p: { oneOf: own } }, ...then }) as RJSFSchema;
+      const inEntry = structuredClone({
+        type: 'object',
+        allOf: [{ properties: { p: { oneOf: own } } }],
+        ...then,
+      }) as RJSFSchema;
+      expect(propertyTitlesOf(onParent)).toEqual(titles);
+      expect(propertyTitlesOf(onParent, ui)).toEqual(uiTitles);
+      expect(propertyTitlesOf(inEntry)).toEqual(entryTitles);
+      expect(propertyTitlesOf(inEntry, ui)).toEqual(entryUiTitles);
     },
   );
 

@@ -33,7 +33,6 @@ import setOwn from '../../setOwn.ts';
 import type { CustomMergeAllOf, FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../../types.ts';
 import shallowAllOfMerge, {
   ANNOTATION_KEYS,
-  IN_PLACE_KEYS,
   mergedPair,
   mergeOptionLists,
   markedAs,
@@ -1140,58 +1139,6 @@ function withAnnotationsOf(merged: JSONSchema7Definition, branch: unknown): JSON
   return result;
 }
 
-const SUBSCHEMA_KEYWORDS = [ADDITIONAL_PROPERTIES_KEY, UNEVALUATED_PROPERTIES_KEY, ITEMS_KEY, ADDITIONAL_ITEMS_KEY];
-
-/** Returns `schema` without its `allOf`, `anyOf` and `oneOf`, nor those of the subschemas `mergeListsOver()` meets, and
- * without each other keyword reading the same `before` and `after` the branches were merged, for a schema conjoined
- * again with a merge already holding it: conjoined once more, a list is paired with itself and an `enum` is sorted.
- * Taken as `withoutInPlaceKeys()` takes them, and the names under `properties`, `items` and the like are kept, so a
- * closing keyword beside them still sees them
- * shortcut: lists under other keywords, as `not` or `contains`, are kept; upgrade if one is offered twice
- */
-function unmetKeywords<S extends object>(schema: S, before: unknown, after: unknown): S {
-  const at = (from: unknown, key: string | number): unknown =>
-    isObject(from) || Array.isArray(from) ? Reflect.get(from, key) : undefined;
-  const nested = [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, ...SUBSCHEMA_KEYWORDS];
-  const met = Object.keys(schema).filter((key) => !nested.includes(key) && deepEquals(at(before, key), at(after, key)));
-  // Only a keyword applying subschemas in place marks the copy partial, so an `unevaluatedProperties` beside the others
-  // still reads as closing
-  const inPlace = met.filter((key) => [...IN_PLACE_KEYS, DEPENDENCIES_KEY].includes(key));
-  const copy = withoutInPlaceKeys(schema, ALL_OF_KEY, ANY_OF_KEY, ONE_OF_KEY, ...inPlace);
-  for (const key of met) {
-    Reflect.deleteProperty(copy, key);
-  }
-  const strip = (sub: unknown, one: unknown, other: unknown): unknown =>
-    isObject(sub) ? unmetKeywords(sub, one, other) : sub;
-  for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY]) {
-    const named: unknown = Reflect.get(copy, keyword);
-    if (isObject(named)) {
-      const [one, other] = [at(before, keyword), at(after, keyword)];
-      Reflect.set(
-        copy,
-        keyword,
-        Object.fromEntries(Object.entries(named).map(([key, sub]) => [key, strip(sub, at(one, key), at(other, key))])),
-      );
-    }
-  }
-  for (const keyword of SUBSCHEMA_KEYWORDS) {
-    const sub: unknown = Reflect.get(copy, keyword);
-    const [one, other] = [at(before, keyword), at(after, keyword)];
-    if (Array.isArray(sub)) {
-      Reflect.set(
-        copy,
-        keyword,
-        sub.map((item, index) => strip(item, at(one, index), at(other, index))),
-      );
-    } else if (isObject(sub)) {
-      // An `items` for every item the merge spread over a tuple's positions reads against none of them, so it is
-      // conjoined whole where a branch changed the tuple
-      Reflect.set(copy, keyword, Array.isArray(one) && !deepEquals(one, other) ? sub : strip(sub, one, other));
-    }
-  }
-  return copy;
-}
-
 /** Returns the `allOf` entries `schemas` hold themselves, which merging the schemas as the `allOf` of them leaves as they
  * stand: the shallow merge would flatten them into its result and hoist the `$ref` of an entry onto it, merging an
  * `allOf` that is not the one being merged and leaving a reference no reader of the result follows again
@@ -1376,12 +1323,11 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
 
   /** Merges the expanded seeds at `depth` of their scopes, see `Scope`. Several seeds of one step are merged as the
    * `allOf` of them all, which is how a property is merged with the patterns its name matches, so a `customMergeAllOf`
-   * is handed them as it is handed every other conjunction. The `allOf` entries are conjoined with them, or stand for
-   * them where no seed is outside a step, so the branches' lists merge over the lists of both, and the branches are
-   * merged over the result last to first, as they were merged over the schema declaring them. The entries are then
-   * conjoined again with only what the branches changed, see `unmetKeywords()`, and the list of each a branch's list
-   * replaced as it stands, as the parent's `allOf` is merged into it after its branches are, so a branch's keyword
-   * can't replace an entry's. Under a `customMergeAllOf` the entries are merged in only then.
+   * is handed them as it is handed every other conjunction. The branches are merged over them last to first, as they
+   * were merged over the schema declaring them, and the `allOf` entries are conjoined with the result, as the parent's
+   * `allOf` is merged into it after its branches are, so a branch's keyword can't replace an entry's and a branch
+   * closing the field closes it to the properties the entries add. Where there are no branches the entries are
+   * conjoined with the seeds, or stand for them where no seed is outside a step.
    */
   private mergeSeeds(expanded: readonly { scope: Scope; part: Part<S> }[], depth: number): Part<S> {
     const own: Part<S>[] = [];
@@ -1404,13 +1350,12 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       }
     }
     const empty = { schema: schemaFrom(this.graph.rawRoot, {}), chains: [] };
-    const last = this.context.customMergeAllOf !== undefined && own.length + over.length > 0;
+    const last = over.length > 0;
     const [first = over.pop()?.[1], ...rest] = last ? own : [...own, ...entries];
     if (first === undefined) {
       return this.conjoin(empty, []);
     }
     let merged = rest.length === 0 ? first : this.conjoin(empty, [first, ...rest]);
-    const before = merged.schema;
     for (let index = over.length - 1; index >= 0; index -= 1) {
       const [step, branch] = over[index];
       const field = merged;
@@ -1423,27 +1368,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
           ])
         : mergeOver(field, branch);
     }
-    if (last && entries.length > 0) {
-      return this.conjoin(merged, entries);
-    }
-    const branches = over.filter(([step]) => step.startsWith('b')).map(([, branch]) => branch.schema);
-    if (entries.length > 0 && branches.length > 0) {
-      const replaced = [ANY_OF_KEY, ONE_OF_KEY].filter((keyword) => {
-        const list: unknown = Reflect.get(merged.schema, keyword);
-        return list !== undefined && branches.some((branch) => Reflect.get(branch, keyword) === list);
-      });
-      return this.conjoin(
-        merged,
-        entries.map(({ schema }) => {
-          const unmet = unmetKeywords(schema, before, merged.schema);
-          for (const keyword of replaced.filter((key) => Object.hasOwn(schema, key))) {
-            Reflect.set(unmet, keyword, Reflect.get(schema, keyword));
-          }
-          return { schema: unmet, chains: [] };
-        }),
-      );
-    }
-    return merged;
+    return last && entries.length > 0 ? this.conjoin(empty, [merged, ...entries]) : merged;
   }
 
   private enter(node: NodeId, edge: PlanEdge, refPath: RefPath): boolean {

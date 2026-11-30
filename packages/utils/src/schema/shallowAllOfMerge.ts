@@ -18,7 +18,7 @@ import { getByPath } from '../pathUtils.ts';
 const { compareSchemaDefinitions, compareSchemaValues } = createComparator();
 
 /** Keywords whose subschemas an `unevaluatedProperties` beside them also sees the annotations of */
-export const IN_PLACE_KEYS = [
+const IN_PLACE_KEYS = [
   'allOf',
   'anyOf',
   'oneOf',

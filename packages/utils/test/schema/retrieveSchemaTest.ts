@@ -2048,7 +2048,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         });
         expect(renderedOptionTitles(undefined, property(schema), schema, englishStringTranslator)).toEqual(['A', 'B']);
       });
-      // A parent's then merges its lists over those of the parent's allOf entries, and the entries' other keywords are
+      // A parent's then is merged over the parent's own declaration of the field, and the parent's allOf entries are
       // conjoined after it, as the parent's allOf is merged into it after its then
       it.each<[string, RJSFSchema]>([
         ['on the parent', { properties: { p: { type: 'number', minimum: 1 } } }],
@@ -2062,9 +2062,9 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           type: 'object',
           ...declared,
           if: true,
-          then: { properties: { p: { type: 'string' } } },
+          then: { properties: { p: { type: 'integer' } } },
         });
-        expect(parsed(property(schema))).toEqual({ type: 'string', minimum: 1 });
+        expect(parsed(property(schema))).toEqual({ type: 'integer', minimum: 1 });
       });
       it.each<[string, RJSFSchema]>([
         ['then', { if: true, then: { properties: { p: { enum: ['b', 'c'] } } } }],
@@ -2077,7 +2077,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         });
         expect(parsed(property(schema))).toEqual({ type: 'string', enum: ['b'] });
       });
-      // Each tuple position is conjoined again with what the then changed of it, so neither the entry's nor the then's
+      // The entry is conjoined with the then's tuple position by position, so neither the entry's nor the then's
       // constraints are lost
       it("keeps the constraints of a parent's allOf entry's tuple items its then narrows", () => {
         const schema: RJSFSchema = {
@@ -2119,19 +2119,27 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           { title: 'T', minLength: 3 },
         ]);
       });
-      // The entries are conjoined again without the lists the merge already holds, or each would pair with itself
-      it.each<[string, RJSFSchema | undefined]>([
+      // The entries are conjoined once, after the then, so a nested list of an entry is offered once where the then
+      // leaves it alone, and in the parent's view is conjoined with the then's as the shallow merge conjoins it: the
+      // field holding the list merges it from its own declarations, pairing each option with itself, see core's tests
+      it.each<[string, RJSFSchema | undefined, RJSFSchema[]]>([
         [
-          'that the then pairs',
+          'that the then also declares',
           {
             anyOf: [
               { minimum: 0, title: 'X' },
               { maximum: 10, title: 'Y' },
             ],
           },
+          [
+            { minimum: 0, title: 'X' },
+            { maximum: 10, minimum: 0, title: 'X' },
+            { maximum: 10, minimum: 0, title: 'Y' },
+            { maximum: 10, title: 'Y' },
+          ],
         ],
-        ['that the then leaves alone', undefined],
-      ])("offers a nested list of a parent's allOf entry %s once", (_, thenQ) => {
+        ['that the then leaves alone', undefined, [{ minimum: 0 }, { maximum: 10 }]],
+      ])("reads a nested list of a parent's allOf entry %s in the parent's view", (_, thenQ, expected) => {
         const q: RJSFSchema = { anyOf: [{ minimum: 0 }, { maximum: 10 }] };
         const schema = parsed({
           type: 'object',
@@ -2139,7 +2147,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           if: true,
           then: { properties: { p: { properties: thenQ ? { q: thenQ } : { r: { type: 'string' } } } } },
         });
-        expect(parsed(property(schema)).properties?.q).toEqual({ anyOf: thenQ ? thenQ.anyOf : q.anyOf });
+        expect(parsed(property(schema)).properties?.q).toEqual({ anyOf: expected });
       });
       it("offers the lists of a parent's allOf entry's items once", () => {
         const q: RJSFSchema = { anyOf: [{ minimum: 0 }, { maximum: 10 }] };
@@ -2255,7 +2263,9 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           {},
         );
         expect(customMergeAllOf).toHaveBeenCalledWith(
-          expect.objectContaining({ allOf: [{ type: 'object', items: { oneOf: [A] }, oneOf: [B] }] }),
+          expect.objectContaining({
+            allOf: [{ properties: { p: { type: 'object', items: { oneOf: [A] }, oneOf: [B] } } }],
+          }),
         );
         expect(field.oneOf).toEqual([C, B]);
       });
