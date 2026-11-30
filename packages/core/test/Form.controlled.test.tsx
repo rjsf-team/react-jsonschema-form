@@ -1289,6 +1289,105 @@ describe('a form controlled through formData', () => {
           },
         );
 
+        describe('at a row the parent alone set a value in', () => {
+          const relabelled = ({ rows }: Addresses): Addresses => ({
+            rows: rows.map((row) => ({ ...row, city: row.city ? `${row.city}B` : 'A' })),
+          });
+
+          // The row holds no value the user entered, so once the parent's value keeps none of the values it held,
+          // which are the parent's own, it reads as the row another record holds there
+          it('is not at a row the user typed nothing into, once the parent changes the value it set there before', async () => {
+            const ref = createFormRef<Addresses>();
+            const { container } = render(
+              <Parent<Addresses> ref={ref} schema={addresses} initial={{ rows: [] }} change={relabelled} />,
+            );
+            await addItem();
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [true] } });
+
+            await user.click(changeButton());
+
+            expect(input(container, 'root_rows_0_city')).toHaveValue('A');
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [{ city: true }] } });
+
+            await user.click(changeButton());
+
+            expect(input(container, 'root_rows_0_city')).toHaveValue('AB');
+            expect(handleOf(ref).getFormData()).toEqual({ rows: [{ city: 'AB' }] });
+            expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
+          });
+
+          it('is not at a row the user typed nothing into, once the parent updates the balance it keeps in each row', async () => {
+            interface Ledger {
+              rows: { amount?: number; balance?: number }[];
+            }
+            const ref = createFormRef<Ledger>();
+            const { container } = render(
+              <Parent<Ledger>
+                ref={ref}
+                schema={{
+                  type: 'object',
+                  properties: {
+                    rows: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: { amount: { type: 'number' }, balance: { type: 'number' } },
+                      },
+                    },
+                  },
+                }}
+                initial={{ rows: [{ amount: 5, balance: 5 }] }}
+                change={({ rows }) => {
+                  let balance = 0;
+                  return {
+                    rows: rows.map((row) => {
+                      balance += row.amount ?? 0;
+                      return { ...row, balance };
+                    }),
+                  };
+                }}
+              />,
+            );
+            await addItem();
+            await user.click(changeButton());
+
+            expect(input(container, 'root_rows_1_balance')).toHaveValue('5');
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [undefined, { balance: true }] } });
+
+            await user.type(input(container, 'root_rows_0_amount'), '0');
+            await user.click(changeButton());
+
+            expect(input(container, 'root_rows_1_balance')).toHaveValue('50');
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [{ amount: true }, undefined] } });
+
+            await user.type(input(container, 'root_rows_0_amount'), '{Backspace}');
+            await user.click(changeButton());
+
+            expect(handleOf(ref).getFormData()).toEqual({ rows: [{ amount: 5, balance: 5 }, { balance: 5 }] });
+            expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
+          });
+
+          it('holds at a row the user typed one value into, through each change the parent makes to the value it set there', async () => {
+            const ref = createFormRef<Addresses>();
+            const { container } = render(
+              <Parent<Addresses> ref={ref} schema={addresses} initial={{ rows: [] }} change={relabelled} />,
+            );
+            await addItem();
+            await user.type(input(container, 'root_rows_0_zip'), '98101');
+
+            await user.click(changeButton());
+            await user.click(changeButton());
+            await user.click(changeButton());
+
+            expect(input(container, 'root_rows_0_city')).toHaveValue('ABB');
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [{ zip: true, city: true }] } });
+
+            await removeItem();
+
+            expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
+          });
+        });
+
         it('holds at a row the user added inside a row the baseline holds, beside a field the parent set in that row', async () => {
           interface Contact {
             name?: string;
