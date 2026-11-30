@@ -1923,23 +1923,32 @@ function extraErrorsAlone<T>(extraErrors: ErrorSchema<T> | undefined): ErrorStat
  * `extraErrors` as the only errors on display, the touched fields and the revealed ones start again, and the render
  * context the derivation resolved with is committed alongside the data.
  *
+ * A reset goes back to a baseline: its data and the option selections it was taken under, see `baselineUiState`. A
+ * call that passes no seed goes back to the baseline the form has. No option is selected for the one it mounted with,
+ * so its seed is matched as a mount matches it, and the caller puts the baseline's selections in place of the form's
+ * once the reset derives, see `UiState.resetSelections()`. A call that passes a seed takes a new baseline under the
+ * options the form shows, so an option the user picked stays where the seed's data still fits it
+ *
  * @param current - The state being reset
  * @param props - The current props
  * @param seed - The seed: the data `reset()` was last passed, or else the props' own, see `seedOf()`
+ * @param isSeedPassed - Whether this call passed the seed, rather than going back to the baseline the form has
  * @returns - The reset state, sharing every unchanged subtree with `current`
  */
 export function applyReset<T, S extends StrictRJSFSchema, F extends FormContextType>(
   current: FormState<T, S, F>,
   props: FormProps<T, S, F>,
   seed: T | undefined,
+  isSeedPassed: boolean,
 ): FormState<T, S, F> {
-  const { formData, context } = deriveFormData(current, seed, { isReset: true }, props);
+  const goesBackTo = isSeedPassed ? undefined : current.baselineUiState;
+  const { formData, context } = deriveFormData(current, seed, { isReset: true, uiState: goesBackTo }, props);
   return {
     ...current,
     ...context,
     formData,
     baseline: formData,
-    baselineUiState: withSelectionsAsOf(context.uiState, (at) => getAt(formData, at)),
+    baselineUiState: goesBackTo ?? withSelectionsAsOf(context.uiState, (at) => getAt(formData, at)),
     touchedPaths: NO_PATHS,
     revealed: NOTHING_REVEALED,
     clearedPaths: NO_PATHS,
