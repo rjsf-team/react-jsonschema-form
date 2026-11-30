@@ -3,7 +3,7 @@ import Link from '@docusaurus/Link';
 import { useHistory, useLocation } from '@docusaurus/router';
 import MDXContent from '@theme/MDXContent';
 
-import { DEPRECATIONS, HEADINGS, byHeading } from '../../../plugins/upgrade-guide/vocabulary.js';
+import { AFFECTS, DEPRECATIONS, byHeading } from '../../../plugins/upgrade-guide/vocabulary.js';
 import {
   CORE_ONLY,
   NO_FILTERS,
@@ -274,8 +274,11 @@ function FilteredGuide({ version, guide }: { version: string; guide: Guide }): R
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [copyStatus, setCopyStatus] = useState('');
 
-  // The guide mounts only once its data has loaded, after hydration, so it reads the query and hash at once.
-  const filters = readFilters(location.search, guide);
+  // The guide mounts only once its data has loaded, after hydration, so it reads the query and hash at once. The
+  // search box keeps its text here: Docusaurus renders the old location until a query change has been preloaded, so a
+  // box reading the URL would put back the text before each keystroke, moving the cursor and breaking IME input.
+  const [search, setSearch] = useState(() => readFilters(location.search, guide).search);
+  const filters = { ...readFilters(location.search, guide), search };
   const hash = decodeHash(location.hash);
   const byId = useMemo(() => new Map(guide.entries.map((entry) => [entry.id, entry])), [guide]);
   const packagesById = useMemo(() => new Map(guide.packages.map((pkg) => [pkg.id, pkg])), [guide]);
@@ -306,12 +309,20 @@ function FilteredGuide({ version, guide }: { version: string; guide: Guide }): R
     }
   }, [hash]);
 
-  const update = (next: Filters) =>
+  const update = (next: Filters) => {
+    setSearch(next.search);
     history.replace({
       pathname: location.pathname,
       search: writeFilters(next),
       hash: location.hash,
     });
+  };
+
+  // Opens the row in place rather than through the hash, which can be an `_anchors.json` key naming this entry too.
+  const openEntry = (entry: Entry) => {
+    setOpen((previous) => new Set(previous).add(entry.id));
+    document.getElementById(entry.id)?.scrollIntoView();
+  };
 
   // Stable, so a row that neither opens nor closes skips the render.
   const toggle = useCallback(
@@ -381,15 +392,21 @@ function FilteredGuide({ version, guide }: { version: string; guide: Guide }): R
           <ul>
             {target.entries.map((entry) => (
               <li key={entry.id}>
-                <a
-                  href={`#${entry.id}`}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    history.push({ pathname: location.pathname, search: location.search, hash: `#${entry.id}` });
-                  }}
-                >
-                  {entry.title}
-                </a>
+                {rows.includes(entry) ? (
+                  <a
+                    href={`#${entry.id}`}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      openEntry(entry);
+                    }}
+                  >
+                    {entry.title}
+                  </a>
+                ) : (
+                  <>
+                    <Link to={entry.permalink}>{entry.title}</Link>, which your filters hide
+                  </>
+                )}
               </li>
             ))}
           </ul>
@@ -553,7 +570,7 @@ function FilteredGuide({ version, guide }: { version: string; guide: Guide }): R
             </h2>
           ) : (
             <h2 id={`heading-${heading.id}`}>
-              {HEADINGS.indexOf(heading) + 1}. {heading.heading}
+              {AFFECTS.indexOf(heading) + 1}. {heading.heading}
             </h2>
           )}
           <p className={styles.headingLine}>{heading.line}</p>
