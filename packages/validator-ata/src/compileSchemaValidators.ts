@@ -14,10 +14,11 @@ export { compileSchemaValidatorsCode };
  * @param schema - The schema to be compiled into a set of precompiled validators functions
  * @param output - The name of the file into which the precompiled validator functions will be generated
  * @param [options={}] - The `CustomValidatorOptionsType` to compile with: the options of `customizeValidator()`, which
- *        have limits: `extenderFn`, extra schemas without an `$id` and the `ataOptionsOverrides` keys `coerceTypes`,
- *        `removeAdditional` and `keywords` cannot be carried into the generated file and are ignored with a warning,
- *        the generated file never fills in `default` values, and `suppressDuplicateFiltering` belongs to
- *        `createPrecompiledValidator()`. See `compileSchemaValidatorsCode()` for details.
+ *        have limits: `extenderFn`, extra schemas without an `$id`, the `ataOptionsOverrides` keys `coerceTypes`,
+ *        `removeAdditional` and `keywords`, and a `patternFallback` function cannot be carried into the generated file
+ *        and are ignored with a warning, the generated file never fills in `default` values, and
+ *        `suppressDuplicateFiltering` belongs to `createPrecompiledValidator()`. See `compileSchemaValidatorsCode()` for
+ *        details.
  */
 export default function compileSchemaValidators<S extends StrictRJSFSchema = RJSFSchema>(
   schema: S,
