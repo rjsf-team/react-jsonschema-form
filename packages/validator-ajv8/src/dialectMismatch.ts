@@ -22,8 +22,8 @@ const importValidator = (subpath: string, rest = ' instead') =>
 export const importValidatorWithoutAjvClass: Remedy = (subpath) =>
   importValidator(subpath, ' and drop the "AjvClass" option');
 
-/** A `$schema` less the two parts a misspelled one most often differs in: the scheme, which draft-07 and the later
- * drafts don't share, and the empty fragment
+/** A `$schema` less its scheme, the part a misspelled one most often gets wrong since draft-07 and the later drafts
+ * don't share it, and less an empty fragment, which makes no difference to Ajv
  */
 const sansScheme = (uri: string) => uri.replace(/^https?:|#$/g, '');
 
@@ -44,8 +44,10 @@ function holds(ajv: Ajv, key: string): boolean {
  * already holds unvalidated. A schema that declares no `$schema` is not diagnosed, and neither is any schema of an
  * instance told not to check schemas, with `validateSchema: false`.
  *
- * A `$schema` that differs from a draft's own only in `http` for `https` or in an empty fragment is still not
- * supported, as Ajv reads it, and the error says which `$schema` it misspells.
+ * An empty fragment makes no difference: Ajv holds each draft's meta-schema under its `$schema` with and without the
+ * trailing `#`. A `$schema` with `http` for a draft's `https` or the reverse, with or without that `#`, is another
+ * URL, so unless the instance was given a meta-schema under it, it is not supported, and the error says which
+ * `$schema` it misspells.
  *
  * @param ajv - The instance the schema is validated with
  * @param schema - The schema to check the `$schema` of
