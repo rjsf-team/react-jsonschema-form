@@ -13,7 +13,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix `ArrayField` rendering no field and no add button for the items past a `prefixItems` or `items` tuple that only `unevaluatedItems` describes, and `Form` dropping them under `omitExtraData` ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
 - Fix `Form` throwing `Could not find a definition` for a `$ref` to an `$anchor` where the root schema declares no `$schema` ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
 - Fix a `Form` passed `formData` reading clean once you change another field yourself, such as a city filled in after a lookup: a value you pass doesn't make the form dirty, and the user's own edits stay dirty ([#6007](https://github.com/rjsf-team/react-jsonschema-form/pull/6007), [#6006](https://github.com/rjsf-team/react-jsonschema-form/issues/6006))
-- Fix `LayoutGridField` rendering none of the cells of a discriminated `oneOf`/`anyOf` option that pins no discriminator value while the data holds none, so picking that option in the selector did nothing ([#6032](https://github.com/rjsf-team/react-jsonschema-form/pull/6032), [#6003](https://github.com/rjsf-team/react-jsonschema-form/issues/6003))
+- Fix `LayoutGridField` rendering none of the cells of a discriminated `oneOf`/`anyOf` option that pins no discriminator value while the data holds none, or a value no option pins that the option takes, so picking that option in the selector did nothing ([#6032](https://github.com/rjsf-team/react-jsonschema-form/pull/6032), [#6003](https://github.com/rjsf-team/react-jsonschema-form/issues/6003))
 
 ## @rjsf/utils
 

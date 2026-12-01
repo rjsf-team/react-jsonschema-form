@@ -290,7 +290,8 @@ function pinsSomeValue<T, S extends StrictRJSFSchema, F extends FormContextType>
  * and an edit in them records the option they show, or, where no option pins it, the option `shownOption()` shows, as
  * `MultiSchemaField` shows it. Data holding no discriminator value, or one no other option names, shows the option a
  * selection holds for it, see `heldOption()`, so clearing and retyping a discriminator cell keeps the cells, and data
- * holding no value with none held shows the option matched where it pins no value, see `pinsSomeValue()`. Undefined
+ * holding no value with none held shows the option matched where it pins no value, see `pinsSomeValue()`, as does
+ * data holding a value no option pins, with none selected, where that option takes it, see `matchesOption()`. Undefined
  * for options of constants, which a select renders, or where a discriminated field shows an option not pinning a value
  * another option pins
  */
@@ -326,7 +327,16 @@ export function shownSelection<T, S extends StrictRJSFSchema, F extends FormCont
     // The option the cells show before any pick, so an edit records it, as `SchemaField` records the option it shows
     const found = schemaUtils.findSelectedOptionInXxxOf(schema, discriminator, xxx, data);
     const at = options.findIndex((option) => deepEquals(option, found));
-    return at < 0 ? undefined : { options, list, index: at };
+    if (at >= 0) {
+      return { options, list, index: at };
+    }
+    // A value no option pins shows the option matched where it pins none and takes the value, as data holding none
+    // does, so the data its cells leave reopens under it
+    const matched = shownOption<T, S, F>(schemaUtils, selection, options, data, discriminator);
+    return matchesOption<T, S, F>(schemaUtils, options[matched], data, discriminator, false) &&
+      !pinsSomeValue<T, S, F>(schemaUtils, options[matched], discriminator)
+      ? { options, list, index: matched }
+      : undefined;
   }
   const index = shownOption<T, S, F>(schemaUtils, selection, options, data, discriminator);
   const pins = (option: S) => pinsValue<T, S, F>(schemaUtils, option, discriminator, value);

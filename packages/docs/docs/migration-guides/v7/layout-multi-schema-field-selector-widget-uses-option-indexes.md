@@ -17,7 +17,7 @@ related: [layout-grid-cell-custom-selector-widget-and-template]
 
 ## Change
 
-The widget of such a field is handed each option's index as its value. A custom selector `ui:widget` gets the shown option's index as `value` and in `options.enumOptions`, and has to call `onChange` with an index, since any other value clears the selection. `value` is `undefined` while the data's selector value names none of the options and the layout grid renders no option's cells, as for a value no option pins, or no value among options sharing one. With `ui:optionValueFormat: 'realValue'`, the select's options post indexes.
+The widget of such a field is handed each option's index as its value. A custom selector `ui:widget` gets the shown option's index as `value` and in `options.enumOptions`, and has to call `onChange` with an index, since any other value clears the selection. `value` is `undefined` while the data's selector value names none of the options and the layout grid renders no option's cells, as for a value no option pins or takes, or no value among options sharing one. With `ui:optionValueFormat: 'realValue'`, the select's options post indexes.
 
 The form still writes the picked option's selector value into the data, `onFocus` and `onBlur` still get that value, and `ui:enumDisabled` and `ui:optgroups` still name selector values.
 

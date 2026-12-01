@@ -110,7 +110,7 @@ export default function LayoutMultiSchemaField<
     formData,
     discriminator,
   );
-  const { uiState } = useUiState();
+  const { uiState, isOwn } = useUiState();
   // Options `SchemaField` renders beside this field show the option the form selects, not the grid's cells
   const isRenderedBeside = use(ShownOptionContext)?.fieldPath === fieldPath;
   const uiSchema = useMemo(() => omitFieldDirectives<T, S, F>(namingUiSchema), [namingUiSchema]);
@@ -183,9 +183,10 @@ export default function LayoutMultiSchemaField<
   // The option the data is held under, which a switch carries the data from
   const heldOptionIndex = isUnnamed ? cellsOption : named;
   // Where the value names none, the option the grid's cells show, so the selector never shows an option checked whose
-  // cells don't render, which a click on it then couldn't pick. Options of constants render no cells
+  // cells don't render, which a click on it then couldn't pick. Options of constants render no cells, nor does a field
+  // with no store above it, whose picks go to `useOptionSelection()`'s store of its own, not this one
   const shownOptionIndex =
-    isUnnamed && !isRenderedBeside && !isConstantOptionList<S>(options)
+    isUnnamed && !isOwn && !isRenderedBeside && !isConstantOptionList<S>(options)
       ? (shownSelection<T, S, F>(schemaUtils, schema, keyword, formData, fieldPath, uiState, discriminator)?.index ??
         -1)
       : heldOptionIndex;

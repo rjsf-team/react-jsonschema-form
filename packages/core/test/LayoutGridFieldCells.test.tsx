@@ -1087,12 +1087,16 @@ describe('a discriminated cell of a layout grid', () => {
     expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { XX: 'abcd' } });
   });
 
-  // The selector shows the option the cells show, none here, so a click on an option picks it and its cells render
+  // The selector shows the option the cells show, none here, so a click on an option picks it and its cells render.
+  // Option A's `enum` pins no one value and doesn't take `zzz`, so no option shows for it
   it.each<[string, RJSFSchema[], Record<string, unknown>]>([
     [
-      'a value no option pins',
+      'a value no option pins or takes',
       [
-        { title: 'Option A', properties: { XX: { type: 'string', title: 'XX' } } },
+        {
+          title: 'Option A',
+          properties: { kind: { type: 'string', enum: ['a1', 'a2'] }, XX: { type: 'string', title: 'XX' } },
+        },
         {
           title: 'Option B',
           properties: { kind: { type: 'string', enum: ['beta'] }, YY: { type: 'string', title: 'YY' } },
@@ -1118,8 +1122,14 @@ describe('a discriminated cell of a layout grid', () => {
   it.each<[string, RJSFSchema[], Record<string, unknown>]>([
     ['options sharing a value, the data holding none', sharingOptions, { XX: 'abc' }],
     [
-      'a value no option pins',
-      [{ title: 'Option A', properties: { XX: { type: 'string', title: 'XX' } } }, sharingOptions[2]],
+      'a value no option pins or takes',
+      [
+        {
+          title: 'Option A',
+          properties: { kind: { type: 'string', enum: ['a1', 'a2'] }, XX: { type: 'string', title: 'XX' } },
+        },
+        sharingOptions[2],
+      ],
       { kind: 'zzz', XX: 'abc' },
     ],
   ])(
@@ -1144,6 +1154,26 @@ describe('a discriminated cell of a layout grid', () => {
       expect(screen.getByLabelText('XX')).toHaveValue('abc');
     },
   );
+
+  // As data holding no value shows it, so the data an edit in the Kind cell leaves reopens the way it was left
+  it('shows the option pinning no value for a value no option pins that it takes (#6003)', async () => {
+    const schema = thingSchema([
+      { title: 'Option A', properties: { XX: { type: 'string', title: 'XX' } } },
+      { title: 'Option B', properties: { kind: { type: 'string', const: 'b' }, YY: { type: 'string', title: 'YY' } } },
+    ]);
+    const { onChange } = createFormComponent({
+      schema,
+      uiSchema: thingUiSchema,
+      initialFormData: { thing: { kind: 'q', XX: 'abc' } },
+    });
+
+    expect(screen.getAllByRole('radio')[0]).toBeChecked();
+    expect(screen.getByLabelText('XX')).toHaveValue('abc');
+
+    await user.type(screen.getByLabelText('XX'), 'd');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { kind: 'q', XX: 'abcd' } });
+  });
 
   it('drops the fields of the option the data matches on a pick while the selector checks none (#6003)', async () => {
     const { onChange } = createFormComponent({
