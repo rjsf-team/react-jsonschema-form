@@ -4986,6 +4986,32 @@ describe('option selection as form state', () => {
             'C-def',
           ]);
         });
+        it.each<[string, RJSFSchema, string, unknown]>([
+          [
+            'at the root',
+            { $defs, type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
+            'root',
+            'c',
+          ],
+          [
+            'as a property',
+            {
+              type: 'object',
+              $defs,
+              properties: { p: { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] } },
+            },
+            'root_p',
+            { p: 'c' },
+          ],
+        ])('%s', async (_, schema, id, formData) => {
+          const { node, onChange } = createFormComponent({ schema, uiSchema: { 'ui:definitions': definitions } });
+          const select = selectOf(node, id);
+
+          expect([...select.options].map((option) => option.textContent)).toEqual(['', 'B-def', 'C-def']);
+          await user.selectOptions(select, 'C-def');
+
+          expectToHaveBeenCalledWithFormData(onChange, formData, id);
+        });
         it('as a field rendering SchemaField named over it', () => {
           const schema: RJSFSchema = {
             type: 'object',

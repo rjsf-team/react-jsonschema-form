@@ -16,7 +16,6 @@ import {
   optionSelectorId,
   PATTERN_PROPERTIES_KEY,
   resolveWidget,
-  RJSF_REF_KEY,
   renderedOptionTitles,
   renderedOptionsUiSchema,
   selectOptionUiSchema,
@@ -36,6 +35,7 @@ import {
   displaysLabel,
   getWidgetErrorProps,
   getWidgetLabelProps,
+  optionDefinitionRef,
   optionsKeywordOf,
   withoutOptionalControls,
 } from './fieldWidgetUtils.ts';
@@ -58,20 +58,6 @@ const EXTRA_KEY_KEYWORDS = [ADDITIONAL_PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, U
 
 /** The widgets the option index has an implementation of that would show the index as a number to edit */
 const VALUE_ENTRY_WIDGETS = new Set<unknown>(['text', 'updown', 'range', 'TextWidget', 'UpDownWidget', 'RangeWidget']);
-
-/** Returns the `ui:definitions` key of an option's `$ref`, where `ui:definitions` has an entry for it
- *
- * @param option - The option, with its own `$ref` resolved, if one is
- * @param [uiSchemaDefinitions] - The form's `ui:definitions`
- * @returns - The key, or undefined
- */
-function optionDefinitionRef<S extends StrictRJSFSchema>(
-  option: S,
-  uiSchemaDefinitions: object | undefined,
-): string | undefined {
-  const ref: unknown = Reflect.get(option, RJSF_REF_KEY) ?? option.$ref;
-  return typeof ref === 'string' && uiSchemaDefinitions && Object.hasOwn(uiSchemaDefinitions, ref) ? ref : undefined;
-}
 
 /** The `AnyOfField` component is used to render a field in the schema that is an `anyOf`, `allOf` or `oneOf`. It shows
  * the option `useOptionSelection()` holds for the field, selects another when the user picks one, and cleans up any

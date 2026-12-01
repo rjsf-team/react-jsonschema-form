@@ -89,6 +89,7 @@ import getFieldWidget, {
   withoutOwnDrawing,
   withoutOwnParts,
   withoutUiWidget,
+  withOptionDefinitions,
   withRenderedOptionEntries,
 } from './fieldWidgetUtils.ts';
 import type { SelectSchemaInfo } from './fieldWidgetUtils.ts';
@@ -429,6 +430,7 @@ function createFieldWidgetResolver<
   const writeBackWidget = memoizeLast(withInferredWidget<T, S, F>);
   const dropWidget = memoizeLast(withoutUiWidget<T, S, F>);
   const orderEntries = memoizeLast(withRenderedOptionEntries<T, S, F>);
+  const mergeDefinitions = memoizeLast(withOptionDefinitions<T, S, F>);
   const readOwnUiOptions = memoizeLast((uiSchema: UiSchema<T, S, F>) => getUiOptions<T, S, F>(uiSchema));
   // What `getUiOptions(uiSchema, globalUiOptions)` returns, without reading the `uiSchema`'s keys a second time
   const overGlobalUiOptions = memoizeLast(
@@ -465,7 +467,11 @@ function createFieldWidgetResolver<
       namedField === fields.LayoutMultiSchemaField;
     const entriesOrdered = selectSchemaInfo.constantOptions !== undefined && !ordersEntries;
     const resolvedUiSchema = entriesOrdered
-      ? orderEntries(uiField?.uiSchema ?? ownUiSchema, retrieved, registry.rootSchema)
+      ? mergeDefinitions(
+          orderEntries(uiField?.uiSchema ?? ownUiSchema, retrieved, registry.rootSchema),
+          retrieved,
+          registry,
+        )
       : (uiField?.uiSchema ?? ownUiSchema);
     const widgetUiSchema = writeBackWidget(resolvedUiSchema, inferWidget(selectSchemaInfo, resolvedUiSchema), fields);
     // The value is a container kept in its own field, for which another type's widget means nothing, and `ArrayField`
