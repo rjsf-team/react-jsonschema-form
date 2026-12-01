@@ -2721,7 +2721,7 @@ function positionSeeds<S extends StrictRJSFSchema>(view: DefaultsView<S>, index:
     const declared = (keyword: string): unknown => Reflect.get(chain.get(keyword)?.node.raw ?? {}, keyword);
     return isPrefixTuple && !Array.isArray(declared('prefixItems')) && isSchemaObject<S>(declared(ITEMS_KEY))
       ? seedsAt(own, ITEMS_KEY)
-      : tupleSeeds(own, index);
+      : tupleSeeds({ ...view, seeds: view.field.seeds }, index, [chain]);
   });
 }
 

@@ -1481,10 +1481,16 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         this.conditionKeys.set(branch.schema, keys);
       }
       merged = step.startsWith('b')
-        ? this.mergeBranchListsOver(field, branch, () => [
-            branch.schema,
-            ...[...field.chains, ...branch.chains].flatMap((chain) => this.allOfOthers(chain.get(ALL_OF_KEY))),
-          ])
+        ? this.mergeBranchListsOver(
+            field,
+            branch,
+            () => [
+              branch.schema,
+              ...[...field.chains, ...branch.chains].flatMap((chain) => this.allOfOthers(chain.get(ALL_OF_KEY))),
+            ],
+            [],
+            true,
+          )
         : mergeOver(field, branch);
     }
     return last && entries.length > 0 ? this.conjoin(empty, [merged, ...entries]) : merged;
@@ -1788,23 +1794,27 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
   }
 
   /** Returns `branch` merged over `part`, with the lists both hold merged too, see `mergeListsOver()`. `closers` gives
-   * the schemas that can close a pair, read only where a pair is built
+   * the schemas that can close a pair, read only where a pair is built. `nested` says `branch` is declared in a schema
+   * of its own, such as a parent's `then`, rather than on `part` itself
    */
   private mergeBranchListsOver(
     part: Part<S>,
     branch: Part<S>,
     closers: () => readonly object[],
     enclosing: readonly object[] = [],
+    nested = false,
   ): Part<S> {
     const merged = mergeOver(part, branch);
-    this.mergeListsOver(part.schema, branch.schema, merged.schema, closers, enclosing);
+    this.mergeListsOver(part.schema, branch.schema, merged.schema, closers, enclosing, nested);
     return merged;
   }
 
   /** Sets on `merged`, the merge of `branch` over `own`, the options `mergeBranchOver()` offers for each list both hold
    * under a keyword, and does so for each property both declare, as a parent's `then` declaring a property's list, which
    * `mergeSchemas()` would let replace the property's own, is met alike. Each tuple position both declare is met too,
-   * under a `customMergeAllOf` as well
+   * under a `customMergeAllOf` as well. An `unevaluatedItems` describes the items past its schema's tuple only where
+   * nothing beside it evaluates them, so `own`'s describes them only where `branch` is `nested`, declared in a schema
+   * of its own, while `branch`'s always does
    */
   private mergeListsOver(
     own: object,
@@ -1812,6 +1822,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     merged: object,
     closers: () => readonly object[],
     enclosing: readonly object[] = [],
+    nested = false,
   ): void {
     // A `customMergeAllOf` reads its first entry as winning, where a branch's annotations win, so its lists aren't paired
     for (const keyword of this.context.customMergeAllOf ? [] : [ANY_OF_KEY, ONE_OF_KEY]) {
@@ -1860,10 +1871,14 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         Reflect.get(schema, key),
       );
       if (isObject(subschema) && isObject(declared) && isObject(mergedSubschema)) {
-        this.mergeListsOver(subschema, declared, mergedSubschema, () => [
+        this.mergeListsOver(
+          subschema,
           declared,
-          ...ownAllOf([subschema, declared]).filter(isObject),
-        ]);
+          mergedSubschema,
+          () => [declared, ...ownAllOf([subschema, declared]).filter(isObject)],
+          [],
+          true,
+        );
       }
     };
     for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY]) {
@@ -1892,7 +1907,10 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     ]) {
       const [ownTuple, branchTuple] = [own, branch].map((schema): unknown => Reflect.get(schema, keyword));
       if (Array.isArray(ownTuple) && Array.isArray(branchTuple)) {
-        const [ownRest, branchRest] = [own, branch].map((schema): unknown => Reflect.get(schema, restKey));
+        const [ownRest, branchRest] = [own, branch].map((schema, at): unknown => {
+          const rest: unknown = Reflect.get(schema, restKey);
+          return rest === undefined && (nested || at === 1) ? Reflect.get(schema, UNEVALUATED_ITEMS_KEY) : rest;
+        });
         const [ownAt, branchAt] = alignTuples(ownTuple, branchTuple, ownRest, branchRest);
         const tuple = ownAt.map((position, at) => metPosition(position, branchAt[at]));
         Reflect.set(merged, keyword, tuple);
@@ -2365,15 +2383,21 @@ export function seedsAt<S extends StrictRJSFSchema = RJSFSchema>(
 }
 
 /** Returns the seeds of a tuple's item at `index`: under `prefixItems`, or under `items` in a chain that holds a list
- * there, and past a chain's tuple what it declares for the items past it, as `alignTuples()` fills that position
+ * there, and past a chain's tuple what it declares for the items past it, as `mergeListsOver()` fills that position:
+ * a branch's `unevaluatedItems` where it declares neither, and the field's own where a parent's branch, one the
+ * field's seeds are scoped by, reaches the position
  *
- * @param seeding - The array field's graph and chains
+ * @param seeding - The array field's graph, chains and seeds
  * @param index - The item's index
+ * @param [chains=seeding.chains] - The chains to seed it from, among the field's
  * @returns - The item's seeds, in merge order
  */
-export function tupleSeeds<S extends StrictRJSFSchema = RJSFSchema>(seeding: Seeding<S>, index: number): Seed[] {
-  return seeding.chains.flatMap((chain) => {
-    const own = { graph: seeding.graph, chains: [chain] };
+export function tupleSeeds<S extends StrictRJSFSchema = RJSFSchema>(
+  seeding: Seeding<S> & { readonly seeds: readonly Seed[] },
+  index: number,
+  chains = seeding.chains,
+): Seed[] {
+  const tupleOf = (chain: Keywords<S>) => {
     for (const [keyword, restKey] of [
       [PREFIX_ITEMS_KEY, ITEMS_KEY],
       [ITEMS_KEY, ADDITIONAL_ITEMS_KEY],
@@ -2381,10 +2405,34 @@ export function tupleSeeds<S extends StrictRJSFSchema = RJSFSchema>(seeding: See
       const provider = chain.get(keyword);
       const tuple: unknown = provider && Reflect.get(provider.node.raw, keyword);
       if (Array.isArray(tuple)) {
-        return index < tuple.length ? seedsAt(own, keyword, String(index)) : seedsAt(own, restKey);
+        return { keyword, restKey, length: tuple.length, scope: provider?.scope ?? [] };
       }
     }
-    return [];
+    return undefined;
+  };
+  const parentSteps = new Set(seeding.seeds.flatMap(({ scope }) => scope ?? []).filter((step) => step.startsWith('b')));
+  const tuples = seeding.chains.flatMap((chain) => tupleOf(chain) ?? []);
+  // A parent's step is a branch merged over the field only beside a tuple declared outside it, as `mergeSeeds()` merges
+  const isBranch = (scope: Scope) =>
+    scope.some(
+      (step) => step.startsWith('b') && (!parentSteps.has(step) || tuples.some((other) => !other.scope.includes(step))),
+    );
+  const reachedFromParent = (scope: Scope) =>
+    tuples.some(
+      (other) => index < other.length && other.scope.some((step) => parentSteps.has(step) && !scope.includes(step)),
+    );
+  return chains.flatMap((chain) => {
+    const tuple = tupleOf(chain);
+    if (tuple === undefined) {
+      return [];
+    }
+    const own = { graph: seeding.graph, chains: [chain] };
+    if (index < tuple.length) {
+      return seedsAt(own, tuple.keyword, String(index));
+    }
+    const unevaluated =
+      chain.get(tuple.restKey) === undefined && (isBranch(tuple.scope) || reachedFromParent(tuple.scope));
+    return seedsAt(own, unevaluated ? UNEVALUATED_ITEMS_KEY : tuple.restKey);
   });
 }
 

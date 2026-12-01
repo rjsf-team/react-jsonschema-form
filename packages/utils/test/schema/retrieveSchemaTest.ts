@@ -2286,12 +2286,64 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         [titledString, tupleNumber],
         'prefixItems',
       ],
+      [
+        "the then's unevaluatedItems past its tuple",
+        { prefixItems: [tupleString, tupleNumber] },
+        { prefixItems: [{ title: 'T' }], unevaluatedItems: { minimum: 5 } },
+        [titledString, { ...tupleNumber, minimum: 5 }],
+        'prefixItems',
+      ],
+      [
+        "the field's unevaluatedItems, which leaves the positions the then's tuple evaluates to it",
+        { prefixItems: [tupleString], unevaluatedItems: tupleNumber },
+        { prefixItems: [{ title: 'T' }, { title: 'U' }] },
+        [titledString, { title: 'U' }],
+        'prefixItems',
+      ],
     ])(
       "meets a then's tuple with the field's own position by position, through %s",
       (_, own, then, expected, keyword = 'items') => {
         expect(Reflect.get(retrieved({ type: 'array', ...own, if: true, then }, []), keyword)).toEqual(expected);
       },
     );
+    // A parent's then declares the property in a schema of its own, whose tuple the property's unevaluatedItems doesn't see
+    it.each<[string, RJSFSchema | false, unknown[]]>([
+      ['a schema', tupleNumber, [titledString, { ...tupleNumber, title: 'U' }]],
+      ['false', false, [titledString]],
+    ])(
+      "meets a parent's then tuple with a property's own unevaluatedItems holding %s past its tuple",
+      (_, rest, expected) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { p: { type: 'array', prefixItems: [tupleString], unevaluatedItems: rest } },
+          if: true,
+          then: { properties: { p: { prefixItems: [{ title: 'T' }, { title: 'U' }] } } },
+        };
+        const p = retrieveProperty(testValidator, retrieved(schema, { p: [] }), 'p', schema, []);
+        expect(p.prefixItems).toEqual(expected);
+      },
+    );
+    it("ends a property's own tuple at a parent's then tuple closed by unevaluatedItems: false", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { p: { type: 'array', prefixItems: [tupleString, tupleNumber] } },
+        if: true,
+        then: { properties: { p: { prefixItems: [{ title: 'T' }], unevaluatedItems: false } } },
+      };
+      const p = retrieveProperty(testValidator, retrieved(schema, { p: [] }), 'p', schema, []);
+      expect(p.prefixItems).toEqual([titledString]);
+    });
+    it("retrieves a position a parent's then adds past a property's own tuple from its own unevaluatedItems", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { p: { type: 'array', prefixItems: [tupleString], unevaluatedItems: tupleNumber } },
+        if: true,
+        then: { properties: { p: { prefixItems: [{ title: 'T' }, { title: 'U' }] } } },
+      };
+      const p = retrieveProperty(testValidator, retrieved(schema, { p: ['', 1] }), 'p', schema, ['', 1]);
+      const position = schemaOf((p.prefixItems as unknown[])[1]);
+      expect(retrieveSchema({ validator: testValidator }, position, schema, 1)).toEqual({ ...tupleNumber, title: 'U' });
+    });
     it.each([
       ['additionalItems', 'items'],
       ['items', 'prefixItems'],

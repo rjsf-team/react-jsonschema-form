@@ -2,20 +2,22 @@
 title: A shorter tuple in a then or else keeps the field's items past it
 description: "A tuple a `then`, `else` or `dependencies` schema declares for an array used to cut the array's own longer tuple to its length, and now the two are met position by position. Close the branch's tuple with `additionalItems: false` to keep the shorter form."
 packages: ['@rjsf/core', '@rjsf/utils']
-uses: [form, utils-api]
+uses: [form, utils-api, ui-schema]
 schema: [arrays, defaults]
 affects: [data, appearance]
+related: [then-else-option-list-merges-with-field-options]
 ---
 
 ## Detect
 
 - In your schema: an array field with a tuple, `items` as a list or `prefixItems`, and a `then`, `else` or `dependencies` schema declaring a shorter tuple for it under the same keyword, on the field or on a parent object, as `then: { properties: { p: { items: [{ title: 'Short name' }] } } }`.
 - In your code or tests: `retrieveSchema()` results for such a field, `getDefaultFormState()` results holding its default, or assertions on the rows it renders.
+- In your uiSchema: a `uiSchema.additionalItems` entry on such a field whose branch also declares `additionalItems`.
 - On the rendered page: the field renders its own positions past the branch's tuple, where it rendered only the branch's.
 
 ## Change
 
-Before, the branch's tuple replaced the field's own, so the form rendered and filled only the branch's positions, though the validator accepted items at the field's positions past them. Now the two tuples are met position by position. Each position keeps the constraints of both, and a position only the field declares also takes the branch's `additionalItems`, or its `items` beside `prefixItems`, where the branch declares one.
+Before, the branch's tuple replaced the field's own, so the form rendered and filled only the branch's positions, though the validator accepted items at the field's positions past them. Now the two tuples are met position by position. Each position keeps the constraints of both, and a position only the field declares also takes the branch's `additionalItems`, or its `items` beside `prefixItems`, where the branch declares one, or else its `unevaluatedItems`. A position only the branch declares takes the field's `unevaluatedItems` the same way where the branch sits on a parent, as `then: { properties: { p: … } }`, and not where the branch sits on the field itself.
 
 With this schema and the form data `{ mode: 'short' }`, `p` rendered one row, Short name, and `getDefaultFormState()` filled `p: [undefined]`. It now renders Short name and Age, and fills `p: [undefined, undefined]`:
 
@@ -31,14 +33,35 @@ const schema: RJSFSchema = {
 };
 ```
 
-To keep the shorter tuple, close the branch's tuple with `additionalItems: false`, or with `items: false` beside `prefixItems`. The validator then rejects an item past it as well:
+To keep the shorter tuple, close the branch's tuple with `additionalItems: false`, or with `items: false` or `unevaluatedItems: false` beside `prefixItems`. The validator then rejects an item past it as well:
 
 ```diff
 -  then: { properties: { p: { items: [{ type: 'string', title: 'Short name' }] } } },
 +  then: { properties: { p: { items: [{ type: 'string', title: 'Short name' }], additionalItems: false } } },
 ```
 
+A branch that also declares `additionalItems` can't be closed this way. The rows past its tuple were additional items and are now positions of the field's tuple, so they read `uiSchema.items` at their index where they read `uiSchema.additionalItems`, and they no longer offer Remove. Move the entry to each of those positions:
+
+```ts
+const schema: RJSFSchema = {
+  type: 'array',
+  items: [
+    { type: 'string', title: 'Unit', enum: ['size', 'text'] },
+    { type: 'string', title: 'First' },
+    { type: 'string', title: 'Second' },
+  ],
+  if: { items: [{ const: 'size' }] },
+  then: { items: [{}], additionalItems: { enum: ['S', 'M', 'L'] } },
+};
+```
+
+```diff
+-const uiSchema = { additionalItems: { 'ui:widget': 'radio' } };
++const uiSchema = { items: [{}, { 'ui:widget': 'radio' }, { 'ui:widget': 'radio' }] };
+```
+
 ## Verify
 
 - The field renders the rows you expect under each branch, and `getDefaultFormState()` fills that many items.
 - Each row keeps the constraints the field declares for its position beside those the branch adds.
+- The rows past the branch's tuple take the uiSchema you set for their positions, and offer no Remove button.
