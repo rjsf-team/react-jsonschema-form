@@ -4158,6 +4158,46 @@ describe('option selection as form state', () => {
     expect(onSubmit.mock.lastCall?.[0].formData).toEqual({ p: { kind: 'a', x: 'xx' } });
   });
 
+  it('offers each pair of the lists both options of a merged pair hold, labelled after both (#5979)', () => {
+    const atLeastOne = (pinned: RJSFSchema, ...keys: string[]): RJSFSchema => ({
+      ...pinned,
+      properties: { ...pinned.properties, ...Object.fromEntries(keys.map((key) => [key, { type: 'string' }])) },
+      anyOf: keys.map((key) => ({ title: `has ${key}`, required: [key] })),
+    });
+    const pin = (kind: string): RJSFSchema => ({ properties: { kind: { const: kind } }, required: ['kind'] });
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        p: {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            { title: 'A', ...atLeastOne(pin('a'), 'a1', 'a2') },
+            { title: 'B', ...pin('b') },
+          ],
+          if: true,
+          then: {
+            oneOf: [
+              { title: 'X', ...atLeastOne({}, 'x1', 'x2') },
+              { title: 'Y', properties: { y: { type: 'string' } }, required: ['y'] },
+            ],
+          },
+        },
+      },
+    };
+    const { node } = createFormComponent({ schema, initialFormData: { p: { kind: 'a', a2: 'q', x2: 'q' } } });
+
+    expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('A, X');
+    const inner = selectOf(node, 'root_p__anyof_select');
+    expect([...inner.options].map(({ text }) => text)).toEqual([
+      'has a1, has x1',
+      'has a1, has x2',
+      'has a2, has x1',
+      'has a2, has x2',
+    ]);
+    expect(getSelectedOptionValue(inner)).toBe('has a2, has x2');
+  });
+
   // The data's `y` scores A×Y above A×X, yet the discriminator value names both, so the user's pick decides
   it.each([
     { by: 'a const', pin: { const: 'a' }, listIn: 'allOf' as const },
