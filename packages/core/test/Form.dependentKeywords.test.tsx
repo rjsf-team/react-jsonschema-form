@@ -347,6 +347,24 @@ describe.each([
     expect(errorListMessages(node)).toEqual([]);
   });
 
+  it.each(['dependencies', 'dependentSchemas'])(
+    'reports the required of an allOf entry naming no type beside the one its %s entry adds',
+    async (keyword) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { k: string, p: string, o: string },
+        allOf: [{ required: ['p'], [keyword]: { k: { required: ['o'] } } }],
+      };
+      const { container, node } = createFormComponent({ schema, liveValidate: 'onChange' }, dialectValidator);
+
+      await user.type(input(container, 'root_k'), 'y');
+
+      expect(input(container, 'root_p')).toBeRequired();
+      expect(input(container, 'root_o')).toBeRequired();
+      expect(errorListMessages(node)).toEqual(["must have required property 'p'", "must have required property 'o'"]);
+    },
+  );
+
   it.each<[string, RJSFSchema, string]>([
     ['dependentRequired', { dependentRequired: { k: ['o'] } }, 'must have property o when property k is present'],
     ['dependentSchemas', { dependentSchemas: { k: { required: ['o'] } } }, "must have required property 'o'"],

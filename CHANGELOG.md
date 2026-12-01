@@ -11,11 +11,13 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 - **BREAKING CHANGE:** Change `FormRef.reset()` to show each `anyOf`/`oneOf` field on the option a form mounting on the seed shows, or the one it showed after the last `reset(saved)`, where it kept the option the user picked if the data fit both. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/reset-shows-the-option-a-mount-on-the-seed-shows) ([#6008](https://github.com/rjsf-team/react-jsonschema-form/pull/6008), [#5944](https://github.com/rjsf-team/react-jsonschema-form/issues/5944))
 - **BREAKING CHANGE:** Change `Form` to read `dependentRequired` and `dependentSchemas` as it reads `dependencies`, where it ignored both: the fields they bring render, take their defaults and are marked required. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/dependent-required-and-dependent-schemas-read-as-dependencies) ([#6013](https://github.com/rjsf-team/react-jsonschema-form/pull/6013))
+- Fix `Form` not marking a field as required, and live validation not reporting it, when a schema naming no `type` lists it under `required` and a `dependencies` entry, a `then`/`else` or a merged option of that schema has a `required` too ([#6013](https://github.com/rjsf-team/react-jsonschema-form/pull/6013))
 
 ## @rjsf/utils
 
 - **BREAKING CHANGE:** Change `retrieveSchema()`, `getDefaultFormState()`, `omitExtraData()` and the other schema utilities to read `dependentRequired` and `dependentSchemas` as they read `dependencies`, where they ignored both. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/dependent-required-and-dependent-schemas-read-as-dependencies) ([#6013](https://github.com/rjsf-team/react-jsonschema-form/pull/6013))
 - Change `getValidationSchemas()` to list two more kinds of schema for `dependentSchemas`: the condition each `oneOf` option of an entry is matched on, and the scoring copy of an `anyOf`/`oneOf` option whose only `properties` sit in an entry. Precompiled validator code generated with an earlier 7.0.0 beta for a schema holding `dependentSchemas` has to be regenerated ([#6013](https://github.com/rjsf-team/react-jsonschema-form/pull/6013))
+- Fix `retrieveSchema()` dropping the `required` of a schema naming no `type` when a `dependencies` entry, a `then`/`else` or a merged option of it has a `required` too: the two lists are now joined ([#6013](https://github.com/rjsf-team/react-jsonschema-form/pull/6013))
 
 # 7.0.0-beta.2 (2026-11-30)
 

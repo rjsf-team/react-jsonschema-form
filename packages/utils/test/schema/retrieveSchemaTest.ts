@@ -3602,6 +3602,26 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           additionalProperties: string,
         });
       });
+      it.each<[string, RJSFSchema]>([
+        ['a dependencies entry', { dependencies: { k: { required: ['o'] } } }],
+        ['a dependentSchemas entry', { dependentSchemas: { k: { required: ['o'] } } }],
+        ['a then', { if: {}, then: { required: ['o'] } }],
+        ['an option merged beside dependencies', { dependencies: {}, oneOf: [{ required: ['o'] }] }],
+      ])(
+        'joins the required of %s with that of a schema naming no type, on its own and as an allOf entry',
+        (_, applied) => {
+          const untyped: RJSFSchema = { required: ['p'], ...applied };
+          expect(retrieveSchema({ validator: testValidator }, untyped, untyped, { k: '1' })).toEqual({
+            required: ['p', 'o'],
+          });
+          const schema: RJSFSchema = { type: 'object', properties: { k: string }, allOf: [untyped] };
+          expect(retrieveSchema({ validator: testValidator }, schema, schema, { k: '1' })).toEqual({
+            type: 'object',
+            properties: { k: string },
+            required: ['p', 'o'],
+          });
+        },
+      );
       describe('an entry left unread by a schema merged into the object', () => {
         const open = { type: 'object', properties: { k: string }, additionalProperties: string } as const;
         const merged = { ...open, properties: { k: string, o: string } };

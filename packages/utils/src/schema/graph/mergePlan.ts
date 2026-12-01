@@ -599,10 +599,16 @@ function scopedPart<S extends StrictRJSFSchema>(part: Part<S>, step: string): Pa
 }
 
 /** Merges `branch` into `part` with `mergeSchemas()`, the branch's keywords winning, keeping the `RJSF_REF_KEY` of
- * `part` when it has one, so the merged schema is still named after the field's own `$ref`
+ * `part` when it has one, so the merged schema is still named after the field's own `$ref`. The two describe one
+ * value, which has to hold the keys both require, where `mergeSchemas()` joins the two lists only for a schema it reads
+ * as an object's, since it also merges values that are no schemas
  */
 function mergeOver<S extends StrictRJSFSchema>(part: Part<S>, branch: Part<S>): Part<S> {
-  const schema = markedAs(schemaFrom(part.schema, mergeSchemas(part.schema, branch.schema)), part.schema);
+  const merged = mergeSchemas(part.schema, branch.schema);
+  if (Array.isArray(part.schema.required) && Array.isArray(branch.schema.required)) {
+    merged.required = withRequired(part.schema, branch.schema.required).required;
+  }
+  const schema = markedAs(schemaFrom(part.schema, merged), part.schema);
   const ownRef: unknown = Reflect.get(part.schema, RJSF_REF_KEY);
   if (ownRef !== undefined) {
     Reflect.set(schema, RJSF_REF_KEY, ownRef);
