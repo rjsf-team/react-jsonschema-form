@@ -19,7 +19,6 @@ import {
 } from '@rjsf/utils';
 import type { GenericObjectType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { Validator } from 'ata-validator';
-import type { BundleStandaloneOptions } from 'ata-validator';
 
 import { ATA_CONFIG, COLOR_FORMAT_REGEX, DATA_URL_FORMAT_REGEX } from './createAtaInstance.ts';
 import { isDraft04, ownId, schemaList } from './schemaList.ts';
@@ -553,8 +552,9 @@ function sizeOf(extra: object): string {
  * applies there too. A json-schema.org meta-schema passed in is compiled in as well, with a
  * warning giving its size, since ata ships the official draft-04 to 2020-12 ones.
  * Extra schemas without an `$id` are left out with a warning, as ata requires one.
- * A few options cannot be carried into a standalone module: `extenderFn` and the
- * `ataOptionsOverrides` keys `coerceTypes`, `removeAdditional` and `keywords`. Those are left
+ * A few options cannot be carried into a standalone module: `extenderFn`, the
+ * `ataOptionsOverrides` keys `coerceTypes`, `removeAdditional` and `keywords`, and a
+ * `patternFallback` function (`'platform'` and `'reject'` are carried). Those are left
  * out with a warning, since the module and the runtime validator may then disagree in either
  * direction. The module also never fills in `default` values, so where the runtime validator
  * would fill a missing required field from its default, the module rejects it.
@@ -581,8 +581,10 @@ export function compileSchemaValidatorsCode<S extends StrictRJSFSchema = RJSFSch
     keywords,
     schemas: extraSchemas,
     engine: _engine,
-    ...carried
+    patternFallback,
+    ...rest
   } = ataOptionsOverrides;
+  const carried = typeof patternFallback === 'function' ? rest : { ...rest, patternFallback };
   // Extra schemas go into the bundle after the form's own schemas, so a custom meta-schema or a
   // `$ref` between them resolves there too. They get no entry in the exported map. Every document
   // the runtime validator ends up with goes in: `ataOptionsOverrides.schemas`, as the list the
@@ -647,6 +649,7 @@ export function compileSchemaValidatorsCode<S extends StrictRJSFSchema = RJSFSch
     ...(coerceTypes ? ['ataOptionsOverrides.coerceTypes'] : []),
     ...(removeAdditional ? ['ataOptionsOverrides.removeAdditional'] : []),
     ...(keywords && Object.keys(keywords).length ? ['ataOptionsOverrides.keywords'] : []),
+    ...(typeof patternFallback === 'function' ? ['ataOptionsOverrides.patternFallback'] : []),
   ];
   if (dropped.length > 0) {
     logOnce(
@@ -692,11 +695,9 @@ export function compileSchemaValidatorsCode<S extends StrictRJSFSchema = RJSFSch
     formats[name] = new Function('value', `return ${re.toString()}.test(value)`) as (value: string) => boolean;
   }
 
-  // `ValidatorOptions` takes a function for `patternFallback`, which `bundleStandalone()` types out because it throws
-  // for one; it is passed on as given, so that it does
   const bundle = Validator.bundleStandalone([...schemas, ...bundled, ...targets.values()], {
     ...ATA_CONFIG,
-    ...(carried as BundleStandaloneOptions),
+    ...carried,
     format: 'cjs',
     formats,
   });

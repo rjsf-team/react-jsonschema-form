@@ -162,14 +162,24 @@ describe('compileSchemaValidatorsCode', () => {
     expect(loose.email({ email: 'nope' })).toBe(true);
   });
 
-  test('passes a patternFallback function on to ata, which throws for one, as a precompiled validator cannot carry it', () => {
+  test('leaves out a patternFallback function with a warning, as a precompiled validator cannot carry it, and carries a string', ({
+    onTestFinished,
+  }) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
     const patternFallback = () => ({ test: () => true });
-    expect(() => compileSchemaValidatorsCode(schema, { ataOptionsOverrides: { patternFallback } })).toThrow(
-      /patternFallback: a function cannot be carried into a compiled module/,
+    expect(compileSchemaValidatorsCode(schema, { ataOptionsOverrides: { patternFallback } })).toBe(
+      compileSchemaValidatorsCode(schema),
     );
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toBe(
+      '@rjsf/validator-ata: ataOptionsOverrides.patternFallback cannot be carried into a precompiled validator and is ignored; the precompiled and runtime validators may disagree',
+    );
+    warn.mockClear();
     expect(compileSchemaValidatorsCode(schema, { ataOptionsOverrides: { patternFallback: 'reject' } })).toBe(
       compileSchemaValidatorsCode(schema),
     );
+    expect(warn).not.toHaveBeenCalled();
   });
 
   test('warns once about options the generated module cannot carry, and still compiles', () => {
