@@ -3653,6 +3653,79 @@ describe('option selection as form state', () => {
     expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { x: 'cd' } });
   });
 
+  it('stops applying the option a custom OneOfField offered beyond the list once it passes the list through', async () => {
+    const own: RJSFSchema = { title: 'X', properties: { e: { type: 'string' } } };
+    function Swapping(props: FieldProps & { options: RJSFSchema[] }) {
+      const offersOwn = (props.registry.formContext as { own?: boolean }).own;
+      const options = useMemo(() => (offersOwn ? [...props.options, own] : props.options), [offersOwn, props.options]);
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            { title: 'A', properties: { x: { type: 'string' } } },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const props = {
+      schema,
+      fields: { OneOfField: Swapping },
+      initialFormData: { thing: {} },
+      omitExtraData: true,
+      liveOmit: 'onChange' as const,
+    };
+    const { node, onChange, rerender } = createFormComponent({ ...props, formContext: { own: true } });
+    await user.selectOptions(selectOf(node, 'root_thing__oneof_select'), 'X');
+    await user.type(elementOf(node, '#root_thing_e'), 'ab');
+
+    rerender({ ...props, formContext: { own: false } });
+    await user.type(elementOf(node, '#root_thing_x'), 'cd');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { x: 'cd' } });
+  });
+
+  it("keeps under liveOmit a key a custom OneOfField adds to the items of its copy of a listed option's array", async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            {
+              title: 'A',
+              properties: { list: { type: 'array', items: { type: 'object', properties: { a: { type: 'string' } } } } },
+            },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const copy: RJSFSchema = {
+      title: 'A+',
+      properties: { list: { type: 'array', items: { type: 'object', properties: { b: { type: 'string' } } } } },
+    };
+    function Extended(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(() => [copy, props.options[1]], [props.options]);
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: { OneOfField: Extended },
+      initialFormData: { thing: { list: [{}] } },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    await user.type(elementOf(node, '#root_thing_list_0_b'), 'abc');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { list: [{ b: 'abc' }] } });
+  });
+
   it.each([
     ['no options', undefined],
     ['an empty list', []],

@@ -849,7 +849,11 @@ export function createUiState() {
       option?: unknown,
     ) => {
       const current = selectionAt(path, list);
-      const learnsOption = current?.index === index && current.option !== option;
+      // An option past the `count` rendered stands with no report, but the option it carries is no longer shown
+      const learnsOption =
+        current !== undefined &&
+        current.option !== option &&
+        (current.index === index || (option === undefined && current.index >= count));
       if (
         current === undefined ||
         !isHeldFor(current, data) ||

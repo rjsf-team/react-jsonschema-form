@@ -44,14 +44,18 @@ interface ShownOptionState extends OptionSelectionState {
 
 const noSubscription = () => () => undefined;
 
-/** Whether `option` declares a property, at any depth, that `listed` doesn't: only then can it keep data the omit would
- * drop under `listed`, which, unlike a copy stored when the field reported it, the omit retrieves for the data it omits
+/** Whether `option` declares a property, at any depth, an array's `items` included, that `listed` doesn't: only then
+ * can it keep data the omit would drop under `listed`, which, unlike a copy stored when the field reported it, the omit
+ * retrieves for the data it omits
  */
 function declaresMoreThan(option: unknown, listed: unknown): boolean {
   const propertiesOf = (schema: unknown) => (isObject(schema) && isObject(schema.properties) ? schema.properties : {});
   const declared = propertiesOf(listed);
-  return Object.entries(propertiesOf(option)).some(
-    ([key, property]) => !Object.hasOwn(declared, key) || declaresMoreThan(property, declared[key]),
+  return (
+    Object.entries(propertiesOf(option)).some(
+      ([key, property]) => !Object.hasOwn(declared, key) || declaresMoreThan(property, declared[key]),
+    ) ||
+    (isObject(option) && isObject(option.items) && declaresMoreThan(option.items, isObject(listed) && listed.items))
   );
 }
 
