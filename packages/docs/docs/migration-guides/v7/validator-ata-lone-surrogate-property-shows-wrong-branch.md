@@ -1,6 +1,6 @@
 ---
 title: The ata validator shows the wrong branch below a property named with a lone surrogate
-description: 'With `ata-validator` 1.66.0, an `if`, `oneOf` or `anyOf` below a property whose name holds a lone surrogate never matches, so the form shows the `else` branch or the wrong option. Rename the property, or use a precompiled validator until a later release.'
+description: 'With `ata-validator` 1.66.0, an `if`, `oneOf` or `anyOf` below a property whose name holds a lone surrogate never matches, so the form shows the `else` branch and can pick the wrong option. Rename it, or use a precompiled validator until a later release.'
 packages: ['@rjsf/validator-ata']
 uses: [form]
 affects: [data]
@@ -9,7 +9,7 @@ affects: [data]
 ## Detect
 
 - In your schema, a property whose name holds a lone surrogate, a UTF-16 code unit from `\uD800` to `\uDFFF` without its pair, such as `'a\uD800b'`, with an `if`, `oneOf` or `anyOf` at or below it.
-- The form shows the `else` branch of such an `if` for data that matches it, or shows the first `oneOf` or `anyOf` option where the data matches a later one.
+- The form shows the `else` branch of such an `if` for data that matches it, or picks another `oneOf` or `anyOf` option than the one the data matches.
 
 ## Change
 
