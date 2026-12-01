@@ -17147,6 +17147,20 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
         ]);
       });
 
+      it("fills a position a then's longer tuple declares from the default of the field's own rest past its tuple", () => {
+        const schema: RJSFSchema = {
+          type: 'array',
+          prefixItems: [{ type: 'string' }],
+          items: { type: 'number', default: 7 },
+          if: true,
+          then: { prefixItems: [{}, { title: 'Width' }] },
+        };
+        expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual([
+          undefined,
+          7,
+        ]);
+      });
+
       it('merges the defaults of the items past a prefixItems tuple into the default, as additionalItems ones', () => {
         const schema: RJSFSchema = {
           type: 'array',

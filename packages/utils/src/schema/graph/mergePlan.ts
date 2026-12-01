@@ -2365,7 +2365,7 @@ export function seedsAt<S extends StrictRJSFSchema = RJSFSchema>(
 }
 
 /** Returns the seeds of a tuple's item at `index`: under `prefixItems`, or under `items` in a chain that holds a list
- * there
+ * there, and past a chain's tuple what it declares for the items past it, as `alignTuples()` fills that position
  *
  * @param seeding - The array field's graph and chains
  * @param index - The item's index
@@ -2373,11 +2373,18 @@ export function seedsAt<S extends StrictRJSFSchema = RJSFSchema>(
  */
 export function tupleSeeds<S extends StrictRJSFSchema = RJSFSchema>(seeding: Seeding<S>, index: number): Seed[] {
   return seeding.chains.flatMap((chain) => {
-    const tuple = ['prefixItems', ITEMS_KEY].find((keyword) => {
+    const own = { graph: seeding.graph, chains: [chain] };
+    for (const [keyword, restKey] of [
+      [PREFIX_ITEMS_KEY, ITEMS_KEY],
+      [ITEMS_KEY, ADDITIONAL_ITEMS_KEY],
+    ]) {
       const provider = chain.get(keyword);
-      return provider !== undefined && Array.isArray(Reflect.get(provider.node.raw, keyword));
-    });
-    return tuple === undefined ? [] : seedsAt({ graph: seeding.graph, chains: [chain] }, tuple, String(index));
+      const tuple: unknown = provider && Reflect.get(provider.node.raw, keyword);
+      if (Array.isArray(tuple)) {
+        return index < tuple.length ? seedsAt(own, keyword, String(index)) : seedsAt(own, restKey);
+      }
+    }
+    return [];
   });
 }
 

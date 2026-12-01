@@ -2305,6 +2305,62 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       };
       expect(retrieved(schema, [])).toMatchObject({ [keyword]: [titledString], [restKey]: false });
     });
+    // The item field is retrieved from the seeds of its position, so the rest that fills it seeds it as it fills it
+    it.each<[string, 'items' | 'prefixItems', 'additionalItems' | 'items', RJSFSchema, RJSFSchema, RJSFSchema]>([
+      [
+        "the then's",
+        'items',
+        'additionalItems',
+        { items: [tupleString, { ...tupleString, title: 'First' }] },
+        { items: [{}], additionalItems: { enum: ['S', 'M'] } },
+        { ...tupleString, title: 'First', enum: ['S', 'M'] },
+      ],
+      [
+        "the then's",
+        'prefixItems',
+        'items',
+        { prefixItems: [tupleString, { ...tupleString, title: 'First' }] },
+        { prefixItems: [{}], items: { enum: ['S', 'M'] } },
+        { ...tupleString, title: 'First', enum: ['S', 'M'] },
+      ],
+      [
+        "the field's",
+        'items',
+        'additionalItems',
+        { items: [tupleString], additionalItems: tupleNumber },
+        { items: [{}, { title: 'Width' }] },
+        { ...tupleNumber, title: 'Width' },
+      ],
+      [
+        "the field's",
+        'prefixItems',
+        'items',
+        { prefixItems: [tupleString], items: tupleNumber },
+        { prefixItems: [{}, { title: 'Width' }] },
+        { ...tupleNumber, title: 'Width' },
+      ],
+    ])(
+      'retrieves the item at a position %s %s tuple leaves to its %s from that rest',
+      (_, keyword, __, own, then, expected) => {
+        const schema: RJSFSchema = { type: 'array', ...own, if: true, then };
+        const position = schemaOf((Reflect.get(retrieved(schema, ['', 'M']), keyword) as unknown[])[1]);
+        expect(position).toEqual(expected);
+        expect(retrieveSchema({ validator: testValidator }, position, schema, 'M')).toEqual(expected);
+      },
+    );
+    it("retrieves the item at a position an allOf entry's tuple leaves to its additionalItems from that rest", () => {
+      const schema: RJSFSchema = {
+        type: 'array',
+        items: [tupleString, { ...tupleString, title: 'First' }],
+        allOf: [{ items: [{}], additionalItems: { enum: ['S', 'M'] } }],
+      };
+      const position = schemaOf((retrieved(schema, ['', 'M']).items as unknown[])[1]);
+      expect(retrieveSchema({ validator: testValidator }, position, schema, 'M')).toEqual({
+        ...tupleString,
+        title: 'First',
+        enum: ['S', 'M'],
+      });
+    });
     // A custom merge leaves the lists unpaired, while a tuple's positions are met all the same
     it("meets a then's tuple with the field's own position by position under a customMergeAllOf", () => {
       const schema: RJSFSchema = {
