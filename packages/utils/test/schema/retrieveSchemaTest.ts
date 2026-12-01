@@ -1701,6 +1701,9 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         then: { properties: { p: { oneOf: [C, D] } } },
       };
       expect(retrieved(parent).properties?.p).toEqual({ ...p, oneOf: pairs });
+      // A pair whose options pin the discriminator to different values is dropped
+      const pinned = { ...schema, then: { oneOf: [kind('a', C), kind('b', D)] } };
+      expect(retrieved(pinned).oneOf).toEqual([kind('a', strings('a', 'c')), kind('b', strings('b', 'd'))]);
     });
     // A list beside `dependencies` is read as the validator reads it, so the option the data matches is merged in
     it("offers a dependencies schema's list in place of the field's own, which the data chose an option of", () => {

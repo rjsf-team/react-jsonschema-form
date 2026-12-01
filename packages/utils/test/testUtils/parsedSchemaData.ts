@@ -129,5 +129,3 @@ export const SCHEMA_TWO_MATCHING_PATTERNS: RJSFSchema = {
     },
   },
 };
-
-/** Form data whose `ab` key matches both of `SCHEMA_TWO_MATCHING_PATTERNS`'s patterns */
