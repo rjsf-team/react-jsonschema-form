@@ -1,10 +1,11 @@
-import { useMemo } from 'react';
+import { use, useMemo } from 'react';
 import {
   enumOptionsIsDisabled,
   enumOptionsValueForIndex,
   getByPath,
   getDiscriminatorFieldFromSchema,
   groupEnumOptions,
+  isConstantOptionList,
   isEnumOptionsGroup,
   setByPath,
   renderedOptionTitles,
@@ -21,7 +22,8 @@ import type { FieldProps, FormContextType, RJSFSchema, StrictRJSFSchema, UiSchem
 import useOptionSelection from '../../hooks/useOptionSelection.ts';
 import useSendBlur from '../../hooks/useSendBlur.ts';
 import useSendOptionSwitch, { selectSwitchedOption } from '../../hooks/useSendOptionSwitch.ts';
-import { retrievedOptionListOf } from '../uiState.ts';
+import useUiState from '../../hooks/useUiState.ts';
+import { optionListKey, retrievedOptionListOf, shownSelection } from '../uiState.ts';
 import { getWidgetErrorProps, getWidgetLabelProps, optionsKeywordOf } from './fieldWidgetUtils.ts';
 import formDataForNewOption from './formDataForNewOption.ts';
 import {
@@ -32,6 +34,7 @@ import {
   resolveSelectorWidget,
 } from './layoutMultiSchemaFieldSelector.ts';
 import { withoutNamedField } from './namedField.ts';
+import ShownOptionContext from './ShownOptionContext.ts';
 
 /** Returns the field's `uiSchema` without the `ui:field` and `ui:fieldReplacesAnyOrOneOf` that had `SchemaField` render
  * this field in place of the options. A layout grid writes them into a cell's `uiSchema` itself, and
@@ -98,14 +101,18 @@ export default function LayoutMultiSchemaField<
     () => retrievedOptionListOf<T, S, F>(schemaUtils, schema, formData),
     [schemaUtils, schema, formData],
   );
+  const discriminator = getDiscriminatorFieldFromSchema<S>(schema);
   // The selector names the option, but a cell of the grid shows the one the form selects for these options
   const { selectedOption: cellsOption, selectOption } = useOptionSelection<T, S, F>(
     registry,
     fieldPath,
     options,
     formData,
-    getDiscriminatorFieldFromSchema<S>(schema),
+    discriminator,
   );
+  const { uiState } = useUiState();
+  // Options `SchemaField` renders beside this field show the option the form selects, not the grid's cells
+  const isRenderedBeside = use(ShownOptionContext)?.fieldPath === fieldPath;
   const uiSchema = useMemo(() => omitFieldDirectives<T, S, F>(namingUiSchema), [namingUiSchema]);
   const keyword = optionsKeywordOf<S>(schema);
   // Each option reads the entry of the option of the field's list as written that it was built from
@@ -172,7 +179,16 @@ export default function LayoutMultiSchemaField<
   const named = getSelectedOptionIndex<S>(enumOptions, selectorField, selectedOption, (indices) =>
     indices.includes(cellsOption) ? cellsOption : indices[0],
   );
-  const shownOptionIndex = byIndex && named < 0 ? cellsOption : named;
+  const isUnnamed = byIndex && named < 0;
+  // The option the data is held under, which a switch carries the data from
+  const heldOptionIndex = isUnnamed ? cellsOption : named;
+  // Where the value names none, the option the grid's cells show, so the selector never shows an option checked whose
+  // cells don't render, which a click on it then couldn't pick. Options of constants render no cells
+  const shownOptionIndex =
+    isUnnamed && !isRenderedBeside && !isConstantOptionList<S>(options)
+      ? (shownSelection<T, S, F>(schemaUtils, schema, keyword, formData, fieldPath, uiState, discriminator)?.index ??
+        -1)
+      : heldOptionIndex;
   const { Widget } = resolveSelectorWidget<T, S, F>(schema, firstOption, selectorField, allUiOptions, widgets);
 
   /** Callback function that updates the selected option and adjusts the form data based on the structure of the new
@@ -193,7 +209,7 @@ export default function LayoutMultiSchemaField<
       newOptionIndex = opt;
     }
     const selectorValue = byIndex ? enumOptions[newOptionIndex]?.value : opt;
-    const oldOptionIndex = shownOptionIndex;
+    const oldOptionIndex = heldOptionIndex;
     const newOption = enumOptions[newOptionIndex]?.schema;
     const oldOption = enumOptions[oldOptionIndex]?.schema;
 
@@ -219,6 +235,11 @@ export default function LayoutMultiSchemaField<
     } else if (switched.formData) {
       setByPath(switched.formData, selectorField, selectorValue);
     }
+    // With no option checked, re-selecting the one the data is held under would check it, so a refused switch puts back
+    // the selection as it was, none included
+    const listKey =
+      shownOptionIndex < 0 && options ? optionListKey<S>(options, schemaUtils.getRootSchema()) : undefined;
+    const selectionBefore = listKey === undefined ? undefined : uiState.selection(fieldPath, listKey);
     // Selected before the switch is sent, so the change's sanitize and live omit read the option it switches to
     selectOption(newOptionIndex);
     let sentData: unknown;
@@ -240,14 +261,18 @@ export default function LayoutMultiSchemaField<
         onChange(sent, fieldPath, undefined, id);
       },
     );
-    selectSwitchedOption<T, S, F>(
-      selectOption,
-      schemaUtils,
-      { from: cellsOption, to: newOptionIndex, newOption: options?.[newOptionIndex] },
-      formData,
-      sentData,
-      outcome,
-    );
+    if (listKey !== undefined && outcome?.kind === 'refused') {
+      uiState.putBack(fieldPath, listKey, selectionBefore);
+    } else {
+      selectSwitchedOption<T, S, F>(
+        selectOption,
+        schemaUtils,
+        { from: cellsOption, to: newOptionIndex, newOption: options?.[newOptionIndex] },
+        formData,
+        sentData,
+        outcome,
+      );
+    }
   };
 
   // filtering the options based on the type of widget because `selectField` does not recognize the `convertOther` prop
