@@ -125,6 +125,20 @@ export default function getFirstMatchingOptionTest(testValidator: TestValidatorT
           { $ref: '#/then/oneOf/0' },
         ]);
       });
+      it("scores a merged option's sources stating only a required with it loosened, as getFirstMatchingOption() does", () => {
+        testValidator.setReturnValues({ isValid: (schema, data, root) => check(schema, data, root) });
+        try {
+          const schemaUtils = createSchemaUtils({ validator: testValidator }, SCHEMA_REQUIRED_ONLY_PAIR);
+          const p = SCHEMA_REQUIRED_ONLY_PAIR.properties?.p as RJSFSchema;
+          const { oneOf = [] } = schemaUtils.retrieveSchema(p, REQUIRED_ONLY_PAIR_FORM_DATA);
+          const companyE = oneOf[2] as RJSFSchema;
+          expect(
+            isValidOption(testValidator, companyE, REQUIRED_ONLY_PAIR_FORM_DATA, SCHEMA_REQUIRED_ONLY_PAIR, true),
+          ).toBe(true);
+        } finally {
+          testValidator.reset?.();
+        }
+      });
       it('checks an option a closer closed against the option it stands for', () => {
         const { validated, validator } = recordingValidator(false);
         const closing: RJSFSchema = {

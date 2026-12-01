@@ -80,7 +80,7 @@ import type { GuardChain, Provenance } from './graph/provenance.ts';
 import { childField, collapses, restartSeeds } from './graph/recursionRule.ts';
 import type { ContainmentEdge, FieldPosition } from './graph/recursionRule.ts';
 import { schemaFrom, schemaOfBoolean } from './graph/schemaFrom.ts';
-import { pointerTo, scoringTarget, targetOf, withVariantId } from './graph/validationTargets.ts';
+import { declaresProperties, pointerTo, scoringTarget, targetOf, withVariantId } from './graph/validationTargets.ts';
 import { constrainsValue, EXCLUDED_STUB_KEYWORDS, EXTRA_KEY_KEYWORDS, UNSTUBBABLE_KEYWORDS } from './schemaKeywords.ts';
 
 /** Retrieves the schema of one field: the `schema` with its own `$ref`, `allOf`, `if`/`then`/`else`, `dependencies`
@@ -556,16 +556,22 @@ export function isValidOption<S extends StrictRJSFSchema = RJSFSchema, F extends
   rootSchema: S,
   scoring = false,
 ): boolean {
-  const sources = builtSources<S>(nodeOfSchema<S>(option, rootSchema));
+  const adopted = nodeOfSchema<S>(option, rootSchema);
+  const sources = builtSources<S>(adopted);
   if (sources === undefined) {
     const target = scoring ? getScoringTarget<S>(option, rootSchema) : getValidationTarget<S>(option, rootSchema);
     return validator.isValid(target, data, rootSchema);
   }
+  // Each source is scored with its `required`s loosened where the merged option declares `properties`, as
+  // `optionMatches()` scores it
+  const looseRequired = sources.length > 1 && declaresProperties<S>(adopted.graph, adopted.node);
   return sources.every((source) =>
     typeof source === 'boolean'
       ? source
       : validator.isValid(
-          scoring ? scoringTarget<S>(source.graph, source.node, false) : targetOf<S>(source.graph, source.node),
+          scoring
+            ? scoringTarget<S>(source.graph, source.node, false, looseRequired)
+            : targetOf<S>(source.graph, source.node),
           data,
           rootSchema,
         ),
