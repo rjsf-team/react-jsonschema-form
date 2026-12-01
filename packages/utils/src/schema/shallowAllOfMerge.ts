@@ -423,8 +423,24 @@ function rejects(entry: JSONSchema7, declares: (subschema: JSONSchema7) => boole
   return seenBy(entry)?.some(declares) === false;
 }
 
+/** The `properties` each closer leaves in place whatever its `unevaluatedProperties` rejects, see `keepOpen()` */
+const keptOpen = new WeakMap<object, readonly string[]>();
+
+/** Has `closer` leave `keys` in place whatever its `unevaluatedProperties` rejects, as the keys a taken branch's own
+ * condition names, or a dependency's key, which the user changes to leave the branch
+ *
+ * @param closer - The schema holding the `unevaluatedProperties`
+ * @param keys - The properties it leaves in place
+ */
+export function keepOpen(closer: object, keys: readonly string[]): void {
+  if (keys.length > 0) {
+    keptOpen.set(closer, keys);
+  }
+}
+
 /** Returns `open` without the `properties`, `patternProperties` and `additionalProperties` one of `closers`, each an
- * `unevaluatedProperties: false` that sees only its own subschemas, rejects (see `rejects()`)
+ * `unevaluatedProperties: false` that sees only its own subschemas, rejects (see `rejects()`), but for a property a
+ * closer rejecting it keeps open, see `keepOpen()`
  */
 function withoutRejected(open: JSONSchema7Definition, closers: readonly JSONSchema7[]): JSONSchema7Definition {
   if (typeof open !== 'object' || closers.length === 0) {
@@ -433,13 +449,15 @@ function withoutRejected(open: JSONSchema7Definition, closers: readonly JSONSche
   const { properties, patternProperties, additionalProperties, ...rest } = open;
   const keptProperties = Object.entries(properties ?? {}).filter(
     ([key]) =>
-      !closers.some((entry) =>
-        rejects(
-          entry,
-          (subschema) =>
-            Object.hasOwn(subschema.properties ?? {}, key) ||
-            Object.keys(subschema.patternProperties ?? {}).some((pattern) => patternRegExp(pattern).test(key)),
-        ),
+      !closers.some(
+        (entry) =>
+          !keptOpen.get(entry)?.includes(key) &&
+          rejects(
+            entry,
+            (subschema) =>
+              Object.hasOwn(subschema.properties ?? {}, key) ||
+              Object.keys(subschema.patternProperties ?? {}).some((pattern) => patternRegExp(pattern).test(key)),
+          ),
       ),
   );
   const seen = {
@@ -503,7 +521,15 @@ function meeting(open: JSONSchema7, closer: JSONSchema7): JSONSchema7 {
  */
 function closersOf(entries: readonly JSONSchema7[]): JSONSchema7[] {
   return entries
-    .map((entry) => partial.get(entry) ?? entry)
+    .map((entry) => {
+      const closer = partial.get(entry) ?? entry;
+      // A partial stand-in keeps open what its entry does
+      const kept = keptOpen.get(entry);
+      if (kept) {
+        keptOpen.set(closer, kept);
+      }
+      return closer;
+    })
     .filter((entry) => {
       const unevaluated: unknown = Reflect.get(entry, 'unevaluatedProperties');
       return (

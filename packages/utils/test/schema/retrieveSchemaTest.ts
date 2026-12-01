@@ -1463,7 +1463,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         retrieveSchema({ validator: testValidator }, schema, schema, formData);
       const property = (schema: RJSFSchema) =>
         retrieveSchema({ validator: testValidator }, schemaOf(field(schema).properties?.p), schema, {}).oneOf;
-      it.each<[string, RJSFSchema, unknown?]>([
+      it.each<[string, RJSFSchema, unknown?, RJSFSchema[]?]>([
         [
           'a then holding no list closes the object',
           { oneOf: [open], allOf: [{ oneOf: [a] }], if: true, then: { unevaluatedProperties: false } },
@@ -1472,17 +1472,94 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           "an entry of the object's own allOf closes it beside a pair a then's allOf builds",
           { if: true, then: { oneOf: [open], allOf: [{ oneOf: [a] }] }, allOf: [{ unevaluatedProperties: false }] },
         ],
+        // The dependency's own key stays, so the user can clear it and leave the dependency
         [
           'a dependency closes the object',
           { oneOf: [open], allOf: [{ oneOf: [a] }], dependencies: { a: { unevaluatedProperties: false } } },
           { a: 'x' },
+          [a],
         ],
         [
           'an allOf entry closes the object beside a single list',
           { oneOf: [open], allOf: [{ unevaluatedProperties: false }] },
         ],
-      ])('leaves an option each key the closer rejects, where %s', (_, schema, formData) => {
-        expect(field({ type: 'object', ...schema }, formData).oneOf).toEqual([{}]);
+      ])('leaves an option each key the closer rejects, where %s', (_, schema, formData, expected = [{}]) => {
+        expect(field({ type: 'object', ...schema }, formData).oneOf).toEqual(expected);
+      });
+      // The data that took the branch has to stay editable, or the form can't leave it
+      it.each<[string, RJSFSchema, unknown, string[]]>([
+        [
+          "keeps the key a closing then's if reads",
+          { properties: { a: string, b: string }, if: { required: ['a'] }, then: { unevaluatedProperties: false } },
+          { a: 'x' },
+          ['a'],
+        ],
+        [
+          "keeps the key a closing else's if reads",
+          {
+            properties: { kind: { type: 'string', enum: ['simple', 'advanced'] }, extra: string },
+            if: { properties: { kind: { const: 'advanced' } }, required: ['kind'] },
+            then: { required: ['extra'] },
+            else: { unevaluatedProperties: false },
+          },
+          {},
+          ['kind'],
+        ],
+        [
+          "keeps a closing dependency's own key",
+          { properties: { a: string, b: string }, dependencies: { a: { unevaluatedProperties: false } } },
+          { a: 'x' },
+          ['a'],
+        ],
+        [
+          "keeps the key a closing then's if reads beside an annotation",
+          {
+            properties: { a: string, b: string },
+            if: { title: 'has a', required: ['a'] },
+            then: { unevaluatedProperties: false },
+          },
+          { a: 'x' },
+          ['a'],
+        ],
+        [
+          "keeps the key a closing then's if reads through a $ref",
+          {
+            definitions: { hasA: { required: ['a'] } },
+            properties: { a: string, b: string },
+            if: { $ref: '#/definitions/hasA' },
+            then: { unevaluatedProperties: false },
+          },
+          { a: 'x' },
+          ['a'],
+        ],
+      ])('%s, and leaves out the rest', (_, schema, formData, expected) => {
+        testValidator.setReturnValues({ isValid: (subschema, data, root) => check(subschema, data, root) });
+        try {
+          expect(Object.keys(field({ type: 'object', ...schema }, formData).properties ?? {})).toEqual(expected);
+        } finally {
+          testValidator.reset?.();
+        }
+      });
+      it("keeps the key a closing then's if reads in each pair its own list builds with the field's", () => {
+        testValidator.setReturnValues({ isValid: (subschema, data, root) => check(subschema, data, root) });
+        try {
+          const schema: RJSFSchema = {
+            type: 'object',
+            oneOf: [
+              { properties: { kind: { const: 'a' }, x: string } },
+              { properties: { kind: { const: 'b' }, y: string } },
+            ],
+            if: { properties: { kind: { const: 'a' } }, required: ['kind'] },
+            then: { oneOf: [{ properties: { z: string } }], unevaluatedProperties: false },
+          };
+          const pairs = field(schema, { kind: 'a' }).oneOf as RJSFSchema[];
+          expect(pairs.map((pair) => Object.keys(pair.properties ?? {}))).toEqual([
+            ['kind', 'z'],
+            ['kind', 'z'],
+          ]);
+        } finally {
+          testValidator.reset?.();
+        }
       });
       it("leaves out the object's own property a taken then's unevaluatedProperties: false rejects", () => {
         const schema: RJSFSchema = {

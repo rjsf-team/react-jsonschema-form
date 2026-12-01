@@ -162,16 +162,26 @@ function discriminates<S extends StrictRJSFSchema = RJSFSchema>(
   });
 }
 
-/** Returns the nodes data is validated against to match `option`: for an option a merge of lists built, the options it
- * was built from, since data meets the pair where it meets each, and a precompiled validator compiled each of those as
- * a subschema of the root but not the pair, which has no place in it; or else `option` itself
+/** Returns the written options `option` was built from, by a merge of lists or a closer, see `validatedNodes()`, or
+ * undefined for an option as written
  */
-function validatedNodes<S extends StrictRJSFSchema>({ graph, node }: AdoptedSchema<S>): OptionNode<S>[] {
+export function builtSources<S extends StrictRJSFSchema>({
+  graph,
+  node,
+}: AdoptedSchema<S>): OptionNode<S>[] | undefined {
   const declared = graph.node(node);
   const raw = declared.kind === 'schema' ? declared.raw : undefined;
   const sources = sourcesOf(raw);
   // A closed copy of one written option is built from that one alone
-  return sources[0] !== raw ? sources.map((source) => optionNodeOf<S>(source, graph.rawRoot)) : [{ graph, node }];
+  return sources[0] !== raw ? sources.map((source) => optionNodeOf<S>(source, graph.rawRoot)) : undefined;
+}
+
+/** Returns the nodes data is validated against to match `option`: for an option a merge of lists built, the options it
+ * was built from, since data meets the pair where it meets each, and a precompiled validator compiled each of those as
+ * a subschema of the root but not the pair, which has no place in it; or else `option` itself
+ */
+function validatedNodes<S extends StrictRJSFSchema>(option: AdoptedSchema<S>): OptionNode<S>[] {
+  return builtSources(option) ?? [option];
 }
 
 /** Returns whether `option` matches `formData`. With a `discriminatorField` the option names a property for, and whose
@@ -211,8 +221,12 @@ export function optionMatches<S extends StrictRJSFSchema = RJSFSchema, F extends
     }
   }
   const looseRequired = validated.length > 1 && declaresProperties(graph, node);
+  // A closed copy holds the keys its written option declares, which it is validated against, so one the closer left no
+  // key of doesn't take any data
+  const [only] = validated;
+  const declaring = validated.length === 1 && typeof only === 'object' ? only : { graph, node };
   return (
-    holdsDeclaredKey(context, graph, node, formData) &&
+    holdsDeclaredKey(context, declaring.graph, declaring.node, formData) &&
     validated.every(
       (source) =>
         source === true ||

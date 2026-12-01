@@ -6,7 +6,7 @@ import {
   getDiscriminatorFieldFromSchema,
   getRenderedOptionSchema,
   getSchemaType,
-  getValidationTarget,
+  isValidOption,
   getXxxOfKey,
   hasSchemaMarker,
   isConstant,
@@ -203,10 +203,7 @@ export function selectSwitchedOption<T, S extends StrictRJSFSchema, F extends Fo
   } else if (
     outcome.kind === 'rewritten' &&
     !deepEquals(outcome.kept, outcome.edited) &&
-    !(
-      newOption !== undefined &&
-      schemaUtils.getValidator().isValid(getValidationTarget<S>(newOption, rootSchema), outcome.kept, rootSchema)
-    )
+    !(newOption !== undefined && isValidOption<S, F>(schemaUtils.getValidator(), newOption, outcome.kept, rootSchema))
   ) {
     selectOption(to, []);
   }

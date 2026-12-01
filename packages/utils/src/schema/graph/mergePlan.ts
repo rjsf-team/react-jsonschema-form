@@ -35,6 +35,7 @@ import type { CustomMergeAllOf, FormContextType, RJSFSchema, SchemaContext, Stri
 import shallowAllOfMerge, {
   ANNOTATION_KEYS,
   closeOver,
+  keepOpen,
   mergedPair,
   mergeOptionLists,
   markedAs,
@@ -44,7 +45,7 @@ import shallowAllOfMerge, {
 import KeyedMemo from './keyedMemo.ts';
 import type { NodeId, ObjectNode, SchemaGraph, SchemaNode } from './parseSchemaGraph.ts';
 import { booleanSchema, schemaFrom } from './schemaFrom.ts';
-import { declaredProperties, declaresNoKey, dependencyCondition, targetOf } from './validationTargets.ts';
+import { declaredProperties, declaresNoKey, dependencyCondition, scopeOf, targetOf } from './validationTargets.ts';
 
 /** The `$ref` targets entered on the way to a plan entry, from the nearest point the recursion rule restarts it at */
 export type RefPath = readonly NodeId[];
@@ -390,6 +391,16 @@ export function conditionReads<S extends StrictRJSFSchema>(condition: S): readon
     conditionReadsMemo.set(condition, reads);
   }
   return reads.keys;
+}
+
+/** Returns the keys the `properties` and `required` of the condition `id` name, through its `$ref`s and `allOf`
+ * entries, which a closing branch leaves in place so the user can change the data that took it
+ */
+function conditionNames<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, id: NodeId): string[] {
+  return scopeOf<S>(graph, id, 'unconditional').flatMap(({ raw: { properties, required } }) => [
+    ...Object.keys(isObject(properties) ? properties : {}),
+    ...(Array.isArray(required) ? required : []),
+  ]);
 }
 
 /** How the conditions checked against dependency data a fill of the defaults copied for itself are decided, by the
@@ -1562,6 +1573,14 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     };
   }
 
+  /** Adds `written` to the closers, each leaving `keeps` in place, see `keepOpen()` */
+  private pushClosers(written: readonly object[], keeps: readonly string[]): void {
+    for (const closer of written) {
+      keepOpen(closer, keeps);
+    }
+    this.closers.push(...written);
+  }
+
   /** Merges the `then`/`else` or `dependencies` schema declared at `node` into `part`, see `mergeBranch()`. The data
    * meets a list the branch holds and one the part holds under the same keyword alike, so the field offers each option
    * of the part's merged with each of the branch's, see `branchPair()`, where the branch's list would otherwise
@@ -1572,8 +1591,16 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
    * as winning where the branch's annotations win; upgrade if such a field needs both lists offered. The members of
    * `allOf`, the part's own, which is merged after a `then` or `else`, can close a pair's own keys too
    */
-  private mergeBranchOver(part: Part<S>, branch: Part<S>, node: NodeId, allOf?: Provider<S>): Part<S> {
-    this.closers.push(...this.writtenAt(node));
+  private mergeBranchOver(
+    part: Part<S>,
+    branch: Part<S>,
+    node: NodeId,
+    allOf?: Provider<S>,
+    keeps: readonly string[] = [],
+  ): Part<S> {
+    this.pushClosers(this.writtenAt(node), keeps);
+    // The branch as expanded closes the pairs its lists build, see `mergeListsOver()`
+    keepOpen(branch.schema, keeps);
     return this.mergeBranchListsOver(
       part,
       scopedPart(branch, `b${node}`),
@@ -1742,7 +1769,13 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     const branchPart = this.branch(branchProvider, branchKey, dependencyKey);
     return branchPart === undefined || branchNode === undefined
       ? without
-      : this.mergeBranchOver(without, branchPart, branchNode, keywords.get(ALL_OF_KEY));
+      : this.mergeBranchOver(
+          without,
+          branchPart,
+          branchNode,
+          keywords.get(ALL_OF_KEY),
+          conditionNames(this.graph, condition),
+        );
   }
 
   private branch(
@@ -1804,7 +1837,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         const dependent = this.expandBranch(dependency, provider.refPath, 'dependency', key);
         if (dependent !== undefined) {
           Object.keys(dependent.schema.properties ?? {}).forEach((name) => declared?.add(name));
-          next = this.mergeBranchOver(next, dependent, dependency);
+          next = this.mergeBranchOver(next, dependent, dependency, undefined, [key]);
         }
       }
     }
@@ -1833,7 +1866,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         written.some((schema) => Reflect.get(schema, UNEVALUATED_PROPERTIES_KEY) === false) &&
         this.context.validator.isValid(targetOf(this.graph, id), this.depData, this.graph.rawRoot)
       ) {
-        this.closers.push(...written);
+        this.pushClosers(written, [key]);
       }
     }
     let next = withoutList(part, ANY_OF_KEY, anyOf !== undefined);
@@ -1865,7 +1898,9 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       return part;
     }
     const chosen = this.expandBranch(valid[0], provider.refPath, 'dependency');
-    return chosen === undefined ? part : this.mergeBranchOver(part, withoutProperty(chosen, key), valid[0]);
+    return chosen === undefined
+      ? part
+      : this.mergeBranchOver(part, withoutProperty(chosen, key), valid[0], undefined, [key]);
   }
 
   private applyOption(

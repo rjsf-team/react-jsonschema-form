@@ -18,6 +18,7 @@ import retrieveSchema, {
   getAdditionalPropertyType,
   getScoringTarget,
   getValidationTarget,
+  isValidOption,
 } from './retrieveSchema.ts';
 import sanitizeDataForNewSchema, {
   constrainsAlike,
@@ -51,6 +52,7 @@ export {
   getScoringTarget,
   getValidationTarget,
   isFilesArray,
+  isValidOption,
   isMultiSelect,
   isSelect,
   isTupleSchema,

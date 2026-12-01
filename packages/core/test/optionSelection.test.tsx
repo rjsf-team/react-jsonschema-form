@@ -11,6 +11,7 @@ import type {
 import { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 
 import { useShownOptionBeside } from '../src/components/fields/ShownOptionContext.ts';
 import { MultiSchemaField, useOptionSelection } from '../src/index.ts';
@@ -5376,6 +5377,117 @@ describe('option selection as form state', () => {
 
     expect(node.querySelector('#root_p_a')).not.toBeInTheDocument();
     expect(node.querySelector('#root_p_b')).not.toBeInTheDocument();
+  });
+
+  describe('a closer the validator reads, with Ajv2020 (#5973)', () => {
+    const validator = customizeValidator({ AjvClass: Ajv2020 });
+
+    // The data that took the branch has to stay editable, or the form can't leave it
+    it("keeps the field a closing then's if reads as the user types into it", async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { a: { type: 'string' }, b: { type: 'string' } },
+        if: { required: ['a'] },
+        then: { unevaluatedProperties: false },
+      };
+      const { node } = createFormComponent({ schema }, validator);
+
+      await user.type(elementOf(node, '#root_a'), 'x');
+
+      expect(node.querySelector('#root_a')).toHaveValue('x');
+      expect(node.querySelector('#root_b')).not.toBeInTheDocument();
+    });
+
+    it("keeps the field a closing else's if reads, so the user can take the then", async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { kind: { type: 'string', enum: ['simple', 'advanced'] }, extra: { type: 'string' } },
+        if: { properties: { kind: { const: 'advanced' } }, required: ['kind'] },
+        then: { required: ['extra'] },
+        else: { unevaluatedProperties: false },
+      };
+      const { node } = createFormComponent({ schema }, validator);
+      expect(node.querySelector('#root_extra')).not.toBeInTheDocument();
+
+      await user.selectOptions(selectOf(node, 'root_kind'), 'advanced');
+
+      expect(node.querySelector('#root_extra')).toBeInTheDocument();
+    });
+
+    it("keeps the field a closing then's if reads in each pair its own list builds with the field's", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        oneOf: [
+          { title: 'A', properties: { kind: { const: 'a' }, x: { type: 'string' } } },
+          { title: 'B', properties: { kind: { const: 'b' }, y: { type: 'string' } } },
+        ],
+        if: { properties: { kind: { const: 'a' } }, required: ['kind'] },
+        then: { oneOf: [{ title: 'Z', properties: { z: { type: 'string' } } }], unevaluatedProperties: false },
+      };
+      const { node } = createFormComponent({ schema, formData: { kind: 'a' } }, validator);
+
+      expect([...selectOf(node, 'root__oneof_select').options].map(({ text }) => text)).toEqual(['A, Z', 'B, Z']);
+      expect(node.querySelector('#root_kind')).toBeInTheDocument();
+    });
+
+    // An option the closer leaves no key of holds no key of the data either, so it doesn't take it
+    it.each<[string, RJSFSchema, object | undefined, string, string]>([
+      [
+        'no data',
+        {
+          definitions: {
+            base: {
+              properties: { name: { type: 'string' }, street: { type: 'string' } },
+              unevaluatedProperties: false,
+            },
+          },
+          allOf: [{ $ref: '#/definitions/base' }],
+          anyOf: [
+            { title: 'Home', properties: { street: { type: 'string' } } },
+            { title: 'Work', properties: { company: { type: 'string' } } },
+          ],
+        },
+        undefined,
+        'root__anyof_select',
+        'Home',
+      ],
+      [
+        'data holding a key no option declares',
+        {
+          definitions: {
+            base: {
+              properties: { name: { type: 'string' }, street: { type: 'string' } },
+              unevaluatedProperties: false,
+            },
+          },
+          allOf: [{ $ref: '#/definitions/base' }],
+          anyOf: [
+            { title: 'Home', properties: { street: { type: 'string' } } },
+            { title: 'Work', properties: { company: { type: 'string' } } },
+          ],
+        },
+        { name: 'n' },
+        'root__anyof_select',
+        'Home',
+      ],
+      [
+        'no data, beside an allOf entry closing every key but the first option',
+        {
+          oneOf: [
+            { title: 'B', properties: { b: { type: 'string' } } },
+            { title: 'C', properties: { c: { type: 'string' } } },
+          ],
+          allOf: [{ properties: { b: {} }, unevaluatedProperties: false }],
+        },
+        undefined,
+        'root__oneof_select',
+        'B',
+      ],
+    ])('opens on the first option, not one the closer leaves no key of, for %s', (_, rest, formData, select, shown) => {
+      const { node } = createFormComponent({ schema: { type: 'object', ...rest }, formData }, validator);
+
+      expect(getSelectedOptionValue(selectOf(node, select))).toBe(shown);
+    });
   });
 
   // Matching passes over the pairs' missing `required` keys and the typed values differ from the defaults, so every

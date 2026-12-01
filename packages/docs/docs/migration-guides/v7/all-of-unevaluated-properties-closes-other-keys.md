@@ -21,6 +21,7 @@ An entry's `unevaluatedProperties` sees only the keys that entry declares, so a 
 - An entry holding `unevaluatedProperties: false` beside an `anyOf`, `oneOf`, `if` or schema `dependencies` of its own keeps the keyword. The properties, the `patternProperties` and the `additionalProperties` of the schema and the other entries that none of those declare are left out the same way.
 - Each `anyOf`/`oneOf` option the form builds by merging the field's own list with an entry's, or with a `then`'s or `else`'s, is read the same way. A key that an entry beside it, or that `then` or `else`, rejects is left out of the option, along with an `additionalProperties: true` the option holds.
 - Where the keyword is `false`, every option of the field is read the same way, merged or not. So are the field's own properties beside a `then`, `else`, `dependencies` schema or parent's declaration of the property holding it.
+- A property the `if` of a taken `then` or `else` reads, and the key of a `dependencies` schema the data applies, stay where that branch or schema closes them, so the user can change the data that took it.
 - A property left out, or merged to `false`, no longer takes its `default`, so the starting data changes with it. With `"default": "x"` on `own` below, the form started with `{ "own": "x" }` and now starts with `{}`, and so does what `getDefaultFormState()` returns.
 
 Update the tests and stored values that expect the earlier starting data. To keep the other properties, move the keyword to the schema holding the `allOf`, where it sees every entry's keys:

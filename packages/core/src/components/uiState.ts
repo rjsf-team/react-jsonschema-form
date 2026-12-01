@@ -9,7 +9,7 @@ import {
   getOptionSelectorSchema,
   getOptionSelectorValue,
   getRenderedOptionSchema,
-  getScoringTarget,
+  isValidOption,
   getXxxOfOptions,
   guessType,
   isConstantOptionList,
@@ -217,12 +217,9 @@ function matchesOption<T, S extends StrictRJSFSchema, F extends FormContextType>
   }
   const rootSchema = schemaUtils.getRootSchema();
   const validator = schemaUtils.getValidator();
-  const target = getScoringTarget<S>(option, rootSchema);
+  const meets = (data: unknown) => isValidOption<S, F>(validator, option, data, rootSchema, true);
   const holdsOwnField = Object.keys(option.properties ?? {}).some((key) => Object.hasOwn(filled, key));
-  return (
-    !validator.isValid(target, holdsOwnField ? withoutValue : filled, rootSchema) &&
-    validator.isValid(target, valueAlone, rootSchema)
-  );
+  return !meets(holdsOwnField ? withoutValue : filled) && meets(valueAlone);
 }
 
 /** Whether `value` holds nothing a user filled in: a cleared list row holds `null`, a cleared nested field leaves its key

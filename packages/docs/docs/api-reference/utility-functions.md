@@ -1817,7 +1817,6 @@ If the type is not explicitly defined, then an attempt is made to infer it from 
 
 Returns the schema [`getFirstMatchingOption()`](#getfirstmatchingoptiont--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) scores `schema` with as an `anyOf`/`oneOf` option: the `{ $ref }` naming its place in `rootSchema`, as [`getValidationTarget()`](#getvalidationtargets-extends-strictrjsfschema--rjsfschema) names it, or, where something in its scope states a `required` or lists names under `dependencies`, a copy without them, so data that has yet to fill in a key the option requires still matches it. An option declaring no `properties` keeps its `required`s, which are what it is chosen by.
 A precompiled validator holds a function for it wherever the root holds the schema as an option.
-`@rjsf/core` asks with it whether the option shown, which declares no schema for the `discriminator`, takes the data without the discriminator's value, and the value alone.
 
 #### Parameters
 
@@ -2447,6 +2446,25 @@ For a schema declaring no `prefixItems` this is [`isFixedItems()`](#isfixeditems
 #### Returns
 
 - boolean: True where `schema` declares a tuple
+
+### isValidOption&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+
+Returns whether `data` meets `option`, an `anyOf`/`oneOf` option as `retrieveSchema()` hands it out, checked as [`getFirstMatchingOption()`](#getfirstmatchingoptiont--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) checks it.
+An option a merge of lists built, or a closing `unevaluatedProperties: false` closed, has no place in `rootSchema`, so a precompiled validator holds no function for it; it is checked against each written option it stands for, which the validator compiled, and a `true` or `false` one answers for itself.
+Any other option is checked as [`getValidationTarget()`](#getvalidationtargets-extends-strictrjsfschema--rjsfschema) names it, or with `scoring` as [`getScoringTarget()`](#getscoringtargets-extends-strictrjsfschema--rjsfschema) does.
+`@rjsf/core` asks with it whether a switch `transformChange` rewrote still fits the option picked, and whether the option shown, which declares no schema for the `discriminator`, takes the data without the discriminator's value, and the value alone.
+
+#### Parameters
+
+- validator: ValidatorType&lt;S, F> - The validator to check `data` with
+- option: S - The option
+- data: unknown - The data to check
+- rootSchema: S - The root schema the option belongs to
+- [scoring=false]: boolean - Whether the option is read as scored rather than as validated
+
+#### Returns
+
+- boolean: Whether `data` meets the option
 
 ### isWholeValueSelect&lt;S extends StrictRJSFSchema = RJSFSchema>()
 
