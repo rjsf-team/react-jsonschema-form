@@ -112,8 +112,7 @@ The uiSchema mirrors the schema: `uiSchema.prefixItems` holds one entry per posi
 
 ```tsx
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
-import { customizeValidator } from '@rjsf/validator-ajv8';
-import Ajv2020 from 'ajv/dist/2020';
+import validator from '@rjsf/validator-ajv8/2020';
 
 const schema: RJSFSchema = {
   type: 'array',
@@ -126,12 +125,10 @@ const uiSchema: UiSchema = {
   items: { 'ui:widget': 'radio' },
 };
 
-const validator = customizeValidator({ AjvClass: Ajv2020 });
-
 render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
 ```
 
-The default `@rjsf/validator-ajv8` validator is draft-07 and ignores `prefixItems`, so it checks each item against `items` alone. Pass the 2020-12 Ajv class, as [`AjvClass`](../usage/validation.md#ajvclass) describes, to check each position against its own schema.
+The default `@rjsf/validator-ajv8` validator is draft-07 and ignores `prefixItems`, so it checks each item against `items` alone. Import the validator from `@rjsf/validator-ajv8/2020`, as above, to check each position against its own schema; see [JSON Schema versions](./versions.md).
 
 ## The `unevaluatedItems` keyword
 
