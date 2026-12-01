@@ -9,7 +9,7 @@
   "scripts": {
     "test": "nx run-many --parallel=2 --target=test",
     "test:update": "nx run-many --parallel=2 --target=test:update",
-    "lint": "oxlint --type-check",
+    "lint": "oxlint --type-check && tsc -p packages/docs",
     "knip": "rimraf packages/*/lib && knip && knip --production --workspace packages/utils --include exports --tags=-testSeam",
     "cs-check": "oxfmt --check",
     "cs-format": "oxfmt",
@@ -36,32 +36,32 @@
   },
   "homepage": "https://github.com/rjsf-team/react-jsonschema-form",
   "devDependencies": {
-    "@nx/js": "24.0.6",
+    "@nx/js": "24.1.0",
     "@testing-library/dom": "^10.4.2",
-    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
-    "@testing-library/user-event": "^14.6.12",
-    "@types/node": "^26.6.6",
-    "@types/react": "^19.3.0",
+    "@testing-library/user-event": "^14.6.13",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitest/coverage-v8": "^5.1.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "cross-env": "^10.1.0",
     "husky": "^9.1.7",
     "is-ci": "^4.1.0",
     "jsdom": "~31.0.1",
     "jsdom-testing-mocks": "^1.16.0",
-    "knip": "^6.45.1",
-    "lint-staged": "^17.6.1",
-    "nx": "24.0.6",
-    "oxfmt": "^0.79.0",
-    "oxlint": "^1.94.0",
-    "oxlint-tsgolint": "^7.0.2007",
+    "knip": "^6.49.0",
+    "lint-staged": "^17.6.3",
+    "nx": "24.1.0",
+    "oxfmt": "^0.80.0",
+    "oxlint": "^1.95.0",
+    "oxlint-tsgolint": "^7.0.2009",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "rimraf": "^6.1.4",
     "tsdown": "0.23.7",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "workspaces": [
     "packages/antd",
@@ -82,5 +82,5 @@
     "packages/snapshot-tests",
     "packages/shadcn"
   ],
-  "packageManager": "pnpm@12.8.1"
+  "packageManager": "pnpm@12.23.0"
 }

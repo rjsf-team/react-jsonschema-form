@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '@rjsf/utils';
 import { retrieveSchema } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
 
 import createCfworkerInstance from '../src/createCfworkerInstance.ts';
 import type * as Instance from '../src/createCfworkerInstance.ts';

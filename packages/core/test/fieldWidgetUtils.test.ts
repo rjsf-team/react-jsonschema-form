@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '@rjsf/utils';
 import { ADDITIONAL_PROPERTY_FLAG } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
 
 import { withoutAdditionalFlag } from '../src/components/fields/fieldWidgetUtils.ts';
 

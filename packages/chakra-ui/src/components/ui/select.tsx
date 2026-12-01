@@ -1,6 +1,6 @@
 import type { ComponentProps, Ref, RefObject } from 'react';
-import type { CollectionItem } from '@chakra-ui/react';
 import { Select as ChakraSelect, Portal } from '@chakra-ui/react';
+import type { CollectionItem } from '@chakra-ui/react';
 
 import { CloseButton } from './close-button.tsx';
 

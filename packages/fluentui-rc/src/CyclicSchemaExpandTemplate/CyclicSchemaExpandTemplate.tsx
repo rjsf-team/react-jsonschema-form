@@ -1,6 +1,6 @@
 import { Button, Card, Text, makeStyles, shorthands, tokens } from '@fluentui/react-components';
-import type { CyclicSchemaExpandProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { expandButtonId, TranslatableString } from '@rjsf/utils';
+import type { CyclicSchemaExpandProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 const useStyles = makeStyles({
   card: {

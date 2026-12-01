@@ -1,12 +1,3 @@
-import type {
-  FieldTemplateProps,
-  StrictRJSFSchema,
-  RJSFSchema,
-  FormContextType,
-  RegistryWidgetsType,
-  Widget,
-  WidgetAliasFor,
-} from '@rjsf/utils';
 import {
   DEFAULT_BOOLEAN_WIDGET,
   getLabelId,
@@ -17,6 +8,15 @@ import {
   templateDrawsLabel,
   templateLabelFor,
   templateMarksRequired,
+} from '@rjsf/utils';
+import type {
+  FieldTemplateProps,
+  StrictRJSFSchema,
+  RJSFSchema,
+  FormContextType,
+  RegistryWidgetsType,
+  Widget,
+  WidgetAliasFor,
 } from '@rjsf/utils';
 
 import RequiredMarker from '../../RequiredMarker.tsx';

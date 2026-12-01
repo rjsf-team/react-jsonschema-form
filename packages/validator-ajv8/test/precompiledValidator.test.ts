@@ -1,5 +1,5 @@
-import type { ErrorSchema, FormValidation, RJSFSchema, RJSFValidationError, UiSchema } from '@rjsf/utils';
 import { ErrorSchemaBuilder, hashObject, isObject, mergeSchemas, noop, retrieveSchema } from '@rjsf/utils';
+import type { ErrorSchema, FormValidation, RJSFSchema, RJSFValidationError, UiSchema } from '@rjsf/utils';
 import type { ErrorObject } from 'ajv';
 import ajvI18n from 'ajv-i18n';
 import type { Mock } from 'vitest';

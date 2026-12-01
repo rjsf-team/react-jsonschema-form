@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
-import type { FieldProps, FormContextType, RJSFSchema, StrictRJSFSchema, ErrorSchema } from '@rjsf/utils';
 import { fieldPathToName, getPresentationDeclaration, getUiOptions, resolveWidget, uiBooleanOption } from '@rjsf/utils';
+import type { FieldProps, FormContextType, RJSFSchema, StrictRJSFSchema, ErrorSchema } from '@rjsf/utils';
 
 import {
   displaysLabel,

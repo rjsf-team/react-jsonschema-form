@@ -1,5 +1,5 @@
-import type { ErrorSchema, FieldPathList } from '@rjsf/utils';
 import { getByPath, isObject, setByPath, unsetByPath } from '@rjsf/utils';
+import type { ErrorSchema, FieldPathList } from '@rjsf/utils';
 
 /** Whether `prefix` addresses `path` itself or a container holding it, comparing the segments the way `toPath()` spells
  * them, so a numeric array index and its string form are the same segment

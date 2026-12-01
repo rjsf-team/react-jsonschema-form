@@ -1,5 +1,5 @@
-import type { SubmitButtonOptions, UiSchema } from '../src/index.ts';
 import { getSubmitButtonOptions } from '../src/index.ts';
+import type { SubmitButtonOptions, UiSchema } from '../src/index.ts';
 
 const DEFAULT_OPTIONS: SubmitButtonOptions = { props: { disabled: false }, submitText: 'Submit', norender: false };
 

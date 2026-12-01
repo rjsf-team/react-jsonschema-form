@@ -1,3 +1,4 @@
+import { describeUnresolvedComponent, getByPath, isComponentType, UI_FIELD_KEY } from '@rjsf/utils';
 import type {
   Field,
   FieldProps,
@@ -8,7 +9,6 @@ import type {
   UIOptionsType,
   UiSchema,
 } from '@rjsf/utils';
-import { describeUnresolvedComponent, getByPath, isComponentType, UI_FIELD_KEY } from '@rjsf/utils';
 
 /** Looks up what a `ui:field` refers to: the value registered under it when it is a name, otherwise the `ui:field`
  * itself. `getByPath()` reads own properties only, so a name such as `constructor` or `toString` resolves to nothing

@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import type { FormProps } from '@rjsf/core';
-import type { ErrorSchema, RJSFSchema, UiSchema } from '@rjsf/utils';
 import { englishStringTranslator, errorId, TranslatableString } from '@rjsf/utils';
+import type { ErrorSchema, RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { act, render, screen } from '@testing-library/react';
 

@@ -1,5 +1,5 @@
-import type { FieldPresentation } from '../src/index.ts';
 import { getContainerAttributes } from '../src/index.ts';
+import type { FieldPresentation } from '../src/index.ts';
 
 describe('getContainerAttributes()', () => {
   it('names a group by its title and describes it by the parts its plan lists, never marking it invalid', () => {

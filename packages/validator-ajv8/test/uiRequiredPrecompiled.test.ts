@@ -1,5 +1,5 @@
-import type { UiSchema } from '@rjsf/utils';
 import { getUiRequiredErrorSchema, toErrorList, validationDataMerge } from '@rjsf/utils';
+import type { UiSchema } from '@rjsf/utils';
 
 import AJV8PrecompiledValidator from '../src/precompiledValidator.ts';
 import { SUPER_SCHEMA_OPTIONS, compileSuperSchema, superSchema } from './harness/compileSuperSchema.ts';

@@ -1,7 +1,6 @@
 import { useCallback, useMemo } from 'react';
-import type { ComboboxParsedItem, OptionsFilter } from '@mantine/core';
 import { defaultOptionsFilter, MultiSelect, Select } from '@mantine/core';
-import type { FormContextType, IndexedEnumOptionType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
+import type { ComboboxParsedItem, OptionsFilter } from '@mantine/core';
 import {
   enumOptionSelectedValue,
   enumOptionValueDecoder,
@@ -16,6 +15,7 @@ import {
   widgetAriaProps,
   widgetDrawsLabel,
 } from '@rjsf/utils';
+import type { FormContextType, IndexedEnumOptionType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 import { cleanupOptions, getDescriptionProps, getWidgetError, useInputAriaProps, getRequiredProps } from '../utils.tsx';
 

@@ -1,5 +1,5 @@
-import type { RJSFMarkedSchema, RJSFSchema } from '../src/index.ts';
 import { ADDITIONAL_PROPERTY_FLAG, englishStringTranslator, getFieldLabel } from '../src/index.ts';
+import type { RJSFMarkedSchema, RJSFSchema } from '../src/index.ts';
 
 const translateString = englishStringTranslator;
 

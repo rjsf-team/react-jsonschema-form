@@ -1,4 +1,5 @@
 import type { Validator as EngineValidator } from '@cfworker/json-schema';
+import { ROOT_SCHEMA_PREFIX, getValidationTarget } from '@rjsf/utils';
 import type {
   CustomValidator,
   ErrorTransformer,
@@ -7,7 +8,6 @@ import type {
   RJSFValidationError,
   UiSchema,
 } from '@rjsf/utils';
-import { ROOT_SCHEMA_PREFIX, getValidationTarget } from '@rjsf/utils';
 
 import errorPropertyTests from '../../utils/test/testUtils/errorPropertyTests.ts';
 import nestedResourceTests, { mergedResourceViewTests } from '../../utils/test/testUtils/nestedResourceTests.ts';

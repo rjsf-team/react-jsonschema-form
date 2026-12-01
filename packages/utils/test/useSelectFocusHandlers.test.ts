@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 import { renderHook } from '@testing-library/react';
 
-import type { WidgetProps } from '../src/index.ts';
 import { useSelectFocusHandlers } from '../src/index.ts';
+import type { WidgetProps } from '../src/index.ts';
 
 function makeProps(overrides: Partial<WidgetProps> = {}): WidgetProps {
   return {

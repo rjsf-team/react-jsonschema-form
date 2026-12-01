@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 import { render } from '@testing-library/react';
 
-import type { DescriptionFieldProps, Registry, SelectedOptionDescriptionProps } from '../src/index.ts';
 import { SelectedOptionDescription, selectedOptionDescriptionId } from '../src/index.ts';
+import type { DescriptionFieldProps, Registry, SelectedOptionDescriptionProps } from '../src/index.ts';
 import { planField } from './testUtils/presentation.ts';
 
 function DescriptionFieldTemplate({ id, description, schema }: DescriptionFieldProps) {

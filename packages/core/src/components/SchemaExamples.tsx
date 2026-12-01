@@ -1,6 +1,6 @@
 import { memo } from 'react';
-import type { RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { examplesId, getExampleSuggestions } from '@rjsf/utils';
+import type { RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 export interface SchemaExamplesProps<S extends StrictRJSFSchema = RJSFSchema> {
   /** The id of the input element this datalist is for */

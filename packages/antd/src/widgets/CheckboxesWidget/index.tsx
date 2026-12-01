@@ -1,4 +1,3 @@
-import type { FormContextType, WidgetProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import {
   enumOptionSelectedValue,
   enumOptionsAutofocusIndex,
@@ -10,6 +9,7 @@ import {
   optionId,
   useOptionFocusHandlers,
 } from '@rjsf/utils';
+import type { FormContextType, WidgetProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { Checkbox } from 'antd';
 
 import useControlState from '../../controlState.ts';

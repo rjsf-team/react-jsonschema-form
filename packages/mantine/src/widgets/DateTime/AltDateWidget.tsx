@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Flex, Group, Button, Input } from '@mantine/core';
+import { DateElement, getControlDescribedBy, TranslatableString, useAltDateWidgetProps } from '@rjsf/utils';
 import type {
   DateElementProp,
   DateElementProps,
@@ -8,7 +9,6 @@ import type {
   StrictRJSFSchema,
   WidgetProps,
 } from '@rjsf/utils';
-import { DateElement, getControlDescribedBy, TranslatableString, useAltDateWidgetProps } from '@rjsf/utils';
 
 import {
   getOwnLabel,

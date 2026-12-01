@@ -3,16 +3,8 @@ import type { InputLabelProps as MuiInputLabelProps } from '@mui/material/InputL
 import ListSubheader from '@mui/material/ListSubheader';
 import MenuItem from '@mui/material/MenuItem';
 import type { SelectProps as MuiSelectProps } from '@mui/material/Select';
-import type { TextFieldOwnerState, TextFieldProps } from '@mui/material/TextField';
 import TextField from '@mui/material/TextField';
-import type {
-  FormContextType,
-  GenericObjectType,
-  IndexedEnumOptionType,
-  RJSFSchema,
-  StrictRJSFSchema,
-  WidgetProps,
-} from '@rjsf/utils';
+import type { TextFieldOwnerState, TextFieldProps } from '@mui/material/TextField';
 import {
   enumOptionSelectedValue,
   enumOptionValueDecoder,
@@ -28,6 +20,14 @@ import {
   widgetAriaProps,
   widgetDrawsLabel,
   templateMarksRequired,
+} from '@rjsf/utils';
+import type {
+  FormContextType,
+  GenericObjectType,
+  IndexedEnumOptionType,
+  RJSFSchema,
+  StrictRJSFSchema,
+  WidgetProps,
 } from '@rjsf/utils';
 
 import {

@@ -1,3 +1,4 @@
+import { createRootSchemaGuard, ID_KEY, REF_KEY, schemaKey } from '@rjsf/utils';
 import type {
   CustomValidator,
   ErrorTransformer,
@@ -10,7 +11,6 @@ import type {
   ValidatorType,
   RawValidationResult,
 } from '@rjsf/utils';
-import { createRootSchemaGuard, ID_KEY, REF_KEY, schemaKey } from '@rjsf/utils';
 import type { ValidationError } from 'ata-validator';
 
 import localizeErrors from './localizeErrors.ts';

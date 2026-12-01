@@ -1,5 +1,5 @@
-import type { ErrorSchema, FieldProps, FormValidation, RJSFSchema, RJSFValidationError } from '@rjsf/utils';
 import { isPlainObject } from '@rjsf/utils';
+import type { ErrorSchema, FieldProps, FormValidation, RJSFSchema, RJSFValidationError } from '@rjsf/utils';
 import { act, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { Mock } from 'vitest';

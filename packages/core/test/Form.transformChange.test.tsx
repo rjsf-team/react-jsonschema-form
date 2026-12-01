@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { buttonId, toInputValue } from '@rjsf/utils';
 import type {
   CustomValidator,
   ErrorTransformer,
@@ -7,7 +8,6 @@ import type {
   RJSFSchema,
   WidgetProps,
 } from '@rjsf/utils';
-import { buttonId, toInputValue } from '@rjsf/utils';
 import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
