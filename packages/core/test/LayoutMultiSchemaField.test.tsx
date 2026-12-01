@@ -1,13 +1,3 @@
-import type {
-  EnumOptionsType,
-  FieldErrorProps,
-  FieldProps,
-  FieldTemplateProps,
-  GenericObjectType,
-  RJSFSchema,
-  ThemePresentation,
-  WidgetProps,
-} from '@rjsf/utils';
 import {
   ANY_OF_KEY,
   DEFAULT_KEY,
@@ -23,6 +13,16 @@ import {
   UI_FIELD_KEY,
   UI_OPTIONS_KEY,
   UI_WIDGET_KEY,
+} from '@rjsf/utils';
+import type {
+  EnumOptionsType,
+  FieldErrorProps,
+  FieldProps,
+  FieldTemplateProps,
+  GenericObjectType,
+  RJSFSchema,
+  ThemePresentation,
+  WidgetProps,
 } from '@rjsf/utils';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -1065,6 +1065,18 @@ describe('LayoutMultiSchemaField', () => {
     });
     test('non-existing value, returns -1', () => {
       expect(getSelectedOptionIndex(enumOptions, selectorField, 'randomValue')).toBe(-1);
+    });
+    test('a value an option pins by its default or const names it before an enum holding it (#5981)', () => {
+      const options = optionsList({
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          { type: 'object', properties: { kind: { default: 'a', enum: ['a', 'b'] } } },
+          { type: 'object', properties: { kind: { const: 'b' } } },
+          { type: 'object', properties: { kind: { enum: ['c'] } } },
+        ],
+      })!;
+      expect(getSelectedOptionIndex(options, 'kind', 'b')).toBe(1);
+      expect(getSelectedOptionIndex(options, 'kind', 'c')).toBe(2);
     });
   });
 });

@@ -1,10 +1,10 @@
-import type { RJSFSchema, ValidatorType } from '@rjsf/utils';
 import { isObject } from '@rjsf/utils';
+import type { RJSFSchema, ValidatorType } from '@rjsf/utils';
 import type { KeywordDefinition, Options } from 'ajv';
 
 import { compileSchemaValidatorsCode } from '../src/compileSchemaValidators.ts';
-import type { CompiledValidateFunction } from '../src/index.ts';
 import { createPrecompiledValidator, customizeValidator } from '../src/index.ts';
+import type { CompiledValidateFunction } from '../src/index.ts';
 import { evalValidatorCode } from './harness/compileSuperSchema.ts';
 import { expectWarn } from './harness/testData.ts';
 

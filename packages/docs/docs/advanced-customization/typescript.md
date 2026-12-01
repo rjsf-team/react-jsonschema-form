@@ -39,7 +39,7 @@ export function generateTheme<
 The defaults describe the general case, where RJSF cannot know the shape of your data: the schema decides it at runtime.
 Because `T` defaults to `unknown` rather than `any`, code that reads `formData` without naming its type has to narrow it first.
 Providing custom types for these generics is the way to avoid that, and is useful whenever the caller is working with typed `formData`, `schema` or `formContext` props.
-`Form` infers `T` from the `initialFormData` prop (or its deprecated alias `formData`) when one is passed, so naming it is only needed when there is no seed to infer from.
+`Form` infers `T` from the `initialFormData` or the `formData` prop when one is passed, so naming it is only needed when there is no data to infer from.
 The validator has no `T`: `ValidatorType<S, F>` puts the form data type on `validateFormData<T>()`, so one validator serves every form.
 
 ## Overriding generics
@@ -79,7 +79,7 @@ export default function App() {
 ### S
 
 The generic `S` is used to represent the type of the `schema` property passed into `Form`.
-It has to extend `StrictRJSFSchema`, the `JSONSchema7` of `@types/json-schema`, and defaults to `RJSFSchema`, which is the same type.
+It has to extend `StrictRJSFSchema`, an interface that extends the `JSONSchema7` of `@types/json-schema` and adds nothing to it, and defaults to `RJSFSchema`, which is the same type.
 A type of your own that extends it can declare a keyword on the root schema, and you can override this generic with it as follows:
 
 ```tsx
@@ -117,7 +117,7 @@ Type the schema as `RJSFSchema` and the data with `T` instead.
 
 #### Keywords of your own
 
-`RJSFSchema` is the `JSONSchema7` of `@types/json-schema`, which `@rjsf/utils` augments with the later-draft, OpenAPI and Ajv keywords RJSF or its validators read.
+`RJSFSchema` is an interface extending the `JSONSchema7` of `@types/json-schema`, which `@rjsf/utils` augments with the later-draft, OpenAPI and Ajv keywords RJSF or its validators read.
 Declare a keyword RJSF doesn't read the same way, so that it type-checks at every depth of a schema:
 
 ```ts

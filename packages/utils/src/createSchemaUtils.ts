@@ -192,7 +192,8 @@ class SchemaUtils<
   }
 
   /** Finds the option of `schema['any/oneOf']` a field renders for `formData`: with a discriminator, the option whose
-   * `properties[discriminator].default` or `.const` matches the `formData[discriminator]` value, and with none, the option
+   * `properties[discriminator].default` or `.const` matches the `formData[discriminator]` value, or whose `.enum` holds
+   * it, the one `getClosestMatchingOption()` picks for the data among several holding it, and with none, the option
    * `getClosestMatchingOption()` picks for the data.
    *
    * @param schema - The schema element in which to search for the selected oneOf option
@@ -292,6 +293,9 @@ class SchemaUtils<
    * @param [selectedOption] - The index of the currently selected option, defaulted to -1 if not specified
    * @param [discriminatorField] - The optional name of the field within the options object whose value is used to
    *          determine which option is selected
+   * @param [offeredBy] - The schema of the field offering the options, as written where it offers them, which says
+   *          whether an option takes the data's extra keys an absent keyword takes (see `getClosestMatchingOption()`); it
+   *          has no effect on the options `retrieveSchema()` hands out, so pass copies of a retrieved field's options
    * @returns - The index of the option that is the closest match to the `formData` or the `selectedOption` if no match
    */
   getClosestMatchingOption(
@@ -299,6 +303,7 @@ class SchemaUtils<
     options: S[],
     selectedOption?: number,
     discriminatorField?: string,
+    offeredBy?: S,
   ): number {
     return getClosestMatchingOption<T, S, F>(
       this.context,
@@ -307,6 +312,7 @@ class SchemaUtils<
       options,
       selectedOption,
       discriminatorField,
+      offeredBy,
     );
   }
 
@@ -452,17 +458,19 @@ class SchemaUtils<
   }
 
   /** Sanitize the `data` associated with the `oldSchema` so it is considered appropriate for the `newSchema`. If the
-   * new schema does not contain any properties, then `undefined` is returned to clear all the form data. Due to the
+   * new schema does not contain any properties, then `undefined` is returned to clear an object. Due to the
    * nature of schemas, this sanitization happens recursively for nested objects of data. Also, any properties in the
-   * old schemas that are non-existent in the new schema, or that it declares with another type, are removed from the
-   * data at every level, as is a property whose value the new schema rejects. A property the data holds as `undefined`
-   * stays so where both schemas constrain it alike, and is otherwise removed unless a value replaces it.
+   * old schemas that are non-existent in the new schema, or that hold a value the `type` it changes them to can't hold
+   * or a string the date or time `format` it changes them to can't show, are removed from the data at every level, as is
+   * a property whose value the new schema rejects. A property the data holds as `undefined` stays so where both schemas
+   * constrain it alike, and is otherwise removed unless a value replaces it. Scalar `data` is returned as it is where the
+   * new schema holds it and, for a string, a new date or time `format` can show it.
    *
    * @param [newSchema] - The new schema for which the data is being sanitized
    * @param [oldSchema] - The old schema from which the data originated
    * @param [data={}] - The form data associated with the schema, defaulting to an empty object when undefined
    * @returns - The new form data, without the fields uniquely associated with the old schema. Will return `undefined`
-   *      if the new schema is not an object containing properties, or where its object or array `const` rejects the
+   *      if the new schema holds none of the data, or where its object or array `const` rejects the
    *      data, and a copy of that `const` where the data holds the old schema's
    */
   sanitizeDataForNewSchema(newSchema?: S, oldSchema?: S, data?: unknown): T {

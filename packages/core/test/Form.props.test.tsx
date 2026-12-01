@@ -1,15 +1,15 @@
 import type { HTMLAttributes } from 'react';
 import { createRef, useRef, useState } from 'react';
-import type { ArrayFieldTemplateProps, RJSFSchema } from '@rjsf/utils';
 import { noop } from '@rjsf/utils';
+import type { ArrayFieldTemplateProps, RJSFSchema } from '@rjsf/utils';
 import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 import { render } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import draft06 from 'ajv/lib/refs/json-schema-draft-06.json' with { type: 'json' };
 import { createPortal } from 'react-dom';
 
-import type { FormProps, FormRef } from '../src/index.ts';
 import Form from '../src/index.ts';
+import type { FormProps, FormRef } from '../src/index.ts';
 import {
   elementOf,
   expectToHaveBeenCalledWithFormData,
@@ -54,7 +54,6 @@ describeRepeated('Form common: form props and updates', (createFormComponent) =>
             ref={ref}
             schema={steps[step].schema}
             validator={validator}
-            // oxlint-disable-next-line typescript/no-deprecated -- pins the v6 echo pattern, passing back what onChange reported as `formData`
             formData={formData}
             onChange={(event, id) => {
               onChange(event, id);

@@ -1,17 +1,210 @@
-import { createComparator, createMerger } from '@x0k/json-schema-merge';
+import {
+  assignSchemaDefinitionOrRecord,
+  createComparator,
+  createMerger,
+  isAllowAnySchema,
+  ITEMS_ASSIGNER_KEYS,
+  PROPERTIES_ASSIGNER_KEYS,
+} from '@x0k/json-schema-merge';
+import type { Assigner } from '@x0k/json-schema-merge';
 import { createDeduplicator, createIntersector } from '@x0k/json-schema-merge/lib/array';
 import type { JSONSchema7, JSONSchema7Definition } from 'json-schema';
 
+import { additionalPropertiesKeywordName, patternRegExp } from '../additionalPropertiesUtils.ts';
+import deepEquals from '../deepEquals.ts';
+import { isSchemaObject } from '../isObject.ts';
+import mergeObjects from '../mergeObjects.ts';
+import { getByPath } from '../pathUtils.ts';
+
 const { compareSchemaDefinitions, compareSchemaValues } = createComparator();
-const { mergeArrayOfSchemaDefinitions } = createMerger({
+
+/** Keywords whose subschemas an `unevaluatedProperties` beside them also sees the annotations of */
+const IN_PLACE_KEYS = [
+  'allOf',
+  'anyOf',
+  'oneOf',
+  'if',
+  'then',
+  'else',
+  'dependentSchemas',
+  '$ref',
+  '$dynamicRef',
+  '$recursiveRef',
+];
+
+/** The schemas handed to the merge without a keyword of `IN_PLACE_KEYS` they hold, see `withoutInPlaceKeys()` */
+const partial = new WeakMap<object, JSONSchema7 | undefined>();
+
+/** The schemas of the `unevaluatedProperties` the merge has read as an `additionalProperties`, and what they merge to */
+const rewritten = new WeakSet<object>();
+
+/** Whether a `dependencies` of `schema` holds a schema, which it applies in place, rather than only lists of keys */
+function hasSchemaDependency(schema: object): boolean {
+  const dependencies: unknown = Reflect.get(schema, 'dependencies');
+  return isSchemaObject(dependencies) && Object.values(dependencies).some((dependency) => !Array.isArray(dependency));
+}
+
+/** Copies `schema` without `keys`, keywords whose subschemas its `unevaluatedProperties` sees. A copy that loses one,
+ * or is made of such a copy, is marked for the merge to keep that `unevaluatedProperties` a keyword rather than read it
+ * as closing every key the copy leaves undeclared, and to read what the schema declares from the schema as written
+ */
+export function withoutInPlaceKeys<S extends object>(schema: S, ...keys: string[]): S {
+  const copy = { ...schema };
+  for (const key of keys) {
+    Reflect.deleteProperty(copy, key);
+  }
+  if (
+    partial.has(schema) ||
+    keys.some((key) => (key === 'dependencies' ? hasSchemaDependency(schema) : Object.hasOwn(schema, key)))
+  ) {
+    partial.set(copy, partial.get(schema) ?? schema);
+  }
+  return copy;
+}
+
+/** Returns `schema`, what a branch, a dependency or `members` merged into `part` made of it, marked as `part` is (see
+ * `withoutInPlaceKeys()`). `members`, which a `$ref` beside the keywords of `part` can bring, are read as entries of the
+ * `allOf` of the schema as written
+ */
+export function markedAs<S extends object>(schema: S, part: object, members: readonly object[] = []): S {
+  if (partial.has(part)) {
+    const source = partial.get(part);
+    partial.set(schema, source && { ...source, allOf: [...(source.allOf ?? []), ...(members as JSONSchema7[])] });
+  }
+  return schema;
+}
+
+/** Returns `schema` with its `unevaluatedProperties` as the `additionalProperties` it equals where nothing applies a
+ * subschema in place beside it, or dropped beside an `additionalProperties` of its own, which leaves it no key to see
+ */
+function rewriteUnevaluated(schema: JSONSchema7): JSONSchema7 {
+  if (Reflect.get(schema, 'unevaluatedProperties') === undefined || partial.has(schema)) {
+    return schema;
+  }
+  const { unevaluatedProperties, ...rest } = schema as JSONSchema7 & { unevaluatedProperties: JSONSchema7Definition };
+  // A `null` one reads as absent, as `additionalPropertiesKeywordName()` reads it
+  if (rest.additionalProperties != null) {
+    return rest;
+  }
+  if (IN_PLACE_KEYS.some((key) => Reflect.get(schema, key) !== undefined) || hasSchemaDependency(schema)) {
+    return schema;
+  }
+  // A copy, so that the schema as written, which may be shared, is never one of `rewritten`
+  if (typeof unevaluatedProperties === 'boolean') {
+    return { ...rest, additionalProperties: unevaluatedProperties };
+  }
+  const additionalProperties = { ...unevaluatedProperties };
+  rewritten.add(additionalProperties);
+  return { ...rest, additionalProperties };
+}
+
+/** The depth of the pair being merged, the entries of an `allOf` being at 1, and the deepest depth below the pair whose
+ * `additionalProperties` the post-step checks, see `withoutClosedAdditionalProperties()`
+ */
+let depth = 0;
+let checked = 1;
+/** How many of the pairs being merged hold one of `rewritten` */
+let within = 0;
+
+/** Returns `assign` reading the subschemas it merges as ones the post-step checks, unless `skips` the pair */
+function checkedBelow(assign: Assigner<JSONSchema7>, skips?: (schema: JSONSchema7) => boolean): Assigner<JSONSchema7> {
+  return (target, left, right) => {
+    const outer = checked;
+    if (depth <= checked && !skips?.(left) && !skips?.(right)) {
+      checked = depth + 1;
+    }
+    try {
+      const merged = assign(target, left, right);
+      // What one of `rewritten` merges to with the other schema's `additionalProperties` still rejects the keys that
+      // can't meet it, where a property merged with one is a property like any other
+      const { additionalProperties } = merged;
+      if (
+        isSchemaObject(additionalProperties) &&
+        additionalProperties !== left.additionalProperties &&
+        additionalProperties !== right.additionalProperties &&
+        [left, right].some((side) => rewritten.has(side.additionalProperties as object))
+      ) {
+        rewritten.add(additionalProperties);
+      }
+      return merged;
+    } finally {
+      checked = outer;
+    }
+  };
+}
+
+const merger = createMerger({
   intersectJson: createIntersector(compareSchemaValues),
   deduplicateJsonSchemaDef: createDeduplicator(compareSchemaDefinitions),
+  // JSON Schema reads an absent `additionalProperties` as `true`, which the library drops, but the form reads an absent
+  // one as `additionalPropertiesWhenAbsent` says, so an explicit `true` or `{}` is kept where the post-step checks it
+  assignSchemaDefinitionOrRecord: (target, key, value) => {
+    if (key === 'additionalProperties' && value !== undefined && depth <= checked) {
+      // oxlint-disable-next-line no-param-reassign -- the library's assigner sets the keyword on the schema it builds
+      target[key] = value;
+    } else {
+      assignSchemaDefinitionOrRecord(target, key, value);
+    }
+  },
+  assigners: [
+    [PROPERTIES_ASSIGNER_KEYS, checkedBelow((target, left, right) => merger.propertiesAssigner(target, left, right))],
+    [
+      ITEMS_ASSIGNER_KEYS,
+      checkedBelow(
+        (target, left, right) => merger.itemsAssigner(target, left, right),
+        (schema) => Array.isArray(schema.items),
+      ),
+    ],
+  ],
+  // Two `unevaluatedProperties` kept as keywords each reject what theirs does, so both hold
+  unknownMerger: (left: unknown, right: unknown, key) =>
+    key === 'unevaluatedProperties' ? mergePair(left as JSONSchema7Definition, right as JSONSchema7Definition) : left,
+  schemaDefinitionMerger: mergePair,
 });
 
-/** Returns `schema` and the entries of its `allOf`, those of theirs included, in the order the merge takes them */
+/** Merges a pair of schemas. An `unevaluatedProperties` sees only the annotations of its own schema, so it is merged as
+ * the `additionalProperties` it equals rather than as a keyword of the pair
+ */
+function mergePair(left: JSONSchema7Definition, right: JSONSchema7Definition): JSONSchema7Definition {
+  // A subschema spelled `null` reads as an absent one, as the library's merge reads it
+  if (!isSchemaObject(left) || !isSchemaObject(right)) {
+    return merger.mergeSchemaDefinitions(left, right);
+  }
+  const [l, r] = [rewriteUnevaluated(left), rewriteUnevaluated(right)];
+  const closing = rewritten.has(left) || rewritten.has(right) ? 1 : 0;
+  depth += 1;
+  within += closing;
+  try {
+    const merged = merger.mergeSchemaDefinitions(l, r);
+    // An entry merged with a schema allowing anything is returned as it stands, and keeps the source it names
+    if (typeof merged === 'object' && !partial.has(merged) && (partial.has(left) || partial.has(right))) {
+      partial.set(merged, undefined);
+    }
+    return merged;
+  } catch (error) {
+    // An `unevaluatedProperties` holding a schema that a sibling's property can't meet rejects that key alone, which
+    // is the schema `false`. Any other conflict rejects the merge, which is how a merge of option lists drops a pair
+    if (within > 0 && depth > 1 && depth <= checked) {
+      return false;
+    }
+    throw error;
+  } finally {
+    depth -= 1;
+    within -= closing;
+  }
+}
+
+const { mergeArrayOfSchemaDefinitions } = merger;
+
+/** Returns `schema` and the entries of its `allOf`, those of theirs included, in the order the merge takes them. An
+ * entry's `unevaluatedProperties` sees the entries of its own `allOf`, so such an entry comes merged with them
+ */
 function allOfSchemas(schema: JSONSchema7Definition): JSONSchema7Definition[] {
   if (typeof schema === 'boolean' || schema.allOf === undefined) {
     return [schema];
+  }
+  if (Reflect.get(schema, 'unevaluatedProperties') !== undefined) {
+    return [shallowAllOfMerge(schema)];
   }
   const { allOf, ...rest } = schema;
   return [rest, ...allOf.flatMap(allOfSchemas)];
@@ -31,6 +224,309 @@ function swapTupleKeys(schema: JSONSchema7Definition, toPrefixItems = false): JS
   return { ...others, [newTupleKey]: tuple, ...(rest !== undefined && { [newRestKey]: rest }) };
 }
 
+/** Whether an `unevaluatedProperties` of `entry` closes the object to keys an `additionalProperties` of another schema
+ * merged with it takes: one other than `true` or `{}`, beside no `additionalProperties` of the entry's own, since an
+ * entry's `unevaluatedProperties` sees only the annotations of the entry itself
+ */
+function closesSiblingKeys(entry: JSONSchema7): boolean {
+  const unevaluated: unknown = Reflect.get(entry, 'unevaluatedProperties');
+  return (
+    entry.additionalProperties === undefined &&
+    unevaluated !== undefined &&
+    unevaluated !== true &&
+    !(typeof unevaluated === 'object' && unevaluated !== null && Object.keys(unevaluated).length === 0)
+  );
+}
+
+/** Returns the subschemas of a schema that describe one value it holds */
+type Slot = (entry: JSONSchema7) => (JSONSchema7Definition | JSONSchema7Definition[] | undefined)[];
+
+/** Returns the slot of the value of `key`: a schema's declaration of it and the `patternProperties` subschemas matching
+ * it, or, in a schema with neither, its `additionalProperties`
+ */
+function propertySlot(key: string): Slot {
+  return (entry) => {
+    const reaching: (JSONSchema7Definition | undefined)[] = Object.entries(entry.patternProperties ?? {})
+      .filter(([pattern]) => patternRegExp(pattern).test(key))
+      .map(([, subschema]) => subschema);
+    if (entry.properties !== undefined && Object.hasOwn(entry.properties, key)) {
+      reaching.push(entry.properties[key]);
+    }
+    return reaching.length === 0 ? [entry.additionalProperties] : reaching;
+  };
+}
+
+/** Returns the slots of the values `schema` describes whose merge keeps an `additionalProperties` of `true` or `{}`,
+ * each with the keyword holding its subschema and the key under that keyword, if it has one: every property and
+ * pattern, the `additionalProperties` and an `items` describing every item. A pattern is read against the
+ * same pattern or else the `additionalProperties` of each schema; one the merge built from two patterns is read as
+ * closed, see `withoutClosedAdditionalProperties()`
+ */
+function slotsOf(schema: JSONSchema7): [keyof JSONSchema7, string | undefined, Slot][] {
+  return [
+    ...Object.keys(schema.properties ?? {}).map((key): [keyof JSONSchema7, string, Slot] => [
+      'properties',
+      key,
+      propertySlot(key),
+    ]),
+    ...Object.keys(schema.patternProperties ?? {}).map((pattern): [keyof JSONSchema7, string, Slot] => [
+      'patternProperties',
+      pattern,
+      (entry) => [
+        entry.patternProperties !== undefined && Object.hasOwn(entry.patternProperties, pattern)
+          ? entry.patternProperties[pattern]
+          : entry.additionalProperties,
+      ],
+    ]),
+    ['additionalProperties', undefined, (entry) => [entry.additionalProperties]],
+    ['items', undefined, (entry) => [entry.items]],
+  ];
+}
+
+/** Returns the object subschemas of `objects` in `slot` */
+function subschemasOf(slot: Slot, objects: readonly JSONSchema7[]): JSONSchema7[] {
+  return objects.flatMap(slot).filter(isSchemaObject);
+}
+
+/** Returns `entry` and the subschemas it applies to its own value, its `allOf`, `anyOf`, `oneOf`, `then`, `else`,
+ * `dependencies` and `dependentSchemas` ones, theirs included
+ */
+function withInPlaceSubschemas(entry: JSONSchema7): JSONSchema7[] {
+  const dependentSchemas: unknown = Reflect.get(entry, 'dependentSchemas');
+  const inPlace = [
+    ...(entry.allOf ?? []),
+    ...(entry.anyOf ?? []),
+    ...(entry.oneOf ?? []),
+    entry.then,
+    entry.else,
+    ...Object.values(entry.dependencies ?? {}),
+    ...(typeof dependentSchemas === 'object' && dependentSchemas !== null ? Object.values(dependentSchemas) : []),
+  ].filter(isSchemaObject);
+  return [entry, ...inPlace.flatMap(withInPlaceSubschemas)];
+}
+
+/** Returns the subschemas `entries` apply to their own value (see `withInPlaceSubschemas()`), each `$ref` among them
+ * followed to the definition `resolve` finds for it, once each, so a definition describing the object is read as one
+ *
+ * @param entries - The schemas
+ * @param [resolve] - Returns the definition a schema's `$ref` names, if it is known
+ * @returns - The subschemas, the definitions followed included
+ */
+function inPlaceResolved(
+  entries: readonly JSONSchema7[],
+  resolve?: (schema: JSONSchema7) => JSONSchema7 | undefined,
+): JSONSchema7[] {
+  const seen = new Set<JSONSchema7>();
+  const visit = (entry: JSONSchema7): JSONSchema7[] =>
+    withInPlaceSubschemas(entry).flatMap((subschema) => {
+      const target = subschema.$ref === undefined ? undefined : resolve?.(subschema);
+      if (target === undefined || seen.has(target)) {
+        return [subschema];
+      }
+      seen.add(target);
+      return [subschema, ...visit(target)];
+    });
+  return entries.flatMap(visit);
+}
+
+/** Returns `merged`, the merge of `objects`, without an `additionalProperties` of `true` or `{}` where `closed` or one
+ * of `siblings` closes the keys it takes (see `closesSiblingKeys()`). The merge reads an `unevaluatedProperties` that
+ * stands alone in a schema as the `additionalProperties` it equals, so what is left to find here is one beside
+ * subschemas applied in place, and one the merge never meets. Each value the merge keeps the keyword for (see
+ * `slotsOf()`) is read the same way against the subschemas of `objects` and `outside`, and those they apply in place
+ * (see `withInPlaceSubschemas()`), that describe it, every one of which is a sibling of the others; a subschema
+ * anywhere else keeps what the merge made of it. A value's subschema of `unchecked` holding a `$ref` is read as closing
+ * it and every value below it, since the reference isn't resolved here and the form, which resolves it, never meets it
+ * beside the merged value. Any other `$ref` describing a value is followed to the definition `resolve` finds for it.
+ */
+function withoutClosedAdditionalProperties(
+  merged: JSONSchema7Definition,
+  objects: readonly JSONSchema7[],
+  siblings: readonly JSONSchema7[],
+  outside: readonly JSONSchema7[] = [],
+  unchecked: readonly JSONSchema7[] = [],
+  resolve?: (schema: JSONSchema7) => JSONSchema7 | undefined,
+  closed = false,
+): JSONSchema7Definition {
+  if (typeof merged === 'boolean') {
+    return merged;
+  }
+  let result = merged;
+  if (
+    merged.additionalProperties !== undefined &&
+    isAllowAnySchema(merged.additionalProperties) &&
+    (closed || siblings.some(closesSiblingKeys))
+  ) {
+    const { additionalProperties: _open, ...rest } = merged;
+    result = rest;
+  }
+  let scope: JSONSchema7[] | undefined;
+  for (const [keyword, key, slot] of slotsOf(result)) {
+    // A pattern none of `objects` declares is one the merge built from two of theirs, whose subschemas it merged
+    const built =
+      keyword === 'patternProperties' &&
+      !objects.some((entry) => Object.hasOwn(entry.patternProperties ?? {}, key as string));
+    const declared = subschemasOf(built ? (entry) => Object.values(entry.patternProperties ?? {}) : slot, objects);
+    const held: unknown = result[keyword];
+    const subschema: unknown = key === undefined ? held : Reflect.get(held as object, key);
+    // A value only one subschema describes is that declaration, which the merge left as it stands, and an allow-any one
+    // the merge or the strip above left out holds no keyword to strip. shortcut: a tuple of another entry that the
+    // declarations merged into is skipped; upgrade if a closer under a condition has to reach its items
+    if (declared.length > 1 && isSchemaObject(subschema)) {
+      // An option, or a `then`, `else`, `dependencies` or `dependentSchemas` subschema, describes the value only under a
+      // choice or condition the form resolves after reading this merge, so one that closes it is read as closing it
+      scope ??= [...objects.flatMap(withInPlaceSubschemas), ...outside];
+      const describing = inPlaceResolved(subschemasOf(slot, scope), resolve);
+      const beyond = subschemasOf(slot, unchecked).flatMap(withInPlaceSubschemas);
+      const stripped = withoutClosedAdditionalProperties(
+        subschema,
+        declared,
+        describing,
+        describing,
+        beyond,
+        resolve,
+        closed || built || beyond.some((entry) => entry.$ref !== undefined),
+      );
+      if (stripped !== subschema) {
+        result = { ...result, [keyword]: key === undefined ? stripped : { ...(held as object), [key]: stripped } };
+      }
+    }
+  }
+  return result;
+}
+
+/** Returns the subschemas `entry` applies to its own value, and those an `if` among them applies to its own, or
+ * undefined where one of them sees every key: it holds an `additionalProperties` or, the entry aside, an
+ * `unevaluatedProperties` that takes keys, so one other than `false`, or a `$ref`, which isn't resolved here and is read
+ * as declaring every key
+ */
+function seenBy(entry: JSONSchema7): JSONSchema7[] | undefined {
+  const subschemas = withInPlaceSubschemas(entry).flatMap((subschema) => [
+    subschema,
+    ...(isSchemaObject(subschema.if) ? withInPlaceSubschemas(subschema.if) : []),
+  ]);
+  const takesKeys = (value: unknown) => value != null && value !== false;
+  return subschemas.some(
+    (subschema) =>
+      takesKeys(subschema.additionalProperties) ||
+      (subschema !== entry && takesKeys(Reflect.get(subschema, 'unevaluatedProperties'))) ||
+      IN_PLACE_KEYS.slice(-3).some((ref) => Reflect.get(subschema, ref) !== undefined),
+  )
+    ? undefined
+    : subschemas;
+}
+
+/** Whether an `unevaluatedProperties` of `entry` reaches the keys none of the subschemas the entry sees (see
+ * `seenBy()`) `declares`
+ */
+function rejects(entry: JSONSchema7, declares: (subschema: JSONSchema7) => boolean): boolean {
+  return seenBy(entry)?.some(declares) === false;
+}
+
+/** Returns `open` without the `properties`, `patternProperties` and `additionalProperties` one of `closers`, each an
+ * `unevaluatedProperties: false` that sees only its own subschemas, rejects (see `rejects()`)
+ */
+function withoutRejected(open: JSONSchema7Definition, closers: readonly JSONSchema7[]): JSONSchema7Definition {
+  if (typeof open !== 'object' || closers.length === 0) {
+    return open;
+  }
+  const { properties, patternProperties, additionalProperties, ...rest } = open;
+  const keptProperties = Object.entries(properties ?? {}).filter(
+    ([key]) =>
+      !closers.some((entry) =>
+        rejects(
+          entry,
+          (subschema) =>
+            Object.hasOwn(subschema.properties ?? {}, key) ||
+            Object.keys(subschema.patternProperties ?? {}).some((pattern) => patternRegExp(pattern).test(key)),
+        ),
+      ),
+  );
+  const seen = {
+    properties: keptProperties.length > 0 ? Object.fromEntries(keptProperties) : undefined,
+    // A pattern meets each closer as `meeting()` meets one, so a key it shares with a closer's pattern keeps its schema
+    patternProperties: closers.reduce<JSONSchema7['patternProperties']>((patterns, closer) => {
+      const met = patterns && meeting({ patternProperties: patterns }, closer).patternProperties;
+      return met && Object.keys(met).length > 0 ? met : undefined;
+    }, patternProperties),
+    // A `false` closes what the entry does, and says so to a reader that knows no `unevaluatedProperties`
+    additionalProperties:
+      additionalProperties !== false && closers.some((entry) => rejects(entry, () => false))
+        ? undefined
+        : additionalProperties,
+  };
+  return { ...rest, ...Object.fromEntries(Object.entries(seen).filter(([, value]) => value !== undefined)) };
+}
+
+/** Returns `open` with the keys `closer` doesn't declare meeting the schema its `unevaluatedProperties` holds, which
+ * sees only the closer's own subschemas: a property or pattern of `open` that none of them declares is merged with that
+ * schema, to `false` where it can't meet it, and so is an `additionalProperties` of `open`
+ */
+function meeting(open: JSONSchema7, closer: JSONSchema7): JSONSchema7 {
+  const seen = seenBy(closer);
+  if (seen === undefined) {
+    return open;
+  }
+  const declared = (keyword: 'properties' | 'patternProperties') =>
+    Object.fromEntries(seen.flatMap((subschema) => Object.keys(subschema[keyword] ?? {})).map((key) => [key, {}]));
+  const closerPatterns = declared('patternProperties');
+  const closing: JSONSchema7 = { properties: declared('properties'), patternProperties: closerPatterns };
+  Reflect.set(closing, 'unevaluatedProperties', Reflect.get(closer, 'unevaluatedProperties'));
+  // An `unevaluatedProperties` the schema keeps as a keyword stays one, rather than being read as closing its keys
+  const { unevaluatedProperties, ...bare } = open as JSONSchema7 & { unevaluatedProperties?: JSONSchema7Definition };
+  const merged = mergeArrayOfSchemaDefinitions([bare, closing]) as JSONSchema7;
+  // The merge adds the keys the closer declares and the schema it holds, which stay the closer's, and the patterns it
+  // builds from one of `open` and one of the closer, which are `open`'s
+  const properties =
+    open.properties &&
+    Object.fromEntries(Object.keys(open.properties).map((key) => [key, getByPath(merged, ['properties', key])]));
+  const ownPatterns = open.patternProperties;
+  const patternProperties =
+    ownPatterns &&
+    Object.fromEntries(
+      Object.entries(merged.patternProperties ?? {}).filter(
+        ([pattern]) => !Object.hasOwn(closerPatterns, pattern) || Object.hasOwn(ownPatterns, pattern),
+      ),
+    );
+  const { properties: _properties, patternProperties: _patterns, additionalProperties, ...rest } = merged;
+  return {
+    ...rest,
+    ...(properties && { properties }),
+    ...(patternProperties && { patternProperties }),
+    ...(open.additionalProperties !== undefined && { additionalProperties }),
+    ...(unevaluatedProperties !== undefined && { unevaluatedProperties }),
+  };
+}
+
+/** Returns the schemas of `entries` as written whose `unevaluatedProperties` closes keys beside no
+ * `additionalProperties` of their own
+ */
+function closersOf(entries: readonly JSONSchema7[]): JSONSchema7[] {
+  return entries
+    .map((entry) => partial.get(entry) ?? entry)
+    .filter((entry) => {
+      const unevaluated: unknown = Reflect.get(entry, 'unevaluatedProperties');
+      return (
+        (typeof unevaluated === 'boolean' || isSchemaObject(unevaluated)) &&
+        !isAllowAnySchema(unevaluated) &&
+        entry.additionalProperties == null
+      );
+    });
+}
+
+/** Returns `open` as `closers` leave it (see `closersOf()`): without the keys an `unevaluatedProperties: false` rejects
+ * (see `withoutRejected()`), and with those one holding a schema reaches meeting it (see `meeting()`)
+ */
+function closedBy(open: JSONSchema7Definition, closers: readonly JSONSchema7[]): JSONSchema7Definition {
+  const isFalse = (closer: JSONSchema7) => Reflect.get(closer, 'unevaluatedProperties') === false;
+  return closers
+    .filter((closer) => !isFalse(closer))
+    .reduce(
+      (result, closer) => (typeof result === 'object' ? meeting(result, closer) : result),
+      withoutRejected(open, closers.filter(isFalse)),
+    );
+}
+
 /** Shared `@x0k/json-schema-merge` shallow-allOf merge function used by `retrieveSchema` and
  * `omitExtraData`. Constructed once from a single comparator/merger/intersector/deduplicator
  * pipeline so both consumers share the same configuration without duplicating setup code.
@@ -45,7 +541,10 @@ function swapTupleKeys(schema: JSONSchema7Definition, toPrefixItems = false): JS
  * const merged = shallowAllOfMerge(schema); // schema.allOf is merged into the parent schema
  */
 export default function shallowAllOfMerge(schema: JSONSchema7Definition): JSONSchema7Definition {
-  const schemas = allOfSchemas(schema);
+  // The schema's own `unevaluatedProperties` sees the annotations of its entries, so it is set aside and put back,
+  // unless an `additionalProperties` or `unevaluatedProperties` of one of them leaves it no key to see
+  const { unevaluatedProperties, ...own } = schema as JSONSchema7 & { unevaluatedProperties?: JSONSchema7Definition };
+  const schemas = allOfSchemas(unevaluatedProperties === undefined ? schema : own);
   const objects = schemas.filter((entry) => typeof entry !== 'boolean');
   const isPrefixTuple =
     objects.some((entry) => Array.isArray(entry.prefixItems)) &&
@@ -53,7 +552,566 @@ export default function shallowAllOfMerge(schema: JSONSchema7Definition): JSONSc
       (entry) =>
         Array.isArray(entry.items) || (Array.isArray(entry.prefixItems) && entry.additionalItems !== undefined),
     );
-  return isPrefixTuple
+  const merged = isPrefixTuple
     ? swapTupleKeys(mergeArrayOfSchemaDefinitions(schemas.map((entry) => swapTupleKeys(entry))), true)
     : mergeArrayOfSchemaDefinitions(schemas);
+  const seesNothing = objects.some((entry) => additionalPropertiesKeywordName(entry) !== undefined);
+  // An entry's `unevaluatedProperties: false` the merge kept as a keyword lands on the merged schema, where it would
+  // read as seeing the keys the other entries declare. An option a merge of lists builds is read the same way, see
+  // `mergeOptionLists()`
+  const open = closedBy(
+    withoutClosedAdditionalProperties(merged, objects, objects),
+    closersOf(objects.filter((entry) => rewriteUnevaluated(entry) === entry)),
+  );
+  return unevaluatedProperties === undefined || seesNothing || typeof open === 'boolean'
+    ? open
+    : { ...open, unevaluatedProperties };
+}
+
+/** The meta-data keywords a branch's option relabels a field's option by, where the pair's constraints are both's */
+export const ANNOTATION_KEYS = ['title', 'description', 'default', 'examples', 'deprecated', 'readOnly', 'writeOnly'];
+
+/** The options of the lists each option a merge of option lists built was built from, see `mergeOptionLists()` */
+const optionSources = new WeakMap<object, readonly unknown[]>();
+
+/** Returns the options of the `anyOf`/`oneOf` lists the option `option` a merge of option lists built was built from,
+ * one from each list in the order they were merged, or undefined for an option no such merge built
+ *
+ * @param option - The option
+ * @returns - The options it was built from
+ */
+export function sourcesOfOption(option: object): readonly unknown[] | undefined {
+  return optionSources.get(option);
+}
+
+/** The options a merge of option lists handed back as written, see `mergeOptionLists()` */
+const handedBack = new WeakSet<object>();
+
+/** Returns whether a merge of option lists handed `option` back as written, as an option no other list changed
+ *
+ * @param option - The option
+ * @returns - Whether a merge of option lists handed it back
+ */
+export function isHandedBack(option: unknown): boolean {
+  return isSchemaObject(option) && handedBack.has(option);
+}
+
+/** Whether options `left` and `right` hold the same `title`. A boolean option holds none */
+export function sameTitle(left: unknown, right: unknown): boolean {
+  const title = (left as JSONSchema7 | null)?.title;
+  return title !== undefined && title === (right as JSONSchema7 | null)?.title;
+}
+
+/** Whether options `left` and `right` hold the same annotations, see `ANNOTATION_KEYS`, their properties' included */
+export function sameAnnotations(left: unknown, right: unknown): boolean {
+  return deepEquals(
+    annotationsPart(left as JSONSchema7Definition, true),
+    annotationsPart(right as JSONSchema7Definition, true),
+  );
+}
+
+/** Returns the definition `resolve` finds for `schema` where it only names one, as an inline repeat of it writes it,
+ * the annotations written beside the `$ref` over its own, else `schema`
+ */
+export function namedDefinition(schema: unknown, resolve?: (schema: JSONSchema7) => JSONSchema7 | undefined) {
+  if (!isSchemaObject(schema) || Object.keys(annotationsPart(schema)).join() !== '$ref') {
+    return schema as JSONSchema7Definition;
+  }
+  const definition = resolve?.(schema);
+  return isSchemaObject(definition)
+    ? { ...definition, ...(annotationsPart(schema, true) as JSONSchema7) }
+    : (definition ?? schema);
+}
+
+/** Returns whether `left` and `right` are equal but for the annotations a branch's option relabels an option by
+ *
+ * @param left - A schema
+ * @param right - Another
+ * @param [resolve] - Returns the definition a `$ref` names, so one only naming it reads as the definition
+ * @returns - Whether they differ in their annotations alone, if at all
+ */
+export function equalButForAnnotations(
+  left: unknown,
+  right: unknown,
+  resolve?: (schema: JSONSchema7) => JSONSchema7 | undefined,
+): boolean {
+  return (
+    compareSchemaDefinitions(
+      annotationsPart(namedDefinition(left, resolve)),
+      annotationsPart(namedDefinition(right, resolve)),
+    ) === 0
+  );
+}
+
+/** Returns whether `later` gives every `default` `earlier` gives, whatever its value, so it relabels `earlier` rather
+ * than standing for options of it that differ in one, as an option without a `default` does. Another annotation, as a
+ * `description`, fills no data, so leaving it out keeps `later` the same option
+ *
+ * @param later - A schema
+ * @param earlier - Another, equal to it but for its annotations
+ * @returns - Whether `later` keeps each `default` of `earlier`
+ */
+export function keepsDefaultsOf(later: unknown, earlier: unknown): boolean {
+  // `named` is a map of subschemas by name, as `properties`, whose keys are names rather than keywords. A subschema
+  // `one` doesn't hold as an object, as a property written `true`, keeps no `default` but loses none it lacks
+  const covers = (one: unknown, other: unknown, named = false): boolean => {
+    const own = isSchemaObject(one) ? one : {};
+    return (
+      !isSchemaObject(other) ||
+      Object.entries(other).every(([key, value]) =>
+        // A `default` is kept whatever its value holds, as an object of other keys
+        !named && ANNOTATION_KEYS.includes(key)
+          ? key !== 'default' || key in own
+          : covers(Reflect.get(own, key), value, !named && ['properties', 'patternProperties'].includes(key)),
+      )
+    );
+  };
+  return covers(
+    annotationsPart(later as JSONSchema7Definition, true),
+    annotationsPart(earlier as JSONSchema7Definition, true),
+  );
+}
+
+/** An option the merge of option lists builds, with the options of the lists it was built from, in their order */
+export interface MergedOption {
+  readonly option: JSONSchema7Definition;
+  readonly sources: readonly JSONSchema7Definition[];
+}
+
+/** Returns `left` and `right` merged as the merge of option lists merges a pair, their own `allOf` entries kept rather
+ * than flattened, which would keep only the first `$ref` among them, or undefined for a pair the merge rejects. The
+ * result is a new object, since a pair holding an empty option merges to the other, whose recorded sources it would
+ * otherwise overwrite. `outside`, the subschemas of the schemas the lists sit in, can close a property of the pair but
+ * never opens one; the merge that later meets one of `unchecked`, those of them not reached through a `$ref`, holding a
+ * `$ref` sees the property as the pair left it
+ */
+export function mergedPair(
+  left: JSONSchema7Definition,
+  right: JSONSchema7Definition,
+  outside: readonly JSONSchema7[] = [],
+  unchecked: readonly JSONSchema7[] = outside,
+  resolve?: (schema: JSONSchema7) => JSONSchema7 | undefined,
+): JSONSchema7Definition | undefined {
+  try {
+    const objects = [left, right].filter((entry) => typeof entry !== 'boolean');
+    const merged = withoutClosedAdditionalProperties(
+      mergeArrayOfSchemaDefinitions([left, right]),
+      objects,
+      objects,
+      outside,
+      unchecked,
+      resolve,
+    );
+    return typeof merged === 'boolean' ? merged : { ...merged };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Returns the options the shallow merge offers for `first` and `rest`, the `anyOf` or `oneOf` lists its schemas hold
+ * under one keyword: each option of the first merged with each of the next's, a list at a time and in their order, a
+ * pair that can't merge left out and one equal to an option already kept dropped, as the merge combines them. Options
+ * equal but for their annotations count as one: in a `oneOf` such an option two lists hold pairs only with itself, and
+ * an `anyOf` keeps no option built from every option another was built from and more. Merged here, each keeps the
+ * options it was built from, see `sourcesOfOption()`, and each pair keeps an `additionalProperties: true` the merge would
+ * drop. A pair is left as the `unevaluatedProperties` of `closers` leave it (see `closedBy()`), since each sees only the
+ * closer's own subschemas, the options of a list it holds included.
+ *
+ * @param first - The first list, in the order their schemas are merged
+ * @param rest - The lists after it
+ * @param beside - The schemas holding the lists, without the keyword holding them
+ * @param [pair] - Merges an option built so far with one of the next list, given the subschemas of `beside`, or rejects
+ *        the pair; the shallow merge's by default
+ * @param [dropEqual=true] - Whether a pair equal to an option already kept is dropped, as the shallow merge drops it
+ * @param [resolve] - Returns the definition a `$ref` among the subschemas of `beside` names, so one describing the
+ *        object, or a property a followed definition declares, can close a property of a pair
+ * @param [closers] - The schemas beside the lists whose `unevaluatedProperties` sees only their own subschemas: the
+ *        `allOf` entries and branches beside the object's own keywords, whose own `unevaluatedProperties` sees every option
+ * @param [exclusive=true] - Whether the lists are `oneOf` lists, whose data meets exactly one option of each
+ * @returns - The options, or undefined where no pair merges, which the merge rejects
+ */
+export function mergeOptionLists(
+  first: readonly JSONSchema7Definition[],
+  rest: readonly (readonly JSONSchema7Definition[])[],
+  beside: readonly JSONSchema7[],
+  pair: (
+    left: JSONSchema7Definition,
+    right: JSONSchema7Definition,
+    outside: readonly JSONSchema7[],
+    unchecked: readonly JSONSchema7[],
+    resolve?: (schema: JSONSchema7) => JSONSchema7 | undefined,
+  ) => JSONSchema7Definition | undefined = mergedPair,
+  dropEqual = true,
+  resolve?: (schema: JSONSchema7) => JSONSchema7 | undefined,
+  closers: readonly JSONSchema7[] = [],
+  exclusive = true,
+): MergedOption[] | undefined {
+  const outside = inPlaceResolved(beside, resolve);
+  // The annotations an option reads as: its own over those of the definition a written option naming its `$ref` reads
+  // as, each of its own replacing the definition's, as retrieval reads the keywords beside a `$ref`
+  const annotationsOf = (option: JSONSchema7Definition, written: readonly JSONSchema7Definition[]) => {
+    const own = annotationsPart(option, true);
+    const ref = isSchemaObject(option) ? option.$ref : undefined;
+    const naming = ref && written.find((each) => isSchemaObject(each) && each.$ref === ref);
+    const definition = naming && annotationsPart(namedDefinition(naming, resolve), true);
+    return isSchemaObject(definition) ? mergeObjects(definition, own as JSONSchema7) : own;
+  };
+  const closing = closersOf(closers);
+  // A `$ref` the pair can't follow, one declaring a property outside any followed definition, is read as closing it
+  const unchecked = beside.flatMap(withInPlaceSubschemas);
+  const leaves = optionLeaves(resolve);
+  const start = leaves.originsOf(first);
+  let { lists } = start;
+  let merged: LeafedOption[] = first.map((option, at) => ({
+    option,
+    sources: [option],
+    leaves: start.rows[at],
+    written: start.written[at],
+  }));
+  for (const list of rest) {
+    const right = leaves.originsOf(list);
+    const next: LeafedOption[] = [];
+    // A pair adding no leaf to the option built so far is that option again, relabelled. An option takes alone an echo
+    // whose written options are its own, annotations included, else their titles where no option took it by those, as
+    // a list repeating, reordering or narrowing an earlier one does. Otherwise the written options it comes down to at
+    // the echo's leaves take one echo for every option built from them, the first no other takes, and an echo none
+    // takes is paired with each option built from the first without an exact match it echoes, so options of one list
+    // equal but for their annotations each keep their own. An option left without one is left out where each of its
+    // echoes was taken alone, one by an option coming down to the same leaves, as a branch narrowing the list leaves it
+    // out, else pairs with its first echo none took alone, or its first. It is offered only echoes coming down to the
+    // leaves its first does
+    const echoes = merged.map((left) =>
+      [...list.keys()].filter((at) => right.rows[at].every((leaf) => left.leaves.includes(leaf))),
+    );
+    const repeats = (
+      left: LeafedOption,
+      at: number,
+      same: (own: JSONSchema7Definition, echo: JSONSchema7Definition) => boolean,
+    ) =>
+      right.rows[at].every((leaf, slot) =>
+        left.leaves.some(
+          (own, k) =>
+            own === leaf &&
+            same(namedDefinition(left.written[k], resolve), namedDefinition(right.written[at][slot], resolve)),
+        ),
+      );
+    const annotated = merged.map((left, from) => echoes[from].find((at) => repeats(left, at, sameAnnotations)));
+    const exact = merged.map(
+      (left, from) =>
+        annotated[from] ?? echoes[from].find((at) => !annotated.includes(at) && repeats(left, at, sameTitle)),
+    );
+    const keyOf = (left: LeafedOption, at: number) => [
+      ...new Set(left.written.filter((_, k) => right.rows[at].includes(left.leaves[k]))),
+    ];
+    const sameKey = (one: readonly unknown[], other: readonly unknown[]) =>
+      one.length === other.length && one.every((each) => other.includes(each));
+    const alone = new Set(exact.filter((at) => at !== undefined));
+    const claims: [JSONSchema7Definition[], number][] = [];
+    const firstKeys: (JSONSchema7Definition[] | undefined)[] = list.map(() => undefined);
+    for (const [from, held] of echoes.entries()) {
+      for (const at of exact[from] === undefined ? held : []) {
+        const key = keyOf(merged[from], at);
+        firstKeys[at] ??= key;
+        if (!claims.some(([claimed, claim]) => sameKey(claimed, key) || claim === at) && !alone.has(at)) {
+          claims.push([key, at]);
+        }
+      }
+    }
+    // An option with an exact match takes only the echoes of a branch's list no option without one could
+    for (const [from, held] of echoes.entries()) {
+      for (const at of dropEqual || exact[from] === undefined ? [] : held) {
+        firstKeys[at] ??= keyOf(merged[from], at);
+      }
+    }
+    const taken = new Set([...alone, ...claims.map(([, at]) => at)]);
+    const chosen = merged.map((left, from, built) => {
+      const held = echoes[from];
+      const own = exact[from];
+      if (own !== undefined) {
+        // An echo none takes and no option without an exact match echoes pairs with the first exact match echoing it,
+        // only for a branch's list: where an `allOf` entry's list comes after a branch's, such an echo is an option the
+        // branch left out
+        const added = dropEqual
+          ? []
+          : held.filter((at) => !taken.has(at) && sameKey(firstKeys[at] as JSONSchema7Definition[], keyOf(left, at)));
+        return [own, ...added].filter((at) => right.rows[at].join() === right.rows[own].join());
+      }
+      const offered = held.filter((at) => {
+        const key = keyOf(left, at);
+        return (
+          claims.some(([claimed, claim]) => claim === at && sameKey(claimed, key)) ||
+          (!taken.has(at) && sameKey(firstKeys[at] as JSONSchema7Definition[], key))
+        );
+      });
+      const narrowed = built.some(
+        (other, j) =>
+          exact[j] !== undefined &&
+          held.includes(exact[j]) &&
+          other.leaves.every((leaf) => left.leaves.includes(leaf)) &&
+          left.leaves.every((leaf) => other.leaves.includes(leaf)),
+      );
+      const spare = held.filter((at) => !alone.has(at));
+      const kept = offered.length > 0 || (narrowed && spare.length === 0) ? offered : [...spare, ...held].slice(0, 1);
+      return kept.filter((at) => right.rows[at].join() === right.rows[kept[0]].join());
+    });
+    const exacts: [LeafedOption, number][] = [];
+    const besides: [LeafedOption, number][] = [];
+    for (const [from, left] of merged.entries()) {
+      for (const [at, option] of list.entries()) {
+        const added = right.rows[at];
+        const echo = echoes[from].includes(at);
+        // An option both lists hold pairs only with itself in a `oneOf`, which data meeting it and another option of
+        // the list holding both fails; an `anyOf` is met by fewer options, see `withoutSupersets()`
+        const offered =
+          (!echo || chosen[from].includes(at)) && !(exclusive && crosses(left.leaves, added, lists, right.lists));
+        // A branch's `$ref` echo relabels by its definition's annotations, unless they are those the option reads as
+        // already or the option is still the written one naming the same `$ref`, so a `$ref` both lists name keeps the
+        // annotations written beside it. An `allOf` entry's keeps the option's, as one written inline does, and those
+        // of a branch merged before it
+        const isWritten =
+          left.written.includes(left.option) &&
+          isSchemaObject(left.option) &&
+          isSchemaObject(option) &&
+          left.option.$ref !== undefined &&
+          left.option.$ref === option.$ref;
+        const relabel =
+          echo &&
+          !dropEqual &&
+          !isWritten &&
+          !sameAnnotations(annotationsOf(left.option, left.written), namedDefinition(option, resolve))
+            ? namedDefinition(option, resolve)
+            : option;
+        // An echo's constraints are the option's own already, and merging them again isn't idempotent: it sorts an
+        // `enum` and multiplies a list the option holds, so only its annotations are paired
+        let paired = offered
+          ? pair(left.option, echo ? annotationsPart(relabel, true) : option, outside, unchecked, resolve)
+          : undefined;
+        try {
+          paired = paired === undefined ? undefined : closedBy(paired, closing);
+        } catch {
+          // A closer the pair can't be read against, as one holding a pattern that is no regular expression, rejects it
+          paired = undefined;
+        }
+        // A pair the schemas beside the lists leave as the written option it repeats, its title included, is that option
+        // as written, so a pick of it stands as a pick of a written option does; one an earlier merge built stays a copy,
+        // whose recorded sources say which lists it stands for. It took nothing from the echo, so it records the option the
+        // echo repeats, whose title, as one written beside a `$ref`, names it
+        const unchanged =
+          echo &&
+          isSchemaObject(paired) &&
+          deepEquals(paired, left.option) &&
+          // A boolean echo has no title
+          [undefined, paired.title].includes((option as JSONSchema7).title);
+        if (unchanged && !(isSchemaObject(left.option) && optionSources.has(left.option))) {
+          paired = left.option;
+        }
+        const joined = [...left.leaves, ...added];
+        // One `withoutSupersets()` leaves out for this one can't stand in for it
+        const standsFor = (kept: LeafedOption) =>
+          exclusive ||
+          kept.leaves.every((leaf) => joined.includes(leaf)) ||
+          !joined.every((leaf) => kept.leaves.includes(leaf));
+        if (
+          paired !== undefined &&
+          // Options of one list equal but for their annotations a branch relabels alike are offered once, two `$ref`
+          // copies of one written option by the annotations they read as
+          !(
+            echo &&
+            next.some(
+              (kept) =>
+                standsFor(kept) &&
+                (deepEquals(kept.option, paired) ||
+                  ([kept.option, paired].every((each) => isSchemaObject(each) && each.$ref !== undefined) &&
+                    new Set([...kept.leaves, ...joined]).size === 1 &&
+                    deepEquals(annotationsOf(kept.option, kept.written), annotationsOf(paired, left.written)))),
+            )
+          )
+        ) {
+          const entry = {
+            option: paired,
+            // An echo no one source repeats, as one spanning sources an earlier merge built apart, stands for itself
+            sources: [...left.sources, unchanged ? (echoedBy(left.sources, option) ?? option) : option],
+            leaves: joined,
+            written: [...left.written, ...right.written[at]],
+          };
+          next.push(entry);
+          if (echo && exact[from] !== undefined) {
+            (at === exact[from] ? exacts : besides).push([entry, at]);
+          }
+        }
+      }
+    }
+    // An echo an exact match takes beside its own is an option of the list's own, offered where that list places it
+    for (const [entry, at] of besides) {
+      next.splice(next.indexOf(entry), 1);
+      const before = exacts.find(([, own]) => own > at)?.[0];
+      next.splice(before ? next.indexOf(before) : next.length, 0, entry);
+    }
+    if (next.length === 0) {
+      return undefined;
+    }
+    // Supersets go first: a pair of two `$ref`s keeps only the first, so an equal pair dropped first could be the one
+    // left after them
+    const kept = exclusive ? next : withoutSupersets(next);
+    merged = dropEqual
+      ? kept.filter(
+          ({ option }, at) => !kept.slice(0, at).some((other) => compareSchemaDefinitions(other.option, option) === 0),
+        )
+      : kept;
+    lists = [...lists, ...right.lists];
+  }
+  return merged.map(({ option, sources }) => {
+    // An option handed back as written is one no merge built
+    if (isSchemaObject(option)) {
+      if (sources.includes(option)) {
+        handedBack.add(option);
+      } else {
+        optionSources.set(option, sources);
+      }
+    }
+    return { option, sources };
+  });
+}
+
+/**
+ * Returns the option among `sources` that `echo` repeats but for its annotations, one a merge built read through the
+ * options it was built from first, so a written option repeated names it, or undefined where none is, as for an echo
+ * built alike
+ */
+function echoedBy(sources: readonly unknown[], echo: JSONSchema7Definition): JSONSchema7Definition | undefined {
+  for (const source of sources) {
+    // A boolean source is no key the map holds, so it reads as built from nothing
+    const built = optionSources.get(source as object);
+    const echoed = built && echoedBy(built, echo);
+    if (echoed !== undefined) {
+      return echoed;
+    }
+    if (equalButForAnnotations(source, echo)) {
+      return source as JSONSchema7Definition;
+    }
+  }
+  return undefined;
+}
+
+/** An option the merge of option lists builds, with the written options it comes down to, see `optionLeaves()` */
+interface LeafedOption extends MergedOption {
+  readonly leaves: readonly number[];
+  readonly written: readonly JSONSchema7Definition[];
+}
+
+/** The written options an option comes down to, nested as the merges that built it took them */
+type LeafTree = JSONSchema7Definition | readonly LeafTree[];
+
+/** Returns, for the options of lists a merge of option lists meets, the written options each comes down to: an option
+ * an earlier merge built is followed through the options it was built from, see `sourcesOfOption()`. Each is named by
+ * a number equal options share, their annotations left out, since a branch relabelling an option keeps its
+ * constraints. A list's origins are the lists its options were built from, each as the set of its options' numbers;
+ * a list whose options a merge built from different numbers of options is read as written
+ */
+function optionLeaves(resolve?: (schema: JSONSchema7) => JSONSchema7 | undefined) {
+  const seen: JSONSchema7Definition[] = [];
+  const named = new Map<JSONSchema7Definition, number>();
+  const nameOf = (leaf: JSONSchema7Definition): number => {
+    let name = named.get(leaf);
+    if (name === undefined) {
+      const bare = annotationsPart(namedDefinition(leaf, resolve));
+      name = seen.findIndex((other) => compareSchemaDefinitions(other, bare) === 0);
+      if (name < 0) {
+        name = seen.push(bare) - 1;
+      }
+      named.set(leaf, name);
+    }
+    return name;
+  };
+  const treeOf = (option: JSONSchema7Definition): LeafTree => {
+    const sources = isSchemaObject(option) ? optionSources.get(option) : undefined;
+    return sources ? sources.map((source) => treeOf(source as JSONSchema7Definition)) : option;
+  };
+  // An option a merge handed back as written stands for itself in each list the others at its place were built from
+  const rowsOf = (trees: readonly LeafTree[]): JSONSchema7Definition[][] | undefined => {
+    if (!trees.some((tree) => Array.isArray(tree))) {
+      return trees.map((tree) => [tree as JSONSchema7Definition]);
+    }
+    const width = Math.max(...trees.map((tree) => (Array.isArray(tree) ? tree.length : 0)));
+    if (trees.some((tree) => Array.isArray(tree) && tree.length !== width)) {
+      return undefined;
+    }
+    const columns = Array.from({ length: width }, (_, at) =>
+      rowsOf(trees.map((tree) => (Array.isArray(tree) ? (tree as readonly LeafTree[])[at] : tree))),
+    );
+    return columns.every((column) => column !== undefined)
+      ? trees.map((_, row) => columns.flatMap((column) => column[row]))
+      : undefined;
+  };
+  const originsOf = (list: readonly JSONSchema7Definition[]) => {
+    const written = rowsOf(list.map(treeOf)) ?? list.map((o) => [o]);
+    const rows = written.map((row) => row.map(nameOf));
+    return {
+      rows,
+      written,
+      lists: (rows[0] ?? []).map((_, position) => new Set(rows.map((row) => row[position]))),
+    };
+  };
+  return { originsOf };
+}
+
+/** Returns whether, in a `oneOf`, the option built from `left` and the one built from `right` can't pair: one of each,
+ * not equal, where the other's origin list holds an option equal to it, so the data meets two options of that list
+ */
+function crosses(
+  left: readonly number[],
+  right: readonly number[],
+  leftLists: readonly ReadonlySet<number>[],
+  rightLists: readonly ReadonlySet<number>[],
+): boolean {
+  return left.some((one, p) =>
+    right.some((other, q) => one !== other && (rightLists[q].has(one) || leftLists[p].has(other))),
+  );
+}
+
+/** Returns `options` without those an `anyOf` is met by fewer of: one built from every written option another was
+ * built from and more, whose data is data of that other's too
+ */
+function withoutSupersets(options: LeafedOption[]): LeafedOption[] {
+  const sets = options.map(({ leaves }) => new Set(leaves));
+  return options.filter(
+    (_, at) => !sets.some((other) => other.size < sets[at].size && [...other].every((leaf) => sets[at].has(leaf))),
+  );
+}
+
+/** Returns `schema` without the annotations a branch's option relabels an option by, see `ANNOTATION_KEYS`, its
+ * properties' included, or with only those where `annotations` is true. Anything else than a schema object is returned
+ * as it stands
+ */
+function annotationsPart(schema: JSONSchema7Definition, annotations = false): JSONSchema7Definition {
+  if (!isSchemaObject(schema)) {
+    return schema;
+  }
+  const part: Record<string, unknown> = Object.fromEntries(
+    Object.entries(schema).filter(([key]) => ANNOTATION_KEYS.includes(key) === annotations),
+  );
+  // An echo's part keeps each subschema of a value it describes, so its pair reads the value as both declaring it, see
+  // `withoutClosedAdditionalProperties()`
+  for (const keyword of annotations ? ['properties', 'patternProperties'] : ['properties']) {
+    const held: unknown = Reflect.get(schema, keyword);
+    if (isSchemaObject(held)) {
+      // A `null` subschema is no schema, which the merge reads as absent
+      part[keyword] = Object.fromEntries(
+        Object.entries(held)
+          .filter(([, subschema]) => subschema !== null)
+          // A `true` subschema annotates nothing, so it leaves the value it describes as read elsewhere
+          .map(([key, subschema]) => [
+            key,
+            annotationsPart(annotations && subschema === true ? {} : subschema, annotations),
+          ]),
+      );
+    }
+  }
+  for (const keyword of annotations ? ['additionalProperties', 'items'] : []) {
+    const held: unknown = Reflect.get(schema, keyword);
+    if (isSchemaObject(held)) {
+      part[keyword] = annotationsPart(held, true);
+    }
+  }
+  return part;
 }

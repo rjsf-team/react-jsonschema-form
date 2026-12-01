@@ -1,6 +1,8 @@
-import { fieldPathFromList } from '@rjsf/utils';
+import { createSchemaUtils, fieldPathFromList } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
+import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 
-import { createUiState, withSelectionsAsOf } from '../src/components/uiState.ts';
+import { createUiState, heldOption, optionListKey, withSelectionsAsOf } from '../src/components/uiState.ts';
 
 describe('withSelectionsAsOf()', () => {
   const path = fieldPathFromList(['pet']);
@@ -11,13 +13,20 @@ describe('withSelectionsAsOf()', () => {
     uiState.select(path, '#/definitions', 1, [before]);
 
     const otherData = withSelectionsAsOf(uiState, () => ({ name: 'Tom' }));
-    expect(otherData.selection(path, '#/definitions')).toEqual({ index: 1, pick: 1, holdsFor: [], isReleased: false });
+    expect(otherData.selection(path, '#/definitions')).toEqual({
+      index: 1,
+      pick: 1,
+      holdsFor: [],
+      madeFor: [],
+      isReleased: false,
+    });
 
     const sameData = withSelectionsAsOf(uiState, () => ({ name: 'Rex' }));
     expect(sameData.selection(path, '#/definitions')).toEqual({
       index: 1,
       pick: 1,
       holdsFor: [{ name: 'Rex' }],
+      madeFor: [{ name: 'Rex' }],
       isReleased: false,
     });
   });
@@ -58,5 +67,78 @@ describe('fallback UI types', () => {
 
     expect(uiState.fallbackType(at(0), '1')?.type).toBe('number');
     expect(uiState.fallbackType(at(0), '2')?.type).toBe('boolean');
+  });
+});
+
+describe('optionListKey()', () => {
+  it('keys a list holding a boolean option by its place, so a schema growing the list in place keeps it', () => {
+    const keyOf = (oneOf: RJSFSchema['oneOf']) => {
+      const schema: RJSFSchema = { type: 'object', properties: { p: { oneOf } } };
+      const schemaUtils = createSchemaUtils({ validator }, schema);
+      const field = schemaUtils.retrieveSchema(schemaUtils.retrieveSchema(schema, {}).properties!.p as RJSFSchema, 'x');
+      return optionListKey(field.oneOf as RJSFSchema[], schema);
+    };
+
+    expect(keyOf([{ type: 'string' }, true])).toBe('#/properties/p/oneOf');
+    expect(keyOf([{ type: 'string' }, true, { type: 'number' }])).toBe('#/properties/p/oneOf');
+  });
+});
+
+describe('heldOption()', () => {
+  // B, which isn't shown, rejects `{}` for its empty required `y`, which says nothing of whether it takes the value
+  it('matches an option not shown that declares no discriminator on the data as a whole (#5999)', () => {
+    const a: RJSFSchema = {
+      title: 'A',
+      properties: { kind: { type: 'string', pattern: '^a' }, x: { type: 'string' } },
+    };
+    const b: RJSFSchema = {
+      title: 'B',
+      properties: { y: { type: 'string' } },
+      required: ['y'],
+      not: { required: ['kind'] },
+    };
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { kind: { type: 'string' } },
+      discriminator: { propertyName: 'kind' },
+      oneOf: [a, b],
+    };
+    const schemaUtils = createSchemaUtils({ validator: customizeValidator() }, schema);
+    const formData = { kind: 'z' };
+    const selection = {
+      index: 0,
+      pick: 0,
+      holdsFor: [formData],
+      madeFor: [],
+      discriminator: 'kind',
+      isReleased: false,
+    };
+
+    expect(heldOption(schemaUtils, selection, [a, b], formData, 'kind')).toBe(0);
+  });
+
+  it('matches a shown false option on the data as a whole (#5999)', () => {
+    const b: RJSFSchema = {
+      title: 'B',
+      properties: { kind: { type: 'string', pattern: '^b' }, y: { type: 'string' } },
+    };
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { kind: { type: 'string' } },
+      discriminator: { propertyName: 'kind' },
+      oneOf: [false, b],
+    };
+    const schemaUtils = createSchemaUtils({ validator: customizeValidator() }, schema);
+    const formData = { kind: 'z' };
+    const selection = {
+      index: 0,
+      pick: 0,
+      holdsFor: [formData],
+      madeFor: [],
+      discriminator: 'kind',
+      isReleased: false,
+    };
+
+    expect(heldOption(schemaUtils, selection, [false as unknown as RJSFSchema, b], formData, 'kind')).toBe(0);
   });
 });

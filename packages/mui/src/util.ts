@@ -9,6 +9,7 @@ import type {
   Theme,
   TypographyProps,
 } from '@mui/material';
+import { isObject, partId } from '@rjsf/utils';
 import type {
   FormContextType,
   GlobalUISchemaOptionsExtensions,
@@ -20,7 +21,6 @@ import type {
   UiSchema,
   GenericObjectType,
 } from '@rjsf/utils';
-import { isObject, partId } from '@rjsf/utils';
 
 type SxArray = Extract<SxProps<Theme>, readonly unknown[]>;
 

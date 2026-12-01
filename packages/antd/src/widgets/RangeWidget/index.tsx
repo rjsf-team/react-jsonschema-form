@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import { getControlAttributes, numericWidgetStoresString, rangeSpec, toNumericValue } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import { Slider } from 'antd';
 
 import useControlState from '../../controlState.ts';

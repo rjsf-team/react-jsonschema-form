@@ -1,11 +1,3 @@
-import type {
-  FormContextType,
-  GroupedEnumOptionsType,
-  IndexedEnumOptionType,
-  RJSFSchema,
-  StrictRJSFSchema,
-  WidgetProps,
-} from '@rjsf/utils';
 import {
   enumOptionSelectedValue,
   enumOptionValueDecoder,
@@ -24,11 +16,19 @@ import {
   widgetAriaProps,
   widgetDrawsLabel,
 } from '@rjsf/utils';
+import type {
+  FormContextType,
+  GroupedEnumOptionsType,
+  IndexedEnumOptionType,
+  RJSFSchema,
+  StrictRJSFSchema,
+  WidgetProps,
+} from '@rjsf/utils';
 
 import { commandListNameProps } from '../components/ui/command.tsx';
 import { FancyMultiSelect } from '../components/ui/fancy-multi-select.tsx';
-import type { FancySelectItem, FancySelectSection } from '../components/ui/fancy-select.tsx';
 import { FancySelect } from '../components/ui/fancy-select.tsx';
+import type { FancySelectItem, FancySelectSection } from '../components/ui/fancy-select.tsx';
 import { cn } from '../lib/utils.ts';
 
 /** Splits `groupedOptions` into the `FancySelectSection` list consumed by `FancySelect`/`FancyMultiSelect`: one

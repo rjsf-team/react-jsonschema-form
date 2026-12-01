@@ -1,14 +1,7 @@
 import type { CSSProperties } from 'react';
-import type { GridProps } from '@mui/material/Grid';
 import Grid from '@mui/material/Grid';
+import type { GridProps } from '@mui/material/Grid';
 import TextField from '@mui/material/TextField';
-import type {
-  GenericObjectType,
-  FormContextType,
-  RJSFSchema,
-  StrictRJSFSchema,
-  WrapIfAdditionalTemplateProps,
-} from '@rjsf/utils';
 import {
   ADDITIONAL_PROPERTY_FLAG,
   additionalKeyId,
@@ -21,6 +14,13 @@ import {
   isAdditionalKeyDisabled,
   isAdditionalRemoveDisabled,
   TranslatableString,
+} from '@rjsf/utils';
+import type {
+  GenericObjectType,
+  FormContextType,
+  RJSFSchema,
+  StrictRJSFSchema,
+  WrapIfAdditionalTemplateProps,
 } from '@rjsf/utils';
 
 import { computeSxProps, getMuiProps, inputLabelId } from '../util.ts';

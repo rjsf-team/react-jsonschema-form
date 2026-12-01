@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { ErrorSchemaBuilder, optionalControlsId, toFieldPath, toInputValue } from '@rjsf/utils';
 import type {
   ArrayFieldItemTemplateProps,
   ErrorListProps,
@@ -11,13 +12,12 @@ import type {
   UiSchema,
   WidgetProps,
 } from '@rjsf/utils';
-import { ErrorSchemaBuilder, optionalControlsId, toFieldPath, toInputValue } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
-import type { FormProps, FormRef } from '../src/index.ts';
 import Form from '../src/index.ts';
+import type { FormProps, FormRef } from '../src/index.ts';
 import {
   createFormComponent,
   createFormRef,
@@ -129,7 +129,6 @@ describe('Error state consistency when deriving from new props', () => {
           validator={validator}
           liveValidate={liveValidate}
           widgets={widgets}
-          // oxlint-disable-next-line typescript/no-deprecated -- pins the v6 echo pattern, passing back what onChange reported as `formData`
           formData={value}
           onChange={(event) => setValue(event.formData)}
         />
@@ -652,13 +651,11 @@ describe('Error state consistency when deriving from new props', () => {
 
     it('keeps the error on the moved item when the parent stores nothing back, across its later renders', async () => {
       // The parent never follows `onChange`; the form owns the reorder and shows it
-      // oxlint-disable-next-line typescript/no-deprecated -- pins the deprecated alias beside its `initialFormData` twin
       const { container, rerender } = render(<Parent formData={arrayData} />);
 
       await submitAndMoveFirstItemDown(container);
       expect(inputValues(container)).toEqual(['bbbb', 'a', 'cccc']);
       expect(fieldErrorsById(container)).toEqual({ root_arr_1: ['must NOT have fewer than 3 characters'] });
-      // oxlint-disable-next-line typescript/no-deprecated -- pins the deprecated alias beside its `initialFormData` twin
       rerender(<Parent formData={arrayData} restyles={1} />);
 
       expect(inputValues(container)).toEqual(['bbbb', 'a', 'cccc']);
@@ -749,7 +746,6 @@ describe('Error state consistency when deriving from new props', () => {
             schema={arraySchema}
             validator={validator}
             className={`restyled-${restyles}`}
-            // oxlint-disable-next-line typescript/no-deprecated -- pins the v6 echo pattern, passing back what onChange reported as `formData`
             formData={value}
             onChange={(event) => setValue(event.formData)}
           />
@@ -1635,7 +1631,6 @@ describe('Error state consistency when deriving from new props', () => {
               uiSchema={raisingUiSchema}
               validator={validator}
               customValidate={customValidate}
-              // oxlint-disable-next-line typescript/no-deprecated -- pins the v6 echo pattern, passing back what onChange reported as `formData`
               formData={value}
               onChange={(event) => setValue(event.formData)}
             />

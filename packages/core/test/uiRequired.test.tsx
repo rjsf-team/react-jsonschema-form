@@ -1,5 +1,5 @@
-import type { FieldProps, RJSFSchema, UiSchema } from '@rjsf/utils';
 import { noop, toPath } from '@rjsf/utils';
+import type { FieldProps, RJSFSchema, UiSchema } from '@rjsf/utils';
 import { userEvent } from '@testing-library/user-event';
 import type { MockInstance } from 'vitest';
 

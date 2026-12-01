@@ -1,5 +1,4 @@
 import { Flex } from '@fluentui/react-migration-v0-v9';
-import type { FormContextType, ObjectFieldTemplateProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import {
   descriptionId,
   getContainerAttributes,
@@ -9,6 +8,7 @@ import {
   titleId,
   buttonId,
 } from '@rjsf/utils';
+import type { FormContextType, ObjectFieldTemplateProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 /** The `ObjectFieldTemplate` is the template to use to render all the inner properties of an object along with the
  * title and description if available. If the object is expandable, then an `AddButton` is also rendered after all

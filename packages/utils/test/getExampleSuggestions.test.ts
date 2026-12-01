@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '../src/index.ts';
 import { getExampleSuggestions } from '../src/index.ts';
+import type { RJSFSchema } from '../src/index.ts';
 
 describe('getExampleSuggestions()', () => {
   it('returns no suggestions without examples', () => {

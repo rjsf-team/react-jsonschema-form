@@ -1,4 +1,5 @@
 import { forwardRef, useState } from 'react';
+import { getExampleSuggestions, toInputValue } from '@rjsf/utils';
 import type {
   BaseInputTemplateProps,
   ErrorSchema,
@@ -7,14 +8,13 @@ import type {
   SubmitButtonProps,
   WidgetProps,
 } from '@rjsf/utils';
-import { getExampleSuggestions, toInputValue } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 import Label from '../src/components/templates/FieldTemplate/Label.tsx';
-import type { IChangeEvent } from '../src/index.ts';
 import Form, { FieldTemplate as DefaultFieldTemplate, SchemaExamples } from '../src/index.ts';
+import type { IChangeEvent } from '../src/index.ts';
 import {
   AcceptingParent,
   createFormComponent,
@@ -140,7 +140,6 @@ describe('render stability across sibling fields', () => {
         <Form
           schema={schema}
           validator={validator}
-          // oxlint-disable-next-line typescript/no-deprecated -- pins the v6 echo pattern, passing back what onChange reported as `formData`
           formData={formData}
           templates={{ FieldTemplate: CountingFieldTemplate }}
           onChange={(event) => {
@@ -450,7 +449,6 @@ describe('render stability across sibling fields', () => {
             schema={schema}
             validator={validator}
             templates={templates}
-            // oxlint-disable-next-line typescript/no-deprecated -- pins the v6 echo pattern, passing back what onChange reported as `formData`
             formData={value}
             onChange={(event) => {
               const upper = event.formData.first.toUpperCase();

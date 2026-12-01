@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
-import type { IChangeEvent } from '@rjsf/core';
 import Form from '@rjsf/core';
+import type { IChangeEvent } from '@rjsf/core';
 import type { RJSFSchema, UiSchema, ValidatorType } from '@rjsf/utils';
 import localValidator from '@rjsf/validator-ajv8';
 

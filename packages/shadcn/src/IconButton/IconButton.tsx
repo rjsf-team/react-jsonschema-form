@@ -1,11 +1,11 @@
 import { memo } from 'react';
-import type { FormContextType, IconButtonProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { TranslatableString } from '@rjsf/utils';
+import type { FormContextType, IconButtonProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import type { VariantProps } from 'class-variance-authority';
 import { ChevronDown, ChevronUp, Copy, Trash2, X } from 'lucide-react';
 
-import type { buttonVariants } from '../components/ui/button.tsx';
 import { Button } from '../components/ui/button.tsx';
+import type { buttonVariants } from '../components/ui/button.tsx';
 
 export type ShadIconButtonProps<
   T = unknown,

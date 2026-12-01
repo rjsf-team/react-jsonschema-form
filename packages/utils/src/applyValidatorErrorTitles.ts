@@ -1,80 +1,42 @@
-import { PROPERTIES_KEY } from './constants.ts';
-import getUiOptions from './getUiOptions.ts';
-import { getByPath } from './pathUtils.ts';
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, UiSchema } from './types.ts';
+import { propertyToPath } from './pathUtils.ts';
 
 /** What `applyValidatorErrorTitles()` reads of an error a validator package reports */
-export interface ValidatorErrorTitleSource<
-  T = unknown,
-  S extends StrictRJSFSchema = RJSFSchema,
-  F extends FormContextType = FormContextType,
-> {
+export interface ValidatorErrorTitleSource {
   /** The engine's message, which names each of the `names` between a pair of `quote`s */
   message: string;
   /** The names of the properties the message names */
   names: string[];
   /** The quote the engine puts around a property name */
   quote: "'" | '"';
-  /** The error's property path, dot-separated as RJSF writes it, `''` for the root */
+  /** The error's property path, as `pathToProperty()` writes it, `''` for the root */
   property: string;
-  /** The URI fragment of the JSON Pointer to the schema keyword that failed, such as `#/properties/a/required` */
-  schemaPath: string;
-  /** Decodes a key of the `schemaPath`, for an engine that escapes them; they are read as written without it */
-  decodeSchemaPathKey?: (key: string) => string;
-  /** The form's uiSchema */
-  uiSchema?: UiSchema<T, S, F>;
-  /** The schema object that holds the keyword that failed, when the engine hands it over */
-  parentSchema?: unknown;
-  /** The form's root schema */
-  schema?: S;
+  /** Returns the title the form labels the field at a data path with: the function `createFieldTitleLookup()`
+   * returns for the form the data was validated in, shared by the errors of one validation
+   */
+  titleOf: (path: string[]) => string | undefined;
 }
 
-/** Used by the validator packages to name the properties an error's message names by their `ui:title` or `title`.
- * A name's title is its `ui:title` at the error's `property`, then at the `schemaPath`, then the `title` the uiSchema
- * holds at the `property`, then the `title` of its schema in the `parentSchema`, then in the root `schema`. Each name
- * with a title is replaced, in one pass so a title that matches another name isn't replaced again, by its title in
- * single quotes. The title is written as it is, `$` patterns included.
+/** Used by the validator packages to name the properties an error's message names by the title the form labels their
+ * fields with (see `createFieldTitleLookup()`), each looked up with `titleOf` at the error's `property` followed by the
+ * name. Each name with a title is replaced, in one pass so a title that matches another name isn't replaced again, by
+ * its title in single quotes. The title is written as it is, `$` patterns included.
  *
  * @param source - The error's message and what its names' titles are looked up in
  * @returns - The `message` with each name that has a title replaced by it, and the title of each such name
  */
-export default function applyValidatorErrorTitles<
-  T = unknown,
-  S extends StrictRJSFSchema = RJSFSchema,
-  F extends FormContextType = FormContextType,
->({
+export default function applyValidatorErrorTitles({
   message,
   names,
   quote,
   property,
-  schemaPath,
-  decodeSchemaPathKey = (key) => key,
-  uiSchema,
-  parentSchema,
-  schema,
-}: ValidatorErrorTitleSource<T, S, F>): { message: string; titles: Map<string, string> } {
-  const propParts = property.replace(/^\./, '').split('.').filter(Boolean);
-  // `#/properties/A/properties/B/required` points into the uiSchema at `['A', 'B']`
-  const schemaPathParts = schemaPath
-    .replace(/\/properties\//g, '/')
-    .split('/')
-    .slice(1, -1)
-    .map(decodeSchemaPathKey);
+  titleOf,
+}: ValidatorErrorTitleSource): {
+  message: string;
+  titles: Map<string, string>;
+} {
   const titles = new Map<string, string>();
   for (const name of names) {
-    // A sub-field named `title` sits at the same path as a raw `title`
-    const rawUiTitle = getByPath(uiSchema, [...propParts, name, 'title']);
-    const title =
-      (getUiOptions<T, S, F>(getByPath(uiSchema, [...propParts, name])).title ??
-        getUiOptions<T, S, F>(getByPath(uiSchema, [...schemaPathParts, name])).title ??
-        (typeof rawUiTitle === 'string' ? rawUiTitle : undefined)) ||
-      getByPath<string | undefined>(parentSchema, [PROPERTIES_KEY, name, 'title']) ||
-      getByPath<string | undefined>(schema, [
-        ...propParts.flatMap((part) => [PROPERTIES_KEY, part]),
-        PROPERTIES_KEY,
-        name,
-        'title',
-      ]);
+    const title = titleOf([...propertyToPath(property), name]);
     if (title) {
       titles.set(name, title);
     }

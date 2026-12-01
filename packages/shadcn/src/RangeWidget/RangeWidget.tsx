@@ -1,6 +1,5 @@
 import type { KeyboardEvent } from 'react';
 import { useEffect, useRef } from 'react';
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import {
   getControlAttributes,
   hasWidgetErrors,
@@ -9,9 +8,10 @@ import {
   toInputValue,
   toNumericValue,
 } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
-import type { SliderProps } from '../components/ui/slider.tsx';
 import { Slider } from '../components/ui/slider.tsx';
+import type { SliderProps } from '../components/ui/slider.tsx';
 import { cn } from '../lib/utils.ts';
 
 // The keys Radix moves a thumb by

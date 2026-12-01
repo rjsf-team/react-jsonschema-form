@@ -17,6 +17,38 @@ import isFilesArray from './isFilesArray.ts';
 import isMultiSelect from './isMultiSelect.ts';
 import resolveConstantOptions from './resolveConstantOptions.ts';
 
+/** Whether a field of type `object` or `array` renders as one field for its whole value, which the field's label
+ * labels, rather than as the fields of its contents under its title: an `enum` or a constant `anyOf`/`oneOf` over
+ * objects or arrays renders as one select, and an array as a multi-select, a file input or a custom widget
+ *
+ * @param context - The `SchemaContext` that will be forwarded to all the APIs
+ * @param schema - The schema of the field
+ * @param schemaType - The type of the field `SchemaField` renders
+ * @param [uiSchema] - The uiSchema of the field
+ * @param [rootSchema] - The root schema, used to look up `$ref`s
+ * @returns - True if the field renders as one field for its whole value
+ */
+export function rendersAsOneField<
+  T = unknown,
+  S extends StrictRJSFSchema = RJSFSchema,
+  F extends FormContextType = FormContextType,
+>(
+  context: SchemaContext<S, F>,
+  schema: S,
+  schemaType: 'array' | 'object',
+  uiSchema?: UiSchema<T, S, F>,
+  rootSchema?: S,
+): boolean {
+  // A schema handed in as written holds a select's constants as `$ref`s, so they are read resolved
+  return (
+    isWholeValueSelect<S>(rootSchema === undefined ? schema : resolveConstantOptions<S>(schema, rootSchema)) ||
+    (schemaType === 'array' &&
+      (isMultiSelect<T, S, F>(context, schema, rootSchema) ||
+        isFilesArray<T, S, F>(context, schema, uiSchema, rootSchema) ||
+        isCustomWidget(uiSchema)))
+  );
+}
+
 /** Determines whether the combination of `schema` and `uiSchema` properties indicates that the label for the `schema`
  * should be displayed in a UI.
  *
@@ -47,24 +79,10 @@ export default function getDisplayLabel<
     // Only the field's own `ui:widget` picks that field, so a `widget` in `globalOptions` is left out
     const { widget } = getUiOptions<T, S, F>(uiSchema);
     const schemaType = getFieldTypeForWidget<S>(schema, widget, context.widgets);
-    const addedByAdditionalProperty = hasSchemaMarker(schema, ADDITIONAL_PROPERTY_FLAG);
-    // A schema handed in as written holds a select's constants as `$ref`s, so they are read resolved
-    const isWholeValue = () =>
-      isWholeValueSelect<S>(rootSchema === undefined ? schema : resolveConstantOptions<S>(schema, rootSchema));
-
-    // An `enum` or a constant `anyOf`/`oneOf` over objects or arrays renders as one select for the whole value, which is
-    // labelled like any other select rather than left to the fields of its contents
-    if (schemaType === 'array') {
+    if (schemaType === 'array' || schemaType === 'object') {
       displayLabel =
-        addedByAdditionalProperty ||
-        isWholeValue() ||
-        isMultiSelect<T, S, F>(context, schema, rootSchema) ||
-        isFilesArray<T, S, F>(context, schema, uiSchema, rootSchema) ||
-        isCustomWidget(uiSchema);
-    }
-
-    if (schemaType === 'object') {
-      displayLabel = addedByAdditionalProperty || isWholeValue();
+        hasSchemaMarker(schema, ADDITIONAL_PROPERTY_FLAG) ||
+        rendersAsOneField<T, S, F>(context, schema, schemaType, uiSchema, rootSchema);
     }
     // A boolean is drawn by a checkbox, which renders the field's label itself after its input, so the template
     // renders none. Naming that same widget by the key it is registered under changes nothing about who draws that

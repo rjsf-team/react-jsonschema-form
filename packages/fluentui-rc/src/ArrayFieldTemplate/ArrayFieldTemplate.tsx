@@ -1,6 +1,5 @@
 import { makeStyles } from '@fluentui/react-components';
 import { Flex } from '@fluentui/react-migration-v0-v9';
-import type { ArrayFieldTemplateProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import {
   getArrayDescription,
   getContainerAttributes,
@@ -9,6 +8,7 @@ import {
   buttonId,
   titleDrawsOptionalDataControl,
 } from '@rjsf/utils';
+import type { ArrayFieldTemplateProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 const useStyles = makeStyles({
   arrayItemList: {

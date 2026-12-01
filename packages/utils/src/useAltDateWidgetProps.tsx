@@ -5,8 +5,8 @@ import { useCallback, useMemo, useState } from 'react';
 
 import dateElementLabel, { dateElementAriaLabel } from './dateElementLabel.ts';
 import dateRangeOptions from './dateRangeOptions.ts';
-import type { DateElementProp } from './getDateElementProps.ts';
 import getDateElementProps, { elementValue, isDateElementFormat, normalizeYearsRange } from './getDateElementProps.ts';
+import type { DateElementProp } from './getDateElementProps.ts';
 import getNestedControlPresentation from './getNestedControlPresentation.ts';
 import { ariaDescribedByIds, partId } from './idGenerators.ts';
 import parseDateString from './parseDateString.ts';

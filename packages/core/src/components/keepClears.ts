@@ -1,5 +1,5 @@
-import type { FieldPathList } from '@rjsf/utils';
 import { isPlainObject, setByPath } from '@rjsf/utils';
+import type { FieldPathList } from '@rjsf/utils';
 
 import { copyAlongPath, getAt } from './dataPaths.ts';
 

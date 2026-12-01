@@ -1,13 +1,4 @@
 import { createRef } from 'react';
-import type {
-  FieldProps,
-  FieldTemplateProps,
-  RJSFMarkedSchema,
-  RJSFSchema,
-  UiSchema,
-  ValidatorType,
-  WidgetProps,
-} from '@rjsf/utils';
 import {
   ADDITIONAL_PROPERTY_FLAG,
   englishStringTranslator,
@@ -18,13 +9,21 @@ import {
   toInputValue,
   TranslatableString,
 } from '@rjsf/utils';
+import type {
+  FieldProps,
+  FieldTemplateProps,
+  RJSFMarkedSchema,
+  RJSFSchema,
+  UiSchema,
+  ValidatorType,
+  WidgetProps,
+} from '@rjsf/utils';
 import { act, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { JSONSchema7TypeName } from 'json-schema';
 
 import FallbackField from '../src/components/fields/FallbackField.tsx';
 import Form from '../src/index.ts';
-import type { NoValFormProps } from './testUtils.tsx';
 import {
   createComponent,
   createFormRef,
@@ -37,6 +36,7 @@ import {
   submitForm,
   describeRepeated,
 } from './testUtils.tsx';
+import type { NoValFormProps } from './testUtils.tsx';
 
 const TWO_BUTTONS = (
   <>
@@ -1204,7 +1204,7 @@ describeRepeated('Form common: rendering', (createFormComponent) => {
           },
         );
 
-        it("clears a nullable object's value on a switch to its null option", async () => {
+        it('gives a nullable object null on a switch to its null option', async () => {
           const { node, getFormData } = createFormComponent({
             schema: withVal({
               type: ['object', 'null'],
@@ -1219,7 +1219,7 @@ describeRepeated('Form common: rendering', (createFormComponent) => {
 
           await user.selectOptions(elementOf(node, '#root_val__oneof_select'), 'N');
 
-          expect(getFormData()).toEqual({});
+          expect(getFormData()).toEqual({ val: null });
         });
 
         it.each<[string, RJSFSchema, UiSchema?]>([

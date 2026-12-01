@@ -1,22 +1,3 @@
-import type {
-  ContainerFieldTemplateProps,
-  EnumOptionsType,
-  Field,
-  FieldPath,
-  FieldPresentation,
-  FieldProps,
-  FieldTemplateProps,
-  FormContextType,
-  GlobalUISchemaOptions,
-  PartPresentation,
-  Registry,
-  RJSFSchema,
-  StrictRJSFSchema,
-  UiSchema,
-  UIOptionsType,
-  Widget,
-  WidgetProps,
-} from '@rjsf/utils';
 import {
   JSON_SCHEMA_TYPES,
   ADDITIONAL_PROPERTY_FLAG,
@@ -38,6 +19,7 @@ import {
   isTupleSchema,
   ITEMS_KEY,
   ONE_OF_KEY,
+  renderedOptionsUiSchema,
   resolveDefaultWidget,
   toConstant,
   UI_GLOBAL_OPTIONS_KEY,
@@ -45,8 +27,27 @@ import {
   UI_WIDGET_KEY,
   uiBooleanOption,
 } from '@rjsf/utils';
-import type { JSONSchema7TypeName } from 'json-schema';
+import type {
+  ContainerFieldTemplateProps,
+  EnumOptionsType,
+  Field,
+  FieldPath,
+  FieldPresentation,
+  FieldProps,
+  FieldTemplateProps,
+  FormContextType,
+  GlobalUISchemaOptions,
+  PartPresentation,
+  Registry,
+  RJSFSchema,
+  StrictRJSFSchema,
+  UiSchema,
+  UIOptionsType,
+  Widget,
+  WidgetProps,
+} from '@rjsf/utils';
 
+import type { SchemaTypeName } from '../schemaTypeName.ts';
 import { getFirstOption, getSelectorField, resolveSelectorWidget } from './layoutMultiSchemaFieldSelector.ts';
 
 /**
@@ -54,7 +55,7 @@ import { getFirstOption, getSelectorField, resolveSelectorWidget } from './layou
  * type for a schema that allows no particular one.
  * @param schema - The schema being rendered by the fallback UI.
  */
-export function getFallbackTypes<S extends StrictRJSFSchema = RJSFSchema>(schema: S): JSONSchema7TypeName[] {
+export function getFallbackTypes<S extends StrictRJSFSchema = RJSFSchema>(schema: S): SchemaTypeName[] {
   return getSchemaOwnTypes<S>(schema) ?? [...JSON_SCHEMA_TYPES];
 }
 
@@ -654,6 +655,25 @@ export function getSelectSchemaInfo<S extends StrictRJSFSchema = RJSFSchema>(ret
   };
 }
 
+/** Returns `uiSchema` with its `anyOf`/`oneOf` entries in the order of the options `view` offers, as
+ * `renderedOptionsUiSchema()` orders them, for `optionsList()`, which reads each option's entry by its position. An
+ * `allOf` entry narrowing the field's list leaves fewer options than the entries describe
+ *
+ * @param uiSchema - The field's uiSchema
+ * @param view - The field's schema as `retrieveSchema()` handed it out, not a copy, which can't be traced
+ * @param rootSchema - The root schema
+ * @returns - The uiSchema with its entries in rendered order, or `uiSchema` itself where they already are
+ */
+export function withRenderedOptionEntries<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  uiSchema: UiSchema<T, S, F>,
+  view: S,
+  rootSchema: S,
+): UiSchema<T, S, F> {
+  const keyword = getXxxOfKey<S>(view);
+  const entries = keyword && renderedOptionsUiSchema<T, S, F>(uiSchema, view, rootSchema);
+  return !keyword || !entries || entries === uiSchema[keyword] ? uiSchema : { ...uiSchema, [keyword]: entries };
+}
+
 /** Returns `uiSchema` without a `ui:widget` in either of the spellings `getUiOptions()` reads, for a control that has no
  * implementation of it, since `getWidget()` throws rather than falling back
  *
@@ -685,7 +705,7 @@ export function withoutUiWidget<T, S extends StrictRJSFSchema, F extends FormCon
  */
 export function fallbackValueKeepsWidget<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schema: S,
-  type: JSONSchema7TypeName,
+  type: SchemaTypeName,
   widget: UIOptionsType<T, S, F>['widget'],
   widgets: Registry<T, S, F>['widgets'],
 ): boolean {
@@ -703,7 +723,7 @@ export function fallbackValueKeepsWidget<T, S extends StrictRJSFSchema, F extend
  */
 export function fallbackValueUiSchema<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schema: S,
-  type: JSONSchema7TypeName,
+  type: SchemaTypeName,
   uiSchema: UiSchema<T, S, F>,
   widgets: Registry<T, S, F>['widgets'],
 ): UiSchema<T, S, F> {

@@ -1,3 +1,26 @@
+import {
+  CONST_KEY,
+  constrainsValue,
+  deepEquals,
+  DEFAULT_KEY,
+  fieldPathToList,
+  getByPath,
+  getDiscriminatorFieldFromSchema,
+  getOptionSelectorSchema,
+  getRenderedOptionSchema,
+  getScoringTarget,
+  getXxxOfOptions,
+  guessType,
+  isConstantOptionList,
+  isObject,
+  isSchemaObject,
+  optionPlace,
+  PROPERTIES_KEY,
+  REQUIRED_KEY,
+  ROOT_FIELD_PATH,
+  setByPath,
+  toFieldPath,
+} from '@rjsf/utils';
 import type {
   FieldPath,
   FieldPathList,
@@ -6,28 +29,11 @@ import type {
   SchemaUtilsType,
   StrictRJSFSchema,
 } from '@rjsf/utils';
-import {
-  constrainsValue,
-  deepEquals,
-  fieldPathToList,
-  getByPath,
-  getDiscriminatorFieldFromSchema,
-  getRenderedOptionSchema,
-  getValidationTarget,
-  getXxxOfOptions,
-  isConstantOptionList,
-  isObject,
-  isSchemaObject,
-  PROPERTIES_KEY,
-  REQUIRED_KEY,
-  ROOT_FIELD_PATH,
-  toFieldPath,
-} from '@rjsf/utils';
-import type { JSONSchema7TypeName } from 'json-schema';
 
 import { isPathPrefix } from './dataPaths.ts';
 import { movedPath, movedPaths } from './keyMove.ts';
 import type { KeyMove, MoveFate } from './keyMove.ts';
+import type { SchemaTypeName } from './schemaTypeName.ts';
 
 /** The option selected for a field's option list, and the field's data it holds for, see `useOptionSelection()` */
 export interface OptionSelection {
@@ -40,6 +46,13 @@ export interface OptionSelection {
    * the form rendered other data, which the selection is then only the preference in matching
    */
   readonly holdsFor: readonly unknown[];
+  /** The data the selection was picked or recorded for, empty once an edit changed its discriminator value: that value
+   * keeps the selection where the option accepts it, so an edit elsewhere in the field doesn't switch it to an option
+   * pinning the value, while an edit to the discriminator does
+   */
+  readonly madeFor: readonly unknown[];
+  /** The property the options are told apart by, if any, which says whether an edit changed the value `madeFor` holds */
+  readonly discriminator?: string;
   /** Whether an edit to a property of the object's own that the options can disagree about was made since the form
    * last rendered: the data it leaves is matched again
    */
@@ -48,28 +61,225 @@ export interface OptionSelection {
 
 /** The key a field's option list is stored under: the list's place in the root schema, which each option's place
  * (`getValidationTarget()`'s pointer) ends in, so a condition that swaps the list the field offers starts the choice
- * over and finds the old one again when it swaps back, and a schema that changes the list in place keeps it
+ * over and finds the old one again when it swaps back, and a schema that changes the list in place keeps it. A list
+ * holding options at other places than their own index in it, as a merge handing back an option as written does, is
+ * keyed by all of their places instead, an option a merge of lists built by those of the options it was built from,
+ * see `optionPlace()`, so a pick made in it isn't read as an index into another list
  *
  * @param options - The options, each retrieved for the field's data
  * @param rootSchema - The root schema
  * @returns - The key, empty for a list with no place in the root
  */
 export function optionListKey<S extends StrictRJSFSchema>(options: readonly S[], rootSchema: S): string {
-  for (const option of options) {
-    const ref = getValidationTarget<S>(option, rootSchema).$ref;
-    if (typeof ref === 'string') {
-      return ref.slice(0, ref.lastIndexOf('/'));
-    }
+  const places = options.map((option) => optionPlace<S>(option, rootSchema));
+  const first = places.find((place) => place !== '');
+  if (first === undefined) {
+    return '';
   }
-  return '';
+  const list = first.slice(0, first.lastIndexOf('/'));
+  // A boolean option has no place, so it sits nowhere else
+  return places.every((place, index) => place === '' || place === `${list}/${index}`) ? list : places.join(' ');
+}
+
+/** The option `selection` holds a field at for `formData`, see `shownOption()`, -1 for a cleared one where the
+ * data holds no `discriminator` value, or one no option pins that the selected option matches the data with, see
+ * `matchesOption()`, or no option does, or one the selection was made for, see `OptionSelection.madeFor`, that the
+ * selected option matches. A value only one other option pins switches to that option where the selection was not made
+ * for it; undefined where the data is matched again
+ *
+ * @param schemaUtils - The schema utilities to retrieve a selector written as a `$ref` with
+ * @param selection - The stored selection, if any
+ * @param options - The options, each retrieved for `formData`
+ * @param formData - The field's data
+ * @param [discriminator] - The property the options are told apart by, if any
+ * @param [holds=false] - Whether an edit below the field is being made
+ * @returns - The index of the option the selection holds, if it holds
+ */
+export function heldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  selection: OptionSelection | undefined,
+  options: readonly S[],
+  formData: T | undefined,
+  discriminator?: string,
+  holds = false,
+): number | undefined {
+  if (
+    selection === undefined ||
+    selection.index >= options.length ||
+    !((holds && !selection.isReleased && selection.holdsFor.length > 0) || isHeldFor(selection, formData))
+  ) {
+    return undefined;
+  }
+  if (discriminator === undefined) {
+    return selection.index;
+  }
+  const value: unknown = getByPath(formData, discriminator);
+  const pins = (option: S | undefined) => pinsValue<T, S, F>(schemaUtils, option, discriminator, value);
+  if (value === undefined || pins(options[selection.index])) {
+    return selection.index;
+  }
+  const matches = (option: S | undefined, isShown = false) =>
+    matchesOption<T, S, F>(schemaUtils, option, formData, discriminator, isShown);
+  const isMadeFor = selection.madeFor.some((data) => deepEquals(getByPath(data, discriminator), value));
+  if (isMadeFor && matches(options[selection.index], true)) {
+    return selection.index;
+  }
+  const pinning = options.findIndex(pins);
+  if (pinning >= 0) {
+    // Only an edit to the discriminator switches to the option pinning its value: data the selection was made for that
+    // the option doesn't match is matched again
+    return !isMadeFor && options.findLastIndex(pins) === pinning ? pinning : undefined;
+  }
+  // A value no option pins, as a user retyping one leaves it on the way, names another option only where that option
+  // matches the data and the selected option doesn't, as a `pattern`, a `not` or a `false` tells them
+  return matches(options[selection.index], true) ||
+    !options.some((option, at) => at !== selection.index && matches(option))
+    ? selection.index
+    : undefined;
+}
+
+/** Whether `option` matches `formData` as `getFirstMatchingOption()` matches it: on the declarations of the
+ * `discriminator` as written, which a precompiled validator holds functions for, where they can tell it from others,
+ * else on the data's `discriminator` value alone where the option declares it. One that doesn't is matched on the data
+ * as a whole, or, where it is the option shown and a field of its own is invalid, on the value alone, as matching
+ * scores it, its `required`s left out. No option, as a cleared selection names, matches none
+ *
+ * @param schemaUtils - The schema utilities to match with
+ * @param option - The option, retrieved for the field's data
+ * @param formData - The field's data
+ * @param discriminator - The property the options are told apart by
+ * @param isShown - Whether the option is the one shown, whose half-filled field is no sign it rejects the value
+ * @returns - Whether the option matches the data
+ */
+function matchesOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  option: S | undefined,
+  formData: T | undefined,
+  discriminator: string,
+  isShown: boolean,
+): boolean {
+  if (option === undefined) {
+    return false;
+  }
+  const value: unknown = getByPath(formData, discriminator);
+  const selector = getOptionSelectorSchema<S>(option, discriminator, (written) => written);
+  // A declaration constraining nothing but the type takes any value of it, which the option's other keywords, such as an
+  // `anyOf` of `required`, needn't be asked about
+  if (
+    selector !== undefined &&
+    !Object.keys(selector).some(constrainsValue) &&
+    (selector.type === undefined ||
+      [selector.type]
+        .flat()
+        .some((type) => type === guessType(value) || (type === 'integer' && Number.isInteger(value))))
+  ) {
+    return true;
+  }
+  // Tried before a `true` option, which matches anything, so the index says whether it matches
+  const matchesData = (data: unknown) =>
+    schemaUtils.getFirstMatchingOption(asFieldValue<T>(data), [option, true as unknown as S], discriminator) === 0;
+  // An option declaring the discriminator is asked about its value alone, so a half-filled field of its own, which
+  // another option doesn't declare, doesn't switch away from it mid-edit
+  const valueAlone = setByPath({}, discriminator, value, true);
+  if (selector) {
+    return matchesData(valueAlone);
+  }
+  const matchesWhole = matchesData(formData);
+  // A boolean option holds no field of its own to be half-filled
+  if (matchesWhole || !isShown || typeof option === 'boolean') {
+    return matchesWhole;
+  }
+  // One declaring none can still reject the value, through a `not`, `additionalProperties` or `propertyNames`. Where,
+  // as matching scores it, without the `required`s and `dependencies` names the data leaves unmet, it rejects the data
+  // without the value too, a field of its own is invalid, so it is asked whether it takes the value alone. A field
+  // holding nothing, or what the form starts the option with, such as a list's `minItems` rows or a `default`, is not
+  // half-filled, even where the option rejects it, so with nothing else filled in it switches as the value is rejected.
+  // Once a field it declares is filled in, those are checked beside it, since one the option rejects, such as an
+  // untouched `minItems` row, is still invalid as the edited field turns valid.
+  // shortcut: one rejecting the value only beside another of its fields, as a `dependencies` entry or `maxProperties`
+  // can, keeps the form while that field is invalid, and any field still holding a start it rejects, and switches as
+  // they turn valid; telling that apart needs the validator's errors for the option, which a precompiled one doesn't give
+  // shortcut: one rejecting `{}` or what the form starts it with, as `minProperties` can, is kept while only data beside
+  // its fields is filled in, such as a `default` of a property the object declares beside its options; telling that
+  // apart needs `holdsDeclaredKey()`, which `@rjsf/utils` keeps internal
+  // shortcut: a `ui:initialValue` the option's field starts with reads as filled in, since the option's defaults are
+  // computed without the uiSchema, which no caller of `heldOption()` holds
+  const { [discriminator]: _, ...withoutValue } = formData as Record<string, unknown>;
+  const start: unknown = schemaUtils.getDefaultFormState(option);
+  const filled = Object.fromEntries(
+    Object.entries(withoutValue).filter(
+      ([key, field]) => !isEmptied(field) && !deepEquals(field, getByPath(start, [key])),
+    ),
+  );
+  if (Object.keys(filled).length === 0) {
+    return false;
+  }
+  const rootSchema = schemaUtils.getRootSchema();
+  const validator = schemaUtils.getValidator();
+  const target = getScoringTarget<S>(option, rootSchema);
+  const holdsOwnField = Object.keys(option.properties ?? {}).some((key) => Object.hasOwn(filled, key));
+  return (
+    !validator.isValid(target, holdsOwnField ? withoutValue : filled, rootSchema) &&
+    validator.isValid(target, valueAlone, rootSchema)
+  );
+}
+
+/** Whether `value` holds nothing a user filled in: a cleared list row holds `null`, a cleared nested field leaves its key
+ * behind, and loaded data can hold an empty list or string
+ *
+ * @param value - A field's data
+ * @returns - Whether it is `undefined`, `null`, `''`, or a list or object, not a `File` or `Date`, holding only those
+ */
+function isEmptied(value: unknown): boolean {
+  return (
+    value === undefined ||
+    value === null ||
+    value === '' ||
+    ((Array.isArray(value) || isObject(value)) && Object.values(value).every(isEmptied))
+  );
+}
+
+/** Whether `option`'s `discriminator` property pins `value`, read as `findSelectedOptionInXxxOf()` reads it. No option,
+ * as a cleared selection names, pins none
+ *
+ * @param schemaUtils - The schema utilities to retrieve a selector written as a `$ref` with
+ * @param option - The option, retrieved for the field's data
+ * @param discriminator - The property the options are told apart by
+ * @param value - The data's value for the property
+ * @returns - Whether the option's selector holds the value by its `default`, `const` or `enum`
+ */
+export function pinsValue<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  option: S | undefined,
+  discriminator: string,
+  value: unknown,
+): boolean {
+  if (option === undefined) {
+    return false;
+  }
+  const selector = getOptionSelectorSchema<S>(option, discriminator, (written) =>
+    schemaUtils.retrieveSchema(written, asFieldValue<T>(value)),
+  );
+  if (selector === undefined) {
+    return false;
+  }
+  const constValue: unknown = getByPath(selector, CONST_KEY);
+  return (
+    deepEquals(getByPath(selector, DEFAULT_KEY, constValue), value) ||
+    (selector.enum?.some((entry) => deepEquals(entry, value)) ?? false)
+  );
 }
 
 /** The option a field shows for `formData`. With no `selection`, the option `getClosestMatchingOption()` picks. A
  * selection holds for the data in its `holdsFor`, and, while `holds` says an edit is being made below the field, for
  * any data unless the selection is released. Other data, from outside the field or from an edit to a property of the
  * object's own that the options can disagree about, is matched again, with the selection preferred where it fits the
- * data as well as any other option. Data holding a value for the declared `discriminator` is always matched: the discriminator
- * names the option, so an edit to it is a switch.
+ * data as well as any other option. Data holding a value for the declared `discriminator` shows the selected option
+ * where it pins that value, or no option pins it and the selected option matches the data, see `matchesOption()`, or
+ * none does, or the selection was made for that value and the option matches it, and the option pinning it where only
+ * one does and the selection was not made for it, and is matched again otherwise: the discriminator names the option,
+ * so an edit to it is a switch, while a pick among options sharing the value, as a merge of lists builds them from one
+ * option, stands as it does among undiscriminated options.
  *
  * @param schemaUtils - The schema utilities to match with
  * @param selection - The stored selection, if any
@@ -91,26 +301,25 @@ export function shownOption<T, S extends StrictRJSFSchema, F extends FormContext
   if (options.length === 0) {
     return -1;
   }
-  const isDiscriminated = discriminator !== undefined && getByPath(formData, discriminator) !== undefined;
-  if (
-    selection !== undefined &&
-    selection.index < options.length &&
-    !isDiscriminated &&
-    ((holds && !selection.isReleased && selection.holdsFor.length > 0) || isHeldFor(selection, formData))
-  ) {
-    return selection.index;
-  }
-  return schemaUtils.getClosestMatchingOption(formData, [...options], selection?.index ?? -1, discriminator);
+  return (
+    heldOption<T, S, F>(schemaUtils, selection, options, formData, discriminator, holds) ??
+    schemaUtils.getClosestMatchingOption(formData, [...options], selection?.index ?? -1, discriminator)
+  );
 }
 
-/** The selection once an edit left `data` at its field. One that holds for no data, or that the edit released, is
- * left as it is, so the data the edit leaves is matched again
+/** The selection once an edit left `data` at its field, made for no data once the edit changed its discriminator
+ * value, so the value it leaves names its option. One that holds for no data, or that the edit released, is left as it
+ * is, so the data the edit leaves is matched again
  */
 function heldAfterEdit(selection: OptionSelection, data: unknown): OptionSelection {
   if (selection.holdsFor.length === 0 || selection.isReleased) {
     return selection;
   }
-  return { ...selection, holdsFor: [data] };
+  const { discriminator } = selection;
+  const isValueKept =
+    discriminator === undefined ||
+    selection.holdsFor.some((held) => deepEquals(getByPath(held, discriminator), getByPath(data, discriminator)));
+  return { ...selection, holdsFor: [data], madeFor: isValueKept ? selection.madeFor : [] };
 }
 
 const EMPTY_SCHEMA: StrictRJSFSchema = Object.freeze({});
@@ -348,7 +557,12 @@ function holdForRendered(
     for (const [list, selection] of lists) {
       const holdsFor = isHeldFor(selection, data) ? [data] : [];
       if (holdsFor.length !== selection.holdsFor.length || selection.isReleased) {
-        lists.set(list, { ...selection, holdsFor, isReleased: false });
+        lists.set(list, {
+          ...selection,
+          holdsFor,
+          madeFor: holdsFor.length > 0 ? selection.madeFor : [],
+          isReleased: false,
+        });
       }
     }
   }
@@ -358,7 +572,7 @@ function holdForRendered(
  * a field mounting at the path later knows the type for another's, which an `<Activity>` hiding the field doesn't end
  */
 export interface KeptFallbackType {
-  readonly type: JSONSchema7TypeName;
+  readonly type: SchemaTypeName;
   /** The types the selector offered, so a schema that swaps them for others and back doesn't bring the type back */
   readonly typeList: string;
   readonly owner: object;
@@ -438,20 +652,48 @@ export function createUiState() {
     },
     selection: selectionAt,
     /** Selects option `index` of `list` at `path`, holding for the data in `holdsFor`: what the form kept for the
-     * switch, or nothing where the form's data is to be matched again with the selection preferred
+     * switch, or nothing where the form's data is to be matched again with the selection preferred. `discriminator` is
+     * the property the options are told apart by, if any
      */
-    select: (path: FieldPath, list: string, index: number, holdsFor: readonly unknown[]) => {
+    select: (path: FieldPath, list: string, index: number, holdsFor: readonly unknown[], discriminator?: string) => {
       picks += 1;
-      setSelection(path, list, { index, pick: picks, holdsFor, isReleased: false });
+      setSelection(path, list, { index, pick: picks, holdsFor, madeFor: holdsFor, discriminator, isReleased: false });
       notify();
     },
     /** Records the option shown for `data` before an edit inside the field, unless the selection already holds for that
-     * data: the edit must not change which option the data is shown under
+     * data at that option: the edit must not change which option the data is shown under. A selection that holds for
+     * the data at another option, as one an edit to the discriminator switched away from does, is replaced while its
+     * pick is still the `pick` the render showed, so a pick made since stands, and while its index is one of the `count`
+     * options rendered, so an option a custom field offers beyond the schema's list stands too. A caller recording the
+     * option such a field reports it shows leaves `count` out. `discriminator` is the property the options are told
+     * apart by, if any, which a selection made without it learns
      */
-    keep: (path: FieldPath, list: string, index: number, data: unknown) => {
+    keep: (
+      path: FieldPath,
+      list: string,
+      index: number,
+      data: unknown,
+      pick?: number,
+      count = Infinity,
+      discriminator?: string,
+    ) => {
       const current = selectionAt(path, list);
-      if (current === undefined || !isHeldFor(current, data)) {
-        setSelection(path, list, { index, pick: current?.pick ?? 0, holdsFor: [data], isReleased: false });
+      if (
+        current === undefined ||
+        !isHeldFor(current, data) ||
+        (current.pick === pick && current.index !== index && current.index < count)
+      ) {
+        setSelection(path, list, {
+          index,
+          pick: current?.pick ?? 0,
+          holdsFor: [data],
+          madeFor: [data],
+          discriminator,
+          isReleased: false,
+        });
+      } else if (current.discriminator === undefined && discriminator !== undefined) {
+        // A custom field's pick made without naming the discriminator learns it here, before the edit
+        setSelection(path, list, { ...current, discriminator });
       }
     },
     /** Lets the data an edit to a property of the object's own that the options can disagree about leaves be matched
@@ -671,7 +913,7 @@ export function withSwitchUndone(
   }
   const undone = latest && {
     list: latest[0],
-    selection: { ...latest[1], index: oldIndex, holdsFor: [oldData], isReleased: false },
+    selection: { ...latest[1], index: oldIndex, holdsFor: [oldData], madeFor: [oldData], isReleased: false },
   };
   return {
     selection: (at, list) =>

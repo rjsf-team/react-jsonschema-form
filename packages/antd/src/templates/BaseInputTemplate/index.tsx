@@ -1,7 +1,6 @@
 import type { ChangeEvent, FocusEvent, MouseEvent } from 'react';
 import { useCallback } from 'react';
 import { SchemaExamples } from '@rjsf/core';
-import type { BaseInputTemplateProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import {
   examplesId,
   getBaseInputProps,
@@ -11,6 +10,7 @@ import {
   offersClearButton,
   toInputValue,
 } from '@rjsf/utils';
+import type { BaseInputTemplateProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { Input, InputNumber } from 'antd';
 
 import useControlState from '../../controlState.ts';
@@ -87,7 +87,7 @@ export default function BaseInputTemplate<
 
   const inputValue = toInputValue(value);
   // `InputNumber` shows whatever string or number it's given, where a native number input blanks all but a number
-  const showsValue = isNumeric ? Boolean(toInputValue(numberValue)) : offersClearButton(inputValue, inputProps.type);
+  const showsValue = isNumeric ? toInputValue(numberValue) !== '' : offersClearButton(inputValue, inputProps.type);
   const exampleSuggestions = getExampleSuggestions<S>(schema);
   const hasExamples = exampleSuggestions.length > 0;
   const controlAttributes = getControlAttributes<T, S, F>({ id, presentation }, hasExamples ? [examplesId(id)] : []);

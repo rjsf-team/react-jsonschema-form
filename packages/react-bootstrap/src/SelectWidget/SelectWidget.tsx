@@ -1,5 +1,4 @@
 import type { ChangeEvent, FocusEvent } from 'react';
-import type { FormContextType, IndexedEnumOptionType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import {
   enumOptionSelectedValue,
   enumOptionValueDecoder,
@@ -14,6 +13,7 @@ import {
   widgetAriaProps,
   widgetDrawsLabel,
 } from '@rjsf/utils';
+import type { FormContextType, IndexedEnumOptionType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import { FormSelect } from 'react-bootstrap';
 
 export default function SelectWidget<

@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '../../src/index.ts';
 import { createSchemaUtils, getByPath, PROPERTIES_KEY } from '../../src/index.ts';
+import type { RJSFSchema } from '../../src/index.ts';
 import { ANSWER_1, CHOICES, testAnyOfSchema, testOneOfSchema } from '../testUtils/testData.ts';
 import type { TestValidatorType } from './types.ts';
 
@@ -310,6 +310,16 @@ export default function findFieldInSchemaTest(testValidator: TestValidatorType) 
         };
         expect(schemaUtils.findFieldInSchema(schema, '')).toEqual(NOT_FOUND);
         expect(schemaUtils.findFieldInSchema(schema, 'a.')).toEqual(NOT_FOUND);
+      });
+      it("finds a property keyed '' a key list names", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { '': { type: 'object', properties: { '': { type: 'string' } }, required: [''] } },
+        };
+        expect(schemaUtils.findFieldInSchema(schema, ['', ''])).toEqual({
+          field: { type: 'string' },
+          isRequired: true,
+        });
       });
       it('does not find a key additionalProperties forbids, or one a schema says nothing about', () => {
         expect(schemaUtils.findFieldInSchema({ type: 'object', additionalProperties: false }, 'x')).toEqual(NOT_FOUND);

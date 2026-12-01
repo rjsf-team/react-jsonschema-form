@@ -1,5 +1,5 @@
-import type { FormClassMap } from '../src/index.ts';
 import { mergeClassMaps } from '../src/index.ts';
+import type { FormClassMap } from '../src/index.ts';
 
 describe('mergeClassMaps()', () => {
   it('returns an empty map when there is nothing to merge', () => {

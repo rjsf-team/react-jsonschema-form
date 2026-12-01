@@ -1,5 +1,6 @@
 import type { ComponentType, PropsWithChildren } from 'react';
 import { createSchemaFieldRenderedAs } from '@rjsf/core';
+import { fallbackTypeSelectorId, fieldPathToId, getByPath, toFieldPath } from '@rjsf/utils';
 import type {
   FieldProps,
   ObjectFieldTemplatePropertyType,
@@ -9,7 +10,6 @@ import type {
   UiSchema,
   WidgetProps,
 } from '@rjsf/utils';
-import { fallbackTypeSelectorId, fieldPathToId, getByPath, toFieldPath } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { render } from '@testing-library/react';
 import { Form as AntdForm } from 'antd';

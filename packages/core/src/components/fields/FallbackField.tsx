@@ -1,15 +1,4 @@
 import { use, useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import type {
-  ErrorSchema,
-  FallbackFieldProps,
-  FieldPath,
-  FormContextType,
-  Registry,
-  RJSFSchema,
-  StrictRJSFSchema,
-  UiSchema,
-  UIOptionsType,
-} from '@rjsf/utils';
 import {
   ADDITIONAL_PROPERTIES_KEY,
   ADDITIONAL_PROPERTY_FLAG,
@@ -33,16 +22,27 @@ import {
   uiBooleanOption,
   UNEVALUATED_PROPERTIES_KEY,
 } from '@rjsf/utils';
-import type { JSONSchema7TypeName } from 'json-schema';
+import type {
+  ErrorSchema,
+  FallbackFieldProps,
+  FieldPath,
+  FormContextType,
+  Registry,
+  RJSFSchema,
+  StrictRJSFSchema,
+  UiSchema,
+  UIOptionsType,
+} from '@rjsf/utils';
 
 import useSendBlur from '../../hooks/useSendBlur.ts';
 import useUiState from '../../hooks/useUiState.ts';
+import type { SchemaTypeName } from '../schemaTypeName.ts';
 import type { KeptFallbackType, UiState } from '../uiState.ts';
 import AdditionalEntryContext from './AdditionalEntryContext.ts';
 import { fallbackValueKeepsWidget, fallbackValueUiSchema, getFallbackTypes, storedValue } from './fieldWidgetUtils.ts';
 import OwnTitleAndDescription from './OwnTitleAndDescription.tsx';
-import type { InheritedPresentation } from './PresentationContext.ts';
 import PresentationContext from './PresentationContext.ts';
+import type { InheritedPresentation } from './PresentationContext.ts';
 import SelectorsAboveContext, { useSelectorsAbove } from './SelectorsAboveContext.ts';
 
 /** Whether the fallback UI renders its type selector for `schema`, above the value: only where it offers a choice of
@@ -67,10 +67,10 @@ export function rendersTypeSelector<S extends StrictRJSFSchema = RJSFSchema>(sch
  */
 function getDefaultType<S extends StrictRJSFSchema = RJSFSchema>(
   schema: S,
-  types: JSONSchema7TypeName[],
+  types: SchemaTypeName[],
   widget: unknown,
   registeredWidgets: Readonly<Record<string, unknown>>,
-): JSONSchema7TypeName {
+): SchemaTypeName {
   // The rule every other reader of a type list resolves it by, so the selection starts on the field `SchemaField`
   // renders, and on the type `getDefaultFormState()` fills the value in as: a `textarea` on a
   // `['null', 'boolean', 'string']` starts on `string` rather than on a checkbox nothing seeded with `false`. Only a
@@ -92,9 +92,9 @@ function getDefaultType<S extends StrictRJSFSchema = RJSFSchema>(
  * @param defaultType - The type the selection starts on when the form data gives nothing to match.
  */
 function getFallbackTypeSelectionSchema(
-  types: JSONSchema7TypeName[],
+  types: SchemaTypeName[],
   title: string,
-  defaultType: JSONSchema7TypeName,
+  defaultType: SchemaTypeName,
 ): RJSFSchema {
   return {
     type: 'string',
@@ -105,7 +105,7 @@ function getFallbackTypeSelectionSchema(
 }
 
 /** The types whose field renders its value with a widget of its own choosing once the caller's one is dropped */
-const SCALAR_TYPES: JSONSchema7TypeName[] = ['string', 'number', 'integer', 'boolean'];
+const SCALAR_TYPES: SchemaTypeName[] = ['string', 'number', 'integer', 'boolean'];
 
 /**
  * Determines whether the field for `type` can show data of `dataType` as the value it is. The textual types stand in
@@ -115,8 +115,8 @@ const SCALAR_TYPES: JSONSchema7TypeName[] = ['string', 'number', 'integer', 'boo
  * @param type - The type currently chosen in the type selector.
  * @param dataType - The type of the form data being rendered.
  */
-function canShowDataAsType(type: JSONSchema7TypeName, dataType: JSONSchema7TypeName): boolean {
-  const isTextual = (aType: JSONSchema7TypeName) => aType === 'string' || aType === 'number' || aType === 'integer';
+function canShowDataAsType(type: SchemaTypeName, dataType: SchemaTypeName): boolean {
+  const isTextual = (aType: SchemaTypeName) => aType === 'string' || aType === 'number' || aType === 'integer';
   return (isTextual(type) && isTextual(dataType)) || type === dataType;
 }
 
@@ -135,10 +135,10 @@ function canShowDataAsType(type: JSONSchema7TypeName, dataType: JSONSchema7TypeN
  */
 function getInitialType(
   formData: unknown,
-  types: JSONSchema7TypeName[],
-  defaultType: JSONSchema7TypeName,
-  keepsWidget: (type: JSONSchema7TypeName) => boolean,
-): JSONSchema7TypeName {
+  types: SchemaTypeName[],
+  defaultType: SchemaTypeName,
+  keepsWidget: (type: SchemaTypeName) => boolean,
+): SchemaTypeName {
   if (formData === undefined) {
     return defaultType;
   }
@@ -160,7 +160,7 @@ function getInitialType(
 /** What the type a fallback UI's selector is on is worked out from, see `fallbackTypeSetup()` */
 interface FallbackTypeSetup {
   /** The types the selection offers */
-  types: JSONSchema7TypeName[];
+  types: SchemaTypeName[];
   /** The key the form keeps the selection under, beside the field's path: the selector's depth there, since an option
    * offering types of its own renders a selector below the field's at the same path
    */
@@ -170,9 +170,9 @@ interface FallbackTypeSetup {
    */
   typeList: string;
   /** The type the selection starts on when there is no form data */
-  defaultType: JSONSchema7TypeName;
+  defaultType: SchemaTypeName;
   /** Whether the value field keeps the widget when the selection is on a given type */
-  keepsWidget: (type: JSONSchema7TypeName) => boolean;
+  keepsWidget: (type: SchemaTypeName) => boolean;
 }
 
 /**
@@ -197,7 +197,7 @@ function fallbackTypeSetup<T, S extends StrictRJSFSchema, F extends FormContextT
     selector: String(depth),
     typeList: types.join(','),
     defaultType: getDefaultType<S>(schema, types, widget, widgets),
-    keepsWidget: (aType: JSONSchema7TypeName) => fallbackValueKeepsWidget<T, S, F>(schema, aType, widget, widgets),
+    keepsWidget: (aType: SchemaTypeName) => fallbackValueKeepsWidget<T, S, F>(schema, aType, widget, widgets),
   };
 }
 
@@ -242,10 +242,10 @@ function ownClearOf(value: unknown, clearedValue: unknown) {
 function getShownType(
   { types, defaultType, keepsWidget }: FallbackTypeSetup,
   formData: unknown,
-  selectedType: JSONSchema7TypeName | undefined,
+  selectedType: SchemaTypeName | undefined,
   isOwnClear: boolean,
   emptyValue: unknown,
-): JSONSchema7TypeName {
+): SchemaTypeName {
   // Neither of the two ways a value reports being cleared says anything about the type it was cleared from, so both
   // are read as the empty state of the type the selector is on rather than as data of the type they resemble. Both
   // are the business of a type that empties to nothing: an `object` and an `array` start out as the empty one of
@@ -292,7 +292,7 @@ export function fallbackUiType<T, S extends StrictRJSFSchema, F extends FormCont
   uiSchema: UiSchema<T, S, F> | undefined,
   formData: unknown,
   depth: number,
-): JSONSchema7TypeName {
+): SchemaTypeName {
   const { widget, emptyValue } = getUiOptions<T, S, F>(uiSchema);
   const setup = fallbackTypeSetup<T, S, F>(schema, widget, registry.widgets, depth);
   const kept = uiState.fallbackType(fieldPath, setup.selector);
@@ -320,7 +320,7 @@ export function fallbackUiType<T, S extends StrictRJSFSchema, F extends FormCont
  */
 function getValueSchema<S extends StrictRJSFSchema = RJSFSchema>(
   schema: S,
-  type: JSONSchema7TypeName,
+  type: SchemaTypeName,
   title: string,
   isLabelled: boolean,
 ): S {
@@ -392,7 +392,7 @@ function getValueUiSchema<
   F extends FormContextType = FormContextType,
 >(
   schema: S,
-  type: JSONSchema7TypeName,
+  type: SchemaTypeName,
   uiSchema: UiSchema<T, S, F> | undefined,
   widgets: Registry<T, S, F>['widgets'],
 ): UiSchema<T, S, F> {
@@ -422,7 +422,7 @@ const DECIMAL_NOTATION = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
  * @param canHoldNothing - Whether the place the value is stored at can leave it out, as an object property can and an
  *   array item or an `additionalProperties` entry cannot
  */
-function castToNewType<T = unknown>(formData: T, newType: JSONSchema7TypeName, canHoldNothing: boolean): T {
+function castToNewType<T = unknown>(formData: T, newType: SchemaTypeName, canHoldNothing: boolean): T {
   switch (newType) {
     case 'string':
       // A value of any other shape has no text form a user would have typed: `String()` would put the literal

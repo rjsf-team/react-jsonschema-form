@@ -1,4 +1,3 @@
-import type { ErrorSchema, FieldPath, FieldPathList, GenericObjectType, ValidationData } from '@rjsf/utils';
 import {
   ERRORS_KEY,
   fieldPathFromList,
@@ -6,11 +5,13 @@ import {
   getByPath,
   isPlainObject,
   mergeObjects,
+  pathToProperty,
   propertyToPath,
   replaceEqualDeep,
   setByPath,
   setOwn,
 } from '@rjsf/utils';
+import type { ErrorSchema, FieldPath, FieldPathList, GenericObjectType, ValidationData } from '@rjsf/utils';
 
 import { ADDITIONAL_PROPERTY_KEY_REMOVE } from './constants.ts';
 import { copyAlongPath, getAt, isPathPrefix, replaceErrorSchemaNode } from './dataPaths.ts';
@@ -75,6 +76,11 @@ export interface AnnouncedMove {
    * made there hold for the copy too. A key it added that copies nothing, as an added item, has none
    */
   sourceKeyOf?: KeyMove;
+  /** The keys of the container the move leaves cleared that the form keeps cleared, as it keeps a field the user
+   * cleared: an option switch's `discriminator` property, whose value named the option switched away from, so a
+   * `default` written back there would name that option again
+   */
+  clearedKeys?: readonly string[];
   /** Where the fields' own errors under each key went, when not where the validator's did: an option switch drops
    * what was raised under a key the new option declares too, since another widget renders for it, while the
    * validator's errors there describe a constraint the new option may well share
@@ -208,7 +214,11 @@ export function moveErrorKeys<T>(
     if (newKey === undefined) {
       return [];
     }
-    const property = `.${[...pathOfError.slice(0, path.length), newKey, ...pathOfError.slice(path.length + 1)].join('.')}`;
+    const property = pathToProperty([
+      ...pathOfError.slice(0, path.length),
+      newKey,
+      ...pathOfError.slice(path.length + 1),
+    ]);
     // A stack that names the field by its title instead of its `property` says nothing of the key
     const isStackOfProperty = error.stack === `${error.property} ${error.message}`;
     return [{ ...error, property, stack: isStackOfProperty ? `${property} ${error.message}` : error.stack }];

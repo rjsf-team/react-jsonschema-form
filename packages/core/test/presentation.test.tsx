@@ -1,3 +1,4 @@
+import { errorId, fieldLabelId, helpId, optionHelpId, selectedOptionDescriptionId, titleId } from '@rjsf/utils';
 import type {
   ArrayFieldTemplateProps,
   FieldHelpProps,
@@ -11,12 +12,11 @@ import type {
   WidgetPresentationDeclaration,
   WidgetProps,
 } from '@rjsf/utils';
-import { errorId, fieldLabelId, helpId, optionHelpId, selectedOptionDescriptionId, titleId } from '@rjsf/utils';
 import { screen, within } from '@testing-library/react';
 
 import { generateTemplates, generateTheme, generateWidgets } from '../src/index.ts';
-import type { NoValFormProps } from './testUtils.tsx';
 import { createFormComponent, setupConsoleWarnSuppression } from './testUtils.tsx';
+import type { NoValFormProps } from './testUtils.tsx';
 
 const { FieldTemplate: CoreFieldTemplate } = generateTemplates();
 const {
@@ -1955,8 +1955,8 @@ describe('a widget rendering a group of controls', () => {
 
   it.each<[string, number | undefined, string]>([
     ['its checked star', 3, '3 stars'],
-    ['its first star where none is checked', undefined, '0 stars'],
-    ['its first star where its value matches no star', 7, '0 stars'],
+    ['its first star where none is checked', undefined, '1 star'],
+    ['its first star where its value matches no star', 7, '1 star'],
   ])('autofocuses %s under ui:autofocus', (_, value, name) => {
     createFormComponent({
       schema: { type: 'object', properties: { foo: { type: 'integer', title: 'Foo' } } },

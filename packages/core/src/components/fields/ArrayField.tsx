@@ -1,17 +1,4 @@
 import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type {
-  ArrayFieldItemButtonProps,
-  ArrayFieldTemplateProps,
-  ErrorSchema,
-  FieldPath,
-  FieldProps,
-  FormContextType,
-  Registry,
-  RJSFSchema,
-  StrictRJSFSchema,
-  UiSchema,
-  UIOptionsType,
-} from '@rjsf/utils';
 import {
   getByPath,
   toPath,
@@ -35,6 +22,19 @@ import {
   TranslatableString,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type {
+  ArrayFieldItemButtonProps,
+  ArrayFieldTemplateProps,
+  ErrorSchema,
+  FieldPath,
+  FieldProps,
+  FormContextType,
+  Registry,
+  RJSFSchema,
+  StrictRJSFSchema,
+  UiSchema,
+  UIOptionsType,
+} from '@rjsf/utils';
 
 import useReadFieldData from '../../hooks/useReadFieldData.ts';
 import useSendMove from '../../hooks/useSendMove.ts';
@@ -55,6 +55,7 @@ import {
   storedValue,
   withFallbackItems,
   withGlobalUiOptions,
+  withRenderedOptionEntries,
 } from './fieldWidgetUtils.ts';
 import OwnTitleAndDescription from './OwnTitleAndDescription.tsx';
 import { useSchemaFieldPlan } from './SchemaField.tsx';
@@ -320,7 +321,12 @@ function ArrayAsMultiSelect<
   // For computing `enumOptions`, fallback to the array property's uiSchema if there is no `items` schema
   // Avoids a breaking change reported in https://github.com/rjsf-team/react-jsonschema-form/issues/4985
   const itemsUiSchema = (uiSchema?.items ?? uiSchema) as UiSchema<T[], S, F>;
-  const enumOptions = optionsList<T[], S, F>(itemsSchema, itemsUiSchema);
+  // Memoized since tracing the entries compares each option with each written one
+  const orderedItemsUiSchema = useMemo(
+    () => withRenderedOptionEntries<T[], S, F>(itemsUiSchema, itemsSchema, registry.rootSchema),
+    [itemsUiSchema, itemsSchema, registry.rootSchema],
+  );
+  const enumOptions = optionsList<T[], S, F>(itemsSchema, orderedItemsUiSchema);
   const {
     widget = ARRAY_MODE_DEFAULT_WIDGETS.multiSelect,
     title: uiTitle,
@@ -679,7 +685,6 @@ function ArrayFieldItemInner<
   onBlur: FieldProps<T[], S, F>['onBlur'];
   onFocus: FieldProps<T[], S, F>['onFocus'];
   onChange: FieldProps<T[], S, F>['onChange'];
-  totalItems: number;
   handleAddItem: (event: ArrayButtonEvent, index?: number) => void;
   handleCopyItem: (event: ArrayButtonEvent, index: number) => void;
   handleRemoveItem: (event: ArrayButtonEvent, index: number) => void;
@@ -710,7 +715,6 @@ function ArrayFieldItemInner<
     onBlur,
     onFocus,
     onChange,
-    totalItems,
     title,
     itemName,
     handleAddItem,
@@ -846,7 +850,6 @@ function ArrayFieldItemInner<
       hasMoveDown: has.moveDown,
       hasRemove: has.remove,
       index,
-      totalItems,
       onAddItem,
       onCopyItem,
       onRemoveItem,
@@ -862,7 +865,6 @@ function ArrayFieldItemInner<
     disabled: lockedDisabled,
     hasToolbar: has.toolbar,
     index,
-    totalItems,
     readonly: lockedReadonly,
     registry,
     schema: itemSchema,
@@ -985,7 +987,6 @@ function NormalArray<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F ext
         autofocus: autofocus && index === 0,
         onBlur,
         onFocus,
-        totalItems: keyedFormData.length,
         handleAddItem,
         handleCopyItem,
         handleRemoveItem,
@@ -1123,7 +1124,6 @@ function FixedArray<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
         autofocus: autofocus && index === 0,
         onBlur,
         onFocus,
-        totalItems: keyedFormData.length,
         onChange,
         handleAddItem,
         handleCopyItem,

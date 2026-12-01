@@ -1,3 +1,4 @@
+import { getByPath, retrieveSchema } from '../../../src/index.ts';
 import type { RJSFSchema } from '../../../src/index.ts';
 import replaceEqualDeep from '../../../src/replaceEqualDeep.ts';
 import parseSchemaGraph from '../../../src/schema/graph/parseSchemaGraph.ts';
@@ -8,6 +9,8 @@ import {
   rootProvenance,
   stamp,
 } from '../../../src/schema/graph/provenance.ts';
+import { retrievedRootOf } from '../../../src/schema/retrieveSchema.ts';
+import getTestValidator from '../../testUtils/getTestValidator.ts';
 
 const root: RJSFSchema = {
   definitions: { node: { type: 'object', properties: { child: { $ref: '#/definitions/node' } } } },
@@ -117,5 +120,43 @@ describe('provenance', () => {
     const previous = { child: stamp({ type: 'string' }, rootProvenance(graph, seeds)) };
     const next = { child: stamp({ type: 'string' }, rootProvenance(graph, [{ node: graph.root, refPath: [] }])) };
     expect(replaceEqualDeep(previous, next)).toBe(previous);
+  });
+});
+
+describe('retrievedRootOf()', () => {
+  const context = { validator: getTestValidator({}) };
+  const o: RJSFSchema = { type: 'object', properties: { b: { type: 'string' } } };
+  const form: RJSFSchema = {
+    type: 'object',
+    if: { properties: { a: { const: 'x' } }, required: ['a'] },
+    then: { properties: { t: { type: 'string' } } },
+    properties: { a: { type: 'string' }, o },
+  };
+
+  it('is the root a schema retrieveSchema() handed out for the root’s own field was retrieved from', () => {
+    const retrieved = retrieveSchema(context, form, form, { a: 'x' });
+    expect(retrievedRootOf(retrieved)).toBe(form);
+    expect(retrievedRootOf(replaceEqualDeep(retrieveSchema(context, form, form, { a: 'y' }), retrieved))).toBe(form);
+  });
+
+  it.each<[string, () => RJSFSchema]>([
+    ['the root itself', () => form],
+    [
+      'a field below the root',
+      () =>
+        retrieveSchema(
+          context,
+          getByPath<RJSFSchema>(retrieveSchema(context, form, form, {}), ['properties', 'o']),
+          form,
+          {},
+        ),
+    ],
+    ['a schema retrieved against a root it is not', () => retrieveSchema(context, o, form, {})],
+    [
+      'a copy made of a retrieved root with keywords of its own',
+      () => ({ ...retrieveSchema(context, form, form, {}), title: 'T' }),
+    ],
+  ])('is undefined for %s', (_, schemaOf) => {
+    expect(retrievedRootOf(schemaOf())).toBeUndefined();
   });
 });

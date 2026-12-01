@@ -1,4 +1,5 @@
 import type { ChangeEvent } from 'react';
+import { acceptAttribute, getTemplates, TranslatableString, useFileWidgetProps } from '@rjsf/utils';
 import type {
   FileInfoType,
   FormContextType,
@@ -8,7 +9,6 @@ import type {
   UiSchema,
   WidgetProps,
 } from '@rjsf/utils';
-import { acceptAttribute, getTemplates, TranslatableString, useFileWidgetProps } from '@rjsf/utils';
 
 import RichDescription from '../RichDescription.tsx';
 

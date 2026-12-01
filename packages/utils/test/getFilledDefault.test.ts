@@ -1,5 +1,13 @@
+import {
+  ADDITIONAL_PROPERTY_FLAG,
+  childFillOf,
+  getByPath,
+  getDefaultFormState,
+  getFieldDefault,
+  getFilledDefault,
+  retrieveSchema,
+} from '../src/index.ts';
 import type { FieldFill, RJSFSchema, SchemaContext } from '../src/index.ts';
-import { childFillOf, getDefaultFormState, getFieldDefault, getFilledDefault, retrieveSchema } from '../src/index.ts';
 import { check } from './schema/graph/miniValidator.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';
 
@@ -510,22 +518,19 @@ describe('getFilledDefault() writes an object default key by key, as the fill bu
     expect(getFilledDefault(descendantWins, schema, {}, fillOf(undefined))).toEqual({ a: 1 });
   });
 
-  // The fill matches a field holding no data by its own default, so an inherited one picks no option
+  // The fill matches a field holding no data and no default of its own by the one it inherits
   it.each([
-    { context: descendantWins, expected: undefined },
-    { context: ancestorWins, expected: { y: 1 } },
-  ])(
-    'picks the option its own default matches, not the inherited one, by nestedDefaultsPrecedence',
-    ({ context, expected }) => {
-      const schema: RJSFSchema = {
-        type: 'object',
-        additionalProperties: false,
-        oneOf: [{ properties: { x: { type: 'number' } } }, { properties: { y: { type: 'number' } } }],
-      };
+    { name: 'descendantWins', context: descendantWins },
+    { name: 'ancestorWins', context: ancestorWins },
+  ])('picks the option the inherited default matches under $name', ({ context }) => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      additionalProperties: false,
+      oneOf: [{ properties: { x: { type: 'number' } } }, { properties: { y: { type: 'number' } } }],
+    };
 
-      expect(getFilledDefault(context, schema, schema, fillOf({ y: 1 }, optional))).toEqual(expected);
-    },
-  );
+    expect(getFilledDefault(context, schema, schema, fillOf({ y: 1 }, optional))).toEqual({ y: 1 });
+  });
 });
 
 describe('getFilledDefault() reads what the fill writes', () => {
@@ -688,6 +693,22 @@ describe('getFilledDefault() reads what the fill writes', () => {
     expect(readAt(descendantWins, root, path)).toBeUndefined();
   });
 
+  it("reads nothing for a field an else's const fills, though the option it shows declares a default", () => {
+    for (const fill of [{}, { isRequired: true }]) {
+      for (const otherwise of [2, 3]) {
+        const schema: RJSFSchema = {
+          type: ['number', 'null'],
+          oneOf: [{ type: 'number', default: 2 }],
+          if: { type: 'null' },
+          then: { const: null },
+          else: { const: otherwise },
+        };
+        expect(getDefaultFormState(descendantWins, { schema, rootSchema: schema })).toBe(otherwise);
+        expect(getFilledDefault(descendantWins, schema, schema, fill)).toBeUndefined();
+      }
+    }
+  });
+
   it('hands the children of an object const beside options the const, not the option fold', () => {
     const root: RJSFSchema = {
       type: 'object',
@@ -742,6 +763,100 @@ describe('getFilledDefault() reads what the fill writes', () => {
     // A schema the caller resolved otherwise than the parent's fill read it, which a child reading data may be
     const resolved: RJSFSchema = { type: 'string', default: 'resolved' };
     expect(getFilledDefault(context, resolved, root, fill)).toBe('resolved');
+  });
+
+  it("fills a child whose name a pattern reading data matches by itself, not off its parent's fill", () => {
+    const root: RJSFSchema = {
+      type: 'object',
+      properties: { c: { type: 'string' } },
+      patternProperties: { '^c': { if: { minLength: 1 }, then: { default: 'then' } } },
+      default: { c: 'object' },
+    };
+    const context: SchemaContext = { validator: answering() };
+    const fill = childFillOf(context, root, root, {}, 'c');
+    expect(getFilledDefault(context, { type: 'string', default: 'resolved' }, root, fill)).toBe('resolved');
+  });
+
+  it.each(['additionalProperties', 'unevaluatedProperties'] as const)(
+    "fills an extra key its parent's %s reading data fills by itself, not off its parent's fill",
+    (keyword) => {
+      const root: RJSFSchema = {
+        type: 'object',
+        properties: { c: { type: 'string', [ADDITIONAL_PROPERTY_FLAG]: true } as RJSFSchema },
+        [keyword]: { if: { minLength: 1 }, then: { default: 'then' } },
+        default: { c: 'object' },
+      };
+      const context: SchemaContext = { validator: answering() };
+      const fill = childFillOf(context, root, root, {}, 'c');
+      expect(getFilledDefault(context, { type: 'string', default: 'resolved' }, root, fill)).toBe('resolved');
+    },
+  );
+
+  it.each(['additionalProperties', 'unevaluatedProperties'] as const)(
+    "reads a declared property off its parent's fill though the parent's %s reads data",
+    (keyword) => {
+      const root: RJSFSchema = {
+        type: 'object',
+        properties: { c: { allOf: [{ type: 'string' }, { default: 'a' }] } },
+        [keyword]: { if: { minLength: 1 }, then: { default: 'then' } },
+        default: { c: 'p' },
+      };
+      const context: SchemaContext = { validator: answering() };
+      const fill = childFillOf(context, root, root, {}, 'c');
+      expect(getDefaultFormState(context, { schema: root, rootSchema: root })).toEqual({ c: 'p' });
+      expect(
+        getFilledDefault(context, retrieveSchema(context, root.properties!.c as RJSFSchema, root), root, fill),
+      ).toBe('p');
+    },
+  );
+
+  it.each<{ name: string; root: RJSFSchema; key: string }>([
+    {
+      name: 'an extra key a pattern matches, beside an additionalProperties',
+      root: {
+        type: 'object',
+        patternProperties: { '^x': { allOf: [{ type: 'string' }, { default: 'a' }] } },
+        additionalProperties: { if: { minLength: 1 }, then: { default: 'then' } },
+        default: { x1: 'p' },
+      },
+      key: 'x1',
+    },
+    {
+      name: 'an extra key a pattern matches, beside an unevaluatedProperties',
+      root: {
+        type: 'object',
+        patternProperties: { '^x': { allOf: [{ type: 'string' }, { default: 'a' }] } },
+        unevaluatedProperties: { if: { minLength: 1 }, then: { default: 'then' } },
+        default: { x1: 'p' },
+      },
+      key: 'x1',
+    },
+    {
+      name: 'an extra key beside an additionalProperties, with an unevaluatedProperties',
+      root: {
+        type: 'object',
+        additionalProperties: { allOf: [{ type: 'string' }, { default: 'a' }] },
+        unevaluatedProperties: { if: { minLength: 1 }, then: { default: 'then' } },
+        default: { x1: 'p' },
+      },
+      key: 'x1',
+    },
+    {
+      name: 'a declared property beside a pattern its name does not match',
+      root: {
+        type: 'object',
+        properties: { c: { allOf: [{ type: 'string' }, { default: 'a' }] } },
+        patternProperties: { '^z': { if: { minLength: 1 }, then: { default: 'then' } } },
+        default: { c: 'p' },
+      },
+      key: 'c',
+    },
+  ])("reads $name reading data off its parent's fill", ({ root, key }) => {
+    const context: SchemaContext = { validator: answering() };
+    const fill = childFillOf(context, root, root, {}, key);
+    const child = (root.properties?.[key] ?? root.patternProperties?.['^x'] ?? root.additionalProperties) as RJSFSchema;
+    expect(getDefaultFormState(context, { schema: root, rootSchema: root })).toEqual({ [key]: 'p' });
+    expect(getFilledDefault(context, retrieveSchema(context, child, root), root, fill)).toBe('p');
   });
 
   it("reads a child an ancestor's const or option default gives a value off its parent's fill", () => {
@@ -802,5 +917,74 @@ describe('getFilledDefault() reads what the fill writes', () => {
         childFillOf(descendantWins, tuple, root, tupleFill, 1),
       ),
     ).toBeUndefined();
+  });
+
+  it.each(
+    (
+      [
+        {
+          name: 'additionalProperties',
+          keywords: { additionalProperties: { allOf: [{ type: 'string' }, { default: 'a' }] } },
+        },
+        {
+          name: 'patternProperties',
+          keywords: { patternProperties: { '^c': { allOf: [{ type: 'string' }, { default: 'a' }] } } },
+        },
+        {
+          name: 'unevaluatedProperties',
+          keywords: { unevaluatedProperties: { allOf: [{ type: 'string' }, { default: 'a' }] } },
+        },
+        {
+          name: 'additionalProperties naming a $ref to an allOf',
+          keywords: {
+            $defs: { Extra: { allOf: [{ type: 'string' }, { default: 'a' }] } },
+            additionalProperties: { $ref: '#/$defs/Extra' },
+          },
+        },
+      ] satisfies { name: string; keywords: RJSFSchema }[]
+    ).flatMap((entry) => (['skipDefaults', 'populateDefaults'] as const).map((allOf) => ({ ...entry, allOf }))),
+  )(
+    "reads an extra key its object's retrieved schema stubs as the fill writes it, its $name holding an allOf, under $allOf (#5954)",
+    ({ keywords, allOf }) => {
+      const root: RJSFSchema = { type: 'object', default: { c: 'p' }, ...keywords };
+      const context: SchemaContext = { validator: answering(), defaultFormStateBehavior: { allOf } };
+      const filled = getDefaultFormState(context, { schema: root, rootSchema: root });
+      // `populateDefaults` merges the key's own `default` over the object's, as for a property the object declares
+      expect(filled).toEqual({ c: allOf === 'populateDefaults' ? 'a' : 'p' });
+      const retrieved = retrieveSchema(context, root, root, filled);
+      const stub = retrieveSchema(
+        context,
+        getByPath<RJSFSchema>(retrieved, ['properties', 'c']),
+        root,
+        getByPath(filled, ['c']),
+      );
+      expect(getFilledDefault(context, stub, root, childFillOf(context, retrieved, root, {}, 'c'))).toBe(
+        getByPath(filled, ['c']),
+      );
+    },
+  );
+
+  it("reads an extra key its object's default doesn't name by the default its stub declares, as the add button writes it (#5954)", () => {
+    const root: RJSFSchema = { type: 'object', additionalProperties: { type: 'string', default: 'x' } };
+    const formData = { d: 'u' };
+    const retrieved = retrieveSchema(descendantWins, root, root, formData);
+    const stub = getByPath<RJSFSchema>(retrieved, ['properties', 'd']);
+    expect(getFilledDefault(descendantWins, stub, root, childFillOf(descendantWins, retrieved, root, {}, 'd'))).toBe(
+      'x',
+    );
+  });
+
+  it("fills an object holding only extra keys its default doesn't name with none of them, as it holds no data (#5954)", () => {
+    const root: RJSFSchema = { type: 'object', additionalProperties: { type: 'string', default: 'x' } };
+    const retrieved = retrieveSchema(descendantWins, root, root, { d: 'x' });
+    expect(getFilledDefault(descendantWins, retrieved, root)).toBeUndefined();
+    expect(
+      getFilledDefault(
+        descendantWins,
+        getByPath<RJSFSchema>(retrieved, ['properties', 'd']),
+        root,
+        childFillOf(descendantWins, retrieved, root, {}, 'd'),
+      ),
+    ).toBe('x');
   });
 });

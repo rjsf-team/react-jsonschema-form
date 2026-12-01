@@ -1,6 +1,6 @@
 {
   "name": "@rjsf/daisyui",
-  "version": "7.0.0-beta.1",
+  "version": "7.0.0-beta.2",
   "description": "Daisy UI components for react-jsonschema-form",
   "main": "lib/index.js",
   "typings": "lib/index.d.ts",
@@ -55,5 +55,9 @@
     "access": "public"
   },
   "author": "Jason Vertrees <jason.vertrees@gmail.com>",
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "funding": {
+    "type": "opencollective",
+    "url": "https://opencollective.com/react-jsonschema-form"
+  }
 }

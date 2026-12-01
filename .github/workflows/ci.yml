@@ -75,6 +75,8 @@ jobs:
 
       - name: Check the build kept each 'use client' directive
         run: node scripts/checkUseClientBuild.mts
+      - name: Check the declarations' imports
+        run: node scripts/checkDeclarationImports.mts
 
       - if: matrix.node-version == steps.nvmrc.outputs.node-version
         uses: actions/upload-artifact@v7
@@ -142,5 +144,7 @@ jobs:
           keep_history: true
           target_branch: gh-pages
           build_dir: dist
+          # Pages would otherwise run Jekyll over the tree, which renders the upgrade guide's `.md` copies to `.html`.
+          jekyll: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

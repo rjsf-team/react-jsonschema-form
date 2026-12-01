@@ -1,13 +1,4 @@
 import { createRef, useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
-import type {
-  CustomValidator,
-  DefaultFormStateBehavior,
-  ErrorSchema,
-  FieldProps,
-  RJSFSchema,
-  UiSchema,
-  WidgetProps,
-} from '@rjsf/utils';
 import {
   besideOptionsId,
   bracketNameGenerator,
@@ -18,13 +9,21 @@ import {
   toFieldPath,
   toInputValue,
 } from '@rjsf/utils';
+import type {
+  CustomValidator,
+  DefaultFormStateBehavior,
+  ErrorSchema,
+  FieldProps,
+  RJSFSchema,
+  UiSchema,
+  WidgetProps,
+} from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { act, render } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
-import type { FormProps, FormRef, IChangeEvent } from '../src/index.ts';
 import Form from '../src/index.ts';
-import type { NoValFormProps } from './testUtils.tsx';
+import type { FormProps, FormRef, IChangeEvent } from '../src/index.ts';
 import {
   actWrappedDelayPromise,
   createComponent,
@@ -39,6 +38,7 @@ import {
   setupConsoleErrorSuppression,
   submitForm,
 } from './testUtils.tsx';
+import type { NoValFormProps } from './testUtils.tsx';
 import widgetsSchema from './widgets_schema.json' with { type: 'json' };
 
 const user = userEvent.setup();
@@ -181,7 +181,6 @@ describe('Live validation onBlur', () => {
           schema={schema}
           validator={validator}
           liveValidate='onBlur'
-          // oxlint-disable-next-line typescript/no-deprecated -- pins the v6 echo pattern, passing back what onChange reported as `formData`
           formData={value}
           onChange={(event) => setValue(event.formData ?? null)}
           // Recreated on every render of the parent, which is what makes the form see a changed identity prop on
@@ -224,7 +223,6 @@ describe('Live validation onBlur', () => {
             validator={validator}
             liveValidate={liveValidate}
             extraErrors={extraErrors}
-            // oxlint-disable-next-line typescript/no-deprecated -- pins the v6 echo pattern, passing back what onChange reported as `formData`
             formData={value}
             onChange={(event) => setValue(event.formData)}
           />
@@ -1050,7 +1048,6 @@ describe('Async errors', () => {
         <Form
           schema={schema}
           validator={validator}
-          // oxlint-disable-next-line typescript/no-deprecated -- pins the v6 echo pattern, passing back what onChange reported as `formData`
           formData={formData}
           onChange={({ formData: next }: IChangeEvent) => setFormData((next as Record<string, unknown>) ?? {})}
           extraErrors={extraErrors}
@@ -1155,7 +1152,6 @@ describe('Deriving state from changed props', () => {
           schema={schema}
           validator={validator}
           liveValidate='onChange'
-          // oxlint-disable-next-line typescript/no-deprecated -- pins the v6 echo pattern, passing back what onChange reported as `formData`
           formData={formData}
           onChange={(event) => setFormData(event.formData)}
           {...steps[step]}
@@ -1497,7 +1493,6 @@ describe('Committing a handler result', () => {
           schema={schema}
           validator={validator}
           liveValidate='onBlur'
-          // oxlint-disable-next-line typescript/no-deprecated -- pins the v6 echo pattern, passing back what onChange reported as `formData`
           formData={formData}
           onChange={(e) => setFormData(e.formData)}
           onBlur={() => {
@@ -1533,7 +1528,6 @@ describe('Committing a handler result', () => {
           <Form
             schema={{ type: 'string' }}
             validator={validator}
-            // oxlint-disable-next-line typescript/no-deprecated -- pins the v6 echo pattern, passing back what onChange reported as `formData`
             formData={formData}
             className={`changes-${changeCount}`}
             widgets={{ TextWidget: RecordingWidget }}
@@ -3324,7 +3318,6 @@ describe('initialFormData feature to prevent form reset', () => {
 
     const props: NoValFormProps = {
       schema,
-      // oxlint-disable-next-line typescript/no-deprecated -- pins the deprecated alias beside its `initialFormData` twin
       ...(formData !== undefined && { formData }),
     };
 
