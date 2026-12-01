@@ -346,4 +346,29 @@ describe.each([
 
     expect(errorListMessages(node)).toEqual([]);
   });
+
+  it.each<[string, RJSFSchema, string]>([
+    ['dependentRequired', { dependentRequired: { k: ['o'] } }, 'must have property o when property k is present'],
+    ['dependentSchemas', { dependentSchemas: { k: { required: ['o'] } } }, "must have required property 'o'"],
+  ])(
+    'reports a %s entry of an option merged beside dependencies, on a key the object declares',
+    async (_keyword, dependent, message) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { k: string },
+        dependencies: {},
+        oneOf: [{ properties: { o: string }, ...dependent }],
+      };
+      const { container, node } = createFormComponent({ schema, liveValidate: 'onChange' }, dialectValidator);
+
+      await user.type(input(container, 'root_k'), 'y');
+
+      expect(input(container, 'root_o')).not.toBeRequired();
+      expect(errorListMessages(node)).toEqual([message]);
+
+      await user.type(input(container, 'root_o'), 'z');
+
+      expect(errorListMessages(node)).toEqual([]);
+    },
+  );
 });

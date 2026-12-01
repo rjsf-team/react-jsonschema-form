@@ -1274,6 +1274,13 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
    * `mergeOptionLists()`
    */
   private closing: readonly object[] = [];
+  /** The `dependentRequired` and `dependentSchemas` entries the plan leaves unread, see `applyDependencies()`, by
+   * keyword and key. They are held apart from the parts being merged, which would let one schema's keyword replace
+   * another's: whichever seed, option, branch or `allOf` entry declares one, it speaks of the one field. A key several
+   * of them gave an entry for keeps what each demands, as a validator applies each: the keys of every list, and the
+   * `allOf` of the schemas
+   */
+  private readonly unread = new Map<string, Map<string, unknown>>();
 
   constructor(
     context: SchemaContext<S, F>,
@@ -1315,13 +1322,15 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       return [{ scope, part: scoped }];
     });
     const merged = this.mergeSeeds(expanded, 0);
+    const schema = this.unread.size > 0 ? markedAs({ ...merged.schema }, merged.schema) : merged.schema;
+    this.unread.forEach((kept, keyword) => Reflect.set(schema, keyword, Object.fromEntries(kept)));
     return {
       graph: this.graph,
       seeds,
       entries: this.entries,
       set: this.seen,
       setKey: [...this.seen].sort((a, b) => a - b).join(','),
-      schema: merged.schema,
+      schema,
       chains: merged.chains,
       choices: this.choices,
       checked: this.checked,
@@ -1768,10 +1777,11 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
    * disqualified by a property a later merge adds.
    *
    * An entry of `dependentRequired` or `dependentSchemas` whose key the data has and nothing declares, which the form
-   * doesn't read, stays under its keyword as written: a validator that knows the keyword still applies it, and the
-   * schema retrieved for the data stands in for the schema as written when that data is validated. An entry whose key
-   * the data lacks fails no validation of that data and is left out. So is every entry of draft-07's `dependencies`:
-   * code written for that keyword reads a retrieved schema as one that holds none.
+   * doesn't read, is set aside as `unread` for the plan's schema to hold under its keyword as written: a validator that
+   * knows the keyword still applies it, and the schema retrieved for the data stands in for the schema as written when
+   * that data is validated. An entry whose key the data lacks fails no validation of that data and is left out. So is
+   * every entry of draft-07's `dependencies`: code written for that keyword reads a retrieved schema as one that holds
+   * none.
    */
   private applyDependencies(part: Part<S>, keywords: Keywords<S>): Part<S> {
     const providers = DEPENDENCY_KEYWORDS.flatMap((keyword) => {
@@ -1814,12 +1824,15 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         }
       }
     }
-    for (const keyword of [DEPENDENT_REQUIRED_KEY, DEPENDENT_SCHEMAS_KEY]) {
-      const entries: unknown = Reflect.get(part.schema, keyword);
-      const unread = Object.entries(isObject(entries) ? entries : {}).filter(([key]) => held(key) && !declares(key));
-      if (unread.length > 0) {
-        const schema = { ...next.schema, [keyword]: Object.fromEntries(unread) };
-        next = { ...next, schema: markedAs(schema, next.schema) };
+    for (const { keyword, provider } of providers) {
+      const entries: unknown = keyword === DEPENDENCIES_KEY ? undefined : provider.node.raw[keyword];
+      const kept = this.unread.get(keyword) ?? new Map<string, unknown>();
+      for (const [key, entry] of Object.entries(isObject(entries) ? entries : {})) {
+        if (held(key) && !declares(key)) {
+          const both = [kept.get(key), entry];
+          const together = keyword === DEPENDENT_REQUIRED_KEY ? [...new Set(both.flat())] : { allOf: both };
+          this.unread.set(keyword, kept.set(key, kept.has(key) ? together : entry));
+        }
       }
     }
     return next;

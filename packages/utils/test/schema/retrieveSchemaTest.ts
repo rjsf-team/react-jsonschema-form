@@ -3602,6 +3602,109 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           additionalProperties: string,
         });
       });
+      describe('an entry left unread by a schema merged into the object', () => {
+        const open = { type: 'object', properties: { k: string }, additionalProperties: string } as const;
+        const merged = { ...open, properties: { k: string, o: string } };
+        const demandsO = { dependentSchemas: { k: { required: ['o'] } } };
+        const listsO = { dependentRequired: { k: ['o'] } };
+
+        it.each<[string, RJSFSchema, RJSFSchema]>([
+          [
+            'a oneOf option merged beside dependencies',
+            { dependencies: {}, oneOf: [{ properties: { o: string }, ...demandsO }] },
+            demandsO,
+          ],
+          [
+            'an anyOf option merged beside dependencies',
+            { dependencies: {}, anyOf: [{ properties: { o: string }, ...demandsO }] },
+            demandsO,
+          ],
+          [
+            "a merged option's dependentRequired",
+            { dependencies: {}, oneOf: [{ properties: { o: string }, ...listsO }] },
+            listsO,
+          ],
+          [
+            'an allOf entry beside dependencies',
+            { dependencies: {}, allOf: [{ properties: { o: string }, ...demandsO }] },
+            demandsO,
+          ],
+          [
+            'a then beside dependentRequired',
+            { dependentRequired: {}, if: {}, then: { properties: { o: string }, ...listsO } },
+            listsO,
+          ],
+          [
+            'an option of a dependencies entry',
+            {
+              dependencies: {
+                k: {
+                  properties: { k: string, o: string },
+                  dependentRequired: {},
+                  anyOf: [{ properties: { q: string }, ...demandsO }],
+                },
+              },
+            },
+            { properties: { ...merged.properties, q: string }, ...demandsO },
+          ],
+        ])('stays under its keyword when %s declares it on a key the object declares', (_, declaring, kept) => {
+          const schema: RJSFSchema = { ...open, ...declaring };
+          expect(retrieveSchema({ validator: testValidator }, schema, schema, { k: '1' })).toEqual({
+            ...merged,
+            ...kept,
+          });
+          expect(retrieveSchema({ validator: testValidator }, schema, schema, {})).toEqual({
+            ...open,
+            properties: expect.any(Object),
+          });
+        });
+
+        it('stays beside the entry the object itself leaves unread, when the entry that brings it is applied', () => {
+          const schema: RJSFSchema = {
+            ...open,
+            dependentSchemas: {
+              x: { required: ['a'] },
+              k: { properties: { o: string }, dependentSchemas: { y: { required: ['b'] } } },
+            },
+          };
+          expect(retrieveSchema({ validator: testValidator }, schema, schema, { k: '1', x: '2', y: '3' })).toEqual({
+            ...merged,
+            properties: {
+              ...merged.properties,
+              x: { type: 'string', [ADDITIONAL_PROPERTY_FLAG]: true },
+              y: { type: 'string', [ADDITIONAL_PROPERTY_FLAG]: true },
+            },
+            dependentSchemas: { x: { required: ['a'] }, y: { required: ['b'] } },
+          });
+        });
+
+        it.each<[string, (brought: RJSFSchema) => RJSFSchema, 0 | 1]>([
+          ['a merged option', (brought) => ({ dependencies: {}, oneOf: [brought] }), 1],
+          ['an allOf entry', (brought) => ({ allOf: [brought] }), 0],
+          ['a then', (brought) => ({ if: {}, then: brought }), 0],
+        ])(
+          'keeps what each entry demands where the object and %s leave one unread for the same key',
+          (_, bring, ownAt) => {
+            const demands = [{ required: ['a'] }, { required: ['b'] }];
+            const schema: RJSFSchema = {
+              ...open,
+              dependentRequired: { x: ['c'] },
+              dependentSchemas: { x: demands[0] },
+              ...bring({
+                properties: { o: string },
+                dependentRequired: { x: ['d', 'c'] },
+                dependentSchemas: { x: demands[1] },
+              }),
+            };
+            expect(retrieveSchema({ validator: testValidator }, schema, schema, { x: '1' })).toEqual({
+              ...merged,
+              properties: { ...merged.properties, x: { type: 'string', [ADDITIONAL_PROPERTY_FLAG]: true } },
+              dependentRequired: { x: ownAt === 0 ? ['c', 'd'] : ['d', 'c'] },
+              dependentSchemas: { x: { allOf: ownAt === 0 ? demands : demands.toReversed() } },
+            });
+          },
+        );
+      });
       it('keeps an unevaluatedProperties beside a dependentSchemas a keyword, and reads one beside a dependentRequired as closing the object', () => {
         const closed = { type: 'object', properties: { a: string }, unevaluatedProperties: false } as const;
         const beside = (dependent: RJSFSchema): RJSFSchema => ({ allOf: [{ ...closed, ...dependent }, {}] });
