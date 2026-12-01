@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Component, StrictMode, createRef, startTransition, useEffect, useLayoutEffect, useState } from 'react';
+import { getTemplates, getUiOptions } from '@rjsf/utils';
 import type {
   CustomValidator,
   DefaultFormStateBehavior,
@@ -10,14 +11,13 @@ import type {
   UiSchema,
   WidgetProps,
 } from '@rjsf/utils';
-import { getTemplates, getUiOptions } from '@rjsf/utils';
 import { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 
-import type { FormProps, IChangeEvent } from '../src/index.ts';
 import Form from '../src/index.ts';
+import type { FormProps, IChangeEvent } from '../src/index.ts';
 import {
   createFormComponent,
   describeRepeated,

@@ -11,8 +11,8 @@ import type {
 import validator from '@rjsf/validator-ajv8';
 import { render } from '@testing-library/react';
 
-import type { IChangeEvent } from '../src/index.ts';
 import Form from '../src/index.ts';
+import type { IChangeEvent } from '../src/index.ts';
 import { createFormRef } from './testUtils.tsx';
 
 interface MyData {

@@ -1,5 +1,5 @@
-import type { FormProps } from './components/Form.tsx';
 import Form from './components/Form.tsx';
+import type { FormProps } from './components/Form.tsx';
 import type { FormRef } from './components/FormRef.ts';
 import type {
   EventFormData,
@@ -9,17 +9,17 @@ import type {
   NestedBooleanValue,
   RJSFFormStatus,
 } from './components/IChangeEvent.ts';
-import type { RichDescriptionProps } from './components/RichDescription.tsx';
 import RichDescription from './components/RichDescription.tsx';
-import type { RichHelpProps } from './components/RichHelp.tsx';
+import type { RichDescriptionProps } from './components/RichDescription.tsx';
 import RichHelp from './components/RichHelp.tsx';
-import type { SchemaExamplesProps } from './components/SchemaExamples.tsx';
+import type { RichHelpProps } from './components/RichHelp.tsx';
 import SchemaExamples from './components/SchemaExamples.tsx';
+import type { SchemaExamplesProps } from './components/SchemaExamples.tsx';
 import type { CoreUiOptionsChecks } from './CoreUiOptionsChecks.ts';
-import type { OptionSelectionState } from './hooks/useOptionSelection.ts';
 import useOptionSelection from './hooks/useOptionSelection.ts';
-import type { ThemedForm, ThemeProps } from './withTheme.tsx';
+import type { OptionSelectionState } from './hooks/useOptionSelection.ts';
 import withTheme from './withTheme.tsx';
+import type { ThemedForm, ThemeProps } from './withTheme.tsx';
 
 export type {
   EventFormData,

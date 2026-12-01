@@ -1,3 +1,4 @@
+import { createFieldTitleLookup } from '@rjsf/utils';
 import type {
   ErrorSchema,
   FormValidation,
@@ -6,7 +7,6 @@ import type {
   UiSchema,
   ValidatorType,
 } from '@rjsf/utils';
-import { createFieldTitleLookup } from '@rjsf/utils';
 import type { ValidationError } from 'ata-validator';
 
 import { setupConsoleWarnSuppression } from '../../../testing/consoleSuppression.ts';

@@ -1,13 +1,3 @@
-import type {
-  CustomValidator,
-  ErrorSchema,
-  ErrorTransformer,
-  FormValidation,
-  RJSFSchema,
-  RJSFValidationError,
-  UiSchema,
-  ValidatorType,
-} from '@rjsf/utils';
 import {
   createSchemaUtils,
   ErrorSchemaBuilder,
@@ -21,6 +11,16 @@ import {
   retrieveSchema,
   ROOT_SCHEMA_PREFIX,
   SHARED_COPY_ID,
+} from '@rjsf/utils';
+import type {
+  CustomValidator,
+  ErrorSchema,
+  ErrorTransformer,
+  FormValidation,
+  RJSFSchema,
+  RJSFValidationError,
+  UiSchema,
+  ValidatorType,
 } from '@rjsf/utils';
 import type { Ajv, ErrorObject, SchemaValidateFunction } from 'ajv';
 import AjvDraft04 from 'ajv-draft-04';
@@ -47,8 +47,8 @@ import sharedCopyScoringTests, {
   draft04SharedCopyScoringTests,
 } from '../../utils/test/testUtils/sharedCopyScoringTests.ts';
 import customizeValidator from '../src/customizeValidator.ts';
-import type { Localizer } from '../src/index.ts';
 import * as pkg from '../src/index.ts';
+import type { Localizer } from '../src/index.ts';
 import AJV8Validator from '../src/validator.ts';
 import { expectWarn } from './harness/testData.ts';
 

@@ -1,6 +1,6 @@
 import { Box, Button, FieldsetRoot } from '@chakra-ui/react';
-import type { DateElementProp, FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import { DateElement, getGroupAttributes, TranslatableString, useAltDateWidgetProps } from '@rjsf/utils';
+import type { DateElementProp, FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 import { getChakra, labelledByOrNone } from '../utils.ts';
 

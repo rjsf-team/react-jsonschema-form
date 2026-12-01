@@ -1,5 +1,4 @@
 import { Box, Grid, GridItem } from '@chakra-ui/react';
-import type { FormContextType, ObjectFieldTemplateProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import {
   buttonId,
   descriptionId,
@@ -9,6 +8,7 @@ import {
   titleDrawsOptionalDataControl,
   titleId,
 } from '@rjsf/utils';
+import type { FormContextType, ObjectFieldTemplateProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 export default function ObjectFieldTemplate<
   T = unknown,

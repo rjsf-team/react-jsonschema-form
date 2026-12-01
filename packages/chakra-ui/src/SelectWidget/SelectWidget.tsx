@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef } from 'react';
-import type { SelectValueChangeDetails } from '@chakra-ui/react';
 import { createListCollection, Select as ChakraSelect } from '@chakra-ui/react';
-import type { FormContextType, IndexedEnumOptionType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
+import type { SelectValueChangeDetails } from '@chakra-ui/react';
 import {
   enumOptionSelectedValue,
   enumOptionValueDecoder,
@@ -20,6 +19,7 @@ import {
   widgetDrawsLabelText,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { FormContextType, IndexedEnumOptionType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 import { Field } from '../components/ui/field.tsx';
 import { SelectRoot, SelectTrigger, SelectValueText } from '../components/ui/select.tsx';

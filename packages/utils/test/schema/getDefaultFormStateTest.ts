@@ -1,14 +1,6 @@
 import { createDeepAllOfMerge } from '@x0k/json-schema-merge';
 import type { MockInstance } from 'vitest';
 
-import type {
-  CustomMergeAllOf,
-  DefaultFormStateBehavior,
-  FormFieldState,
-  GenericObjectType,
-  RJSFSchema,
-  UiSchema,
-} from '../../src/index.ts';
 import {
   createSchemaUtils,
   fieldPathFromList,
@@ -18,6 +10,14 @@ import {
   noop,
   resetLogOnce,
   retrieveSchema,
+} from '../../src/index.ts';
+import type {
+  CustomMergeAllOf,
+  DefaultFormStateBehavior,
+  FormFieldState,
+  GenericObjectType,
+  RJSFSchema,
+  UiSchema,
 } from '../../src/index.ts';
 import fieldShownOption from '../../src/schema/fieldShownOption.ts';
 import {

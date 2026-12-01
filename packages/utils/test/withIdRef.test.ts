@@ -1,4 +1,3 @@
-import type { RJSFSchema } from '../src/index.ts';
 import {
   createSchemaUtils,
   isSchemaObject,
@@ -6,6 +5,7 @@ import {
   rootSchemaIdOf,
   withRootIdRefPrefix,
 } from '../src/index.ts';
+import type { RJSFSchema } from '../src/index.ts';
 import { miniValidator } from './schema/graph/miniValidator.ts';
 import { PET_RESOURCE_SCHEMA } from './testUtils/testData.ts';
 

@@ -5,8 +5,8 @@ import { render, screen } from '@testing-library/react';
 import { duplicateIds } from '../../../testing/duplicateIds.ts';
 import { elementOf } from '../../../testing/elementOf.ts';
 import type { BaseInputTemplateMuiProps } from '../src/BaseInputTemplate/BaseInputTemplate.tsx';
-import type { MuiBaseInputTemplateProps, UiSchema as MuiUiSchema } from '../src/index.ts';
 import Form from '../src/index.ts';
+import type { MuiBaseInputTemplateProps, UiSchema as MuiUiSchema } from '../src/index.ts';
 
 describe('MUI Theme-Specific Props', () => {
   it('should apply mui props to BaseInputTemplate (TextField)', () => {

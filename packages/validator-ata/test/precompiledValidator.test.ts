@@ -1,4 +1,3 @@
-import type { ErrorSchema, FormValidation, RJSFSchema, RJSFValidationError, UiSchema } from '@rjsf/utils';
 import {
   createSchemaUtils,
   ErrorSchemaBuilder,
@@ -10,6 +9,7 @@ import {
   noop,
   retrieveSchema,
 } from '@rjsf/utils';
+import type { ErrorSchema, FormValidation, RJSFSchema, RJSFValidationError, UiSchema } from '@rjsf/utils';
 import type { ValidationError } from 'ata-validator';
 import type { Mock } from 'vitest';
 

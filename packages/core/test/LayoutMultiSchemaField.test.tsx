@@ -1,13 +1,3 @@
-import type {
-  EnumOptionsType,
-  FieldErrorProps,
-  FieldProps,
-  FieldTemplateProps,
-  GenericObjectType,
-  RJSFSchema,
-  ThemePresentation,
-  WidgetProps,
-} from '@rjsf/utils';
 import {
   ANY_OF_KEY,
   DEFAULT_KEY,
@@ -23,6 +13,16 @@ import {
   UI_FIELD_KEY,
   UI_OPTIONS_KEY,
   UI_WIDGET_KEY,
+} from '@rjsf/utils';
+import type {
+  EnumOptionsType,
+  FieldErrorProps,
+  FieldProps,
+  FieldTemplateProps,
+  GenericObjectType,
+  RJSFSchema,
+  ThemePresentation,
+  WidgetProps,
 } from '@rjsf/utils';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';

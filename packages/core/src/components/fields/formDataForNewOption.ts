@@ -1,14 +1,3 @@
-import type {
-  FieldFill,
-  FormContextType,
-  GenericObjectType,
-  GlobalUISchemaOptions,
-  RJSFSchema,
-  SchemaUtilsType,
-  StrictRJSFSchema,
-  UiSchema,
-  UiSchemaDefinitions,
-} from '@rjsf/utils';
 import {
   CONST_KEY,
   deepEquals,
@@ -25,6 +14,17 @@ import {
   isSchemaObject,
   mergeSchemas,
   toConstant,
+} from '@rjsf/utils';
+import type {
+  FieldFill,
+  FormContextType,
+  GenericObjectType,
+  GlobalUISchemaOptions,
+  RJSFSchema,
+  SchemaUtilsType,
+  StrictRJSFSchema,
+  UiSchema,
+  UiSchemaDefinitions,
 } from '@rjsf/utils';
 
 import { clearsIn, keepRecordedClears } from '../keepClears.ts';

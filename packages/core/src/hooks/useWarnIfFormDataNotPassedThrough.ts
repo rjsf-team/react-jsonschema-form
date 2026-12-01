@@ -1,6 +1,6 @@
 import { use, useEffect } from 'react';
-import type { FieldPath } from '@rjsf/utils';
 import { deepEquals, logOnce } from '@rjsf/utils';
+import type { FieldPath } from '@rjsf/utils';
 
 import FormDataContext from '../components/FormDataContext.ts';
 import fieldLabelForLog from '../fieldLabelForLog.ts';

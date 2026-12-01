@@ -1,5 +1,5 @@
-import type { WidgetPresentationDeclaration } from '../src/index.ts';
 import { mergeThemePresentation } from '../src/index.ts';
+import type { WidgetPresentationDeclaration } from '../src/index.ts';
 
 const EMPTY = { default: {}, widgets: {}, fields: {}, fieldDefault: {} };
 

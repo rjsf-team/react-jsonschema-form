@@ -1,6 +1,6 @@
 import { Box, Button } from '@chakra-ui/react';
-import type { CyclicSchemaExpandProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { expandButtonId, TranslatableString } from '@rjsf/utils';
+import type { CyclicSchemaExpandProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import { Alert } from '../components/ui/alert.tsx';
 

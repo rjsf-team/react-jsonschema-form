@@ -1,5 +1,5 @@
-import type { RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { ID_KEY, REF_KEY, schemaKey, getValidationSchemas, withRootIdRefPrefix } from '@rjsf/utils';
+import type { RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import type { Ajv } from 'ajv';
 // Node's ESM resolver has no directory-index lookup, so the file has to be named explicitly.
 import uri from 'ajv/dist/runtime/uri.js';

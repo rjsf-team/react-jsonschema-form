@@ -10,7 +10,6 @@
  * carrying an `$id`, which a precompiled validator has to have compiled.
  */
 
-import type { RJSFSchema } from '@rjsf/utils';
 import {
   getByPath,
   getClosestMatchingOption,
@@ -18,6 +17,7 @@ import {
   isPlainObject,
   retrieveSchema,
 } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
 import { Ajv2019 } from 'ajv/dist/2019.js';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 

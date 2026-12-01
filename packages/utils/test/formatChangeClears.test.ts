@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '../src/index.ts';
 import { formatChangeClears } from '../src/index.ts';
+import type { RJSFSchema } from '../src/index.ts';
 
 describe('formatChangeClears()', () => {
   it.each<[unknown, unknown, boolean]>([

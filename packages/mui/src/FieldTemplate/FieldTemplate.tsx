@@ -1,9 +1,8 @@
-import type { FormControlProps } from '@mui/material/FormControl';
 import FormControl from '@mui/material/FormControl';
+import type { FormControlProps } from '@mui/material/FormControl';
 import FormLabel from '@mui/material/FormLabel';
-import type { TypographyProps } from '@mui/material/Typography';
 import Typography from '@mui/material/Typography';
-import type { FieldTemplateProps, FormContextType, GenericObjectType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
+import type { TypographyProps } from '@mui/material/Typography';
 import {
   getTemplates,
   getUiOptions,
@@ -14,6 +13,7 @@ import {
   templateLabelFor,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { FieldTemplateProps, FormContextType, GenericObjectType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import { computeSxProps, getMuiProps } from '../util.ts';
 

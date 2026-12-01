@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '@rjsf/utils';
 import { retrieveSchema } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
 
 import createAtaInstance from '../src/createAtaInstance.ts';
 import type * as Instance from '../src/createAtaInstance.ts';

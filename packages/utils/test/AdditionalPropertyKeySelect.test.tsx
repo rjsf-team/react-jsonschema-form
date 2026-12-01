@@ -3,8 +3,8 @@ import { render } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 import { elementOf } from '../../../testing/elementOf.ts';
-import type { AdditionalPropertyKeySelectProps, Registry, RJSFSchema, WidgetProps } from '../src/index.ts';
 import { AdditionalPropertyKeySelect, toInputValue, widgetAriaProps } from '../src/index.ts';
+import type { AdditionalPropertyKeySelectProps, Registry, RJSFSchema, WidgetProps } from '../src/index.ts';
 
 function SelectWidget(props: WidgetProps) {
   const { id, options, value, disabled, readonly, required, onChange } = props;

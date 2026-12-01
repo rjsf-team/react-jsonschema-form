@@ -1,5 +1,5 @@
-import type { EnumOptionsType } from '../src/index.ts';
 import { enumOptionsSelectValue } from '../src/index.ts';
+import type { EnumOptionsType } from '../src/index.ts';
 import { ALL_OPTIONS, FALSY_OPTIONS } from './testUtils/testData.ts';
 
 describe('enumOptionsSelectValue()', () => {

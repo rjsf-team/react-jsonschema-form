@@ -6,9 +6,8 @@ import { act } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { Mock } from 'vitest';
 
-import type { FormRef, FormProps } from '../src/index.ts';
 import Form from '../src/index.ts';
-import type { NoValFormProps, RerenderType } from './testUtils.tsx';
+import type { FormRef, FormProps } from '../src/index.ts';
 import {
   createFormRef,
   describeRepeated,
@@ -18,6 +17,7 @@ import {
   setupConsoleWarnSuppression,
   submitForm,
 } from './testUtils.tsx';
+import type { NoValFormProps, RerenderType } from './testUtils.tsx';
 
 const user = userEvent.setup();
 

@@ -1,6 +1,6 @@
 import { getTestRegistry } from '@rjsf/core/testing';
-import type { RJSFSchema, WidgetProps } from '@rjsf/utils';
 import { englishStringTranslator, TranslatableString } from '@rjsf/utils';
+import type { RJSFSchema, WidgetProps } from '@rjsf/utils';
 import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 

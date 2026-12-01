@@ -1,7 +1,6 @@
 import type { ChangeEvent, FocusEvent } from 'react';
 import { useRef } from 'react';
 import { Stack } from '@chakra-ui/react';
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import {
   enumOptionSelectedValue,
   enumOptionsAutofocusIndex,
@@ -15,6 +14,7 @@ import {
   optionId,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 import { Field } from '../components/ui/field.tsx';
 import { Radio, RadioGroup } from '../components/ui/radio.tsx';

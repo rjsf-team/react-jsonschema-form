@@ -4,16 +4,9 @@ import type { FormHelperTextProps } from '@mui/material/FormHelperText';
 import type { InputProps as MuiInputProps } from '@mui/material/Input';
 import InputAdornment from '@mui/material/InputAdornment';
 import type { InputLabelProps as MuiInputLabelProps } from '@mui/material/InputLabel';
-import type { TextFieldOwnerState, TextFieldProps } from '@mui/material/TextField';
 import TextField from '@mui/material/TextField';
+import type { TextFieldOwnerState, TextFieldProps } from '@mui/material/TextField';
 import { SchemaExamples } from '@rjsf/core';
-import type {
-  BaseInputTemplateProps,
-  FormContextType,
-  GenericObjectType,
-  RJSFSchema,
-  StrictRJSFSchema,
-} from '@rjsf/utils';
 import {
   examplesId,
   getBaseInputProps,
@@ -26,8 +19,14 @@ import {
   widgetDrawsLabel,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type {
+  BaseInputTemplateProps,
+  FormContextType,
+  GenericObjectType,
+  RJSFSchema,
+  StrictRJSFSchema,
+} from '@rjsf/utils';
 
-import type { MuiSlotProps } from '../util.ts';
 import {
   describeByHelperText,
   getMuiProps,
@@ -38,6 +37,7 @@ import {
   withoutDisabled,
   withoutKeys,
 } from '../util.ts';
+import type { MuiSlotProps } from '../util.ts';
 
 type HtmlInputAttributes = React.InputHTMLAttributes<HTMLInputElement | HTMLTextAreaElement>;
 

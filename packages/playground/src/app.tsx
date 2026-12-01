@@ -14,8 +14,8 @@ import ataValidator, { customizeValidator as customizeAtaValidator } from '@rjsf
 import cfworkerValidator, { customizeValidator as customizeCfworkerValidator } from '@rjsf/validator-cfworker';
 import localize_es from 'ajv-i18n/localize/es/index.js';
 
-import type { PlaygroundProps } from './components/index.ts';
 import Playground from './components/index.ts';
+import type { PlaygroundProps } from './components/index.ts';
 import Layout from './layout/index.ts';
 import shadcnAmethystHaze from './themes/shadcn/amethyst-haze.css?url';
 import shadcnCaffeine from './themes/shadcn/caffeine.css?url';

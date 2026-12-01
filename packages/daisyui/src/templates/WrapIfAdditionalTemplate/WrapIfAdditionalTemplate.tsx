@@ -1,4 +1,3 @@
-import type { WrapIfAdditionalTemplateProps, StrictRJSFSchema, RJSFSchema, FormContextType } from '@rjsf/utils';
 import {
   ADDITIONAL_PROPERTY_FLAG,
   additionalKeyId,
@@ -11,6 +10,7 @@ import {
   isAdditionalRemoveDisabled,
   TranslatableString,
 } from '@rjsf/utils';
+import type { WrapIfAdditionalTemplateProps, StrictRJSFSchema, RJSFSchema, FormContextType } from '@rjsf/utils';
 
 /** The row of the key, the value and the remove button: `--rjsf-control-row` is the value's control row, past the key's
  * label. Both labels wrap, as daisyUI's `.label` doesn't, so a long one stays in its column rather than running into the

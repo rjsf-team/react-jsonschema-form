@@ -1,5 +1,5 @@
-import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
 import { createSchemaUtils, isSchemaObject } from '../../src/index.ts';
+import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
 import { PET_RESOURCE_SCHEMA } from './testData.ts';
 
 const DRAFT_2020_12 = 'https://json-schema.org/draft/2020-12/schema';

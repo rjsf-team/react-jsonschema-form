@@ -1,9 +1,9 @@
 import type { FocusEvent } from 'react';
 import { useCallback } from 'react';
-import type { ColorInputProps } from '@mantine/core';
 import { ColorInput } from '@mantine/core';
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
+import type { ColorInputProps } from '@mantine/core';
 import { labelValue, toInputValue, widgetDrawsLabel } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 import { cleanupOptions, getDescriptionProps, getWidgetError, useInputAriaProps, getRequiredProps } from '../utils.tsx';
 
