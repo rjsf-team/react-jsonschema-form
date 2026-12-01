@@ -13,13 +13,7 @@ import isFilesArray from './isFilesArray.ts';
 import isMultiSelect from './isMultiSelect.ts';
 import isSelect from './isSelect.ts';
 import omitExtraData from './omitExtraData.ts';
-import retrieveSchema, {
-  expandRefCycle,
-  getAdditionalPropertyType,
-  getScoringTarget,
-  getValidationTarget,
-  isValidOption,
-} from './retrieveSchema.ts';
+import retrieveSchema, { expandRefCycle, getAdditionalPropertyType, isValidOption } from './retrieveSchema.ts';
 import sanitizeDataForNewSchema, {
   constrainsAlike,
   constrainsAlikeAsideDefault,
@@ -49,8 +43,6 @@ export {
   getOpenPrefixLength,
   getPrefixLength,
   getUiRequiredErrorSchema,
-  getScoringTarget,
-  getValidationTarget,
   isFilesArray,
   isValidOption,
   isMultiSelect,
