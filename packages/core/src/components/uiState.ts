@@ -607,7 +607,7 @@ function movedEntries<V>(entries: Map<FieldPath, V>, container: FieldPathList, n
 }
 
 /** A copy of `entries` whose inner maps can be written without changing the original's */
-function copyOfLists<V>(entries: Map<FieldPath, Map<string, V>>): Map<FieldPath, Map<string, V>> {
+function copyOfLists<V>(entries: ReadonlyMap<FieldPath, ReadonlyMap<string, V>>): Map<FieldPath, Map<string, V>> {
   return new Map([...entries].map(([path, lists]) => [path, new Map(lists)]));
 }
 
@@ -760,6 +760,14 @@ export function createUiState() {
         }
       }
     },
+    /** Puts the option selections back to the ones a baseline was taken under, as `reset()` does: a pick made since
+     * belongs to the data the reset replaces. The selections are copied, so what the form records in them from here
+     * on leaves the baseline's as they are for the next `reset()`
+     */
+    resetSelections: (baseline: BaselineSelections) => {
+      selections = copyOfLists(baseline);
+      notify();
+    },
     isExpanded: (path: FieldPath) => expanded.has(path),
     expand: (path: FieldPath) => {
       expanded.add(path);
@@ -804,11 +812,23 @@ export type UiState = ReturnType<typeof createUiState>;
 /** What deriving data reads of a `UiState`: the option selected for a list, and whether a cycle is expanded */
 export type UiStateReader = Pick<UiState, 'selection' | 'isExpanded'>;
 
+/** The option selections a baseline was taken under, by the path of the field and its option list */
+export type BaselineSelections = ReadonlyMap<FieldPath, ReadonlyMap<string, OptionSelection>>;
+
+/** What deriving a baseline reads, and the selections `reset()` puts back in the form along with the baseline's data */
+export interface BaselineUiState extends UiStateReader {
+  readonly selections: BaselineSelections;
+}
+
+function withSelections(uiState: UiState, selections: BaselineSelections): BaselineUiState {
+  return { selection: (path, list) => selections.get(path)?.get(list), isExpanded: uiState.isExpanded, selections };
+}
+
 /** `uiState` with no option selected, for the baseline the form mounted with: it was derived when the form showed the
  * options its own data matched, so the options the user picked since are the edited data's, not the baseline's
  */
-export function withoutSelections(uiState: UiState): UiStateReader {
-  return { selection: () => undefined, isExpanded: uiState.isExpanded };
+export function withoutSelections(uiState: UiState): BaselineUiState {
+  return withSelections(uiState, new Map());
 }
 
 /** `baselineUiState` with the selections of `uiState` that hold for the baseline's data at their field in place of its
@@ -873,18 +893,18 @@ export function withSelectionsHeldForValidated(
   };
 }
 
-/** `uiState` with the options selected now and never the ones picked later, for the baseline `reset()` derives under
- * the options the form shows at the reset. Each holds for the reset's data, as once the form renders it, so the snapshot
- * keeps none of the data from before the reset
+/** `uiState` with the options selected now and never the ones picked later, for the baseline `reset(saved)` derives
+ * under the options the form shows at the reset, which a later `reset()` goes back to. Each holds for the reset's data,
+ * as once the form renders it, so the snapshot keeps none of the data from before the reset
  *
  * @param uiState - The form's option selections and cycle expansions
  * @param dataAt - The reset's data at a field's path
  * @returns - The selections as of now, for the baseline
  */
-export function withSelectionsAsOf(uiState: UiState, dataAt: (path: FieldPathList) => unknown): UiStateReader {
+export function withSelectionsAsOf(uiState: UiState, dataAt: (path: FieldPathList) => unknown): BaselineUiState {
   const { selections } = uiState.save();
   holdForRendered(selections, dataAt);
-  return { selection: (path, list) => selections.get(path)?.get(list), isExpanded: uiState.isExpanded };
+  return withSelections(uiState, selections);
 }
 
 /** The selections and expansions `snapshot` saved, read with the switch at `path` undone: the latest pick there, which

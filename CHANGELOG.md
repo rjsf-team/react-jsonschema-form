@@ -7,6 +7,10 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 # 7.0.0-beta.3
 
+## @rjsf/core
+
+- **BREAKING CHANGE:** Change `FormRef.reset()` to show each `anyOf`/`oneOf` field on the option a form mounting on the seed shows, or the one it showed after the last `reset(saved)`, where it kept the option the user picked if the data fit both. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/reset-shows-the-option-a-mount-on-the-seed-shows) ([#6008](https://github.com/rjsf-team/react-jsonschema-form/pull/6008), [#5944](https://github.com/rjsf-team/react-jsonschema-form/issues/5944))
+
 ## @rjsf/validator-ajv8
 
 - Add the `@rjsf/validator-ajv8/2019` and `@rjsf/validator-ajv8/2020` entry points, whose default export and `customizeValidator()` validate JSON Schema 2019-09 and 2020-12, so an app no longer imports an Ajv class from `ajv` for them ([#6009](https://github.com/rjsf-team/react-jsonschema-form/pull/6009), [#3750](https://github.com/rjsf-team/react-jsonschema-form/issues/3750))

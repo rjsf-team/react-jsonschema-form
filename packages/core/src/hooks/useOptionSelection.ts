@@ -191,10 +191,10 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
  * holds the data's value first. A selection holds for the data the form last rendered under it and the data the
  * form's own changes leave at the field, so neither an edit inside the option, an edit to a property of the object's
  * own that the options cannot disagree about, nor an edit `transformChange` refuses changes it. Other data, such as
- * `setFieldValue()`'s, a reset, a `transformChange` that rewrites a switch, or an edit to a property of the object's own
- * that they can disagree about, is matched again, with the selection preferred where it fits the data as well as any
- * other option, as `getClosestMatchingOption()` ranks a tie, and so is the data after it until the user switches or
- * makes an edit that holds the option then shown.
+ * `setFieldValue()`'s, the data passed to `reset(saved)`, a `transformChange` that rewrites a switch, or an edit to a
+ * property of the object's own that they can disagree about, is matched again, with the selection preferred where it
+ * fits the data as well as any other option, as `getClosestMatchingOption()` ranks a tie, and so is the data after it
+ * until the user switches or makes an edit that holds the option then shown.
  * Data holding a value for the declared discriminator stays under the selected option where it pins that value, or
  * no option pins it and the selected option matches the data, see `matchesOption()`, or none does, or the selection
  * was picked or shown for that value and the option matches it, switches to the option pinning it where only one does
