@@ -16,6 +16,19 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 - Fix `getItemSchema()`, `getDefaultFormState()`, `omitExtraData()` and `sanitizeDataForNewSchema()` reading the items past a `prefixItems` or `items` tuple as undescribed where only `unevaluatedItems` describes them ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
 - Fix `retrieveSchema()` and `getDefaultFormState()` throwing `Could not find a definition` for a `$ref` to an `$anchor` where the root schema declares no `$schema` ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
+- Fix `createFieldTitleLookup()` finding no title for a field under a `$ref` to an `$anchor` where the root schema declares no `$schema`, so `applyValidatorErrorTitles()` left its key in the error's message ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
+
+## @rjsf/validator-ajv8
+
+- Fix errors under a `$ref` to an `$anchor` not naming their property by the label the form shows it with, where the root schema declares no `$schema` ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
+
+## @rjsf/validator-ata
+
+- Fix errors under a `$ref` to an `$anchor` not naming their property by the label the form shows it with, where the root schema declares no `$schema` ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
+
+## @rjsf/validator-cfworker
+
+- Fix errors under a `$ref` to an `$anchor` not naming their property by the label the form shows it with, where the root schema declares no `$schema` ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
 
 # 7.0.0-beta.2 (2026-11-30)
 
