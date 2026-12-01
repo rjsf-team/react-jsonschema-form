@@ -16,11 +16,11 @@ affects: [data, code]
 
 ## Change
 
-`@rjsf/validator-ata` now needs `ata-validator` 1.66.0, where 6.x took any version from 1.56.0, so a 6.x install could already resolve it. A `$ref` that names nothing has no answer, and earlier versions failed only the subschema holding it. Under `not`, an `if` or a `oneOf` branch that failure could turn into a pass, so `{ not: { $ref: '#/definitions/none' } }` accepted every value. A `$ref` naming nothing inside an extra schema reached through another `$ref` accepted every value too.
+`@rjsf/validator-ata` now needs `ata-validator` 1.66.0, where 6.x took any version from 1.56.0, so a 6.x install could already resolve it. A `$ref` that names nothing has no answer, and earlier versions failed only the subschema holding it. Under `not`, an `if`, a `oneOf` branch, or a `contains` with `maxContains` and `minContains: 0`, that failure could turn into a pass, so `{ not: { $ref: '#/definitions/none' } }` accepted every value. A `$ref` naming nothing inside an extra schema reached through another `$ref` accepted every value too.
 
 Data that reaches such a `$ref` now fails validation, in one of two ways:
 
-- Under `not`, an `if`, a `oneOf` branch, a `contains` with `maxContains`, or a schema with `unevaluatedProperties` or `unevaluatedItems`, the whole validation fails with the one error `cannot resolve $ref #/definitions/none` on the root, and no other errors are reported. This holds for a `$ref` in your schema and in an extra schema. Under `not`, an `if` or a `oneOf` branch the data used to pass. Under the other three it already failed, with the error on the item or the field and the form's other errors beside it.
+- Under `not`, an `if`, a `oneOf` branch, a `contains` with `maxContains`, or a schema with `unevaluatedProperties` or `unevaluatedItems`, the whole validation fails with the one error `cannot resolve $ref #/definitions/none` on the root, and no other errors are reported. This holds for a `$ref` in your schema and in an extra schema. Under `not`, an `if`, a `oneOf` branch, or a `contains` with `maxContains` and `minContains: 0`, the data used to pass. Under the others it already failed, with the error on the item or the field and the form's other errors beside it.
 - Anywhere else in an extra schema, such as one reached through a property's `$ref`, the field holding the `$ref` fails with that error, and the form's other errors are reported as usual.
 
 A form whose data does not reach the `$ref` validates as before. `compileSchemaValidatorsCode()` compiles no function for such a schema, so a precompiled validator throws `was not compiled to a standalone validator`, as it already did for a `$ref` that names nothing in the root.
