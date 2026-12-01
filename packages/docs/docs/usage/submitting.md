@@ -217,6 +217,8 @@ After a save, call `reset(saved)` on the form's ref with the data you saved. Tha
 
 That makes `saved` the seed for good, as `reset(values)` replaces the default values in react-hook-form and TanStack Form. `reset(undefined)` is the same call as `reset()`. To start on another record, pass it: `reset(record)`, or `reset({})` for a blank form whose data is an object, which fills in the schema's defaults as `initialFormData={{}}` would on mount. To go back to the props' seed, such as after `initialFormData` changes to another record, or to a blank form whose data isn't an object, remount the form under a `key`.
 
+The option an [`anyOf`/`oneOf` field](../json-schema/oneof.md) shows goes back with the data. `reset()` puts each field back on the option it showed for the data it goes back to, whatever the user picked since: the option the last `reset(saved)` left it on, or else the one a form mounting on the seed shows. An option the user picked stays picked through `reset(saved)` where the saved data still fits it, so the call after a save doesn't move them off the option they saved under, and a later `reset()` returns to it. Where the saved data fits another option better, the field shows that one. The same goes for another record passed to `reset(record)`: to open it on the options a mount shows, remount the form under a `key`.
+
 The fields stay editable while a save is pending, so the user may change the data after submitting it. `reset(saved)` alone would replace those edits with the saved data. `getFormData()` returns the very object `onSubmit` was given until an edit replaces it, so compare the two by reference, and apply the newer data again as an edit on top of the saved baseline:
 
 ```tsx

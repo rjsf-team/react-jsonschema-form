@@ -897,8 +897,8 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
     },
 
     /** Resets the form, see `FormRef.reset()`: re-derives its data from the seed the way an initial render does, makes
-     * it the baseline, clears every error and the submit count and tells `onChange`. `extraErrors` are the props' and
-     * stay.
+     * it the baseline, clears every error and the submit count and tells `onChange`. Called with no seed, it puts the
+     * option selections back to the baseline's too. `extraErrors` are the props' and stay.
      */
     reset: (seed?: T) => {
       if (isDetached) {
@@ -908,9 +908,13 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
       const props = committedProps;
       const nextReset = seed !== undefined ? { seed } : resetSeed;
       const nextSeed = nextReset ? nextReset.seed : seedOf(props);
-      const committed = commit(settled((base) => applyReset(base, props, nextSeed)));
-      // Only once the seed derives: one that throws is not replayed by every later `reset()`, and leaves a pending
-      // submit pending
+      const reset = settled((base) => applyReset(base, props, nextSeed, seed !== undefined));
+      // Only once the seed derives: one that throws is not replayed by every later `reset()`, and leaves the options
+      // selected and a pending submit pending
+      if (seed === undefined) {
+        uiState.resetSelections(reset.baselineUiState.selections);
+      }
+      const committed = commit(reset);
       resetSeed = nextReset;
       attemptsBeforeReset = attempts;
       resets += 1;

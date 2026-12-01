@@ -40,8 +40,10 @@ export interface FormRef<T = unknown> {
    * the form is clean against. Pass the data a save stored, from the handler or action that saved it, so the form is
    * clean again without remounting. `seed` replaces the props' seed for every later `reset()`. Called with nothing, it
    * seeds the form from the data the last `reset(seed)` passed, or else from the props' `formData`, or else
-   * `initialFormData`. It also ends a pending submit, so the form takes a submit again even if the promise `onSubmit`
-   * returned never settles.
+   * `initialFormData`. The option an `anyOf`/`oneOf` field shows goes back with the data: called with nothing, to
+   * the one the last `reset(seed)` left it on, or else the one a form mounting on the seed shows, while `reset(seed)`
+   * keeps the option the user picked where `seed`'s data still fits it. It also ends a pending submit, so the form
+   * takes a submit again even if the promise `onSubmit` returned never settles.
    */
   reset(seed?: T): void;
   /** Sets the value of the field at `fieldPath`, either a dotted path or a `FieldPathList`. Use `''` or `[]` for the

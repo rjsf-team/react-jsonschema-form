@@ -861,6 +861,28 @@ describe('reset', () => {
     expect(handle.getFormData()).toEqual({ name: 'Alan', city: 'Oslo' });
   });
 
+  it('keeps the options picked when deriving the seed throws', async () => {
+    // A pick the data can't tell from the first option: the field holds nothing under either
+    const code: RJSFSchema = {
+      oneOf: [
+        { title: 'Text', type: 'string' },
+        { title: 'Number', type: 'number' },
+      ],
+    };
+    const schema: RJSFSchema = { ...guarded, properties: { ...guarded.properties, code } };
+    const { container, handle, rerender } = mountWithHandle({ schema, initialFormData: { name: 'Ada' } }, throwing);
+    const option = screen.getByRole('combobox');
+    await user.selectOptions(option, 'Number');
+    // The seed a `reset()` with no argument reads, which the mounted form ignores until then
+    rerender({ schema, initialFormData: { name: 'bad' } }, throwing);
+
+    expect(() => act(() => handle.reset())).toThrow('bad seed');
+    // The throw ends the `act()` before React renders, so the next edit is what shows the option the form is left on
+    await user.type(input(container, 'root_city'), 'x');
+
+    expect(option).toHaveDisplayValue('Number');
+  });
+
   it('keeps a pending submit pending when deriving the seed throws', async () => {
     const save = Promise.withResolvers<undefined>();
     const onSubmit = vi.fn().mockReturnValueOnce(save.promise);
