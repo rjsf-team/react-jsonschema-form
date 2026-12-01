@@ -1,4 +1,3 @@
-import type { FormContextType, ObjectFieldTemplateProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import {
   buttonId,
   descriptionId,
@@ -8,6 +7,7 @@ import {
   titleDrawsOptionalDataControl,
   titleId,
 } from '@rjsf/utils';
+import type { FormContextType, ObjectFieldTemplateProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { Col, Container, Row } from 'react-bootstrap';
 
 export default function ObjectFieldTemplate<

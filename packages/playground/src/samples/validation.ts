@@ -1,5 +1,5 @@
-import type { CustomValidator, ErrorTransformer, FormValidation } from '@rjsf/utils';
 import { isObject } from '@rjsf/utils';
+import type { CustomValidator, ErrorTransformer, FormValidation } from '@rjsf/utils';
 
 import type { Sample } from './Sample.ts';
 

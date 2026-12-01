@@ -1,14 +1,14 @@
 import type { ComponentType, ReactNode, RefObject } from 'react';
 import { Activity, createRef, useEffect, useState } from 'react';
-import type { ValidatorType, WidgetProps } from '@rjsf/utils';
 import { toInputValue } from '@rjsf/utils';
+import type { ValidatorType, WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { act, render, fireEvent } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import type { Mock } from 'vitest';
 
-import type { FormRef, FormProps, IChangeEvent } from '../src/index.ts';
 import Form from '../src/index.ts';
+import type { FormRef, FormProps, IChangeEvent } from '../src/index.ts';
 
 export { setupConsoleErrorSuppression, setupConsoleWarnSuppression } from '../../../testing/consoleSuppression.ts';
 export { elementOf } from '../../../testing/elementOf.ts';

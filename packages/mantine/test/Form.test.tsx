@@ -9,8 +9,8 @@ import {
   wrapIfAdditionalErrorStateTests,
   wrapIfAdditionalFlagTests,
 } from '@rjsf/snapshot-tests';
-import type { ArrayFieldItemTemplateProps, FieldProps, RJSFSchema, UiSchema, WidgetProps } from '@rjsf/utils';
 import { helpId, optionHelpId } from '@rjsf/utils';
+import type { ArrayFieldItemTemplateProps, FieldProps, RJSFSchema, UiSchema, WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';

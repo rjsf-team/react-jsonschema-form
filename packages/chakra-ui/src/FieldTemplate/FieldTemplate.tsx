@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { Fieldset, useSlotRecipe } from '@chakra-ui/react';
-import type { FieldTemplateProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import {
   getTemplates,
   getUiOptions,
@@ -10,6 +9,7 @@ import {
   templateLabelFor,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { FieldTemplateProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import { RecipeLabel, RequiredMarker } from '../components/ui/field.tsx';
 import { labelledByOrNone } from '../utils.ts';

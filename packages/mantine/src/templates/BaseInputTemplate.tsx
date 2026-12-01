@@ -2,7 +2,6 @@ import type { ChangeEvent, FocusEvent, MouseEvent } from 'react';
 import { useCallback } from 'react';
 import { TextInput, NumberInput } from '@mantine/core';
 import { SchemaExamples } from '@rjsf/core';
-import type { BaseInputTemplateProps, FormContextType, RJSFSchema } from '@rjsf/utils';
 import {
   examplesId,
   getControlAttributes,
@@ -15,6 +14,7 @@ import {
   toInputValue,
   widgetDrawsLabel,
 } from '@rjsf/utils';
+import type { BaseInputTemplateProps, FormContextType, RJSFSchema } from '@rjsf/utils';
 
 import {
   cleanupOptions,

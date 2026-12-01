@@ -1,5 +1,5 @@
-import type { ErrorSchema } from '../src/index.ts';
 import { ERRORS_KEY, toErrorList } from '../src/index.ts';
+import type { ErrorSchema } from '../src/index.ts';
 import { TEST_ERROR_LIST_OUTPUT, TEST_ERROR_SCHEMA } from './testUtils/testData.ts';
 
 describe('toErrorList()', () => {

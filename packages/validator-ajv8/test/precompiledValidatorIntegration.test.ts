@@ -9,7 +9,6 @@
  * them via isValid() without throwing.
  */
 
-import type { RJSFSchema } from '@rjsf/utils';
 import {
   createSchemaUtils,
   getClosestMatchingOption,
@@ -18,6 +17,7 @@ import {
   omitExtraData,
   retrieveSchema,
 } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
 
 import { compileSchemaValidatorsCode } from '../src/compileSchemaValidators.ts';
 import { createPrecompiledValidator, customizeValidator } from '../src/index.ts';

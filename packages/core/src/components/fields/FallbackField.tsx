@@ -1,15 +1,4 @@
 import { use, useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import type {
-  ErrorSchema,
-  FallbackFieldProps,
-  FieldPath,
-  FormContextType,
-  Registry,
-  RJSFSchema,
-  StrictRJSFSchema,
-  UiSchema,
-  UIOptionsType,
-} from '@rjsf/utils';
 import {
   ADDITIONAL_PROPERTIES_KEY,
   ADDITIONAL_PROPERTY_FLAG,
@@ -33,6 +22,17 @@ import {
   uiBooleanOption,
   UNEVALUATED_PROPERTIES_KEY,
 } from '@rjsf/utils';
+import type {
+  ErrorSchema,
+  FallbackFieldProps,
+  FieldPath,
+  FormContextType,
+  Registry,
+  RJSFSchema,
+  StrictRJSFSchema,
+  UiSchema,
+  UIOptionsType,
+} from '@rjsf/utils';
 
 import useSendBlur from '../../hooks/useSendBlur.ts';
 import useUiState from '../../hooks/useUiState.ts';
@@ -41,8 +41,8 @@ import type { KeptFallbackType, UiState } from '../uiState.ts';
 import AdditionalEntryContext from './AdditionalEntryContext.ts';
 import { fallbackValueKeepsWidget, fallbackValueUiSchema, getFallbackTypes, storedValue } from './fieldWidgetUtils.ts';
 import OwnTitleAndDescription from './OwnTitleAndDescription.tsx';
-import type { InheritedPresentation } from './PresentationContext.ts';
 import PresentationContext from './PresentationContext.ts';
+import type { InheritedPresentation } from './PresentationContext.ts';
 import SelectorsAboveContext, { useSelectorsAbove } from './SelectorsAboveContext.ts';
 
 /** Whether the fallback UI renders its type selector for `schema`, above the value: only where it offers a choice of

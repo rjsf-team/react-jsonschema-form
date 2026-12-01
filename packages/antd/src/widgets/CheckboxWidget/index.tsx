@@ -1,8 +1,8 @@
 import type { FocusEvent } from 'react';
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import { getCheckboxRequired, getControlAttributes, widgetDrawsLabelText } from '@rjsf/utils';
-import type { CheckboxProps } from 'antd';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import { Checkbox, theme } from 'antd';
+import type { CheckboxProps } from 'antd';
 
 import useControlState from '../../controlState.ts';
 

@@ -1,4 +1,3 @@
-import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
 import {
   findSelectedOptionInXxxOf,
   getClosestMatchingOption,
@@ -10,6 +9,7 @@ import {
   retrieveSchema,
   schemaKey,
 } from '../../src/index.ts';
+import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
 import { calculateIndexScore } from '../../src/schema/getClosestMatchingOption.ts';
 import looseSchema from './graph/looseSchema.ts';
 import { miniValidator } from './graph/miniValidator.ts';

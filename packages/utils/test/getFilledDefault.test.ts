@@ -1,4 +1,3 @@
-import type { FieldFill, RJSFSchema, SchemaContext } from '../src/index.ts';
 import {
   ADDITIONAL_PROPERTY_FLAG,
   childFillOf,
@@ -8,6 +7,7 @@ import {
   getFilledDefault,
   retrieveSchema,
 } from '../src/index.ts';
+import type { FieldFill, RJSFSchema, SchemaContext } from '../src/index.ts';
 import { check } from './schema/graph/miniValidator.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';
 

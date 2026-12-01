@@ -1,13 +1,13 @@
-import type { BoxProps } from '@mui/material/Box';
 import Box from '@mui/material/Box';
-import type { DividerProps } from '@mui/material/Divider';
+import type { BoxProps } from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
-import type { GridProps } from '@mui/material/Grid';
+import type { DividerProps } from '@mui/material/Divider';
 import Grid from '@mui/material/Grid';
-import type { TypographyProps } from '@mui/material/Typography';
+import type { GridProps } from '@mui/material/Grid';
 import Typography from '@mui/material/Typography';
-import type { FormContextType, GenericObjectType, TitleFieldProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
+import type { TypographyProps } from '@mui/material/Typography';
 import { getUiOptions } from '@rjsf/utils';
+import type { FormContextType, GenericObjectType, TitleFieldProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import { computeSxProps, getMuiProps } from '../util.ts';
 

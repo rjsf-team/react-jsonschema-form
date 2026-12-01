@@ -1,5 +1,5 @@
-import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
 import { createSchemaUtils, getDefaultFormState, getValidationTarget, isObject } from '../../src/index.ts';
+import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
 
 /** Returns the `anyOf`/`oneOf` options of the `schema`'s own keyword `key` */
 function optionsOf(schema: RJSFSchema | boolean | undefined, key: 'anyOf' | 'oneOf'): RJSFSchema[] {

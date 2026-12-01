@@ -1,4 +1,3 @@
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import {
   enumOptionSelectedValue,
   enumOptionsAutofocusIndex,
@@ -11,6 +10,7 @@ import {
   optionId,
   useOptionFocusHandlers,
 } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 import { Label } from '../components/ui/label.tsx';
 import { RadioGroup, RadioGroupItem } from '../components/ui/radio-group.tsx';

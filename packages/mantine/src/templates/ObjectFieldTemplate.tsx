@@ -1,12 +1,5 @@
-import type { MantineSpacing } from '@mantine/core';
 import { Box, Container, Group, SimpleGrid } from '@mantine/core';
-import type {
-  FormContextType,
-  ObjectFieldTemplatePropertyType,
-  ObjectFieldTemplateProps,
-  RJSFSchema,
-  StrictRJSFSchema,
-} from '@rjsf/utils';
+import type { MantineSpacing } from '@mantine/core';
 import {
   buttonId,
   descriptionId,
@@ -16,6 +9,13 @@ import {
   titleDrawsOptionalDataControl,
   titleId,
   getContainerAttributes,
+} from '@rjsf/utils';
+import type {
+  FormContextType,
+  ObjectFieldTemplatePropertyType,
+  ObjectFieldTemplateProps,
+  RJSFSchema,
+  StrictRJSFSchema,
 } from '@rjsf/utils';
 
 import { renderErrors } from '../utils.tsx';

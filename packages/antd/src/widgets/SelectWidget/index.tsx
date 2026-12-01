@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import type { FormContextType, IndexedEnumOptionType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import {
   enumOptionSelectedValue,
   enumOptionValueDecoder,
@@ -14,8 +13,9 @@ import {
   widgetAriaProps,
   widgetDrawsLabel,
 } from '@rjsf/utils';
-import type { SelectProps } from 'antd';
+import type { FormContextType, IndexedEnumOptionType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import { Select } from 'antd';
+import type { SelectProps } from 'antd';
 import type { DefaultOptionType } from 'antd/es/select/index.js';
 
 import useControlState from '../../controlState.ts';

@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '../../../src/index.ts';
 import { getByPath, retrieveSchema } from '../../../src/index.ts';
+import type { RJSFSchema } from '../../../src/index.ts';
 import replaceEqualDeep from '../../../src/replaceEqualDeep.ts';
 import parseSchemaGraph from '../../../src/schema/graph/parseSchemaGraph.ts';
 import {

@@ -1,4 +1,3 @@
-import type { ArrayFieldTemplateProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import {
   getContainerAttributes,
   getArrayDescription,
@@ -8,6 +7,7 @@ import {
   titleDrawsOptionalDataControl,
   joinClassNames,
 } from '@rjsf/utils';
+import type { ArrayFieldTemplateProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 /** The `ArrayFieldTemplate` component is the template used to render all items in an array.
  *

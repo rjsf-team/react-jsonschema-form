@@ -8,8 +8,8 @@ import { X } from 'lucide-react';
 
 import { cn } from '../../lib/utils.ts';
 import { Badge } from './badge.tsx';
-import type { CommandListNameProps } from './command.tsx';
 import { Command, CommandGroup, CommandItem, CommandList } from './command.tsx';
+import type { CommandListNameProps } from './command.tsx';
 import { scrollOptionIntoView, UNGROUPED_SECTION_KEY, useCmdkIds, useEscapeKeptFromDialog } from './fancy-select.tsx';
 import type { FancySelectItem, FancySelectSection } from './fancy-select.tsx';
 

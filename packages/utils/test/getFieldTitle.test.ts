@@ -1,5 +1,5 @@
-import type { RJSFSchema, UiSchema } from '../src/index.ts';
 import { createFieldTitleLookup, getFieldTitle } from '../src/index.ts';
+import type { RJSFSchema, UiSchema } from '../src/index.ts';
 import * as SelectedOption from '../src/schema/findSelectedOptionInXxxOf.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';
 

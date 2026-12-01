@@ -1,6 +1,6 @@
 import { memo } from 'react';
-import type { FormContextType, IconButtonProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { joinClassNames, TranslatableString } from '@rjsf/utils';
+import type { FormContextType, IconButtonProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 /** The strokes of each named icon, in a 16 by 16 box */
 const ICON_PATHS: Record<string, string> = {

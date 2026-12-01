@@ -1,7 +1,7 @@
-import type { GridTemplateProps } from '@rjsf/utils';
 import { logGridSpanWarning, logOnce } from '@rjsf/utils';
-import type { ColProps } from 'antd';
+import type { GridTemplateProps } from '@rjsf/utils';
 import { Col, Row } from 'antd';
+import type { ColProps } from 'antd';
 
 const ROW_SIZE_STYLES = ['flex', 'flexBasis', 'flexGrow', 'width'] as const;
 

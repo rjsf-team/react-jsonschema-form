@@ -1,7 +1,7 @@
-import type { GridProps } from '@mui/material/Grid';
 import Grid from '@mui/material/Grid';
-import type { GridTemplateProps } from '@rjsf/utils';
+import type { GridProps } from '@mui/material/Grid';
 import { logGridSpanWarning } from '@rjsf/utils';
+import type { GridTemplateProps } from '@rjsf/utils';
 
 const ROW_SIZE_STYLES = ['flex', 'flexBasis', 'flexGrow', 'width'] as const;
 

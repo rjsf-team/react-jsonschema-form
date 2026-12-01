@@ -1,5 +1,5 @@
-import type { ArrayFieldItemTemplateProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { getUiOptions, getTemplates } from '@rjsf/utils';
+import type { ArrayFieldItemTemplateProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { Col, Row, Space } from 'antd';
 
 import { DEFAULT_ROW_GUTTER } from '../../formContext.ts';

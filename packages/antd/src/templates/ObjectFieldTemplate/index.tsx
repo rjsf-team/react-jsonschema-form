@@ -1,11 +1,4 @@
 import { useContext } from 'react';
-import type {
-  FormContextType,
-  ObjectFieldTemplateProps,
-  ObjectFieldTemplatePropertyType,
-  RJSFSchema,
-  StrictRJSFSchema,
-} from '@rjsf/utils';
 import {
   getContainerAttributes,
   getTemplates,
@@ -13,6 +6,13 @@ import {
   titleId,
   buttonId,
   titleDrawsOptionalDataControl,
+} from '@rjsf/utils';
+import type {
+  FormContextType,
+  ObjectFieldTemplateProps,
+  ObjectFieldTemplatePropertyType,
+  RJSFSchema,
+  StrictRJSFSchema,
 } from '@rjsf/utils';
 import { Col, Row, ConfigProvider } from 'antd';
 

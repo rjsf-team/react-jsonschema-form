@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { Slider, Input, useProps } from '@mantine/core';
 import type {
   __BaseInputProps,
   BoxProps,
@@ -10,8 +11,6 @@ import type {
   SliderProps,
   StylesApiProps,
 } from '@mantine/core';
-import { Slider, Input, useProps } from '@mantine/core';
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import {
   getControlAttributes,
   numericWidgetStoresString,
@@ -20,8 +19,8 @@ import {
   toNumericValue,
   widgetDrawsLabel,
 } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
-import type { OwnKeys } from '../utils.tsx';
 import {
   asObject,
   cleanupOptions,
@@ -30,6 +29,7 @@ import {
   useHiddenTitle,
   useShownSuccessId,
 } from '../utils.tsx';
+import type { OwnKeys } from '../utils.tsx';
 
 /** The Mantine input and `InputWrapper` props `Slider` doesn't take, which it would pass on to its root element as
  * unknown attributes

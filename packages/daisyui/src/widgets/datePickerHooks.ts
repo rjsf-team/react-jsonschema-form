@@ -1,7 +1,7 @@
 import type { SyntheticEvent } from 'react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { callWithDeferredThrow, offsetTimeToLocalTime } from '@rjsf/utils';
+import type { RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { format, isSameMonth, isValid, parseISO, startOfDay } from 'date-fns';
 
 /** The document the form is rendered into, which is a document away from the one this module runs in wherever that is

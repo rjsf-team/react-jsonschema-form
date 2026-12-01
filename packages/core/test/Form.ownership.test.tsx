@@ -1,16 +1,15 @@
 import { Activity, Component, StrictMode, startTransition, useEffect, useLayoutEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { ErrorSchema, FieldProps, RJSFSchema, WidgetProps } from '@rjsf/utils';
 import { buttonId, deepEquals, getTemplates, getUiOptions, noop, setWarningOptions } from '@rjsf/utils';
+import type { ErrorSchema, FieldProps, RJSFSchema, WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 import { collectDeferredThrows } from '../../../testing/deferredThrows.ts';
 import SchemaField from '../src/components/fields/SchemaField.tsx';
-import type { FormRef, IChangeEvent } from '../src/index.ts';
 import Form from '../src/index.ts';
-import type { ParentLog } from './testUtils.tsx';
+import type { FormRef, IChangeEvent } from '../src/index.ts';
 import {
   AcceptingParent,
   createFormComponent,
@@ -28,6 +27,7 @@ import {
   submitForm,
   TransformingParent,
 } from './testUtils.tsx';
+import type { ParentLog } from './testUtils.tsx';
 
 const user = userEvent.setup();
 

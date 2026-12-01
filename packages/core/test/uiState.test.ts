@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '@rjsf/utils';
 import { createSchemaUtils, fieldPathFromList } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
 import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 
 import { createUiState, heldOption, optionListKey, withSelectionsAsOf } from '../src/components/uiState.ts';

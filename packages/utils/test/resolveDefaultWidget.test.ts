@@ -1,5 +1,5 @@
-import type { RJSFSchema, Widget } from '../src/index.ts';
 import { createSchemaUtils, resolveDefaultWidget } from '../src/index.ts';
+import type { RJSFSchema, Widget } from '../src/index.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';
 
 const testValidator = getTestValidator({});

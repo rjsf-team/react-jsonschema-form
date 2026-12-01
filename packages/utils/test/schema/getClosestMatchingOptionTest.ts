@@ -1,5 +1,5 @@
-import type { CustomMergeAllOf, RJSFSchema, SchemaContext, SchemaUtilsType } from '../../src/index.ts';
 import { createSchemaUtils, getByPath, getClosestMatchingOption, isSchemaObject } from '../../src/index.ts';
+import type { CustomMergeAllOf, RJSFSchema, SchemaContext, SchemaUtilsType } from '../../src/index.ts';
 import { calculateIndexScore } from '../../src/schema/getClosestMatchingOption.ts';
 import { DECLARED_ABOVE_KEY } from '../../src/schemaMarkers.ts';
 import {

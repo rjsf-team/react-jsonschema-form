@@ -1,4 +1,3 @@
-import type { DefaultFormStateBehavior, RJSFSchema, SchemaContext, SchemaUtilsType } from '../src/index.ts';
 import {
   createSchemaUtils,
   findFieldInSchema,
@@ -15,6 +14,7 @@ import {
   retrieveSchema,
   sanitizeDataForNewSchema,
 } from '../src/index.ts';
+import type { DefaultFormStateBehavior, RJSFSchema, SchemaContext, SchemaUtilsType } from '../src/index.ts';
 import shallowAllOfMerge from '../src/schema/shallowAllOfMerge.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';
 

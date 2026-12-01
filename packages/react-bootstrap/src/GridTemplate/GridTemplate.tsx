@@ -1,5 +1,5 @@
-import type { GridTemplateProps } from '@rjsf/utils';
 import { logGridSpanWarning } from '@rjsf/utils';
+import type { GridTemplateProps } from '@rjsf/utils';
 import { Col, Row } from 'react-bootstrap';
 
 /** Renders a `GridTemplate` for react-bootstrap, which is expecting the column sizing information coming in via the

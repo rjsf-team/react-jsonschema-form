@@ -1,13 +1,5 @@
 import type { FocusEvent, KeyboardEvent, SyntheticEvent } from 'react';
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type {
-  EnumOptionsType,
-  FormContextType,
-  IndexedEnumOptionType,
-  RJSFSchema,
-  StrictRJSFSchema,
-  WidgetProps,
-} from '@rjsf/utils';
 import {
   enumOptionsDeselectValue,
   enumOptionValueLabel,
@@ -25,6 +17,14 @@ import {
   useSelectFocusHandlers,
   widgetAriaProps,
   widgetDrawsLabel,
+} from '@rjsf/utils';
+import type {
+  EnumOptionsType,
+  FormContextType,
+  IndexedEnumOptionType,
+  RJSFSchema,
+  StrictRJSFSchema,
+  WidgetProps,
 } from '@rjsf/utils';
 
 /** The options a user moves between with the arrow keys or by typing: every one but those `ui:enumDisabled` disables,
