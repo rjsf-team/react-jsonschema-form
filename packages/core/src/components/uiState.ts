@@ -337,9 +337,13 @@ export function shownSelection<T, S extends StrictRJSFSchema, F extends FormCont
     const takesValue =
       matchesOption<T, S, F>(schemaUtils, option, data, discriminator, false) ||
       (getOptionSelectorSchema<S>(option, discriminator, (written) => written) === undefined &&
-        schemaUtils
-          .getValidator()
-          .isValid(getScoringTarget<S>(option, rootSchema), setByPath({}, discriminator, value, true), rootSchema));
+        isValidOption<S, F>(
+          schemaUtils.getValidator(),
+          option,
+          setByPath({}, discriminator, value, true),
+          rootSchema,
+          true,
+        ));
     return takesValue && !pinsSomeValue<T, S, F>(schemaUtils, option, discriminator)
       ? { options, list, index: matched }
       : undefined;
