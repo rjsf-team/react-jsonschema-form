@@ -1620,6 +1620,19 @@ Only an own property counts, so a selector named `__proto__` that the option doe
 
 - S | undefined: The selector's schema, or `undefined` where the option declares no schema for it
 
+### getOptionSelectorValue&lt;S extends StrictRJSFSchema = RJSFSchema>()
+
+Returns the value an `anyOf`/`oneOf` option's selector pins the option to, which its selector widget offers it by and writes on a pick: the selector's `default`, else its `const`, else the only entry of its `enum`.
+A selector holding none of these, or an `enum` of several entries, pins no value, so the widget offers its options by index.
+
+#### Parameters
+
+- selector: S | undefined - The selector's schema, see [getOptionSelectorSchema()](#getoptionselectorschemas-extends-strictrjsfschema--rjsfschema)
+
+#### Returns
+
+- unknown: The value the selector pins, or `undefined` where it pins none
+
 ### getOptionUiSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the uiSchema for the `oneOf`/`anyOf` option at `index`, resolved the way `AnyOfField` resolves it: `uiSchema[keyword][index]` when that keyword's uiSchema is declared as an array holding an entry at `index`, falling back to `uiSchema` itself otherwise.

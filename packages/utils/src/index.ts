@@ -71,6 +71,7 @@ import getInheritedOptionUiSchema from './getInheritedOptionUiSchema.ts';
 import getItemUiSchemaForItem from './getItemUiSchemaForItem.ts';
 import getLabelId from './getLabelId.ts';
 import getOptionSelectorSchema from './getOptionSelectorSchema.ts';
+import getOptionSelectorValue from './getOptionSelectorValue.ts';
 import getOptionUiSchema, { selectOptionUiSchema, withoutFieldOptions } from './getOptionUiSchema.ts';
 import getOptionValueFormat from './getOptionValueFormat.ts';
 import getPresentationDeclaration, { WIDGET_FIELD_PRESENTATION } from './getPresentationDeclaration.ts';
@@ -409,6 +410,7 @@ export {
   getMatchingPatternProperties,
   getOptionalDataControlsType,
   getOptionSelectorSchema,
+  getOptionSelectorValue,
   getPresentationDeclaration,
   getPropertySchema,
   getOptionValueFormat,
