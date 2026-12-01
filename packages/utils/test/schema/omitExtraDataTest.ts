@@ -2328,6 +2328,55 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
       });
     });
 
+    describe('a dependentSchemas entry the form reads through another schema', () => {
+      const string = { type: 'string' } as const;
+      const entry = { properties: { c: string } };
+      const keyed = { type: 'object', patternProperties: { '^x$': string } } as const;
+      const data = { a: '1', x: '1', c: 'C' };
+
+      it.each<[string, RJSFSchema]>([
+        ['an allOf entry declaring no properties', { allOf: [{ dependentSchemas: { x: entry } }] }],
+        [
+          'an allOf entry declaring no properties, beside one declaring some and a true',
+          { allOf: [{ properties: { z: string } }, true, { dependentSchemas: { x: entry } }] },
+        ],
+        ['an allOf entry of an allOf entry', { allOf: [{ allOf: [{ dependentSchemas: { x: entry } }] }] }],
+        [
+          'the definition its $ref names',
+          { $ref: '#/$defs/holder', $defs: { holder: { dependentSchemas: { x: entry } } } },
+        ],
+        [
+          'the definition an allOf entry names',
+          { allOf: [{ $ref: '#/$defs/holder' }], $defs: { holder: { dependentSchemas: { x: entry } } } },
+        ],
+      ])('keeps the data of an entry held by %s, beside an object declaring properties', (_, holding) => {
+        const schema: RJSFSchema = { ...keyed, properties: { a: string }, ...holding };
+        expect(omitExtraData({ validator: testValidator }, schema, schema, data)).toEqual(data);
+      });
+
+      it.each<[string, RJSFSchema, Record<string, RJSFSchema>?]>([
+        ['its allOf', { allOf: [{ properties: { x: string } }] }],
+        ['its $ref', { $ref: '#/$defs/declaring' }, { declaring: { properties: { x: string } } }],
+        ['the option of its anyOf merged for the data', { anyOf: [{ properties: { x: string } }] }],
+        ['its then', { if: {}, then: { properties: { x: string } } }],
+      ])('keeps the data of an entry whose key an entry applied before it declares through %s', (_, first, $defs) => {
+        const chains: RJSFSchema[] = [
+          { dependentSchemas: { a: first, x: entry } },
+          { dependencies: { a: first }, dependentSchemas: { x: entry } },
+        ];
+        for (const chain of chains) {
+          const schema: RJSFSchema = {
+            ...keyed,
+            properties: { a: string },
+            additionalProperties: false,
+            ...chain,
+            ...($defs && { $defs }),
+          };
+          expect(omitExtraData({ validator: testValidator }, schema, schema, data)).toEqual(data);
+        }
+      });
+    });
+
     describe('oneOf with $ref options resolves references before scoring', () => {
       it('resolves a $ref option and relaxes additionalProperties:false before scoring', () => {
         const schema: RJSFSchema = {
