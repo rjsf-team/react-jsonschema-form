@@ -26,6 +26,7 @@ import {
   REF_KEY,
   RJSF_REF_CYCLE_KEY,
   RJSF_REF_KEY,
+  UNEVALUATED_ITEMS_KEY,
   UNEVALUATED_PROPERTIES_KEY,
 } from '../constants.ts';
 import getSchemaOwnTypes from '../getSchemaOwnTypes.ts';
@@ -933,19 +934,20 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   const tuple = (entries: unknown[]) =>
     entries.map((entry, index) => item(entry, tupleSeeds(plan, index), 'tupleItem'));
   // A view drops the row keywords that hold nothing, rather than holding them as undefined
-  const setRows = (keyword: 'items' | 'additionalItems', value: unknown) => {
+  const setRows = (keyword: 'items' | 'additionalItems' | 'unevaluatedItems', value: unknown) => {
     if (value === undefined) {
       Reflect.deleteProperty(merged, keyword);
     } else {
       Reflect.set(merged, keyword, value);
     }
   };
-  const { items, additionalItems, prefixItems } = merged;
+  const { items, additionalItems, prefixItems, unevaluatedItems } = merged;
   setRows(ITEMS_KEY, Array.isArray(items) ? tuple(items) : item(items, seedsAt(plan, ITEMS_KEY), 'item'));
   if (Array.isArray(prefixItems)) {
     Reflect.set(merged, 'prefixItems', tuple(prefixItems));
   }
   setRows('additionalItems', item(additionalItems, seedsAt(plan, 'additionalItems'), 'item'));
+  setRows(UNEVALUATED_ITEMS_KEY, item(unevaluatedItems, seedsAt(plan, UNEVALUATED_ITEMS_KEY), 'item'));
   for (const keyword of OPTION_KEYWORDS) {
     const options = merged[keyword];
     if (Array.isArray(options)) {

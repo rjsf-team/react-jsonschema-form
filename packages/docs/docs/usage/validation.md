@@ -527,14 +527,15 @@ For example:
 }
 ```
 
-Note that react-jsonschema-form supports JSON Schema draft-07 by default.
+Note that the default `@rjsf/validator-ajv8` checks JSON Schema draft-07.
+For 2019-09 and 2020-12, import the validator from `@rjsf/validator-ajv8/2019` or `@rjsf/validator-ajv8/2020`; see [JSON Schema versions](../json-schema/versions.md).
 To support additional meta schemas, you can create and pass to the `Form` component a customized `@rjsf/validator-ajv8`:
 
 ### additionalMetaSchemas
 
 The `additionalMetaSchemas` option of `customizeValidator()` adds one or more JSON Schema meta schemas to the validator, such as JSON Schema draft-06.
 A meta schema describes schemas, not form data: the validator checks your schema against the meta schema its `$schema` names, and reports a schema that breaks it as `schema is invalid: ...`.
-Without the meta schema its `$schema` names, every validation of the form reports `no schema with key or ref "http://json-schema.org/draft-06/schema#"` instead of validating the data.
+Without the meta schema its `$schema` names, every validation of the form reports `This validator does not support the schema's "$schema", "http://json-schema.org/draft-06/schema#". Pass its meta-schema in the "additionalMetaSchemas" option.` instead of validating the data.
 
 In this example the schema names draft-06, so the validator is given the draft-06 meta schema that Ajv 8 ships:
 
@@ -706,7 +707,7 @@ Our implementation of `@rjsf/validator-ajv8` utilizes Ajv's internal cache to av
 The `ajvOptionsOverrides` for the Ajv 8 validator are the ones supported by that version.
 Ajv 8 doesn't include the JSON Schema data formats itself, so `@rjsf/validator-ajv8` adds all of them from the `ajv-formats` package by default.
 The `ajvFormatOptions` option on the `customizeValidator()` API configures this, or turns it off with `false`.
-Additionally, the `AjvClass` option on the `customizeValidator()` API supports using one of the other [JSON schema versions](https://ajv.js.org/json-schema.html#json-schema-versions) provided by Ajv 8 besides the `draft-07` default.
+Additionally, the `@rjsf/validator-ajv8/2019` and `@rjsf/validator-ajv8/2020` entry points use one of the other [JSON schema versions](https://ajv.js.org/json-schema.html#json-schema-versions) provided by Ajv 8 besides the `draft-07` default, and the `AjvClass` option on the `customizeValidator()` API takes any other Ajv class.
 Finally, the Ajv 8 validator supports the localization of error messages.
 
 ### ajvFormatOptions
@@ -763,27 +764,43 @@ render(<Form schema={schema} validator={validator} />, document.getElementById('
 
 ### AjvClass
 
-By default, the `@rjsf/validator-ajv8` uses the `draft-07` schema version.
-It is possible to use one of the other version it supports, like `draft-2019-09` or `draft-2020-12`.
-NOTE: `draft-2020-12` has breaking changes and hasn't been fully tested with `@rjsf`.
+By default, `@rjsf/validator-ajv8` checks the `draft-07` schema version.
+For `draft-2019-09` or `draft-2020-12`, import the validator from the entry point for that version, `@rjsf/validator-ajv8/2019` or `@rjsf/validator-ajv8/2020`.
+Each has a ready validator as its default export and its own `customizeValidator()`, so your app doesn't need `ajv` as a dependency of its own.
+[JSON Schema versions](../json-schema/versions.md) lists what the form does with the keywords of those versions.
 
 ```tsx
 import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
-import { customizeValidator } from '@rjsf/validator-ajv8';
-import Ajv2019 from 'ajv/dist/2019';
+import validator from '@rjsf/validator-ajv8/2020';
+// or, to pass options
+// import { customizeValidator } from '@rjsf/validator-ajv8/2020';
+// const validator = customizeValidator({ ajvFormatOptions: ['date'] });
 
 const schema: RJSFSchema = {
+  $schema: 'https://json-schema.org/draft/2020-12/schema',
   type: 'string',
   format: 'date',
 };
 
-const validator = customizeValidator({ AjvClass: Ajv2019 });
-// or
-// const validator = customizeValidator({ AjvClass: Ajv2020 });
-
 render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
 ```
+
+The `AjvClass` option of `customizeValidator()` takes any other Ajv class, such as the one of [`ajv-draft-04`](#additionalmetaschemas).
+An entry point's `customizeValidator()` defaults the option to the class of its version, and an `AjvClass` you pass still wins.
+
+`compileSchemaValidators()` takes the option too, and compiles with the `draft-07` class without it.
+To precompile a schema of another version, pass the class of that version, which Ajv exports from `ajv/dist/2019.js` and `ajv/dist/2020.js`:
+
+```js
+import compileSchemaValidators from '@rjsf/validator-ajv8/compileSchemaValidators';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import yourSchema from 'path_to/yourSchema.js';
+
+compileSchemaValidators(yourSchema, 'path_to/yourCompiledSchema.cjs', { AjvClass: Ajv2020 });
+```
+
+That script imports from `ajv` itself, so the app needs `ajv` among its own dependencies, at a version `@rjsf/validator-ajv8` accepts.
 
 ### extenderFn
 

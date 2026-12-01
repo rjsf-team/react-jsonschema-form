@@ -12,6 +12,8 @@ import {
   getRenderedOptionSchema,
   isObject,
   isSchemaObject,
+  JSON_SCHEMA_DRAFT_2019_09,
+  JSON_SCHEMA_DRAFT_2020_12,
   PROPERTIES_KEY,
   retrieveSchema,
   RJSF_PROVENANCE_KEY,
@@ -1657,16 +1659,20 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       const view = retrieved(schema, { x: '1', p: {} });
       expect(retrieveProperty(testValidator, view, 'p', schema, {})).toEqual({ type: 'object', oneOf: product });
     });
-    it("offers the options of a tuple's additionalItems and of a then declaring their list merged", () => {
+    it.each<[string, string, (tuple: RJSFSchema[]) => RJSFSchema]>([
+      ['a tuple', 'additionalItems', (items) => ({ items })],
+      ['a tuple', 'unevaluatedItems', (items) => ({ items })],
+      ['a prefixItems tuple', 'unevaluatedItems', (prefixItems) => ({ prefixItems })],
+    ])("offers the options of %s's %s and of a then declaring their list merged", (_, rest, tuple) => {
       const own: RJSFSchema = { type: 'object', oneOf: [A, B] };
       const schema: RJSFSchema = {
         type: 'array',
-        items: [own],
-        additionalItems: own,
+        ...tuple([own]),
+        [rest]: own,
         if: true,
-        then: { additionalItems: { oneOf: [C, D] } },
+        then: { [rest]: { oneOf: [C, D] } },
       };
-      expect(retrieved(schema, [{}, {}]).additionalItems).toEqual({ type: 'object', oneOf: product });
+      expect(retrieved(schema, [{}, {}])).toHaveProperty(rest, { type: 'object', oneOf: product });
     });
     it("leaves a parent's then list in place of a property's own where two pairs would pin its discriminator alike", () => {
       const p: RJSFSchema = {
@@ -3128,6 +3134,71 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       };
 
       expect(() => retrieveSchema({ validator: testValidator }, schema, schema)).toThrow('Could not find a definition');
+    });
+    describe('a $ref to an $anchor', () => {
+      const named: RJSFSchema = { $anchor: 'name', type: 'string', title: 'Anchored' };
+      const resolved = { type: 'string', title: 'Anchored', $anchor: 'name', [RJSF_REF_KEY]: '#name' };
+      const retrieveA = (schema: RJSFSchema, formData?: unknown) =>
+        retrieveProperty(testValidator, schema, 'a', schema, formData);
+      it.each<[string, RJSFSchema]>([
+        ['$defs', { $defs: { n: named } }],
+        ['definitions', { definitions: { n: named } }],
+        ['a nested $defs', { $defs: { outer: { $defs: { n: named } } } }],
+        ['a property', { properties: { other: named } }],
+      ])('resolves to the subschema declaring it in %s, under a root declaring no $schema', (_, holder) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          ...holder,
+          properties: { ...holder.properties, a: { $ref: '#name' } },
+        };
+        expect(retrieveA(schema)).toEqual(resolved);
+      });
+      it.each([JSON_SCHEMA_DRAFT_2019_09, JSON_SCHEMA_DRAFT_2020_12])('resolves under a %s root', ($schema) => {
+        const schema: RJSFSchema = {
+          $schema,
+          type: 'object',
+          $defs: { n: named },
+          properties: { a: { $ref: '#name' } },
+        };
+        expect(retrieveA(schema)).toEqual(resolved);
+      });
+      it('resolves the option of an anyOf that names it, which the data is matched against', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          $defs: { n: named },
+          properties: { a: { anyOf: [{ type: 'number', title: 'Number' }, { $ref: '#name' }] } },
+        };
+        const a = retrieveA(schema, 'text');
+        expect(a.anyOf).toEqual([{ type: 'number', title: 'Number' }, { $ref: '#name' }]);
+        const schemaUtils = createSchemaUtils({ validator: testValidator }, schema);
+        expect(schemaUtils.getClosestMatchingOption('text', a.anyOf as RJSFSchema[])).toBe(1);
+        expect(retrieveSchema({ validator: testValidator }, schemaOf(a.anyOf?.[1]), schema)).toEqual(resolved);
+      });
+      it('reads it against the resource holding the $ref, rather than one the root holds beside it', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          $defs: {
+            other: { $id: 'https://example.com/other', $defs: { n: { $anchor: 'name', type: 'number' } } },
+            n: named,
+          },
+          properties: { a: { $ref: '#name' }, b: { $ref: 'https://example.com/other#name' } },
+        };
+        expect(retrieveA(schema)).toEqual(resolved);
+        expect(retrieveProperty(testValidator, schema, 'b', schema)).toMatchObject({ type: 'number' });
+      });
+      it('still throws under a root declaring draft-07, which has no $anchor', () => {
+        const schema: RJSFSchema = {
+          $schema: 'http://json-schema.org/draft-07/schema#',
+          type: 'object',
+          definitions: { n: named },
+          properties: { a: { $ref: '#name' } },
+        };
+        expect(() => retrieveA(schema)).toThrow('Could not find a definition for #name.');
+      });
+      it('still throws for a name no subschema declares', () => {
+        const schema: RJSFSchema = { type: 'object', $defs: { n: named }, properties: { a: { $ref: '#other' } } };
+        expect(() => retrieveA(schema)).toThrow('Could not find a definition for #other.');
+      });
     });
     it('should `resolve` escaped JSON Pointers', () => {
       const schema: RJSFSchema = { $ref: '#/definitions/a~0complex~1name' };
@@ -7629,6 +7700,42 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           [RJSF_REF_KEY]: D('node'),
         });
       });
+      it('hands out the unevaluatedItems of a tuple for its rows to resolve', () => {
+        const rootSchema: RJSFSchema = {
+          definitions: { node },
+          type: 'array',
+          prefixItems: [true],
+          unevaluatedItems: { $ref: D('node') },
+        };
+        const { unevaluatedItems } = retrieveSchema({ validator: testValidator }, rootSchema, rootSchema);
+        expect(unevaluatedItems).toEqual({ $ref: D('node') });
+        expect(retrieveSchema({ validator: testValidator }, schemaOf(unevaluatedItems), rootSchema)).toEqual({
+          ...node,
+          properties: { name: { type: 'string' }, child: collapsedChild },
+          [RJSF_REF_KEY]: D('node'),
+        });
+      });
+      it.each(['additionalItems', 'unevaluatedItems'])(
+        'hands out the %s a tuple and its then both declare for its rows to resolve from both',
+        (rest) => {
+          const rootSchema: RJSFSchema = {
+            definitions: { a: { type: 'string', minLength: 2 }, b: { maxLength: 5, title: 'B' } },
+            type: 'array',
+            items: [{ type: 'string' }],
+            [rest]: { $ref: D('a') },
+            if: true,
+            then: { [rest]: { $ref: D('b') } },
+          };
+          const rows: unknown = Reflect.get(retrieveSchema({ validator: testValidator }, rootSchema, rootSchema), rest);
+          expect(retrieveSchema({ validator: testValidator }, schemaOf(rows), rootSchema)).toEqual({
+            type: 'string',
+            minLength: 2,
+            maxLength: 5,
+            title: 'B',
+            [RJSF_REF_KEY]: D('a'),
+          });
+        },
+      );
       it('merges the option beside dependencies, reading a boolean option as the schema it stands for', () => {
         const schema: RJSFSchema = {
           type: 'object',

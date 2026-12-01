@@ -840,7 +840,7 @@ render(
 
 ## schema
 
-**Required**! Form schema. We support JSON schema draft-07 by default. See [Schema Reference](https://json-schema.org/draft-07/json-schema-release-notes.html) for more information.
+**Required**! Form schema. We support JSON schema draft-07 by default. See [Schema Reference](https://json-schema.org/draft-07/json-schema-release-notes.html) for more information, and [JSON Schema versions](../json-schema/versions.md) for drafts 2019-09 and 2020-12.
 
 The schema is treated as immutable: it is parsed once per object, so a change made to it in place is not seen. Pass a new object to change it.
 

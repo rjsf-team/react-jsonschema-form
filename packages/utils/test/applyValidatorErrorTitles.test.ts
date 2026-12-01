@@ -123,7 +123,8 @@ describe('applyValidatorErrorTitles()', () => {
 
   it.each<[string, string, Map<string, string>]>([
     ['a definition path', '#/$defs/M', new Map([['name', 'Map UI name']])],
-    ['an $anchor, which retrieveSchema() can’t resolve,', '#m', new Map()],
+    ['an $anchor', '#m', new Map([['name', 'Map UI name']])],
+    ['a name no subschema declares, which retrieveSchema() can’t resolve,', '#missing', new Map()],
   ])('reads a field of an extra key under a $ref to %s', (_, $ref, expected) => {
     const map: RJSFSchema = { type: 'object', required: ['name'], properties: { name: {} } };
     const { titles } = applyValidatorErrorTitles({

@@ -10,6 +10,23 @@ There are a few Typescript types that are exported by `@rjsf/validator-ajv8` in 
 
 These types can be found on GitHub [here](https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/validator-ajv8/src/types.ts). The package also re-exports Ajv's `ErrorObject`, the type of the errors `rawValidation()` returns, so an app doesn't need `ajv` as its own dependency to name it.
 
+## Entry points for JSON Schema 2019-09 and 2020-12
+
+The package root validates JSON Schema draft-07. `@rjsf/validator-ajv8/2019` and `@rjsf/validator-ajv8/2020` validate drafts 2019-09 and 2020-12, with Ajv's `Ajv2019` and `Ajv2020` classes.
+Each exports a ready validator as its default export, the [`customizeValidator()`](#customizevalidators-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) below with its `AjvClass` option defaulting to the class of that draft, and the package's types.
+`AJV8Validator`, `createPrecompiledValidator()` and `compileSchemaValidators()` do not depend on the draft and stay on the package root.
+
+```ts
+import validator, { customizeValidator } from '@rjsf/validator-ajv8/2020';
+```
+
+A validator handed a schema whose `$schema` names a draft it has no meta schema for reports that as its one error on every validation, and validates nothing.
+The error says what to change. For draft-07, 2019-09 and 2020-12 it names the entry point to import the validator from, and for a validator built with an `AjvClass` option it also says to drop the option.
+For any other `$schema`, such as draft-06, draft-04 or a meta schema of your own, it asks for the meta schema in the `additionalMetaSchemas` option.
+For a `$schema` that differs from the one of draft-07, 2019-09 or 2020-12 only in `http` for `https` or the reverse, it names the `$schema` that one misspells.
+`compileSchemaValidators()` throws that error, naming the Ajv class to pass as `AjvClass` in place of the entry point.
+See [JSON Schema versions](../json-schema/versions.md) for which draft each validator checks.
+
 ## APIs
 
 ### customizeValidator&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
@@ -30,7 +47,7 @@ A form given its own validator from `customizeValidator()` keeps its own cache.
   - `customFormats`: Additional custom format validators
   - `ajvOptionsOverrides`: Config overrides passed to the AJV constructor
   - `ajvFormatOptions`: Options for `ajv-formats`; pass `false` to disable format support entirely
-  - `AjvClass`: The AJV class to construct (e.g. `Ajv2019`, `Ajv2020`)
+  - `AjvClass`: The AJV class to construct. It defaults to Ajv's draft-07 class, and in the `customizeValidator()` of an [entry point for another draft](#entry-points-for-json-schema-2019-09-and-2020-12) to the class of that draft
   - `extenderFn`: A function called to extend the AJV instance (e.g. `ajvErrors()`)
   - `suppressDuplicateFiltering`: Controls filtering of duplicate `anyOf`/`oneOf` errors using the `SuppressDuplicateFilteringType` type. `'none'` (default) filters duplicates for both; `'anyOf'` suppresses filtering for `anyOf` (oneOf duplicates still filtered); `'oneOf'` suppresses filtering for `oneOf` (anyOf duplicates still filtered); `'all'` disables all duplicate filtering.
 - [localizer]: Localizer | undefined - If provided, is used to localize a list of Ajv `ErrorObject`s after running the form validation using AJV
