@@ -214,8 +214,8 @@ function declarationsOf(link: ShownAbove): readonly unknown[] {
   return known;
 }
 
-/** Whether the field `link` describes, or one above it, holds an `if` or `dependencies`, which can read its keys'
- * values. Worked out only once a key below it is judged against the form's fill
+/** Whether the field `link` describes, or one above it, holds an `if`, `dependencies`, `dependentRequired` or
+ * `dependentSchemas`, which can read its keys' values. Worked out only once a key below it is judged against the form's fill
  */
 function readsKeysAt(link: ShownAbove | undefined, rootSchema: object): boolean {
   if (!link) {

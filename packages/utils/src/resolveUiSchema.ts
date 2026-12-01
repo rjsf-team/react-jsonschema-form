@@ -66,8 +66,8 @@ function listedOptions(schema: StrictRJSFSchema, keyword: OptionsKeyword): unkno
 /** Returns the `oneOf` and `anyOf` lists the field of `schema` offers once `retrieveSchema()` merges its `allOf`: its
  * own, or the one an `allOf` member offers, which the merge hoists as it is. Two lists are merged into the pairings of
  * their options, whose positions need not be those of either list, so there is none to return for that keyword then.
- * Nor is there where a `then`/`else` or `dependencies` entry offers one, which the data merges in or not. A
- * `dependencies` entry's own `oneOf` one of whose options declares its key offers none: the data picks the option
+ * Nor is there where a `then`/`else` or an entry of one of the `DEPENDENT_SCHEMA_KEYWORDS` offers one, which the data
+ * merges in or not. Such an entry's own `oneOf` one of whose options declares its key offers none: the data picks the option
  * merged in, so only the lists its options offer are conditional
  *
  * @param schema - The field's schema, with its own `$ref` resolved

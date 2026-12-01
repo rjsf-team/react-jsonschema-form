@@ -234,7 +234,7 @@ const readsDataAnswers = new KeyedMemo<boolean>();
 
 /** Whether the field `schema` describes decides anything from its data, so its schema retrieved for data may differ
  * from the one the fill reads with none: whether it, or a subschema it reaches through its `$ref`s and `allOf`, holds
- * an `if`, a `dependencies` or `anyOf`/`oneOf` options, which the fill chooses from even when an `allOf` offers them.
+ * an `if`, one of the `DEPENDENCY_KEYWORDS` or `anyOf`/`oneOf` options, which the fill chooses from even when an `allOf` offers them.
  * Anything that is no schema decides nothing
  */
 function readsData(schema: unknown, rootSchema: RJSFSchema, seen = new Set<object>()): boolean {

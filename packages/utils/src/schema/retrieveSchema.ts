@@ -166,7 +166,7 @@ export function retrievedRootOf<S extends StrictRJSFSchema = RJSFSchema>(schema:
 }
 
 /** Whether `schema` merges subschemas of its own into itself for the data, as an `allOf`, an `if`'s `then` or `else`, or
- * a `dependencies` schema does
+ * an entry of one of the `DEPENDENCY_KEYWORDS` does
  */
 export function mergesOwnSubschemas(schema: object): boolean {
   return [ALL_OF_KEY, IF_KEY, ...DEPENDENCY_KEYWORDS].some((keyword) => Object.hasOwn(schema, keyword));
@@ -291,7 +291,7 @@ const views = new KeyedMemo<MemoizedView>();
 const namedTypes = new KeyedMemo<string | undefined>();
 
 /** Whether a field seeded by `seeds` merges nothing into its one subschema: a field that does, through a `$ref`, an
- * `allOf`, a condition, `dependencies` or options, is the only kind the recursion rule can collapse
+ * `allOf`, a condition, one of the `DEPENDENCY_KEYWORDS` or options, is the only kind the recursion rule can collapse
  */
 function mergesNothing<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, seeds: readonly Seed[]): boolean {
   const node = seeds.length === 1 ? graph.node(seeds[0].node) : undefined;

@@ -4561,7 +4561,7 @@ function reachWalk(): (keys: readonly unknown[], reach: () => boolean) => boolea
 }
 
 /** What in the scope of a node, see `scopeOf()`, can give a key of its object a `const`: whether a declaration in it
- * holds `dependencies`, whose options can bring one in, and the keys of the properties it declares whose merge reaches
+ * holds one of the `DEPENDENCY_KEYWORDS`, whose options can bring one in, and the keys of the properties it declares whose merge reaches
  * one, worked out once per graph and node
  */
 const constFillers = new KeyedMemo<{ dependencies: boolean; closes: boolean; constKeys: readonly string[] }>();
@@ -4584,9 +4584,9 @@ function constFillersOf<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, node:
 const constWalk = reachWalk();
 
 /** Whether any subschema retrieving the node `from` may merge in declares a `const`: one its `$ref` and `allOf` merge
- * in, see `scopeOf()`, or one its `then`/`else` and `dependencies` subschemas reach in turn, but no `if`, a condition
+ * in, see `scopeOf()`, or one its `then`/`else` and the subschemas of its `DEPENDENT_SCHEMA_KEYWORDS` reach in turn, but no `if`, a condition
  * never merged into the field. Retrieving a field merges an `anyOf`/`oneOf` option in only beside `dependencies` its
- * `$ref` and `allOf` merge in, or in a `dependencies` entry, so options are read only there, and below an option so
+ * `$ref` and `allOf` merge in, or in an entry of one of those keywords, so options are read only there, and below an option so
  * merged (`withOptions`). A merge for no data reads no `then`/`else` (`withConditions`). A merge brings in no `const`
  * none of them declares, so where none does the field's schema is read without being merged
  *

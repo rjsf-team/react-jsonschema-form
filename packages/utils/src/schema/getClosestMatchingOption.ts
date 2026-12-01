@@ -498,7 +498,9 @@ function scopeScore<T, S extends StrictRJSFSchema, F extends FormContextType>(
   }, own);
 }
 
-/** Whether the schema at `node`, or one that applies wherever it applies, holds an `if` or `dependencies` */
+/** Whether the schema at `node`, or one that applies wherever it applies, holds an `if` or one of the
+ * `DEPENDENCY_KEYWORDS`
+ */
 function isConditional<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, node: NodeId): boolean {
   return scopeOf<S>(graph, node, 'unconditional').some(({ raw }) => IF_KEY in raw || holdsDependencies(raw));
 }
