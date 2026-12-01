@@ -2778,6 +2778,40 @@ describe('ArrayField', () => {
       expect(node.querySelector('#root_1')).toHaveValue('1');
       expect(node.querySelector('.rjsf-array-item-add')).not.toBeNull();
     });
+
+    it.each<[string, (tuple: RJSFSchema[]) => RJSFSchema]>([
+      ['prefixItems', (prefixItems) => ({ prefixItems })],
+      ['a tuple items', (items) => ({ items })],
+    ])('renders the items past %s with what the array and its then both declare for them', (_, tuple) => {
+      const { node } = createFormComponent({
+        schema: {
+          definitions: { own: { type: 'number' }, branch: { title: 'Extra' } },
+          type: 'array',
+          ...tuple([{ type: 'string' }]),
+          unevaluatedItems: { $ref: '#/definitions/own' },
+          if: true,
+          then: { unevaluatedItems: { $ref: '#/definitions/branch' } },
+        },
+        initialFormData: ['a', 1],
+      });
+
+      expect(node.querySelector('#root_1')).toHaveAttribute('inputmode', 'decimal');
+      expect(node.querySelector('label[for="root_1"]')).toHaveTextContent('Extra');
+    });
+
+    it('renders the items past the tuple with what every allOf entry declares for them', () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'array',
+          prefixItems: [{ type: 'string' }],
+          allOf: [{ unevaluatedItems: { title: 'Extra' } }, { unevaluatedItems: { type: 'number' } }],
+        },
+        initialFormData: ['a', 1],
+      });
+
+      expect(node.querySelector('#root_1')).toHaveAttribute('inputmode', 'decimal');
+      expect(node.querySelector('label[for="root_1"]')).toHaveTextContent('Extra');
+    });
   });
 
   describe('Multiple number choices list', () => {

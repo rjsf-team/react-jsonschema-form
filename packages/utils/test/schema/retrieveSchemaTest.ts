@@ -1659,16 +1659,20 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       const view = retrieved(schema, { x: '1', p: {} });
       expect(retrieveProperty(testValidator, view, 'p', schema, {})).toEqual({ type: 'object', oneOf: product });
     });
-    it("offers the options of a tuple's additionalItems and of a then declaring their list merged", () => {
+    it.each<[string, string, (tuple: RJSFSchema[]) => RJSFSchema]>([
+      ['a tuple', 'additionalItems', (items) => ({ items })],
+      ['a tuple', 'unevaluatedItems', (items) => ({ items })],
+      ['a prefixItems tuple', 'unevaluatedItems', (prefixItems) => ({ prefixItems })],
+    ])("offers the options of %s's %s and of a then declaring their list merged", (_, rest, tuple) => {
       const own: RJSFSchema = { type: 'object', oneOf: [A, B] };
       const schema: RJSFSchema = {
         type: 'array',
-        items: [own],
-        additionalItems: own,
+        ...tuple([own]),
+        [rest]: own,
         if: true,
-        then: { additionalItems: { oneOf: [C, D] } },
+        then: { [rest]: { oneOf: [C, D] } },
       };
-      expect(retrieved(schema, [{}, {}]).additionalItems).toEqual({ type: 'object', oneOf: product });
+      expect(retrieved(schema, [{}, {}])).toHaveProperty(rest, { type: 'object', oneOf: product });
     });
     it("leaves a parent's then list in place of a property's own where two pairs would pin its discriminator alike", () => {
       const p: RJSFSchema = {
@@ -7711,6 +7715,27 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           [RJSF_REF_KEY]: D('node'),
         });
       });
+      it.each(['additionalItems', 'unevaluatedItems'])(
+        'hands out the %s a tuple and its then both declare for its rows to resolve from both',
+        (rest) => {
+          const rootSchema: RJSFSchema = {
+            definitions: { a: { type: 'string', minLength: 2 }, b: { maxLength: 5, title: 'B' } },
+            type: 'array',
+            items: [{ type: 'string' }],
+            [rest]: { $ref: D('a') },
+            if: true,
+            then: { [rest]: { $ref: D('b') } },
+          };
+          const rows: unknown = Reflect.get(retrieveSchema({ validator: testValidator }, rootSchema, rootSchema), rest);
+          expect(retrieveSchema({ validator: testValidator }, schemaOf(rows), rootSchema)).toEqual({
+            type: 'string',
+            minLength: 2,
+            maxLength: 5,
+            title: 'B',
+            [RJSF_REF_KEY]: D('a'),
+          });
+        },
+      );
       it('merges the option beside dependencies, reading a boolean option as the schema it stands for', () => {
         const schema: RJSFSchema = {
           type: 'object',

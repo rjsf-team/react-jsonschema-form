@@ -164,7 +164,7 @@ An `items` beside `prefixItems`, or an `additionalItems` beside a tuple `items`,
 The form reads the keywords the array holds once its `allOf` and a `$ref` beside its keywords are merged in, so a tuple one of those declares counts as the array's own.
 It does not follow the keyword any further than that:
 
-- An `unevaluatedItems` that an `allOf` entry or an `anyOf`/`oneOf` option declares is read as the array's own, where a validator applies it to the items that subschema alone leaves unevaluated, and where several `allOf` entries declare one, the first is read.
+- An `unevaluatedItems` that an `allOf` entry or an `anyOf`/`oneOf` option declares is read as the array's own, where a validator applies it to the items that subschema alone leaves unevaluated. Where several `allOf` entries declare one, an item past the tuple renders with what all of them declare, and the first decides whether such items are allowed, so a later entry's `false` still leaves the add button.
 - A tuple `items` whose `anyOf`/`oneOf` option declares a single `items` schema still renders the items past the tuple with the `unevaluatedItems`, where a validator checks them against the option's `items`.
 - An item a `contains` matches still renders with the `unevaluatedItems`, where a 2020-12 validator counts it as evaluated.
 - An array that declares no tuple and no `items` still renders as one missing its items definition, whatever its `unevaluatedItems` says. Write that schema as `items`.

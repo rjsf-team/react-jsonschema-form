@@ -30,8 +30,7 @@ export function getRestItemsKeyword<S extends StrictRJSFSchema = RJSFSchema>(
   schema: S,
 ): typeof ITEMS_KEY | typeof ADDITIONAL_ITEMS_KEY | typeof UNEVALUATED_ITEMS_KEY {
   const key = getRestItemsKey<S>(schema);
-  const declares = (keyword: string) => (schema as GenericObjectType)[keyword] !== undefined;
-  return !declares(key) && declares(UNEVALUATED_ITEMS_KEY) ? UNEVALUATED_ITEMS_KEY : key;
+  return schema[key] === undefined && schema.unevaluatedItems !== undefined ? UNEVALUATED_ITEMS_KEY : key;
 }
 
 /** Returns the number of items `schema` describes by position, through `prefixItems` or a tuple `items`
