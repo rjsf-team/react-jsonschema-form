@@ -20,6 +20,7 @@ import type {
   GenericObjectType,
   RJSFSchema,
   UiSchema,
+  ValidatorType,
   DescriptionFieldProps,
   FormValidation,
   FieldErrorProps,
@@ -29,9 +30,10 @@ import type {
   ThemePresentation,
   WidgetProps,
 } from '@rjsf/utils';
-import validator from '@rjsf/validator-ajv8';
+import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 
 import BooleanField from '../src/components/fields/BooleanField.tsx';
 import SchemaField from '../src/components/fields/SchemaField.tsx';
@@ -41,6 +43,7 @@ import {
   createFormComponent,
   createFormRef,
   elementOf,
+  fieldErrorsById,
   getSelectedOptionValue,
   handleOf,
   renderInActivity,
@@ -4819,6 +4822,66 @@ describe('SchemaField', () => {
           expect(node.querySelector('#root_kids_0_kids_0_kids__add')).toBeInTheDocument();
           expect(node.querySelectorAll('button[id$="__expand"]')).toHaveLength(0);
         });
+      });
+    });
+  });
+
+  describe('a $ref to an $anchor under a root declaring no $schema (#2241)', () => {
+    const named: RJSFSchema = { $anchor: 'name', type: 'string', title: 'Anchored', minLength: 2 };
+    const validators: [string, ValidatorType][] = [
+      ['the default draft-07 validator', validator],
+      ['a 2020-12 validator', customizeValidator({ AjvClass: Ajv2020 })],
+    ];
+
+    describe.each(validators)('with %s', (_, formValidator) => {
+      it('renders the subschema declaring the name, and reports its errors on the field', async () => {
+        const { node } = createFormComponent(
+          {
+            schema: { type: 'object', $defs: { n: named }, properties: { a: { $ref: '#name' } } },
+            initialFormData: { a: 'x' },
+            noHtml5Validate: true,
+          },
+          formValidator,
+        );
+        expect(screen.getByLabelText('Anchored')).toHaveAttribute('id', 'root_a');
+
+        await submitForm(node, user);
+
+        expect(fieldErrorsById(node)).toEqual({ root_a: ['must NOT have fewer than 2 characters'] });
+      });
+
+      it('renders one a nested $defs declares', () => {
+        createFormComponent(
+          {
+            schema: {
+              type: 'object',
+              $defs: { outer: { $defs: { n: named } } },
+              properties: { a: { $ref: '#name' } },
+            },
+          },
+          formValidator,
+        );
+        expect(screen.getByLabelText('Anchored')).toHaveAttribute('id', 'root_a');
+      });
+
+      it('offers one an anyOf option names, selected for the data it matches', async () => {
+        const { node, onChange } = createFormComponent(
+          {
+            schema: {
+              type: 'object',
+              $defs: { n: named },
+              properties: { a: { anyOf: [{ type: 'number', title: 'Number' }, { $ref: '#name' }] } },
+            },
+            initialFormData: { a: 'text' },
+          },
+          formValidator,
+        );
+        expect(getSelectedOptionValue(elementOf(node, '#root_a__anyof_select', HTMLSelectElement))).toBe('Anchored');
+        expect(node.querySelector('#root_a')).toHaveValue('text');
+
+        await user.type(elementOf(node, '#root_a'), '!');
+
+        expect(onChange.mock.lastCall?.[0].formData).toEqual({ a: 'text!' });
       });
     });
   });

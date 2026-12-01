@@ -10,14 +10,37 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 ## @rjsf/core
 
 - **BREAKING CHANGE:** Change `FormRef.reset()` to show each `anyOf`/`oneOf` field on the option a form mounting on the seed shows, or the one it showed after the last `reset(saved)`, where it kept the option the user picked if the data fit both. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/reset-shows-the-option-a-mount-on-the-seed-shows) ([#6008](https://github.com/rjsf-team/react-jsonschema-form/pull/6008), [#5944](https://github.com/rjsf-team/react-jsonschema-form/issues/5944))
+- Fix `ArrayField` rendering no field and no add button for the items past a `prefixItems` or `items` tuple that only `unevaluatedItems` describes, and `Form` dropping them under `omitExtraData` ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
+- Fix `Form` throwing `Could not find a definition` for a `$ref` to an `$anchor` where the root schema declares no `$schema` ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
 - **BREAKING CHANGE:** Change `Form` to read `dependentRequired` and `dependentSchemas` as it reads `dependencies`, where it ignored both: the fields they bring render, take their defaults and are marked required. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/dependent-required-and-dependent-schemas-read-as-dependencies) ([#6013](https://github.com/rjsf-team/react-jsonschema-form/pull/6013))
 - Fix `Form` not marking a field as required, and live validation not reporting it, when a schema naming no `type` lists it under `required` and a `dependencies` entry, a `then`/`else` or a merged option of that schema has a `required` too ([#6013](https://github.com/rjsf-team/react-jsonschema-form/pull/6013))
 
 ## @rjsf/utils
 
+- Fix `getItemSchema()`, `getDefaultFormState()`, `omitExtraData()` and `sanitizeDataForNewSchema()` reading the items past a `prefixItems` or `items` tuple as undescribed where only `unevaluatedItems` describes them ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
+- Fix `retrieveSchema()` and `getDefaultFormState()` throwing `Could not find a definition` for a `$ref` to an `$anchor` where the root schema declares no `$schema` ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
+- Fix `createFieldTitleLookup()` finding no title for a field under a `$ref` to an `$anchor` where the root schema declares no `$schema`, so `applyValidatorErrorTitles()` left its key in the error's message ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
 - **BREAKING CHANGE:** Change `retrieveSchema()`, `getDefaultFormState()`, `omitExtraData()` and the other schema utilities to read `dependentRequired` and `dependentSchemas` as they read `dependencies`, where they ignored both. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/dependent-required-and-dependent-schemas-read-as-dependencies) ([#6013](https://github.com/rjsf-team/react-jsonschema-form/pull/6013))
 - Change `getValidationSchemas()` to list two more kinds of schema for `dependentSchemas`: the condition each `oneOf` option of an entry is matched on, and the scoring copy of an `anyOf`/`oneOf` option whose only `properties` sit in an entry. Precompiled validator code generated with an earlier 7.0.0 beta for a schema holding `dependentSchemas` has to be regenerated ([#6013](https://github.com/rjsf-team/react-jsonschema-form/pull/6013))
 - Fix `retrieveSchema()` dropping the `required` of a schema naming no `type` when a `dependencies` entry, a `then`/`else` or a merged option of it has a `required` too: the two lists are now joined ([#6013](https://github.com/rjsf-team/react-jsonschema-form/pull/6013))
+
+## @rjsf/validator-ajv8
+
+- Fix errors under a `$ref` to an `$anchor` not naming their property by the label the form shows it with, where the root schema declares no `$schema` ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
+
+## @rjsf/validator-ata
+
+- Fix errors under a `$ref` to an `$anchor` not naming their property by the label the form shows it with, where the root schema declares no `$schema` ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
+
+## @rjsf/validator-cfworker
+
+- Fix errors under a `$ref` to an `$anchor` not naming their property by the label the form shows it with, where the root schema declares no `$schema` ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
+
+## @rjsf/validator-ajv8
+
+- Add the `@rjsf/validator-ajv8/2019` and `@rjsf/validator-ajv8/2020` entry points, whose default export and `customizeValidator()` validate JSON Schema 2019-09 and 2020-12, so an app no longer imports an Ajv class from `ajv` for them ([#6009](https://github.com/rjsf-team/react-jsonschema-form/pull/6009), [#3750](https://github.com/rjsf-team/react-jsonschema-form/issues/3750))
+- **BREAKING CHANGE:** Change a schema whose `$schema` names a draft its validator doesn't support to no longer be validated as the validator's own draft, including where it has a `oneOf`, `anyOf` or `if`: every validation reports one error that says what to change, such as the entry point to import the validator from, in place of `no schema with key or ref "…"`, and `compileSchemaValidators()` throws it too, naming the `AjvClass` to pass. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/validator-ajv8-unsupported-schema-draft-fails-every-validation) ([#6009](https://github.com/rjsf-team/react-jsonschema-form/pull/6009), [#3750](https://github.com/rjsf-team/react-jsonschema-form/issues/3750))
+- Change `isValid()` to log one console warning that says what to change, such as the entry point to import the validator from, when the root schema declares a draft the validator doesn't support, since it still matches options and conditions against that root ([#6009](https://github.com/rjsf-team/react-jsonschema-form/pull/6009))
 
 # 7.0.0-beta.2 (2026-11-30)
 

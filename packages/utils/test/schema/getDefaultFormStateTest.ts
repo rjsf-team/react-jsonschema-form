@@ -7013,6 +7013,27 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
         const open: RJSFSchema = { type: 'array', prefixItems: [first, true], items: rest };
         expect(getInnerSchemaForArrayItem(open, AdditionalItemsHandling.Fallback, 1)).toStrictEqual({});
       });
+      it.each<[string, RJSFSchema]>([
+        ['prefixItems', { type: 'array', prefixItems: [first], unevaluatedItems: rest }],
+        ['a tuple items', { type: 'array', items: [first], unevaluatedItems: rest }],
+      ])('returns the unevaluatedItems beside %s for an item past it, which nothing else describes', (_, tuple) => {
+        expect(getInnerSchemaForArrayItem(tuple, AdditionalItemsHandling.Fallback, 1)).toBe(rest);
+        expect(getInnerSchemaForArrayItem(tuple, AdditionalItemsHandling.Invert, -1)).toBe(rest);
+        expect(getInnerSchemaForArrayItem(tuple, AdditionalItemsHandling.Fallback, 0)).toBe(first);
+      });
+      it.each<[string, RJSFSchema]>([
+        ['the items beside prefixItems', { type: 'array', prefixItems: [first], items: rest, unevaluatedItems: false }],
+        [
+          'the additionalItems of a tuple',
+          { type: 'array', items: [first], additionalItems: rest, unevaluatedItems: false },
+        ],
+      ])('returns %s for an item past it, which leaves an unevaluatedItems nothing to describe', (_, tuple) => {
+        expect(getInnerSchemaForArrayItem(tuple, AdditionalItemsHandling.Fallback, 1)).toBe(rest);
+      });
+      it('returns the empty schema past a tuple whose unevaluatedItems is a boolean', () => {
+        const closed: RJSFSchema = { type: 'array', prefixItems: [first], unevaluatedItems: false };
+        expect(getInnerSchemaForArrayItem(closed, AdditionalItemsHandling.Fallback, 1)).toStrictEqual({});
+      });
     });
     describe('computeDefaultBasedOnSchemaTypeAndDefaults()', () => {
       let schema: RJSFSchema;
@@ -17137,6 +17158,82 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           { item: 'property-default-1' },
           { item: 'additional-default' },
         ]);
+      });
+
+      describe('a tuple whose items past it only unevaluatedItems describes', () => {
+        const row: RJSFSchema = { type: 'object', properties: { x: { type: 'number', default: 1 } } };
+
+        it('fills the rows past a prefixItems tuple from it, as from the items beside one', () => {
+          const schema: RJSFSchema = { type: 'array', prefixItems: [{ type: 'string' }], unevaluatedItems: row };
+          expect(
+            getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema, formData: ['a', {}] }),
+          ).toEqual(['a', { x: 1 }]);
+        });
+
+        it('fills them from the definition its $ref names', () => {
+          const schema: RJSFSchema = {
+            type: 'array',
+            definitions: { row },
+            prefixItems: [{ type: 'string' }],
+            unevaluatedItems: { $ref: '#/definitions/row' },
+          };
+          expect(
+            getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema, formData: ['a', {}] }),
+          ).toEqual(['a', { x: 1 }]);
+        });
+
+        it('fills them from the items beside the tuple instead, where the array declares both', () => {
+          const schema: RJSFSchema = {
+            type: 'array',
+            prefixItems: [{ type: 'string' }],
+            items: { type: 'object', properties: { y: { type: 'number', default: 2 } } },
+            unevaluatedItems: row,
+          };
+          expect(
+            getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema, formData: ['a', {}] }),
+          ).toEqual(['a', { y: 2 }]);
+        });
+
+        it.each<[string, RJSFSchema]>([
+          ['prefixItems', { prefixItems: [{ type: 'string', default: 'a' }] }],
+          ['a tuple items', { items: [{ type: 'string', default: 'a' }] }],
+        ])('pads minItems past %s with its default', (_, tuple) => {
+          const schema: RJSFSchema = {
+            type: 'array',
+            minItems: 3,
+            ...tuple,
+            unevaluatedItems: { type: 'string', default: 'z' },
+          };
+          expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual([
+            'a',
+            'z',
+            'z',
+          ]);
+        });
+
+        it('merges its defaults into the items of the default past the tuple', () => {
+          const schema: RJSFSchema = {
+            type: 'array',
+            default: [{ item: 'property-default-1' }, {}],
+            prefixItems: [{ type: 'object', properties: { item: { type: 'string' } } }],
+            unevaluatedItems: { type: 'object', properties: { item: { type: 'string', default: 'unevaluated' } } },
+          };
+          expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual([
+            { item: 'property-default-1' },
+            { item: 'unevaluated' },
+          ]);
+        });
+
+        it('reads it off the array an allOf entry declares the tuple of', () => {
+          const schema: RJSFSchema = {
+            type: 'array',
+            allOf: [{ prefixItems: [{ type: 'string' }] }],
+            unevaluatedItems: row,
+          };
+          expect(
+            getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema, formData: ['a', {}] }),
+          ).toEqual(['a', { x: 1 }]);
+        });
       });
 
       it('does not resurrect ui:initialValue on a cleared tuple position after the initial pass', () => {
