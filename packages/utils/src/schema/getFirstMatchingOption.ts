@@ -13,6 +13,7 @@ import {
   targetOf,
 } from './graph/validationTargets.ts';
 import { constrainsValue } from './schemaKeywords.ts';
+import { sourcesOf } from './shallowAllOfMerge.ts';
 
 /** An option as matching reads it: the node it stands for, or a boolean option given as one */
 export type OptionNode<S extends StrictRJSFSchema = RJSFSchema> = AdoptedSchema<S> | boolean;
@@ -160,6 +161,16 @@ function discriminates<S extends StrictRJSFSchema = RJSFSchema>(
   });
 }
 
+/** Returns the nodes data is validated against to match `option`: for an option a merge of lists built, the options it
+ * was built from, since data meets the pair where it meets each, and a precompiled validator compiled each of those as
+ * a subschema of the root but not the pair, which has no place in it; or else `option` itself
+ */
+function validatedNodes<S extends StrictRJSFSchema>({ graph, node }: AdoptedSchema<S>): OptionNode<S>[] {
+  const declared = graph.node(node);
+  const sources = declared.kind === 'schema' ? sourcesOf(declared.raw) : [];
+  return sources.length > 1 ? sources.map((source) => optionNodeOf<S>(source, graph.rawRoot)) : [{ graph, node }];
+}
+
 /** Returns whether `option` matches `formData`. With a `discriminatorField` the option names a property for, and whose
  * declarations of it can tell it from the others, see `discriminates()`, only that property is checked, against the
  * data's value for it. Otherwise the data has to hold a key the option declares, see `holdsDeclaredKey()`, and
@@ -184,16 +195,24 @@ export function optionMatches<S extends StrictRJSFSchema = RJSFSchema, F extends
     return option;
   }
   const { graph, node } = option;
+  const validated = validatedNodes(option);
   if (discriminatorField) {
     const value = getByPath(formData, discriminatorField);
-    const discriminator = declaredPropertyTarget(graph, node, discriminatorField);
-    if (discriminator !== undefined && discriminates<S>(option, discriminatorField, value)) {
-      return context.validator.isValid(discriminator, value, graph.rawRoot);
+    const discriminators = validated.map((source) =>
+      typeof source === 'boolean' ? undefined : declaredPropertyTarget(source.graph, source.node, discriminatorField),
+    );
+    if (discriminators.some((one) => one !== undefined) && discriminates<S>(option, discriminatorField, value)) {
+      return discriminators.every((one) => one === undefined || context.validator.isValid(one, value, graph.rawRoot));
     }
   }
   return (
     holdsDeclaredKey(context, graph, node, formData) &&
-    context.validator.isValid(scoringTarget(graph, node, relax), formData, graph.rawRoot)
+    validated.every(
+      (source) =>
+        source === true ||
+        (source !== false &&
+          context.validator.isValid(scoringTarget(source.graph, source.node, relax), formData, graph.rawRoot)),
+    )
   );
 }
 
@@ -230,7 +249,12 @@ export function firstMatchingOption<
     ? shared[0]
     : (shared.find((at) => {
         const option = options[at] as AdoptedSchema<S>;
-        return context.validator.isValid(targetOf(option.graph, option.node), formData, option.graph.rawRoot);
+        return validatedNodes(option).every(
+          (source) =>
+            source === true ||
+            (source !== false &&
+              context.validator.isValid(targetOf(source.graph, source.node), formData, option.graph.rawRoot)),
+        );
       }) ?? shared[0]);
 }
 

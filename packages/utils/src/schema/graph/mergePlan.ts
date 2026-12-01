@@ -1091,29 +1091,6 @@ function pairConflicts(left: object, right: object): boolean {
   );
 }
 
-/** Returns whether two of the `options` a `schema` naming a `discriminator` offers pin its property to a value in
- * common, its `const` or else one of its `enum`, or both by neither, so its value alone can't tell them apart.
- * shortcut: two options pinning it by neither count as alike even where neither declares the property, which the
- * validator tells apart, since a pin through a `$ref` or a `pattern` reads as neither too; upgrade by reading the
- * declarations through `declaredProperties()` if such a field needs its merged options
- */
-function sharesDiscriminator(schema: object, options: readonly unknown[]): boolean {
-  const name: unknown = getByPath(schema, DISCRIMINATOR_PATH);
-  if (typeof name !== 'string') {
-    return false;
-  }
-  const pins = options.map((option) => {
-    const [value, values] = [CONST_KEY, ENUM_KEY].map((keyword) => getByPath(option, [PROPERTIES_KEY, name, keyword]));
-    if (value !== undefined) {
-      return [value];
-    }
-    return Array.isArray(values) ? values : undefined;
-  });
-  return pins.some((pin, at) =>
-    pins.slice(0, at).some((other) => (pin && other ? pin.some((one) => !outsideEnum(one, other)) : pin === other)),
-  );
-}
-
 /** Returns whether `values` is an `enum` leaving out `value`, a `const` */
 function outsideEnum(value: unknown, values: unknown): boolean {
   return value !== undefined && Array.isArray(values) && !values.some((one) => deepEquals(one, value));
@@ -1554,14 +1531,11 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
    * meets a list the branch holds and one the part holds under the same keyword alike, so the field offers each option
    * of the part's merged with each of the branch's, see `branchPair()`, where the branch's list would otherwise
    * replace the part's. A pair equal to one already kept is kept too, since the branch's annotations can make pairs
-   * built from options differing only in theirs equal, which would leave one of them unoffered. The branch's list
-   * replaces the part's where a `discriminator`'s value alone can't tell two merged options apart, as 6.11.1 did, see
-   * `sharesDiscriminator()`, though then nothing renders a discriminator only the part's options declare, so a form
-   * requiring it can't be submitted (#5979). A list the plan chose an option of stays as the merge leaves it,
-   * since the fold tells the lists it chose from by the list. shortcut: under a `customMergeAllOf` the branch's list
-   * replaces the part's, since that merge reads its first entry as winning where the branch's annotations win; upgrade
-   * if such a field needs both lists offered. The members of `allOf`, the part's own, which is merged after a `then` or
-   * `else`, can close a pair's own keys too
+   * built from options differing only in theirs equal, which would leave one of them unoffered. A list the plan
+   * chose an option of stays as the merge leaves it, since the fold tells the lists it chose from by the list.
+   * shortcut: under a `customMergeAllOf` the branch's list replaces the part's, since that merge reads its first entry
+   * as winning where the branch's annotations win; upgrade if such a field needs both lists offered. The members of
+   * `allOf`, the part's own, which is merged after a `then` or `else`, can close a pair's own keys too
    */
   private mergeBranchOver(part: Part<S>, branch: Part<S>, node: NodeId, allOf?: Provider<S>): Part<S> {
     return this.mergeBranchListsOver(
@@ -1619,13 +1593,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
           closers(),
           keyword === ONE_OF_KEY,
         );
-        if (
-          options !== undefined &&
-          !sharesDiscriminator(
-            merged,
-            options.map(({ option }) => option),
-          )
-        ) {
+        if (options !== undefined) {
           Reflect.set(
             merged,
             keyword,

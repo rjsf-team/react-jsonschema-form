@@ -73,7 +73,8 @@ The list depends on the content of the root schema alone, never on form data, on
 A subschema held in several places, as a schema module that reuses one object holds it, is compiled at each place, so the code compiled from such a module serves an equal copy of the schema, such as its JSON, and the other way round.
 Each function is looked up by the `$id` of the schema it validates, or by a hash of that schema when it has none.
 An `$id` of the empty string names nothing, so a schema carrying one is looked up by its hash instead.
-A schema that a merge makes has no place in the root schema and has no compiled function: an `anyOf`/`oneOf` option a `customMergeAllOf` rewrites, or one made by merging the `oneOf`s of two `patternProperties` that match the same key, throws `No precompiled validator function was found for the given schema` when the form scores it.
+An `anyOf`/`oneOf` option made by merging two lists, such as a field's own and an `allOf` entry's or a `then`'s, or the `oneOf`s of two `patternProperties` that match the same key, has no place in the root schema, so the form scores it against each option it was built from, each compiled.
+An option a `customMergeAllOf` rewrites records no such options and has no compiled function, so it throws `No precompiled validator function was found for the given schema` when the form scores it.
 Regenerate the precompiled code whenever you upgrade RJSF, since what is compiled can change between releases.
 
 Compiled with `useDefaults`, `coerceTypes` or `removeAdditional`, each function in the generated file is marked `changesData`, and the precompiled validator's `isValid()` hands such a function a copy of the data, as the validator `customizeValidator()` returns does (see [ajvOptionsOverrides](#ajvoptionsoverrides)), except that data it can't copy makes `isValid()` throw.

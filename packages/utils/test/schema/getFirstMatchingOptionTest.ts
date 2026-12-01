@@ -64,6 +64,22 @@ export default function getFirstMatchingOptionTest(testValidator: TestValidatorT
       expect(getFirstMatchingOption({ validator }, { id: 'a' }, options, root)).toEqual(0);
       expect(validated).toEqual([{ $ref: '#/oneOf/0' }, { $ref: '#/oneOf/1' }]);
     });
+    // A merged option has no place in the root, so no precompiled function; each option it was built from has one (#5979)
+    it('scores an option a merge of lists built by the options it was built from, a boolean one included', () => {
+      const { validated, validator } = recordingValidator();
+      const root: RJSFSchema = {
+        type: 'object',
+        discriminator: { propertyName: 'kind' },
+        oneOf: [{ properties: { kind: { const: 'a' } } }, true],
+        if: true,
+        then: { oneOf: [{ properties: { x: { type: 'string' } } }] },
+      };
+      const formData = { kind: 'b', x: 'xx' };
+      const { oneOf = [] } = createSchemaUtils({ validator: testValidator }, root).retrieveSchema(root, formData);
+      expect(oneOf).toHaveLength(2);
+      getFirstMatchingOption({ validator }, formData, oneOf as RJSFSchema[], root, 'kind');
+      expect(validated).toEqual([{ $ref: '#/oneOf/0/properties/kind' }, { $ref: '#/then/oneOf/0' }]);
+    });
     it('scores an option without a key the data holds as no match, without asking the validator', () => {
       const { validated, validator } = recordingValidator();
       const options: RJSFSchema[] = [{ type: 'object', properties: { id: { enum: ['a'] } } }];

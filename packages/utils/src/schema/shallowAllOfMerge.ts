@@ -12,7 +12,7 @@ import type { JSONSchema7, JSONSchema7Definition } from 'json-schema';
 
 import { additionalPropertiesKeywordName, patternRegExp } from '../additionalPropertiesUtils.ts';
 import deepEquals from '../deepEquals.ts';
-import { isSchemaObject } from '../isObject.ts';
+import isObject, { isSchemaObject } from '../isObject.ts';
 import mergeObjects from '../mergeObjects.ts';
 import { getByPath } from '../pathUtils.ts';
 
@@ -582,6 +582,18 @@ const optionSources = new WeakMap<object, readonly unknown[]>();
  */
 export function sourcesOfOption(option: object): readonly unknown[] | undefined {
   return optionSources.get(option);
+}
+
+/** Returns the options a schema is read as built from: those a plan's merge of lists rebuilt it from, see
+ * `sourcesOfOption()`, each read the same way, as a `then` list merged over one an `allOf` rebuilt builds from rebuilt
+ * options, or else the schema itself
+ *
+ * @param schema - The schema
+ * @returns - The options it was built from
+ */
+export function sourcesOf(schema: unknown): readonly unknown[] {
+  const sources = isObject(schema) ? sourcesOfOption(schema) : undefined;
+  return sources ? sources.flatMap(sourcesOf) : [schema];
 }
 
 /** The options a merge of option lists handed back as written, see `mergeOptionLists()` */

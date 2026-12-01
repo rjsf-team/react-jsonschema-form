@@ -32,7 +32,6 @@ import {
   SCHEMA_ONE_OF_ALL_OF_REF,
   SCHEMA_TWO_MATCHING_PATTERNS,
   SCHEMA_UNMERGED_ALL_OF,
-  TWO_MATCHING_PATTERNS_FORM_DATA,
   UNMERGED_ALL_OF_FORM_DATA,
   UNMERGED_ALL_OF_OMITTED,
 } from './parsedSchemaData.ts';
@@ -60,6 +59,20 @@ export type BuildPrecompiledValidator = (
  * @param buildValidator - Compiles a schema and returns the package's precompiled validator for it
  */
 export default function precompiledCoverageTests(buildValidator: BuildPrecompiledValidator) {
+  const X_OPTION: RJSFSchema = { properties: { x: { type: 'string' } }, required: ['x'] };
+  const Y_OPTION: RJSFSchema = { properties: { y: { type: 'string' } }, required: ['y'] };
+  /** Asserts that a precompiled validator scores `expected` as the option of the field `p`, built from `field`, that
+   * `{ kind: 'a', y: 'yy' }` matches */
+  const scoresMergedDiscriminatedPair = (field: RJSFSchema, expected: number) => {
+    const declared: RJSFSchema = { type: 'object', discriminator: { propertyName: 'kind' }, ...field };
+    const rootSchema: RJSFSchema = { type: 'object', properties: { p: declared } };
+    const schemaUtils = createSchemaUtils({ validator: buildValidator(rootSchema) }, rootSchema);
+    const formData = { kind: 'a', y: 'yy' };
+    const p = schemaUtils.retrieveSchema(declared, formData);
+    const options = Array.isArray(p.oneOf) ? p.oneOf.filter(isObject) : [];
+    expect(options).toHaveLength(4);
+    expect(schemaUtils.getClosestMatchingOption(formData, options, 0, 'kind', p)).toBe(expected);
+  };
   describe('missing precompiled validators', () => {
     const rootSchema: RJSFSchema = { $id: 'root', type: 'string' };
 
@@ -220,16 +233,31 @@ export default function precompiledCoverageTests(buildValidator: BuildPrecompile
         owner: DEPENDENCY_ONE_OF_OMITTED,
       });
     });
-    it('has no function for an option the merge of two patternProperties makes', () => {
-      // Both patterns match `ab`, and merging their `oneOf`s makes options neither pattern has
+    // A merged option has no place in the root, so it is scored by the options it was built from, each compiled (#5979)
+    it.each<[string, RJSFSchema]>([
+      ['an allOf entry', { allOf: [{ oneOf: [X_OPTION, Y_OPTION] }] }],
+      ['a then', { if: true, then: { oneOf: [X_OPTION, Y_OPTION] } }],
+    ])("scores the options %s's list merges with a discriminated field's own", (_, list) => {
+      const pin = (kind: string): RJSFSchema => ({ properties: { kind: { const: kind } }, required: ['kind'] });
+      scoresMergedDiscriminatedPair({ oneOf: [pin('a'), pin('b')], ...list }, 1);
+    });
+    it("scores a merged option built from a field's boolean option", () => {
+      const pin: RJSFSchema = { properties: { kind: { const: 'a' } }, required: ['kind'] };
+      // true×Y, the fourth pair, holds the data as A×Y does, and A×Y comes first
+      scoresMergedDiscriminatedPair({ oneOf: [pin, true], if: true, then: { oneOf: [X_OPTION, Y_OPTION] } }, 1);
+    });
+    it('scores an option the merge of two patternProperties makes by the options it was built from', () => {
+      // Both patterns match `ab`, and merging their `oneOf`s makes options neither pattern has, so none is compiled
       const rootSchema = SCHEMA_TWO_MATCHING_PATTERNS;
-      const validator = buildValidator(rootSchema);
-      expect(() =>
-        getDefaultFormState(
-          { validator },
-          { schema: rootSchema, rootSchema, formData: TWO_MATCHING_PATTERNS_FORM_DATA },
-        ),
-      ).toThrow('No precompiled validator function was found for the given schema');
+      const schemaUtils = createSchemaUtils({ validator: buildValidator(rootSchema) }, rootSchema);
+      const formData = { ab: { x: 'q', w: 1 } };
+      const ab = schemaUtils.retrieveSchema(rootSchema, formData).properties?.ab;
+      const options = isObject(ab) && Array.isArray(ab.oneOf) ? ab.oneOf.filter(isObject) : [];
+      expect(options).toHaveLength(4);
+      expect(schemaUtils.getClosestMatchingOption(formData.ab, options, 0)).toBe(1);
+      expect(
+        getDefaultFormState({ validator: buildValidator(rootSchema) }, { schema: rootSchema, rootSchema, formData }),
+      ).toEqual(formData);
     });
   });
 
