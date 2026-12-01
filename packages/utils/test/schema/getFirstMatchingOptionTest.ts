@@ -80,6 +80,26 @@ export default function getFirstMatchingOptionTest(testValidator: TestValidatorT
       getFirstMatchingOption({ validator }, formData, oneOf as RJSFSchema[], root, 'kind');
       expect(validated).toEqual([{ $ref: '#/oneOf/0/properties/kind' }, { $ref: '#/then/oneOf/0' }]);
     });
+    it('scores an option of a list both options of a merged pair hold by the options it was built from', () => {
+      const { validated, validator } = recordingValidator();
+      const atLeastOne = (...keys: string[]): RJSFSchema => ({
+        properties: Object.fromEntries(keys.map((key) => [key, { type: 'string' }])),
+        anyOf: keys.map((key) => ({ required: [key] })),
+      });
+      const root: RJSFSchema = {
+        type: 'object',
+        oneOf: [atLeastOne('a1', 'a2')],
+        if: true,
+        then: { oneOf: [atLeastOne('x')] },
+      };
+      const formData = { a2: 'q', x: 'q' };
+      const { oneOf = [] } = createSchemaUtils({ validator: testValidator }, root).retrieveSchema(root, formData);
+      const { anyOf = [] } = oneOf[0] as RJSFSchema;
+      expect(anyOf).toHaveLength(2);
+      getFirstMatchingOption({ validator }, formData, anyOf as RJSFSchema[], root);
+      // Each option fails at its first source, the field's own
+      expect(validated).toEqual([{ $ref: '#/oneOf/0/anyOf/0' }, { $ref: '#/oneOf/0/anyOf/1' }]);
+    });
     it('scores an option without a key the data holds as no match, without asking the validator', () => {
       const { validated, validator } = recordingValidator();
       const options: RJSFSchema[] = [{ type: 'object', properties: { id: { enum: ['a'] } } }];

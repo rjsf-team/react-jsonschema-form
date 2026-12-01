@@ -714,7 +714,21 @@ export function mergedPair(
       unchecked,
       resolve,
     );
-    return typeof merged === 'boolean' ? merged : { ...merged };
+    if (typeof merged === 'boolean') {
+      return merged;
+    }
+    const pair = { ...merged };
+    // A list both hold is merged as the lists are, so each of its options records the written ones it was built from,
+    // which a precompiled validator scores it by
+    for (const keyword of ['anyOf', 'oneOf'] as const) {
+      const [first, second] = objects.map((entry) => entry[keyword]);
+      if (first && second) {
+        const options = mergeOptionLists(first, [second], [], mergedPair, true, resolve, [], keyword === 'oneOf');
+        /* v8 ignore next -- the merge above met a pair of the lists, and each pair it meets is one these keep */
+        pair[keyword] = options?.map(({ option }) => option) ?? pair[keyword];
+      }
+    }
+    return pair;
   } catch {
     return undefined;
   }

@@ -246,6 +246,32 @@ export default function precompiledCoverageTests(buildValidator: BuildPrecompile
       // true×Y, the fourth pair, holds the data as A×Y does, and A×Y comes first
       scoresMergedDiscriminatedPair({ oneOf: [pin, true], if: true, then: { oneOf: [X_OPTION, Y_OPTION] } }, 1);
     });
+    it('scores the options of a list both options of a merged pair hold', () => {
+      // An option holding an anyOf of `required`s, one for each key it declares, beside `pinned`
+      const atLeastOne = (pinned: RJSFSchema, ...keys: string[]): RJSFSchema => ({
+        ...pinned,
+        properties: { ...pinned.properties, ...Object.fromEntries(keys.map((key) => [key, { type: 'string' }])) },
+        anyOf: keys.map((key) => ({ required: [key] })),
+      });
+      const pin = (kind: string): RJSFSchema => ({ properties: { kind: { const: kind } }, required: ['kind'] });
+      const declared: RJSFSchema = {
+        type: 'object',
+        discriminator: { propertyName: 'kind' },
+        oneOf: [atLeastOne(pin('a'), 'a1', 'a2'), pin('b')],
+        if: true,
+        then: { oneOf: [atLeastOne({}, 'x1', 'x2'), Y_OPTION] },
+      };
+      const rootSchema: RJSFSchema = { type: 'object', properties: { p: declared } };
+      const schemaUtils = createSchemaUtils({ validator: buildValidator(rootSchema) }, rootSchema);
+      const formData = { kind: 'a', a2: 'q', x2: 'q' };
+      const p = schemaUtils.retrieveSchema(declared, formData);
+      const options = Array.isArray(p.oneOf) ? p.oneOf.filter(isObject) : [];
+      expect(schemaUtils.getClosestMatchingOption(formData, options, 0, 'kind', p)).toBe(0);
+      const pair = schemaUtils.retrieveSchema(options[0], formData);
+      const inner = Array.isArray(pair.anyOf) ? pair.anyOf.filter(isObject) : [];
+      expect(inner).toHaveLength(4);
+      expect(schemaUtils.getClosestMatchingOption(formData, inner, 0, undefined, pair)).toBe(3);
+    });
     it('scores an option the merge of two patternProperties makes by the options it was built from', () => {
       // Both patterns match `ab`, and merging their `oneOf`s makes options neither pattern has, so none is compiled
       const rootSchema = SCHEMA_TWO_MATCHING_PATTERNS;
