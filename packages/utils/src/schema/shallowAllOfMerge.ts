@@ -12,7 +12,7 @@ import type { JSONSchema7, JSONSchema7Definition } from 'json-schema';
 
 import { additionalPropertiesKeywordName, patternRegExp } from '../additionalPropertiesUtils.ts';
 import deepEquals from '../deepEquals.ts';
-import { isSchemaObject } from '../isObject.ts';
+import isObject, { isSchemaObject } from '../isObject.ts';
 import mergeObjects from '../mergeObjects.ts';
 import { getByPath } from '../pathUtils.ts';
 
@@ -584,6 +584,18 @@ export function sourcesOfOption(option: object): readonly unknown[] | undefined 
   return optionSources.get(option);
 }
 
+/** Returns the options a schema is read as built from: those a plan's merge of lists rebuilt it from, see
+ * `sourcesOfOption()`, each read the same way, as a `then` list merged over one an `allOf` rebuilt builds from rebuilt
+ * options, or else the schema itself
+ *
+ * @param schema - The schema
+ * @returns - The options it was built from
+ */
+export function sourcesOf(schema: unknown): readonly unknown[] {
+  const sources = isObject(schema) ? sourcesOfOption(schema) : undefined;
+  return sources ? sources.flatMap(sourcesOf) : [schema];
+}
+
 /** The options a merge of option lists handed back as written, see `mergeOptionLists()` */
 const handedBack = new WeakSet<object>();
 
@@ -702,7 +714,21 @@ export function mergedPair(
       unchecked,
       resolve,
     );
-    return typeof merged === 'boolean' ? merged : { ...merged };
+    if (typeof merged === 'boolean') {
+      return merged;
+    }
+    const pair = { ...merged };
+    // A list both hold is merged as the lists are, so each of its options records the written ones it was built from,
+    // which a precompiled validator scores it by
+    for (const keyword of ['anyOf', 'oneOf'] as const) {
+      const [first, second] = objects.map((entry) => entry[keyword]);
+      if (first && second) {
+        const options = mergeOptionLists(first, [second], [], mergedPair, true, resolve, [], keyword === 'oneOf');
+        /* v8 ignore next -- the merge above met a pair of the lists, and each pair it meets is one these keep */
+        pair[keyword] = options?.map(({ option }) => option) ?? pair[keyword];
+      }
+    }
+    return pair;
   } catch {
     return undefined;
   }
