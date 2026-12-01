@@ -228,7 +228,7 @@ export default function resolveUiSchema<
 
         const optionRefs = schemaOptions.map((option) => {
           const optionRef = definitionRef(option);
-          return optionRef && optionRef in definitions ? optionRef : undefined;
+          return optionRef && Object.hasOwn(definitions, optionRef) ? optionRef : undefined;
         });
         // Tracing reads the schema graph, so it is skipped where no option names a definition to merge
         const trace =
