@@ -1,4 +1,5 @@
 import { forwardRef, useState } from 'react';
+import { getExampleSuggestions, toInputValue } from '@rjsf/utils';
 import type {
   BaseInputTemplateProps,
   ErrorSchema,
@@ -7,14 +8,13 @@ import type {
   SubmitButtonProps,
   WidgetProps,
 } from '@rjsf/utils';
-import { getExampleSuggestions, toInputValue } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 import Label from '../src/components/templates/FieldTemplate/Label.tsx';
-import type { IChangeEvent } from '../src/index.ts';
 import Form, { FieldTemplate as DefaultFieldTemplate, SchemaExamples } from '../src/index.ts';
+import type { IChangeEvent } from '../src/index.ts';
 import {
   AcceptingParent,
   createFormComponent,

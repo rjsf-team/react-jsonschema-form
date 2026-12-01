@@ -1,8 +1,8 @@
 import type { ValidationError } from 'ata-validator';
 
 import customizeValidator from '../src/customizeValidator.ts';
-import type { Localizer } from '../src/index.ts';
 import defaultValidator from '../src/index.ts';
+import type { Localizer } from '../src/index.ts';
 import ATAValidator from '../src/validator.ts';
 import { CUSTOM_OPTIONS } from './harness/testData.ts';
 

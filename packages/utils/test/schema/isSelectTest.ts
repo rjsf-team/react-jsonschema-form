@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '../../src/index.ts';
 import { createSchemaUtils, isSelect } from '../../src/index.ts';
+import type { RJSFSchema } from '../../src/index.ts';
 import type { TestValidatorType } from './types.ts';
 
 export default function isSelectTest(testValidator: TestValidatorType) {

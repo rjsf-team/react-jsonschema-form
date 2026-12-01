@@ -1,16 +1,16 @@
 import { ariaDescribedByIds } from '../src/idGenerators.ts';
+import {
+  englishStringTranslator,
+  getSelectorPresentation,
+  resolveFieldPresentation,
+  widgetAriaProps,
+} from '../src/index.ts';
 import type {
   FieldPresentation,
   FieldTemplateOrder,
   MergedThemePresentation,
   Registry,
   WidgetAriaPropsInput,
-} from '../src/index.ts';
-import {
-  englishStringTranslator,
-  getSelectorPresentation,
-  resolveFieldPresentation,
-  widgetAriaProps,
 } from '../src/index.ts';
 import { TEMPLATE } from './testUtils/presentation.ts';
 

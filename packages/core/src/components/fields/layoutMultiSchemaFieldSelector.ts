@@ -1,14 +1,3 @@
-import type {
-  EnumOptionsType,
-  FormContextType,
-  Registry,
-  RJSFSchema,
-  SchemaUtilsType,
-  StrictRJSFSchema,
-  UiSchema,
-  UIOptionsType,
-  Widget,
-} from '@rjsf/utils';
 import {
   CONST_KEY,
   DEFAULT_KEY,
@@ -24,6 +13,17 @@ import {
   optionsList,
   PROPERTIES_KEY,
   resolveWidget,
+} from '@rjsf/utils';
+import type {
+  EnumOptionsType,
+  FormContextType,
+  Registry,
+  RJSFSchema,
+  SchemaUtilsType,
+  StrictRJSFSchema,
+  UiSchema,
+  UIOptionsType,
+  Widget,
 } from '@rjsf/utils';
 
 /** Gets the index of the selected option in the list of `options`, using the `selectorField` to search inside each

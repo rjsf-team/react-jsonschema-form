@@ -1,4 +1,5 @@
 import { Component } from 'react';
+import { WIDGET_FIELD_PRESENTATION } from '@rjsf/utils';
 import type {
   DeclaredTemplatesType,
   FieldProps,
@@ -7,13 +8,12 @@ import type {
   RJSFSchema,
   ThemePresentation,
 } from '@rjsf/utils';
-import { WIDGET_FIELD_PRESENTATION } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { render } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
-import type { FormProps, ThemeProps } from '../src/index.ts';
 import { withTheme } from '../src/index.ts';
+import type { FormProps, ThemeProps } from '../src/index.ts';
 import { createComponent, createFormRef } from './testUtils.tsx';
 
 function WrapperClassComponent(props: ThemeProps) {

@@ -2,6 +2,7 @@ import { createElement, forwardRef, lazy, memo } from 'react';
 import type { MockInstance } from 'vitest';
 
 import { setupConsoleWarnSuppression } from '../../../testing/consoleSuppression.ts';
+import { getUiOptions, noop } from '../src/index.ts';
 import type {
   GenericObjectType,
   GlobalUISchemaOptions,
@@ -10,7 +11,6 @@ import type {
   Widget,
   WidgetProps,
 } from '../src/index.ts';
-import { getUiOptions, noop } from '../src/index.ts';
 
 const uiSchema = {
   widgetText: {

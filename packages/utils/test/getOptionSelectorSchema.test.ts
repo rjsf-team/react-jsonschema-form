@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '../src/index.ts';
 import { getOptionSelectorSchema } from '../src/index.ts';
+import type { RJSFSchema } from '../src/index.ts';
 
 describe('getOptionSelectorSchema()', () => {
   const retrieve = (selector: RJSFSchema): RJSFSchema => ({ ...selector, const: 'resolved' });

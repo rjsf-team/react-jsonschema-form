@@ -1,5 +1,5 @@
-import type { ArrayFieldTitleProps, StrictRJSFSchema, RJSFSchema, FormContextType } from '@rjsf/utils';
 import { titleId } from '@rjsf/utils';
+import type { ArrayFieldTitleProps, StrictRJSFSchema, RJSFSchema, FormContextType } from '@rjsf/utils';
 
 import RequiredMarker from '../../RequiredMarker.tsx';
 

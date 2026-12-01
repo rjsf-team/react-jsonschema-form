@@ -1,6 +1,6 @@
 import { Box, Button } from '@chakra-ui/react';
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, SubmitButtonProps } from '@rjsf/utils';
 import { getSubmitButtonOptions } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, SubmitButtonProps } from '@rjsf/utils';
 
 export default function SubmitButton<
   T = unknown,

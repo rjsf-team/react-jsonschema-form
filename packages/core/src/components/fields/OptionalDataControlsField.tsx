@@ -1,10 +1,3 @@
-import type {
-  FieldProps,
-  FormContextType,
-  OptionalDataControlsTemplateProps,
-  RJSFSchema,
-  StrictRJSFSchema,
-} from '@rjsf/utils';
 import {
   getOptionalDataControlsType,
   getTemplates,
@@ -12,6 +5,13 @@ import {
   isFormDataAvailable,
   optionalControlsId,
   TranslatableString,
+} from '@rjsf/utils';
+import type {
+  FieldProps,
+  FormContextType,
+  OptionalDataControlsTemplateProps,
+  RJSFSchema,
+  StrictRJSFSchema,
 } from '@rjsf/utils';
 
 import { withGlobalUiOptions } from './fieldWidgetUtils.ts';

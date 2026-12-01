@@ -1,7 +1,7 @@
 import type { ErrorObject } from 'ajv';
 
-import type { Localizer } from '../src/index.ts';
 import defaultValidator, { customizeValidator } from '../src/index.ts';
+import type { Localizer } from '../src/index.ts';
 import AJV8Validator from '../src/validator.ts';
 import { CUSTOM_OPTIONS } from './harness/testData.ts';
 

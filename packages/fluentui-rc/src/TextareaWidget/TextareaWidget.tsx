@@ -1,6 +1,5 @@
 import type { ChangeEvent, FocusEvent } from 'react';
 import { Label, Textarea, makeStyles } from '@fluentui/react-components';
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import {
   getControlAttributes,
   labelValue,
@@ -8,6 +7,7 @@ import {
   widgetDrawsLabelText,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 const useStyles = makeStyles({
   label: {

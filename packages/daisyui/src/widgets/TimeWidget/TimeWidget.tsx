@@ -1,7 +1,7 @@
 import type { FocusEvent } from 'react';
 import { useCallback } from 'react';
-import type { WidgetProps, StrictRJSFSchema, RJSFSchema, FormContextType } from '@rjsf/utils';
 import { getControlAttributes, useTimeWidgetProps } from '@rjsf/utils';
+import type { WidgetProps, StrictRJSFSchema, RJSFSchema, FormContextType } from '@rjsf/utils';
 
 /** The `TimeWidget` component renders a time input with DaisyUI styling
  *

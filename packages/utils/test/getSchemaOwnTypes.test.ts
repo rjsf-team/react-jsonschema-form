@@ -1,7 +1,7 @@
 import type { JSONSchema7TypeName } from 'json-schema';
 
-import type { RJSFMarkedSchema, RJSFSchema } from '../src/index.ts';
 import { getSchemaOwnTypes, GUESSED_TYPE_FLAG } from '../src/index.ts';
+import type { RJSFMarkedSchema, RJSFSchema } from '../src/index.ts';
 
 const cases: { schema: RJSFSchema; expected: JSONSchema7TypeName[] | undefined }[] = [
   // A listed type wins, and only the recognized names in the list are offered

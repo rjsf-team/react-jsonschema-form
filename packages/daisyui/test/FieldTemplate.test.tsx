@@ -1,12 +1,12 @@
 import { getTestRegistry } from '@rjsf/core/testing';
-import type { FieldProps, RJSFSchema, ThemePresentation, UiSchema, WidgetProps } from '@rjsf/utils';
 import { fieldLabelId, toFieldPath, toInputValue } from '@rjsf/utils';
+import type { FieldProps, RJSFSchema, ThemePresentation, UiSchema, WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { render, screen } from '@testing-library/react';
 
 import { elementOf } from '../../../testing/elementOf.ts';
-import type { DaisyGlobalUISchemaOptions, UiSchema as DaisyUiSchema } from '../src/index.ts';
 import Form, { generateTemplates } from '../src/index.ts';
+import type { DaisyGlobalUISchemaOptions, UiSchema as DaisyUiSchema } from '../src/index.ts';
 import DaisyFieldTemplate from '../src/templates/FieldTemplate/FieldTemplate.tsx';
 import DaisyCheckboxWidget from '../src/widgets/CheckboxWidget/CheckboxWidget.tsx';
 import DaisyToggleWidget from '../src/widgets/ToggleWidget/ToggleWidget.tsx';

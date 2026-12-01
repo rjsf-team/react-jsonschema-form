@@ -1,5 +1,5 @@
-import type { RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { rootSchemaIdOf } from '@rjsf/utils';
+import type { RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import type { Ajv } from 'ajv';
 
 /** Returns the id Ajv registers `rootSchema` under and the pointers into it are prefixed with: `rootSchemaIdOf()` as

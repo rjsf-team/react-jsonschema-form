@@ -1,5 +1,5 @@
-import type { CyclicSchemaExpandProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { expandButtonId, joinClassNames, TranslatableString } from '@rjsf/utils';
+import type { CyclicSchemaExpandProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 /** The `CyclicSchemaExpandTemplate` is the template to use to render the cyclic schema expand message and controls.
  * It keeps the top margin `@rjsf/core`'s gives its box through `rjsf.css`, which this theme doesn't load

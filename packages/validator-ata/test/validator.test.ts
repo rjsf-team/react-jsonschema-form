@@ -1,11 +1,3 @@
-import type {
-  CustomValidator,
-  ErrorTransformer,
-  FormValidation,
-  RJSFSchema,
-  RJSFValidationError,
-  UiSchema,
-} from '@rjsf/utils';
 import {
   createSchemaUtils,
   ErrorSchemaBuilder,
@@ -13,6 +5,14 @@ import {
   ROOT_SCHEMA_PREFIX,
   getValidationTarget,
   noop,
+} from '@rjsf/utils';
+import type {
+  CustomValidator,
+  ErrorTransformer,
+  FormValidation,
+  RJSFSchema,
+  RJSFValidationError,
+  UiSchema,
 } from '@rjsf/utils';
 import type { Validator } from 'ata-validator';
 
@@ -29,10 +29,10 @@ import relativeOptionScoringTests from '../../utils/test/testUtils/relativeOptio
 import requiredTitleTests from '../../utils/test/testUtils/requiredTitleTests.ts';
 import sharedCopyScoringTests from '../../utils/test/testUtils/sharedCopyScoringTests.ts';
 import customizeValidator from '../src/customizeValidator.ts';
-import type { CustomValidatorOptionsType } from '../src/index.ts';
 // Static import of the package surface so its top-level evaluation
 // (`export default customizeValidator()`) is included in coverage.
 import * as pkg from '../src/index.ts';
+import type { CustomValidatorOptionsType } from '../src/index.ts';
 
 relativeOptionScoringTests(() => customizeValidator());
 

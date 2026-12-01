@@ -1,8 +1,8 @@
 import type { RJSFSchema, RJSFValidationError, UiSchema } from '@rjsf/utils';
 import { userEvent } from '@testing-library/user-event';
 
-import type { NoValFormProps } from './testUtils.tsx';
 import { createFormComponent, submitForm } from './testUtils.tsx';
+import type { NoValFormProps } from './testUtils.tsx';
 
 const user = userEvent.setup();
 

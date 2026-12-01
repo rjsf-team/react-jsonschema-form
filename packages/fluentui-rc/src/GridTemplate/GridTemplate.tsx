@@ -1,8 +1,8 @@
 import type { CSSProperties } from 'react';
 import { makeStyles, mergeClasses } from '@fluentui/react-components';
 import { GridShim } from '@fluentui/react-migration-v0-v9';
-import type { GridTemplateProps } from '@rjsf/utils';
 import { logGridSpanWarning } from '@rjsf/utils';
+import type { GridTemplateProps } from '@rjsf/utils';
 
 const TEMPLATE_STYLES = ['gridTemplateColumns', 'gridTemplateAreas', 'gridTemplate', 'grid'] as const;
 

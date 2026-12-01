@@ -1,5 +1,5 @@
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import { getTemplates, toInputValue } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 /** The `RangeWidget` component renders a `range` input through the `BaseInputTemplate`, as core's does, with the
  * value beside it

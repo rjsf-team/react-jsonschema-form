@@ -1,7 +1,6 @@
 import type { FocusEvent } from 'react';
-import type { RadioGroupProps } from '@fluentui/react-components';
 import { Label, Radio, RadioGroup } from '@fluentui/react-components';
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
+import type { RadioGroupProps } from '@fluentui/react-components';
 import {
   enumOptionsAutofocusIndex,
   enumOptionsIsDisabled,
@@ -13,6 +12,7 @@ import {
   optionId,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 /** The `RadioWidget` is a widget for rendering a radio group.
  *  It is typically used with a string property constrained with enum options.

@@ -1,5 +1,5 @@
-import type { FieldProps, RJSFSchema, UiSchema } from '@rjsf/utils';
 import { fieldPathToId, getByPath, toFieldPath } from '@rjsf/utils';
+import type { FieldProps, RJSFSchema, UiSchema } from '@rjsf/utils';
 import { cleanup, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 

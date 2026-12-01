@@ -1,6 +1,6 @@
 import { memo } from 'react';
-import type { ButtonProps } from '@fluentui/react-components';
 import { Button } from '@fluentui/react-components';
+import type { ButtonProps } from '@fluentui/react-components';
 import {
   ArrowSortUpRegular,
   ArrowSortDownRegular,
@@ -8,8 +8,8 @@ import {
   SubtractRegular,
   DismissRegular,
 } from '@fluentui/react-icons';
-import type { FormContextType, IconButtonProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { TranslatableString } from '@rjsf/utils';
+import type { FormContextType, IconButtonProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 export type FluentIconButtonProps<
   T = unknown,

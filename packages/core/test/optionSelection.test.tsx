@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { getRenderedOptionSchema, isPlainObject, mergeSchemas, ROOT_FIELD_PATH, toFieldPath } from '@rjsf/utils';
 import type {
   CustomMergeAllOf,
   CustomValidator,
@@ -7,7 +8,6 @@ import type {
   RJSFSchema,
   UiSchema,
 } from '@rjsf/utils';
-import { getRenderedOptionSchema, isPlainObject, mergeSchemas, ROOT_FIELD_PATH, toFieldPath } from '@rjsf/utils';
 import { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';

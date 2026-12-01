@@ -1,6 +1,6 @@
 {
   "name": "@rjsf/fluentui-rc",
-  "version": "7.0.0-beta.1",
+  "version": "7.0.0-beta.2",
   "description": "FluentUI React Components theme, fields and widgets for react-jsonschema-form",
   "scripts": {
     "build": "tsdown -c ../../tsdown.base.mts",
@@ -37,10 +37,10 @@
     "react": ">=19"
   },
   "devDependencies": {
-    "@fluentui/react-combobox": "^9.17.9",
-    "@fluentui/react-components": "^9.75.2",
-    "@fluentui/react-icons": "^2.0.346",
-    "@fluentui/react-migration-v0-v9": "^9.6.43",
+    "@fluentui/react-combobox": "^9.17.10",
+    "@fluentui/react-components": "^9.75.3",
+    "@fluentui/react-icons": "^2.0.347",
+    "@fluentui/react-migration-v0-v9": "^9.6.44",
     "@rjsf/core": "workspace:^",
     "@rjsf/snapshot-tests": "workspace:^",
     "@rjsf/utils": "workspace:^",

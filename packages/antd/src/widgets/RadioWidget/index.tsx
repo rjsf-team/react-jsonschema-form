@@ -1,5 +1,4 @@
 import type { FocusEvent } from 'react';
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import {
   enumOptionSelectedValue,
   enumOptionsAutofocusIndex,
@@ -10,8 +9,9 @@ import {
   getOptionValueFormat,
   optionId,
 } from '@rjsf/utils';
-import type { RadioChangeEvent } from 'antd';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import { Radio } from 'antd';
+import type { RadioChangeEvent } from 'antd';
 
 import useControlState from '../../controlState.ts';
 

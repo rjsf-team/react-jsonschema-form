@@ -1,4 +1,3 @@
-import type { FormContextType, Registry, RJSFSchema, StrictRJSFSchema, UiSchema } from '@rjsf/utils';
 import {
   getInheritedOptionUiSchema,
   getSchemaType,
@@ -8,6 +7,7 @@ import {
   isConstant,
   UI_OPTIONS_KEY,
 } from '@rjsf/utils';
+import type { FormContextType, Registry, RJSFSchema, StrictRJSFSchema, UiSchema } from '@rjsf/utils';
 
 import { getSelectSchemaInfo, optionsKeywordOf, withoutUiWidget } from './fieldWidgetUtils.ts';
 

@@ -1,6 +1,6 @@
+import { ADDITIONAL_PROPERTY_FLAG, createSchemaUtils, getDisplayLabel } from '../../src/index.ts';
 /* oxlint-disable typescript/no-deprecated -- this file tests the deprecated `getDisplayLabel()` */
 import type { GenericObjectType, RJSFMarkedSchema, RJSFSchema } from '../../src/index.ts';
-import { ADDITIONAL_PROPERTY_FLAG, createSchemaUtils, getDisplayLabel } from '../../src/index.ts';
 import type { TestValidatorType } from './types.ts';
 
 export default function getDisplayLabelTest(testValidator: TestValidatorType) {

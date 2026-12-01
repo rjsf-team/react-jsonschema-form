@@ -1,8 +1,8 @@
 import { memo } from 'react';
-import type { ActionIconProps } from '@mantine/core';
 import { ActionIcon } from '@mantine/core';
-import type { FormContextType, IconButtonProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
+import type { ActionIconProps } from '@mantine/core';
 import { TranslatableString } from '@rjsf/utils';
+import type { FormContextType, IconButtonProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import { Copy, ChevronDown, ChevronUp, X } from '../icons.tsx';
 

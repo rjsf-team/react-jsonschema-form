@@ -1,5 +1,5 @@
-import type { FieldPresentation, ResolvedPresentationDeclaration } from '../src/index.ts';
 import { getGroupLabelling } from '../src/index.ts';
+import type { FieldPresentation, ResolvedPresentationDeclaration } from '../src/index.ts';
 import { ID, TEMPLATE, planField } from './testUtils/presentation.ts';
 
 const GROUP: ResolvedPresentationDeclaration = { ...TEMPLATE, labelledBy: 'aria-labelledby' };
