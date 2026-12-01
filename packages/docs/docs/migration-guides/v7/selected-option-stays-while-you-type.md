@@ -22,7 +22,7 @@ With no selection, a field shows the option `getClosestMatchingOption()` picks f
 
 The field goes back to the option `getClosestMatchingOption()` picks, with the selection winning a tie, for other data:
 
-- data from `setFieldValue()` or a `transformChange` that rewrites a switch to data the chosen option doesn't fit;
+- data from `setFieldValue()`, the data passed to `reset(saved)`, or a `transformChange` that rewrites a switch to data the chosen option doesn't fit;
 - an edit to a property the object declares beside its options that the options can disagree about: one an option names under `properties` (such as a `const` that tells the options apart) or `required`, or any property where an option carries a keyword that reads the whole object, such as `minProperties`, `not` or `additionalProperties`.
 
 An edit to the `discriminator` property the object itself declares is the exception. It keeps the option shown where the value it leaves, such as one the user cleared or is partway through typing, names no other option, or where the option shown pins that value too, and it switches where only other options name the value. An option the user picked, or the one shown when an edit began, stays for the value it was picked or shown for wherever it accepts that value, even one only other options name, so an edit elsewhere in the option doesn't switch it. That lasts until the discriminator itself is edited: a value retyped there names its option again, even the one the pick was made for.
