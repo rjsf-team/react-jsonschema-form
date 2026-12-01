@@ -220,3 +220,34 @@ describe('the fills the sanitize of a deep form makes', () => {
     expect(await fillsForAKeystrokeIn(40)).toBe(narrow);
   });
 });
+
+describe('the fills of the form a value the parent passes makes', () => {
+  // Only the passed value is filled: the baseline of a dirty form was settled for the props it still has
+  it('fills a dirty form as often as a clean one for a field the parent sets', async () => {
+    interface Address {
+      zip?: string;
+      city?: string;
+    }
+    const schema: RJSFSchema = { type: 'object', properties: { zip: { type: 'string' }, city: { type: 'string' } } };
+    const fillsForACityTheParentSets = async (isEdited: boolean) => {
+      const ref = createRef<FormRef<Address>>();
+      const form = (formData: Address | undefined) => (
+        <Form<Address> ref={ref} schema={schema} validator={validator} formData={formData} />
+      );
+      const { container, rerender, unmount } = render(form({ zip: '', city: '' }));
+      if (isEdited) {
+        await user.type(input(container, 'root_zip'), '98101');
+      }
+      const stored = handleOf(ref).getFormData();
+      rerender(form(stored));
+      formFills.count = 0;
+      rerender(form({ ...stored, city: 'Seattle' }));
+      const { dirty } = handleOf(ref).getStatus();
+      unmount();
+      return { fills: formFills.count, dirty };
+    };
+
+    expect(await fillsForACityTheParentSets(true)).toEqual({ fills: 1, dirty: true });
+    expect(await fillsForACityTheParentSets(false)).toEqual({ fills: 1, dirty: false });
+  });
+});
