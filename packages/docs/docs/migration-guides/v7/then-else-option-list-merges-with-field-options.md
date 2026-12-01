@@ -11,7 +11,7 @@ related: [ui-schema-option-entries-describe-own-options-with-all-of, option-both
 ## Detect
 
 - In your schema: a field with a `oneOf` or `anyOf` of its own and an `if` whose `then` or `else` holds a list under the same keyword, without a `customMergeAllOf`: an `if` on the field, or one on the parent object declaring the field's list, as `then: { properties: { p: { oneOf: [C, D] } } }`.
-- In your schema: a parent's `dependencies` schema declaring such a field's list, or the option of its own `anyOf` or `oneOf` the data picks, and a parent's branch declaring the list of a pattern or additional property, or of an array's `items` or `additionalItems`, as `then: { properties: { arr: { items: { oneOf: [C, D] } } } }`.
+- In your schema: a parent's `dependencies` schema declaring such a field's list, or the option of its own `anyOf` or `oneOf` the data picks, and a parent's branch declaring the list of a pattern or additional property, or of an array's `items` or `additionalItems` or a position of its tuple `items` or `prefixItems`, as `then: { properties: { arr: { items: { oneOf: [C, D] } } } }`.
 - In your `uiSchema`: `oneOf`/`anyOf` entries for such a field, written for the branch's options.
 - In your code or tests: `retrieveSchema()` results for such a field, or assertions on the options or labels its selector shows.
 - On the rendered page: the selector offers more options than before, labelled after two options each, as "A, C".

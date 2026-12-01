@@ -18,6 +18,7 @@ import {
   NOT_KEY,
   ONE_OF_KEY,
   PATTERN_PROPERTIES_KEY,
+  PREFIX_ITEMS_KEY,
   PROPERTIES_KEY,
   REQUIRED_KEY,
   REF_KEY,
@@ -35,6 +36,7 @@ import mergeSchemas from '../../mergeSchemas.ts';
 import { getByPath } from '../../pathUtils.ts';
 import setOwn from '../../setOwn.ts';
 import type { CustomMergeAllOf, FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../../types.ts';
+import { alignTuples } from '../getItemSchema.ts';
 import { DEPENDENCY_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS } from '../schemaKeywords.ts';
 import shallowAllOfMerge, {
   ANNOTATION_KEYS,
@@ -661,6 +663,19 @@ function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
   ]) {
     joinRequired(own[keyword], branch[keyword], merged[keyword]);
   }
+}
+
+/** Returns a tuple position the field declares as `own` and a branch as `branch` merged by `mergeSchemas()`, or the one
+ * declared where only one is. A `true` adds nothing, and a `false` allows no item there.
+ */
+function metPosition(own: unknown, branch: unknown): unknown {
+  if (isObject(own) && isObject(branch)) {
+    return mergeSchemas(own, branch);
+  }
+  if (own === false || branch === false) {
+    return false;
+  }
+  return own === undefined || own === true ? (branch ?? own) : own;
 }
 
 /** Merges `branch` into `part` with `mergeSchemas()`, the branch's keywords winning but for the `required` lists, see
@@ -1782,15 +1797,14 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     enclosing: readonly object[] = [],
   ): Part<S> {
     const merged = mergeOver(part, branch);
-    if (!this.context.customMergeAllOf) {
-      this.mergeListsOver(part.schema, branch.schema, merged.schema, closers, enclosing);
-    }
+    this.mergeListsOver(part.schema, branch.schema, merged.schema, closers, enclosing);
     return merged;
   }
 
   /** Sets on `merged`, the merge of `branch` over `own`, the options `mergeBranchOver()` offers for each list both hold
    * under a keyword, and does so for each property both declare, as a parent's `then` declaring a property's list, which
-   * `mergeSchemas()` would let replace the property's own, is met alike
+   * `mergeSchemas()` would let replace the property's own, is met alike. Each tuple position both declare is met too,
+   * under a `customMergeAllOf` as well
    */
   private mergeListsOver(
     own: object,
@@ -1799,7 +1813,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     closers: () => readonly object[],
     enclosing: readonly object[] = [],
   ): void {
-    for (const keyword of [ANY_OF_KEY, ONE_OF_KEY]) {
+    // A `customMergeAllOf` reads its first entry as winning, where a branch's annotations win, so its lists aren't paired
+    for (const keyword of this.context.customMergeAllOf ? [] : [ANY_OF_KEY, ONE_OF_KEY]) {
       const ownList: unknown = Reflect.get(own, keyword);
       const other: unknown = Reflect.get(branch, keyword);
       if (
@@ -1869,6 +1884,24 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       UNEVALUATED_ITEMS_KEY,
     ]) {
       meet(own, branch, merged, keyword);
+    }
+    // `mergeSchemas()` replaces arrays, so each tuple position is met as an `items` describing every item is
+    for (const [keyword, restKey] of [
+      [ITEMS_KEY, ADDITIONAL_ITEMS_KEY],
+      [PREFIX_ITEMS_KEY, ITEMS_KEY],
+    ]) {
+      const [ownTuple, branchTuple] = [own, branch].map((schema): unknown => Reflect.get(schema, keyword));
+      if (Array.isArray(ownTuple) && Array.isArray(branchTuple)) {
+        const [ownRest, branchRest] = [own, branch].map((schema): unknown => Reflect.get(schema, restKey));
+        const [ownAt, branchAt] = alignTuples(ownTuple, branchTuple, ownRest, branchRest);
+        const tuple = ownAt.map((position, at) => metPosition(position, branchAt[at]));
+        Reflect.set(merged, keyword, tuple);
+        // `alignTuples()` ends the tuple at a `false` rest, which `mergeSchemas()` lets a branch's schema replace
+        if (ownRest === false || branchRest === false) {
+          Reflect.set(merged, restKey, false);
+        }
+        tuple.forEach((_, at) => meet(ownAt, branchAt, tuple, String(at)));
+      }
     }
   }
 
