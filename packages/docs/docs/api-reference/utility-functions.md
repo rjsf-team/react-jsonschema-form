@@ -4161,6 +4161,7 @@ This is useful for ensuring that only data that is relevant to the schema is pre
 Objects with `additionalProperties` keyword set to `true` will not have their extra fields removed.
 An object's shown `anyOf`/`oneOf` option is read as its field renders it, retrieved for the data with its `allOf`, `if`/`then` and `dependencies` merged in, and the object's extra keys are judged once, as the one field taking them renders them: by the object's and the option's extra-key keywords joined, or, where the option offers options of its own, by that option's field, which takes them in the object's place.
 So a key the shown option forbids is removed whatever the object's own keyword allows, and a property the option declares is kept beside an object's `additionalProperties: false`.
+The data of the properties a `dependencies` or `dependentSchemas` entry declares is kept while the data holds the entry's key. A `dependentSchemas` entry counts only where the form reads it: where the schema holding it declares the key among its `properties`, or an entry applied before it does, or the schema declares no `properties`.
 
 Known limitation: a property declared both beside a `$ref` and in the definition it names, or an option an `allOf` merge rebuilds, is a schema no `$id` resource holds, so a `$ref` inside it that a resource of its own wrote is resolved against the root.
 Filtering through it throws `Could not find a definition for …`, or reads the root's definition of the same name.

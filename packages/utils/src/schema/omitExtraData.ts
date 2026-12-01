@@ -6,7 +6,17 @@ import {
   getAdditionalPropertySchema,
   getMatchingPatternProperties,
 } from '../additionalPropertiesUtils.ts';
-import { ADDITIONAL_PROPERTY_FLAG, ANY_OF_KEY, ELSE_KEY, IF_KEY, ONE_OF_KEY, REF_KEY, THEN_KEY } from '../constants.ts';
+import {
+  ADDITIONAL_PROPERTY_FLAG,
+  ANY_OF_KEY,
+  DEPENDENCIES_KEY,
+  DEPENDENT_SCHEMAS_KEY,
+  ELSE_KEY,
+  IF_KEY,
+  ONE_OF_KEY,
+  REF_KEY,
+  THEN_KEY,
+} from '../constants.ts';
 import getDiscriminatorFieldFromSchema from '../getDiscriminatorFieldFromSchema.ts';
 import getRenderedOptionSchema from '../getRenderedOptionSchema.ts';
 import getSchemaType from '../getSchemaType.ts';
@@ -470,10 +480,22 @@ export default function omitExtraData<
     return handleOneOf(anyOf, childSchema, source, target, path, shown);
   }
 
+  /** The names of the properties `entry`, a dependency's schema, declares as written, which count as declared by the
+   * schema holding it once the entry is applied
+   */
+  function declaredBy(entry: unknown): string[] {
+    return isObject(entry) && isObject(entry.properties) ? Object.keys(entry.properties) : [];
+  }
+
   /** Applies schema-based `dependencies` and `dependentSchemas` from `schema` to `source`, merging each active
    * dependency's schema into `target` via `omit`. Property dependencies (plain string arrays) are skipped — only
    * schema dependencies are processed. A dependency is considered active when its trigger key is
    * present on `source`.
+   *
+   * A `dependentSchemas` entry is applied only where the form reads it, as the merge plan's `applyDependencies()`
+   * decides: the schema declares the entry's key among its `properties`, or an entry applied before it does, or the
+   * schema declares no `properties`. The fields of any other entry never render, so their data is not kept. Every
+   * active `dependencies` entry is applied, which keeps the data released forms keep.
    *
    * @param childSchema - The schema potentially containing a `dependencies` or `dependentSchemas` keyword
    * @param source - The current form data value; must be a plain object for dependencies to apply
@@ -486,15 +508,45 @@ export default function omitExtraData<
       return target;
     }
     let result = target;
-    for (const keyword of DEPENDENT_SCHEMA_KEYWORDS) {
-      for (const [key, deps] of Object.entries(childSchema[keyword] ?? {})) {
+    const declared = isObject(childSchema.properties) ? new Set(Object.keys(childSchema.properties)) : undefined;
+    const pending = DEPENDENT_SCHEMA_KEYWORDS.flatMap((keyword) =>
+      Object.entries(childSchema[keyword] ?? {})
         // Skip property dependencies (string arrays); only process schema dependencies.
-        if (Object.hasOwn(source, key) && !Array.isArray(deps)) {
-          result = omit(deps, source, path, result, false);
-        }
-      }
+        .filter(([key, deps]) => Object.hasOwn(source, key) && !Array.isArray(deps))
+        .map(([key, deps]) => ({ key, deps, always: keyword === DEPENDENCIES_KEY })),
+    );
+    const applies = ({ key, always }: (typeof pending)[number]) => always || declared?.has(key) !== false;
+    for (let index = pending.findIndex(applies); index >= 0; index = pending.findIndex(applies)) {
+      const [{ deps }] = pending.splice(index, 1);
+      declaredBy(deps).forEach((name) => declared?.add(name));
+      result = omit(deps, source, path, result, false);
     }
     return result;
+  }
+
+  /** Returns `schemaDef` without the `dependentSchemas` entries the form can't read of it, see `handleDependencies()`:
+   * those whose key neither its own `properties`, where it declares any, nor an entry of its own declares. The merge
+   * of an `allOf` joins the `properties` of every entry, so `handleDependencies()` would read as declared a key another
+   * entry declares, which the merge plan judges by the schema holding the entry alone. The keyword stays, emptied where
+   * no entry is left, since an `unevaluatedProperties` beside it is merged as one beside a keyword applied in place
+   */
+  function withReadableEntries<D extends JSONSchema7Definition>(schemaDef: D): D | S {
+    if (!isSchemaObject<S>(schemaDef) || !isObject(schemaDef.properties)) {
+      return schemaDef;
+    }
+    const entries: unknown = schemaDef[DEPENDENT_SCHEMAS_KEY];
+    if (!isObject(entries)) {
+      return schemaDef;
+    }
+    const brought = DEPENDENT_SCHEMA_KEYWORDS.flatMap((keyword): unknown[] => {
+      const all: unknown = schemaDef[keyword];
+      return isObject(all) ? Object.values(all) : [];
+    }).flatMap(declaredBy);
+    const declared = new Set([...Object.keys(schemaDef.properties), ...brought]);
+    const readable = Object.fromEntries(Object.entries(entries).filter(([key]) => declared.has(key)));
+    const copy = schemaFrom<S, S>(schemaDef, schemaDef);
+    Reflect.set(copy, DEPENDENT_SCHEMAS_KEY, readable);
+    return copy;
   }
 
   /** Each `allOf` schema merged once per call rather than once per data node. The `allOf` and its entries belong to
@@ -569,7 +621,10 @@ export default function omitExtraData<
   function mergeAllOfOnce(schemaDef: S, allOf: NonNullable<S['allOf']>): S | undefined {
     let merged = mergedAllOfSchemas.get(schemaDef);
     if (merged === undefined) {
-      merged = mergeAllOf<S, F>(context, { ...schemaDef, allOf: allOf.map(resolveAllOfEntry) });
+      merged = mergeAllOf<S, F>(context, {
+        ...withReadableEntries(schemaDef),
+        allOf: allOf.map(resolveAllOfEntry).map(withReadableEntries),
+      });
       mergedAllOfSchemas.set(schemaDef, merged);
     }
     return isSchemaObject<S>(merged) ? merged : undefined;
