@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '../../src/index.ts';
 import { isObject } from '../../src/index.ts';
+import type { RJSFSchema } from '../../src/index.ts';
 import looseSchema from '../schema/graph/looseSchema.ts';
 
 function spell(value: unknown): unknown {
