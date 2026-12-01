@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/primereact
 
-> Every v7 breaking change that applies to a user of `@rjsf/primereact`: the entries for `@rjsf/primereact` and for `*`, `@rjsf/core` and `@rjsf/utils`. 294 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/primereact`: the entries for `@rjsf/primereact` and for `*`, `@rjsf/core` and `@rjsf/utils`. 295 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -9061,7 +9061,7 @@ A required array rendered as one widget is required, by its `*` and the `require
 - uses: `form-ref`
 - schema: `any`
 - affects: `data`
-- related: [form-ref-reset-as-event-handler-seeds-event](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-ref-reset-as-event-handler-seeds-event.md), [form-takes-initial-form-data-or-form-data](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-takes-initial-form-data-or-form-data.md), [form-data-shows-each-new-value-you-pass](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-data-shows-each-new-value-you-pass.md), [form-ref-is-a-formref-handle](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-ref-is-a-formref-handle.md)
+- related: [form-ref-reset-as-event-handler-seeds-event](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-ref-reset-as-event-handler-seeds-event.md), [form-takes-initial-form-data-or-form-data](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-takes-initial-form-data-or-form-data.md), [form-data-shows-each-new-value-you-pass](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-data-shows-each-new-value-you-pass.md), [form-ref-is-a-formref-handle](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-ref-is-a-formref-handle.md), [reset-shows-the-option-a-mount-on-the-seed-shows](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/reset-shows-the-option-a-mount-on-the-seed-shows.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/reset-goes-back-to-the-seed.md
 
 `reset(saved)` now makes `saved` the seed for that and every later `reset()`, until the form remounts. Check which seed your `reset()` calls go back to, and pass the original record as `initialFormData` if you store every edit in `formData`.
@@ -9092,6 +9092,52 @@ Or remount the form under a `key`.
 - `reset()` with no argument shows the props' seed filled in with defaults, with the submit count and errors cleared and `extraErrors` kept.
 - After `reset(saved)`, a later `reset()` returns to `saved`, and a remount under a new `key` returns to the props' seed.
 - A form that stores every edit resets to the original record once the record is passed as `initialFormData`.
+
+### reset() shows the anyOf or oneOf option a mount on the seed shows
+
+- packages: `@rjsf/core`
+- uses: `form-ref`
+- schema: `any-of-one-of`
+- affects: `data`
+- related: [reset-goes-back-to-the-seed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/reset-goes-back-to-the-seed.md), [selected-option-stays-while-you-type](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/selected-option-stays-while-you-type.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/reset-shows-the-option-a-mount-on-the-seed-shows.md
+
+`reset()` left an `anyOf`/`oneOf` field on the option the user picked where the seed fits several options, and now shows the option a form mounting on the seed shows. Update tests that expect the picked option after a `reset()`.
+
+#### Detect
+
+- `.reset()` called with no argument on a `Form` ref, on a form whose schema has `anyOf` or `oneOf`.
+- Tests that select an option, call `reset()` and then assert which option or which inputs show.
+- On the rendered page: a selector that stayed on the option the user picked through a reset now goes back to the option the form opened on.
+
+#### Change
+
+`reset()` with no argument puts each `anyOf`/`oneOf` field back on the option a form mounting on the seed shows. v6 did the same where the seed's data, with the defaults filled in, fits one option better than the others. Where the data can't tell the options apart, v6 left the field on the option the user had picked:
+
+```ts
+const schema = {
+  oneOf: [
+    { title: 'A', type: 'object', properties: { a: { type: 'string' } } },
+    { title: 'B', type: 'object', properties: { b: { type: 'string' } } },
+  ],
+};
+// The form mounts on A. Select B, then call reset()
+```
+
+v6 stayed on B. v7 goes back to A, as both do where `a` and `b` each have a `default`. The same goes for a form passed `formData` that stores every edit: its data stays, and each field shows the option that data matches.
+
+An option the user picked stays picked through `reset(saved)` where the saved data still fits it, and a later `reset()` returns to it. See [Making the saved data the baseline](https://rjsf-team.github.io/react-jsonschema-form/docs/usage/submitting#making-the-saved-data-the-baseline).
+
+No code has to change. If a test expects the picked option after a `reset()`, expect the option a form mounting on the seed shows.
+
+#### Verify
+
+- After the user picks an option and `reset()` runs, the form shows the option and the data a form mounting on the seed shows.
+- After `reset(saved)`, a later `reset()` shows the options the form showed when `reset(saved)` ran.
+
+#### If you can't preserve it
+
+No setting keeps the pick through `reset()`. For a field to come back on a given option, the seed has to hold data that option alone matches, such as a property each option gives its own `const`, or a declared [`discriminator`](https://rjsf-team.github.io/react-jsonschema-form/docs/json-schema/oneof).
 
 ### The root keeps a value outside its enum, and a NaN
 
@@ -11644,12 +11690,12 @@ With no selection, a field shows the option `getClosestMatchingOption()` picks f
 
 The field goes back to the option `getClosestMatchingOption()` picks, with the selection winning a tie, for other data:
 
-- data from `setFieldValue()`, a reset, or a `transformChange` that rewrites a switch to data the chosen option doesn't fit;
+- data from `setFieldValue()`, the data passed to `reset(saved)`, or a `transformChange` that rewrites a switch to data the chosen option doesn't fit;
 - an edit to a property the object declares beside its options that the options can disagree about: one an option names under `properties` (such as a `const` that tells the options apart) or `required`, or any property where an option carries a keyword that reads the whole object, such as `minProperties`, `not` or `additionalProperties`.
 
 An edit to the `discriminator` property the object itself declares is the exception. It keeps the option shown where the value it leaves, such as one the user cleared or is partway through typing, names no other option, or where the option shown pins that value too, and it switches where only other options name the value. An option the user picked, or the one shown when an edit began, stays for the value it was picked or shown for wherever it accepts that value, even one only other options name, so an edit elsewhere in the option doesn't switch it. That lasts until the discriminator itself is edited: a value retyped there names its option again, even the one the pick was made for.
 
-An edit to a property every option is silent about, where each carries only `type`, annotations such as `title`, and `properties` and `required` that leave the property out, keeps the option shown. The pick doesn't replace the selection, and the selection is kept by field path, so it outlives the data it was made for.
+An edit to a property every option is silent about, where each carries only `type`, annotations such as `title`, and `properties` and `required` that leave the property out, keeps the option shown. The pick doesn't replace the selection, and the selection is kept by field path, so it outlives the data it was made for, until a `reset()`: see [reset() shows the anyOf or oneOf option a mount on the seed shows](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/reset-shows-the-option-a-mount-on-the-seed-shows.md).
 
 A field whose data holds a value for its schema's `discriminator.propertyName` shows the option that value names, as before: the discriminator is the selector, so an edit to it is a switch. Where several options pin the same value, as the options a merge of lists builds from one option do, the selection among them holds while its option pins the data's value, and with no selection the rest of the data picks between them. A value no option pins, such as one the user cleared or is partway through typing, keeps the option the selection holds, unless that option doesn't match the data and another does, as `getFirstMatchingOption()` matches them: by their declarations of the property, such as a `pattern`, a `not` or a `false`, or, where an option declares none, by the data as a whole, such as under `additionalProperties: false`.
 
