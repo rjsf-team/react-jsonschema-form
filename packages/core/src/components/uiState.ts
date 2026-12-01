@@ -1,11 +1,3 @@
-import type {
-  FieldPath,
-  FieldPathList,
-  FormContextType,
-  FormFieldState,
-  SchemaUtilsType,
-  StrictRJSFSchema,
-} from '@rjsf/utils';
 import {
   CONST_KEY,
   constrainsValue,
@@ -28,6 +20,14 @@ import {
   ROOT_FIELD_PATH,
   setByPath,
   toFieldPath,
+} from '@rjsf/utils';
+import type {
+  FieldPath,
+  FieldPathList,
+  FormContextType,
+  FormFieldState,
+  SchemaUtilsType,
+  StrictRJSFSchema,
 } from '@rjsf/utils';
 
 import { isPathPrefix } from './dataPaths.ts';

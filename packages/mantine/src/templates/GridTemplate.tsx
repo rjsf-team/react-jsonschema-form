@@ -1,5 +1,5 @@
-import type { GridProps, MantineSpacing, MantineStyleProp, StyleProp } from '@mantine/core';
 import { Container, Grid } from '@mantine/core';
+import type { GridProps, MantineSpacing, MantineStyleProp, StyleProp } from '@mantine/core';
 import type { GridTemplateProps, OpenProps } from '@rjsf/utils';
 
 const ROW_SIZE_STYLES = ['flex', 'flexBasis', 'flexGrow', 'width'] as const;

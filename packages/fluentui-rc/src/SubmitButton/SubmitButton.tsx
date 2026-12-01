@@ -1,7 +1,7 @@
 import type { MouseEvent } from 'react';
 import { Button, makeStyles, tokens } from '@fluentui/react-components';
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, SubmitButtonProps } from '@rjsf/utils';
 import { getSubmitButtonOptions } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, SubmitButtonProps } from '@rjsf/utils';
 
 type ClickHandler = (event: MouseEvent<HTMLElement>) => void;
 

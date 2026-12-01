@@ -1,5 +1,5 @@
-import type { RJSFValidationError } from '@rjsf/utils';
 import { createFieldTitleLookup } from '@rjsf/utils';
+import type { RJSFValidationError } from '@rjsf/utils';
 
 import validator from '../src/index.ts';
 import { filterDuplicateErrors, transformRJSFValidationErrors } from '../src/processRawValidationErrors.ts';

@@ -10,8 +10,8 @@ import {
   wrapIfAdditionalErrorStateTests,
   wrapIfAdditionalFlagTests,
 } from '@rjsf/snapshot-tests';
-import type { ErrorSchema, FieldProps, FormValidation, RJSFSchema, UiSchema } from '@rjsf/utils';
 import { errorId, fieldLabelId, helpId, optionHelpId, toFieldPath } from '@rjsf/utils';
+import type { ErrorSchema, FieldProps, FormValidation, RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';

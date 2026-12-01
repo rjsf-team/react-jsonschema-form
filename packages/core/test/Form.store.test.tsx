@@ -1,5 +1,6 @@
 import { Suspense, startTransition, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { noop, toInputValue } from '@rjsf/utils';
 import type {
   ArrayFieldItemTemplateProps,
   ArrayFieldTemplateProps,
@@ -9,15 +10,13 @@ import type {
   RJSFSchema,
   WidgetProps,
 } from '@rjsf/utils';
-import { noop, toInputValue } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { renderToString } from 'react-dom/server';
 
-import type { FormRef } from '../src/index.ts';
 import Form, { ArrayFieldItemTemplate as DefaultItemTemplate } from '../src/index.ts';
-import type { NoValFormProps } from './testUtils.tsx';
+import type { FormRef } from '../src/index.ts';
 import {
   AcceptingParent,
   createFormComponent,
@@ -30,6 +29,7 @@ import {
   renderInActivity,
   setupConsoleWarnSuppression,
 } from './testUtils.tsx';
+import type { NoValFormProps } from './testUtils.tsx';
 
 const user = userEvent.setup();
 const schema: RJSFSchema = { type: 'object', properties: { name: { type: 'string' } } };

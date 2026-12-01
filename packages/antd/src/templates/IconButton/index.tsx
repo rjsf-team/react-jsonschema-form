@@ -10,10 +10,10 @@ import {
   PlusCircleOutlined,
   CloseOutlined,
 } from '@ant-design/icons';
-import type { FormContextType, IconButtonProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { getUiOptions, TranslatableString } from '@rjsf/utils';
-import type { ButtonProps } from 'antd';
+import type { FormContextType, IconButtonProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { Button } from 'antd';
+import type { ButtonProps } from 'antd';
 
 export type AntdIconButtonProps<
   T = unknown,

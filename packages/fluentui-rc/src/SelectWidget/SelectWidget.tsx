@@ -1,7 +1,6 @@
 import type { OptionOnSelectData } from '@fluentui/react-combobox';
-import type { DropdownProps } from '@fluentui/react-components';
 import { Dropdown, Field, makeStyles, mergeClasses, Option, OptionGroup } from '@fluentui/react-components';
-import type { FormContextType, IndexedEnumOptionType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
+import type { DropdownProps } from '@fluentui/react-components';
 import {
   enumOptionsDomValues,
   enumOptionsIndexForValue,
@@ -19,6 +18,7 @@ import {
   widgetDrawsLabelText,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { FormContextType, IndexedEnumOptionType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 import { fieldLabelSlot } from '../utils.ts';
 

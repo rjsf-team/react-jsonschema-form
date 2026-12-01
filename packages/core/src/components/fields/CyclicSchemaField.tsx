@@ -1,6 +1,6 @@
 import { useMemo, useSyncExternalStore } from 'react';
-import type { FieldProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { expandRefCycle, getTemplates, getUiOptions } from '@rjsf/utils';
+import type { FieldProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import useUiState from '../../hooks/useUiState.ts';
 import { createIsSchemaFieldHidden } from './SchemaField.tsx';

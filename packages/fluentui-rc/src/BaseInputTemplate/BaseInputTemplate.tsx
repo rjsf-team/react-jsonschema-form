@@ -1,9 +1,8 @@
 import type { ChangeEvent, FocusEvent, MouseEvent } from 'react';
 import { useCallback } from 'react';
-import type { InputProps } from '@fluentui/react-components';
 import { Input, Label, makeStyles } from '@fluentui/react-components';
+import type { InputProps } from '@fluentui/react-components';
 import { SchemaExamples } from '@rjsf/core';
-import type { BaseInputTemplateProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import {
   examplesId,
   getControlAttributes,
@@ -15,6 +14,7 @@ import {
   widgetDrawsLabelText,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { BaseInputTemplateProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 const useStyles = makeStyles({
   input: {

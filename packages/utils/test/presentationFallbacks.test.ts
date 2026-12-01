@@ -1,6 +1,5 @@
-import getControlAriaLabel from '../src/getControlAriaLabel.ts';
 /* oxlint-disable typescript/no-deprecated -- this file tests the helpers' fallbacks to the deprecated props */
-import type { Registry } from '../src/index.ts';
+import getControlAriaLabel from '../src/getControlAriaLabel.ts';
 import {
   englishStringTranslator,
   fieldShowsOwnErrors,
@@ -18,6 +17,7 @@ import {
   widgetDrawsLabel,
   widgetDrawsLabelText,
 } from '../src/index.ts';
+import type { Registry } from '../src/index.ts';
 import { TEMPLATE, planField as plan } from './testUtils/presentation.ts';
 
 const ID = 'root_foo';

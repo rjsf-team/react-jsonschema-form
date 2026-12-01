@@ -1,16 +1,9 @@
-import type { BoxProps } from '@mui/material/Box';
 import Box from '@mui/material/Box';
-import type { GridProps } from '@mui/material/Grid';
+import type { BoxProps } from '@mui/material/Box';
 import Grid from '@mui/material/Grid';
-import type { PaperProps } from '@mui/material/Paper';
+import type { GridProps } from '@mui/material/Grid';
 import Paper from '@mui/material/Paper';
-import type {
-  ArrayFieldTemplateProps,
-  FormContextType,
-  RJSFSchema,
-  StrictRJSFSchema,
-  GenericObjectType,
-} from '@rjsf/utils';
+import type { PaperProps } from '@mui/material/Paper';
 import {
   getArrayDescription,
   getContainerAttributes,
@@ -18,6 +11,13 @@ import {
   getUiOptions,
   buttonId,
   titleDrawsOptionalDataControl,
+} from '@rjsf/utils';
+import type {
+  ArrayFieldTemplateProps,
+  FormContextType,
+  RJSFSchema,
+  StrictRJSFSchema,
+  GenericObjectType,
 } from '@rjsf/utils';
 
 import { computeSxProps, getMuiProps } from '../util.ts';

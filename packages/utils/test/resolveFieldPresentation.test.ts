@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 
-import type { FieldTemplateOrder, ResolvedPresentationDeclaration } from '../src/index.ts';
 import { resolveFieldPresentation } from '../src/index.ts';
+import type { FieldTemplateOrder, ResolvedPresentationDeclaration } from '../src/index.ts';
 import { TEMPLATE, planField as resolve } from './testUtils/presentation.ts';
 
 const ID = 'root_foo';

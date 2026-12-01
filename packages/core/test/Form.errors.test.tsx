@@ -1,4 +1,5 @@
 import { createRef, useRef } from 'react';
+import { buttonId, noop, partId, toFieldPath } from '@rjsf/utils';
 import type {
   ArrayFieldTemplateProps,
   ErrorListProps,
@@ -10,7 +11,6 @@ import type {
   RJSFValidationError,
   WidgetProps,
 } from '@rjsf/utils';
-import { buttonId, noop, partId, toFieldPath } from '@rjsf/utils';
 import { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';

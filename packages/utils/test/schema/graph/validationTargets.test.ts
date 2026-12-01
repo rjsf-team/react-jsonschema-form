@@ -1,5 +1,5 @@
-import type { RJSFSchema, SchemaContext } from '../../../src/index.ts';
 import { isObject, SHARED_COPY_ID } from '../../../src/index.ts';
+import type { RJSFSchema, SchemaContext } from '../../../src/index.ts';
 import parseSchemaGraph from '../../../src/schema/graph/parseSchemaGraph.ts';
 import type { SchemaGraph } from '../../../src/schema/graph/parseSchemaGraph.ts';
 import {

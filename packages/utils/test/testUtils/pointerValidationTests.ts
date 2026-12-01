@@ -1,5 +1,5 @@
-import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
 import { createSchemaUtils, getDefaultFormState, getValidationTarget, isObject } from '../../src/index.ts';
+import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
 import { DEPENDENCY_SPELLINGS } from './dependencySpellings.ts';
 
 /** Returns the `anyOf`/`oneOf` options of the `schema`'s own keyword `key` */

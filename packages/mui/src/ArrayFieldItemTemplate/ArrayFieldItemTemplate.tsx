@@ -1,10 +1,11 @@
 import type { CSSProperties } from 'react';
-import type { BoxProps } from '@mui/material/Box';
 import Box from '@mui/material/Box';
-import type { GridProps } from '@mui/material/Grid';
+import type { BoxProps } from '@mui/material/Box';
 import Grid from '@mui/material/Grid';
-import type { PaperProps } from '@mui/material/Paper';
+import type { GridProps } from '@mui/material/Grid';
 import Paper from '@mui/material/Paper';
+import type { PaperProps } from '@mui/material/Paper';
+import { getUiOptions, getTemplates } from '@rjsf/utils';
 import type {
   ArrayFieldItemTemplateProps,
   FormContextType,
@@ -12,7 +13,6 @@ import type {
   StrictRJSFSchema,
   GenericObjectType,
 } from '@rjsf/utils';
-import { getUiOptions, getTemplates } from '@rjsf/utils';
 
 import { computeSxProps, getMuiProps } from '../util.ts';
 

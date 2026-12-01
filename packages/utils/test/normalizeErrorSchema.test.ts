@@ -1,5 +1,5 @@
-import type { ErrorSchema } from '../src/index.ts';
 import { ERRORS_KEY } from '../src/index.ts';
+import type { ErrorSchema } from '../src/index.ts';
 import normalizeErrorSchema from '../src/normalizeErrorSchema.ts';
 
 describe('normalizeErrorSchema()', () => {

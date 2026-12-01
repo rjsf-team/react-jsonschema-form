@@ -1,5 +1,5 @@
-import type { WidgetProps } from '@rjsf/utils';
 import { getControlAttributes, toInputValue, widgetDrawsLabelText } from '@rjsf/utils';
+import type { WidgetProps } from '@rjsf/utils';
 
 import type { Sample } from './Sample.ts';
 

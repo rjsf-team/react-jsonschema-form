@@ -1,12 +1,11 @@
 import { Component, createContext, use, useEffect, useLayoutEffect, useState } from 'react';
-import type { ErrorSchema, FieldProps, RJSFSchema, RJSFValidationError, UiSchema, WidgetProps } from '@rjsf/utils';
 import { getTemplates, getUiOptions, noop, toInputValue } from '@rjsf/utils';
+import type { ErrorSchema, FieldProps, RJSFSchema, RJSFValidationError, UiSchema, WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 import Form from '../src/index.ts';
-import type { ParentProps } from './testUtils.tsx';
 import {
   AcceptingParent,
   ListeningParent,
@@ -24,6 +23,7 @@ import {
   setupConsoleWarnSuppression,
   submitForm,
 } from './testUtils.tsx';
+import type { ParentProps } from './testUtils.tsx';
 
 const user = userEvent.setup();
 

@@ -1,8 +1,7 @@
 import { useEffect, useRef } from 'react';
 import FormLabel from '@mui/material/FormLabel';
-import type { SliderProps } from '@mui/material/Slider';
 import Slider from '@mui/material/Slider';
-import type { FormContextType, GenericObjectType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
+import type { SliderProps } from '@mui/material/Slider';
 import {
   TranslatableString,
   getControlAttributes,
@@ -15,6 +14,7 @@ import {
   widgetDrawsLabelText,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { FormContextType, GenericObjectType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 import { getMuiProps, withInputSlot, withoutKeys } from '../util.ts';
 

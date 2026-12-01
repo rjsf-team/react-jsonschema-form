@@ -1,3 +1,4 @@
+import { errorId, fieldLabelId, helpId, optionHelpId, selectedOptionDescriptionId, titleId } from '@rjsf/utils';
 import type {
   ArrayFieldTemplateProps,
   FieldHelpProps,
@@ -11,12 +12,11 @@ import type {
   WidgetPresentationDeclaration,
   WidgetProps,
 } from '@rjsf/utils';
-import { errorId, fieldLabelId, helpId, optionHelpId, selectedOptionDescriptionId, titleId } from '@rjsf/utils';
 import { screen, within } from '@testing-library/react';
 
 import { generateTemplates, generateTheme, generateWidgets } from '../src/index.ts';
-import type { NoValFormProps } from './testUtils.tsx';
 import { createFormComponent, setupConsoleWarnSuppression } from './testUtils.tsx';
+import type { NoValFormProps } from './testUtils.tsx';
 
 const { FieldTemplate: CoreFieldTemplate } = generateTemplates();
 const {

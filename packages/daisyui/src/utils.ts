@@ -1,3 +1,4 @@
+import { fieldLabelId, getGroupAttributes, isNamedByTemplateLabel, isObject } from '@rjsf/utils';
 import type {
   FieldPresentation,
   FormContextType,
@@ -9,7 +10,6 @@ import type {
   ThemeGlobalUISchemaOptions,
   UiSchema,
 } from '@rjsf/utils';
-import { fieldLabelId, getGroupAttributes, isNamedByTemplateLabel, isObject } from '@rjsf/utils';
 
 import type { DaisyProps } from './types/DaisyProps.ts';
 

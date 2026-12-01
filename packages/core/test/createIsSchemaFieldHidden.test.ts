@@ -1,5 +1,5 @@
-import type { GlobalUISchemaOptions, Registry, RJSFSchema } from '@rjsf/utils';
 import { RJSF_REF_CYCLE_KEY, ROOT_FIELD_PATH } from '@rjsf/utils';
+import type { GlobalUISchemaOptions, Registry, RJSFSchema } from '@rjsf/utils';
 
 import { createIsSchemaFieldHidden } from '../src/components/fields/SchemaField.tsx';
 import { getTestRegistry } from '../src/testing.ts';

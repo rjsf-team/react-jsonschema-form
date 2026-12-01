@@ -1,12 +1,5 @@
 import type { MockInstance } from 'vitest';
 
-import type {
-  DefaultFormStateBehavior,
-  RJSFSchema,
-  SchemaContext,
-  SchemaUtilsType,
-  ValidatorType,
-} from '../src/index.ts';
 import {
   createSchemaUtils,
   getValidationTarget,
@@ -16,6 +9,13 @@ import {
   PROPERTIES_KEY,
   REF_KEY,
   SCHEMA_KEY,
+} from '../src/index.ts';
+import type {
+  DefaultFormStateBehavior,
+  RJSFSchema,
+  SchemaContext,
+  SchemaUtilsType,
+  ValidatorType,
 } from '../src/index.ts';
 import { miniValidator } from './schema/graph/miniValidator.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';

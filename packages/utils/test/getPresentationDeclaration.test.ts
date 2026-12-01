@@ -1,5 +1,6 @@
 import { memo } from 'react';
 
+import { getPresentationDeclaration, mergeThemePresentation, WIDGET_FIELD_PRESENTATION } from '../src/index.ts';
 import type {
   Field,
   MergedThemePresentation,
@@ -10,7 +11,6 @@ import type {
   Widget,
   WidgetPresentationDeclaration,
 } from '../src/index.ts';
-import { getPresentationDeclaration, mergeThemePresentation, WIDGET_FIELD_PRESENTATION } from '../src/index.ts';
 import { TEMPLATE } from './testUtils/presentation.ts';
 
 const FIELD_DEFAULT = { ...TEMPLATE, label: 'self', description: 'self' };

@@ -1,5 +1,15 @@
 import type { ReactElement } from 'react';
 import { useMemo } from 'react';
+import {
+  ANY_OF_KEY,
+  getFieldTypeForUiSchema,
+  getPresentationDeclaration,
+  getUiOptions,
+  guessType,
+  resolveFieldPresentation,
+  schemaRequiresTrueValue,
+  uiBooleanOption,
+} from '@rjsf/utils';
 import type {
   Field,
   FieldPresentation,
@@ -12,16 +22,6 @@ import type {
   StrictRJSFSchema,
   UiSchema,
   Widget,
-} from '@rjsf/utils';
-import {
-  ANY_OF_KEY,
-  getFieldTypeForUiSchema,
-  getPresentationDeclaration,
-  getUiOptions,
-  guessType,
-  resolveFieldPresentation,
-  schemaRequiresTrueValue,
-  uiBooleanOption,
 } from '@rjsf/utils';
 
 import getFieldWidget, {

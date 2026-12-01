@@ -14,8 +14,8 @@ import localize_es from 'ajv-i18n/localize/es/index.js';
 import { Ajv2019 } from 'ajv/dist/2019.js';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 
-import type { PlaygroundProps } from './components/index.ts';
 import Playground from './components/index.ts';
+import type { PlaygroundProps } from './components/index.ts';
 import Layout from './layout/index.ts';
 import shadcnAmethystHaze from './themes/shadcn/amethyst-haze.css?url';
 import shadcnCaffeine from './themes/shadcn/caffeine.css?url';

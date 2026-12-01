@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '../../src/index.ts';
 import { getValidationSchemas, ID_KEY, noop, resetLogOnce, schemaKey } from '../../src/index.ts';
+import type { RJSFSchema } from '../../src/index.ts';
 import {
   PROPERTY_DEPENDENCIES,
   RECURSIVE_REF,

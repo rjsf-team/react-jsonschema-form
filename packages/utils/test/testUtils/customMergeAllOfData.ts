@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '../../src/index.ts';
 import { isObject, mergeSchemas } from '../../src/index.ts';
+import type { RJSFSchema } from '../../src/index.ts';
 
 /** Merges a schema's `allOf` entries into it, which is what a `customMergeAllOf` that merges at all has to do before
  * it does anything of its own. This is RJSF's deep object merge rather than `shallowAllOfMerge`, the merge the default

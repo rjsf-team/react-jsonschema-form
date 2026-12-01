@@ -1,5 +1,5 @@
-import type { ErrorSchema, RJSFValidationError, ValidationData } from '../src/index.ts';
 import { ERRORS_KEY, toErrorSchema, validationDataMerge } from '../src/index.ts';
+import type { ErrorSchema, RJSFValidationError, ValidationData } from '../src/index.ts';
 
 describe('validationDataMerge()', () => {
   it('Returns validationData when no additionalErrorSchema is passed', () => {

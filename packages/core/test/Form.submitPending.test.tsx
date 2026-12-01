@@ -1,7 +1,7 @@
 import { Component, startTransition, useActionState, useState, useTransition } from 'react';
 import type { ReactNode } from 'react';
-import type { RJSFSchema, SubmitButtonProps } from '@rjsf/utils';
 import { getSubmitButtonOptions } from '@rjsf/utils';
+import type { RJSFSchema, SubmitButtonProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';

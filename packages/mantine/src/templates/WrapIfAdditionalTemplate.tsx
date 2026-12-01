@@ -1,12 +1,5 @@
-import type { TextInputProps } from '@mantine/core';
 import { Flex, Grid, Input, TextInput } from '@mantine/core';
-import type {
-  FormContextType,
-  RJSFSchema,
-  StrictRJSFSchema,
-  UiSchema,
-  WrapIfAdditionalTemplateProps,
-} from '@rjsf/utils';
+import type { TextInputProps } from '@mantine/core';
 import {
   ADDITIONAL_PROPERTY_FLAG,
   additionalKeyId,
@@ -19,6 +12,13 @@ import {
   isAdditionalRemoveDisabled,
   TranslatableString,
   UI_OPTIONS_KEY,
+} from '@rjsf/utils';
+import type {
+  FormContextType,
+  RJSFSchema,
+  StrictRJSFSchema,
+  UiSchema,
+  WrapIfAdditionalTemplateProps,
 } from '@rjsf/utils';
 
 import { useAriaDescribedByProps } from '../utils.tsx';
