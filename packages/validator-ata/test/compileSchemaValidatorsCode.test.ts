@@ -162,7 +162,7 @@ describe('compileSchemaValidatorsCode', () => {
     expect(loose.email({ email: 'nope' })).toBe(true);
   });
 
-  test('leaves out a patternFallback function with a warning, as a precompiled validator cannot carry it, and carries a string', ({
+  test('leaves out a patternFallback function with a warning, as a precompiled validator cannot carry it, and passes a string value on', ({
     onTestFinished,
   }) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

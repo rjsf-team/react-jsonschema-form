@@ -9,7 +9,7 @@ affects: [data]
 
 ## Detect
 
-- In your schema, a root whose `$id` is only a fragment that does not start with a letter, such as `{ $id: '#1' }`, and a `$ref` to that fragment, such as `{ $ref: '#1' }`.
+- In your schema, a root whose `$id` is only a fragment that does not start with a letter, or that holds a character other than a letter, a digit, `_`, `.`, `:` or `-`, such as `{ $id: '#1' }`, `{ $id: '#_x' }` or `{ $id: '#a b' }`, and a `$ref` to that fragment, such as `{ $ref: '#1' }`. A `$ref` to a pointer such as `#/x` already failed.
 - Validation fails with `cannot resolve $ref #1` on the field holding the `$ref` when the form's data has a value there.
 
 ## Change
