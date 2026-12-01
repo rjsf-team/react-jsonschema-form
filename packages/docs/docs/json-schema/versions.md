@@ -80,7 +80,7 @@ The validator answers as its own draft reads them, so the form still renders, an
 
 Ajv's `validateSchema: false`, passed in [`ajvOptionsOverrides`](../usage/validation.md#ajvoptionsoverrides), turns off every check of a schema against its meta schema, this one included: such a validator checks the data as its own draft whatever `$schema` says.
 
-[`compileSchemaValidators()`](../usage/validation.md#schema-precompilation) compiles with Ajv's draft-07 class unless it is given another, and throws the same error for a schema declaring another draft, with `Pass the Ajv class of "ajv/dist/2020" as the "AjvClass" option.` in place of the validator to import.
+[`compileSchemaValidators()`](../usage/validation.md#schema-precompilation) compiles with Ajv's draft-07 class unless it is given another, and throws the same error for a schema declaring another draft, with `Pass the Ajv class of "ajv/dist/2020.js" as the "AjvClass" option.` in place of the validator to import.
 Pass it the Ajv class of the draft in its `AjvClass` option, as [AjvClass](../usage/validation.md#ajvclass) shows. The precompiled validator is then created with `createPrecompiledValidator()` of the package root, whichever draft the schema was compiled for.
 
 ### `@rjsf/validator-cfworker`

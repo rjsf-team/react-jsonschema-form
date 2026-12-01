@@ -307,8 +307,8 @@ describe('a schema declaring a draft the validator does not support', () => {
     );
   });
   it.each([
-    ['the default Ajv class', JSON_SCHEMA_DRAFT_2020_12, {}, 'ajv/dist/2020'],
-    ['the default Ajv class', JSON_SCHEMA_DRAFT_2019_09, {}, 'ajv/dist/2019'],
+    ['the default Ajv class', JSON_SCHEMA_DRAFT_2020_12, {}, 'ajv/dist/2020.js'],
+    ['the default Ajv class', JSON_SCHEMA_DRAFT_2019_09, {}, 'ajv/dist/2019.js'],
     ['the 2020-12 Ajv class', DRAFT_07, { AjvClass: Ajv2020 }, 'ajv'],
   ])('compileSchemaValidatorsCode() with %s names the Ajv class to pass for %s', (_, $schema, options, module) => {
     expect(() => compileSchemaValidatorsCode({ $schema, type: 'string' }, options)).toThrow(
@@ -327,7 +327,7 @@ describe('a schema declaring a draft the validator does not support', () => {
 
     expect(() => compileSchemaValidatorsCode({ $schema, type: 'string' })).toThrow(
       new Error(
-        `${unsupported($schema)} It misspells "${JSON_SCHEMA_DRAFT_2020_12}". Pass the Ajv class of "ajv/dist/2020" as the "AjvClass" option.`,
+        `${unsupported($schema)} It misspells "${JSON_SCHEMA_DRAFT_2020_12}". Pass the Ajv class of "ajv/dist/2020.js" as the "AjvClass" option.`,
       ),
     );
   });

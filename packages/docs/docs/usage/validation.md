@@ -790,7 +790,7 @@ The `AjvClass` option of `customizeValidator()` takes any other Ajv class, such 
 An entry point's `customizeValidator()` defaults the option to the class of its version, and an `AjvClass` you pass still wins.
 
 `compileSchemaValidators()` takes the option too, and compiles with the `draft-07` class without it.
-To precompile a schema of another version, pass the class of that version, which Ajv exports from `ajv/dist/2019` and `ajv/dist/2020`:
+To precompile a schema of another version, pass the class of that version, which Ajv exports from `ajv/dist/2019.js` and `ajv/dist/2020.js`:
 
 ```js
 import compileSchemaValidators from '@rjsf/validator-ajv8/compileSchemaValidators';

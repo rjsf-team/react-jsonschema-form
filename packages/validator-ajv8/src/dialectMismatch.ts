@@ -2,7 +2,7 @@ import { JSON_SCHEMA_DRAFT_2019_09, JSON_SCHEMA_DRAFT_2020_12, SCHEMA_KEY, getBy
 import type { Ajv } from 'ajv';
 
 /** The subpath of this package's entry point for each JSON Schema draft it has one for, by the draft's `$schema` less
- * an empty fragment. Ajv exports the draft's class from the same subpath of `ajv/dist`
+ * an empty fragment. Ajv exports the draft's class from the file of that name in `ajv/dist`, `ajv/dist/2020.js` for one
  */
 const ENTRY_POINTS = new Map([
   ['http://json-schema.org/draft-07/schema', ''],
