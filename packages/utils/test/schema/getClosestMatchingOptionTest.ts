@@ -311,6 +311,46 @@ export default function getClosestMatchingOptionTest(testValidator: TestValidato
         expect(pairs).toHaveLength(2);
         expect(getClosestMatchingOption({ validator: testValidator }, merged, formData, pairs, 0)).toEqual(1);
       });
+      // The inner list's pairs are built as the outer pair's are, so a pick among them is re-ranked on a tie too, where
+      // the same options written out keep it
+      it('passes over a selected pair of a list both options of a merged pair hold where another ranks above it', () => {
+        const merged: RJSFSchema = {
+          type: 'object',
+          oneOf: [
+            {
+              anyOf: [
+                { title: 'P', properties: { p1: { type: 'string' } } },
+                { title: 'Q', properties: { q1: { type: 'string' } }, required: ['q1'] },
+              ],
+            },
+          ],
+          allOf: [
+            {
+              oneOf: [
+                {
+                  anyOf: [
+                    { title: 'S', properties: { s1: { type: 'string' } } },
+                    { title: 'T', properties: { t1: { type: 'string' } } },
+                  ],
+                },
+              ],
+            },
+          ],
+        };
+        const formData = { s1: 'v' };
+        const schemaUtils = createSchemaUtils({ validator: testValidator }, merged);
+        const [pair] = (schemaUtils.retrieveSchema(merged, formData).oneOf ?? []).filter(isSchemaObject);
+        const inner = (pair.anyOf ?? []).filter(isSchemaObject);
+        // P×S, P×T, Q×S, Q×T: Q×S, picked, ties with P×S, which holds each key it requires
+        const written = inner.map((option) => structuredClone(option));
+        testValidator.setReturnValues({ isValid: inner.map(() => true) });
+        expect(inner).toHaveLength(4);
+        expect(getClosestMatchingOption({ validator: testValidator }, merged, formData, inner, 2)).toEqual(0);
+        testValidator.setReturnValues({ isValid: written.map(() => true) });
+        expect(
+          getClosestMatchingOption({ validator: testValidator }, { anyOf: written }, formData, written, 2),
+        ).toEqual(2);
+      });
       // A custom merge builds its pairs as fresh objects, which record nothing of what they were built from
       const pairing: CustomMergeAllOf = (schema) => {
         const { allOf, oneOf, ...rest } = schema;
