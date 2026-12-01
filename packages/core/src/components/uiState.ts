@@ -7,6 +7,7 @@ import {
   getByPath,
   getDiscriminatorFieldFromSchema,
   getOptionSelectorSchema,
+  getOptionSelectorValue,
   getRenderedOptionSchema,
   getScoringTarget,
   getXxxOfOptions,
@@ -268,6 +269,87 @@ export function pinsValue<T, S extends StrictRJSFSchema, F extends FormContextTy
     deepEquals(getByPath(selector, DEFAULT_KEY, constValue), value) ||
     (selector.enum?.some((entry) => deepEquals(entry, value)) ?? false)
   );
+}
+
+/** Whether `option`'s `discriminator` property pins a value, see `getOptionSelectorValue()`. One pinning none fits data
+ * holding no value for it
+ */
+function pinsSomeValue<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  option: S,
+  discriminator: string,
+): boolean {
+  const selector = getOptionSelectorSchema<S>(option, discriminator, (written) => schemaUtils.retrieveSchema(written));
+  return getOptionSelectorValue<S>(selector) !== undefined;
+}
+
+/** The option the form shows for `data` among `schema`'s options at `fieldPath`, which no `SchemaField` renders: the
+ * one the form's selection holds, as `useShownOption()` reads it, else the closest match for the data. With a
+ * `discriminator`, the option `findSelectedOptionInXxxOf()` picks until a selection is made, and then the option shown
+ * where it pins the data's value, see `pinsValue()`, so the cells follow the selector among options sharing the value
+ * and an edit in them records the option they show, or, where no option pins it, the option `shownOption()` shows, as
+ * `MultiSchemaField` shows it. Data holding no discriminator value, or one no other option names, shows the option a
+ * selection holds for it, see `heldOption()`, so clearing and retyping a discriminator cell keeps the cells, and data
+ * holding no value with none held shows the option matched where it pins no value, see `pinsSomeValue()`, as does
+ * data holding a value no option pins, with none selected, where that option takes it, see `matchesOption()`, or, where
+ * it declares no discriminator, takes the value alone. Undefined for options of constants, which a select renders, or
+ * where a discriminated field shows an option not pinning a value another option pins
+ */
+export function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  schema: S,
+  xxx: 'anyOf' | 'oneOf',
+  data: T | undefined,
+  fieldPath: FieldPath,
+  uiState: UiStateReader,
+  discriminator?: string,
+): { options: S[]; list: string; index: number; isSwitch?: boolean } | undefined {
+  const value: unknown = discriminator === undefined ? undefined : getByPath(data, discriminator);
+  const options = retrievedOptionsOf<T, S, F>(schemaUtils, schema, data);
+  if (!options) {
+    return undefined;
+  }
+  const list = optionListKey<S>(options, schemaUtils.getRootSchema());
+  const selection = uiState.selection(fieldPath, list);
+  if (discriminator === undefined) {
+    return { options, list, index: shownOption<T, S, F>(schemaUtils, selection, options, data) };
+  }
+  const held = heldOption<T, S, F>(schemaUtils, selection, options, data, discriminator);
+  if (held !== undefined) {
+    return held < 0 ? undefined : { options, list, index: held, isSwitch: held !== selection?.index };
+  }
+  if (value === undefined) {
+    // As the selector shows it, so its cells render beside the selector and an edit in them records it
+    const index = shownOption<T, S, F>(schemaUtils, selection, options, data, discriminator);
+    return pinsSomeValue<T, S, F>(schemaUtils, options[index], discriminator) ? undefined : { options, list, index };
+  }
+  if (selection === undefined) {
+    // The option the cells show before any pick, so an edit records it, as `SchemaField` records the option it shows
+    const found = schemaUtils.findSelectedOptionInXxxOf(schema, discriminator, xxx, data);
+    const at = options.findIndex((option) => deepEquals(option, found));
+    if (at >= 0) {
+      return { options, list, index: at };
+    }
+    // A value no option pins shows the option matched where it pins none and takes the value, as data holding none
+    // does, so the data its cells leave reopens under it. One declaring no discriminator is also asked about the value
+    // alone, as one declaring it is, so a field of its own left empty or half-typed doesn't hide its cells, while one
+    // chosen by the `required` it keeps, declaring no `properties`, still shows for data filling them in
+    const matched = shownOption<T, S, F>(schemaUtils, selection, options, data, discriminator);
+    const option = options[matched];
+    const rootSchema = schemaUtils.getRootSchema();
+    const takesValue =
+      matchesOption<T, S, F>(schemaUtils, option, data, discriminator, false) ||
+      (getOptionSelectorSchema<S>(option, discriminator, (written) => written) === undefined &&
+        schemaUtils
+          .getValidator()
+          .isValid(getScoringTarget<S>(option, rootSchema), setByPath({}, discriminator, value, true), rootSchema));
+    return takesValue && !pinsSomeValue<T, S, F>(schemaUtils, option, discriminator)
+      ? { options, list, index: matched }
+      : undefined;
+  }
+  const index = shownOption<T, S, F>(schemaUtils, selection, options, data, discriminator);
+  const pins = (option: S) => pinsValue<T, S, F>(schemaUtils, option, discriminator, value);
+  return pins(options[index]) || !options.some(pins) ? { options, list, index } : undefined;
 }
 
 /** The option a field shows for `formData`. With no `selection`, the option `getClosestMatchingOption()` picks. A
@@ -752,6 +834,15 @@ export function createUiState() {
       if (current !== undefined && !current.isReleased) {
         setSelection(path, list, { ...current, isReleased: true });
       }
+    },
+    /** Puts back `selection`, read before a switch the form refused, or no selection where there was none */
+    putBack: (path: FieldPath, list: string, selection: OptionSelection | undefined) => {
+      if (selection) {
+        setSelection(path, list, selection);
+      } else {
+        selections.get(path)?.delete(list);
+      }
+      notify();
     },
     /** Records, for every selection at or above the edited `path` that holds, the data the edit left there in place of
      * the data before. The data a released edit leaves is left to be matched

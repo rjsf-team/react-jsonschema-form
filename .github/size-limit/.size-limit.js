@@ -16,8 +16,8 @@ const ROOT = join(__dirname, '..', '..');
  */
 const PACKAGES = {
   '@rjsf/core': {
-    installed: '58.75 kB',
-    canaries: [{ label: 'Form', import: 'Form', limit: '58.5 kB' }],
+    installed: '59 kB',
+    canaries: [{ label: 'Form', import: 'Form', limit: '58.75 kB' }],
   },
   '@rjsf/utils': {
     installed: '80.75 kB',

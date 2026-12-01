@@ -1,7 +1,8 @@
-import { CONST_KEY, DEFAULT_KEY, PROPERTIES_KEY } from './constants.ts';
+import { PROPERTIES_KEY } from './constants.ts';
 import enumOptionClaimer from './enumOptionClaimer.ts';
 import enumOptionValueLabel from './enumOptionValueLabel.ts';
 import getDiscriminatorFieldFromSchema from './getDiscriminatorFieldFromSchema.ts';
+import getOptionSelectorValue from './getOptionSelectorValue.ts';
 import getPropertySchema from './getPropertySchema.ts';
 import getUiOptions from './getUiOptions.ts';
 import getXxxOfKey from './getXxxOfKey.ts';
@@ -101,8 +102,7 @@ export default function optionsList<
     const field = readsSelector(aSchema) ? selectorField : undefined;
     if (field) {
       const innerSchema = getPropertySchema<S>(aSchema, field);
-      const onlyEntry = innerSchema?.enum?.length === 1 ? innerSchema.enum[0] : undefined;
-      value = getByPath(innerSchema, DEFAULT_KEY, getByPath(innerSchema, CONST_KEY, onlyEntry));
+      value = getOptionSelectorValue<S>(innerSchema);
       // Use nullish coalescing so that an explicitly empty string title is preserved
       label = label ?? innerSchema?.title ?? aSchema.title ?? unnamedLabel(value);
     } else {
