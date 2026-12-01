@@ -1,8 +1,8 @@
 import type { ComponentType } from 'react';
-import type { FormProps } from '@rjsf/core';
 import { generateWidgets } from '@rjsf/core';
-import type { RegistryWidgetsType, RJSFSchema, UiSchema } from '@rjsf/utils';
+import type { FormProps } from '@rjsf/core';
 import { besideOptionsId } from '@rjsf/utils';
+import type { RegistryWidgetsType, RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { act, isInaccessible, render, screen, waitFor } from '@testing-library/react';
 

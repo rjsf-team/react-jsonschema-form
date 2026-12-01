@@ -1,12 +1,11 @@
 import type { ChangeEvent } from 'react';
-import type { CheckboxProps } from '@mui/material/Checkbox';
 import Checkbox from '@mui/material/Checkbox';
-import type { FormControlLabelProps } from '@mui/material/FormControlLabel';
+import type { CheckboxProps } from '@mui/material/Checkbox';
 import FormControlLabel from '@mui/material/FormControlLabel';
-import type { FormGroupProps } from '@mui/material/FormGroup';
+import type { FormControlLabelProps } from '@mui/material/FormControlLabel';
 import FormGroup from '@mui/material/FormGroup';
+import type { FormGroupProps } from '@mui/material/FormGroup';
 import FormLabel from '@mui/material/FormLabel';
-import type { FormContextType, GenericObjectType, WidgetProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import {
   enumOptionsAutofocusIndex,
   enumOptionsDeselectValue,
@@ -20,6 +19,7 @@ import {
   useOptionFocusHandlers,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { FormContextType, GenericObjectType, WidgetProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import { getMuiProps, withInputSlot } from '../util.ts';
 

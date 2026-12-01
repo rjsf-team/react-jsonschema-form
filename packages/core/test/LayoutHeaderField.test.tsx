@@ -1,5 +1,5 @@
-import type { FieldProps, TitleFieldProps } from '@rjsf/utils';
 import { noop, ROOT_FIELD_PATH, titleId } from '@rjsf/utils';
+import type { FieldProps, TitleFieldProps } from '@rjsf/utils';
 import { render, screen, within } from '@testing-library/react';
 
 import LayoutHeaderField from '../src/components/fields/LayoutHeaderField.tsx';

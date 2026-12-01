@@ -1,6 +1,6 @@
 import { GridTemplate as CoreGridTemplate } from '@rjsf/core';
-import type { GridTemplateProps } from '@rjsf/utils';
 import { joinClassNames, logGridSpanWarning } from '@rjsf/utils';
+import type { GridTemplateProps } from '@rjsf/utils';
 
 /** Renders `@rjsf/core`'s `GridTemplate` with a column's `span` as Bootstrap 3's `col-xs-*` class, since this theme
  * doesn't load the `rjsf.css` that reads core's `--rjsf-span`. A column with a `col-xs-*` class of its own keeps it in

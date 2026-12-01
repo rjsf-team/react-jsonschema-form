@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { forwardRef, lazy, memo, Suspense } from 'react';
-import type { GenericObjectType, GlobalUISchemaOptions, RJSFSchema, UiSchema, Widget, WidgetProps } from '@rjsf/utils';
 import { errorId, noop, toInputValue } from '@rjsf/utils';
+import type { GenericObjectType, GlobalUISchemaOptions, RJSFSchema, UiSchema, Widget, WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { render, fireEvent, act, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';

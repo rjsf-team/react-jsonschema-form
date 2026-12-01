@@ -1,6 +1,6 @@
 import * as CFWorkerJsonSchema from '@cfworker/json-schema';
-import type { Schema, SchemaDraft, ValidationResult } from '@cfworker/json-schema';
 import { dereference, encodePointer, validate, Validator } from '@cfworker/json-schema';
+import type { Schema, SchemaDraft, ValidationResult } from '@cfworker/json-schema';
 import { isObject } from '@rjsf/utils';
 
 import type { CFWorkerFormatChecker, CustomValidatorOptionsType } from './types.ts';

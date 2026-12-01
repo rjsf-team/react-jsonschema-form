@@ -1,5 +1,4 @@
 import { EXTRA_KEYS_ELSEWHERE_FLAG } from '../src/constants.ts';
-import type { RJSFMarkedSchema, RJSFSchema } from '../src/index.ts';
 import {
   ADDITIONAL_PROPERTY_FLAG,
   getRenderedOptionSchema,
@@ -7,6 +6,7 @@ import {
   rendersOwnFieldBesideOption,
   RJSF_REF_KEY,
 } from '../src/index.ts';
+import type { RJSFMarkedSchema, RJSFSchema } from '../src/index.ts';
 import { rendersOwnFieldBesideOwnOptions } from '../src/rendersOwnFieldBesideOption.ts';
 import { DECLARED_ABOVE_KEY } from '../src/schemaMarkers.ts';
 

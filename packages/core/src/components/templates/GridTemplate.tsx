@@ -1,5 +1,5 @@
-import type { GridTemplateProps } from '@rjsf/utils';
 import { joinClassNames, logGridSpanWarning } from '@rjsf/utils';
+import type { GridTemplateProps } from '@rjsf/utils';
 
 /** Renders a row or a column of `rjsf.css`'s 12-track grid. A column's `span` is set as `--rjsf-span`, which the
  * stylesheet reads; a column without one is full width. Every other prop is spread onto the `<div>`.

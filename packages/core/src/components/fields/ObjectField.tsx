@@ -1,17 +1,5 @@
 import type { FocusEvent } from 'react';
 import { memo, use, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type {
-  EnumOptionsType,
-  ErrorSchema,
-  FieldPath,
-  FieldProps,
-  FormContextType,
-  GenericObjectType,
-  Registry,
-  RJSFSchema,
-  StrictRJSFSchema,
-  UiSchema,
-} from '@rjsf/utils';
 import {
   ADDITIONAL_PROPERTY_FLAG,
   enumOptionsIsDisabled,
@@ -56,6 +44,18 @@ import {
   TranslatableString,
   templateMarksRequired,
   withoutFieldOptions,
+} from '@rjsf/utils';
+import type {
+  EnumOptionsType,
+  ErrorSchema,
+  FieldPath,
+  FieldProps,
+  FormContextType,
+  GenericObjectType,
+  Registry,
+  RJSFSchema,
+  StrictRJSFSchema,
+  UiSchema,
 } from '@rjsf/utils';
 
 import useReadFieldData from '../../hooks/useReadFieldData.ts';

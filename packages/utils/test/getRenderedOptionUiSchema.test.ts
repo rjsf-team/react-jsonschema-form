@@ -1,5 +1,5 @@
-import type { RJSFSchema, UiSchema } from '../src/index.ts';
 import { getRenderedOptionUiSchema } from '../src/index.ts';
+import type { RJSFSchema, UiSchema } from '../src/index.ts';
 
 describe('getRenderedOptionUiSchema()', () => {
   const parent: RJSFSchema = { type: 'object', additionalProperties: true };

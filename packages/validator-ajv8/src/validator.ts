@@ -1,3 +1,13 @@
+import {
+  deepEquals,
+  isObject,
+  logOnce,
+  ID_KEY,
+  ROOT_SCHEMA_PREFIX,
+  schemaKey,
+  sharedCopyParts,
+  withRootIdRefPrefix,
+} from '@rjsf/utils';
 import type {
   CustomValidator,
   ErrorTransformer,
@@ -9,16 +19,6 @@ import type {
   ValidationData,
   ValidatorType,
   RawValidationResult,
-} from '@rjsf/utils';
-import {
-  deepEquals,
-  isObject,
-  logOnce,
-  ID_KEY,
-  ROOT_SCHEMA_PREFIX,
-  schemaKey,
-  sharedCopyParts,
-  withRootIdRefPrefix,
 } from '@rjsf/utils';
 import type { ErrorObject, ValidateFunction, Ajv } from 'ajv';
 

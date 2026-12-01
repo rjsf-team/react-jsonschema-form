@@ -1,4 +1,14 @@
 import { useState } from 'react';
+import {
+  englishStringTranslator,
+  fieldLabelId,
+  isObject,
+  isPlainObject,
+  noop,
+  ROOT_FIELD_PATH,
+  TranslatableString,
+  UI_GLOBAL_OPTIONS_KEY,
+} from '@rjsf/utils';
 import type {
   EnumValue,
   RJSFSchema,
@@ -16,16 +26,6 @@ import type {
   PartPlacement,
   Registry,
   UiSchema,
-} from '@rjsf/utils';
-import {
-  englishStringTranslator,
-  fieldLabelId,
-  isObject,
-  isPlainObject,
-  noop,
-  ROOT_FIELD_PATH,
-  TranslatableString,
-  UI_GLOBAL_OPTIONS_KEY,
 } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { act, render, screen, waitFor } from '@testing-library/react';

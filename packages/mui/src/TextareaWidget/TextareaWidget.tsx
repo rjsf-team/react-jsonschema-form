@@ -1,5 +1,5 @@
-import type { FormContextType, RJSFSchema, SlotComponent, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import { getTemplates } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, SlotComponent, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 import type { MuiBaseInputTemplateProps } from '../BaseInputTemplate/BaseInputTemplate.tsx';
 

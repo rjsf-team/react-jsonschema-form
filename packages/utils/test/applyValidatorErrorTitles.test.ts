@@ -1,5 +1,5 @@
-import type { RJSFSchema, UiSchema } from '../src/index.ts';
 import { applyValidatorErrorTitles, createFieldTitleLookup } from '../src/index.ts';
+import type { RJSFSchema, UiSchema } from '../src/index.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';
 
 const context = { validator: getTestValidator({}) };

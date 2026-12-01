@@ -1,13 +1,4 @@
 import { createRef, useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
-import type {
-  CustomValidator,
-  DefaultFormStateBehavior,
-  ErrorSchema,
-  FieldProps,
-  RJSFSchema,
-  UiSchema,
-  WidgetProps,
-} from '@rjsf/utils';
 import {
   besideOptionsId,
   bracketNameGenerator,
@@ -18,13 +9,21 @@ import {
   toFieldPath,
   toInputValue,
 } from '@rjsf/utils';
+import type {
+  CustomValidator,
+  DefaultFormStateBehavior,
+  ErrorSchema,
+  FieldProps,
+  RJSFSchema,
+  UiSchema,
+  WidgetProps,
+} from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { act, render } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
-import type { FormProps, FormRef, IChangeEvent } from '../src/index.ts';
 import Form from '../src/index.ts';
-import type { NoValFormProps } from './testUtils.tsx';
+import type { FormProps, FormRef, IChangeEvent } from '../src/index.ts';
 import {
   actWrappedDelayPromise,
   createComponent,
@@ -39,6 +38,7 @@ import {
   setupConsoleErrorSuppression,
   submitForm,
 } from './testUtils.tsx';
+import type { NoValFormProps } from './testUtils.tsx';
 import widgetsSchema from './widgets_schema.json' with { type: 'json' };
 
 const user = userEvent.setup();

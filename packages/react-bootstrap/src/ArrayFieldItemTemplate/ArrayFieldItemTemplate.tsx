@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
-import type { ArrayFieldItemTemplateProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { getTemplates, getUiOptions } from '@rjsf/utils';
+import type { ArrayFieldItemTemplateProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { Col, Row } from 'react-bootstrap';
 
 export default function ArrayFieldItemTemplate<

@@ -5,8 +5,8 @@ import draft06 from 'ajv/lib/refs/json-schema-draft-06.json' with { type: 'json'
 import type { Mock } from 'vitest';
 
 import type { FormProps } from '../src/index.ts';
-import type { NoValFormProps } from './testUtils.tsx';
 import { createFormComponent, elementOf, errorListMessages, submitForm } from './testUtils.tsx';
+import type { NoValFormProps } from './testUtils.tsx';
 
 const user = userEvent.setup();
 

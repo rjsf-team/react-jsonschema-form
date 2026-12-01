@@ -1,6 +1,6 @@
 import { BsPlus } from '@react-icons/all-files/bs/BsPlus.js';
-import type { FormContextType, IconButtonProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { TranslatableString } from '@rjsf/utils';
+import type { FormContextType, IconButtonProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { Button } from 'react-bootstrap';
 
 export default function AddButton<

@@ -11,14 +11,14 @@ import Grid from '@mui/material/Grid';
 import Paper from '@mui/material/Paper';
 import { styled, useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
-import type { ErrorSchema, RJSFSchema, UiSchema } from '@rjsf/utils';
 import { isObject } from '@rjsf/utils';
+import type { ErrorSchema, RJSFSchema, UiSchema } from '@rjsf/utils';
 import { Panel, Group, Separator } from 'react-resizable-panels';
 
-import type { SubthemeType } from './SubthemeSelector.tsx';
 import SubthemeSelector from './SubthemeSelector.tsx';
-import type { ThemesType } from './ThemeSelector.tsx';
+import type { SubthemeType } from './SubthemeSelector.tsx';
 import ThemeSelector from './ThemeSelector.tsx';
+import type { ThemesType } from './ThemeSelector.tsx';
 
 const monacoEditorOptions = {
   minimap: {

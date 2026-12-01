@@ -4,8 +4,8 @@ import { createContext, forwardRef, memo } from 'react';
 import { render } from '@testing-library/react';
 
 import getWidget, { getWidgetKey } from '../src/getWidget.tsx';
-import type { GenericObjectType, Registry, RJSFSchema, UiSchema, WidgetProps, Widget } from '../src/index.ts';
 import { getFieldTypeForUiSchema, getFieldTypeForWidget, getWidgetType, resolveWidget } from '../src/index.ts';
+import type { GenericObjectType, Registry, RJSFSchema, UiSchema, WidgetProps, Widget } from '../src/index.ts';
 
 const subschema: RJSFSchema = {
   type: 'boolean',

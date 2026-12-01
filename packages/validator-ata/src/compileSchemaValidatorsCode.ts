@@ -1,4 +1,3 @@
-import type { GenericObjectType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import {
   ALL_OF_KEY,
   getByPath,
@@ -18,6 +17,7 @@ import {
   getValidationSchemas,
   sharedCopyParts,
 } from '@rjsf/utils';
+import type { GenericObjectType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { Validator } from 'ata-validator';
 
 import { ATA_CONFIG, COLOR_FORMAT_REGEX, DATA_URL_FORMAT_REGEX } from './createAtaInstance.ts';

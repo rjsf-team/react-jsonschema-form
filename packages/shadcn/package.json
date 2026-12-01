@@ -1,6 +1,6 @@
 {
   "name": "@rjsf/shadcn",
-  "version": "7.0.0-beta.1",
+  "version": "7.0.0-beta.2",
   "main": "lib/index.js",
   "typings": "lib/index.d.ts",
   "type": "module",
@@ -52,8 +52,8 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
-    "lucide-react": "^1.73.0",
-    "tailwind-merge": "^3.7.0"
+    "lucide-react": "^1.84.0",
+    "tailwind-merge": "^3.7.1"
   },
   "publishConfig": {
     "access": "public"

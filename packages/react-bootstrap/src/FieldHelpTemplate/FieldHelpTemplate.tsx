@@ -1,6 +1,6 @@
 import { RichHelp } from '@rjsf/core';
-import type { FieldHelpProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { helpId } from '@rjsf/utils';
+import type { FieldHelpProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { Form } from 'react-bootstrap';
 
 /** The `FieldHelpTemplate` component renders any help desired for a field, in a block element, since `RichHelp` can

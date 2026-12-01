@@ -1,5 +1,5 @@
-import type { RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { ID_KEY, sharedCopyParts } from '@rjsf/utils';
+import type { RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 /** Returns `schema` with the `$id` of each part an option's scoring target holds once, see `sharedCopyParts()`,
  * written under `schemaId`, the keyword the Ajv instance reads an identifier from: one built by `ajv-draft-04`, or with

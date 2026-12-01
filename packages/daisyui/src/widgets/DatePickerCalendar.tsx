@@ -4,8 +4,8 @@
 
 import { memo } from 'react';
 import { isSameDay, isToday } from 'date-fns';
-import type { ClassNames, ModifiersClassNames } from 'react-day-picker';
 import { DayPicker, UI } from 'react-day-picker';
+import type { ClassNames, ModifiersClassNames } from 'react-day-picker';
 
 import 'react-day-picker/dist/style.css';
 

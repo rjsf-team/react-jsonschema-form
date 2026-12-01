@@ -1,17 +1,3 @@
-import type {
-  ErrorSchema,
-  FieldPath,
-  FieldPathList,
-  FormContextType,
-  FormFieldState,
-  GenericObjectType,
-  StrictRJSFSchema,
-  RJSFSchema,
-  SchemaContext,
-  SchemaUtilsType,
-  UiSchema,
-  ValidationData,
-} from '@rjsf/utils';
 import {
   getByPath,
   hasByPath,
@@ -41,6 +27,20 @@ import {
   SCHEMA_KEY,
   REUSES_DEFAULTS_FLAG,
 } from '@rjsf/utils';
+import type {
+  ErrorSchema,
+  FieldPath,
+  FieldPathList,
+  FormContextType,
+  FormFieldState,
+  GenericObjectType,
+  StrictRJSFSchema,
+  RJSFSchema,
+  SchemaContext,
+  SchemaUtilsType,
+  UiSchema,
+  ValidationData,
+} from '@rjsf/utils';
 
 import isDevelopment from '../isDevelopment.ts';
 import { buildRegistry } from '../Theme.ts';
@@ -56,9 +56,8 @@ import type { EventFormData, IChangeEvent, NestedBooleans, RJSFFormStatus } from
 import { clearsWrittenOver, holdsClearAt, keepRecordedClears } from './keepClears.ts';
 import { keyMoveOf, moveErrorKeys, moveErrorSchemaKeys, movedPaths, withKeysMoved } from './keyMove.ts';
 import type { ContainerKeyMove, KeyMove, MoveFate } from './keyMove.ts';
-import type { FieldTree, FirstRenderFill, JudgedClears } from './sanitizeFieldTree.ts';
 import sanitizeFieldTree, { judgedClearsIn } from './sanitizeFieldTree.ts';
-import type { UiStateReader } from './uiState.ts';
+import type { FieldTree, FirstRenderFill, JudgedClears } from './sanitizeFieldTree.ts';
 import {
   asFieldValue,
   createUiState,
@@ -70,6 +69,7 @@ import {
   withSelectionsHeldFor,
   withSelectionsHeldForValidated,
 } from './uiState.ts';
+import type { UiStateReader } from './uiState.ts';
 
 /* The pure half of `Form`: what its state is derived from, and what each operation makes of it.
  */

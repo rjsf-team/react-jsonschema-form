@@ -1,5 +1,5 @@
-import type { ResolvedPresentationDeclaration } from '../src/index.ts';
 import { getWidgetDescription, resolveFieldPresentation } from '../src/index.ts';
+import type { ResolvedPresentationDeclaration } from '../src/index.ts';
 
 const SELF: ResolvedPresentationDeclaration = {
   label: 'self',

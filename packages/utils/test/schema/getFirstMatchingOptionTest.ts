@@ -1,5 +1,5 @@
-import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
 import { createSchemaUtils, getFirstMatchingOption, noop } from '../../src/index.ts';
+import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
 import type { TestValidatorType } from './types.ts';
 
 /** Returns a validator that records every schema it is asked to validate and fails all of them. What the augmentation

@@ -1,5 +1,5 @@
-import type { FormClassMap, PartialTemplatesType, Registry, ThemePresentation } from '@rjsf/utils';
 import { DEFAULT_ID_PREFIX, DEFAULT_ID_SEPARATOR, createSchemaUtils } from '@rjsf/utils';
+import type { FormClassMap, PartialTemplatesType, Registry, ThemePresentation } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
 import { buildRegistry } from './Theme.ts';

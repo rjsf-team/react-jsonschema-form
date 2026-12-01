@@ -1,6 +1,6 @@
 import { JSON_SCHEMA_DRAFT_2019_09, RJSF_REF_KEY } from '../src/constants.ts';
-import type { RJSFSchema } from '../src/index.ts';
 import { createSchemaUtils, JSON_SCHEMA_DRAFT_2020_12 } from '../src/index.ts';
+import type { RJSFSchema } from '../src/index.ts';
 import { isSchemaObject } from '../src/isObject.ts';
 import { getByPath } from '../src/pathUtils.ts';
 import { isSubschemaKeyword, normalizeUri, resolveUri } from '../src/schemaUri.ts';
