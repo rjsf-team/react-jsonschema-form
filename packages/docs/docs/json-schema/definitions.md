@@ -60,6 +60,7 @@ render(<Form schema={schema} validator={validator} />, document.getElementById('
 ```
 
 The name is looked up in the resource the `$ref` sits in: the root schema, or the nearest subschema above it that declares an `$id`.
+Below the root, an `$id` beside a `$ref` starts a resource only where the root declares draft 2019-09 or 2020-12: under a root that declares no `$schema` it is ignored, as draft-07 ignores it, so a name below it is looked up in the resource around it.
 The form reads `$anchor` where the root schema declares no `$schema`, or declares draft 2019-09 or 2020-12, the drafts that define the keyword.
 A root that declares any other `$schema`, such as draft-07, reads it as no keyword, so a `$ref` to the name throws `Could not find a definition for #address.`, as a name no subschema declares does.
 The plain-name form draft-07 writes as `$id: '#address'` is not read.
