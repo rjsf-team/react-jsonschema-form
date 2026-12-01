@@ -14,7 +14,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 ## @rjsf/utils
 
 - **BREAKING CHANGE:** Change `retrieveSchema()`, `getDefaultFormState()`, `omitExtraData()` and the other schema utilities to read `dependentRequired` and `dependentSchemas` as they read `dependencies`, where they ignored both. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/dependent-required-and-dependent-schemas-read-as-dependencies) ([#6013](https://github.com/rjsf-team/react-jsonschema-form/pull/6013))
-- Change `getValidationSchemas()` to list the condition each `oneOf` option of a `dependentSchemas` schema is matched on too, so precompiled validator code generated with 7.0.0-beta.1 for a schema holding one has to be regenerated ([#6013](https://github.com/rjsf-team/react-jsonschema-form/pull/6013))
+- Change `getValidationSchemas()` to list two more kinds of schema for `dependentSchemas`: the condition each `oneOf` option of an entry is matched on, and the scoring copy of an `anyOf`/`oneOf` option whose only `properties` sit in an entry. Precompiled validator code generated with an earlier 7.0.0 beta for a schema holding `dependentSchemas` has to be regenerated ([#6013](https://github.com/rjsf-team/react-jsonschema-form/pull/6013))
 
 # 7.0.0-beta.2 (2026-11-30)
 
