@@ -24,6 +24,7 @@ import {
   isBranchBuilt,
   keepsDefaultsOf,
   namedDefinition,
+  sourcesOf,
   sourcesOfOption,
 } from './shallowAllOfMerge.ts';
 import {
@@ -58,12 +59,16 @@ type MergeStep = readonly [number, boolean];
  */
 function stepsToSources(schema: unknown): (readonly [unknown, readonly MergeStep[]])[] {
   const sources = isObject(schema) ? sourcesOfOption(schema) : undefined;
-  const branch = isObject(schema) && isBranchBuilt(schema);
-  return sources
-    ? sources.flatMap((source, at) =>
-        stepsToSources(source).map(([leaf, steps]) => [leaf, [[at, branch && at > 0], ...steps]] as const),
-      )
-    : [[schema, []]];
+  if (!sources) {
+    return [[schema, []]];
+  }
+  // A branch's option handing back one an earlier merge built records the option it repeats, which that one holds
+  const held = isBranchBuilt(schema as object) ? [sources[0], ...sourcesOf(sources[0])] : undefined;
+  return sources.flatMap((source, at) =>
+    stepsToSources(source).map(
+      ([leaf, steps]) => [leaf, [[at, held !== undefined && at > 0 && !held.includes(source)], ...steps]] as const,
+    ),
+  );
 }
 
 /** Returns the place in `rootSchema` of `option`, an option `retrieveSchema()` handed out: the pointer
@@ -190,6 +195,10 @@ export function renderedOptionTitles<
   const given: unknown = uiSchema?.[listed.key];
   const entries = Array.isArray(given) ? given : [];
   const ordered = orderedEntries.has(entries);
+  const stepsOf = listed.options.map((option) =>
+    stepsToSources(declaredOption<S>(option, rootSchema)).map(([, path]) => path),
+  );
+  const pathsOf = stepsOf.map((steps) => steps.map((path) => path.map(([at]) => at).join('.')));
   const owns = built.map((sources, position) => {
     const writtenAt = indices?.[position];
     if (
@@ -210,18 +219,18 @@ export function renderedOptionTitles<
     const isWritten = (source: unknown) => writtenAt !== undefined && source === writtenOption;
     const own = sources.map((source) => optionName(source, rootSchema, isWritten(source) ? entry : undefined));
     const fromUi = sources.map((source) => isWritten(source) && optionName(undefined, rootSchema, entry) !== undefined);
-    const steps = stepsToSources(declaredOption<S>(listed.options[position], rootSchema)).map(([, path]) => path);
-    return { own, fromUi, sources, steps, writtenAt, writtenOption };
+    return { own, fromUi, sources, steps: stepsOf[position], paths: pathsOf[position], writtenAt, writtenOption };
   });
-  // The options each source repeats but for their annotations, by the position of their list, since an `allOf` entry
-  // relabelling one option is another list
-  const repeats = new Map<unknown, Set<unknown>[]>();
-  for (const sources of built) {
+  // The options each source repeats but for their annotations, by the merge path of their list, since an `allOf` entry
+  // relabelling one option is another list, and options built by different numbers of merges list their sources apart
+  const repeats = new Map<unknown, Map<string, Set<unknown>>>();
+  for (const [position, sources] of built.entries()) {
     for (const source of sources) {
       for (const [at, other] of sources.entries()) {
         if (other !== source && equalButForAnnotations(source, other, resolve)) {
-          const lists = repeats.get(source) ?? [];
-          (lists[at] ??= new Set()).add(other);
+          const path = pathsOf[position][at];
+          const lists = repeats.get(source) ?? new Map<string, Set<unknown>>();
+          lists.set(path, (lists.get(path) ?? new Set()).add(other));
           repeats.set(source, lists);
         }
       }
@@ -234,7 +243,7 @@ export function renderedOptionTitles<
     if (!pair) {
       return undefined;
     }
-    const { own, fromUi, sources, steps, writtenAt, writtenOption } = pair;
+    const { own, fromUi, sources, steps, paths, writtenAt, writtenOption } = pair;
     // An option is numbered by where the root lists it, since a pair the merge left out shifts the order it took the
     // options in. shortcut: an option the root doesn't hold is numbered in that order; upgrade if one is mislabelled
     const pointerOf = (source: unknown) => {
@@ -274,16 +283,18 @@ export function renderedOptionTitles<
     // since one without a `default` stands for each option differing in theirs rather than renaming it
     const relabels = (slot: number, best: number) => {
       const { wins, byBranch } = versus(slot, best);
-      const echoesSeveral = ((repeats.get(sources[slot]) ?? [])[best]?.size ?? 0) > 1;
+      const lists = repeats.get(sources[slot]) ?? new Map<string, Set<unknown>>();
+      const echoesSeveral = (lists.get(paths[best])?.size ?? 0) > 1;
       return (
         wins &&
         (byBranch ||
           !echoesSeveral ||
           keepsDefaultsOf(namedDefinition(sources[slot], resolve), namedDefinition(sources[best], resolve))) &&
-        // `repeats` reads every option's sources, and another option can be built from more than this one
-        (repeats.get(sources[slot]) ?? []).every(
-          (list, at) => list.size < 2 || (at !== slot && at < steps.length && versus(at, slot).wins),
-        )
+        // `repeats` reads every option's sources, and another option can be built through merges this one wasn't
+        [...lists].every(([path, list]) => {
+          const at = paths.indexOf(path);
+          return list.size < 2 || (at >= 0 && at !== slot && versus(at, slot).wins);
+        })
       );
     };
     const groups = sources.map((source) =>

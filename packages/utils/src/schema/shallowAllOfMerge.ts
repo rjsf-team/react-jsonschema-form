@@ -928,10 +928,10 @@ export function mergeOptionLists(
           isSchemaObject(option) &&
           left.option.$ref !== undefined &&
           left.option.$ref === option.$ref;
+        // An echo an earlier merge built from a `$ref` holds its definition's annotations only behind that `$ref`
+        const echoAnnotations = echo && !dropEqual && !isWritten && annotationsOf(option, right.written[at]);
         const relabel =
-          echo && !dropEqual && !isWritten && !sameAnnotations(optionAnnotations, namedDefinition(option, resolve))
-            ? namedDefinition(option, resolve)
-            : option;
+          echoAnnotations && !sameAnnotations(optionAnnotations, echoAnnotations) ? echoAnnotations : option;
         // An echo's constraints are the option's own already, and merging them again isn't idempotent: it sorts an
         // `enum` and multiplies a list the option holds, so only its annotations are paired. An `allOf` entry's give way
         // to those the option reads as, a `$ref`'s definition's included, as a conjunction keeps its first's (#6002)
@@ -1032,15 +1032,17 @@ export function mergeOptionLists(
   });
 }
 
-/** Returns `schema` without each annotation, see `ANNOTATION_KEYS`, that `other` holds too, followed into the
- * subschemas both hold. `named` is a map of subschemas by name, as `properties`, whose keys are names
+/** Returns `schema` without each annotation, see `ANNOTATION_KEYS`, that `other` holds too and a conjunction keeps the
+ * first's of, followed into the subschemas both hold. `named` is a map of subschemas by name, as `properties`, whose
+ * keys are names
  */
 function withoutHeldBy(schema: object, other: object, named = false): JSONSchema7 {
   return Object.fromEntries(
     Object.entries(schema).flatMap(([key, value]: [string, unknown]) => {
       const held: unknown = Reflect.get(other, key);
       if (!named && ANNOTATION_KEYS.includes(key)) {
-        return held === undefined ? [[key, value]] : [];
+        // A conjunction ORs `readOnly` and `writeOnly` and joins `examples`, so the option keeps those of both
+        return held === undefined || ['examples', 'readOnly', 'writeOnly'].includes(key) ? [[key, value]] : [];
       }
       const inner = !named && ['properties', 'patternProperties'].includes(key);
       return [[key, isSchemaObject(value) && isSchemaObject(held) ? withoutHeldBy(value, held, inner) : value]];

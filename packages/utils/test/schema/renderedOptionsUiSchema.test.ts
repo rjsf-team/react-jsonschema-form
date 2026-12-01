@@ -1183,6 +1183,86 @@ describe('renderedOptionTitles()', () => {
       expect(renderedOptionsUiSchema(ui, view, field)).toEqual([small, small, large, large]);
     });
   });
+
+  // The second branch hands back the option the first built, which holds the field's option as its first source
+  it('titles an option two branches relabel alike by their name', () => {
+    const seats = (title: string): RJSFSchema => titled(title, { properties: { seats: { type: 'number' } } });
+    const discounted = (): RJSFSchema => ({ properties: { plan: { oneOf: [seats('Discounted')] } } });
+    const root: RJSFSchema = {
+      type: 'object',
+      properties: {
+        member: { type: 'boolean' },
+        student: { type: 'boolean' },
+        plan: {
+          type: 'object',
+          oneOf: [seats('Standard'), titled('Team', { properties: { team: { type: 'string' } } })],
+        },
+      },
+      dependencies: { member: discounted(), student: discounted() },
+    };
+    const formData = { member: true, student: true };
+    const view = retrieveSchema({ validator: testValidator }, root, root, formData);
+    const plan = retrieveSchema({ validator: testValidator }, view.properties?.plan as RJSFSchema, root, {});
+    expect((plan.oneOf as RJSFSchema[]).map(({ title }) => title)).toEqual(['Discounted']);
+    expect(renderedOptionTitles(undefined, plan, root, englishStringTranslator)).toEqual(['Discounted']);
+  });
+
+  // The two options are built by different numbers of merges, so their sources sit at different places
+  it("titles an option a then repeats beside a variant of it by the field's name, not an allOf entry's", () => {
+    const w = (title: string, value?: number): RJSFSchema =>
+      titled(title, {
+        properties: { w: value === undefined ? { type: 'number' } : { type: 'number', default: value } },
+      });
+    const root: RJSFSchema = {
+      type: 'object',
+      oneOf: [w('Box', 10)],
+      allOf: [{ oneOf: [w('Any box')] }],
+      if: true,
+      then: { oneOf: [w('Box', 10), w('Big box', 20)] },
+    };
+    expect(titlesOf(root)).toEqual(['Box', 'Big box']);
+  });
+
+  it("titles the options a parent's then declares as $refs beside an inline allOf entry by their definitions", () => {
+    const sized = (title: string, key: string, value?: number): RJSFSchema =>
+      titled(title, {
+        properties: { [key]: value === undefined ? { type: 'number' } : { type: 'number', default: value } },
+      });
+    const root: RJSFSchema = {
+      type: 'object',
+      definitions: {
+        S: sized('S', 'w', 10),
+        L: sized('L', 'l', 100),
+        sizes: {
+          oneOf: [{ $ref: '#/definitions/S' }, { $ref: '#/definitions/L' }],
+          allOf: [{ oneOf: [sized('S2', 'w', 20), sized('L2', 'l', 200)] }],
+        },
+      },
+      properties: { on: { type: 'boolean' }, p: { type: 'object', oneOf: [sized('Own S', 'w'), sized('Own L', 'l')] } },
+      if: { properties: { on: { const: true } }, required: ['on'] },
+      then: { properties: { p: { $ref: '#/definitions/sizes' } } },
+    };
+    const view = retrieveSchema({ validator: testValidator }, root, root, { on: true });
+    const p = retrieveSchema({ validator: testValidator }, view.properties?.p as RJSFSchema, root, {});
+    const rendered = (p.oneOf as RJSFSchema[]).map(
+      (option) => retrieveSchema({ validator: testValidator }, option, root).title,
+    );
+    expect(rendered).toEqual(['S', 'L']);
+    expect(renderedOptionTitles(undefined, p, root, englishStringTranslator)).toEqual(['S', 'L']);
+  });
+
+  // A conjunction ORs readOnly and writeOnly and joins examples, so the field's option holding them keeps the entry's
+  it("keeps the readOnly and examples an allOf entry's relabel adds to the field's option", () => {
+    const a = (title: string, readOnly: boolean, example: string): RJSFSchema =>
+      titled(title, { properties: { a: { type: 'string', readOnly, writeOnly: readOnly, examples: [example] } } });
+    const root: RJSFSchema = { type: 'object', oneOf: [a('A', false, 'x')], allOf: [{ oneOf: [a('A2', true, 'y')] }] };
+    const view = retrieveSchema({ validator: testValidator }, root, root);
+    expect((view.oneOf as RJSFSchema[])[0]).toMatchObject({
+      title: 'A',
+      properties: { a: { readOnly: true, writeOnly: true, examples: ['x', 'y'] } },
+    });
+    expect(renderedOptionTitles(undefined, view, root, englishStringTranslator)).toEqual(['A']);
+  });
 });
 
 describe('optionPlace()', () => {
