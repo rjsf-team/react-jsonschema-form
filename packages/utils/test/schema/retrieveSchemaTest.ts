@@ -1453,6 +1453,108 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         });
       });
     });
+    describe('an option or property a closer the merge of lists never reads rejects the keys of (#5973)', () => {
+      const string: RJSFSchema = { type: 'string' };
+      const a: RJSFSchema = { properties: { a: string } };
+      const open: RJSFSchema = { properties: { b: string }, additionalProperties: true };
+      const A: RJSFSchema = { title: 'A', ...a };
+      const closed: RJSFSchema = { unevaluatedProperties: false };
+      const field = (schema: RJSFSchema, formData?: unknown) =>
+        retrieveSchema({ validator: testValidator }, schema, schema, formData);
+      const property = (schema: RJSFSchema) =>
+        retrieveSchema({ validator: testValidator }, schemaOf(field(schema).properties?.p), schema, {}).oneOf;
+      it.each<[string, RJSFSchema, unknown?]>([
+        [
+          'a then holding no list closes the object',
+          { oneOf: [open], allOf: [{ oneOf: [a] }], if: true, then: { unevaluatedProperties: false } },
+        ],
+        [
+          "an entry of the object's own allOf closes it beside a pair a then's allOf builds",
+          { if: true, then: { oneOf: [open], allOf: [{ oneOf: [a] }] }, allOf: [{ unevaluatedProperties: false }] },
+        ],
+        [
+          'a dependency closes the object',
+          { oneOf: [open], allOf: [{ oneOf: [a] }], dependencies: { a: { unevaluatedProperties: false } } },
+          { a: 'x' },
+        ],
+        [
+          'an allOf entry closes the object beside a single list',
+          { oneOf: [open], allOf: [{ unevaluatedProperties: false }] },
+        ],
+      ])('leaves an option each key the closer rejects, where %s', (_, schema, formData) => {
+        expect(field({ type: 'object', ...schema }, formData).oneOf).toEqual([{}]);
+      });
+      it("leaves out the object's own property a taken then's unevaluatedProperties: false rejects", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { own: string },
+          allOf: [{ if: true, then: { properties: { t: string }, unevaluatedProperties: false } }],
+        };
+        expect(field(schema).properties).toEqual({ t: string });
+      });
+      it.each<[string, unknown, string[]]>([
+        ['leaves out a property the option the data matches rejects', 'x', ['k']],
+        ['keeps a property where the data matches no option, whose first stands in', 'y', ['own', 'k']],
+      ])("of a dependency's anyOf option closing the object, %s", (_, value, expected) => {
+        testValidator.setReturnValues({ isValid: (schema, data, root) => check(schema, data, root) });
+        try {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { own: string, k: string },
+            dependencies: { k: { anyOf: [{ properties: { k: { const: 'x' } }, unevaluatedProperties: false }] } },
+          };
+          expect(Object.keys(field(schema, { k: value }).properties ?? {})).toEqual(expected);
+        } finally {
+          testValidator.reset?.();
+        }
+      });
+      it('meets a property with the schema an allOf entry holds under unevaluatedProperties once', () => {
+        const closer: RJSFSchema = { unevaluatedProperties: { anyOf: [{ minLength: 1 }, { maxLength: 3 }] } };
+        const c: RJSFSchema = { properties: { c: string } };
+        const met = (schema: RJSFSchema) => schemaOf(schema.properties?.a).anyOf;
+        expect(met(field({ type: 'object', properties: { a: string }, allOf: [closer] }))).toHaveLength(2);
+        expect(
+          met(schemaOf(field({ type: 'object', oneOf: [a], allOf: [{ oneOf: [c] }, closer] }).oneOf?.[0])),
+        ).toHaveLength(2);
+      });
+      it.each<[string, RJSFSchema]>([
+        [
+          'the then is on the property',
+          {
+            properties: { p: { type: 'object', oneOf: [open], if: true, then: { oneOf: [A] } } },
+            allOf: [{ properties: { p: { unevaluatedProperties: false } } }],
+          },
+        ],
+        [
+          'the then is on the parent',
+          {
+            properties: { p: { type: 'object', oneOf: [open] } },
+            allOf: [{ properties: { p: { unevaluatedProperties: false } } }],
+            if: true,
+            then: { properties: { p: { oneOf: [A] } } },
+          },
+        ],
+      ])("leaves a property's option each key a parent's allOf entry declaring it rejects, where %s", (_, schema) => {
+        expect(property({ type: 'object', ...schema })).toEqual([{ title: 'A' }]);
+      });
+      // The expanded dependency drops `k`, which its chosen option declares
+      it.each<[string, RJSFSchema]>([
+        ['the chosen option closes it', { oneOf: [{ properties: { k: { const: 'x' }, extra: string }, ...closed }] }],
+        ['the dependency closes it', { oneOf: [{ properties: { k: { const: 'x' }, extra: string } }], ...closed }],
+      ])("keeps the property a dependency's oneOf is chosen by, where %s", (_, dependency) => {
+        const schema: RJSFSchema = { type: 'object', properties: { k: string }, dependencies: { k: dependency } };
+        expect(field(schema, { k: 'x' }).properties).toEqual({ k: string, extra: string });
+      });
+      it("leaves the schema as it is where a closer's pattern is no regular expression", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          oneOf: [open],
+          if: true,
+          then: { patternProperties: { '(': {} }, unevaluatedProperties: false },
+        };
+        expect(field(schema).oneOf).toEqual([open]);
+      });
+    });
     it("leaves the field's own list as written where the rest of the allOf fails to merge", () => {
       const field: RJSFSchema = {
         type: 'object',

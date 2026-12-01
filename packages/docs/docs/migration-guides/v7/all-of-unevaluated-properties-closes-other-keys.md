@@ -9,7 +9,7 @@ affects: [data, appearance]
 
 ## Detect
 
-- In your schema: an `allOf` entry that holds `unevaluatedProperties: false` or a schema, beside no `additionalProperties` of its own.
+- In your schema: an `allOf` entry that holds `unevaluatedProperties: false` or a schema, beside no `additionalProperties` of its own. A `then` or `else` the data takes, a `dependencies` schema the data applies, and a parent's `allOf` entry, `then` or `else` declaring the property that holds `unevaluatedProperties: false`, are read the same way.
 - On the rendered page: properties the other entries or the schema itself declare no longer render.
 - In your tests or stored values: the form data such a form starts with, or a `retrieveSchema()` or `getDefaultFormState()` result for it.
 
@@ -20,6 +20,7 @@ An entry's `unevaluatedProperties` sees only the keys that entry declares, so a 
 - Where the keyword holds a schema, a property of another entry that the schema can't be met by is left out the same way.
 - An entry holding `unevaluatedProperties: false` beside an `anyOf`, `oneOf`, `if` or schema `dependencies` of its own keeps the keyword. The properties, the `patternProperties` and the `additionalProperties` of the schema and the other entries that none of those declare are left out the same way.
 - Each `anyOf`/`oneOf` option the form builds by merging the field's own list with an entry's, or with a `then`'s or `else`'s, is read the same way. A key that an entry beside it, or that `then` or `else`, rejects is left out of the option, along with an `additionalProperties: true` the option holds.
+- Where the keyword is `false`, every option of the field is read the same way, merged or not. So are the field's own properties beside a `then`, `else`, `dependencies` schema or parent's declaration of the property holding it.
 - A property left out, or merged to `false`, no longer takes its `default`, so the starting data changes with it. With `"default": "x"` on `own` below, the form started with `{ "own": "x" }` and now starts with `{}`, and so does what `getDefaultFormState()` returns.
 
 Update the tests and stored values that expect the earlier starting data. To keep the other properties, move the keyword to the schema holding the `allOf`, where it sees every entry's keys:

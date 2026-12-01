@@ -527,6 +527,65 @@ function closedBy(open: JSONSchema7Definition, closers: readonly JSONSchema7[]):
     );
 }
 
+/** Sets on `schema` its own keys, and the options of its lists under `keywords`, as the `unevaluatedProperties: false`
+ * of the closers among `entries` leave them (see `withoutRejected()`), since each closer sees only its own subschemas.
+ * A closed option keeps the options it stands for, see `sourcesOfOption()`. A closer that can't be read, as one holding
+ * a pattern that is no regular expression, leaves the schema as it is. shortcut: a closer holding a schema is left to
+ * the merges that meet it already, since meeting it again isn't idempotent; upgrade if a `then`, `else`, dependency or
+ * parent's declaration holding one has to close the field's own keys or an unpaired option
+ *
+ * @param schema - The schema, changed in place
+ * @param entries - The schemas applied to the same value beside it, such as its `allOf` members and its taken branches
+ * @param keywords - The `anyOf`/`oneOf` keywords whose lists are closed
+ */
+export function closeOver(schema: object, entries: readonly object[], keywords: readonly string[]): void {
+  const closing = closersOf(entries).filter((closer) => Reflect.get(closer, 'unevaluatedProperties') === false);
+  if (closing.length === 0) {
+    return;
+  }
+  const ownKeys = ['properties', 'patternProperties', 'additionalProperties'];
+  const updates: [string, unknown][] = [];
+  try {
+    const own = withoutRejected(
+      Object.fromEntries(
+        ownKeys.filter((key) => Object.hasOwn(schema, key)).map((key) => [key, Reflect.get(schema, key)]),
+      ),
+      closing,
+    );
+    for (const key of ownKeys) {
+      const value: unknown = Reflect.get(own as object, key);
+      if (!deepEquals(value, Reflect.get(schema, key))) {
+        updates.push([key, value]);
+      }
+    }
+    for (const keyword of keywords.filter((key) => Array.isArray(Reflect.get(schema, key)))) {
+      const list = Reflect.get(schema, keyword) as JSONSchema7Definition[];
+      let changed = false;
+      const closed = list.map((option) => {
+        const result = withoutRejected(option, closing);
+        if (deepEquals(result, option)) {
+          return option;
+        }
+        changed = true;
+        optionSources.set(result as object, optionSources.get(option as object) ?? [option]);
+        return result;
+      });
+      if (changed) {
+        updates.push([keyword, closed]);
+      }
+    }
+  } catch {
+    return;
+  }
+  for (const [key, value] of updates) {
+    if (value === undefined) {
+      Reflect.deleteProperty(schema, key);
+    } else {
+      Reflect.set(schema, key, value);
+    }
+  }
+}
+
 /** Shared `@x0k/json-schema-merge` shallow-allOf merge function used by `retrieveSchema` and
  * `omitExtraData`. Constructed once from a single comparator/merger/intersector/deduplicator
  * pipeline so both consumers share the same configuration without duplicating setup code.

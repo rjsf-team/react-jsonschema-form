@@ -168,8 +168,10 @@ function discriminates<S extends StrictRJSFSchema = RJSFSchema>(
  */
 function validatedNodes<S extends StrictRJSFSchema>({ graph, node }: AdoptedSchema<S>): OptionNode<S>[] {
   const declared = graph.node(node);
-  const sources = declared.kind === 'schema' ? sourcesOf(declared.raw) : [];
-  return sources.length > 1 ? sources.map((source) => optionNodeOf<S>(source, graph.rawRoot)) : [{ graph, node }];
+  const raw = declared.kind === 'schema' ? declared.raw : undefined;
+  const sources = sourcesOf(raw);
+  // A closed copy of one written option is built from that one alone
+  return sources[0] !== raw ? sources.map((source) => optionNodeOf<S>(source, graph.rawRoot)) : [{ graph, node }];
 }
 
 /** Returns whether `option` matches `formData`. With a `discriminatorField` the option names a property for, and whose

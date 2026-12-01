@@ -5346,6 +5346,38 @@ describe('option selection as form state', () => {
     expect(node.querySelector('#root_p_a')).not.toBeInTheDocument();
   });
 
+  // Each closer sees only its own keys, so the validator rejects every key the option declares (#5973)
+  it.each<[string, RJSFSchema]>([
+    [
+      "a parent's allOf entry declaring the property, beside a then merging a list",
+      {
+        type: 'object',
+        properties: { p: { type: 'object', oneOf: [{ title: 'B', properties: { b: { type: 'string' } } }] } },
+        allOf: [{ properties: { p: { unevaluatedProperties: false } } }],
+        if: true,
+        then: { properties: { p: { oneOf: [{ title: 'A', properties: { a: { type: 'string' } } }] } } },
+      },
+    ],
+    [
+      "the property's own allOf entry, beside a single list",
+      {
+        type: 'object',
+        properties: {
+          p: {
+            type: 'object',
+            oneOf: [{ title: 'B', properties: { b: { type: 'string' } }, additionalProperties: true }],
+            allOf: [{ unevaluatedProperties: false }],
+          },
+        },
+      },
+    ],
+  ])('renders none of the keys of an option that %s closes', (_, schema) => {
+    const { node } = createFormComponent({ schema, formData: { p: {} } });
+
+    expect(node.querySelector('#root_p_a')).not.toBeInTheDocument();
+    expect(node.querySelector('#root_p_b')).not.toBeInTheDocument();
+  });
+
   // Matching passes over the pairs' missing `required` keys and the typed values differ from the defaults, so every
   // pair holding `b` or `d` scores alike, and the first, A×D, would fill `a`'s default and hide `b`
   it("shows the pair of a then's list with the field's own whose required keys saved data holds, where their properties have defaults (#5930)", async () => {
