@@ -9,6 +9,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 ## @rjsf/core
 
+- **BREAKING CHANGE:** Change `FormRef.reset()` to show each `anyOf`/`oneOf` field on the option a form mounting on the seed shows, or the one it showed after the last `reset(saved)`, where it kept the option the user picked if the data fit both. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/reset-shows-the-option-a-mount-on-the-seed-shows) ([#6008](https://github.com/rjsf-team/react-jsonschema-form/pull/6008), [#5944](https://github.com/rjsf-team/react-jsonschema-form/issues/5944))
 - **BREAKING CHANGE:** Change `Form` to read `dependentRequired` and `dependentSchemas` as it reads `dependencies`, where it ignored both: the fields they bring render, take their defaults and are marked required. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/dependent-required-and-dependent-schemas-read-as-dependencies) ([#6013](https://github.com/rjsf-team/react-jsonschema-form/pull/6013))
 
 ## @rjsf/utils
