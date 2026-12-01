@@ -162,6 +162,16 @@ describe('compileSchemaValidatorsCode', () => {
     expect(loose.email({ email: 'nope' })).toBe(true);
   });
 
+  test('passes a patternFallback function on to ata, which throws for one, as a precompiled validator cannot carry it', () => {
+    const patternFallback = () => ({ test: () => true });
+    expect(() => compileSchemaValidatorsCode(schema, { ataOptionsOverrides: { patternFallback } })).toThrow(
+      /patternFallback: a function cannot be carried into a compiled module/,
+    );
+    expect(compileSchemaValidatorsCode(schema, { ataOptionsOverrides: { patternFallback: 'reject' } })).toBe(
+      compileSchemaValidatorsCode(schema),
+    );
+  });
+
   test('warns once about options the generated module cannot carry, and still compiles', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
@@ -335,19 +345,20 @@ describe('compileSchemaValidatorsCode', () => {
 
     test('leaves out an entry with only a fragment $id, with a warning, as the runtime validator rejects it', () => {
       // ata reads `#frag` as an anchor, so the entry has no `$id` to be registered under. Under a
-      // record key it has one, and `$ref: '#frag'` still never reaches it.
+      // record key it has one, and `$ref: '#frag'` still never reaches it: a `$ref` that names nothing
+      // under `not` fails the whole validation, where reaching the entry would fail `maxLength` and pass.
       const frag = { $id: '#frag', maxLength: 2 };
       const form = { type: 'object', properties: { x: { type: 'string', not: { $ref: '#frag' } } } } as RJSFSchema;
       const sub = { type: 'string', not: { $ref: '#frag' } } as RJSFSchema;
-      const cases: [CustomValidatorOptionsType, boolean][] = [
-        [{ additionalMetaSchemas: [frag] }, false],
-        [{ ataOptionsOverrides: { schemas: [frag] } }, false],
-        [{ ataOptionsOverrides: { schemas: { 'urn:k': frag } } }, true],
+      const cases: CustomValidatorOptionsType[] = [
+        { additionalMetaSchemas: [frag] },
+        { ataOptionsOverrides: { schemas: [frag] } },
+        { ataOptionsOverrides: { schemas: { 'urn:k': frag } } },
       ];
-      for (const [options, valid] of cases) {
+      for (const options of cases) {
         const runtime = customizeValidator(options);
-        expect(runtime.isValid(form, { x: 'ab' }, form)).toBe(valid);
-        expect(runtime.isValid(sub, 'ab', form)).toBe(valid);
+        expect(runtime.isValid(form, { x: 'abc' }, form)).toBe(false);
+        expect(runtime.isValid(sub, 'abc', form)).toBe(false);
       }
       expect(compileSchemaValidatorsCode(schema, { additionalMetaSchemas: [frag] })).toBe(
         compileSchemaValidatorsCode(schema),
@@ -560,13 +571,15 @@ describe('compileSchemaValidatorsCode', () => {
       ['https://e.com/f', 'https://e.com/f#/definitions/none'],
       [undefined, '__rjsf_rootSchema#/definitions/none'],
     ])(
-      "leaves an extra's $ref naming nothing in the form %s as it is, which holds for any value at runtime too",
+      "leaves an extra's $ref naming nothing in the form %s as it is, which fails any value at runtime and is not compiled",
       ($id, ref) => {
         const form = { ...($id ? { $id } : {}), type: 'object', properties: { x: { $ref: 'urn:x' } } } as RJSFSchema;
         const options = { ataOptionsOverrides: { schemas: [{ $id: 'urn:x', $ref: ref }] } };
         expect(compileSchemaValidatorsCode(form, options)).not.toContain('urn:rjsf:form-target');
-        expect(agree(form, { x: 'a' }, options)).toBe(true);
-        expect(agree(form, { x: 1 }, options)).toBe(true);
+        expect(customizeValidator(options).isValid(form, { x: 'a' }, form)).toBe(false);
+        expect(customizeValidator(options).isValid(form, {}, form)).toBe(true);
+        const module = loadModule(compileSchemaValidatorsCode(form, options));
+        expect(() => module[schemaKey(form)]({ x: 'a' })).toThrow(/was not compiled to a standalone validator/);
       },
     );
 
@@ -705,7 +718,9 @@ describe('compileSchemaValidatorsCode', () => {
     test('generates no target $id a $ref of an extra names, which names nothing at runtime', () => {
       const form = { $id: '#root', type: 'object', properties: { y: { $ref: 'urn:ext' } } } as RJSFSchema;
       const options = { additionalMetaSchemas: [{ $id: 'urn:ext', $ref: 'urn:rjsf:form-target:0' }] };
-      expect(agree(form, { y: 5 }, options)).toBe(true);
+      expect(customizeValidator(options).isValid(form, { y: 5 }, form)).toBe(false);
+      const module = loadModule(compileSchemaValidatorsCode(form, options));
+      expect(() => module[schemaKey(form)]({ y: 5 })).toThrow(/was not compiled to a standalone validator/);
     });
 
     test("reads a resource nested in the subschema an extra names against that subschema's $id, as at runtime", () => {
@@ -758,8 +773,11 @@ describe('compileSchemaValidatorsCode', () => {
         allOf: [{ $id: 'https://e.com/', $ref: 'f#/definitions/m' }],
       };
       const options = { ataOptionsOverrides: { schemas: [extra] } };
-      expect(agree(form, { x: 'a' }, options)).toBe(true);
-      expect(agree(form, { x: 1 }, options)).toBe(true);
+      // `f` resolves against the extra's own `$id`, to `https://e.com/s/f`, which names nothing
+      expect(customizeValidator(options).isValid(form, { x: 1 }, form)).toBe(false);
+      expect(customizeValidator(options).isValid(form, {}, form)).toBe(true);
+      const module = loadModule(compileSchemaValidatorsCode(form, options));
+      expect(() => module[schemaKey(form)]({ x: 1 })).toThrow(/was not compiled to a standalone validator/);
     });
 
     test('reads the $id beside a $ref in an extra as a resource where neither it nor the form declares a $schema, as at runtime', () => {

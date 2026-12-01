@@ -19,6 +19,7 @@ import {
 } from '@rjsf/utils';
 import type { GenericObjectType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { Validator } from 'ata-validator';
+import type { BundleStandaloneOptions } from 'ata-validator';
 
 import { ATA_CONFIG, COLOR_FORMAT_REGEX, DATA_URL_FORMAT_REGEX } from './createAtaInstance.ts';
 import { isDraft04, ownId, schemaList } from './schemaList.ts';
@@ -691,9 +692,11 @@ export function compileSchemaValidatorsCode<S extends StrictRJSFSchema = RJSFSch
     formats[name] = new Function('value', `return ${re.toString()}.test(value)`) as (value: string) => boolean;
   }
 
+  // `ValidatorOptions` takes a function for `patternFallback`, which `bundleStandalone()` types out because it throws
+  // for one; it is passed on as given, so that it does
   const bundle = Validator.bundleStandalone([...schemas, ...bundled, ...targets.values()], {
     ...ATA_CONFIG,
-    ...carried,
+    ...(carried as BundleStandaloneOptions),
     format: 'cjs',
     formats,
   });
