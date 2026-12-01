@@ -226,13 +226,21 @@ export default function resolveUiSchema<
         const currentUiSchemaArray = (result as GenericObjectType)[keyword];
         const uiSchemaArray: UiSchema<T, S, F>[] = Array.isArray(currentUiSchemaArray) ? [...currentUiSchemaArray] : [];
 
-        const trace = entriesOrdered ? undefined : writtenTrace<S>(resolvedSchema, registry.rootSchema);
+        const optionRefs = schemaOptions.map((option) => {
+          const optionRef = definitionRef(option);
+          return optionRef && optionRef in definitions ? optionRef : undefined;
+        });
+        // Tracing reads the schema graph, so it is skipped where no option names a definition to merge
+        const trace =
+          entriesOrdered || !optionRefs.some(Boolean)
+            ? undefined
+            : writtenTrace<S>(resolvedSchema, registry.rootSchema);
         const indices = trace?.listed.options === schemaOptions ? trace.indices : undefined;
         let hasExpanded = false;
         for (let i = 0; i < schemaOptions.length; i++) {
-          const optionRef = definitionRef(schemaOptions[i]);
+          const optionRef = optionRefs[i];
           const at = indices?.[i] ?? i;
-          if (at >= 0 && optionRef && optionRef in definitions) {
+          if (at >= 0 && optionRef) {
             const local = uiSchemaArray[at];
             uiSchemaArray[at] = mergeDefinition(definitions[optionRef], local || {});
             recordDefinitionOrigin(uiSchemaArray[at], optionRef, local, definitions[optionRef]);
