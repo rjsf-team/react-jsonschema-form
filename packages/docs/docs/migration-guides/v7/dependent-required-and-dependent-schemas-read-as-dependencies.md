@@ -35,14 +35,11 @@ With the schema below, typing a value for `a` rendered no other field and left t
 - An `anyOf` or `oneOf` that the object holds beside either keyword is unchanged. It still renders its option selector, where one beside `dependencies` is merged for the data with no selector.
 - The default `@rjsf/validator-ajv8` validator is a draft-07 Ajv, which ignores both keywords, so a submit still reports no error for a dependent field that is left out. Live validation checks the schema with the root's entries merged in, so it reports a field such an entry requires.
 
-Update the tests and stored values that expect the earlier fields and starting data. To have validation apply the keywords as the form does, pass the 2019-09 or 2020-12 Ajv class, as [`AjvClass`](../../usage/validation.md#ajvclass) describes:
+Update the tests and stored values that expect the earlier fields and starting data. To have validation apply the keywords as the form does, import the validator from `@rjsf/validator-ajv8/2019` or `@rjsf/validator-ajv8/2020`, as [JSON Schema versions](../../json-schema/versions.md#rjsfvalidator-ajv8) describes:
 
 ```diff
 - import validator from '@rjsf/validator-ajv8';
-+ import { customizeValidator } from '@rjsf/validator-ajv8';
-+ import Ajv2020 from 'ajv/dist/2020';
-+
-+ const validator = customizeValidator({ AjvClass: Ajv2020 });
++ import validator from '@rjsf/validator-ajv8/2020';
 ```
 
 To keep the form as it was, leave the two keywords out of the schema that `Form` is given. `Form` validates with that same schema, so under a 2019-09 or 2020-12 validator this stops validation from applying them too, and a submit of `{ "a": "x" }`, which such a validator rejected with `must have required property 'b'`, then goes through:

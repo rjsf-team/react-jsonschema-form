@@ -178,8 +178,7 @@ The two differ from `dependencies` in one place: an `anyOf` or `oneOf` that the 
 
 ```tsx
 import { RJSFSchema } from '@rjsf/utils';
-import { customizeValidator } from '@rjsf/validator-ajv8';
-import Ajv2020 from 'ajv/dist/2020';
+import validator from '@rjsf/validator-ajv8/2020';
 
 const schema: RJSFSchema = {
   type: 'object',
@@ -206,8 +205,6 @@ const schema: RJSFSchema = {
   },
 };
 
-const validator = customizeValidator({ AjvClass: Ajv2020 });
-
 render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
 ```
 
@@ -216,4 +213,4 @@ In this example the `security_code` field is required, and the `billing_address`
 The form reads the two keywords whatever JSON Schema draft the validator is configured for, while the default `@rjsf/validator-ajv8` validator is a draft-07 Ajv, which ignores both.
 Under it the form still displays the dependent fields and marks them required, so the browser's own [HTML5 validation](../usage/validation.md#html5-validation) asks for them, but a submit reports no error for one that is left out.
 [Live validation](../usage/validation.md#live-validation) checks the schema the form resolved for the data, with the entries of the root schema merged in, so it does report a field that such an entry requires.
-Pass the 2019-09 or 2020-12 Ajv class, as [`AjvClass`](../usage/validation.md#ajvclass) describes, so that validation applies the keywords wherever the form does.
+Import the validator from `@rjsf/validator-ajv8/2019` or `@rjsf/validator-ajv8/2020`, as [JSON Schema versions](./versions.md#rjsfvalidator-ajv8) describes, so that validation applies the keywords wherever the form does.
