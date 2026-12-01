@@ -109,11 +109,11 @@ The guide tells a developer with a working app on the previous major version eve
 
 The id is the file name: lowercase kebab-case, at most 64 characters, naming the change as users meet it. An entry for exactly one theme or validator starts with that package's name without `@rjsf/`, e.g. `mantine-…` or `validator-ata-…`. Once a changelog entry links an entry, its id is permanent: a release copies the changelog into a GitHub Release, which keeps the link forever, so never rename or delete a linked entry.
 
-`packages/docs/docs/migration-guides/vN/_anchors.json` maps an anchor of the filtered page that no longer names an entry, such as a heading of an older guide or the id of an entry that was merged into another, to what it names now: an entry id, a list of them, or a relative link to another doc's `.md` or `.mdx` file with an optional `#anchor` of one of its headings. The page opens, lists or goes to what the anchor maps to.
+`packages/docs/docs/migration-guides/vN/_anchors.json` maps an anchor of the filtered page that no longer names an entry, such as a heading of an older guide or the id of an entry that was merged into another, to what it names now: an entry id, a list of them, or a relative link to another doc's `.md` or `.mdx` file with an optional `#anchor` of one of its headings. The page opens, lists or goes to what the anchor maps to. The build checks the `#anchor` against the heading's text as written, so give a heading with emphasis, an entity such as `&amp;`, or a Setext underline an explicit `{#id}` before mapping to it.
 
 The frontmatter says who the entry is for:
 
-- `title`: the change as users meet it, in sentence case. Plain text only: Docusaurus shows it as written, so no backticks, `*`, `[` or `<`. An `_` inside an identifier such as `ADDITIONAL_PROPERTY_FLAG` is fine.
+- `title`: the change as users meet it, in sentence case. Plain text only: Docusaurus shows it as written, so no backticks, `*`, `[`, `<` or `__` pair such as `__proto__`. An `_` inside an identifier such as `ADDITIONAL_PROPERTY_FLAG` is fine.
 - `description`: one line of at most 260 characters in two sentences: what changed (the old behavior, then the new), then what to do about it. It has to make sense without the title or the body. Inline code is fine here. It is also the page's meta description and the text under the row's title on the filtered page.
 - `packages`: the packages it affects. A change every user meets lists `@rjsf/core`; `*` means every `@rjsf/*` package.
 - `uses`: how the reader's code meets it. `form` means every user of those packages, whatever their schema.

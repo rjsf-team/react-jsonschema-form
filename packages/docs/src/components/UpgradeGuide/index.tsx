@@ -7,7 +7,9 @@ import { DEPRECATIONS, byHeading, headingNumber } from '../../../plugins/upgrade
 import {
   CORE_ONLY,
   NO_FILTERS,
+  LOAD_CONCURRENCY,
   badgeOf,
+  concurrencyLimit,
   countsOtherPackage,
   customizations,
   decodeHash,
@@ -75,15 +77,21 @@ const loadGuide = memoized((version) =>
 /** The bodies that have loaded, so a row that remounts (a filter hid it, then showed it) renders its body at once. */
 const loadedBodies = new Map<string, Body>();
 
+/** Expand all opens every shown row at once; their bodies load a few at a time. */
+const limitedLoad = concurrencyLimit(LOAD_CONCURRENCY);
+
 /**
  * The compiled page of the entry `<version>/<id>`, the same module its own route renders. Webpack makes the template a
  * lazy context over the entry files, so each entry is an async chunk that loads on the first call, and the filtered
  * page ships none. The chunk is left unnamed so webpack can merge it with the route's chunk for the same module.
  */
 const loadBody = memoized((key) =>
-  import(
-    /* webpackInclude: /[\\/]v\d+[\\/][a-z0-9-]+\.md$/ */
-    `@site/docs/migration-guides/${key}.md`
+  limitedLoad(
+    () =>
+      import(
+        /* webpackInclude: /[\\/]v\d+[\\/][a-z0-9-]+\.md$/ */
+        `@site/docs/migration-guides/${key}.md`
+      ),
   ).then((module: { default: Body }) => {
     loadedBodies.set(key, module.default);
     return module.default;

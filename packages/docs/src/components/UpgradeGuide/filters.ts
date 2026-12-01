@@ -76,8 +76,11 @@ export const NO_FILTERS: Filters = {
 /** The theme select's value for a reader who uses no theme package; no theme's short name is `core`. */
 export const CORE_ONLY = 'core';
 
-/** Copy as Markdown fetches every shown entry's `.md` copy; this many at a time, so a long list can't flood the server. */
-const COPY_CONCURRENCY = 6;
+/**
+ * How many entries' bodies Expand all, and `.md` copies Copy as Markdown, load at once, so a long list can't flood the
+ * server.
+ */
+export const LOAD_CONCURRENCY = 6;
 
 function shortNames(packages: Package[], group: Package['group']) {
   return packages.filter((pkg) => pkg.group === group).map((pkg) => pkg.short);
@@ -345,18 +348,37 @@ export function toMarkdownDocument(
   return `${parts.join('\n\n')}\n`;
 }
 
-/** `map` over `items`, at most `limit` calls in flight at once, the results in `items`' order. */
-export async function mapConcurrently<T, R>(items: T[], limit: number, map: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = [];
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const index = next++;
-      results[index] = await map(items[index]);
-    }
+/** A runner that starts at most `limit` of the tasks handed to it at once, and the rest as those settle, in order. */
+export function concurrencyLimit(limit: number) {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  // Frees the slot, starting the next task, before the settled task's caller resumes.
+  const release = () => {
+    running -= 1;
+    waiting.shift()?.();
   };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
+  return <R>(task: () => Promise<R>): Promise<R> => {
+    const { promise, resolve, reject } = Promise.withResolvers<R>();
+    const start = () => {
+      running += 1;
+      void task().then(
+        (value) => {
+          release();
+          resolve(value);
+        },
+        (error: unknown) => {
+          release();
+          reject(error);
+        },
+      );
+    };
+    if (running < limit) {
+      start();
+    } else {
+      waiting.push(start);
+    }
+    return promise;
+  };
 }
 
 /** Copy as Markdown's document: `rows`' `.md` copies, fetched a few at a time, as toMarkdownDocument joins them. */
@@ -366,14 +388,19 @@ export async function fetchMarkdown(
   page: { url: string; origin: string },
   fetchUrl: (url: string) => Promise<Response>,
 ) {
-  const texts = await mapConcurrently(rows, COPY_CONCURRENCY, async (entry) => {
-    const url = markdownUrl(entry, page.origin);
-    const response = await fetchUrl(url);
-    if (!response.ok) {
-      throw new Error(`${url} answered ${response.status}`);
-    }
-    return response.text();
-  });
+  const limited = concurrencyLimit(LOAD_CONCURRENCY);
+  const texts = await Promise.all(
+    rows.map((entry) =>
+      limited(async () => {
+        const url = markdownUrl(entry, page.origin);
+        const response = await fetchUrl(url);
+        if (!response.ok) {
+          throw new Error(`${url} answered ${response.status}`);
+        }
+        return response.text();
+      }),
+    ),
+  );
   return toMarkdownDocument(rows, texts, version, page);
 }
 

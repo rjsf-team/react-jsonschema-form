@@ -12,7 +12,7 @@ const path = require('node:path');
 
 const { DEFAULT_PARSE_FRONT_MATTER } = require('@docusaurus/utils');
 
-const { loadVersions } = require('./entries.js');
+const { loadVersions, publishedPackageDirs } = require('./entries.js');
 const { GUIDES_DIR } = require('./layout.js');
 const { writeOutputs } = require('./outputs.js');
 const { permalinksFromAllContent, permalinksFromPlugins, resolveVersions } = require('./resolve.js');
@@ -24,13 +24,16 @@ const NAME = 'rjsf-upgrade-guide';
 
 /**
  * @param {import('@docusaurus/types').LoadContext} context
- * @returns {import('@docusaurus/types').Plugin<Content>}
+ * @returns {Promise<import('@docusaurus/types').Plugin<Content>>}
  */
-function upgradeGuidePlugin(context) {
+async function upgradeGuidePlugin(context) {
   const { siteDir, siteConfig, baseUrl } = context;
   const docsDir = path.join(siteDir, 'docs');
   // The site is packages/docs; the changelog and the packages are at the repository's root.
   const repoDir = path.resolve(siteDir, '..', '..');
+  // Only the published packages' files hold links the build checks, so a private package's edits, such as this
+  // site's own components, reload nothing here. Publishing a package takes a dev server restart to watch it.
+  const publishedDirs = await publishedPackageDirs(repoDir);
 
   return {
     name: NAME,
@@ -41,9 +44,11 @@ function upgradeGuidePlugin(context) {
         path.join(docsDir, GUIDES_DIR, 'v*.x upgrade guide.mdx'),
         path.join(siteDir, 'versioned_docs', '*', GUIDES_DIR, '**'),
         path.join(repoDir, 'CHANGELOG.md'),
-        path.join(repoDir, 'packages', '*', 'README.md'),
         path.join(repoDir, 'packages', '*', 'package.json'),
-        path.join(repoDir, 'packages', '*', 'src', '**', '*'),
+        ...publishedDirs.flatMap((dir) => [
+          path.join(repoDir, dir, 'README.md'),
+          path.join(repoDir, dir, 'src', '**', '*'),
+        ]),
       ];
     },
 

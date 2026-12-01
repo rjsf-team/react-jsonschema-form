@@ -533,7 +533,7 @@ describe('the page data', () => {
       },
       { 'intro.md': '# Intro\n\n## The feature\n' },
     );
-    const plugin = upgradeGuidePlugin(
+    const plugin = await upgradeGuidePlugin(
       /** @type {any} */ ({
         siteDir,
         baseUrl: '/',

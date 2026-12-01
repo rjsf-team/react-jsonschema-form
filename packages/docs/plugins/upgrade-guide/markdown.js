@@ -5,7 +5,7 @@
 const FENCE = /^\s*(`{3,}|~{3,})/;
 const INLINE_CODE = /(`+).*?(?<!`)\1(?!`)/g;
 const INLINE_LINK = /\]\(\s*(<[^<>\n]*>|[^\s()<>]+)((?:\s+(?:"[^"]*"|'[^']*'))?\s*)\)/g;
-const LINK_DEFINITION = /^(\s{0,3}\[[^\]]+\]:\s*)(<[^<>\n]*>|\S+)/;
+const LINK_DEFINITION = /^(\s{0,3}\[(?!\^)[^\]]+\]:\s*)(<[^<>\n]*>|\S+)/;
 const HEADING = /^(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 /** A Markdown file's frontmatter block, its YAML captured. The filtered page strips it from the `.md` copies too. */
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;

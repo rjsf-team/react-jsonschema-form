@@ -260,22 +260,16 @@ async function readLinkingFiles(repoDir, errors) {
   if (await isFile(path.join(repoDir, CHANGELOG))) {
     paths.push(CHANGELOG);
   }
-  const packagesDir = path.join(repoDir, 'packages');
-  const packageDirs = await fs.readdir(packagesDir, { withFileTypes: true }).catch(() => []);
-  for (const packageDir of packageDirs.sort((a, b) => a.name.localeCompare(b.name))) {
-    const root = path.join(packagesDir, packageDir.name);
-    if (!packageDir.isDirectory() || (await isPrivatePackage(root))) {
-      continue;
+  for (const packageDir of await publishedPackageDirs(repoDir)) {
+    if (await isFile(path.join(repoDir, packageDir, 'README.md'))) {
+      paths.push(path.join(packageDir, 'README.md'));
     }
-    if (await isFile(path.join(root, 'README.md'))) {
-      paths.push(path.join('packages', packageDir.name, 'README.md'));
-    }
-    const sources = await fs.readdir(path.join(root, 'src'), { recursive: true }).catch(() => []);
+    const sources = await fs.readdir(path.join(repoDir, packageDir, 'src'), { recursive: true }).catch(() => []);
     paths.push(
       ...sources
         .filter((file) => SOURCE_FILE.test(file))
         .sort()
-        .map((file) => path.join('packages', packageDir.name, 'src', file)),
+        .map((file) => path.join(packageDir, 'src', file)),
     );
   }
   const files = await Promise.all(
@@ -289,6 +283,27 @@ async function readLinkingFiles(repoDir, errors) {
     }),
   );
   return files.flatMap((file) => (file ? [file] : []));
+}
+
+/**
+ * The published packages' directories, `packages/<name>`, relative to `repoDir` and sorted.
+ *
+ * @param {string} repoDir
+ * @returns {Promise<string[]>}
+ */
+async function publishedPackageDirs(repoDir) {
+  const packagesDir = path.join(repoDir, 'packages');
+  const packageDirs = await fs.readdir(packagesDir, { withFileTypes: true }).catch(() => []);
+  const published = await Promise.all(
+    packageDirs.map(
+      async (packageDir) =>
+        packageDir.isDirectory() && !(await isPrivatePackage(path.join(packagesDir, packageDir.name))),
+    ),
+  );
+  return packageDirs
+    .filter((_, index) => published[index])
+    .map(({ name }) => path.join('packages', name))
+    .sort((a, b) => a.localeCompare(b));
 }
 
 /**
@@ -656,9 +671,8 @@ async function validateLinks(entry, { siteDir, dir, name, ids, whyUnpublished },
     }
     const file = localMarkdownFile(destination);
     if (file === undefined) {
-      const kind = linkKind(destination);
-      return kind === 'fragment' || (kind === 'relative' && !/\.\w+$/.test(destination.replace(/[?#].*$/, '')))
-        ? `the link \`${destination}\` goes elsewhere from a row of the ${name} guide page than from the entry's own page; link a \`.md\`/\`.mdx\` file`
+      return ['relative', 'fragment'].includes(linkKind(destination))
+        ? `the link \`${destination}\` goes elsewhere from a row of the ${name} guide page and from the \`.md\` copies than from the entry's own page; link a \`.md\`/\`.mdx\` file, or a file in \`static/\` by its site path (\`/…\`)`
         : undefined;
     }
     if (file === null) {
@@ -906,4 +920,4 @@ function headingIds(markdown) {
   );
 }
 
-module.exports = { headingIds, linkKind, loadVersions, localMarkdownFile };
+module.exports = { headingIds, linkKind, loadVersions, localMarkdownFile, publishedPackageDirs };

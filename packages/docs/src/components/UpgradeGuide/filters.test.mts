@@ -9,7 +9,7 @@ import {
   describeFilters,
   fetchMarkdown,
   hashTarget,
-  mapConcurrently,
+  concurrencyLimit,
   isNarrowed,
   matcher,
   opensMore,
@@ -203,36 +203,44 @@ describe('fetchMarkdown', () => {
   });
 });
 
-describe('mapConcurrently', () => {
-  it('keeps at most `limit` calls in flight and the results in order', async () => {
-    const pending: { item: number; settle: () => Promise<number> }[] = [];
-    let inFlight = 0;
+describe('concurrencyLimit', () => {
+  it('keeps at most `limit` tasks running, starts the rest in order, and frees a rejected task’s slot', async () => {
+    const limited = concurrencyLimit(2);
+    const pending: { item: number; settle: () => void }[] = [];
+    let running = 0;
     let most = 0;
-    const results = mapConcurrently([1, 2, 3, 4, 5], 2, (item) => {
-      inFlight += 1;
-      most = Math.max(most, inFlight);
-      const { promise, resolve } = Promise.withResolvers<number>();
-      pending.push({
-        item,
-        settle: () => {
-          inFlight -= 1;
-          resolve(item * 10);
-          return promise;
-        },
-      });
-      return promise;
-    });
-    // Settling the newest call first finishes the items out of order; a worker starts its next call before the
-    // awaited settle resumes this loop.
+    const results = [1, 2, 3, 4, 5].map((item) =>
+      limited(() => {
+        running += 1;
+        most = Math.max(most, running);
+        const { promise, resolve, reject } = Promise.withResolvers<number>();
+        pending.push({
+          item,
+          settle: () => {
+            running -= 1;
+            if (item === 2) {
+              reject(new Error('two'));
+            } else {
+              resolve(item * 10);
+            }
+          },
+        });
+        return promise;
+      }),
+    );
+    // Settling the newest task first finishes them out of order. Once a task's result settles, the runner has started
+    // the next waiting task.
     const settledOrder: number[] = [];
     while (pending.length > 0) {
       const next = pending.pop()!;
       settledOrder.push(next.item);
-      await next.settle();
+      next.settle();
+      await Promise.allSettled([results[next.item - 1]]);
     }
     assert.deepEqual(settledOrder, [2, 3, 4, 5, 1]);
     assert.equal(most, 2);
-    assert.deepEqual(await results, [10, 20, 30, 40, 50]);
+    await assert.rejects(results[1], /two/);
+    assert.deepEqual(await Promise.all([results[0], ...results.slice(2)]), [10, 30, 40, 50]);
   });
 });
 
