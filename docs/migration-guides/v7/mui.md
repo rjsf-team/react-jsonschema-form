@@ -8811,6 +8811,7 @@ An option a field's own `oneOf`/`anyOf` and an `allOf`, `then` or `else` list bo
 
 - In your schema: a field with a `oneOf` or `anyOf` of its own beside an `allOf` entry, a `then` or an `else` whose list under the same keyword holds an option equal to one of the field's but for its annotations, without a `customMergeAllOf`.
 - In your schema: a field whose lists sit only in `allOf` entries, with an option two of them hold.
+- In your schema: options of the field's list and of an `allOf` entry's, `then`'s or `else`'s list that each hold an `anyOf` or `oneOf` sharing an option.
 - In your `uiSchema` or stored data: `oneOf`/`anyOf` entries past the field's own options, or a stored `selectedOption` index, for such a field.
 - In your code or tests: `retrieveSchema()` or `getDefaultFormState()` results for such a field, or assertions on the options its selector shows.
 - On the rendered page: the selector offers fewer options than before, and a repeated list offers its options once.
@@ -8822,6 +8823,8 @@ Before, `retrieveSchema()` merged that option with each option of the other list
 Now, under `oneOf`, an option both lists hold pairs only with itself, since data meeting it and another option fails the list holding both. Under `anyOf`, an option built from every option another was built from, and more, is left out, since data meeting it meets that other too. With three or more lists this keeps each option the data needs from every list ([#5953](https://github.com/rjsf-team/react-jsonschema-form/issues/5953)).
 
 So a repeated list is offered as written, `[A, B]`, a list narrowed to `[A]` offers `[A]`, and an option index such as a stored `selectedOption` or a `uiSchema.anyOf` entry past the field's own options points at a different option or none. `getDefaultFormState()` starts a field with no value whose list an `allOf` entry narrows at the first option the entry leaves, where it started at the first of the field's own list, which the form may no longer offer. A list of constants narrowed to several starts unpicked, and one narrowed to a single constant fills it, as a list of one does, so an optional `oneOf: [a, b]` narrowed to `[b]` now starts at `b`. A list of object constants narrowed to one still starts empty.
+
+A list an option of each list holds, such as an `anyOf` in each, is narrowed the same way inside the pair they build, so `anyOf: [P, Q]` and `anyOf: [P, S]` offer `[P, Q×S]` where they offered four options, and `omitExtraData` keeps only the keys of the one shown ([#5979](https://github.com/rjsf-team/react-jsonschema-form/issues/5979)).
 
 A field whose lists sit only in `allOf` entries is narrowed the same way. It has no list of its own, so its `uiSchema.oneOf`/`anyOf` entries describe the options left by position and have to be rewritten for them.
 
@@ -9672,8 +9675,6 @@ To keep offering the branch's options alone, move the field's own list into the 
 ```
 
 For an `if` on the parent object, move `properties.p.oneOf` into the parent's `else` the same way, as `else: { properties: { p: { oneOf: [A, B] } } }`. A parent's `dependencies: { x: S }` has no `else`, so write it as `if: { required: ['x'] }, then: S` and do the same.
-
-The branch's list still replaces the field's own for a field with a `discriminator` where two merged options would pin its property to the same value, as it did in 6.11.1. Where only the field's own options declare the property and require it, nothing the form renders sets it and the form can't be submitted; write the list in an `allOf` entry to have it merged ([#5979](https://github.com/rjsf-team/react-jsonschema-form/issues/5979)).
 
 See [`oneOf`, `anyOf`, and `allOf`](https://rjsf-team.github.io/react-jsonschema-form/docs/json-schema/oneof#allof) for how merged options are built and labelled.
 
