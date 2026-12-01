@@ -4872,6 +4872,50 @@ describe('option selection as form state', () => {
 
         expect([...node.querySelectorAll('option')].map((option) => option.textContent)).toEqual(['English', 'German']);
       });
+      it.each(['OneOfField', 'AnyOfField'])('inside the option a %s named over the union renders', (field) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: {
+            p: {
+              oneOf: [
+                { title: 'Lang', type: 'string', oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] },
+                { title: 'Num', type: 'number' },
+              ],
+            },
+          },
+        };
+        const { node } = createFormComponent({
+          schema,
+          uiSchema: { p: { 'ui:field': field, oneOf: [{ oneOf: entries }, {}] } },
+        });
+
+        expect([...selectOf(node, 'root_p').options].map((option) => option.textContent)).toEqual([
+          '',
+          'English',
+          'German',
+        ]);
+      });
+      it('as a field named over it rendering SchemaField with a copy of its entries', () => {
+        function Wrapper(props: FieldProps) {
+          const { SchemaField } = props.registry.fields;
+          return <SchemaField {...props} uiSchema={{ ...props.uiSchema, oneOf: [...(props.uiSchema?.oneOf ?? [])] }} />;
+        }
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { p: { type: 'string', oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] } },
+        };
+        const { node } = createFormComponent({
+          schema,
+          uiSchema: { p: { 'ui:field': 'Wrapper', oneOf: entries } },
+          fields: { Wrapper },
+        });
+
+        expect([...selectOf(node, 'root_p').options].map((option) => option.textContent)).toEqual([
+          '',
+          'English',
+          'German',
+        ]);
+      });
       it('as a select of booleans its labels ask for', () => {
         const schema: RJSFSchema = {
           type: 'object',
