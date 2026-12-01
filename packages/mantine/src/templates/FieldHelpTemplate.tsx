@@ -1,7 +1,7 @@
 import { Text } from '@mantine/core';
 import { RichHelp } from '@rjsf/core';
-import type { FieldHelpProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { helpId } from '@rjsf/utils';
+import type { FieldHelpProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 /** The `FieldHelpTemplate` component renders any help desired for a field, in a block element, since `RichHelp` can
  * render markdown blocks

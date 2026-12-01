@@ -1,12 +1,11 @@
 import type { FocusEvent } from 'react';
-import type { FormControlLabelProps } from '@mui/material/FormControlLabel';
 import FormControlLabel from '@mui/material/FormControlLabel';
+import type { FormControlLabelProps } from '@mui/material/FormControlLabel';
 import FormLabel from '@mui/material/FormLabel';
-import type { RadioProps } from '@mui/material/Radio';
 import Radio from '@mui/material/Radio';
-import type { RadioGroupProps } from '@mui/material/RadioGroup';
+import type { RadioProps } from '@mui/material/Radio';
 import RadioGroup from '@mui/material/RadioGroup';
-import type { FormContextType, GenericObjectType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
+import type { RadioGroupProps } from '@mui/material/RadioGroup';
 import {
   enumOptionSelectedValue,
   enumOptionsAutofocusIndex,
@@ -18,6 +17,7 @@ import {
   optionId,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { FormContextType, GenericObjectType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 import { getMuiProps, omitKeys, withInputSlot } from '../util.ts';
 

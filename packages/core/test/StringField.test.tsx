@@ -1,3 +1,4 @@
+import { TranslatableString, utcToLocal } from '@rjsf/utils';
 import type {
   ErrorSchema,
   FieldPath,
@@ -7,7 +8,6 @@ import type {
   UiSchema,
   WidgetProps,
 } from '@rjsf/utils';
-import { TranslatableString, utcToLocal } from '@rjsf/utils';
 import { fireEvent, act, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 

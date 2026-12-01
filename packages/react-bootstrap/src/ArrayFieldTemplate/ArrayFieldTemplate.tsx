@@ -1,4 +1,3 @@
-import type { ArrayFieldTemplateProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import {
   buttonId,
   getArrayDescription,
@@ -7,6 +6,7 @@ import {
   getUiOptions,
   titleDrawsOptionalDataControl,
 } from '@rjsf/utils';
+import type { ArrayFieldTemplateProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { Col, Container, Row } from 'react-bootstrap';
 
 export default function ArrayFieldTemplate<

@@ -1,7 +1,6 @@
 import type { ReactElement, ChangeEvent, FocusEvent } from 'react';
 import { useCallback } from 'react';
 import { Checkbox } from '@mantine/core';
-import type { StrictRJSFSchema, RJSFSchema, FormContextType, WidgetProps } from '@rjsf/utils';
 import {
   getControlAttributes,
   getErrorsToDraw,
@@ -10,6 +9,7 @@ import {
   widgetDrawsLabelText,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { StrictRJSFSchema, RJSFSchema, FormContextType, WidgetProps } from '@rjsf/utils';
 
 import { getDescriptionProps, renderErrors } from '../utils.tsx';
 

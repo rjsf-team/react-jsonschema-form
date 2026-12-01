@@ -1,17 +1,4 @@
 import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type {
-  ArrayFieldItemButtonProps,
-  ArrayFieldTemplateProps,
-  ErrorSchema,
-  FieldPath,
-  FieldProps,
-  FormContextType,
-  Registry,
-  RJSFSchema,
-  StrictRJSFSchema,
-  UiSchema,
-  UIOptionsType,
-} from '@rjsf/utils';
 import {
   getByPath,
   toPath,
@@ -34,6 +21,19 @@ import {
   fieldPathToName,
   TranslatableString,
   templateMarksRequired,
+} from '@rjsf/utils';
+import type {
+  ArrayFieldItemButtonProps,
+  ArrayFieldTemplateProps,
+  ErrorSchema,
+  FieldPath,
+  FieldProps,
+  FormContextType,
+  Registry,
+  RJSFSchema,
+  StrictRJSFSchema,
+  UiSchema,
+  UIOptionsType,
 } from '@rjsf/utils';
 
 import useReadFieldData from '../../hooks/useReadFieldData.ts';

@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import type { FieldProps, FormContextType, RJSFSchema, StrictRJSFSchema, UiSchema } from '@rjsf/utils';
 import {
   enumOptionsIsDisabled,
   enumOptionsValueForIndex,
@@ -17,6 +16,7 @@ import {
   unsetByPath,
   withoutFieldOptions,
 } from '@rjsf/utils';
+import type { FieldProps, FormContextType, RJSFSchema, StrictRJSFSchema, UiSchema } from '@rjsf/utils';
 
 import useOptionSelection from '../../hooks/useOptionSelection.ts';
 import useSendBlur from '../../hooks/useSendBlur.ts';

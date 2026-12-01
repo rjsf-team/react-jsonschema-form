@@ -1,22 +1,3 @@
-import type {
-  ContainerFieldTemplateProps,
-  EnumOptionsType,
-  Field,
-  FieldPath,
-  FieldPresentation,
-  FieldProps,
-  FieldTemplateProps,
-  FormContextType,
-  GlobalUISchemaOptions,
-  PartPresentation,
-  Registry,
-  RJSFSchema,
-  StrictRJSFSchema,
-  UiSchema,
-  UIOptionsType,
-  Widget,
-  WidgetProps,
-} from '@rjsf/utils';
 import {
   JSON_SCHEMA_TYPES,
   ADDITIONAL_PROPERTY_FLAG,
@@ -45,6 +26,25 @@ import {
   UI_OPTIONS_KEY,
   UI_WIDGET_KEY,
   uiBooleanOption,
+} from '@rjsf/utils';
+import type {
+  ContainerFieldTemplateProps,
+  EnumOptionsType,
+  Field,
+  FieldPath,
+  FieldPresentation,
+  FieldProps,
+  FieldTemplateProps,
+  FormContextType,
+  GlobalUISchemaOptions,
+  PartPresentation,
+  Registry,
+  RJSFSchema,
+  StrictRJSFSchema,
+  UiSchema,
+  UIOptionsType,
+  Widget,
+  WidgetProps,
 } from '@rjsf/utils';
 
 import type { SchemaTypeName } from '../schemaTypeName.ts';

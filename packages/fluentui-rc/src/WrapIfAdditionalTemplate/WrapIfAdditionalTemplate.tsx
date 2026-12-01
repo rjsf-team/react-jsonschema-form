@@ -1,7 +1,6 @@
 import type { CSSProperties } from 'react';
 import { Field, Input, makeStyles } from '@fluentui/react-components';
 import { Flex } from '@fluentui/react-migration-v0-v9';
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, WrapIfAdditionalTemplateProps } from '@rjsf/utils';
 import {
   ADDITIONAL_PROPERTY_FLAG,
   additionalKeyId,
@@ -14,6 +13,7 @@ import {
   isAdditionalRemoveDisabled,
   TranslatableString,
 } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, WrapIfAdditionalTemplateProps } from '@rjsf/utils';
 
 import { fieldLabelSlot } from '../utils.ts';
 

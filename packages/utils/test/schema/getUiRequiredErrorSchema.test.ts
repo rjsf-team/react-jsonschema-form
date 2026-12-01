@@ -1,3 +1,4 @@
+import { getUiRequiredErrorSchema, toErrorList } from '../../src/index.ts';
 import type {
   FormFieldState,
   GenericObjectType,
@@ -5,7 +6,6 @@ import type {
   RJSFSchema,
   UiSchema,
 } from '../../src/index.ts';
-import { getUiRequiredErrorSchema, toErrorList } from '../../src/index.ts';
 import getTestValidator from '../testUtils/getTestValidator.ts';
 
 const testValidator = getTestValidator({});

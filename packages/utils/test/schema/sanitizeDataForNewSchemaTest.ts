@@ -1,4 +1,3 @@
-import type { DefaultFormStateBehavior, RJSFMarkedSchema, SchemaUtilsType, RJSFSchema } from '../../src/index.ts';
 import {
   createSchemaUtils,
   getItemSchema,
@@ -9,6 +8,7 @@ import {
   sanitizeDataForNewSchema,
   setByPath,
 } from '../../src/index.ts';
+import type { DefaultFormStateBehavior, RJSFMarkedSchema, SchemaUtilsType, RJSFSchema } from '../../src/index.ts';
 import { FIRST_ONE_OF, oneOfData, oneOfSchema, SECOND_ONE_OF } from '../testUtils/testData.ts';
 import { check } from './graph/miniValidator.ts';
 import type { TestValidatorType } from './types.ts';

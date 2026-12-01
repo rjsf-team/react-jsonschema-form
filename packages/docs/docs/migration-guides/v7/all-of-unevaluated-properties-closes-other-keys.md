@@ -1,0 +1,40 @@
+---
+title: An allOf entry's unevaluatedProperties false closes the keys the entry doesn't declare
+description: "An `allOf` entry's `unevaluatedProperties: false` was ignored, so the form rendered properties the validator rejects; it now reads as the `additionalProperties` it equals, leaving them out. Move the keyword to the schema holding the `allOf` to keep them."
+packages: ['@rjsf/core', '@rjsf/utils']
+uses: [form, utils-api]
+schema: [additional-properties, defaults]
+affects: [data, appearance]
+---
+
+## Detect
+
+- In your schema: an `allOf` entry that holds `unevaluatedProperties: false` or a schema, beside no `additionalProperties` of its own.
+- On the rendered page: properties the other entries or the schema itself declare no longer render.
+- In your tests or stored values: the form data such a form starts with, or a `retrieveSchema()` or `getDefaultFormState()` result for it.
+
+## Change
+
+An entry's `unevaluatedProperties` sees only the keys that entry declares, so a validator rejects every other key, but the form still rendered the properties the other entries and the schema itself declare ([#5958](https://github.com/rjsf-team/react-jsonschema-form/issues/5958)). The form and `retrieveSchema()` now read such an entry as the `additionalProperties` it equals. With the schema in the diff below, the form rendered `own` and `a` and now renders only `a`, and `retrieveSchema()` returns `additionalProperties: false` in place of `unevaluatedProperties: false`.
+
+- Where the keyword holds a schema, a property of another entry that the schema can't be met by is left out the same way.
+- An entry holding `unevaluatedProperties: false` beside an `anyOf`, `oneOf`, `if` or schema `dependencies` of its own keeps the keyword. The properties, the `patternProperties` and the `additionalProperties` of the schema and the other entries that none of those declare are left out the same way.
+- Each `anyOf`/`oneOf` option the form builds by merging the field's own list with an entry's, or with a `then`'s or `else`'s, is read the same way. A key that an entry beside it, or that `then` or `else`, rejects is left out of the option, along with an `additionalProperties: true` the option holds.
+- A property left out, or merged to `false`, no longer takes its `default`, so the starting data changes with it. With `"default": "x"` on `own` below, the form started with `{ "own": "x" }` and now starts with `{}`, and so does what `getDefaultFormState()` returns.
+
+Update the tests and stored values that expect the earlier starting data. To keep the other properties, move the keyword to the schema holding the `allOf`, where it sees every entry's keys:
+
+```diff
+ {
+   "type": "object",
+   "properties": { "own": { "type": "string" } },
+-  "allOf": [{ "properties": { "a": { "type": "string" } }, "unevaluatedProperties": false }]
++  "unevaluatedProperties": false,
++  "allOf": [{ "properties": { "a": { "type": "string" } } }]
+ }
+```
+
+## Verify
+
+- The form renders the properties the validator accepts, and none it rejects.
+- The starting data holds no `default` of a property the entry closes.

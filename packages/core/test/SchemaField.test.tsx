@@ -1,4 +1,16 @@
 import { Activity, Suspense, forwardRef, lazy, memo } from 'react';
+import {
+  DEFAULT_ID_PREFIX,
+  DEFAULT_ID_SEPARATOR,
+  createSchemaUtils,
+  englishStringTranslator,
+  errorId,
+  fallbackTypeSelectorId,
+  mergeThemePresentation,
+  toFieldPath,
+  toInputValue,
+  REUSES_DEFAULTS_FLAG,
+} from '@rjsf/utils';
 import type {
   ArrayFieldItemTemplateProps,
   CyclicSchemaExpandProps,
@@ -17,18 +29,6 @@ import type {
   ObjectFieldTemplateProps,
   ThemePresentation,
   WidgetProps,
-} from '@rjsf/utils';
-import {
-  DEFAULT_ID_PREFIX,
-  DEFAULT_ID_SEPARATOR,
-  createSchemaUtils,
-  englishStringTranslator,
-  errorId,
-  fallbackTypeSelectorId,
-  mergeThemePresentation,
-  toFieldPath,
-  toInputValue,
-  REUSES_DEFAULTS_FLAG,
 } from '@rjsf/utils';
 import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render, screen, waitFor } from '@testing-library/react';

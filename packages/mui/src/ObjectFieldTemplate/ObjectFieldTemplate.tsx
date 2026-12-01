@@ -1,13 +1,6 @@
 import Box from '@mui/material/Box';
-import type { GridProps } from '@mui/material/Grid';
 import Grid from '@mui/material/Grid';
-import type {
-  FormContextType,
-  GenericObjectType,
-  ObjectFieldTemplateProps,
-  RJSFSchema,
-  StrictRJSFSchema,
-} from '@rjsf/utils';
+import type { GridProps } from '@mui/material/Grid';
 import {
   descriptionId,
   getContainerAttributes,
@@ -16,6 +9,13 @@ import {
   titleDrawsOptionalDataControl,
   titleId,
   buttonId,
+} from '@rjsf/utils';
+import type {
+  FormContextType,
+  GenericObjectType,
+  ObjectFieldTemplateProps,
+  RJSFSchema,
+  StrictRJSFSchema,
 } from '@rjsf/utils';
 
 import { computeSxProps, getMuiProps } from '../util.ts';

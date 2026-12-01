@@ -1,6 +1,6 @@
 import { Alert, Button, Group } from '@mantine/core';
-import type { CyclicSchemaExpandProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { expandButtonId, TranslatableString } from '@rjsf/utils';
+import type { CyclicSchemaExpandProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import { ExclamationCircle } from './icons.tsx';
 

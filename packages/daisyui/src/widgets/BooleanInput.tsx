@@ -1,6 +1,5 @@
 import type { ChangeEvent } from 'react';
 import { useCallback } from 'react';
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import {
   fieldShowsOwnErrors,
   getCheckboxRequired,
@@ -11,6 +10,7 @@ import {
   getWidgetDescription,
   widgetDrawsLabelText,
 } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 import RequiredMarker from '../RequiredMarker.tsx';
 

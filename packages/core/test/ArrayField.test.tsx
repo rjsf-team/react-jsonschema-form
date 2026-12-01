@@ -1,5 +1,13 @@
 import type { MouseEvent } from 'react';
 import { startTransition, StrictMode, useEffect, useId, useLayoutEffect, useState } from 'react';
+import {
+  englishStringTranslator,
+  fieldLabelId,
+  isPlainObject,
+  noop,
+  toInputValue,
+  TranslatableString,
+} from '@rjsf/utils';
 import type {
   ArrayFieldTemplateProps,
   ArrayFieldItemButtonsTemplateProps,
@@ -18,14 +26,6 @@ import type {
   WidgetProps,
   FormValidation,
 } from '@rjsf/utils';
-import {
-  englishStringTranslator,
-  fieldLabelId,
-  isPlainObject,
-  noop,
-  toInputValue,
-  TranslatableString,
-} from '@rjsf/utils';
 import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -36,8 +36,8 @@ import { flushSync } from 'react-dom';
 import ArrayField from '../src/components/fields/ArrayField.tsx';
 import SchemaField from '../src/components/fields/SchemaField.tsx';
 import CoreArrayFieldItemButtonsTemplate from '../src/components/templates/ArrayFieldItemButtonsTemplate.tsx';
-import type { IChangeEvent } from '../src/index.ts';
 import Form from '../src/index.ts';
+import type { IChangeEvent } from '../src/index.ts';
 import {
   AcceptingParent,
   createFormComponent,

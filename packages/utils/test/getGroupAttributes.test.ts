@@ -1,11 +1,11 @@
 import { ariaDescribedByIds } from '../src/idGenerators.ts';
+import { englishStringTranslator, getGroupAttributes } from '../src/index.ts';
 import type {
   FieldPresentation,
   FieldPresentationInputs,
   Registry,
   ResolvedPresentationDeclaration,
 } from '../src/index.ts';
-import { englishStringTranslator, getGroupAttributes } from '../src/index.ts';
 import { ID, TEMPLATE, planField } from './testUtils/presentation.ts';
 
 const GROUP: ResolvedPresentationDeclaration = { ...TEMPLATE, labelledBy: 'aria-labelledby' };

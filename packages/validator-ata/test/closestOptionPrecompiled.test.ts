@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '@rjsf/utils';
 import { createSchemaUtils, retrieveSchema } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
 
 import { compileSchemaValidatorsCode } from '../src/compileSchemaValidators.ts';
 import { createPrecompiledValidator, customizeValidator } from '../src/index.ts';

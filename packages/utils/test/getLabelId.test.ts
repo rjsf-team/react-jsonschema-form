@@ -1,5 +1,5 @@
-import type { ResolvedPresentationDeclaration } from '../src/index.ts';
 import { getLabelId, resolveFieldPresentation } from '../src/index.ts';
+import type { ResolvedPresentationDeclaration } from '../src/index.ts';
 
 const ID = 'root_foo';
 const SELF: ResolvedPresentationDeclaration = {

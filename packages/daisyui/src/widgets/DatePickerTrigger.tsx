@@ -2,8 +2,8 @@ import type { KeyboardEvent, ReactNode, RefObject, SyntheticEvent } from 'react'
 import { useCallback, useEffect, useRef } from 'react';
 import { faCalendar } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import type { FieldPresentation, FormContextType, Registry, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import { getControlAttributes, getControlFallbackName, TranslatableString } from '@rjsf/utils';
+import type { FieldPresentation, FormContextType, Registry, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 /** The name a picker's trigger falls back to where no label names it, which the dialog it opens takes too: the field's
  * label, else its placeholder, or the translated date prompt for a field with neither. Each widget computes it once and

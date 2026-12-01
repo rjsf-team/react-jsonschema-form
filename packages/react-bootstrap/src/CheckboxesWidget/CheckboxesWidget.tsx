@@ -1,5 +1,4 @@
 import type { ChangeEvent } from 'react';
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import {
   enumOptionsAutofocusIndex,
   enumOptionsDeselectValue,
@@ -13,6 +12,7 @@ import {
   optionId,
   useOptionFocusHandlers,
 } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import { Form } from 'react-bootstrap';
 
 export default function CheckboxesWidget<

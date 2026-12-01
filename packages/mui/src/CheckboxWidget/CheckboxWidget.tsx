@@ -1,8 +1,7 @@
-import type { CheckboxProps } from '@mui/material/Checkbox';
 import Checkbox from '@mui/material/Checkbox';
-import type { FormControlLabelProps } from '@mui/material/FormControlLabel';
+import type { CheckboxProps } from '@mui/material/Checkbox';
 import FormControlLabel from '@mui/material/FormControlLabel';
-import type { FormContextType, GenericObjectType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
+import type { FormControlLabelProps } from '@mui/material/FormControlLabel';
 import {
   getControlAttributes,
   getTemplates,
@@ -12,6 +11,7 @@ import {
   widgetDrawsLabelText,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { FormContextType, GenericObjectType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 import { getMuiProps, withInputSlot } from '../util.ts';
 

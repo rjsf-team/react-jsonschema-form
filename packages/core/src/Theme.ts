@@ -1,3 +1,15 @@
+import {
+  DEFAULT_ID_PREFIX,
+  DEFAULT_ID_SEPARATOR,
+  englishStringTranslator,
+  logOnce,
+  mergeClassMaps,
+  mergeThemePresentation,
+  pickGlobalUiOptions,
+  UI_DEFINITIONS_KEY,
+  UI_GLOBAL_OPTIONS_KEY,
+  WIDGET_FIELD_PRESENTATION,
+} from '@rjsf/utils';
 import type {
   ClassMap,
   FormClassMap,
@@ -10,18 +22,6 @@ import type {
   SchemaUtilsType,
   StrictRJSFSchema,
   ThemePresentation,
-} from '@rjsf/utils';
-import {
-  DEFAULT_ID_PREFIX,
-  DEFAULT_ID_SEPARATOR,
-  englishStringTranslator,
-  logOnce,
-  mergeClassMaps,
-  mergeThemePresentation,
-  pickGlobalUiOptions,
-  UI_DEFINITIONS_KEY,
-  UI_GLOBAL_OPTIONS_KEY,
-  WIDGET_FIELD_PRESENTATION,
 } from '@rjsf/utils';
 
 import { generateFields } from './components/fields/index.ts';

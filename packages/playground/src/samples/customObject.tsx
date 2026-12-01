@@ -1,3 +1,4 @@
+import { getTemplates, getUiOptions, titleId } from '@rjsf/utils';
 import type {
   StrictRJSFSchema,
   RJSFSchema,
@@ -5,7 +6,6 @@ import type {
   ObjectFieldTemplateProps,
   ObjectFieldTemplatePropertyType,
 } from '@rjsf/utils';
-import { getTemplates, getUiOptions, titleId } from '@rjsf/utils';
 
 import type { Sample } from './Sample.ts';
 

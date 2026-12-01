@@ -1,5 +1,5 @@
-import type { FieldPath, FieldProps, FieldTemplateProps, RJSFSchema } from '@rjsf/utils';
 import { getTemplates, isObject, isSchemaObject, noop, toFieldPath } from '@rjsf/utils';
+import type { FieldPath, FieldProps, FieldTemplateProps, RJSFSchema } from '@rjsf/utils';
 
 import type { Sample } from './Sample.ts';
 

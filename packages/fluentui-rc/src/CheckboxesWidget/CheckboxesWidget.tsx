@@ -1,7 +1,6 @@
 import type { ChangeEvent } from 'react';
 import { Label, Checkbox } from '@fluentui/react-components';
 import { Flex } from '@fluentui/react-migration-v0-v9';
-import type { FormContextType, WidgetProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import {
   enumOptionsAutofocusIndex,
   enumOptionsDeselectValue,
@@ -15,6 +14,7 @@ import {
   useOptionFocusHandlers,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { FormContextType, WidgetProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 /** The `CheckboxesWidget` is a widget for rendering checkbox groups.
  *  It is typically used to represent an array of enums.

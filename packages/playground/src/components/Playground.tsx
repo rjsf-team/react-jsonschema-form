@@ -4,9 +4,10 @@ import { useCallback, useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
-import type { FormProps, IChangeEvent } from '@rjsf/core';
 import { withTheme } from '@rjsf/core';
+import type { FormProps, IChangeEvent } from '@rjsf/core';
 import MarkdownTemplate from '@rjsf/core/markdown';
+import { createSchemaUtils, resetLogOnce } from '@rjsf/utils';
 import type {
   DefaultFormStateBehavior,
   ErrorSchema,
@@ -15,7 +16,6 @@ import type {
   UiSchema,
   ValidatorType,
 } from '@rjsf/utils';
-import { createSchemaUtils, resetLogOnce } from '@rjsf/utils';
 
 import { samples } from '../samples/index.ts';
 import type { Sample, UiSchemaForTheme } from '../samples/Sample.ts';
@@ -25,8 +25,8 @@ import DemoFrame from './DemoFrame.tsx';
 import Editors from './Editors.tsx';
 import ErrorBoundary from './ErrorBoundary.tsx';
 import GeoPosition from './GeoPosition.tsx';
-import type { LiveFlag, LiveSettings, LoadedArrayMinItems, LoadedLiveSettings } from './OptionsDrawer.tsx';
 import OptionsDrawer from './OptionsDrawer.tsx';
+import type { LiveFlag, LiveSettings, LoadedArrayMinItems, LoadedLiveSettings } from './OptionsDrawer.tsx';
 import SampleSelector from './SampleSelector.tsx';
 import SpecialInput from './SpecialInput.tsx';
 import type { ThemesType } from './ThemeSelector.tsx';

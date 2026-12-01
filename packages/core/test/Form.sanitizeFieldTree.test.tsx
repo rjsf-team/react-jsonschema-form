@@ -1,12 +1,12 @@
 import { createRef, memo, useState } from 'react';
-import type { DefaultFormStateBehavior, RegistryFieldsType, RJSFSchema, UiSchema } from '@rjsf/utils';
 import { buttonId, createSchemaUtils, getByPath, isSchemaObject } from '@rjsf/utils';
+import type { DefaultFormStateBehavior, RegistryFieldsType, RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
-import type { FormRef, IChangeEvent } from '../src/index.ts';
 import Form from '../src/index.ts';
+import type { FormRef, IChangeEvent } from '../src/index.ts';
 import { AcceptingParent, createParentLog, elementOf, handleOf, input, TransformingParent } from './testUtils.tsx';
 
 interface ColorListData {

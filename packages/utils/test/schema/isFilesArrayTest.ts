@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '../../src/index.ts';
 import { UI_WIDGET_KEY, isFilesArray, createSchemaUtils } from '../../src/index.ts';
+import type { RJSFSchema } from '../../src/index.ts';
 import type { TestValidatorType } from './types.ts';
 
 export default function isFilesArrayTest(testValidator: TestValidatorType) {

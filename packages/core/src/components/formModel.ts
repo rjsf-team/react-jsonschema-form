@@ -1,13 +1,4 @@
 import type { SubmitEvent } from 'react';
-import type {
-  ErrorSchema,
-  FieldPath,
-  FieldPathList,
-  FormContextType,
-  GenericObjectType,
-  StrictRJSFSchema,
-  RJSFValidationError,
-} from '@rjsf/utils';
 import {
   additionalKeyId,
   buttonId,
@@ -23,12 +14,20 @@ import {
   partId,
   setByPath,
 } from '@rjsf/utils';
+import type {
+  ErrorSchema,
+  FieldPath,
+  FieldPathList,
+  FormContextType,
+  GenericObjectType,
+  StrictRJSFSchema,
+  RJSFValidationError,
+} from '@rjsf/utils';
 
 import isDevelopment from '../isDevelopment.ts';
 import { copyAlongPath, getAt, isPathPrefix } from './dataPaths.ts';
 import type { FormProps, FormState } from './Form.tsx';
 import type { FormRef } from './FormRef.ts';
-import type { BlurTouch, ExtraDataOmission, FieldBlur, FieldChange } from './formState.ts';
 import {
   applyBlur,
   applyChangeToData,
@@ -50,6 +49,7 @@ import {
   validateFormData,
   withMarksSettled,
 } from './formState.ts';
+import type { BlurTouch, ExtraDataOmission, FieldBlur, FieldChange } from './formState.ts';
 import type { RJSFFormStatus } from './IChangeEvent.ts';
 import { keyMoveOf, moveFateOf } from './keyMove.ts';
 import type { AnnouncedMove, MoveOutcome } from './keyMove.ts';

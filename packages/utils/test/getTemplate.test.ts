@@ -3,15 +3,6 @@ import type { ComponentType } from 'react';
 
 import { setupConsoleWarnSuppression } from '../../../testing/consoleSuppression.ts';
 import getTemplate from '../src/getTemplate.ts';
-import type {
-  CustomTemplateEntries,
-  DeclaredTemplatesType,
-  MergedClassMap,
-  Registry,
-  SlotComponent,
-  TemplatesType,
-  UIOptionsType,
-} from '../src/index.ts';
 import {
   createSchemaUtils,
   englishStringTranslator,
@@ -20,6 +11,15 @@ import {
   mergeThemePresentation,
   pickGlobalUiOptions,
   resetLogOnce,
+} from '../src/index.ts';
+import type {
+  CustomTemplateEntries,
+  DeclaredTemplatesType,
+  MergedClassMap,
+  Registry,
+  SlotComponent,
+  TemplatesType,
+  UIOptionsType,
 } from '../src/index.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';
 import { GLOBAL_FORM_OPTIONS } from './testUtils/testData.ts';

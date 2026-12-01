@@ -4,8 +4,8 @@ import validator from '@rjsf/validator-ajv8';
 import { render } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
-import type { FormRef } from '../src/index.ts';
 import Form from '../src/index.ts';
+import type { FormRef } from '../src/index.ts';
 import { handleOf, input } from './testUtils.tsx';
 
 const user = userEvent.setup();

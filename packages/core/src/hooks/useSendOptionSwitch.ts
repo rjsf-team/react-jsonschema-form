@@ -1,5 +1,4 @@
 import { use, useCallback } from 'react';
-import type { FieldPath, FormContextType, SchemaUtilsType, StrictRJSFSchema, UiSchema } from '@rjsf/utils';
 import {
   ADDITIONAL_PROPERTY_FLAG,
   deepEquals,
@@ -15,6 +14,7 @@ import {
   isWholeValueSelect,
   toConstant,
 } from '@rjsf/utils';
+import type { FieldPath, FormContextType, SchemaUtilsType, StrictRJSFSchema, UiSchema } from '@rjsf/utils';
 
 import AdditionalEntryContext from '../components/fields/AdditionalEntryContext.ts';
 import { declaresProperty, storedValue } from '../components/fields/fieldWidgetUtils.ts';

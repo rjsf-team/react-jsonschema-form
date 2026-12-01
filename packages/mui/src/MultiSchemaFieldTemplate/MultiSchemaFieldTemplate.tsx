@@ -1,7 +1,8 @@
-import type { BoxProps } from '@mui/material/Box';
 import Box from '@mui/material/Box';
-import type { FormControlProps } from '@mui/material/FormControl';
+import type { BoxProps } from '@mui/material/Box';
 import FormControl from '@mui/material/FormControl';
+import type { FormControlProps } from '@mui/material/FormControl';
+import { getUiOptions } from '@rjsf/utils';
 import type {
   FormContextType,
   GenericObjectType,
@@ -9,7 +10,6 @@ import type {
   RJSFSchema,
   StrictRJSFSchema,
 } from '@rjsf/utils';
-import { getUiOptions } from '@rjsf/utils';
 
 import { getMuiProps } from '../util.ts';
 

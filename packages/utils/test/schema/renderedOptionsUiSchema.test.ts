@@ -1,4 +1,3 @@
-import type { CustomMergeAllOf, RJSFSchema, UiSchema } from '../../src/index.ts';
 import {
   englishStringTranslator,
   optionPlace,
@@ -6,6 +5,7 @@ import {
   renderedOptionsUiSchema,
   retrieveSchema,
 } from '../../src/index.ts';
+import type { CustomMergeAllOf, RJSFSchema, UiSchema } from '../../src/index.ts';
 import { writtenListOf, writtenOptionIndices } from '../../src/schema/fieldShownOption.ts';
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';

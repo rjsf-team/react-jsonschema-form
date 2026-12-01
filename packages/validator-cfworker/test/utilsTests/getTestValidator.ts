@@ -1,8 +1,8 @@
 import type { CustomValidator, ErrorTransformer, RJSFSchema, UiSchema, ValidationData } from '@rjsf/utils';
 
 import type { TestValidatorType } from '../../../utils/test/schema/index.ts';
-import type { CustomValidatorOptionsType } from '../../src/index.ts';
 import { customizeValidator } from '../../src/index.ts';
+import type { CustomValidatorOptionsType } from '../../src/index.ts';
 
 export default function getTestValidator(options: CustomValidatorOptionsType): TestValidatorType {
   const validator = customizeValidator(options);

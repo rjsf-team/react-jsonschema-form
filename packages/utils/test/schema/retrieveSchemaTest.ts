@@ -1,7 +1,6 @@
 import type { MockInstance } from 'vitest';
 
 import { EXTRA_KEYS_ELSEWHERE_FLAG } from '../../src/constants.ts';
-import type { CustomMergeAllOf, RJSFMarkedSchema, RJSFSchema } from '../../src/index.ts';
 import {
   ADDITIONAL_PROPERTY_FLAG,
   EXTRA_KEY_OPTION_KEY,
@@ -24,6 +23,7 @@ import {
   renderedOptionTitles,
   renderedOptionsUiSchema,
 } from '../../src/index.ts';
+import type { CustomMergeAllOf, RJSFMarkedSchema, RJSFSchema } from '../../src/index.ts';
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
 import {
   expandRefCycle,

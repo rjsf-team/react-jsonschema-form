@@ -11,6 +11,14 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import {
+  getTemplates,
+  getUiOptions,
+  joinClassNames,
+  ROOT_FIELD_PATH,
+  SUBMIT_BTN_OPTIONS_KEY,
+  UI_OPTIONS_KEY,
+} from '@rjsf/utils';
 import type {
   CustomValidator,
   ErrorSchema,
@@ -34,14 +42,6 @@ import type {
   NameGeneratorFunction,
   PartialTemplatesType,
 } from '@rjsf/utils';
-import {
-  getTemplates,
-  getUiOptions,
-  joinClassNames,
-  ROOT_FIELD_PATH,
-  SUBMIT_BTN_OPTIONS_KEY,
-  UI_OPTIONS_KEY,
-} from '@rjsf/utils';
 import { useFormStatus } from 'react-dom';
 
 import isDevelopment from '../isDevelopment.ts';
@@ -50,8 +50,8 @@ import TemplateWarnEntryContext from './fields/TemplateWarnEntryContext.ts';
 import FormDataContext from './FormDataContext.ts';
 import { createFormModel } from './formModel.ts';
 import type { FormRef } from './FormRef.ts';
-import type { ClearedPaths, RevealedPaths, TouchedPaths } from './formState.ts';
 import { deriveState, initialState } from './formState.ts';
+import type { ClearedPaths, RevealedPaths, TouchedPaths } from './formState.ts';
 import type { IChangeEvent } from './IChangeEvent.ts';
 import type { UiState, UiStateReader } from './uiState.ts';
 import UiStateContext from './UiStateContext.ts';

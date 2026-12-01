@@ -1,5 +1,4 @@
 import { chakra, CheckboxGroup, FieldsetRoot, Stack, Text, useSlotRecipe } from '@chakra-ui/react';
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import {
   enumOptionSelectedValue,
   enumOptionsAutofocusIndex,
@@ -14,6 +13,7 @@ import {
   useOptionFocusHandlers,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 import { Checkbox } from '../components/ui/checkbox.tsx';
 import { RequiredMarker } from '../components/ui/field.tsx';

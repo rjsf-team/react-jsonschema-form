@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { RichHelp } from '@rjsf/core';
-import type { FieldHelpProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { helpId } from '@rjsf/utils';
+import type { FieldHelpProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { theme } from 'antd';
 
 /** Renders the help itself, so that `theme.useToken()` only subscribes the fields that have any. Its `help` is the one

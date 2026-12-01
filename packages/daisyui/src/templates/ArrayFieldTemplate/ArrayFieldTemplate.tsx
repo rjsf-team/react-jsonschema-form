@@ -1,5 +1,4 @@
 import React, { useCallback } from 'react';
-import type { ArrayFieldTemplateProps, RJSFSchema, FormContextType } from '@rjsf/utils';
 import {
   getArrayDescription,
   getContainerAttributes,
@@ -9,6 +8,7 @@ import {
   buttonId,
   titleDrawsOptionalDataControl,
 } from '@rjsf/utils';
+import type { ArrayFieldTemplateProps, RJSFSchema, FormContextType } from '@rjsf/utils';
 
 /** The `ArrayFieldTemplate` component is the template used to render all items in an array.
  *

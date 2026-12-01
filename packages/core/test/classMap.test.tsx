@@ -1,5 +1,5 @@
-import type { FormClassMap, RJSFSchema } from '@rjsf/utils';
 import { createSchemaUtils, joinClassNames, mergeClassMaps } from '@rjsf/utils';
+import type { FormClassMap, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { render, screen } from '@testing-library/react';
 
