@@ -650,6 +650,23 @@ describe('a form controlled through formData', () => {
       expect(handleOf(ref).getStatus().dirty).toBe(true);
     });
 
+    it('holds at a field the parent computes in onChange and stores with the edit, beside the edited one', async () => {
+      const ref = createFormRef<Pair>();
+      const { container } = render(
+        <Parent<Pair>
+          ref={ref}
+          schema={pair}
+          initial={{ a: '', b: '' }}
+          answer={(reported) => ({ ...reported, b: reported.a === '98101' ? 'Seattle' : '' })}
+        />,
+      );
+
+      await user.type(input(container, 'root_a'), '98101');
+
+      expect(input(container, 'root_b')).toHaveValue('Seattle');
+      expect(handleOf(ref).getStatus().dirtyFields).toEqual({ a: true, b: true });
+    });
+
     describe('once the parent changes the data itself', () => {
       interface Order {
         customer?: { name?: string; email?: string };
