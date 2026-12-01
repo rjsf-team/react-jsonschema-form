@@ -7,6 +7,10 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 # 7.0.0-beta.3
 
+## @rjsf/core
+
+- **BREAKING CHANGE:** Change `FormRef.reset()` to show each `anyOf`/`oneOf` field on the option a form mounting on the seed shows, or the one it showed after the last `reset(saved)`, where it kept the option the user picked if the data fit both. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/reset-shows-the-option-a-mount-on-the-seed-shows) ([#6008](https://github.com/rjsf-team/react-jsonschema-form/pull/6008), [#5944](https://github.com/rjsf-team/react-jsonschema-form/issues/5944))
+
 # 7.0.0-beta.2 (2026-11-30)
 
 ## @rjsf/antd

@@ -14,8 +14,10 @@ import { userEvent } from '@testing-library/user-event';
 
 import { useShownOptionBeside } from '../src/components/fields/ShownOptionContext.ts';
 import { MultiSchemaField, useOptionSelection } from '../src/index.ts';
+import type { FormRef } from '../src/index.ts';
 import { getTestRegistry } from '../src/testing.ts';
 import {
+  AcceptingParent,
   createFormComponent,
   createFormRef,
   elementOf,
@@ -2677,22 +2679,267 @@ describe('option selection as form state', () => {
     });
   });
 
-  it('keeps the selection through a reset', async () => {
-    const schema: RJSFSchema = {
-      oneOf: [
-        { title: 'A', type: 'object', properties: { a: { type: 'string' } } },
-        { title: 'B', type: 'object', properties: { b: { type: 'string' } } },
-      ],
-    };
-    const ref = createFormRef();
-    const { node } = createFormComponent({ ref, schema, initialFormData: {} });
-    await user.selectOptions(selectOf(node, 'root__oneof_select'), 'B');
-    await user.type(elementOf(node, '#root_b'), 'y');
+  describe('a reset (#5944)', () => {
+    const optionsOf = (hasDefaults: boolean): RJSFSchema[] =>
+      ['a', 'b'].map((key) => ({
+        title: key.toUpperCase(),
+        type: 'object',
+        properties: { [key]: { type: 'string', ...(hasDefaults && { default: `${key.toUpperCase()}!` }) } },
+      }));
+    const placements = (
+      field: RJSFSchema,
+      keyword: string,
+    ): { place: string; schema: RJSFSchema; selectId: string; seeds: unknown[] }[] => [
+      { place: 'the root', schema: field, selectId: `root__${keyword}_select`, seeds: [{}, undefined] },
+      {
+        place: 'an object property',
+        schema: { type: 'object', properties: { v: field } },
+        selectId: `root_v__${keyword}_select`,
+        seeds: [{ v: {} }, {}, undefined],
+      },
+      {
+        place: 'an array item',
+        schema: { type: 'object', properties: { l: { type: 'array', minItems: 1, items: field } } },
+        selectId: `root_l_0__${keyword}_select`,
+        seeds: [{ l: [{}] }, undefined],
+      },
+    ];
 
-    act(() => handleOf(ref).reset());
+    it.each(
+      (['oneOf', 'anyOf'] as const).flatMap((keyword) =>
+        [true, false].flatMap((hasDefaults) =>
+          placements({ [keyword]: optionsOf(hasDefaults) }, keyword.toLowerCase()).flatMap(
+            ({ place, schema, selectId, seeds }) =>
+              seeds.map((seed) => ({
+                keyword,
+                defaults: hasDefaults ? 'with defaults' : 'without defaults',
+                place,
+                schema,
+                selectId,
+                seed,
+              })),
+          ),
+        ),
+      ),
+    )(
+      'shows what a mount on the seed shows after a pick, $keyword options $defaults at $place seeded with $seed',
+      async ({ schema, selectId, seed }) => {
+        const ref = createFormRef();
+        const { node, getFormData } = createFormComponent({ ref, schema, initialFormData: seed });
+        const shown = () => [selectOf(node, selectId).value, getFormData()];
+        const atMount = shown();
+        expect(selectOf(node, selectId)).toHaveDisplayValue('A');
+        await user.selectOptions(selectOf(node, selectId), 'B');
+        expect(selectOf(node, selectId)).toHaveDisplayValue('B');
 
-    expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
-    expect(node.querySelector('#root_b')).toHaveValue('');
+        act(() => handleOf(ref).reset());
+
+        expect(shown()).toEqual(atMount);
+        expect(handleOf(ref).getStatus().dirty).toBe(false);
+      },
+    );
+
+    it('drops what the user typed under the option picked along with the pick', async () => {
+      const ref = createFormRef();
+      const { node } = createFormComponent({ ref, schema: { oneOf: optionsOf(false) }, initialFormData: {} });
+      await user.selectOptions(selectOf(node, 'root__oneof_select'), 'B');
+      await user.type(elementOf(node, '#root_b'), 'y');
+
+      act(() => handleOf(ref).reset());
+
+      expect(selectOf(node, 'root__oneof_select')).toHaveDisplayValue('A');
+      expect(node.querySelector('#root_a')).toHaveValue('');
+      expect(node.querySelector('#root_b')).toBeNull();
+    });
+
+    it('shows a form passed formData the option a mount on the data it holds shows', async () => {
+      const ref = createFormRef();
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { plain: { oneOf: optionsOf(false) }, filled: { oneOf: optionsOf(true) } },
+      };
+      const { container } = render(<AcceptingParent ref={ref} schema={schema} initialValue={{ plain: {} }} />);
+      await user.selectOptions(selectOf(container, 'root_plain__oneof_select'), 'B');
+      await user.selectOptions(selectOf(container, 'root_filled__oneof_select'), 'B');
+      expect(handleOf(ref).getFormData()).toEqual({ plain: {}, filled: { b: 'B!' } });
+
+      act(() => handleOf(ref).reset());
+
+      // The parent stored both switches, so the data stays: `filled` holds what only B fills, and `plain` nothing to
+      // tell its options apart by
+      expect(handleOf(ref).getFormData()).toEqual({ plain: {}, filled: { b: 'B!' } });
+      expect(selectOf(container, 'root_plain__oneof_select')).toHaveDisplayValue('A');
+      expect(selectOf(container, 'root_filled__oneof_select')).toHaveDisplayValue('B');
+      expect(handleOf(ref).getStatus().dirty).toBe(false);
+    });
+
+    describe('to saved data', () => {
+      // Each option of `shared` takes `name`, so data holding nothing else fits both
+      const optionsWith = (shared: boolean, hasDefaults = false): RJSFSchema[] =>
+        optionsOf(hasDefaults).map((option) => ({
+          ...option,
+          properties: { ...(shared && { name: { type: 'string' } }), ...option.properties },
+        }));
+      const mount = (options: RJSFSchema[], initialFormData: unknown = { v: {}, w: {} }) => {
+        const ref = createFormRef();
+        const { node } = createFormComponent({
+          ref,
+          schema: {
+            type: 'object',
+            properties: { note: { type: 'string' }, v: { oneOf: options }, w: { oneOf: options } },
+          },
+          initialFormData,
+        });
+        return { node, handle: handleOf(ref), option: (key: string) => selectOf(node, `root_${key}__oneof_select`) };
+      };
+      /** The form's data with `changes` written over it, each key they leave out holding the form's own value */
+      const dataWith = (handle: FormRef, changes: object) => {
+        const data = handle.getFormData();
+        if (!isPlainObject(data)) {
+          throw new Error('The form holds no object');
+        }
+        return { ...data, ...changes };
+      };
+      const jsonCopyOf = (data: unknown): unknown => JSON.parse(JSON.stringify(data));
+
+      it('keeps the options picked where the saved data is the data the form holds', async () => {
+        const { handle, option } = mount(optionsWith(false));
+        await user.selectOptions(option('v'), 'B');
+        await user.selectOptions(option('w'), 'B');
+
+        act(() => handle.reset(dataWith(handle, { note: 'saved' })));
+
+        expect(handle.getFormData()).toEqual({ note: 'saved', v: {}, w: {} });
+        expect(option('v')).toHaveDisplayValue('B');
+        expect(option('w')).toHaveDisplayValue('B');
+        expect(handle.getStatus().dirty).toBe(false);
+      });
+
+      it('keeps an option picked for a copy a server sent back, which holds no key the form left undefined', async () => {
+        const { node, handle, option } = mount(optionsWith(true));
+        await user.selectOptions(option('v'), 'B');
+        await user.type(elementOf(node, '#root_v_name'), 'n');
+        expect(handle.getFormData()).toStrictEqual({ v: { name: 'n', b: undefined }, w: {} });
+
+        act(() => handle.reset(jsonCopyOf(handle.getFormData())));
+
+        expect(handle.getFormData()).toStrictEqual({ v: { name: 'n' }, w: {} });
+        expect(option('v')).toHaveDisplayValue('B');
+        expect(handle.getStatus().dirty).toBe(false);
+
+        await user.selectOptions(option('v'), 'A');
+        act(() => handle.reset());
+
+        expect(handle.getFormData()).toStrictEqual({ v: { name: 'n' }, w: {} });
+        expect(option('v')).toHaveDisplayValue('B');
+        expect(handle.getStatus().dirty).toBe(false);
+      });
+
+      it('keeps an option picked at the root where the saved data differs in another field', async () => {
+        const ref = createFormRef();
+        const { node } = createFormComponent({
+          ref,
+          schema: {
+            type: 'object',
+            properties: { note: { type: 'string' } },
+            oneOf: optionsWith(true).map(({ title, properties }) => ({ title, properties })),
+          },
+          initialFormData: {},
+        });
+        const handle = handleOf(ref);
+        const option = () => selectOf(node, 'root__oneof_select');
+        await user.selectOptions(option(), 'B');
+        await user.type(elementOf(node, '#root_name'), 'n');
+
+        act(() => handle.reset({ name: 'n', note: 'saved' }));
+
+        expect(handle.getFormData()).toEqual({ name: 'n', note: 'saved' });
+        expect(option()).toHaveDisplayValue('B');
+        expect(handle.getStatus().dirty).toBe(false);
+
+        await user.selectOptions(option(), 'A');
+        act(() => handle.reset());
+
+        expect(handle.getFormData()).toEqual({ name: 'n', note: 'saved' });
+        expect(option()).toHaveDisplayValue('B');
+        expect(handle.getStatus().dirty).toBe(false);
+      });
+
+      it.each([
+        { record: 'no data', saved: {} },
+        { record: 'empty fields', saved: { v: {}, w: {} } },
+        { record: 'another record', saved: { v: { name: 'other' }, w: { name: 'other' } } },
+      ])('keeps an option picked for $record that fits it as well as the first option', async ({ saved }) => {
+        const { node, handle, option } = mount(optionsWith(true));
+        await user.selectOptions(option('v'), 'B');
+        await user.type(elementOf(node, '#root_v_name'), 'n');
+
+        act(() => handle.reset(saved));
+
+        expect(handle.getFormData()).toEqual(saved);
+        expect(option('v')).toHaveDisplayValue('B');
+        expect(option('w')).toHaveDisplayValue('A');
+        expect(handle.getStatus().dirty).toBe(false);
+      });
+
+      it('shows the option the saved data fits where it no longer fits the one picked', async () => {
+        const { handle, option } = mount(optionsWith(false));
+        await user.selectOptions(option('v'), 'B');
+        await user.selectOptions(option('w'), 'B');
+
+        act(() => handle.reset(dataWith(handle, { w: { a: 'x' } })));
+
+        expect(handle.getFormData()).toEqual({ v: {}, w: { a: 'x' } });
+        expect(option('v')).toHaveDisplayValue('B');
+        expect(option('w')).toHaveDisplayValue('A');
+        expect(handle.getStatus().dirty).toBe(false);
+
+        await user.selectOptions(option('w'), 'B');
+        act(() => handle.reset());
+
+        expect(handle.getFormData()).toEqual({ v: {}, w: { a: 'x' } });
+        expect(option('v')).toHaveDisplayValue('B');
+        expect(option('w')).toHaveDisplayValue('A');
+      });
+
+      it.each([
+        { defaults: 'without defaults', hasDefaults: false, saved: { v: {}, w: {} } },
+        { defaults: 'with defaults', hasDefaults: true, saved: { v: { b: 'B!' }, w: { a: 'A!' } } },
+      ])(
+        'is where a later reset() goes back to, with the option saved under, options $defaults',
+        async ({ hasDefaults, saved }) => {
+          const { node, handle, option } = mount(optionsWith(false, hasDefaults));
+          await user.selectOptions(option('v'), 'B');
+          act(() => handle.reset(handle.getFormData()));
+          expect(handle.getFormData()).toEqual(saved);
+          expect(option('v')).toHaveDisplayValue('B');
+
+          await user.selectOptions(option('v'), 'A');
+          await user.type(elementOf(node, '#root_v_a'), 'x');
+          await user.selectOptions(option('w'), 'B');
+          act(() => handle.reset());
+
+          expect(handle.getFormData()).toEqual(saved);
+          expect(option('v')).toHaveDisplayValue('B');
+          expect(option('w')).toHaveDisplayValue('A');
+          expect(handle.getStatus().dirty).toBe(false);
+        },
+      );
+
+      it('shows the option saved under again after every later reset()', async () => {
+        const { handle, option } = mount(optionsWith(false));
+        await user.selectOptions(option('v'), 'B');
+        act(() => handle.reset(handle.getFormData()));
+
+        await user.selectOptions(option('v'), 'A');
+        act(() => handle.reset());
+        expect(option('v')).toHaveDisplayValue('B');
+
+        await user.selectOptions(option('v'), 'A');
+        act(() => handle.reset());
+        expect(option('v')).toHaveDisplayValue('B');
+      });
+    });
   });
 
   describe('data from outside equal to the data before a switch the form rendered', () => {

@@ -5,7 +5,7 @@ packages: ['@rjsf/core']
 uses: [form-ref]
 schema: []
 affects: [data]
-related: [form-ref-reset-as-event-handler-seeds-event, form-takes-initial-form-data-or-form-data, form-data-shows-each-new-value-you-pass, form-ref-is-a-formref-handle]
+related: [form-ref-reset-as-event-handler-seeds-event, form-takes-initial-form-data-or-form-data, form-data-shows-each-new-value-you-pass, form-ref-is-a-formref-handle, reset-shows-the-option-a-mount-on-the-seed-shows]
 ---
 
 ## Detect
