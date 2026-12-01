@@ -41,7 +41,7 @@ These patterns need no change:
 
 - Storing every edit as it is reported, as in `formData={data} onChange={(e) => setData(e.formData)}`.
 - Writing `formData` inline, such as `formData={{}}`, without storing what `onChange` reports. A re-render no longer throws the user's edits away.
-- Passing a `formData` that changes after mount: a record that loads, the next record, an outside edit. The form shows it in the render that passes it, and is not dirty against the record before.
+- Passing a `formData` that changes after mount: a record that loads, the next record, an outside edit. The form shows it in the render that passes it, and your change does not make it dirty.
 - Computing a field from other fields in `onChange` and passing the result back as `formData`.
 
 Other patterns have their own entries: storing an edit late, storing a rewritten copy or putting a record back by passing it again ([A form passed formData shows each new value you pass](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-data-shows-each-new-value-you-pass.md)), refusing an edit by not storing it ([Refusing or rewriting an edit moves from onChange to transformChange](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md)), an `onChange` expected on mount ([Form no longer calls onChange on mount for defaults or null fields](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/defaults-are-filled-in-without-onchange.md)) and calls to `reset()` ([reset() goes back to the seed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/reset-goes-back-to-the-seed.md)).
