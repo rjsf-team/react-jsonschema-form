@@ -10919,7 +10919,7 @@ An array declaring `prefixItems` rendered "Missing items definition" or a plain 
 
 #### Change
 
-An array declaring `prefixItems` rendered the unsupported-field template ("Missing items definition") where it declared no `items`, and otherwise a plain list of `items` fields that gave the `prefixItems` positions no field of their own. It now renders a field for each `prefixItems` position, as a tuple `items` does. Its `items` describe the rows past them, as `additionalItems` does beside a tuple `items`: Add shows only where `items` is a schema, and only those rows can be moved or removed.
+An array declaring `prefixItems` rendered the unsupported-field template ("Missing items definition") where it declared no `items`, and otherwise a plain list of `items` fields that gave the `prefixItems` positions no field of their own. It now renders a field for each `prefixItems` position, as a tuple `items` does. Its `items` describe the rows past them, as `additionalItems` does beside a tuple `items`: Add shows only where `items` is a schema, or with no `items` where its [`unevaluatedItems`](https://rjsf-team.github.io/react-jsonschema-form/docs/json-schema/arrays#the-unevaluateditems-keyword) is one, and only those rows can be moved or removed.
 
 Its defaults fill each position as a tuple's do, so an empty array starts with one empty item per position. A `false` position, which allows no item, ends the array: the fields stop before it, the defaults (`minItems` padding included) fill only the positions before it, and no Add shows. An item the data already holds at or past it still renders, with a Remove button, so it can be removed.
 
