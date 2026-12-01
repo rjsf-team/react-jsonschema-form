@@ -347,6 +347,31 @@ describe.each([
     expect(errorListMessages(node)).toEqual([]);
   });
 
+  it('reports the oneOf of a dependentSchemas entry whose key matches no option of it', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { k: string },
+      dependentSchemas: {
+        k: {
+          oneOf: [
+            { properties: { k: { const: 'a' } } },
+            { properties: { k: { const: 'b' }, o: string }, required: ['o'] },
+          ],
+        },
+      },
+    };
+    const { container, node } = createFormComponent({ schema, liveValidate: 'onChange' }, dialectValidator);
+
+    await user.type(input(container, 'root_k'), 'z');
+
+    expect(errorListMessages(node)).toContain('must match exactly one schema in oneOf');
+
+    await user.clear(input(container, 'root_k'));
+    await user.type(input(container, 'root_k'), 'a');
+
+    expect(errorListMessages(node)).toEqual([]);
+  });
+
   it.each(['dependencies', 'dependentSchemas'])(
     'reports the required of a property naming no type beside the one its %s entry adds for it',
     async (keyword) => {
