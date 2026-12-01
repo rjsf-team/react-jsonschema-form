@@ -4191,15 +4191,15 @@ A `LayoutMultiSchemaField` selector widget got selector values, and now gets eac
 
 #### Change
 
-The widget of such a field is handed each option's index as its value. A custom selector `ui:widget` gets the shown option's index as `value` and in `options.enumOptions`, and has to call `onChange` with an index, since any other value clears the selection. With `ui:optionValueFormat: 'realValue'`, the select's options post indexes.
+The widget of such a field is handed each option's index as its value. A custom selector `ui:widget` gets the shown option's index as `value` and in `options.enumOptions`, and has to call `onChange` with an index, since any other value clears the selection. `value` is `undefined` while the data's selector value names none of the options and the layout grid renders no option's cells, as for a value no option pins or takes, or no value among options sharing one. With `ui:optionValueFormat: 'realValue'`, the select's options post indexes.
 
 The form still writes the picked option's selector value into the data, `onFocus` and `onBlur` still get that value, and `ui:enumDisabled` and `ui:optgroups` still name selector values.
 
-Have a custom selector widget on such a list report the option it means by its place in `options.enumOptions`, found by the option's `schema`:
+Have a custom selector widget on such a list report the option it means by its place in `options.enumOptions`, found by the option's `schema` with [`getOptionSelectorValue()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#getoptionselectorvalues-extends-strictrjsfschema--rjsfschema), as the form reads it:
 
 ```diff
 -onChange('b');
-+onChange(options.enumOptions.findIndex(({ schema }) => schema?.properties?.kind?.const === 'b'));
++onChange(options.enumOptions.findIndex(({ schema }) => getOptionSelectorValue(getPropertySchema(schema, 'kind')) === 'b'));
 ```
 
 See [`oneOf`, `anyOf`, and `allOf`](https://rjsf-team.github.io/react-jsonschema-form/docs/json-schema/oneof#allof) for the options a merge of lists builds.
@@ -4207,6 +4207,7 @@ See [`oneOf`, `anyOf`, and `allOf`](https://rjsf-team.github.io/react-jsonschema
 #### Verify
 
 - Picking each option shows that option, the one sharing an earlier option's selector value and the one pinning none included.
+- A custom selector widget shows no option selected while `value` is `undefined`, and picking one there shows it.
 - The data holds the picked option's selector value, and your `onFocus`/`onBlur` handlers, `ui:enumDisabled` and `ui:optgroups` still work with selector values.
 
 ### liveValidate and liveOmit no longer take a boolean
