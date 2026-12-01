@@ -450,16 +450,13 @@ function createFieldWidgetResolver<
     entriesOrderedAbove: boolean,
   ): FieldWidgetPlan<T, S, F> => {
     const { schemaUtils, globalUiOptions, fields } = registry;
-    const ownUiSchema = resolveOwnUiSchema(schema, rawUiSchema, registry);
+    const ownUiSchema = resolveOwnUiSchema(schema, rawUiSchema, registry, entriesOrderedAbove);
     const retrieved = retrieveSchema(isRefCycle, schema, formData, schemaUtils);
     const selectSchemaInfo = selectSchemaInfoOf(retrieved);
     const uiField = resolveUiField(isRefCycle, namedAbove, ownUiSchema, selectSchemaInfo.schema.$id, fields);
     // A select of constants reads each option's entry by its position, where an option field orders them itself, and a
     // field named above for this path whose `SchemaField` ordered them was handed them ordered already. Told by that
     // `SchemaField` rather than by the entries' mark, which a field copying its `uiSchema` doesn't keep.
-    // shortcut: entries `resolveUiSchema()` fills from `ui:definitions` for a schema already narrowed, as an option's or
-    // an array item's is, sit at the narrowed positions, so ordering moves them onto other options; upgrade by merging
-    // them at the written positions
     const namedField = uiField?.namedField;
     const ordersEntries =
       entriesOrderedAbove ||
@@ -549,7 +546,7 @@ export function createIsSchemaFieldHidden<
     const isRefCycle = hasSchemaMarker(schema, RJSF_REF_CYCLE_KEY);
     const ownUiSchema = isRefCycle
       ? resolveCycleUiSchema(schema, uiSchema, registry)
-      : resolveOwnUiSchema(schema, uiSchema, registry);
+      : resolveOwnUiSchema(schema, uiSchema, registry, false);
     if (!mayHide(ownUiSchema, registry.globalUiOptions)) {
       return false;
     }

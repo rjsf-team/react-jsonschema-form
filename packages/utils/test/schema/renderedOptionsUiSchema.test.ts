@@ -6,9 +6,10 @@ import {
   retrieveSchema,
 } from '../../src/index.ts';
 import type { CustomMergeAllOf, RJSFSchema, UiSchema } from '../../src/index.ts';
-import { writtenListOf, writtenOptionIndices } from '../../src/schema/fieldShownOption.ts';
+import { writtenOptionIndices } from '../../src/schema/fieldShownOption.ts';
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
+import { writtenListOf } from '../../src/schema/writtenTrace.ts';
 import getTestValidator from '../testUtils/getTestValidator.ts';
 
 const testValidator = getTestValidator({});

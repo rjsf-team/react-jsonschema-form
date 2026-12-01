@@ -3148,6 +3148,7 @@ Called at runtime for each field. When the schema contains a `$ref`, looks up th
 For schemas with `oneOf`/`anyOf` branches, its own or those of an `allOf` member, also populates `uiSchema[keyword][i]` for branches whose `$ref` matches a definition, so `MultiSchemaField` can read dropdown option titles.
 It populates none for a keyword that two lists, or a `then`/`else` or `dependencies` entry, offer, since the list the field shows then need not keep the written positions; `mergeOptionDefinitions()` merges those.
 A `dependencies` entry's `oneOf` one of whose options declares the entry's key doesn't count, as the data picks one of its options to merge in rather than showing it, though a list one of its options offers does.
+For a schema `retrieveSchema()` handed out narrowed or reordered, as an `allOf` beside the list narrows it, each branch's entry is populated at the index of the branch as written, where the entries describe them, unless `entriesOrdered` says they are in the order of the branches `schema` offers already.
 
 Resolution order (later sources override earlier):
 
@@ -3159,6 +3160,7 @@ Resolution order (later sources override earlier):
 - schema: S - The JSON schema (may contain `$ref` or `RJSF_REF_KEY`)
 - rawLocalUiSchema: UiSchema&lt;T, S, F> | undefined - The uiSchema at the current path (local overrides)
 - registry: Pick&lt;Registry&lt;T, S, F>, 'rootSchema' | 'uiSchemaDefinitions'> - The registry containing `uiSchemaDefinitions`
+- [entriesOrdered=false]: boolean - Whether the `oneOf`/`anyOf` entries of `rawLocalUiSchema` are in the order of the branches `schema` offers, as `renderedOptionsUiSchema()` returns them, rather than in that of the list as written
 
 #### Returns
 

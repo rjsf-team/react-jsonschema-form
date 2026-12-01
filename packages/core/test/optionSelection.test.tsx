@@ -4927,6 +4927,84 @@ describe('option selection as form state', () => {
           'German',
         ]);
       });
+      describe('labelled by ui:definitions', () => {
+        function Wrapper(props: FieldProps) {
+          const { SchemaField } = props.registry.fields;
+          return <SchemaField {...props} />;
+        }
+        const refs = (...names: string[]) => names.map((name) => ({ $ref: `#/$defs/${name}` }));
+        const $defs = { A: { const: 'a' }, B: { const: 'b' }, C: { const: 'c' } };
+        const definitions = {
+          '#/$defs/A': { 'ui:title': 'A-def' },
+          '#/$defs/B': { 'ui:title': 'B-def' },
+          '#/$defs/C': { 'ui:title': 'C-def' },
+        };
+
+        it.each([undefined, 'OneOfField', 'AnyOfField', 'Wrapper'])(
+          'inside the option a union named by %s renders',
+          async (field) => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              $defs,
+              properties: {
+                p: {
+                  oneOf: [
+                    { title: 'Lang', type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
+                    { title: 'Num', type: 'number' },
+                  ],
+                },
+              },
+            };
+            const { node, onChange } = createFormComponent({
+              schema,
+              uiSchema: { 'ui:definitions': definitions, p: field ? { 'ui:field': field } : {} },
+              fields: { Wrapper },
+            });
+            const select = selectOf(node, 'root_p');
+
+            expect([...select.options].map((option) => option.textContent)).toEqual(['', 'B-def', 'C-def']);
+            await user.selectOptions(select, 'C-def');
+
+            expectToHaveBeenCalledWithFormData(onChange, { p: 'c' }, 'root_p');
+          },
+        );
+        it('as an array item', () => {
+          const schema: RJSFSchema = {
+            type: 'array',
+            $defs,
+            items: { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
+          };
+          const { node } = createFormComponent({
+            schema,
+            uiSchema: { 'ui:definitions': definitions },
+            formData: ['c'],
+          });
+
+          expect([...selectOf(node, 'root_0').options].map((option) => option.textContent)).toEqual([
+            '',
+            'B-def',
+            'C-def',
+          ]);
+        });
+        it('as a field rendering SchemaField named over it', () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            $defs,
+            properties: { p: { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('C', 'A') }] } },
+          };
+          const { node } = createFormComponent({
+            schema,
+            uiSchema: { 'ui:definitions': definitions, p: { 'ui:field': 'Wrapper' } },
+            fields: { Wrapper },
+          });
+
+          expect([...selectOf(node, 'root_p').options].map((option) => option.textContent)).toEqual([
+            '',
+            'A-def',
+            'C-def',
+          ]);
+        });
+      });
       it('as a field named over it rendering SchemaField with a copy of its entries', () => {
         function Wrapper(props: FieldProps) {
           const { SchemaField } = props.registry.fields;

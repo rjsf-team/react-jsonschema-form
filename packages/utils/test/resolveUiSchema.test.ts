@@ -569,6 +569,30 @@ describe('resolveUiSchema() - the options of an allOf member', () => {
     const result = resolveUiSchema(rootSchema, undefined, makeRegistry(rootSchema, definitions));
     expect(result.anyOf).toEqual([{ 'ui:title': 'Foo' }, { 'ui:title': 'Bar' }]);
   });
+
+  describe('for a view a member narrowed', () => {
+    const refs = (...names: string[]) => names.map((name) => ({ $ref: `#/$defs/${name}` }));
+    const field: RJSFSchema = { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('C', 'A') }] };
+    const schemaUtils = createSchemaUtils(
+      { validator: getTestValidator({}) },
+      { $defs: { A: { const: 'a' }, B: { const: 'b' }, C: { const: 'c' } }, properties: { field } },
+    );
+    const view = schemaUtils.retrieveSchema(field);
+    const registry = makeRegistry(schemaUtils.getRootSchema(), {
+      '#/$defs/A': { 'ui:title': 'A-def' },
+      '#/$defs/C': { 'ui:title': 'C-def' },
+    });
+
+    it("merges each option's definition into the entry of the option as written", () => {
+      const result = resolveUiSchema(view, { oneOf: [{}, {}, { 'ui:description': 'Mine' }] }, registry);
+      expect(result.oneOf).toEqual([{ 'ui:title': 'A-def' }, {}, { 'ui:title': 'C-def', 'ui:description': 'Mine' }]);
+    });
+
+    it("merges each option's definition into the entry at its own position where the entries are ordered", () => {
+      const result = resolveUiSchema(view, { oneOf: [{ 'ui:description': 'Mine' }, {}] }, registry, true);
+      expect(result.oneOf).toEqual([{ 'ui:title': 'A-def', 'ui:description': 'Mine' }, { 'ui:title': 'C-def' }]);
+    });
+  });
 });
 
 describe('mergeOptionDefinitions()', () => {
