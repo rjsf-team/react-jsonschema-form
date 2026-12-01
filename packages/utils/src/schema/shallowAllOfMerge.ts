@@ -835,9 +835,12 @@ export function mergeOptionLists(
     const annotated = merged.map((left, from) => echoes[from].find((at) => repeats(left, at, sameAnnotations)));
     // Whether each option repeats, annotations included, each written option the option at `at` comes down to that it
     // holds, or undefined where it holds none
-    const repeatsShared = merged.map((left) =>
+    const sharedSlots = merged.map((left) =>
+      list.map((_, at) => right.rows[at].flatMap((leaf, slot) => (left.leaves.includes(leaf) ? [slot] : []))),
+    );
+    const repeatsShared = merged.map((left, from) =>
       list.map((_, at) => {
-        const shared = right.rows[at].flatMap((leaf, slot) => (left.leaves.includes(leaf) ? [slot] : []));
+        const shared = sharedSlots[from][at];
         return shared.length === 0 ? undefined : shared.every((slot) => repeatsLeaf(left, at, slot, sameAnnotations));
       }),
     );
@@ -908,12 +911,16 @@ export function mergeOptionLists(
         const echo = echoes[from].includes(at);
         // An option both lists hold pairs only with itself in a `oneOf`, which data meeting it and another option of
         // the list holding both fails; an `anyOf` is met by fewer options, see `withoutSupersets()`
-        // An option the next list's option adds to, where another option repeats what they share as written, annotations
-        // included, is left to that one, as an echo is, so options equal but for their annotations each keep their own
+        // An option the next list's option adds to, where another option sharing the same written options with it
+        // repeats them, annotations included, is left to that one, as an echo is, so options equal but for their
+        // annotations each keep their own
         const sharedElsewhere =
           !echo &&
           repeatsShared[from][at] === false &&
-          repeatsShared.some((other, j) => j !== from && other[at] === true);
+          repeatsShared.some(
+            (other, j) =>
+              j !== from && other[at] === true && sharedSlots[j][at].join() === sharedSlots[from][at].join(),
+          );
         const offered =
           (!echo || chosen[from].includes(at)) &&
           !sharedElsewhere &&
@@ -921,15 +928,22 @@ export function mergeOptionLists(
         // A branch's `$ref` echo relabels by its definition's annotations, unless they are those the option reads as
         // already or the option is still the written one naming the same `$ref`, so a `$ref` both lists name keeps the
         // annotations written beside it. An `allOf` entry's keeps the option's, as one written inline does, and those
-        // of a branch merged before it
+        // of a branch merged before it, and adds its definition's the option lacks
         const isWritten =
           left.written.includes(left.option) &&
           isSchemaObject(left.option) &&
           isSchemaObject(option) &&
           left.option.$ref !== undefined &&
           left.option.$ref === option.$ref;
-        // An echo an earlier merge built from a `$ref` holds its definition's annotations only behind that `$ref`
-        const echoAnnotations = echo && !dropEqual && !isWritten && annotationsOf(option, right.written[at]);
+        // An echo an earlier merge built from a `$ref` holds its definition's annotations only behind that `$ref`.
+        // shortcut: an `allOf` entry's `$ref` echo of an option written as a `$ref` adds none of its definition's
+        // annotations, since the empty subschemas `withoutHeldBy()` leaves keep the pair from reading as the written
+        // option; upgrade if one is missed there
+        const echoAnnotations =
+          echo &&
+          !isWritten &&
+          (!dropEqual || !(isSchemaObject(left.option) && left.option.$ref !== undefined)) &&
+          annotationsOf(option, right.written[at]);
         const relabel =
           echoAnnotations && !sameAnnotations(optionAnnotations, echoAnnotations) ? echoAnnotations : option;
         // An echo's constraints are the option's own already, and merging them again isn't idempotent: it sorts an

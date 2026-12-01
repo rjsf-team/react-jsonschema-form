@@ -1055,11 +1055,12 @@ function branchPair(
   right: JSONSchema7Definition,
   outside: readonly JSONSchema7[],
   unchecked: readonly JSONSchema7[],
+  resolve?: (schema: JSONSchema7) => JSONSchema7 | undefined,
 ): JSONSchema7Definition | undefined {
   if (isObject(left) && isObject(right) && pairConflicts(left, right)) {
     return undefined;
   }
-  const merged = mergedPair(left, right, outside, unchecked);
+  const merged = mergedPair(left, right, outside, unchecked, resolve);
   return merged === undefined || merged === false ? undefined : withAnnotationsOf(merged, right);
 }
 

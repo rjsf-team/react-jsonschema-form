@@ -275,6 +275,8 @@ export function renderedOptionTitles<
       const later = at > otherAt ? branch : otherBranch;
       return { wins: at > otherAt === later, byBranch: later };
     };
+    // A source repeated at a later place stands in for an echo that took nothing, see `stepsToSources()`
+    const standsIn = (slot: number) => sources.indexOf(sources[slot]) !== slot;
     // Sources equal but for their annotations only relabel each other, so each such group is named once: by the name the
     // uiSchema gives one, else the name of the one whose annotations the rendered option took, at the first place
     // written with it, or the first where none is named, since an untitled one names none
@@ -290,10 +292,11 @@ export function renderedOptionTitles<
         (byBranch ||
           !echoesSeveral ||
           keepsDefaultsOf(namedDefinition(sources[slot], resolve), namedDefinition(sources[best], resolve))) &&
-        // `repeats` reads every option's sources, and another option can be built through merges this one wasn't
+        // `repeats` reads every option's sources, and another option can be built through merges this one wasn't, from
+        // a list this one has no source from, or only a stand-in, which holds nothing for it to tell apart
         [...lists].every(([path, list]) => {
           const at = paths.indexOf(path);
-          return list.size < 2 || (at >= 0 && at !== slot && versus(at, slot).wins);
+          return list.size < 2 || at < 0 || standsIn(at) || (at !== slot && versus(at, slot).wins);
         })
       );
     };

@@ -2843,6 +2843,22 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         properties: { o: { type: 'object', properties: { q: { type: 'string' } } } },
       });
     });
+    // The pair follows the branch's `$ref` to the definition, whose unevaluatedProperties: false closes the property
+    it("leaves a pair without the additionalProperties: true a then's option closes through a $ref", () => {
+      const root: RJSFSchema = {
+        type: 'object',
+        definitions: { closed: { type: 'object', properties: { q: {} }, unevaluatedProperties: false } },
+        oneOf: [
+          { properties: { o: { type: 'object', properties: { q: { type: 'string' } }, additionalProperties: true } } },
+        ],
+        if: true,
+        then: { oneOf: [{ properties: { o: { $ref: '#/definitions/closed' } } }] },
+      };
+      const [option] = retrieved(root).oneOf ?? [];
+      expect(option).toEqual({
+        properties: { o: { type: 'object', properties: { q: { type: 'string' } }, $ref: '#/definitions/closed' } },
+      });
+    });
     // Each list's option has to be met, so an `anyOf` drops only an option built from every option another was built
     // from and more, and a `oneOf` each pair whose data would meet two options of one list
     it.each<[string, RJSFSchema, RJSFSchema[]]>([
