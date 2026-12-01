@@ -20,13 +20,13 @@ Otherwise the form shows fields for keywords that validation never checks.
 
 ## Which draft each validator checks
 
-| Validator                   | Draft it checks                              | How it treats a `$schema` naming another draft                             |
-| --------------------------- | -------------------------------------------- | -------------------------------------------------------------------------- |
-| `@rjsf/validator-ajv8`      | draft-07                                     | Reports an error that names the validator to import, and validates nothing |
-| `@rjsf/validator-ajv8/2019` | 2019-09                                      | Reports an error that names the validator to import, and validates nothing |
-| `@rjsf/validator-ajv8/2020` | 2020-12                                      | Reports an error that names the validator to import, and validates nothing |
-| `@rjsf/validator-cfworker`  | 2020-12, or the one its `draft` option names | Ignores `$schema` and checks the draft it was built for                    |
-| `@rjsf/validator-ata`       | The one `$schema` names, 2020-12 without one | Follows it for draft-04, draft-06, draft-07, 2019-09 and 2020-12           |
+| Validator                   | Draft it checks                              | How it treats a `$schema` naming another draft                   |
+| --------------------------- | -------------------------------------------- | ---------------------------------------------------------------- |
+| `@rjsf/validator-ajv8`      | draft-07                                     | Reports an error that says what to change, and validates nothing |
+| `@rjsf/validator-ajv8/2019` | 2019-09                                      | Reports an error that says what to change, and validates nothing |
+| `@rjsf/validator-ajv8/2020` | 2020-12                                      | Reports an error that says what to change, and validates nothing |
+| `@rjsf/validator-cfworker`  | 2020-12, or the one its `draft` option names | Ignores `$schema` and checks the draft it was built for          |
+| `@rjsf/validator-ata`       | The one `$schema` names, 2020-12 without one | Follows it for draft-04, draft-06, draft-07, 2019-09 and 2020-12 |
 
 ### `@rjsf/validator-ajv8`
 
@@ -54,13 +54,24 @@ const validator = customizeValidator({ customFormats: { 'phone-us': /\(?\d{3}\)?
 ```
 
 A validator given a schema whose `$schema` names another draft does not validate the data.
-Every validation reports one error instead, which names the validator to import:
+Every validation reports one error instead, which says what to change:
 
 ```text
 This validator does not support the schema's "$schema", "https://json-schema.org/draft/2020-12/schema". Import the validator from "@rjsf/validator-ajv8/2020" instead.
 ```
 
-For a draft no entry point covers, the error asks for the meta schema: see [additionalMetaSchemas](../usage/validation.md#additionalmetaschemas) for draft-06 and draft-04.
+What follows the first sentence depends on the `$schema` and on how the validator was built:
+
+| The schema's `$schema`                                                                                        | The error ends with                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| draft-07, 2019-09 or 2020-12                                                                                  | `Import the validator from "@rjsf/validator-ajv8/2020" instead.`, with the entry point for that draft                      |
+| The same, under a validator built with an `AjvClass` option                                                   | `Import the validator from "@rjsf/validator-ajv8/2020" and drop the "AjvClass" option.`                                    |
+| One of those three with `http` for `https` or the reverse, such as `https://json-schema.org/draft-07/schema#` | `It misspells "http://json-schema.org/draft-07/schema".`, then one of the two above unless the validator checks that draft |
+| Any other, such as draft-06, draft-04 or a meta schema of your own                                            | `Pass its meta-schema in the "additionalMetaSchemas" option.`                                                              |
+
+An `AjvClass` you pass wins at every entry point, so with one the validator checks the draft of that class wherever it is imported from.
+A misspelled `$schema` is not read as the draft it resembles: correct it in the schema.
+See [additionalMetaSchemas](../usage/validation.md#additionalmetaschemas) for draft-06 and draft-04.
 A schema without a `$schema` is checked as the validator's own draft, whatever keywords it uses.
 
 The error is reported whatever else the schema holds, on a submit and under live validation alike.
@@ -69,7 +80,7 @@ The validator answers as its own draft reads them, so the form still renders, an
 
 Ajv's `validateSchema: false`, passed in [`ajvOptionsOverrides`](../usage/validation.md#ajvoptionsoverrides), turns off every check of a schema against its meta schema, this one included: such a validator checks the data as its own draft whatever `$schema` says.
 
-[`compileSchemaValidators()`](../usage/validation.md#schema-precompilation) compiles with Ajv's draft-07 class unless it is given another, and throws an error of the same kind for a schema declaring another draft.
+[`compileSchemaValidators()`](../usage/validation.md#schema-precompilation) compiles with Ajv's draft-07 class unless it is given another, and throws the same error for a schema declaring another draft, with `Pass the Ajv class of "ajv/dist/2020" as the "AjvClass" option.` in place of the validator to import.
 Pass it the Ajv class of the draft in its `AjvClass` option, as [AjvClass](../usage/validation.md#ajvclass) shows. The precompiled validator is then created with `createPrecompiledValidator()` of the package root, whichever draft the schema was compiled for.
 
 ### `@rjsf/validator-cfworker`

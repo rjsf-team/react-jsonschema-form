@@ -10,6 +10,23 @@ const ENTRY_POINTS = new Map([
   [JSON_SCHEMA_DRAFT_2020_12, '/2020'],
 ]);
 
+/** What to do about a draft this package has an entry point for, given that entry point's subpath */
+export type Remedy = (subpath: string) => string;
+
+const importValidator = (subpath: string, rest = ' instead') =>
+  `Import the validator from "@rjsf/validator-ajv8${subpath}"${rest}.`;
+
+/** The remedy for a validator built with an `AjvClass` option: the option wins at every entry point, so importing the
+ * validator from the one for the schema's draft is not enough, and not needed where it is already imported from there
+ */
+export const importValidatorWithoutAjvClass: Remedy = (subpath) =>
+  importValidator(subpath, ' and drop the "AjvClass" option');
+
+/** A `$schema` less the two parts a misspelled one most often differs in: the scheme, which draft-07 and the later
+ * drafts don't share, and the empty fragment
+ */
+const sansScheme = (uri: string) => uri.replace(/^https?:|#$/g, '');
+
 /** Returns whether `ajv` holds a schema under `key`, as `validate()` in `ajv/lib/core.ts` looks a `$schema` up. One it
  * holds but can't compile counts as held: Ajv says why wherever it checks a schema against it
  */
@@ -27,6 +44,9 @@ function holds(ajv: Ajv, key: string): boolean {
  * already holds unvalidated. A schema that declares no `$schema` is not diagnosed, and neither is any schema of an
  * instance told not to check schemas, with `validateSchema: false`.
  *
+ * A `$schema` that differs from a draft's own only in `http` for `https` or in an empty fragment is still not
+ * supported, as Ajv reads it, and the error says which `$schema` it misspells.
+ *
  * @param ajv - The instance the schema is validated with
  * @param schema - The schema to check the `$schema` of
  * @param [remedy] - Returns what to do for a draft this package has an entry point for, given that entry point's
@@ -36,16 +56,19 @@ function holds(ajv: Ajv, key: string): boolean {
 export default function dialectMismatch(
   ajv: Ajv,
   schema: unknown,
-  remedy = (subpath: string) => `Import the validator from "@rjsf/validator-ajv8${subpath}" instead.`,
+  remedy: Remedy = importValidator,
 ): Error | undefined {
   const declared: unknown = getByPath(schema, [SCHEMA_KEY]);
   if (!ajv.opts.validateSchema || typeof declared !== 'string' || declared === '' || holds(ajv, declared)) {
     return undefined;
   }
-  const subpath = ENTRY_POINTS.get(declared.replace(/#$/, ''));
-  return new Error(
-    `This validator does not support the schema's "$schema", "${declared}". ${
-      subpath === undefined ? 'Pass its meta-schema in the "additionalMetaSchemas" option.' : remedy(subpath)
-    }`,
-  );
+  let advice = ' Pass its meta-schema in the "additionalMetaSchemas" option.';
+  for (const [id, subpath] of ENTRY_POINTS) {
+    if (sansScheme(id) === sansScheme(declared)) {
+      advice =
+        (id === declared.replace(/#$/, '') ? '' : ` It misspells "${id}".`) +
+        (holds(ajv, id) ? '' : ` ${remedy(subpath)}`);
+    }
+  }
+  return new Error(`This validator does not support the schema's "$schema", "${declared}".${advice}`);
 }

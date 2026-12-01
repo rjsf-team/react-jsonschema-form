@@ -1,14 +1,15 @@
-import type { RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { JSON_SCHEMA_DRAFT_2019_09, JSON_SCHEMA_DRAFT_2020_12 } from '@rjsf/utils';
-import type { ErrorObject } from 'ajv';
+import type { RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { Ajv } from 'ajv';
+import type { ErrorObject } from 'ajv';
 import ajvI18n from 'ajv-i18n';
+import { Ajv2019 } from 'ajv/dist/2019.js';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import metaSchemaDraft6 from 'ajv/lib/refs/json-schema-draft-06.json' with { type: 'json' };
 
 import validator2019, { customizeValidator as customizeValidator2019 } from '../src/2019/index.ts';
-import type { AJV8Validator as AJV8ValidatorType, CustomValidatorOptionsType, Localizer } from '../src/2020/index.ts';
 import validator2020, { customizeValidator as customizeValidator2020 } from '../src/2020/index.ts';
+import type { AJV8Validator as AJV8ValidatorType, CustomValidatorOptionsType, Localizer } from '../src/2020/index.ts';
 import { compileSchemaValidatorsCode } from '../src/compileSchemaValidators.ts';
 import validator, { AJV8Validator, customizeValidator } from '../src/index.ts';
 import { expectWarn } from './harness/testData.ts';
@@ -16,6 +17,8 @@ import { expectWarn } from './harness/testData.ts';
 const DRAFT_04 = 'http://json-schema.org/draft-04/schema#';
 const DRAFT_06 = 'http://json-schema.org/draft-06/schema#';
 const DRAFT_07 = 'http://json-schema.org/draft-07/schema#';
+/** Draft-07's `$schema` as Ajv registers it, less the empty fragment */
+const DRAFT_07_ID = 'http://json-schema.org/draft-07/schema';
 
 const ROOT_ENTRY = '@rjsf/validator-ajv8';
 const ENTRY_2019 = '@rjsf/validator-ajv8/2019';
@@ -178,6 +181,98 @@ describe('a schema declaring a draft the validator does not support', () => {
 
     expect(stacks(validating, schema, { a: 1 })).toEqual([`${unsupported($schema)} ${ADD_META_SCHEMA}`]);
   });
+  it.each([
+    ['the root entry', 'Ajv2020', DRAFT_07, customizeValidator({ AjvClass: Ajv2020 }), ROOT_ENTRY],
+    ['the root entry', 'Ajv2020', JSON_SCHEMA_DRAFT_2019_09, customizeValidator({ AjvClass: Ajv2020 }), ENTRY_2019],
+    ['the root entry', 'Ajv2019', JSON_SCHEMA_DRAFT_2020_12, new AJV8Validator({ AjvClass: Ajv2019 }), ENTRY_2020],
+    ['the root entry', 'Ajv', JSON_SCHEMA_DRAFT_2020_12, customizeValidator({ AjvClass: Ajv }), ENTRY_2020],
+    ['the 2019 entry', 'Ajv2020', DRAFT_07, customizeValidator2019({ AjvClass: Ajv2020 }), ROOT_ENTRY],
+    ['the 2020 entry', 'Ajv', JSON_SCHEMA_DRAFT_2020_12, customizeValidator2020({ AjvClass: Ajv }), ENTRY_2020],
+    ['the 2020 entry', 'Ajv2020', DRAFT_07, customizeValidator2020({ AjvClass: Ajv2020 }), ROOT_ENTRY],
+  ])(
+    '%s built with `AjvClass: %s` also says to drop the option for %s, since the option wins at every entry point',
+    (_, __, $schema, validating, entry) => {
+      const schema: RJSFSchema = { $schema, type: 'object', properties: { a: { type: 'string' } } };
+      const message = `${unsupported($schema)} Import the validator from "${entry}" and drop the "AjvClass" option.`;
+
+      expect(stacks(validating, schema, { a: 1 })).toEqual([message]);
+      expectWarn(() => expect(validating.isValid({ type: 'string' }, 'a', schema)).toBe(true), message);
+    },
+  );
+  it.each([
+    ['the root entry', customizeValidator({ AjvClass: undefined }), JSON_SCHEMA_DRAFT_2020_12, ENTRY_2020],
+    ['the 2020 entry', customizeValidator2020({ AjvClass: undefined }), DRAFT_07, ROOT_ENTRY],
+  ])('%s built with `AjvClass: undefined` names only the validator to import', (_, validating, $schema, entry) => {
+    expect(stacks(validating, { $schema, type: 'string' }, 'a')).toEqual([
+      `${unsupported($schema)} Import the validator from "${entry}" instead.`,
+    ]);
+  });
+  it('asks a validator built with an `AjvClass` for the meta-schema of a draft no entry point has a validator for', () => {
+    const custom = customizeValidator({ AjvClass: Ajv2020 });
+
+    expect(stacks(custom, { $schema: DRAFT_06, type: 'string' }, 'a')).toEqual([
+      `${unsupported(DRAFT_06)} ${ADD_META_SCHEMA}`,
+    ]);
+  });
+  it.each([
+    ['the root entry', 'https://json-schema.org/draft-07/schema#', validator, DRAFT_07_ID],
+    ['the root entry', 'https://json-schema.org/draft-07/schema', validator, DRAFT_07_ID],
+    ['the 2019 entry', 'http://json-schema.org/draft/2019-09/schema', validator2019, JSON_SCHEMA_DRAFT_2019_09],
+    ['the 2020 entry', 'http://json-schema.org/draft/2020-12/schema#', validator2020, JSON_SCHEMA_DRAFT_2020_12],
+  ])('%s says that %s misspells the `$schema` of its own draft', (_, $schema, validating, spelling) => {
+    const schema: RJSFSchema = { $schema, type: 'object', properties: { a: { type: 'string' } } };
+    const message = `${unsupported($schema)} It misspells "${spelling}".`;
+
+    const { errors, errorSchema } = validating.validateFormData({ a: 1 }, schema);
+
+    expect(errors).toEqual([{ stack: message }]);
+    expect(errorSchema).toEqual({ $schema: { __errors: [message] } });
+    expect(stacks(validating, schema, { a: 'a' })).toEqual([message]);
+  });
+  it.each([
+    ['the 2020 entry', 'https://json-schema.org/draft-07/schema#', validator2020, DRAFT_07_ID, ROOT_ENTRY],
+    ['the 2019 entry', 'https://json-schema.org/draft-07/schema', validator2019, DRAFT_07_ID, ROOT_ENTRY],
+    ['the root entry', 'http://json-schema.org/draft/2020-12/schema', validator, JSON_SCHEMA_DRAFT_2020_12, ENTRY_2020],
+    [
+      'the 2020 entry',
+      'http://json-schema.org/draft/2019-09/schema#',
+      validator2020,
+      JSON_SCHEMA_DRAFT_2019_09,
+      ENTRY_2019,
+    ],
+  ])(
+    '%s says that %s misspells the `$schema` of another draft, and names the validator to import for it',
+    (_, $schema, validating, spelling, entry) => {
+      expect(stacks(validating, { $schema, type: 'string' }, 'a')).toEqual([
+        `${unsupported($schema)} It misspells "${spelling}". Import the validator from "${entry}" instead.`,
+      ]);
+    },
+  );
+  it('says both that a `$schema` is misspelled and to drop the `AjvClass` option', () => {
+    const $schema = 'https://json-schema.org/draft-07/schema#';
+    const custom = customizeValidator({ AjvClass: Ajv2020 });
+
+    expect(stacks(custom, { $schema, type: 'string' }, 'a')).toEqual([
+      `${unsupported($schema)} It misspells "${DRAFT_07_ID}". Import the validator from "${ROOT_ENTRY}" and drop the "AjvClass" option.`,
+    ]);
+  });
+  it.each([
+    'http://json-schema.org/draft-07/schema/',
+    'http://json-schema.org/draft-07/schema#/',
+    'http://www.json-schema.org/draft-07/schema#',
+    'ftp://json-schema.org/draft-07/schema#',
+    'HTTP://json-schema.org/draft-07/schema#',
+  ])('reads %s as a meta-schema of its own, not as a misspelling', ($schema) => {
+    expect(stacks(validator2020, { $schema, type: 'string' }, 'a')).toEqual([
+      `${unsupported($schema)} ${ADD_META_SCHEMA}`,
+    ]);
+  });
+  it('validates against a meta-schema passed under the other scheme of a draft, without calling it misspelled', () => {
+    const $schema = 'https://json-schema.org/draft-07/schema';
+    const custom = customizeValidator2020({ additionalMetaSchemas: [{ $id: $schema, type: 'object' }] });
+
+    expect(stacks(custom, { $schema, type: 'string' }, 1)).toEqual(['must be string']);
+  });
   it('is the validationError of rawValidation(), which validates nothing', () => {
     expect(validator.rawValidation({ $schema: JSON_SCHEMA_DRAFT_2020_12, type: 'string' }, 1)).toEqual({
       errors: undefined,
@@ -218,6 +313,22 @@ describe('a schema declaring a draft the validator does not support', () => {
   ])('compileSchemaValidatorsCode() with %s names the Ajv class to pass for %s', (_, $schema, options, module) => {
     expect(() => compileSchemaValidatorsCode({ $schema, type: 'string' }, options)).toThrow(
       new Error(`${unsupported($schema)} Pass the Ajv class of "${module}" as the "AjvClass" option.`),
+    );
+  });
+  it('compileSchemaValidatorsCode() says that a `$schema` misspells the one of the draft its Ajv class checks', () => {
+    const $schema = 'https://json-schema.org/draft-07/schema#';
+
+    expect(() => compileSchemaValidatorsCode({ $schema, type: 'string' })).toThrow(
+      new Error(`${unsupported($schema)} It misspells "${DRAFT_07_ID}".`),
+    );
+  });
+  it('compileSchemaValidatorsCode() says that a `$schema` misspells the one of another draft, and names the Ajv class to pass for it', () => {
+    const $schema = 'http://json-schema.org/draft/2020-12/schema';
+
+    expect(() => compileSchemaValidatorsCode({ $schema, type: 'string' })).toThrow(
+      new Error(
+        `${unsupported($schema)} It misspells "${JSON_SCHEMA_DRAFT_2020_12}". Pass the Ajv class of "ajv/dist/2020" as the "AjvClass" option.`,
+      ),
     );
   });
   it('compileSchemaValidatorsCode() asks for the meta-schema of a draft no entry point has a validator for', () => {

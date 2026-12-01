@@ -20,7 +20,11 @@ Each exports a ready validator as its default export, the [`customizeValidator()
 import validator, { customizeValidator } from '@rjsf/validator-ajv8/2020';
 ```
 
-A validator handed a schema whose `$schema` names a draft it has no meta schema for reports that as its one error on every validation, naming the entry point to import the validator from, and validates nothing. `compileSchemaValidators()` throws that error, naming the Ajv class to pass as `AjvClass`.
+A validator handed a schema whose `$schema` names a draft it has no meta schema for reports that as its one error on every validation, and validates nothing.
+The error says what to change. For draft-07, 2019-09 and 2020-12 it names the entry point to import the validator from, and for a validator built with an `AjvClass` option it also says to drop the option.
+For any other `$schema`, such as draft-06, draft-04 or a meta schema of your own, it asks for the meta schema in the `additionalMetaSchemas` option.
+For a `$schema` that differs from the one of draft-07, 2019-09 or 2020-12 only in `http` for `https` or the reverse, it names the `$schema` that one misspells.
+`compileSchemaValidators()` throws that error, naming the Ajv class to pass as `AjvClass` in place of the entry point.
 See [JSON Schema versions](../json-schema/versions.md) for which draft each validator checks.
 
 ## APIs
