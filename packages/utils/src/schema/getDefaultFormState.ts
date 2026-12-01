@@ -2710,8 +2710,9 @@ function foldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
 
 /** Returns the seeds of a tuple's position at `index`. Beside a `prefixItems` tuple, a chain whose `items` is one schema
  * beside no `prefixItems` of its own describes every item, so it seeds the position too, as `getRenderedOptionSchema()`
- * meets a list's `items` into each position an option's tuple declares. A draft-07 tuple's positions are seeded by its
- * tuple `items` alone, though `getRenderedOptionSchema()` meets a list's `items` into them too
+ * meets a list's `items` into each position an option's tuple declares. A draft-07 tuple's positions are seeded only by
+ * the chains holding a tuple `items`, see `tupleSeeds()`, though `getRenderedOptionSchema()` meets a list's `items` into
+ * them too
  */
 function positionSeeds<S extends StrictRJSFSchema>(view: DefaultsView<S>, index: number): Seed[] {
   const isPrefixTuple = Array.isArray(view.schema.prefixItems);
