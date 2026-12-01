@@ -6,7 +6,7 @@ import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 import Form from '../src/index.ts';
-import type { FormProps } from '../src/index.ts';
+import type { FormProps, FormRef } from '../src/index.ts';
 import { createFormRef, fieldErrorsById, handleOf, input, submitForm } from './testUtils.tsx';
 
 const user = userEvent.setup();
@@ -1159,6 +1159,7 @@ describe('a form controlled through formData', () => {
           interface Shape {
             kind?: string;
             x?: string;
+            w?: string;
             y?: string;
             z?: string;
           }
@@ -1362,6 +1363,151 @@ describe('a form controlled through formData', () => {
             await pick('A');
 
             expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { x: true } } });
+          });
+
+          describe('after a reset', () => {
+            interface Holder {
+              addr: Shape;
+            }
+            const withOwnField = (held: Shape): Shape => (held.kind === 'b' ? withY(held) : { ...held, x: 'X' });
+            // Options the data doesn't tell apart, so the option a baseline is under is the one the form kept for it
+            const unnamed: RJSFSchema = {
+              oneOf: [
+                { title: 'A', type: 'object', properties: { x: { type: 'string' }, w: { type: 'string' } } },
+                { title: 'B', type: 'object', properties: { y: { type: 'string' }, z: { type: 'string' } } },
+              ],
+            };
+            function renderUnnamed(change: (held: Shape) => Shape) {
+              const ref = createFormRef<Holder>();
+              const { container } = render(
+                <Parent<Holder>
+                  ref={ref}
+                  schema={holderOf(unnamed)}
+                  initial={{ addr: { x: 'one' } }}
+                  change={({ addr }) => ({ addr: change(addr) })}
+                />,
+              );
+              return { ref, container };
+            }
+            const resetToSaved = (form: FormRef<Holder>) => form.reset(jsonCopy(form.getFormData()));
+            const shownOption = () => screen.getByRole('combobox');
+
+            interface ResetCase {
+              reset: (form: FormRef<Holder>) => void;
+              shown: string;
+              other: string;
+              set: { id: string; value: string };
+              back: object;
+            }
+
+            it.each<[string, ResetCase]>([
+              [
+                'reset()',
+                {
+                  reset: (form) => form.reset(),
+                  shown: 'B',
+                  other: 'A',
+                  set: { id: 'root_addr_x', value: 'X' },
+                  back: { y: true },
+                },
+              ],
+              [
+                'reset(saved) with the data under the option switched to',
+                {
+                  reset: resetToSaved,
+                  shown: 'B',
+                  other: 'A',
+                  set: { id: 'root_addr_x', value: 'X' },
+                  back: { y: true },
+                },
+              ],
+              [
+                'reset(saved) with the data under the option switched from',
+                {
+                  reset: (form) => form.reset({ addr: { kind: 'a' } }),
+                  shown: 'A',
+                  other: 'B',
+                  set: { id: 'root_addr_y', value: 'FOO' },
+                  back: { x: true },
+                },
+              ],
+            ])(
+              'holds at an object the user switched to another option after %s, the field the parent set in it included',
+              async (_, { reset, shown, other, set, back }) => {
+                const whole = { kind: true, x: true, y: true };
+                const { ref, container } = renderHolder('oneOf', withOwnField);
+                await pick('B');
+                act(() => reset(handleOf(ref)));
+                expect(shownOption()).toHaveDisplayValue(shown);
+                await user.click(changeButton());
+                expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
+                await pick(other);
+                expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: whole } });
+
+                await user.click(changeButton());
+
+                expect(input(container, set.id)).toHaveValue(set.value);
+                expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: whole } });
+
+                await pick(shown);
+
+                expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: back } });
+              },
+            );
+
+            it('holds at an object the user switched away from the option reset(saved) kept, where its data names neither', async () => {
+              const { ref, container } = renderUnnamed((held) => ({ ...held, w: 'W' }));
+              await pick('B');
+              act(() => resetToSaved(handleOf(ref)));
+              expect(shownOption()).toHaveDisplayValue('B');
+              expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
+              await pick('A');
+              await user.type(input(container, 'root_addr_x'), 'mine');
+
+              await user.click(changeButton());
+
+              expect(input(container, 'root_addr_w')).toHaveValue('W');
+              expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { x: true, w: true } } });
+
+              await pick('B');
+
+              expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { y: true, z: true } } });
+            });
+
+            it('holds at an object the user switched away from the option reset() went back to, where its data names neither', async () => {
+              const { ref, container } = renderUnnamed((held) => ({ ...held, w: 'W' }));
+              await pick('B');
+              act(() => resetToSaved(handleOf(ref)));
+              await pick('A');
+              act(() => handleOf(ref).reset());
+              expect(shownOption()).toHaveDisplayValue('B');
+              expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
+              await pick('A');
+              await user.type(input(container, 'root_addr_x'), 'mine');
+
+              await user.click(changeButton());
+
+              expect(input(container, 'root_addr_w')).toHaveValue('W');
+              expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { x: true, w: true } } });
+
+              await pick('B');
+
+              expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { y: true, z: true } } });
+            });
+
+            it('follows the parent field by field once the user switched back to the option reset(saved) kept', async () => {
+              const { ref, container } = renderUnnamed((held) => ({ ...held, z: 'Z' }));
+              await pick('B');
+              act(() => resetToSaved(handleOf(ref)));
+              await pick('A');
+              await pick('B');
+              expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { y: true, z: true } } });
+
+              await user.click(changeButton());
+
+              expect(input(container, 'root_addr_z')).toHaveValue('Z');
+              expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { y: true } } });
+            });
           });
         });
 
