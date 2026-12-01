@@ -29,7 +29,7 @@ The new `getValidationSchemas(rootSchema)` lists what is compiled: the root, a `
 +const schemaMap = getValidationSchemas(rootSchema);
 ```
 
-A schema a merge makes has no place in the root and is not compiled. An option made by merging two lists, such as the `oneOf`s of two `patternProperties` matching the same key, is scored against each option it was built from, each compiled; an option a `customMergeAllOf` rewrites throws `No precompiled validator function was found` when the form scores it, as in 6.11.0. The error names the subschema when the schema it has no function for is a `$ref`.
+A schema a merge makes has no place in the root and is not compiled. An option made by merging two lists, such as the `oneOf`s of two `patternProperties` matching the same key, is scored against each option it was built from, each compiled; an option a `customMergeAllOf` rewrites throws `No precompiled validator function was found` when the form scores it, as in 6.11.0, and so does an option of a list both options of a merged pair declare below it, as for one of its properties. The error names the subschema when the schema it has no function for is a `$ref`.
 
 A subschema the root holds in several places, as a schema module that reuses one object holds it, is compiled at each place, so code compiled from the module serves an equal copy of it, such as its JSON, and the other way round, as in 6.11.0.
 
