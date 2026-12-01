@@ -338,9 +338,29 @@ export function retrieveFieldFor<S extends StrictRJSFSchema, F extends FormConte
   data: unknown,
   depData: unknown,
 ): { schema: S; plan: MergePlan<S> } {
-  const { graph, seeds } = field;
-  const plan = buildPlan<S, F>({ context, graph, seeds, data, depData, policy: ownPolicy<S, F>(context, root, field) });
+  const plan = planFieldFor<S, F>(context, root, field, data, depData);
   return { schema: buildView<S, F>(context, root, field, data, false, plan), plan };
+}
+
+/** The plan `retrieveFieldFor()` merges the field's schema from, for a caller that reads what the plan merged and not
+ * the schema
+ *
+ * @param context - The `SchemaContext` that will be forwarded to all the APIs
+ * @param root - The graph of the root the field is retrieved in
+ * @param field - The provenance of the field
+ * @param data - The field's data
+ * @param depData - The data the field's conditions are checked against and its `dependencies` qualify against
+ * @returns - The plan of the field
+ */
+export function planFieldFor<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  root: SchemaGraph<S>,
+  field: Provenance<S>,
+  data: unknown,
+  depData: unknown,
+): MergePlan<S> {
+  const { graph, seeds } = field;
+  return buildPlan<S, F>({ context, graph, seeds, data, depData, policy: ownPolicy<S, F>(context, root, field) });
 }
 
 /** Returns the field `schema` is the schema of. An unstamped schema, or one stamped for another root, is a call root.

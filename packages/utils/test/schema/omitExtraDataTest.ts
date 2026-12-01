@@ -4,6 +4,7 @@ import { isValueEmpty } from '../../src/schema/omitExtraData.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
 import { DEPENDENCY_SPELLINGS } from '../testUtils/dependencySpellings.ts';
 import { PET_RESOURCE_SCHEMA } from '../testUtils/testData.ts';
+import looseSchema from './graph/looseSchema.ts';
 import type { TestValidatorType } from './types.ts';
 
 export default function omitExtraDataTest(testValidator: TestValidatorType) {
@@ -2374,6 +2375,24 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           };
           expect(omitExtraData({ validator: testValidator }, schema, schema, data)).toEqual(data);
         }
+      });
+    });
+
+    it('leaves out a dependentSchemas entry whose key only a dependencies entry the form does not read declares', () => {
+      const string = { type: 'string' } as const;
+      // The list is no entry `dependentSchemas` can hold, and is passed over
+      const schema = looseSchema({
+        type: 'object',
+        properties: { a: string },
+        patternProperties: { '^x$': string },
+        dependencies: { x: { properties: { y: string } } },
+        dependentSchemas: { y: { properties: { z: string } }, a: ['x'] },
+      });
+      // The `dependencies` entry is applied, as every one is, so `y` is kept: the form reads neither entry
+      expect(omitExtraData({ validator: testValidator }, schema, schema, { a: '1', x: '1', y: 'Y', z: 'Z' })).toEqual({
+        a: '1',
+        x: '1',
+        y: 'Y',
       });
     });
 

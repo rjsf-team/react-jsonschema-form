@@ -42,6 +42,7 @@ import { closestOption } from './getClosestMatchingOption.ts';
 import { getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
 import { mergeAllOf } from './graph/mergePlan.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
+import { provenanceOf } from './graph/provenance.ts';
 import { schemaFrom, schemaOfBoolean } from './graph/schemaFrom.ts';
 import resolveConstantOptions from './resolveConstantOptions.ts';
 import retrieveSchema, {
@@ -49,7 +50,7 @@ import retrieveSchema, {
   fieldOf,
   joinOptionExtraKeys,
   resolveOwnRef,
-  retrieveFieldFor,
+  planFieldFor,
 } from './retrieveSchema.ts';
 import { DEPENDENCY_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS } from './schemaKeywords.ts';
 
@@ -487,22 +488,49 @@ export default function omitExtraData<
     return handleOneOf(anyOf, childSchema, source, target, path, shown);
   }
 
-  /** Whether the form leaves unread the `dependentSchemas` entry `entry` of `key`, which the field of `schemaDef` holds
-   * itself or through a schema merged into it: the merge plan of the field, built for `source` as `retrieveSchema()`
-   * builds it, merged a schema holding the entry and not the entry, see `applyDependencies()` in the plan. An entry no
-   * schema the plan merged holds, such as one an `allOf` merge built from two, is not known to be unread
+  /** Returns the `dependentSchemas` entries the form leaves unread of those the field of `schemaDef` holds, itself or
+   * through a schema merged into it: the merge plan of the field, built for `source` as `retrieveSchema()` builds it,
+   * merged a schema holding the entry and not the entry, see `applyDependencies()` in the plan. An entry no schema the
+   * plan merged holds, such as one an `allOf` merge built from two, is not known to be unread
    */
-  function isUnread(schemaDef: S, source: unknown, key: string, entry: unknown): boolean {
+  function unreadEntries(schemaDef: S, source: unknown): Set<unknown> {
     const root = parseSchemaGraph<S>(rootSchema);
-    const { plan } = retrieveFieldFor<S, F>(context, root, fieldOf<S>(root, schemaDef), source, source);
+    const plan = planFieldFor<S, F>(context, root, fieldOf<S>(root, schemaDef), source, source);
     const { graph } = plan;
-    const held = [...plan.set].map((holder) => {
+    const unread = new Set<unknown>();
+    const read = new Set<unknown>();
+    for (const holder of plan.set) {
       const node = graph.node(holder);
       const entries: unknown = node.kind === 'schema' ? node.raw[DEPENDENT_SCHEMAS_KEY] : undefined;
-      return isObject(entries) && entries[key] === entry ? graph.child(holder, DEPENDENT_SCHEMAS_KEY, key) : undefined;
-    });
-    const merged = held.filter((child) => child !== undefined);
-    return merged.length > 0 && !merged.some((child) => plan.set.has(child));
+      for (const [key, entry] of Object.entries(isObject(entries) ? entries : {})) {
+        const merged = graph.child(holder, DEPENDENT_SCHEMAS_KEY, key);
+        if (merged !== undefined) {
+          (plan.set.has(merged) ? read : unread).add(entry);
+        }
+      }
+    }
+    read.forEach((entry) => unread.delete(entry));
+    return unread;
+  }
+
+  /** Whether the plan of `schemaDef` applies the `dependentSchemas` entry of `key` it holds itself the moment it reads
+   * it, with no plan built to ask: `source` holds a value at `key`, and `schemaDef` declares `key` among its
+   * `properties` or declares none. That is the test `applyDependencies()` puts an entry to before any other is applied,
+   * against the `properties` of the node providing them, which is the node itself where it holds no `$ref`. A schema
+   * `retrieveSchema()` handed out is planned as the field it came from, whose `properties` are not its own, so it is
+   * left to the plan, as is an entry another schema holds
+   */
+  function isReadAtOnce(schemaDef: S, source: Record<string, unknown>, key: string, entry: unknown): boolean {
+    const entries: unknown = schemaDef[DEPENDENT_SCHEMAS_KEY];
+    const { properties } = schemaDef;
+    return (
+      isObject(entries) &&
+      entries[key] === entry &&
+      source[key] !== undefined &&
+      !(REF_KEY in schemaDef) &&
+      provenanceOf<S>(schemaDef) === undefined &&
+      (!isObject(properties) || Object.hasOwn(properties, key))
+    );
   }
 
   /** Applies schema-based `dependencies` and `dependentSchemas` from `schema` to `source`, merging each active
@@ -510,9 +538,10 @@ export default function omitExtraData<
    * schema dependencies are processed. A dependency is considered active when its trigger key is
    * present on `source`.
    *
-   * A `dependentSchemas` entry the form is known to leave unread, see `isUnread()`, is not applied: its fields never
-   * render, so their data is not kept. Every active `dependencies` entry is applied, which keeps the data released
-   * forms keep.
+   * A `dependentSchemas` entry the form is known to leave unread, see `unreadEntries()`, is not applied: its fields
+   * never render, so their data is not kept. The plan that says so is built once for the object, and only where an
+   * entry is not read at once, see `isReadAtOnce()`. Every active `dependencies` entry is applied, which keeps the
+   * data released forms keep.
    *
    * @param childSchema - The schema potentially containing a `dependencies` or `dependentSchemas` keyword
    * @param schemaDef - The schema as written that `childSchema` was merged from
@@ -532,13 +561,16 @@ export default function omitExtraData<
       return target;
     }
     let result = target;
+    let unread: Set<unknown> | undefined;
     for (const keyword of DEPENDENT_SCHEMA_KEYWORDS) {
       for (const [key, deps] of Object.entries(childSchema[keyword] ?? {})) {
         // Skip property dependencies (string arrays); only process schema dependencies.
+        const active = Object.hasOwn(source, key) && !Array.isArray(deps);
         if (
-          Object.hasOwn(source, key) &&
-          !Array.isArray(deps) &&
-          (keyword === DEPENDENCIES_KEY || !isUnread(schemaDef, source, key, deps))
+          active &&
+          (keyword === DEPENDENCIES_KEY ||
+            isReadAtOnce(schemaDef, source, key, deps) ||
+            !(unread ??= unreadEntries(schemaDef, source)).has(deps))
         ) {
           result = omit(deps, source, path, result, false);
         }
