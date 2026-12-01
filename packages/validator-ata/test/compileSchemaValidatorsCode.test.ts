@@ -182,6 +182,17 @@ describe('compileSchemaValidatorsCode', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  test("throws under patternFallback 'reject' for a pattern outside ata's linear-time engine", () => {
+    const backtracking = { type: 'object', properties: { s: { type: 'string', pattern: '^(a+)+\\1$' } } } as RJSFSchema;
+    const options = { ataOptionsOverrides: { patternFallback: 'reject' as const } };
+    expect(() => compileSchemaValidatorsCode(backtracking, options)).toThrow(
+      'at #/properties/s/pattern is outside the linear-time engine and would run on a RegExp that can backtrack',
+    );
+    expect(() => compileSchemaValidatorsCode(backtracking)).not.toThrow();
+    const linear = { type: 'object', properties: { s: { type: 'string', pattern: '^a+$' } } } as RJSFSchema;
+    expect(() => compileSchemaValidatorsCode(linear, options)).not.toThrow();
+  });
+
   test('reads a $ref to a root $id that is only a fragment ata does not read as an anchor, such as #1, as the root', () => {
     // The runtime validator reads `$ref: '#1'` as naming nothing and fails data reaching it
     const form = { $id: '#1', type: 'object', properties: { a: { type: 'string' }, n: { $ref: '#1' } } } as RJSFSchema;

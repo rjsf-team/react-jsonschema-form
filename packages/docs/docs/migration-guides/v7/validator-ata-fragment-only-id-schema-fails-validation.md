@@ -1,6 +1,6 @@
 ---
 title: An ata extra schema whose only $id is a fragment fails validation
-description: "An extra schema whose only `$id` is a fragment other than `#` has no `$id` to register under, so every validation fails: from `ata-validator` 1.64.0 for anchors such as `#frag`, from 1.65.0 for every such fragment. Remove it, or give it a full `$id`."
+description: "An extra schema whose only `$id` is a fragment other than `#` registers under no `$id`, so every validation fails: from `ata-validator` 1.64.0 for anchors such as `#frag`, from 1.65.0 for any. Remove it, give it a full `$id`, or key it in a `schemas` record."
 packages: ['@rjsf/validator-ata']
 uses: [custom-validator]
 schema: [refs]

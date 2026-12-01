@@ -16,9 +16,9 @@ export { compileSchemaValidatorsCode };
  * @param [options={}] - The `CustomValidatorOptionsType` to compile with: the options of `customizeValidator()`, which
  *        have limits: `extenderFn`, extra schemas without an `$id`, the `ataOptionsOverrides` keys `coerceTypes`,
  *        `removeAdditional` and `keywords`, and a `patternFallback` function cannot be carried into the generated file
- *        and are ignored with a warning, the generated file never fills in `default` values, and
- *        `suppressDuplicateFiltering` belongs to `createPrecompiledValidator()`. See `compileSchemaValidatorsCode()` for
- *        details.
+ *        and are ignored with a warning, `patternFallback: 'reject'` makes the compile throw for a pattern outside ata's
+ *        linear-time engine, the generated file never fills in `default` values, and `suppressDuplicateFiltering`
+ *        belongs to `createPrecompiledValidator()`. See `compileSchemaValidatorsCode()` for details.
  */
 export default function compileSchemaValidators<S extends StrictRJSFSchema = RJSFSchema>(
   schema: S,
