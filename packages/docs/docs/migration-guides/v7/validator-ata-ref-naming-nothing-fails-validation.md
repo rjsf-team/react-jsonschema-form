@@ -35,8 +35,6 @@ Point each such `$ref` at a schema, register the document it names, or remove it
  };
 ```
 
-With 1.66.0, `isValid()` also gets a condition wrong below a property whose name holds a lone surrogate, such as `'a\uD800b'`. ata resolves the pointer rjsf builds to such a condition as naming nothing, so `isValid()` rejects every value. An `if`, `oneOf` or `anyOf` below such a property is then read as never matching: the form shows the `else` branch of an `if`, and can pick the wrong `oneOf` or `anyOf` option. Validating the whole form is not affected, and a precompiled validator gets the condition right. This is fixed in ata by [ata-core/ata-validator#153](https://github.com/ata-core/ata-validator/pull/153) and ships in a later `ata-validator` release.
-
 ## Verify
 
 - Validation reports the errors your data has, and no `cannot resolve $ref` error.
