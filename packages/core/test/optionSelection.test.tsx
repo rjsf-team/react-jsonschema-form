@@ -4895,6 +4895,38 @@ describe('option selection as form state', () => {
           'German',
         ]);
       });
+      it.each<[string, RJSFSchema, UiSchema]>([
+        ['ui:field', {}, { 'ui:field': 'Wrapper' }],
+        ['$id', { $id: 'Wrapper' }, {}],
+      ])('inside the option a field rendering SchemaField named over the union by %s renders', (_, id, named) => {
+        function Wrapper(props: FieldProps) {
+          const { SchemaField } = props.registry.fields;
+          return <SchemaField {...props} />;
+        }
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: {
+            p: {
+              ...id,
+              oneOf: [
+                { title: 'Lang', type: 'string', oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] },
+                { title: 'Num', type: 'number' },
+              ],
+            },
+          },
+        };
+        const { node } = createFormComponent({
+          schema,
+          uiSchema: { p: { ...named, oneOf: [{ oneOf: entries }, {}] } },
+          fields: { Wrapper },
+        });
+
+        expect([...selectOf(node, 'root_p').options].map((option) => option.textContent)).toEqual([
+          '',
+          'English',
+          'German',
+        ]);
+      });
       it('as a field named over it rendering SchemaField with a copy of its entries', () => {
         function Wrapper(props: FieldProps) {
           const { SchemaField } = props.registry.fields;

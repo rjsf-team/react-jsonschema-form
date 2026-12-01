@@ -456,7 +456,10 @@ function createFieldWidgetResolver<
     const uiField = resolveUiField(isRefCycle, namedAbove, ownUiSchema, selectSchemaInfo.schema.$id, fields);
     // A select of constants reads each option's entry by its position, where an option field orders them itself, and a
     // field named above for this path whose `SchemaField` ordered them was handed them ordered already. Told by that
-    // `SchemaField` rather than by the entries' mark, which a field copying its `uiSchema` doesn't keep
+    // `SchemaField` rather than by the entries' mark, which a field copying its `uiSchema` doesn't keep.
+    // shortcut: entries `resolveUiSchema()` fills from `ui:definitions` for a schema already narrowed, as an option's or
+    // an array item's is, sit at the narrowed positions, so ordering moves them onto other options; upgrade by merging
+    // them at the written positions
     const namedField = uiField?.namedField;
     const ordersEntries =
       entriesOrderedAbove ||
