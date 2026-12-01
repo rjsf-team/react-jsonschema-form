@@ -4,7 +4,6 @@
 
 import type { ReactNode } from 'react';
 import { QuestionCircleOutlined } from '@ant-design/icons';
-import type { FieldTemplateProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import {
   getTemplates,
   getUiOptions,
@@ -14,6 +13,7 @@ import {
   templateLabelFor,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { FieldTemplateProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { Form } from 'antd';
 
 import { DEFAULT_LABEL_COL, DEFAULT_WRAPPER_COL } from '../../formContext.ts';

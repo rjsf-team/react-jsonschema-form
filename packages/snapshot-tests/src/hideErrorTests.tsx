@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
-import type { FormProps } from '@rjsf/core';
 import { generateWidgets } from '@rjsf/core';
+import type { FormProps } from '@rjsf/core';
 import type { RegistryWidgetsType, RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { cleanup, render } from '@testing-library/react';

@@ -1,12 +1,3 @@
-import type {
-  MergedClassMap,
-  Registry,
-  RJSFSchema,
-  TemplatesType,
-  UiSchema,
-  UiSchemaDefinitions,
-  ValidatorType,
-} from '../src/index.ts';
 import {
   createSchemaUtils,
   mergeOptionDefinitions,
@@ -16,6 +7,15 @@ import {
   retrieveSchema,
   RJSF_REF_KEY,
   UI_DEFINITION_ORIGIN_KEY,
+} from '../src/index.ts';
+import type {
+  MergedClassMap,
+  Registry,
+  RJSFSchema,
+  TemplatesType,
+  UiSchema,
+  UiSchemaDefinitions,
+  ValidatorType,
 } from '../src/index.ts';
 import looseSchema from './schema/graph/looseSchema.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';

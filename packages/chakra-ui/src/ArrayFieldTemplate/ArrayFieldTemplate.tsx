@@ -1,5 +1,4 @@
 import { Box, Grid, GridItem } from '@chakra-ui/react';
-import type { ArrayFieldTemplateProps, StrictRJSFSchema, RJSFSchema, FormContextType } from '@rjsf/utils';
 import {
   getArrayDescription,
   getContainerAttributes,
@@ -8,6 +7,7 @@ import {
   buttonId,
   titleDrawsOptionalDataControl,
 } from '@rjsf/utils';
+import type { ArrayFieldTemplateProps, StrictRJSFSchema, RJSFSchema, FormContextType } from '@rjsf/utils';
 
 export default function ArrayFieldTemplate<
   T = unknown,

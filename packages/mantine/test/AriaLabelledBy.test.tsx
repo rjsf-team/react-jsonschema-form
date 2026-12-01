@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import type { MantineThemeComponents } from '@mantine/core';
 import { createTheme, MantineProvider, STYLE_PROPS_DATA, Tooltip } from '@mantine/core';
-import type { FormValidation, GenericObjectType, RJSFSchema, UiSchema } from '@rjsf/utils';
+import type { MantineThemeComponents } from '@mantine/core';
 import { titleId } from '@rjsf/utils';
+import type { FormValidation, GenericObjectType, RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';

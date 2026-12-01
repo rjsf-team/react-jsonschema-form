@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '@rjsf/utils';
 import { createSchemaUtils, schemaKey, SHARED_COPY_ID } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
 import { Validator } from 'ata-validator';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -13,8 +13,8 @@ import pointerValidationTests, {
 import precompiledCoverageTests from '../../utils/test/testUtils/precompiledCoverageTests.ts';
 import sharedCopyScoringTests from '../../utils/test/testUtils/sharedCopyScoringTests.ts';
 import { compileSchemaValidatorsCode } from '../src/compileSchemaValidators.ts';
-import type { CustomValidatorOptionsType } from '../src/index.ts';
 import { createPrecompiledValidator, customizeValidator } from '../src/index.ts';
+import type { CustomValidatorOptionsType } from '../src/index.ts';
 import loadModule from './harness/loadModule.ts';
 
 const schema: RJSFSchema = {

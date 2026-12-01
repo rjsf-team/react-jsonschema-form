@@ -26956,6 +26956,7 @@ label[data-shrink=false]+.MuiInputBase-formControl .emotion-8:focus::-ms-input-p
   overflow: hidden;
   padding: 0;
   line-height: 11px;
+  max-width: 0;
   -webkit-transition: width 150ms cubic-bezier(0.0, 0, 0.2, 1) 0ms;
   transition: width 150ms cubic-bezier(0.0, 0, 0.2, 1) 0ms;
 }
@@ -27826,6 +27827,7 @@ label[data-shrink=false]+.MuiInputBase-formControl .emotion-7:focus::-ms-input-p
   overflow: hidden;
   padding: 0;
   line-height: 11px;
+  max-width: 0;
   -webkit-transition: width 150ms cubic-bezier(0.0, 0, 0.2, 1) 0ms;
   transition: width 150ms cubic-bezier(0.0, 0, 0.2, 1) 0ms;
 }
@@ -28394,6 +28396,7 @@ label[data-shrink=false]+.MuiInputBase-formControl .emotion-8:focus::-ms-input-p
   overflow: hidden;
   padding: 0;
   line-height: 11px;
+  max-width: 0;
   -webkit-transition: width 150ms cubic-bezier(0.0, 0, 0.2, 1) 0ms;
   transition: width 150ms cubic-bezier(0.0, 0, 0.2, 1) 0ms;
 }

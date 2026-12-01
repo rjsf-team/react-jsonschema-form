@@ -1,4 +1,3 @@
-import type { ErrorSchema, FieldPath, FieldPathList, GenericObjectType, ValidationData } from '@rjsf/utils';
 import {
   ERRORS_KEY,
   fieldPathFromList,
@@ -12,6 +11,7 @@ import {
   setByPath,
   setOwn,
 } from '@rjsf/utils';
+import type { ErrorSchema, FieldPath, FieldPathList, GenericObjectType, ValidationData } from '@rjsf/utils';
 
 import { ADDITIONAL_PROPERTY_KEY_REMOVE } from './constants.ts';
 import { copyAlongPath, getAt, isPathPrefix, replaceErrorSchemaNode } from './dataPaths.ts';

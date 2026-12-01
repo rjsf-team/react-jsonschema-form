@@ -1,12 +1,12 @@
-import type { JsxStyleProps } from '@chakra-ui/react';
 import { defaultSystem } from '@chakra-ui/react';
+import type { JsxStyleProps } from '@chakra-ui/react';
+import { isObject } from '@rjsf/utils';
 import type {
   GlobalUISchemaOptionsExtensions,
   ReservedUiOptionName,
   ThemeGlobalUISchemaOptions,
   UiSchema,
 } from '@rjsf/utils';
-import { isObject } from '@rjsf/utils';
 
 /** The options this theme reads from `ui:globalOptions`, beyond the ones RJSF reads */
 export interface ChakraGlobalUiOptionsKeys {

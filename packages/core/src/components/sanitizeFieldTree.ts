@@ -1,15 +1,3 @@
-import type {
-  FieldFill,
-  FieldPath,
-  FieldPathList,
-  FormContextType,
-  FormFieldState,
-  GenericObjectType,
-  RegistryFieldsType,
-  SchemaUtilsType,
-  StrictRJSFSchema,
-  UiSchema,
-} from '@rjsf/utils';
 import {
   ADDITIONAL_PROPERTIES_KEY,
   ADDITIONAL_PROPERTY_FLAG,
@@ -63,14 +51,26 @@ import {
   unsetByPath,
   withoutFieldOptions,
 } from '@rjsf/utils';
+import type {
+  FieldFill,
+  FieldPath,
+  FieldPathList,
+  FormContextType,
+  FormFieldState,
+  GenericObjectType,
+  RegistryFieldsType,
+  SchemaUtilsType,
+  StrictRJSFSchema,
+  UiSchema,
+} from '@rjsf/utils';
 
 import { copyAlongPath, getAt, isPathPrefix } from './dataPaths.ts';
 import type { FieldEdit, SwitchedFrom } from './formState.ts';
 import { clearsIn, emptyValue } from './keepClears.ts';
-import type { ContainerKeyMove, KeyMove } from './keyMove.ts';
 import { moveOfItems } from './keyMove.ts';
-import type { UiStateReader } from './uiState.ts';
+import type { ContainerKeyMove, KeyMove } from './keyMove.ts';
 import { asFieldValue, fieldStateOf, optionListKey, retrievedOptionsOf, shownOption } from './uiState.ts';
+import type { UiStateReader } from './uiState.ts';
 
 /** The data the form fills `data` with on its first render, with the schema utilities and uiSchema `tree` is built
  * with, under the options `fieldState` says its fields show

@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
-import type { FieldProps, FormContextType, ErrorSchema, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { fieldPathToName, getUiOptions, optionsList, resolveWidget, TranslatableString } from '@rjsf/utils';
+import type { FieldProps, FormContextType, ErrorSchema, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import {
   booleanListsConstantOptions,

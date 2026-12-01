@@ -1,3 +1,4 @@
+import { createSchemaUtils, getByPath, isPlainObject, noop, optionDescriptionId, ROOT_FIELD_PATH } from '@rjsf/utils';
 import type {
   DefaultFormStateBehavior,
   FieldProps,
@@ -11,9 +12,8 @@ import type {
   UiSchema,
   WidgetProps,
 } from '@rjsf/utils';
-import { createSchemaUtils, getByPath, isPlainObject, noop, optionDescriptionId, ROOT_FIELD_PATH } from '@rjsf/utils';
-import type { ValidatorFunctions } from '@rjsf/validator-ajv8';
 import { createPrecompiledValidator, customizeValidator } from '@rjsf/validator-ajv8';
+import type { ValidatorFunctions } from '@rjsf/validator-ajv8';
 import { compileSchemaValidatorsCode } from '@rjsf/validator-ajv8/compileSchemaValidators';
 import { act, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';

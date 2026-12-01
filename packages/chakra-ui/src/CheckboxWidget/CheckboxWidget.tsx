@@ -1,7 +1,6 @@
 import type { FocusEvent } from 'react';
-import type { CheckboxCheckedChangeDetails } from '@chakra-ui/react';
 import { Text } from '@chakra-ui/react';
-import type { WidgetProps, StrictRJSFSchema, RJSFSchema, FormContextType } from '@rjsf/utils';
+import type { CheckboxCheckedChangeDetails } from '@chakra-ui/react';
 import {
   getControlAttributes,
   getTemplates,
@@ -12,6 +11,7 @@ import {
   widgetDrawsLabelText,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { WidgetProps, StrictRJSFSchema, RJSFSchema, FormContextType } from '@rjsf/utils';
 
 import { Checkbox } from '../components/ui/checkbox.tsx';
 import { Field, RequiredMarker } from '../components/ui/field.tsx';

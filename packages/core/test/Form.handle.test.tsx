@@ -1,11 +1,11 @@
-import type { RJSFSchema, RJSFValidationError, WidgetProps } from '@rjsf/utils';
 import { optionId } from '@rjsf/utils';
+import type { RJSFSchema, RJSFValidationError, WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { act, render } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
-import type { FormRef, FormProps } from '../src/index.ts';
 import Form, { withTheme } from '../src/index.ts';
+import type { FormRef, FormProps } from '../src/index.ts';
 import { createFormComponent, createFormRef, handleOf } from './testUtils.tsx';
 
 const schema: RJSFSchema = { type: 'object', properties: { name: { type: 'string' } } };

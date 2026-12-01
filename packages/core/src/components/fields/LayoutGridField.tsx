@@ -1,16 +1,5 @@
 import type { ComponentType, ReactNode } from 'react';
 import { use, useCallback, useEffect, useInsertionEffect, useMemo, useRef } from 'react';
-import type {
-  FieldProps,
-  FieldPath,
-  FormContextType,
-  GenericObjectType,
-  RJSFSchema,
-  Registry,
-  SchemaUtilsType,
-  StrictRJSFSchema,
-  UiSchema,
-} from '@rjsf/utils';
 import {
   ADDITIONAL_PROPERTY_FLAG,
   getByPath,
@@ -46,11 +35,21 @@ import {
   UI_OPTIONS_KEY,
   ITEMS_KEY,
 } from '@rjsf/utils';
+import type {
+  FieldProps,
+  FieldPath,
+  FormContextType,
+  GenericObjectType,
+  RJSFSchema,
+  Registry,
+  SchemaUtilsType,
+  StrictRJSFSchema,
+  UiSchema,
+} from '@rjsf/utils';
 
 import fieldLabelForLog from '../../fieldLabelForLog.ts';
 import useSendBlur from '../../hooks/useSendBlur.ts';
 import useUiState from '../../hooks/useUiState.ts';
-import type { UiState, UiStateReader } from '../uiState.ts';
 import {
   heldOption,
   optionListKey,
@@ -59,6 +58,7 @@ import {
   retrievedOptionsOf,
   shownOption,
 } from '../uiState.ts';
+import type { UiState, UiStateReader } from '../uiState.ts';
 import AdditionalEntryContext from './AdditionalEntryContext.ts';
 import {
   declaresItems,
@@ -68,8 +68,8 @@ import {
   withoutOptionalControls,
 } from './fieldWidgetUtils.ts';
 import { lookUpUiField } from './namedField.ts';
-import type { ShownOption } from './ShownOptionContext.ts';
 import ShownOptionContext from './ShownOptionContext.ts';
+import type { ShownOption } from './ShownOptionContext.ts';
 import TemplateWarnEntryContext, { templateWarnEntry } from './TemplateWarnEntryContext.ts';
 
 /** The enumeration of the three different Layout GridTemplate type values

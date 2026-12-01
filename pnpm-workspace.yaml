@@ -25,6 +25,3 @@ packageExtensions:
       react-dom: '*'
 
 virtualStoreType: global
-
-minimumReleaseAgeExclude:
-  - '@x0k/json-schema-merge@1.3.0'

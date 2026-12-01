@@ -1,5 +1,4 @@
 import type { FocusEvent } from 'react';
-import type { WidgetProps, StrictRJSFSchema, RJSFSchema, FormContextType } from '@rjsf/utils';
 import {
   getCheckboxRequired,
   getControlAttributes,
@@ -8,6 +7,7 @@ import {
   hasWidgetErrors,
   widgetDrawsLabelText,
 } from '@rjsf/utils';
+import type { WidgetProps, StrictRJSFSchema, RJSFSchema, FormContextType } from '@rjsf/utils';
 import { Form } from 'react-bootstrap';
 
 export default function CheckboxWidget<

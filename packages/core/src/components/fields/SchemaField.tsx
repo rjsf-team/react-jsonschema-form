@@ -1,23 +1,5 @@
 import { use, useCallback, useMemo, memo } from 'react';
 import type { ReactElement } from 'react';
-import type {
-  ErrorSchema,
-  Field,
-  FieldPath,
-  FieldPresentation,
-  FieldProps,
-  FieldTemplateProps,
-  FormContextType,
-  GlobalUISchemaOptions,
-  ObjectFieldPropertyRendering,
-  Registry,
-  RJSFSchema,
-  SchemaUtilsType,
-  StrictRJSFSchema,
-  UIOptionsType,
-  UiSchema,
-  Widget,
-} from '@rjsf/utils';
 import {
   ANY_OF_KEY,
   besideOptionsId,
@@ -65,6 +47,24 @@ import {
   UI_WIDGET_KEY,
   uiBooleanOption,
 } from '@rjsf/utils';
+import type {
+  ErrorSchema,
+  Field,
+  FieldPath,
+  FieldPresentation,
+  FieldProps,
+  FieldTemplateProps,
+  FormContextType,
+  GlobalUISchemaOptions,
+  ObjectFieldPropertyRendering,
+  Registry,
+  RJSFSchema,
+  SchemaUtilsType,
+  StrictRJSFSchema,
+  UIOptionsType,
+  UiSchema,
+  Widget,
+} from '@rjsf/utils';
 
 import fieldLabelForLog from '../../fieldLabelForLog.ts';
 import hasOptionLabels from '../../hasOptionLabels.ts';
@@ -76,7 +76,6 @@ import { retrievedOptionsOf, shownOption as pickShownOption } from '../uiState.t
 import type { UiState } from '../uiState.ts';
 import UiStateContext from '../UiStateContext.ts';
 import { fallbackUiType } from './FallbackField.tsx';
-import type { SelectSchemaInfo } from './fieldWidgetUtils.ts';
 import getFieldWidget, {
   booleanListsConstantOptions,
   fallbackValueUiSchema,
@@ -92,6 +91,7 @@ import getFieldWidget, {
   withoutUiWidget,
   withRenderedOptionEntries,
 } from './fieldWidgetUtils.ts';
+import type { SelectSchemaInfo } from './fieldWidgetUtils.ts';
 import getOptionFieldUiSchema from './getOptionFieldUiSchema.ts';
 import { isWrittenField, lookUpUiField, resolveNamedField, withoutNamedField } from './namedField.ts';
 import type { NamedFieldResolution } from './namedField.ts';
@@ -103,8 +103,8 @@ import { useSelectorsAbove } from './SelectorsAboveContext.ts';
 import ShownOptionContext from './ShownOptionContext.ts';
 import TemplateWarnEntryContext, { definitionRecordOf, useTemplateWarnEntry } from './TemplateWarnEntryContext.ts';
 import type { DefinitionRecord, TemplateWarnEntry } from './TemplateWarnEntryContext.ts';
-import type { ShownOptionField } from './useSchemaFieldPresentation.ts';
 import useSchemaFieldPresentation from './useSchemaFieldPresentation.ts';
+import type { ShownOptionField } from './useSchemaFieldPresentation.ts';
 
 /** The map of component type to FieldName */
 const COMPONENT_TYPES: Record<string, string> = {

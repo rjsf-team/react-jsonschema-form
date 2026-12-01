@@ -1,5 +1,5 @@
-import type { RJSFSchema, UiSchema } from '../src/index.ts';
 import { getInheritedOptionUiSchema } from '../src/index.ts';
+import type { RJSFSchema, UiSchema } from '../src/index.ts';
 
 describe('getInheritedOptionUiSchema()', () => {
   const schema: RJSFSchema = { anyOf: [{ type: 'string' }, { anyOf: [{ type: 'number' }, { type: 'boolean' }] }] };

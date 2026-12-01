@@ -1,11 +1,3 @@
-import type {
-  GlobalUISchemaOptions,
-  MergedClassMap,
-  Registry,
-  RJSFSchema,
-  TemplatesType,
-  UiSchema,
-} from '../src/index.ts';
 import {
   ADDITIONAL_PROPERTY_FLAG,
   createSchemaUtils,
@@ -14,6 +6,14 @@ import {
   ROOT_FIELD_PATH,
   shouldRenderOptionalField,
   toFieldPath,
+} from '../src/index.ts';
+import type {
+  GlobalUISchemaOptions,
+  MergedClassMap,
+  Registry,
+  RJSFSchema,
+  TemplatesType,
+  UiSchema,
 } from '../src/index.ts';
 import {
   getOptionalDataControlsType,

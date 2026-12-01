@@ -1,5 +1,5 @@
-import type { FieldProps, RJSFSchema } from '@rjsf/utils';
 import { noop, toFieldPath, TranslatableString, englishStringTranslator } from '@rjsf/utils';
+import type { FieldProps, RJSFSchema } from '@rjsf/utils';
 import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 

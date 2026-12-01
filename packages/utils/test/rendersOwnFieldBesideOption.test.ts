@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '../src/index.ts';
 import { createSchemaUtils, hasOwnContentBesideOptions } from '../src/index.ts';
+import type { RJSFSchema } from '../src/index.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';
 
 describe('hasOwnContentBesideOptions()', () => {

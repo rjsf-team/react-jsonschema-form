@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { FieldProps } from '@rjsf/utils';
 import { partId } from '@rjsf/utils';
+import type { FieldProps } from '@rjsf/utils';
 
 export default function GeoPosition({ id }: FieldProps) {
   const [lat, setLat] = useState<number>(0);

@@ -1,7 +1,7 @@
 import type { MockInstance } from 'vitest';
 
-import type { GenericObjectType, GlobalUISchemaOptions } from '../src/index.ts';
 import { noop, pickGlobalUiOptions, resetLogOnce } from '../src/index.ts';
+import type { GenericObjectType, GlobalUISchemaOptions } from '../src/index.ts';
 
 describe('pickGlobalUiOptions()', () => {
   let consoleWarnSpy: MockInstance;

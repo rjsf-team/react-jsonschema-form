@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '@rjsf/utils';
 import { SHARED_COPY_ID } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
 
 import withPartIdsUnder from '../src/withPartIdsUnder.ts';
 

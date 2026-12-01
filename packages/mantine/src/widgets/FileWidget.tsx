@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { FileInput, Pill } from '@mantine/core';
-import type { FormContextType, RJSFSchema, WidgetProps } from '@rjsf/utils';
 import { acceptAttribute, labelValue, useFileWidgetProps, widgetDrawsLabel } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, WidgetProps } from '@rjsf/utils';
 
 import { cleanupOptions, getDescriptionProps, getWidgetError, useInputAriaProps, getRequiredProps } from '../utils.tsx';
 

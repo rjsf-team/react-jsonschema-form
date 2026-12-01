@@ -1,5 +1,5 @@
-import type { FormValidation } from '../src/index.ts';
 import { createErrorHandler, getByPath, toPath, unwrapErrorHandler, ERRORS_KEY } from '../src/index.ts';
+import type { FormValidation } from '../src/index.ts';
 import { TEST_FORM_DATA, ERROR_MAPPER, TEST_ERROR_SCHEMA } from './testUtils/testData.ts';
 
 const EMPTY_WRAPPER = createErrorHandler(null);
