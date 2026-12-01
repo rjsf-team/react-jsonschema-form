@@ -190,7 +190,7 @@ describe("the option a custom field shows that the schema's list doesn't hold (#
     expect(fieldState.customOption?.(path, options, { x: 'w' })).toBeUndefined();
   });
 
-  it('is learned by keep() for a selection already holding at its index, and kept where no option is reported', () => {
+  it('is learned by keep() for a selection already holding at its index, and dropped where the listed option is shown there again', () => {
     const uiState = createUiState();
     const data = { e: 'v' };
     uiState.select(path, 'list', 0, [data]);
@@ -199,6 +199,7 @@ describe("the option a custom field shows that the schema's list doesn't hold (#
     expect(uiState.selection(path, 'list')?.option).toBe(custom);
 
     uiState.keep(path, 'list', 0, data, 1, 2);
-    expect(uiState.selection(path, 'list')?.option).toBe(custom);
+    expect(uiState.selection(path, 'list')?.option).toBeUndefined();
+    expect(uiState.selection(path, 'list')?.index).toBe(0);
   });
 });

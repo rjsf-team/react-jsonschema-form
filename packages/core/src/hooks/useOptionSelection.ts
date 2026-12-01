@@ -1,5 +1,5 @@
 import { use, useCallback, useEffect, useInsertionEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { deepEquals } from '@rjsf/utils';
+import { deepEquals, isObject } from '@rjsf/utils';
 import type { FieldPath, FormContextType, Registry, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import ShownOptionContext from '../components/fields/ShownOptionContext.ts';
@@ -44,10 +44,22 @@ interface ShownOptionState extends OptionSelectionState {
 
 const noSubscription = () => () => undefined;
 
+/** Whether `option` declares a property, at any depth, that `listed` doesn't: only then can it keep data the omit would
+ * drop under `listed`, which, unlike a copy stored when the field reported it, the omit retrieves for the data it omits
+ */
+function declaresMoreThan(option: unknown, listed: unknown): boolean {
+  const propertiesOf = (schema: unknown) => (isObject(schema) && isObject(schema.properties) ? schema.properties : {});
+  const declared = propertiesOf(listed);
+  return Object.entries(propertiesOf(option)).some(
+    ([key, property]) => !Object.hasOwn(declared, key) || declaresMoreThan(property, declared[key]),
+  );
+}
+
 /** Where `SchemaField`'s `listed` options store a custom field's option at `index` of `options`: at the listed one it
  * equals, else at the one listed at its place where the field doesn't offer that one, as a relabelled copy of it is,
  * else past them, for one the field offers beyond them, with the option itself where the list doesn't hold it, see
- * `OptionSelection.option`. A cleared selection, -1, is stored as it is
+ * `OptionSelection.option`, except a copy declaring nothing the listed one doesn't, which is read as that one. A
+ * cleared selection, -1, is stored as it is
  */
 function storedOptionOf(
   listed: readonly unknown[] | undefined,
@@ -63,6 +75,9 @@ function storedOptionOf(
     return { index: at };
   }
   const isCopy = index < listed.length && !(options ?? []).some((offered) => deepEquals(offered, listed[index]));
+  if (isCopy && !declaresMoreThan(option, listed[index])) {
+    return { index };
+  }
   return { index: isCopy ? index : listed.length + index, option };
 }
 
