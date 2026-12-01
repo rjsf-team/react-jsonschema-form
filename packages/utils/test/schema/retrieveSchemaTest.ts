@@ -3693,6 +3693,28 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           });
         },
       );
+      it.each<[string, (required: RJSFSchema) => RJSFSchema]>([
+        ['a property', (required) => ({ properties: { k: string, addr: required } })],
+        [
+          'a property of a property',
+          (required) => ({ properties: { k: string, addr: { properties: { home: required } } } }),
+        ],
+        ['the items of a property', (required) => ({ properties: { k: string, addr: { items: required } } })],
+        ['a pattern', (required) => ({ patternProperties: { '^a': required } })],
+        ['the additionalProperties', (required) => ({ additionalProperties: required })],
+      ])('joins the required of %s naming no type with that of a branch declaring it too', (_, declare) => {
+        const merged = { type: 'object', ...declare({ required: ['street', 'zip'] }) };
+        const branches: RJSFSchema[] = [
+          { dependencies: { k: declare({ required: ['zip'] }) } },
+          { dependentSchemas: { k: declare({ required: ['zip'] }) } },
+          { if: {}, then: declare({ required: ['zip'] }) },
+          { dependencies: {}, oneOf: [declare({ required: ['zip'] })] },
+        ];
+        for (const branch of branches) {
+          const schema: RJSFSchema = { type: 'object', ...declare({ required: ['street'] }), ...branch };
+          expect(retrieveSchema({ validator: testValidator }, schema, schema, { k: 'x' })).toMatchObject(merged);
+        }
+      });
       describe('an entry left unread by a schema merged into the object', () => {
         const open = { type: 'object', properties: { k: string }, additionalProperties: string } as const;
         const merged = { ...open, properties: { k: string, o: string } };

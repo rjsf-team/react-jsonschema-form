@@ -599,16 +599,39 @@ function scopedPart<S extends StrictRJSFSchema>(part: Part<S>, step: string): Pa
   return { ...part, chains: part.chains.map((chain) => scopedChain(chain, step)) };
 }
 
-/** Merges `branch` into `part` with `mergeSchemas()`, the branch's keywords winning, keeping the `RJSF_REF_KEY` of
- * `part` when it has one, so the merged schema is still named after the field's own `$ref`. The two describe one
- * value, which has to hold the keys both require, where `mergeSchemas()` joins the two lists only for a schema it reads
- * as an object's, since it also merges values that are no schemas
+/** Sets on `merged`, the `mergeSchemas()` of `branch` over `own`, the `required` of both, there and in each subschema
+ * both declare of a property, a pattern, the extra keys or the items, at any depth: the two describe one value, which
+ * has to hold the keys both require, where `mergeSchemas()` joins the two lists only for a schema it reads as an
+ * object's, since it also merges values that are no schemas. It builds anew every object both hold, so those are set
+ * on in place
+ */
+function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
+  if (!isObject(own) || !isObject(branch) || !isObject(merged)) {
+    return;
+  }
+  if (Array.isArray(own.required) && Array.isArray(branch.required)) {
+    Reflect.set(merged, 'required', [...new Set([...own.required, ...branch.required])]);
+  }
+  for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY]) {
+    const [holders, others, mergedHolders] = [own, branch, merged].map((schema) => schema[keyword]);
+    if (isObject(holders) && isObject(others) && isObject(mergedHolders)) {
+      for (const key of Object.keys(others).filter((name) => Object.hasOwn(holders, name))) {
+        joinRequired(holders[key], others[key], mergedHolders[key]);
+      }
+    }
+  }
+  for (const keyword of [ADDITIONAL_PROPERTIES_KEY, UNEVALUATED_PROPERTIES_KEY, ITEMS_KEY, ADDITIONAL_ITEMS_KEY]) {
+    joinRequired(own[keyword], branch[keyword], merged[keyword]);
+  }
+}
+
+/** Merges `branch` into `part` with `mergeSchemas()`, the branch's keywords winning but for the `required` lists, see
+ * `joinRequired()`, keeping the `RJSF_REF_KEY` of `part` when it has one, so the merged schema is still named after
+ * the field's own `$ref`
  */
 function mergeOver<S extends StrictRJSFSchema>(part: Part<S>, branch: Part<S>): Part<S> {
   const merged = mergeSchemas(part.schema, branch.schema);
-  if (Array.isArray(part.schema.required) && Array.isArray(branch.schema.required)) {
-    merged.required = withRequired(part.schema, branch.schema.required).required;
-  }
+  joinRequired(part.schema, branch.schema, merged);
   const schema = markedAs(schemaFrom(part.schema, merged), part.schema);
   const ownRef: unknown = Reflect.get(part.schema, RJSF_REF_KEY);
   if (ownRef !== undefined) {

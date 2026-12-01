@@ -348,6 +348,28 @@ describe.each([
   });
 
   it.each(['dependencies', 'dependentSchemas'])(
+    'reports the required of a property naming no type beside the one its %s entry adds for it',
+    async (keyword) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { k: string, addr: { required: ['street'] } },
+        [keyword]: { k: { properties: { addr: { required: ['zip'] } } } },
+      };
+      const { container, node } = createFormComponent(
+        { schema, liveValidate: 'onChange', initialFormData: { addr: {} } },
+        dialectValidator,
+      );
+
+      await user.type(input(container, 'root_k'), 'y');
+
+      expect(errorListMessages(node)).toEqual([
+        "must have required property 'street'",
+        "must have required property 'zip'",
+      ]);
+    },
+  );
+
+  it.each(['dependencies', 'dependentSchemas'])(
     'reports the required of an allOf entry naming no type beside the one its %s entry adds',
     async (keyword) => {
       const schema: RJSFSchema = {
