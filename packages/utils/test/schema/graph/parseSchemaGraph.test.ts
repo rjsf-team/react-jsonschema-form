@@ -392,6 +392,18 @@ describe('parseSchemaGraph()', () => {
     });
     expect(target(graph, '/properties/p')).toMatchObject({ kind: 'invalid', reason: 'dangling' });
   });
+  it('resolves an $anchor under a root declaring no $schema, without reading an $id beside a $ref there', () => {
+    const graph = parseSchemaGraph({
+      $defs: {
+        a: { $anchor: 'foo', type: 'string' },
+        moved: { $id: 'https://example.com/moved', $ref: '#foo' },
+      },
+      properties: { p: { $ref: '#foo' } },
+    });
+    expect(graph.laterDialect).toBe(false);
+    expect(target(graph, '/properties/p').pointer).toBe('/$defs/a');
+    expect(target(graph, '/$defs/moved').pointer).toBe('/$defs/a');
+  });
 
   describe('references under a draft 2020-12 root', () => {
     const child = looseSchema({

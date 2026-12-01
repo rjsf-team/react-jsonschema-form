@@ -93,8 +93,8 @@ export interface SchemaGraph<S extends StrictRJSFSchema = RJSFSchema> {
   readonly root: NodeId;
   /** The graph this one extends with a schema from outside the root, for a graph `adoptSchema()` returned */
   readonly base?: SchemaGraph<S>;
-  /** Whether the root is draft 2019-09 or 2020-12, under which `$anchor` names a location, an `$id` beside a `$ref`
-   * starts a resource, and `$defs` holds definitions
+  /** Whether the root declares draft 2019-09 or 2020-12, under which an `$id` beside a `$ref` starts a resource and
+   * `$defs` holds definitions
    */
   readonly laterDialect: boolean;
   /** How many nodes the graph holds: every id from 0 below it names one */
@@ -280,6 +280,11 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
   readonly root: NodeId;
   readonly base?: Graph<S>;
   readonly laterDialect: boolean;
+  /** Whether `$anchor` names a location: under the drafts that define it, and under a root declaring no `$schema`,
+   * whose draft is the validator's to pick and which every validator reads the keyword under. A root declaring any
+   * other `$schema`, as draft-07, reads it as no keyword
+   */
+  private readonly readsAnchors: boolean;
   private readonly rootBase: string;
   private readonly offset: number;
   private readonly own: SchemaNode<S>[] = [];
@@ -303,6 +308,7 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
     // A `$schema` ending in an empty fragment names the same dialect as one without it
     const dialect = stringKeyword(rawRoot, SCHEMA_KEY)?.replace(/#$/, '');
     this.laterDialect = dialect === JSON_SCHEMA_DRAFT_2020_12 || dialect === JSON_SCHEMA_DRAFT_2019_09;
+    this.readsAnchors = dialect === undefined || this.laterDialect;
     const rootId = stringKeyword(rawRoot, ID_KEY);
     this.rootBase = rootId === undefined ? '' : resolveUri('', rootId);
     this.offset = base === undefined ? 0 : base.offset + base.own.length;
@@ -560,7 +566,7 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
   }
 
   private register(node: ObjectNode<S>, startsResource: boolean): void {
-    const anchor = this.laterDialect ? stringKeyword(node.raw, '$anchor') : undefined;
+    const anchor = this.readsAnchors ? stringKeyword(node.raw, '$anchor') : undefined;
     if (!startsResource && anchor === undefined) {
       return;
     }

@@ -38,7 +38,7 @@ import type {
 } from '../types.ts';
 import fieldShownOption, { rendersOptionsAsSelect } from './fieldShownOption.ts';
 import { closestOption } from './getClosestMatchingOption.ts';
-import { getOpenPrefixLength, getRestItemsKey } from './getItemSchema.ts';
+import { getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
 import { mergeAllOf } from './graph/mergePlan.ts';
 import { schemaFrom, schemaOfBoolean } from './graph/schemaFrom.ts';
 import resolveConstantOptions from './resolveConstantOptions.ts';
@@ -314,7 +314,8 @@ export default function omitExtraData<
    * duplication. For tuple schemas (`prefixItems`, or else `items`, is an array) elements up to
    * `min(tuple.length, source.length)` are filtered by their per-index schema; elements beyond the
    * tuple are covered by the `items` beside `prefixItems`, or the `additionalItems` beside a tuple
-   * `items`, when present, or the target is truncated when absent. A `false` position allows no item,
+   * `items`, or the `unevaluatedItems` of a tuple declaring neither, when present, or the target is
+   * truncated when absent. A `false` position allows no item,
    * so the target is truncated before it. For list schemas (`items` is a
    * single schema) every source element is filtered and `target.length` is set to `source.length`.
    *
@@ -327,7 +328,7 @@ export default function omitExtraData<
   function handleArray(childSchema: S, source: unknown[], target: unknown[], path: FieldPathList): unknown[] {
     const { items, prefixItems } = childSchema;
     const tuple = Array.isArray(prefixItems) ? prefixItems : items;
-    const additionalItems = childSchema[getRestItemsKey<S>(childSchema)];
+    const additionalItems = childSchema[getRestItemsKeyword<S>(childSchema)];
     if (Array.isArray(tuple)) {
       const openLength = getOpenPrefixLength<S>(childSchema);
       const tupleLength = Math.min(openLength, source.length);
