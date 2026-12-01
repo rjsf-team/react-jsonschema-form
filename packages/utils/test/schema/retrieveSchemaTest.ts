@@ -1561,6 +1561,158 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           testValidator.reset?.();
         }
       });
+      describe('with the validator checking each condition', () => {
+        beforeEach(() => {
+          testValidator.setReturnValues({ isValid: (subschema, data, root) => check(subschema, data, root) });
+        });
+        afterEach(() => {
+          testValidator.reset?.();
+        });
+        const keysOf = (schema: RJSFSchema) => Object.keys(schema.properties ?? {});
+        const propertyKeys = (schema: RJSFSchema, key: string, formData: Record<string, unknown>) =>
+          keysOf(
+            retrieveSchema(
+              { validator: testValidator },
+              schemaOf(field(schema, formData).properties?.[key]),
+              schema,
+              formData[key] ?? {},
+            ),
+          );
+        it.each<[string, RJSFSchema, Record<string, unknown>, string[]]>([
+          [
+            'else',
+            {
+              properties: {
+                p: {
+                  type: 'object',
+                  properties: { kind: { type: 'string', enum: ['simple', 'advanced'] }, extra: string },
+                },
+              },
+              if: {
+                properties: { p: { properties: { kind: { const: 'advanced' } }, required: ['kind'] } },
+                required: ['p'],
+              },
+              then: { properties: { p: { required: ['extra'] } } },
+              else: { properties: { p: { unevaluatedProperties: false } } },
+            },
+            {},
+            ['kind'],
+          ],
+          [
+            'then',
+            {
+              properties: { p: { type: 'object', properties: { locked: { type: 'boolean' }, note: string } } },
+              if: {
+                properties: { p: { properties: { locked: { const: true } }, required: ['locked'] } },
+                required: ['p'],
+              },
+              then: { properties: { p: { unevaluatedProperties: false } } },
+            },
+            { p: { locked: true } },
+            ['locked'],
+          ],
+          [
+            'nested then',
+            {
+              properties: { p: { type: 'object', properties: { locked: { type: 'boolean' }, note: string } } },
+              if: {
+                properties: { p: { properties: { locked: { const: true } }, required: ['locked'] } },
+                required: ['p'],
+              },
+              then: { if: true, then: { properties: { p: { unevaluatedProperties: false } } } },
+            },
+            { p: { locked: true } },
+            ['locked'],
+          ],
+        ])(
+          "keeps the key a parent's closing %s's if reads under the property it closes",
+          (_, schema, formData, expected) => {
+            expect(propertyKeys({ type: 'object', ...schema }, 'p', formData)).toEqual(expected);
+          },
+        );
+        it.each<[string, RJSFSchema, unknown, string[]]>([
+          [
+            "two closing elses keep the key each other's if reads",
+            {
+              allOf: [
+                { if: { required: ['a'] }, else: { unevaluatedProperties: false } },
+                { if: { required: ['b'] }, else: { unevaluatedProperties: false } },
+              ],
+            },
+            {},
+            ['a', 'b'],
+          ],
+          [
+            'two closing thens naming one definition keep the key each if reads',
+            {
+              definitions: { closed: { unevaluatedProperties: false } },
+              allOf: [
+                { if: { required: ['a'] }, then: { $ref: '#/definitions/closed' } },
+                { if: { required: ['b'] }, then: { $ref: '#/definitions/closed' } },
+              ],
+            },
+            { a: 'x', b: 'y' },
+            ['a', 'b'],
+          ],
+          [
+            "a closing then keeps the keys its if's anyOf and not read",
+            {
+              if: { anyOf: [{ required: ['a'] }, { not: { required: ['b'] } }] },
+              then: { unevaluatedProperties: false },
+            },
+            { a: 'x' },
+            ['a', 'b'],
+          ],
+          [
+            "a closing then's own allOf entry keeps the key its if reads",
+            { if: { required: ['a'] }, then: { allOf: [{ unevaluatedProperties: false }] } },
+            { a: 'x' },
+            ['a'],
+          ],
+          [
+            "a dependency's own allOf entry closing the object keeps its key",
+            { dependencies: { a: { allOf: [{ unevaluatedProperties: false }] } } },
+            { a: 'x' },
+            ['a'],
+          ],
+          [
+            "an allOf entry closing the object drops the key a closing branch's if reads",
+            {
+              allOf: [
+                { if: { required: ['a'] }, else: { unevaluatedProperties: false } },
+                { unevaluatedProperties: false },
+              ],
+            },
+            {},
+            [],
+          ],
+        ])('%s, and leave out the rest', (_, schema, formData, expected) => {
+          const fields = { a: string, b: string, c: string };
+          expect(keysOf(field({ type: 'object', properties: fields, ...schema }, formData))).toEqual(expected);
+        });
+        it('keeps open in one field only the keys its own plan reads, where a closing definition is shared', () => {
+          const fields = { name: string, a: string, b: string };
+          const schema: RJSFSchema = {
+            type: 'object',
+            definitions: { strict: { properties: { name: {} }, unevaluatedProperties: false } },
+            properties: {
+              mode: { type: 'string', enum: ['open', 'strict'] },
+              x: {
+                type: 'object',
+                properties: fields,
+                if: { required: ['a'] },
+                then: { $ref: '#/definitions/strict' },
+              },
+              y: { type: 'object', properties: fields },
+            },
+            if: { properties: { mode: { const: 'strict' } }, required: ['mode'] },
+            then: { properties: { y: { $ref: '#/definitions/strict' } } },
+          };
+          // `x`'s plan, keeping `a` where its then closes it, is built first
+          expect(propertyKeys(schema, 'x', { mode: 'strict', x: { a: 'v' } })).toEqual(['name', 'a']);
+          expect(propertyKeys(schema, 'y', { mode: 'strict' })).toEqual(['name']);
+        });
+      });
       it("leaves out the object's own property a taken then's unevaluatedProperties: false rejects", () => {
         const schema: RJSFSchema = {
           type: 'object',
