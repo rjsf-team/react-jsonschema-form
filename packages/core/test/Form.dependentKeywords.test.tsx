@@ -1,6 +1,7 @@
 import type { RJSFSchema } from '@rjsf/utils';
 import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 import { userEvent } from '@testing-library/user-event';
+import { Ajv2019 } from 'ajv/dist/2019.js';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 
 import { createFormComponent, elementOf, errorListMessages, input, submitForm } from './testUtils.tsx';
@@ -312,5 +313,37 @@ describe.each([
         expect(filled.container.querySelector(`#${id}_first`)).toBeNull();
       });
     });
+  });
+});
+
+describe.each([
+  ['a 2019-09 validator', customizeValidator({ AjvClass: Ajv2019 })],
+  ['a 2020-12 validator', customizeValidator({ AjvClass: Ajv2020 })],
+])('live validation of an entry the form does not apply, under %s', (_, dialectValidator) => {
+  const string = { type: 'string' } as const;
+
+  it.each<[string, RJSFSchema, string]>([
+    ['dependentRequired', { dependentRequired: { x: ['a'] } }, 'must have property a when property x is present'],
+    ['dependentSchemas', { dependentSchemas: { x: { required: ['a'] } } }, "must have required property 'a'"],
+  ])('reports a %s entry whose key the object does not declare', async (_keyword, dependent, message) => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { a: string, b: string },
+      additionalProperties: string,
+      ...dependent,
+    };
+    const { container, node } = createFormComponent(
+      { schema, liveValidate: 'onChange', initialFormData: { x: '1' } },
+      dialectValidator,
+    );
+
+    await user.type(input(container, 'root_b'), 'y');
+
+    expect(input(container, 'root_a')).not.toBeRequired();
+    expect(errorListMessages(node)).toEqual([message]);
+
+    await user.type(input(container, 'root_a'), 'z');
+
+    expect(errorListMessages(node)).toEqual([]);
   });
 });

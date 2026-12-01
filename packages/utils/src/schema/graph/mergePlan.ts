@@ -8,6 +8,7 @@ import {
   ANY_OF_KEY,
   CONST_KEY,
   DEPENDENCIES_KEY,
+  DEPENDENT_REQUIRED_KEY,
   DEPENDENT_SCHEMAS_KEY,
   DISCRIMINATOR_PATH,
   ELSE_KEY,
@@ -1765,6 +1766,12 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
    * schemas. A property a dependency applied before it declares counts as declared, so the first qualifying key in
    * order is applied until none is left. Judging these rather than the merged schema keeps a dependency from being
    * disqualified by a property a later merge adds.
+   *
+   * An entry of `dependentRequired` or `dependentSchemas` whose key the data has and nothing declares, which the form
+   * doesn't read, stays under its keyword as written: a validator that knows the keyword still applies it, and the
+   * schema retrieved for the data stands in for the schema as written when that data is validated. An entry whose key
+   * the data lacks fails no validation of that data and is left out. So is every entry of draft-07's `dependencies`:
+   * code written for that keyword reads a retrieved schema as one that holds none.
    */
   private applyDependencies(part: Part<S>, keywords: Keywords<S>): Part<S> {
     const providers = DEPENDENCY_KEYWORDS.flatMap((keyword) => {
@@ -1792,8 +1799,9 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         },
       );
     });
-    const qualifies = ([key]: [string, unknown, unknown]) =>
-      getByPath(this.depData, key) !== undefined && (declared === undefined || declared.has(key));
+    const held = (key: string) => getByPath(this.depData, key) !== undefined;
+    const declares = (key: string) => declared === undefined || declared.has(key);
+    const qualifies = ([key]: [string, unknown, unknown]) => held(key) && declares(key);
     for (let index = pending.findIndex(qualifies); index >= 0; index = pending.findIndex(qualifies)) {
       const [[key, dependency, refPath]] = pending.splice(index, 1);
       if (Array.isArray(dependency)) {
@@ -1804,6 +1812,14 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
           Object.keys(dependent.schema.properties ?? {}).forEach((name) => declared?.add(name));
           next = this.mergeBranchOver(next, dependent, dependency);
         }
+      }
+    }
+    for (const keyword of [DEPENDENT_REQUIRED_KEY, DEPENDENT_SCHEMAS_KEY]) {
+      const entries: unknown = Reflect.get(part.schema, keyword);
+      const unread = Object.entries(isObject(entries) ? entries : {}).filter(([key]) => held(key) && !declares(key));
+      if (unread.length > 0) {
+        const schema = { ...next.schema, [keyword]: Object.fromEntries(unread) };
+        next = { ...next, schema: markedAs(schema, next.schema) };
       }
     }
     return next;

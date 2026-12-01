@@ -4111,7 +4111,9 @@ The schema is retrieved with no form data, so where its `type` allows neither an
 ### retrieveSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Retrieves the schema of one field: the `schema` with its own `$ref`, `allOf`, `if`/`then`/`else`, `dependencies` and the patterns its properties match merged in for the `rawFormData`, and the additional properties of that data stubbed among its `properties`.
-A `dependentRequired` is read as the `dependencies` entries that list keys and a `dependentSchemas` as those that hold schemas, here and wherever a utility reads `dependencies`, and none of the three is left on the schema returned.
+A `dependentRequired` is read as the `dependencies` entries that list keys and a `dependentSchemas` as those that hold schemas, here and wherever a utility reads `dependencies`.
+An entry that is applied is merged in and left out of its keyword, and no `dependencies` is left on the schema returned.
+An entry of `dependentRequired` or `dependentSchemas` keyed by a property the object doesn't declare is not applied, as under `dependencies`, and stays under its keyword while the data holds that key, so a validator that knows the keyword still applies it when it validates that data against the schema returned.
 The schema is resolved one level at a time: a `$ref` under `properties`, `items` or an `anyOf`/`oneOf` option is handed out as it stands, for the caller to retrieve when it renders that subschema.
 Every subschema handed out carries where it came from, so retrieving it resolves it as the field it is: a recursive `$ref` under `properties` is handed out flagged with `RJSF_REF_CYCLE_KEY`, [`expandRefCycle()`](#expandrefcycles-extends-strictrjsfschema--rjsfschema) expands it by one level, and retrieving a schema `retrieveSchema()` returned gives the same schema back.
 A copy carrying `RJSF_REF_CYCLE_KEY: false` is retrieved like any other copy of the field it was made from.

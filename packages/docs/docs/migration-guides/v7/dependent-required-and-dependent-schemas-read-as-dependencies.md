@@ -30,7 +30,8 @@ With the schema below, typing a value for `a` rendered no other field and left t
 }
 ```
 
-- `retrieveSchema()` returns the schema with the entries that apply merged in and without the two keywords, `getDefaultFormState()` fills those defaults, and `omitExtraData()` keeps the data of the properties such an entry declares.
+- `retrieveSchema()` returns the schema with the entries that apply merged in and left out of the two keywords, where it returned both keywords as written. `getDefaultFormState()` fills those defaults, and `omitExtraData()` keeps the data of the properties such an entry declares.
+- An entry keyed by a property that the object's own `properties` don't declare, where it has any, is still not read, as under `dependencies`. `retrieveSchema()` leaves it under its keyword while the data holds its key, so a 2019-09 or 2020-12 validator applies it as before.
 - An `anyOf` or `oneOf` that the object holds beside either keyword is unchanged. It still renders its option selector, where one beside `dependencies` is merged for the data with no selector.
 - The default `@rjsf/validator-ajv8` validator is a draft-07 Ajv, which ignores both keywords, so a submit still reports no error for a dependent field that is left out. Live validation checks the schema with the root's entries merged in, so it reports a field such an entry requires.
 

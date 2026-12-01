@@ -3553,6 +3553,55 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           properties: { a: string },
         });
       });
+      it('leaves an entry of either keyword whose key the data holds and the object does not declare under its keyword', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { a: string, b: string },
+          additionalProperties: string,
+          dependentRequired: { x: ['a'], b: ['a'], y: ['a'] },
+          dependentSchemas: { x: { required: ['b'] }, b: { properties: { c: string } }, y: { required: ['b'] } },
+        };
+        expect(retrieveSchema({ validator: testValidator }, schema, schema, { x: '1', b: '2' })).toEqual({
+          type: 'object',
+          properties: { a: string, b: string, c: string, x: { type: 'string', [ADDITIONAL_PROPERTY_FLAG]: true } },
+          additionalProperties: string,
+          required: ['a'],
+          dependentRequired: { x: ['a'] },
+          dependentSchemas: { x: { required: ['b'] } },
+        });
+      });
+      it('applies every entry whose key the data holds where the object declares no properties, leaving neither keyword', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          additionalProperties: string,
+          dependentRequired: { x: ['a'] },
+          dependentSchemas: { x: { properties: { c: string } } },
+        };
+        expect(retrieveSchema({ validator: testValidator }, schema, schema, { x: '1' })).toEqual({
+          type: 'object',
+          properties: { c: string, x: { type: 'string', [ADDITIONAL_PROPERTY_FLAG]: true } },
+          additionalProperties: string,
+          required: ['a'],
+        });
+      });
+      it('leaves no dependencies entry on the schema, whether or not the object declares its key', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { a: string, b: string },
+          additionalProperties: string,
+          dependencies: { x: ['a'], y: { required: ['b'] } },
+        };
+        expect(retrieveSchema({ validator: testValidator }, schema, schema, { x: '1', y: '2' })).toEqual({
+          type: 'object',
+          properties: {
+            a: string,
+            b: string,
+            x: { type: 'string', [ADDITIONAL_PROPERTY_FLAG]: true },
+            y: { type: 'string', [ADDITIONAL_PROPERTY_FLAG]: true },
+          },
+          additionalProperties: string,
+        });
+      });
       it('keeps an unevaluatedProperties beside a dependentSchemas a keyword, and reads one beside a dependentRequired as closing the object', () => {
         const closed = { type: 'object', properties: { a: string }, unevaluatedProperties: false } as const;
         const beside = (dependent: RJSFSchema): RJSFSchema => ({ allOf: [{ ...closed, ...dependent }, {}] });

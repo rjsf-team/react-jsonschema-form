@@ -172,6 +172,8 @@ JSON Schema 2019-09 replaced `dependencies` with two keywords: `dependentRequire
 The form reads an entry of either as it reads the same entry under `dependencies`, a [dynamic](#dynamic) `oneOf` included.
 A property that more than one of the three keywords names gets the entry of each.
 A list under `dependentSchemas` and a schema under `dependentRequired` are not read.
+An entry keyed by a property that the object's own `properties` don't declare, where it has any, is not read either, as under `dependencies`.
+A 2019-09 or 2020-12 validator still applies such an entry, on a submit and in [live validation](../usage/validation.md#live-validation).
 The two differ from `dependencies` in one place: an `anyOf` or `oneOf` that the object holds beside `dependentRequired` or `dependentSchemas` renders its option selector as it does with neither, where one beside `dependencies` is merged for the data with no selector.
 
 ```tsx
