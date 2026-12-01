@@ -26,8 +26,9 @@ export const COLOR_FORMAT_REGEX =
  */
 export const DATA_URL_FORMAT_REGEX = /^data:([a-z]+\/[a-z0-9-+.]+)?;(?:name=(.*);)?base64,(.*)$/;
 
-/** A fragment-only `$id` that ata reads as an `$anchor`, by the plain-name pattern it matches them with. In a root
- * schema, ata keeps any other fragment-only `$id`, such as `#` or `#/x`, as the `$id`.
+/** A fragment-only `$id` that ata reads as an `$anchor`, by the plain-name pattern it matches them with. ata takes a
+ * root schema with any other fragment-only `$id`, such as `#1` or `#/x`, but a `$ref` to it names nothing, as JSON
+ * Schema allows no such `$id` and no anchor of that name, so data reaching one fails. `$ref: '#'` names the root.
  */
 export const ANCHOR_ID_REGEX = /^#[A-Za-z][A-Za-z0-9_.:-]*$/;
 

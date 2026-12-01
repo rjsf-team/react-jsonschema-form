@@ -16,7 +16,7 @@ affects: [data, code]
 
 ## Change
 
-`@rjsf/validator-ata` now needs `ata-validator` 1.66.0, where 6.x took any version from 1.56.0, so a 6.x install could already resolve it. A `$ref` that names nothing has no answer, and earlier versions failed only the subschema holding it. Under `not`, an `if`, a `oneOf` branch, or a `contains` with `maxContains` and `minContains: 0`, that failure could turn into a pass, so `{ not: { $ref: '#/definitions/none' } }` accepted every value. In an extra schema, a `$ref` naming a document by URI that finds nothing there accepted every value too, whether it names a document that is not registered, another entry, or the entry's own `$id`, such as `urn:x#/definitions/none` in the entry `urn:x`. A `$ref` that is a `#` pointer alone, such as `#/definitions/none`, already failed the field.
+`@rjsf/validator-ata` now needs `ata-validator` 1.66.1, where 6.x took any version from 1.56.0, so a 6.x install could already resolve 1.66.0, where this changed. A `$ref` that names nothing has no answer, and earlier versions failed only the subschema holding it. Under `not`, an `if`, a `oneOf` branch, or a `contains` with `maxContains` and `minContains: 0`, that failure could turn into a pass, so `{ not: { $ref: '#/definitions/none' } }` accepted every value. In an extra schema, a `$ref` naming a document by URI that finds nothing there accepted every value too, whether it names a document that is not registered, another entry, or the entry's own `$id`, such as `urn:x#/definitions/none` in the entry `urn:x`. A `$ref` that is a `#` pointer alone, such as `#/definitions/none`, already failed the field.
 
 Data that reaches such a `$ref` now fails validation, in one of two ways:
 

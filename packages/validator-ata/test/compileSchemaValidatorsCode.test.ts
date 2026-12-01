@@ -182,6 +182,14 @@ describe('compileSchemaValidatorsCode', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  test('reads a $ref to a root $id that is only a fragment ata does not read as an anchor, such as #1, as the root', () => {
+    // The runtime validator reads `$ref: '#1'` as naming nothing and fails data reaching it
+    const form = { $id: '#1', type: 'object', properties: { a: { type: 'string' }, n: { $ref: '#1' } } } as RJSFSchema;
+    const validate = loadModule(compileSchemaValidatorsCode(form))[schemaKey(form)];
+    expect(validate({ a: 's', n: { a: 's' } })).toBe(true);
+    expect(validate({ a: 's', n: { a: 5 } })).toBe(false);
+  });
+
   test('warns once about options the generated module cannot carry, and still compiles', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {

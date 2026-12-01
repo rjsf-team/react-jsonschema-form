@@ -844,10 +844,7 @@ describe('ATAValidator validating a subschema by its place in the root', () => {
     expect(validator.isValid(pointer, 's', rootSchema)).toBe(true);
     expect(validator.isValid(pointer, 5, rootSchema)).toBe(false);
   });
-  // ata-validator 1.66.0 resolves this pointer through `new URL()`, which writes the lone surrogate as U+FFFD, so the
-  // `$ref` names nothing and every value fails. Its generated code, which a precompiled validator runs, resolves it.
-  // An ata bug, fixed by ata-core/ata-validator#153: make this an `it` again once an ata release ships it.
-  it.fails('resolves a pointer below a property whose name holds a lone surrogate, which has no URI encoding', () => {
+  it('resolves a pointer below a property whose name holds a lone surrogate, which has no URI encoding', () => {
     const validator = customizeValidator();
     const condition: RJSFSchema = { properties: { v: { const: 'x' } }, required: ['v'] };
     const rootSchema: RJSFSchema = { properties: { 'a\uD800b': { if: condition } } };
@@ -855,6 +852,56 @@ describe('ATAValidator validating a subschema by its place in the root', () => {
     expect(pointer).toEqual({ $ref: '#/properties/a\uD800b/if' });
     expect(validator.isValid(pointer, { v: 'x' }, rootSchema)).toBe(true);
     expect(validator.isValid(pointer, { v: 'y' }, rootSchema)).toBe(false);
+  });
+  it('validates the form through a $ref naming an extra schema by URI below a property whose name holds a lone surrogate', () => {
+    const validator = customizeValidator({
+      additionalMetaSchemas: [{ $id: 'urn:x', properties: { 'a\uD800b': { type: 'string' } } }],
+    });
+    const rootSchema: RJSFSchema = { type: 'object', properties: { c: { $ref: 'urn:x#/properties/a\uD800b' } } };
+    expect(validator.validateFormData({ c: 'x' }, rootSchema).errors).toEqual([]);
+    expect(validator.validateFormData({ c: 5 }, rootSchema).errors.map((e) => e.stack)).toEqual(['.c must be string']);
+  });
+  it('shows the branch of a condition whose $ref names a definition by a name holding a lone surrogate', () => {
+    const validator = customizeValidator();
+    const rootSchema: RJSFSchema = {
+      definitions: { 'a\uD800b': { properties: { v: { const: 'x' } }, required: ['v'] } },
+      type: 'object',
+      properties: {
+        f: {
+          type: 'object',
+          properties: { v: { type: 'string' } },
+          if: { $ref: '#/definitions/a\uD800b' },
+          then: { properties: { t: { type: 'string', title: 'then' } } },
+          else: { properties: { e: { type: 'string', title: 'else' } } },
+        },
+      },
+    };
+    const schemaUtils = createSchemaUtils({ validator }, rootSchema);
+    const field = rootSchema.properties!.f as RJSFSchema;
+    expect(Object.keys(schemaUtils.retrieveSchema(field, { v: 'x' }).properties!)).toEqual(['v', 't']);
+    expect(Object.keys(schemaUtils.retrieveSchema(field, { v: 'y' }).properties!)).toEqual(['v', 'e']);
+    expect(validator.validateFormData({ f: { v: 'x', t: 5 } }, rootSchema).errors.map((e) => e.stack)).toEqual([
+      "'then' must be string",
+    ]);
+  });
+  it('fails data reaching a $ref to a root $id that is only a fragment ata does not read as an anchor, such as #1', () => {
+    const validator = customizeValidator();
+    const rootSchema: RJSFSchema = {
+      $id: '#1',
+      type: 'object',
+      properties: { a: { type: 'string' }, n: { $ref: '#1' } },
+    };
+    expect(validator.validateFormData({ a: 's' }, rootSchema).errors).toEqual([]);
+    expect(validator.validateFormData({ a: 's', n: { a: 's' } }, rootSchema).errors.map((e) => e.stack)).toEqual([
+      '.n cannot resolve $ref #1',
+    ]);
+    expect(validator.isValid(rootSchema, { a: 's', n: { a: 's' } }, rootSchema)).toBe(false);
+    // `$ref: '#'` names the root whatever its `$id`
+    const byRoot = { ...rootSchema, properties: { a: { type: 'string' }, n: { $ref: '#' } } } as RJSFSchema;
+    expect(validator.validateFormData({ a: 's', n: { a: 's' } }, byRoot).errors).toEqual([]);
+    expect(validator.validateFormData({ a: 's', n: { a: 5 } }, byRoot).errors.map((e) => e.stack)).toEqual([
+      '.n.a must be string',
+    ]);
   });
   it('resolves a pointer into a dependencies entry named like a keyword', () => {
     const validator = customizeValidator();
