@@ -26,10 +26,12 @@ import {
   identityMergeAllOf,
   NESTED_ALL_OF_FORM_DATA,
   ONE_OF_ALL_OF_REF_OPTIONS,
+  REQUIRED_ONLY_PAIR_FORM_DATA,
   SCHEMA_CONDITIONAL_UNMERGED_ALL_OF,
   SCHEMA_DEPENDENCY_ONE_OF,
   SCHEMA_NESTED_ALL_OF,
   SCHEMA_ONE_OF_ALL_OF_REF,
+  SCHEMA_REQUIRED_ONLY_PAIR,
   SCHEMA_TWO_MATCHING_PATTERNS,
   SCHEMA_UNMERGED_ALL_OF,
   UNMERGED_ALL_OF_FORM_DATA,
@@ -271,6 +273,13 @@ export default function precompiledCoverageTests(buildValidator: BuildPrecompile
       const inner = Array.isArray(pair.anyOf) ? pair.anyOf.filter(isObject) : [];
       expect(inner).toHaveLength(4);
       expect(schemaUtils.getClosestMatchingOption(formData, inner, 0, undefined, pair)).toBe(3);
+    });
+    it('scores an option merged with one stating only a required, its required loosened', () => {
+      const rootSchema = SCHEMA_REQUIRED_ONLY_PAIR;
+      const schemaUtils = createSchemaUtils({ validator: buildValidator(rootSchema) }, rootSchema);
+      const p = rootSchema.properties?.p as RJSFSchema;
+      const { oneOf = [] } = schemaUtils.retrieveSchema(p, REQUIRED_ONLY_PAIR_FORM_DATA);
+      expect(schemaUtils.getFirstMatchingOption(REQUIRED_ONLY_PAIR_FORM_DATA, oneOf as RJSFSchema[])).toBe(2);
     });
     it('scores an option the merge of two patternProperties makes by the options it was built from', () => {
       // Both patterns match `ab`, and merging their `oneOf`s makes options neither pattern has, so none is compiled

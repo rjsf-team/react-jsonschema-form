@@ -8,6 +8,7 @@ import type { AdoptedSchema, SchemaNode } from './graph/parseSchemaGraph.ts';
 import {
   declaredProperties,
   declaredPropertyTarget,
+  declaresProperties,
   holdsDeclaredKey,
   scoringTarget,
   targetOf,
@@ -175,7 +176,9 @@ function validatedNodes<S extends StrictRJSFSchema>({ graph, node }: AdoptedSche
  * declarations of it can tell it from the others, see `discriminates()`, only that property is checked, against the
  * data's value for it. Otherwise the data has to hold a key the option declares, see `holdsDeclaredKey()`, and
  * validate against the option as scored, see `scoringTarget()`, which reads a property or item recurring along with a
- * recursive choice as the types it takes. A boolean option matches whatever it says.
+ * recursive choice as the types it takes. An option a merge of lists built is checked against each option it was built
+ * from, see `validatedNodes()`, each with its `required`s loosened where the merged option declares `properties`. A
+ * boolean option matches whatever it says.
  *
  * @param context - The `SchemaContext` whose `validator` checks the option
  * @param formData - The data being matched
@@ -205,13 +208,18 @@ export function optionMatches<S extends StrictRJSFSchema = RJSFSchema, F extends
       return discriminators.every((one) => one === undefined || context.validator.isValid(one, value, graph.rawRoot));
     }
   }
+  const looseRequired = validated.length > 1 && declaresProperties(graph, node);
   return (
     holdsDeclaredKey(context, graph, node, formData) &&
     validated.every(
       (source) =>
         source === true ||
         (source !== false &&
-          context.validator.isValid(scoringTarget(source.graph, source.node, relax), formData, graph.rawRoot)),
+          context.validator.isValid(
+            scoringTarget(source.graph, source.node, relax, looseRequired),
+            formData,
+            graph.rawRoot,
+          )),
     )
   );
 }

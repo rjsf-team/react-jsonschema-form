@@ -129,3 +129,36 @@ export const SCHEMA_TWO_MATCHING_PATTERNS: RJSFSchema = {
     },
   },
 };
+
+/** A field `p` whose own options declare `properties` beside a `then` list of options stating only a `required`, so
+ * each pair is scored with that `required` loosened, as data yet to fill the key in, `REQUIRED_ONLY_PAIR_FORM_DATA`,
+ * matches `Company, E`, the third pair (#5979)
+ */
+export const SCHEMA_REQUIRED_ONLY_PAIR: RJSFSchema = {
+  type: 'object',
+  properties: {
+    p: {
+      type: 'object',
+      oneOf: [
+        {
+          title: 'Person',
+          properties: { name: { type: 'string' }, email: { type: 'string' }, phone: { type: 'string' } },
+        },
+        {
+          title: 'Company',
+          properties: { company: { type: 'string' }, email: { type: 'string' }, phone: { type: 'string' } },
+        },
+      ],
+      if: true,
+      then: {
+        oneOf: [
+          { title: 'E', required: ['email'] },
+          { title: 'P', required: ['phone'] },
+        ],
+      },
+    },
+  },
+};
+
+/** Data for `p` of `SCHEMA_REQUIRED_ONLY_PAIR` that has yet to fill in `email` */
+export const REQUIRED_ONLY_PAIR_FORM_DATA = { company: 'acme' };

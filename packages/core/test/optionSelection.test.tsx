@@ -4147,8 +4147,8 @@ describe('option selection as form state', () => {
   );
 
   // A known limit: the closer drops `kind` from each pair, which `holdsDeclaredKey()` and `discriminates()` read, while
-  // `isValid()` reads the pair's sources, so the pair `kind` names is picked. The closer rejects this data whichever pair
-  // is picked. Pinned so a change to it is deliberate
+  // `isValid()` reads the pair's sources, so the pair `kind` names is picked. A validator that applies
+  // `unevaluatedProperties` rejects this data whichever pair is picked. Pinned so a change to it is deliberate
   it("picks the pair the data's discriminator names where an allOf entry's unevaluatedProperties: false drops it from the pairs (#5979)", () => {
     const shared = sharedValueSchemaOf({ const: 'a' });
     const p = shared.properties?.p as RJSFSchema;

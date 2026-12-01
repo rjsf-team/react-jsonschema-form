@@ -1,5 +1,7 @@
 import { createSchemaUtils, getFirstMatchingOption, noop } from '../../src/index.ts';
 import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
+import { REQUIRED_ONLY_PAIR_FORM_DATA, SCHEMA_REQUIRED_ONLY_PAIR } from '../testUtils/parsedSchemaData.ts';
+import { check } from './graph/miniValidator.ts';
 import type { TestValidatorType } from './types.ts';
 
 /** Returns a validator that records every schema it is asked to validate and fails all of them. What the augmentation
@@ -79,6 +81,19 @@ export default function getFirstMatchingOptionTest(testValidator: TestValidatorT
       expect(oneOf).toHaveLength(2);
       getFirstMatchingOption({ validator }, formData, oneOf as RJSFSchema[], root, 'kind');
       expect(validated).toEqual([{ $ref: '#/oneOf/0/properties/kind' }, { $ref: '#/then/oneOf/0' }]);
+    });
+    // The merged option loosens a `required` where an option it was built from declares `properties`, so data that has
+    // yet to fill in the key matches it, as it does where it is scored merged (#5979)
+    it('matches an option merged with one stating only a required to data that has yet to fill the key in', () => {
+      testValidator.setReturnValues({ isValid: (schema, data, root) => check(schema, data, root) });
+      try {
+        const schemaUtils = createSchemaUtils({ validator: testValidator }, SCHEMA_REQUIRED_ONLY_PAIR);
+        const p = SCHEMA_REQUIRED_ONLY_PAIR.properties?.p as RJSFSchema;
+        const { oneOf = [] } = schemaUtils.retrieveSchema(p, REQUIRED_ONLY_PAIR_FORM_DATA);
+        expect(schemaUtils.getFirstMatchingOption(REQUIRED_ONLY_PAIR_FORM_DATA, oneOf as RJSFSchema[])).toBe(2);
+      } finally {
+        testValidator.reset?.();
+      }
     });
     it('scores an option of a list both options of a merged pair hold by the options it was built from', () => {
       const { validated, validator } = recordingValidator();
