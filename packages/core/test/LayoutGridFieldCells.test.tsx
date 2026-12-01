@@ -1155,24 +1155,46 @@ describe('a discriminated cell of a layout grid', () => {
     },
   );
 
-  // As data holding no value shows it, so the data an edit in the Kind cell leaves reopens the way it was left
-  it('shows the option pinning no value for a value no option pins that it takes (#6003)', async () => {
+  // As data holding no value shows it, so the data an edit in the Kind cell leaves reopens the way it was left, whether
+  // or not the option's own field is filled in and valid
+  it.each<[string, Record<string, unknown>, string]>([
+    ['beside a valid field of its own', { kind: 'q', XX: 'abc' }, 'abc'],
+    ['alone', { kind: 'q' }, ''],
+    ['beside a half-typed field of its own', { kind: 'q', XX: 'ab' }, 'ab'],
+  ])(
+    'shows the option pinning no value for a value no option pins that it takes, %s (#6003)',
+    async (_data, thing, xx) => {
+      const schema = thingSchema([
+        { title: 'Option A', properties: { XX: { type: 'string', title: 'XX', minLength: 3 } } },
+        {
+          title: 'Option B',
+          properties: { kind: { type: 'string', const: 'b' }, YY: { type: 'string', title: 'YY' } },
+        },
+      ]);
+      const { onChange } = createFormComponent({ schema, uiSchema: thingUiSchema, initialFormData: { thing } });
+
+      expect(screen.getAllByRole('radio')[0]).toBeChecked();
+      expect(screen.getByLabelText('XX')).toHaveValue(xx);
+
+      await user.type(screen.getByLabelText('XX'), 'd');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { kind: 'q', XX: `${xx}d` } });
+    },
+  );
+
+  // An option declaring no `properties` is chosen by its `required`, which the value alone doesn't fill in
+  it('shows an option chosen by its required for a value no option pins, the data filling them in (#6003)', () => {
     const schema = thingSchema([
-      { title: 'Option A', properties: { XX: { type: 'string', title: 'XX' } } },
+      { title: 'Option A', required: ['XX'] },
       { title: 'Option B', properties: { kind: { type: 'string', const: 'b' }, YY: { type: 'string', title: 'YY' } } },
     ]);
-    const { onChange } = createFormComponent({
-      schema,
-      uiSchema: thingUiSchema,
-      initialFormData: { thing: { kind: 'q', XX: 'abc' } },
-    });
+    schema.properties!.thing = {
+      ...(schema.properties!.thing as RJSFSchema),
+      properties: { kind: { type: 'string', title: 'Kind' }, XX: { type: 'string', title: 'XX' } },
+    };
+    createFormComponent({ schema, uiSchema: thingUiSchema, initialFormData: { thing: { kind: 'q', XX: 'abc' } } });
 
     expect(screen.getAllByRole('radio')[0]).toBeChecked();
-    expect(screen.getByLabelText('XX')).toHaveValue('abc');
-
-    await user.type(screen.getByLabelText('XX'), 'd');
-
-    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { kind: 'q', XX: 'abcd' } });
   });
 
   it('drops the fields of the option the data matches on a pick while the selector checks none (#6003)', async () => {

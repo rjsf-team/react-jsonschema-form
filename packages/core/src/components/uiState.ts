@@ -291,9 +291,9 @@ function pinsSomeValue<T, S extends StrictRJSFSchema, F extends FormContextType>
  * `MultiSchemaField` shows it. Data holding no discriminator value, or one no other option names, shows the option a
  * selection holds for it, see `heldOption()`, so clearing and retyping a discriminator cell keeps the cells, and data
  * holding no value with none held shows the option matched where it pins no value, see `pinsSomeValue()`, as does
- * data holding a value no option pins, with none selected, where that option takes it, see `matchesOption()`. Undefined
- * for options of constants, which a select renders, or where a discriminated field shows an option not pinning a value
- * another option pins
+ * data holding a value no option pins, with none selected, where that option takes it, see `matchesOption()`, or, where
+ * it declares no discriminator, takes the value alone. Undefined for options of constants, which a select renders, or
+ * where a discriminated field shows an option not pinning a value another option pins
  */
 export function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schemaUtils: SchemaUtilsType<T, S, F>,
@@ -331,10 +331,19 @@ export function shownSelection<T, S extends StrictRJSFSchema, F extends FormCont
       return { options, list, index: at };
     }
     // A value no option pins shows the option matched where it pins none and takes the value, as data holding none
-    // does, so the data its cells leave reopens under it
+    // does, so the data its cells leave reopens under it. One declaring no discriminator is also asked about the value
+    // alone, as one declaring it is, so a field of its own left empty or half-typed doesn't hide its cells, while one
+    // chosen by the `required` it keeps, declaring no `properties`, still shows for data filling them in
     const matched = shownOption<T, S, F>(schemaUtils, selection, options, data, discriminator);
-    return matchesOption<T, S, F>(schemaUtils, options[matched], data, discriminator, false) &&
-      !pinsSomeValue<T, S, F>(schemaUtils, options[matched], discriminator)
+    const option = options[matched];
+    const rootSchema = schemaUtils.getRootSchema();
+    const takesValue =
+      matchesOption<T, S, F>(schemaUtils, option, data, discriminator, false) ||
+      (getOptionSelectorSchema<S>(option, discriminator, (written) => written) === undefined &&
+        schemaUtils
+          .getValidator()
+          .isValid(getScoringTarget<S>(option, rootSchema), setByPath({}, discriminator, value, true), rootSchema));
+    return takesValue && !pinsSomeValue<T, S, F>(schemaUtils, option, discriminator)
       ? { options, list, index: matched }
       : undefined;
   }
