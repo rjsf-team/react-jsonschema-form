@@ -1155,6 +1155,216 @@ describe('a form controlled through formData', () => {
           expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { zip: true, city: true, phones: true } });
         });
 
+        describe('where the user switched an object to another option', () => {
+          interface Shape {
+            kind?: string;
+            x?: string;
+            y?: string;
+            z?: string;
+          }
+          const shapeOf = (keyword: 'oneOf' | 'anyOf'): RJSFSchema => ({
+            [keyword]: [
+              { title: 'A', type: 'object', properties: { kind: { const: 'a' }, x: { type: 'string' } } },
+              { title: 'B', type: 'object', properties: { kind: { const: 'b' }, y: { type: 'string' } } },
+            ],
+          });
+          const holderOf = (shape: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { addr: shape } });
+          const withY = (held: Shape): Shape => ({ ...held, y: 'FOO' });
+          const jsonCopy = <T,>(reported: T) => JSON.parse(JSON.stringify(reported)) as T;
+          const pick = (option: string, index = 0) =>
+            user.selectOptions(screen.getAllByRole('combobox')[index], option);
+          function renderHolder(
+            keyword: 'oneOf' | 'anyOf',
+            change: (held: Shape) => Shape,
+            answer?: Answer<{ addr: Shape }>,
+          ) {
+            const ref = createFormRef<{ addr: Shape }>();
+            const { container } = render(
+              <Parent<{ addr: Shape }>
+                ref={ref}
+                schema={holderOf(shapeOf(keyword))}
+                initial={{ addr: { kind: 'a' } }}
+                answer={answer}
+                change={({ addr }) => ({ addr: change(addr) })}
+              />,
+            );
+            return { ref, container };
+          }
+
+          it.each(['oneOf', 'anyOf'] as const)(
+            'holds at an object the user switched to another %s option, the field the parent set in it included',
+            async (keyword) => {
+              const { ref, container } = renderHolder(keyword, withY);
+              await pick('B');
+              expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { kind: true, y: true } } });
+
+              await user.click(changeButton());
+
+              expect(input(container, 'root_addr_y')).toHaveValue('FOO');
+              expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { kind: true, y: true } } });
+            },
+          );
+
+          it.each(['oneOf', 'anyOf'] as const)(
+            'holds at no field the parent set under the other %s option, once the user switches back',
+            async (keyword) => {
+              const { ref } = renderHolder(keyword, withY);
+              await pick('B');
+              await user.click(changeButton());
+
+              await pick('A');
+
+              expect(handleOf(ref).getFormData()).toEqual({ addr: { kind: 'a' } });
+              expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { x: true } } });
+            },
+          );
+
+          it('holds at the switched object under a parent that stores JSON copies', async () => {
+            const { ref } = renderHolder('oneOf', withY, jsonCopy);
+            await pick('B');
+
+            await user.click(changeButton());
+
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { kind: true, y: true } } });
+
+            await pick('A');
+
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { x: true } } });
+          });
+
+          it('follows the parent field by field once the user switched back to the option of the baseline', async () => {
+            const { ref, container } = renderHolder('oneOf', (held) => ({ ...held, x: 'X' }));
+            await pick('B');
+            await pick('A');
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { x: true } } });
+
+            await user.click(changeButton());
+
+            expect(input(container, 'root_addr_x')).toHaveValue('X');
+            expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
+          });
+
+          it('follows the parent whole once its value keeps none of the switched object, as the next record', async () => {
+            const { ref, container } = renderHolder('oneOf', () => ({ kind: 'a', x: 'next' }));
+            await pick('B');
+            await user.type(input(container, 'root_addr_y'), 'mine');
+
+            await user.click(changeButton());
+
+            expect(input(container, 'root_addr_x')).toHaveValue('next');
+            expect(dirtyOf(ref)).toEqual({ dirty: false, dirtyFields: {} });
+          });
+
+          it('follows the parent field by field in an option the user edited without switching', async () => {
+            const ref = createFormRef<{ addr: Shape }>();
+            const { container } = render(
+              <Parent<{ addr: Shape }>
+                ref={ref}
+                schema={holderOf({
+                  oneOf: [
+                    {
+                      title: 'A',
+                      type: 'object',
+                      properties: { kind: { const: 'a' }, x: { type: 'string' }, z: { type: 'string' } },
+                    },
+                    { title: 'B', type: 'object', properties: { kind: { const: 'b' }, y: { type: 'string' } } },
+                  ],
+                })}
+                initial={{ addr: { kind: 'a' } }}
+                change={({ addr }) => ({ addr: { ...addr, z: 'Z' } })}
+              />,
+            );
+            await user.type(input(container, 'root_addr_x'), 'mine');
+
+            await user.click(changeButton());
+
+            expect(input(container, 'root_addr_z')).toHaveValue('Z');
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { x: true } } });
+          });
+
+          it('holds at the switched object where the next record is under its option and keeps the value naming it', async () => {
+            const { ref, container } = renderHolder('oneOf', () => ({ kind: 'b', y: 'next' }));
+            await pick('B');
+            await user.type(input(container, 'root_addr_y'), 'mine');
+
+            await user.click(changeButton());
+
+            expect(input(container, 'root_addr_y')).toHaveValue('next');
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { kind: true, y: true } } });
+          });
+
+          it('holds at a row the user switched to another option, and at none of the rows beside it', async () => {
+            const ref = createFormRef<{ rows: Shape[] }>();
+            render(
+              <Parent<{ rows: Shape[] }>
+                ref={ref}
+                schema={{ type: 'object', properties: { rows: { type: 'array', items: shapeOf('oneOf') } } }}
+                initial={{ rows: [{ kind: 'a' }, { kind: 'a' }] }}
+                change={({ rows }) => ({
+                  rows: rows.map((row) => (row.kind === 'b' ? withY(row) : { ...row, x: 'X' })),
+                })}
+              />,
+            );
+            await pick('B', 1);
+
+            await user.click(changeButton());
+
+            expect(handleOf(ref).getFormData()).toEqual({
+              rows: [
+                { kind: 'a', x: 'X' },
+                { kind: 'b', y: 'FOO' },
+              ],
+            });
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [undefined, { kind: true, y: true }] } });
+
+            await pick('A', 1);
+
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { rows: [undefined, { x: true }] } });
+          });
+
+          it('holds at a root object the user switched to another option', async () => {
+            const ref = createFormRef<Shape>();
+            render(<Parent<Shape> ref={ref} schema={shapeOf('oneOf')} initial={{ kind: 'a' }} change={withY} />);
+            await pick('B');
+
+            await user.click(changeButton());
+
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { kind: true, y: true } });
+
+            await pick('A');
+
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { x: true } });
+          });
+
+          it('holds at an object the user picked another option for, where its data names neither', async () => {
+            const ref = createFormRef<{ addr: Shape }>();
+            const { container } = render(
+              <Parent<{ addr: Shape }>
+                ref={ref}
+                schema={holderOf({
+                  oneOf: [
+                    { title: 'A', type: 'object', properties: { x: { type: 'string' } } },
+                    { title: 'B', type: 'object', properties: { y: { type: 'string' }, z: { type: 'string' } } },
+                  ],
+                })}
+                initial={{ addr: { x: 'one' } }}
+                change={({ addr }) => ({ addr: { ...addr, z: 'Z' } })}
+              />,
+            );
+            await pick('B');
+            await user.type(input(container, 'root_addr_y'), 'mine');
+
+            await user.click(changeButton());
+
+            expect(input(container, 'root_addr_z')).toHaveValue('Z');
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { x: true, y: true, z: true } } });
+
+            await pick('A');
+
+            expect(dirtyOf(ref)).toEqual({ dirty: true, dirtyFields: { addr: { x: true } } });
+          });
+        });
+
         it.each<[string, (row: Address) => Address, object]>([
           ['sets a field of the row', withCity, { city: true, phones: [true, true] }],
           [

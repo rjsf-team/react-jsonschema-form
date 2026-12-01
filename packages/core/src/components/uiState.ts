@@ -452,26 +452,30 @@ export function fieldStateOf<T, S extends StrictRJSFSchema, F extends FormContex
   };
 }
 
-/** Whether the form still renders a field at a path for `formData`, shown or hidden. Under an `anyOf`/`oneOf`, the
- * option followed is the one the field shows, the user's pick among them, where `findFieldInSchema()` alone would take
- * the one the data matches best. Each path prefix is walked once, however many of the paths asked about share it
- *
- * @param uiState - The form's option selections and cycle expansions
- * @param schemaUtils - The schema utilities the form renders with
- * @param schema - The retrieved root schema
- * @param formData - The form's data
- * @returns - Whether a field is rendered at a given path
+/** A walk of the fields the form renders for `formData`, shown or hidden: `reach()` gives the schema and data of the
+ * field at a path, with no schema where the form renders none there, and `shownBy()` the options a field offers and the
+ * one it shows. Under an `anyOf`/`oneOf`, the option followed is the one the field shows, the user's pick among them,
+ * where `findFieldInSchema()` alone would take the one the data matches best. Each path prefix is walked once, however
+ * many of the paths asked about share it
  */
-export function fieldsRendered<T, S extends StrictRJSFSchema, F extends FormContextType>(
+function fieldWalk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   uiState: UiStateReader,
   schemaUtils: SchemaUtilsType<T, S, F>,
   schema: S,
   formData: T | undefined,
-): (path: FieldPathList) => boolean {
+) {
   const fieldState = fieldStateOf<T, S, F>(uiState, schemaUtils);
   // The schema and data found at each path prefix walked
   const reached = new Map<FieldPath, { parent: S | undefined; data: unknown }>();
-  return (path) => {
+  const shownBy = (at: FieldPath, field: S, data: unknown) => {
+    const fieldData = asFieldValue<T>(data);
+    const view = schemaUtils.retrieveSchema(field, fieldData);
+    const xxxOf = getXxxOfOptions<S>(view);
+    const options = xxxOf && retrievedOptionsOf<T, S, F>(schemaUtils, view, fieldData);
+    const shown = options ? fieldState.selectedOption(at, options, data, getDiscriminatorFieldFromSchema<S>(view)) : -1;
+    return { view, xxxOf, options, shown };
+  };
+  const reach = (path: FieldPathList) => {
     let parent: S | undefined = schema;
     let data: unknown = formData;
     let at = ROOT_FIELD_PATH;
@@ -482,13 +486,9 @@ export function fieldsRendered<T, S extends StrictRJSFSchema, F extends FormCont
         ({ parent, data } = known);
       } else if (isSchemaObject<S>(parent)) {
         const fieldData = asFieldValue<T>(data);
-        const view = schemaUtils.retrieveSchema(parent, fieldData);
+        const { view, xxxOf, options, shown } = shownBy(at, parent, data);
         let holder = view;
-        let shown = -1;
-        const xxxOf = getXxxOfOptions<S>(view);
-        const options = xxxOf && retrievedOptionsOf<T, S, F>(schemaUtils, view, fieldData);
         if (xxxOf && options) {
-          shown = fieldState.selectedOption(at, options, data, getDiscriminatorFieldFromSchema<S>(view));
           // The shown option alone, which `findFieldInSchema()` then can't match the data against another for
           holder = { ...view, [xxxOf.key]: [options[shown]] };
           Reflect.deleteProperty(holder, 'discriminator');
@@ -512,11 +512,58 @@ export function fieldsRendered<T, S extends StrictRJSFSchema, F extends FormCont
         data = getByPath(data, [key]);
         reached.set(next, { parent, data });
       } else {
-        return false;
+        parent = undefined;
+        break;
       }
       at = next;
     }
-    return parent !== undefined;
+    return { at, parent, data };
+  };
+  return { reach, shownBy };
+}
+
+/** Whether the form still renders a field at a path for `formData`, shown or hidden, see `fieldWalk()`
+ *
+ * @param uiState - The form's option selections and cycle expansions
+ * @param schemaUtils - The schema utilities the form renders with
+ * @param schema - The retrieved root schema
+ * @param formData - The form's data
+ * @returns - Whether a field is rendered at a given path
+ */
+export function fieldsRendered<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  uiState: UiStateReader,
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  schema: S,
+  formData: T | undefined,
+): (path: FieldPathList) => boolean {
+  const { reach } = fieldWalk<T, S, F>(uiState, schemaUtils, schema, formData);
+  return (path) => reach(path).parent !== undefined;
+}
+
+/** Which option the field at a path shows for `formData`, see `fieldWalk()`: the key of the list it offers, see
+ * `optionListKey()`, with the option's index in it, or nothing for a field offering none. Two readings of a path that
+ * differ are of a field under another option, or offering another list
+ *
+ * @param uiState - The option selections to read the data under
+ * @param schemaUtils - The schema utilities the form renders with
+ * @param schema - The root schema
+ * @param formData - The data to read
+ * @returns - The option shown at a given path
+ */
+export function optionsShown<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  uiState: UiStateReader,
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  schema: S,
+  formData: T | undefined,
+): (path: FieldPathList) => string | undefined {
+  const { reach, shownBy } = fieldWalk<T, S, F>(uiState, schemaUtils, schema, formData);
+  return (path) => {
+    const { at, parent, data } = reach(path);
+    if (!isSchemaObject<S>(parent)) {
+      return undefined;
+    }
+    const { options, shown } = shownBy(at, parent, data);
+    return options && `${optionListKey<S>(options, schemaUtils.getRootSchema())} ${shown}`;
   };
 }
 

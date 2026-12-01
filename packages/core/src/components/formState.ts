@@ -63,6 +63,7 @@ import {
   createUiState,
   fieldStateOf,
   jsonCopyOf,
+  optionsShown,
   settledEntries,
   withoutSelections,
   withSelectionsAsOf,
@@ -2236,9 +2237,34 @@ export function deriveState<T, S extends StrictRJSFSchema, F extends FormContext
   const baseline =
     isEdited || Object.is(next.baseline, next.formData)
       ? next.baseline
-      : followParent(next.baseline, state.formData, next.formData, passed);
+      : followParent(next.baseline, state.formData, next.formData, passed, optionSwitches(next, state.formData));
   return asControlledBy(props, shareState(state, { ...next, baseline }));
 }
+
+/** Whether the field at a path shows another option for `held`, the data the form held before the parent's value,
+ * than for the baseline of `next`, which is read under the selections it is re-derived under, see `rederiveBaseline()`.
+ * The user switched such a field, by a pick or by an edit that names another option, so its data is no member the
+ * baseline holds
+ */
+function optionSwitches<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  next: FormState<T, S, F>,
+  held: T | undefined,
+): OptionSwitches {
+  const { baseline, uiState, schemaUtils, schema } = next;
+  const heldUnder = optionsShown(uiState, schemaUtils, schema, held);
+  const baselineUnder = optionsShown(
+    withSelectionsHeldFor(uiState, next.baselineUiState, (at) => getAt(baseline, at)),
+    schemaUtils,
+    schema,
+    baseline,
+  );
+  return (at) => {
+    const shown = heldUnder(at);
+    return shown !== undefined && shown !== baselineUnder(at);
+  };
+}
+
+type OptionSwitches = (at: FieldPathList) => boolean;
 
 /** What `followedBy()` gives for a value the parent changed nothing in */
 const UNFOLLOWED = Symbol('unfollowed');
@@ -2248,9 +2274,21 @@ const UNFOLLOWED = Symbol('unfollowed');
  * overload is the one trust point that a baseline put together from members of the baseline and of the data is data of
  * the form's type
  */
-function followParent<T>(baseline: T | undefined, held: T | undefined, passed: T | undefined, given: T): T | undefined;
-function followParent(baseline: unknown, held: unknown, passed: unknown, given: unknown): unknown {
-  const followed = followedBy(baseline, held, passed, given);
+function followParent<T>(
+  baseline: T | undefined,
+  held: T | undefined,
+  passed: T | undefined,
+  given: T,
+  isSwitched: OptionSwitches,
+): T | undefined;
+function followParent(
+  baseline: unknown,
+  held: unknown,
+  passed: unknown,
+  given: unknown,
+  isSwitched: OptionSwitches,
+): unknown {
+  const followed = followedBy(baseline, held, passed, given, [], isSwitched);
   return followed === UNFOLLOWED ? baseline : followed;
 }
 
@@ -2260,14 +2298,25 @@ function followParent(baseline: unknown, held: unknown, passed: unknown, given: 
  * left out of a JSON copy. That is read from `given`, since `passed` holds the field's default again where the copy
  * left the key out. Arrays are compared by position while the parent or the user kept the length, and follow the
  * parent whole once both changed it. An object or array the baseline holds none of, as a row the user added, is
- * followed whole or not at all, see `followedWhole()`
+ * followed whole or not at all, see `followedWhole()`, and so is one the user changed under another option than the
+ * baseline's member at `at`, its path, is under, see `optionSwitches()`: the baseline holds an object or array there,
+ * but not this one
  */
-function followedBy(baseline: unknown, held: unknown, passed: unknown, given: unknown): unknown {
+function followedBy(
+  baseline: unknown,
+  held: unknown,
+  passed: unknown,
+  given: unknown,
+  at: FieldPathList,
+  isSwitched: OptionSwitches,
+): unknown {
   if (Object.is(held, passed)) {
     return UNFOLLOWED;
   }
+  // Data the user changed nothing in is the baseline's own member, whichever option it is shown under
+  const isOther = () => !Object.is(baseline, held) && isSwitched(at);
   if (isPlainObject(held) && isPlainObject(passed)) {
-    if (!isPlainObject(baseline)) {
+    if (!isPlainObject(baseline) || isOther()) {
       return followedWhole(held, passed);
     }
     const followed: GenericObjectType = {};
@@ -2278,7 +2327,14 @@ function followedBy(baseline: unknown, held: unknown, passed: unknown, given: un
         isPlainObject(given) && !hasByPath(given, key) && hasByPath(held, key) && heldMember === undefined;
       const member = isCleared
         ? UNFOLLOWED
-        : followedBy(getByPath(baseline, key), heldMember, getByPath(passed, key), getByPath(given, key));
+        : followedBy(
+            getByPath(baseline, key),
+            heldMember,
+            getByPath(passed, key),
+            getByPath(given, key),
+            [...at, key],
+            isSwitched,
+          );
       const isKept = member === UNFOLLOWED;
       isFollowed ||= !isKept;
       if (hasByPath(isKept ? baseline : passed, key)) {
@@ -2288,13 +2344,20 @@ function followedBy(baseline: unknown, held: unknown, passed: unknown, given: un
     return isFollowed ? followed : UNFOLLOWED;
   }
   if (Array.isArray(held) && Array.isArray(passed)) {
-    if (!Array.isArray(baseline)) {
+    if (!Array.isArray(baseline) || isOther()) {
       return followedWhole(held, passed);
     }
     const isLengthKept = held.length === passed.length;
     if (isLengthKept || baseline.length === held.length) {
       const items = passed.map((item: unknown, index) =>
-        followedBy(getByPath(baseline, index), getByPath(held, index), item, getByPath(given, index)),
+        followedBy(
+          getByPath(baseline, index),
+          getByPath(held, index),
+          item,
+          getByPath(given, index),
+          [...at, index],
+          isSwitched,
+        ),
       );
       let { length } = passed;
       if (isLengthKept) {
@@ -2316,10 +2379,11 @@ function followedBy(baseline: unknown, held: unknown, passed: unknown, given: un
 }
 
 /** What the baseline takes of an object or array it holds none of, as a row the user added, an additional property or
- * an object a string was switched to. A baseline holding the parent's values of it alone would read as a record's own
- * member: still dirty once the user removes it, and filled with its defaults at the next settle. So it is the user's,
- * out of the baseline and unsaved as a whole, while `passed` keeps a value of it or it holds none to keep, and the
- * parent's, as the row another record holds there, once `passed` keeps none of its values
+ * an object the user switched a field to, from a string or from another option's object. A baseline holding the
+ * parent's values of it alone would read as a record's own member: still dirty once the user removes it, and filled
+ * with its defaults at the next settle. So it is the user's, out of the baseline and unsaved as a whole, while `passed`
+ * keeps a value of it or it holds none to keep, and the parent's, as the row another record holds there, once `passed`
+ * keeps none of its values
  */
 function followedWhole(held: unknown, passed: unknown): unknown {
   return keepsLeaf(held, held) && !keepsLeaf(held, passed) ? passed : UNFOLLOWED;
