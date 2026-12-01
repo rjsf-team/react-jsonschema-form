@@ -332,6 +332,7 @@ const onError = (errors: RJSFValidationError[]) => alert(errors.map((e) => e.sta
 
 const schema: RJSFSchema = {
   type: 'string',
+  minLength: 3,
 };
 
 export default function App() {
