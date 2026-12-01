@@ -4146,6 +4146,19 @@ describe('option selection as form state', () => {
     },
   );
 
+  // A known limit: the closer drops `kind` from each pair, which `holdsDeclaredKey()` and `discriminates()` read, while
+  // `isValid()` reads the pair's sources, so the pair `kind` names is picked. The closer rejects this data whichever pair
+  // is picked. Pinned so a change to it is deliberate
+  it("picks the pair the data's discriminator names where an allOf entry's unevaluatedProperties: false drops it from the pairs (#5979)", () => {
+    const shared = sharedValueSchemaOf({ const: 'a' });
+    const p = shared.properties?.p as RJSFSchema;
+    const closer: RJSFSchema = { properties: { z: { type: 'string' } }, unevaluatedProperties: false };
+    const schema: RJSFSchema = { ...shared, properties: { p: { ...p, allOf: [xyList, closer] } } };
+    const { node } = createFormComponent({ schema, initialFormData: { p: { kind: 'b', x: 'q' } } });
+
+    expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('B, X');
+  });
+
   it("merges a then's list with a discriminated field's own, so a pair's discriminator is set and the form submits (#5979)", async () => {
     const { node, onSubmit } = createFormComponent({ schema: sharedValueSchemaOf({ const: 'a' }, 'then') });
     const select = selectOf(node, 'root_p__oneof_select');
