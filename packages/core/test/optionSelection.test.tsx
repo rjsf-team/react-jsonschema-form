@@ -3430,8 +3430,16 @@ describe('option selection as form state', () => {
       (options) => [{ title: 'X', properties: { e: { type: 'string' } } }, ...options],
       '#root_thing_e',
     ],
+    [
+      'offering an option of its own in place of one it hides',
+      (options) => [{ title: 'X', properties: { e: { type: 'string' } } }, options[1]],
+      '#root_thing_e',
+    ],
   ])('a custom OneOfField %s', (_how, reorder, input) => {
-    it('keeps the option shown while the user types on an empty form (#5982)', async () => {
+    it.each([
+      ['while the user types on an empty form (#5982)', {}],
+      ['under liveOmit as the user types (#6001)', { omitExtraData: true, liveOmit: 'onChange' as const }],
+    ])('keeps the option shown %s', async (_when, formProps) => {
       function Reordered(props: FieldProps & { options: RJSFSchema[] }) {
         const options = useMemo(() => reorder(props.options), [props.options]);
         return <MultiSchemaField {...props} options={options} />;
@@ -3452,6 +3460,7 @@ describe('option selection as form state', () => {
         schema,
         fields: { OneOfField: Reordered },
         initialFormData: { thing: {} },
+        ...formProps,
       });
       const key = input.slice('#root_thing_'.length);
 
@@ -3460,6 +3469,39 @@ describe('option selection as form state', () => {
       expect(node.querySelector(input)).toHaveValue('abc');
       expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { [key]: 'abc' } });
     });
+  });
+
+  it('keeps what the user types under liveOmit into an option a custom OneOfField offers beyond the list, picked from its select (#6001)', async () => {
+    const extra: RJSFSchema = { title: 'X', properties: { e: { type: 'string' } } };
+    function Extended(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(() => [...props.options, extra], [props.options]);
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            { title: 'A', properties: { x: { type: 'string' } } },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: { OneOfField: Extended },
+      initialFormData: { thing: {} },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+    await user.selectOptions(selectOf(node, 'root_thing__oneof_select'), 'X');
+
+    await user.type(elementOf(node, '#root_thing_e'), 'abc');
+
+    expect(elementOf(node, '#root_thing_e')).toHaveValue('abc');
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'abc' } });
   });
 
   it.each([

@@ -2,7 +2,13 @@ import { createSchemaUtils, fieldPathFromList } from '@rjsf/utils';
 import type { RJSFSchema } from '@rjsf/utils';
 import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 
-import { createUiState, heldOption, optionListKey, withSelectionsAsOf } from '../src/components/uiState.ts';
+import {
+  createUiState,
+  fieldStateOf,
+  heldOption,
+  optionListKey,
+  withSelectionsAsOf,
+} from '../src/components/uiState.ts';
 
 describe('withSelectionsAsOf()', () => {
   const path = fieldPathFromList(['pet']);
@@ -140,5 +146,59 @@ describe('heldOption()', () => {
     };
 
     expect(heldOption(schemaUtils, selection, [false as unknown as RJSFSchema, b], formData, 'kind')).toBe(0);
+  });
+});
+
+describe("the option a custom field shows that the schema's list doesn't hold (#6001)", () => {
+  const path = fieldPathFromList(['thing']);
+  const custom: RJSFSchema = { title: 'X', properties: { kind: { type: 'string' }, e: { type: 'string' } } };
+
+  it('gives way to the option a discriminator edit names, as the custom field switches to it', () => {
+    const options: RJSFSchema[] = [
+      { title: 'A', properties: { kind: { const: 'a' }, x: { type: 'string' } } },
+      { title: 'B', properties: { kind: { const: 'b' }, y: { type: 'string' } } },
+    ];
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { thing: { type: 'object', discriminator: { propertyName: 'kind' }, oneOf: options } },
+    };
+    const schemaUtils = createSchemaUtils({ validator }, schema);
+    const uiState = createUiState();
+    const list = optionListKey(options, schema);
+    uiState.select(path, list, 2, [{ kind: 'c', e: 'v' }], 'kind', custom);
+    const fieldState = fieldStateOf(uiState, schemaUtils, ['thing', 'kind']);
+
+    expect(fieldState.customOption?.(path, options, { kind: 'c', e: 'v' }, 'kind')).toBe(custom);
+    expect(fieldState.customOption?.(path, options, { kind: 'b', e: 'v' }, 'kind')).toBeUndefined();
+  });
+
+  it('is matched again with the data, as the custom field matches it, once an edit released it', () => {
+    const options: RJSFSchema[] = [
+      { title: 'A', properties: { x: { type: 'string' } }, required: ['x'] },
+      { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] },
+    ];
+    const schema: RJSFSchema = { type: 'object', properties: { thing: { type: 'object', oneOf: options } } };
+    const schemaUtils = createSchemaUtils({ validator }, schema);
+    const uiState = createUiState();
+    const list = optionListKey(options, schema);
+    const own: RJSFSchema = { title: 'X', properties: { e: { type: 'string' } }, required: ['e'] };
+    uiState.select(path, list, 2, [{ e: 'v' }], undefined, own);
+    uiState.release(path, list);
+    const fieldState = fieldStateOf(uiState, schemaUtils);
+
+    expect(fieldState.customOption?.(path, options, { e: 'w' })).toBe(own);
+    expect(fieldState.customOption?.(path, options, { x: 'w' })).toBeUndefined();
+  });
+
+  it('is learned by keep() for a selection already holding at its index, and kept where no option is reported', () => {
+    const uiState = createUiState();
+    const data = { e: 'v' };
+    uiState.select(path, 'list', 0, [data]);
+
+    uiState.keep(path, 'list', 0, data, undefined, undefined, undefined, custom);
+    expect(uiState.selection(path, 'list')?.option).toBe(custom);
+
+    uiState.keep(path, 'list', 0, data, 1, 2);
+    expect(uiState.selection(path, 'list')?.option).toBe(custom);
   });
 });

@@ -3,6 +3,7 @@ import { deepEquals } from '@rjsf/utils';
 import type { FieldPath, FormContextType, Registry, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import ShownOptionContext from '../components/fields/ShownOptionContext.ts';
+import type { ReportedOption } from '../components/fields/ShownOptionContext.ts';
 import { heldOption, optionListKey, optionsMayDisagreeAbout, shownOption } from '../components/uiState.ts';
 import type { UiState } from '../components/uiState.ts';
 import useUiState from './useUiState.ts';
@@ -38,25 +39,31 @@ interface ShownOptionState extends OptionSelectionState {
   /** Has `keepSelection()` record the index `read` gives, the option a custom field below shows, until the cleanup it
    * returns runs
    */
-  reportShown: (read: () => number) => () => void;
+  reportShown: (read: () => ReportedOption) => () => void;
 }
 
 const noSubscription = () => () => undefined;
 
-/** The index `SchemaField`'s `listed` options store a custom field's option at `index` of `options` under: the listed
- * one it equals, else the one listed at its place where the field doesn't offer that one, as a relabelled copy of it
- * is, else past them, for one the field offers beyond them. A cleared selection, -1, is stored as it is
+/** Where `SchemaField`'s `listed` options store a custom field's option at `index` of `options`: at the listed one it
+ * equals, else at the one listed at its place where the field doesn't offer that one, as a relabelled copy of it is,
+ * else past them, for one the field offers beyond them, with the option itself where the list doesn't hold it, see
+ * `OptionSelection.option`. A cleared selection, -1, is stored as it is
  */
-function storedIndexOf(listed: readonly unknown[] | undefined, options: readonly unknown[] | undefined, index: number) {
+function storedOptionOf(
+  listed: readonly unknown[] | undefined,
+  options: readonly unknown[] | undefined,
+  index: number,
+): ReportedOption {
   if (!listed || index < 0) {
-    return index;
+    return { index };
   }
-  const at = listed.findIndex((other) => deepEquals(other, options?.[index]));
+  const option = options?.[index];
+  const at = listed.findIndex((other) => deepEquals(other, option));
   if (at >= 0) {
-    return at;
+    return { index: at };
   }
-  const isCopy = index < listed.length && !(options ?? []).some((option) => deepEquals(option, listed[index]));
-  return isCopy ? index : listed.length + index;
+  const isCopy = index < listed.length && !(options ?? []).some((offered) => deepEquals(offered, listed[index]));
+  return { index: isCopy ? index : listed.length + index, option };
 }
 
 /** `useOptionSelection()` with `keepSelection()` and `editOwnProperty()`, which `SchemaField` calls from the
@@ -76,7 +83,7 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
   discriminatorField?: string,
   listKey?: string,
   listed?: readonly unknown[],
-  reportAbove?: (read: () => number) => () => void,
+  reportAbove?: (read: () => ReportedOption) => () => void,
 ): ShownOptionState {
   const { schemaUtils } = registry;
   const rootSchema = schemaUtils.getRootSchema();
@@ -95,7 +102,7 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     const stored = list === undefined || pick === undefined ? undefined : uiState.selection(fieldPath, list);
     let selection = stored;
     if (stored && listed && stored.index >= 0) {
-      const index = options.findIndex((_option, at) => storedIndexOf(listed, options, at) === stored.index);
+      const index = options.findIndex((_option, at) => storedOptionOf(listed, options, at).index === stored.index);
       selection = index < 0 ? undefined : { ...stored, index };
     }
     const index = shownOption<T, S, F>(schemaUtils, selection, options, formData, discriminatorField);
@@ -112,8 +119,8 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     const from = list === undefined ? undefined : uiState.selection(fieldPath, list)?.index;
     if (switched && list !== undefined && (!listed || (from !== undefined && from >= listed.length))) {
       const count = (listed?.length ?? 0) + (options?.length ?? 0);
-      const at = storedIndexOf(listed, options, selectedOption);
-      uiState.keep(fieldPath, list, at, formData, pick, count, discriminatorField);
+      const { index: at, option } = storedOptionOf(listed, options, selectedOption);
+      uiState.keep(fieldPath, list, at, formData, pick, count, discriminatorField, option);
     }
   }, [switched, list, listed, uiState, fieldPath, selectedOption, formData, pick, options, discriminatorField]);
   // What the last committed render showed, which the handlers record: they run after it, and read it rather than close
@@ -122,8 +129,8 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
   useInsertionEffect(() => {
     shown.current = { index: selectedOption, data: formData, options, pick };
   }, [selectedOption, formData, options, pick]);
-  const shownBelow = useRef<() => number>(undefined);
-  const reportShown = useCallback((read: () => number) => {
+  const shownBelow = useRef<() => ReportedOption>(undefined);
+  const reportShown = useCallback((read: () => ReportedOption) => {
     shownBelow.current = read;
     return () => {
       if (shownBelow.current === read) {
@@ -132,7 +139,7 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     };
   }, []);
   useInsertionEffect(
-    () => reportAbove?.(() => storedIndexOf(listed, shown.current.options, shown.current.index)),
+    () => reportAbove?.(() => storedOptionOf(listed, shown.current.options, shown.current.index)),
     [listed, reportAbove],
   );
   const selectOption = useCallback(
@@ -140,8 +147,9 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
       if (list === undefined) {
         return;
       }
-      const at = storedIndexOf(listed, shown.current.options, index);
-      uiState.select(fieldPath, list, at, holdsFor ?? [shown.current.data], discriminatorField);
+      const { options: shownOptions, data } = shown.current;
+      const { index: at, option } = storedOptionOf(listed, shownOptions, index);
+      uiState.select(fieldPath, list, at, holdsFor ?? [data], discriminatorField, option);
     },
     [list, listed, uiState, fieldPath, discriminatorField],
   );
@@ -153,11 +161,12 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
       uiState.keep(
         fieldPath,
         list,
-        below ?? current.index,
+        below?.index ?? current.index,
         current.data,
         current.pick,
         below === undefined ? current.options?.length : undefined,
         discriminatorField,
+        below?.option,
       );
     }
   }, [list, uiState, fieldPath, discriminatorField]);
