@@ -144,5 +144,7 @@ jobs:
           keep_history: true
           target_branch: gh-pages
           build_dir: dist
+          # Pages would otherwise run Jekyll over the tree, which renders the upgrade guide's `.md` copies to `.html`.
+          jekyll: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
