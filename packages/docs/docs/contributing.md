@@ -260,8 +260,14 @@ The `pnpm exec nx release version --git-tag` command will update the `package*.j
 Committing and pushing the branch will allow you to create the PR on GitHub.
 The `pnpm run update-version-tags` will push the tags up to GitHub.
 
-Then, make a PR to main. Merge the PR into main -- make sure you use "merge commit", not squash and merge, so that
-the original commit where the tag was based on is still present in the main branch.
+Then, make a PR to main and merge it. The repository allows only squash and rebase merges, and both give main a new commit with the same files as the tagged one but a different hash.
+Before creating the release, move the tag onto main's commit so it stays in main's history:
+
+```bash
+git checkout main
+git pull
+pnpm run update-version-tags
+```
 
 Then, create a release in the GitHub "Releases" tab, select the new tag that you have added,
 and copy the release's changelog section into its description.

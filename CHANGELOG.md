@@ -5,6 +5,8 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 -->
 
+# 7.0.0-beta.3
+
 # 7.0.0-beta.2 (2026-11-30)
 
 ## @rjsf/antd
