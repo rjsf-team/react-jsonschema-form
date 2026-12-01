@@ -1076,13 +1076,15 @@ function withSharedCopies<S extends StrictRJSFSchema>(target: S, shared: Readonl
  * makes without them. A user who has yet to fill in a key the option requires is still matched to it. The `required`s
  * are kept where nothing in the scope, which `holdsDeclaredKey()` reads, declares `properties`: an option such as
  * `{ required: ['email'] }` describes nothing else for the data to fit, and is chosen by the keys it requires, where no
- * declared key it holds stands in for them.
+ * declared key it holds stands in for them. With `looseRequired` they are loosened anyway, as for an option merged with
+ * one declaring `properties`.
  */
 function scoringTargetAt<S extends StrictRJSFSchema>(
   graph: SchemaGraph<S>,
   id: NodeId,
   place: Place,
   relax: boolean,
+  looseRequired = false,
 ): S {
   const node = graph.node(id);
   if (node.kind !== 'schema') {
@@ -1090,7 +1092,7 @@ function scoringTargetAt<S extends StrictRJSFSchema>(
   }
   const scope = scopeAt(graph, id, undefined);
   const loosening = {
-    required: scope.some(({ node: member }) => isObject(member.raw.properties)),
+    required: looseRequired || scope.some(({ node: member }) => isObject(member.raw.properties)),
     additionalProperties: relax,
   };
   return place !== undefined && !scope.some(({ node: member }) => loosens(graph, member, loosening))
@@ -1116,32 +1118,49 @@ function scoringCopy<S extends StrictRJSFSchema>(
     : withSharedCopies(copy, copies.shared, graph.laterDialect ? '$defs' : DEFINITIONS_KEY);
 }
 
+/** Returns whether something in the scope of `id` declares `properties`, which has scoring loosen its `required`s,
+ * see `scoringTargetAt()`
+ *
+ * @param graph - The graph of the root
+ * @param id - The option's node
+ * @returns - Whether scoring loosens the option's `required`s
+ */
+export function declaresProperties<S extends StrictRJSFSchema = RJSFSchema>(
+  graph: SchemaGraph<S>,
+  id: NodeId,
+): boolean {
+  return scopeOf(graph, id).some((member) => isObject(member.raw.properties));
+}
+
 /** Returns what an `anyOf`/`oneOf` option is scored with, see `scoringTargetAt()`, the option named where the root
- * holds it as an option. The schema depends on the root, the node and `relax` alone, so a precompiled validator finds
- * it under the key it was compiled under.
+ * holds it as an option. The schema depends on the root, the node, `relax` and `looseRequired` alone, so a precompiled
+ * validator finds it under the key it was compiled under.
  *
  * @param graph - The graph of the root
  * @param id - The option's node
  * @param relax - Whether an `additionalProperties: false` is relaxed too, as pruning extra data relaxes it
+ * @param [looseRequired=false] - Whether the option's `required`s are loosened even where it declares no `properties`,
+ *        see `optionMatches()`
  * @returns - The schema to score the option with
  */
 export function scoringTarget<S extends StrictRJSFSchema = RJSFSchema>(
   graph: SchemaGraph<S>,
   id: NodeId,
   relax: boolean,
+  looseRequired = false,
 ): S {
-  const keys = [graph, id, relax];
+  const keys = [graph, id, relax, looseRequired];
   const memoized = scoringTargets.peek(keys);
   if (isSchemaObject<S>(memoized)) {
     return memoized;
   }
-  const target = scoringTargetAt(graph, id, optionPlace(graph, id), relax);
+  const target = scoringTargetAt(graph, id, optionPlace(graph, id), relax, looseRequired);
   scoringTargets.set(keys, target);
   return target;
 }
 
-/** The schemas `scoringTarget()` returns, per graph, node and `relax`: an option is matched on every edit, and a
- * validator hashes a schema it is handed to find what it compiled for it
+/** The schemas `scoringTarget()` returns, per graph, node, `relax` and `looseRequired`: an option is matched on every
+ * edit, and a validator hashes a schema it is handed to find what it compiled for it
  */
 const scoringTargets = new KeyedMemo<object>();
 
@@ -2048,6 +2067,10 @@ function reachedTargets<S extends StrictRJSFSchema>(
     targetAt(graph, id, place),
     scoringTargetAt(graph, id, place, false),
     scoringTargetAt(graph, id, place, true),
+    // Loosened as an option merged with one declaring `properties` is scored, see `optionMatches()`; equal copies
+    // are compiled once
+    scoringTargetAt(graph, id, place, false, true),
+    scoringTargetAt(graph, id, place, true, true),
   ];
   if (graph.node(id).kind === 'boolean') {
     // `SchemaField` retrieves a boolean option as a schema of its own, `{}`, which has no place in the root

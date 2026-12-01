@@ -4109,37 +4109,13 @@ describe('option selection as form state', () => {
     ]);
   });
 
-  // Merged, A×X and A×Y would both pin `kind: 'a'`, so the then's list replaces the field's own, as 6.11.1 did (#5979)
-  it("offers a then's list in place of the field's own where a discriminator couldn't tell the pairs apart (#5930)", () => {
-    const schema: RJSFSchema = {
-      type: 'object',
-      properties: {
-        p: {
-          type: 'object',
-          discriminator: { propertyName: 'kind' },
-          oneOf: [
-            { title: 'A', properties: { kind: { const: 'a' }, aa: { type: 'string' } }, required: ['kind'] },
-            { title: 'B', properties: { kind: { const: 'b' }, bb: { type: 'string' } }, required: ['kind'] },
-          ],
-          if: true,
-          then: {
-            oneOf: [
-              { title: 'X', properties: { x: { type: 'string' } }, required: ['x'] },
-              { title: 'Y', properties: { y: { type: 'string' } }, required: ['y'] },
-            ],
-          },
-        },
-      },
-    };
-    const { node } = createFormComponent({ schema, initialFormData: { p: { kind: 'a', y: 'yy' } } });
-    const select = selectOf(node, 'root_p__oneof_select');
-    expect([...select.options].map(({ text }) => text)).toEqual(['X', 'Y']);
-    expect(getSelectedOptionValue(select)).toBe('Y');
-    expect(node.querySelector('#root_p_y')).toHaveValue('yy');
-  });
-
-  // An allOf entry builds the pairs, as a parent's `then` declaring `p`'s list replaces `p`'s own instead (#5953)
-  const sharedValueSchemaOf = (pin: RJSFSchema): RJSFSchema => ({
+  const xyList: RJSFSchema = {
+    oneOf: [
+      { title: 'X', properties: { x: { type: 'string' } }, required: ['x'] },
+      { title: 'Y', properties: { y: { type: 'string' } }, required: ['y'] },
+    ],
+  };
+  const sharedValueSchemaOf = (pin: RJSFSchema, listIn: 'allOf' | 'then' = 'allOf'): RJSFSchema => ({
     type: 'object',
     properties: {
       p: {
@@ -4149,35 +4125,102 @@ describe('option selection as form state', () => {
           { title: 'A', properties: { kind: pin, aa: { type: 'string' } }, required: ['kind'] },
           { title: 'B', properties: { kind: { const: 'b' }, bb: { type: 'string' } }, required: ['kind'] },
         ],
-        allOf: [
-          {
-            oneOf: [
-              { title: 'X', properties: { x: { type: 'string' } }, required: ['x'] },
-              { title: 'Y', properties: { y: { type: 'string' } }, required: ['y'] },
-            ],
-          },
-        ],
+        ...(listIn === 'allOf' ? { allOf: [xyList] } : { if: true, then: xyList }),
       },
     },
   });
-  const sharedValueSchema = sharedValueSchemaOf({ const: 'a' });
 
-  it("shows the pair of an allOf list with the field's own that the data matches, where the pairs share a discriminator value (#5957)", () => {
-    const { node } = createFormComponent({ schema: sharedValueSchema, initialFormData: { p: { kind: 'a', y: 'yy' } } });
-    expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('A, Y');
-    expect(node.querySelector('#root_p_y')).toHaveValue('yy');
-    expect(node.querySelector('#root_p_x')).toBeNull();
+  it.each([
+    { by: 'an allOf entry', listIn: 'allOf' as const },
+    { by: 'a then', listIn: 'then' as const },
+  ])(
+    "shows the pair of $by's list with the field's own that the data matches, where the pairs share a discriminator value (#5957, #5979)",
+    ({ listIn }) => {
+      const { node } = createFormComponent({
+        schema: sharedValueSchemaOf({ const: 'a' }, listIn),
+        initialFormData: { p: { kind: 'a', y: 'yy' } },
+      });
+      expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('A, Y');
+      expect(node.querySelector('#root_p_y')).toHaveValue('yy');
+      expect(node.querySelector('#root_p_x')).toBeNull();
+    },
+  );
+
+  // A known limit: the closer drops `kind` from each pair, which `holdsDeclaredKey()` and `discriminates()` read, while
+  // `isValid()` reads the pair's sources, so the pair `kind` names is picked. A validator that applies
+  // `unevaluatedProperties` rejects this data whichever pair is picked. Pinned so a change to it is deliberate
+  it("picks the pair the data's discriminator names where an allOf entry's unevaluatedProperties: false drops it from the pairs (#5979)", () => {
+    const shared = sharedValueSchemaOf({ const: 'a' });
+    const p = shared.properties?.p as RJSFSchema;
+    const closer: RJSFSchema = { properties: { z: { type: 'string' } }, unevaluatedProperties: false };
+    const schema: RJSFSchema = { ...shared, properties: { p: { ...p, allOf: [xyList, closer] } } };
+    const { node } = createFormComponent({ schema, initialFormData: { p: { kind: 'b', x: 'q' } } });
+
+    expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('B, X');
+  });
+
+  it("merges a then's list with a discriminated field's own, so a pair's discriminator is set and the form submits (#5979)", async () => {
+    const { node, onSubmit } = createFormComponent({ schema: sharedValueSchemaOf({ const: 'a' }, 'then') });
+    const select = selectOf(node, 'root_p__oneof_select');
+    expect([...select.options].map(({ text }) => text)).toEqual(['A, X', 'A, Y', 'B, X', 'B, Y']);
+
+    await user.type(node.querySelector('#root_p_x')!, 'xx');
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.lastCall?.[0].formData).toEqual({ p: { kind: 'a', x: 'xx' } });
+  });
+
+  it('offers each pair of the lists both options of a merged pair hold, labelled after both (#5979)', () => {
+    const atLeastOne = (pinned: RJSFSchema, ...keys: string[]): RJSFSchema => ({
+      ...pinned,
+      properties: { ...pinned.properties, ...Object.fromEntries(keys.map((key) => [key, { type: 'string' }])) },
+      anyOf: keys.map((key) => ({ title: `has ${key}`, required: [key] })),
+    });
+    const pin = (kind: string): RJSFSchema => ({ properties: { kind: { const: kind } }, required: ['kind'] });
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        p: {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            { title: 'A', ...atLeastOne(pin('a'), 'a1', 'a2') },
+            { title: 'B', ...pin('b') },
+          ],
+          if: true,
+          then: {
+            oneOf: [
+              { title: 'X', ...atLeastOne({}, 'x1', 'x2') },
+              { title: 'Y', properties: { y: { type: 'string' } }, required: ['y'] },
+            ],
+          },
+        },
+      },
+    };
+    const { node } = createFormComponent({ schema, initialFormData: { p: { kind: 'a', a2: 'q', x2: 'q' } } });
+
+    expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('A, X');
+    const inner = selectOf(node, 'root_p__anyof_select');
+    expect([...inner.options].map(({ text }) => text)).toEqual([
+      'has a1, has x1',
+      'has a1, has x2',
+      'has a2, has x1',
+      'has a2, has x2',
+    ]);
+    expect(getSelectedOptionValue(inner)).toBe('has a2, has x2');
   });
 
   // The data's `y` scores A×Y above A×X, yet the discriminator value names both, so the user's pick decides
   it.each([
-    { by: 'a const', pin: { const: 'a' } },
-    { by: 'an enum', pin: { enum: ['a'] } },
+    { by: 'a const', pin: { const: 'a' }, listIn: 'allOf' as const },
+    { by: 'an enum', pin: { enum: ['a'] }, listIn: 'allOf' as const },
+    { by: "a const, merged from a then's list", pin: { const: 'a' }, listIn: 'then' as const },
   ])(
-    'switches between pairs sharing a discriminator value pinned by $by where the data holds a key only one declares (#5957)',
-    async ({ pin }) => {
+    'switches between pairs sharing a discriminator value pinned by $by where the data holds a key only one declares (#5957, #5979)',
+    async ({ pin, listIn }) => {
       const { node, onChange } = createFormComponent({
-        schema: sharedValueSchemaOf(pin),
+        schema: sharedValueSchemaOf(pin, listIn),
         initialFormData: { p: { kind: 'a', y: 'yy' } },
       });
       const select = selectOf(node, 'root_p__oneof_select');

@@ -72,8 +72,6 @@ To keep offering the branch's options alone, move the field's own list into the 
 
 For an `if` on the parent object, move `properties.p.oneOf` into the parent's `else` the same way, as `else: { properties: { p: { oneOf: [A, B] } } }`. A parent's `dependencies: { x: S }` has no `else`, so write it as `if: { required: ['x'] }, then: S` and do the same.
 
-The branch's list still replaces the field's own for a field with a `discriminator` where two merged options would pin its property to the same value, as it did in 6.11.1. Where only the field's own options declare the property and require it, nothing the form renders sets it and the form can't be submitted; write the list in an `allOf` entry to have it merged ([#5979](https://github.com/rjsf-team/react-jsonschema-form/issues/5979)).
-
 See [`oneOf`, `anyOf`, and `allOf`](../../json-schema/oneof.md#allof) for how merged options are built and labelled.
 
 ## Verify

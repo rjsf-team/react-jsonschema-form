@@ -34,7 +34,7 @@ import {
   namedDefinition,
   sameAnnotations,
   sameTitle,
-  sourcesOfOption,
+  sourcesOf,
 } from './shallowAllOfMerge.ts';
 
 /** Whether a field offering `options` renders them as one select rather than as an option field, as an `enum` beside
@@ -46,15 +46,6 @@ import {
  */
 export function rendersOptionsAsSelect<S extends StrictRJSFSchema = RJSFSchema>(schema: S, options: unknown): boolean {
   return Array.isArray(schema.enum) || isConstantOptionList<S>(options);
-}
-
-/** Returns the options a schema is read as built from: those a plan's merge of lists rebuilt it from, see
- * `sourcesOfOption()`, each read the same way, as a `then` list merged over one an `allOf` rebuilt builds from rebuilt
- * options, or else the schema itself
- */
-function sourcesOf(schema: unknown): readonly unknown[] {
-  const sources = isObject(schema) ? sourcesOfOption(schema) : undefined;
-  return sources ? sources.flatMap(sourcesOf) : [schema];
 }
 
 /** Returns the options `entry`, an option `retrieveSchema()` handed out, was built from, one from each list a merge of
