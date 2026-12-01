@@ -3758,6 +3758,28 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           expect(retrieveSchema({ validator: testValidator }, nested, nested, { pets: 'More' })).toEqual(object);
         });
       });
+      it('leaves unread, once, an entry whose key only a dependencies entry it does not read declares', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { a: string },
+          patternProperties: { '^x$': string },
+          dependencies: { x: { properties: { y: string } } },
+          dependentSchemas: { y: { properties: { z: string } } },
+        };
+        const retrieved = retrieveSchema({ validator: testValidator }, schema, schema, {
+          a: '1',
+          x: '1',
+          y: 'Y',
+          z: 'Z',
+        });
+        expect(retrieved.dependentSchemas).toEqual({ y: { properties: { z: string } } });
+        expect(retrieved).not.toHaveProperty('dependencies');
+        // Neither entry's property is merged in: `y` and `z` are the stubs of extra keys the data holds
+        expect(Object.keys(retrieved.properties ?? {})).toEqual(['a', 'x', 'y', 'z']);
+        for (const key of ['y', 'z']) {
+          expect(Reflect.get(Object(retrieved.properties?.[key]), ADDITIONAL_PROPERTY_FLAG)).toBe(true);
+        }
+      });
       describe('an entry left unread by a schema merged into the object', () => {
         const open = { type: 'object', properties: { k: string }, additionalProperties: string } as const;
         const merged = { ...open, properties: { k: string, o: string } };
