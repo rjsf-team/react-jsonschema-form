@@ -4118,6 +4118,7 @@ That schema is the object itself or one merged into it: an `allOf` entry, a `the
 Where several of them hold such an entry for one key, the key keeps every key their lists name under `dependentRequired` and the `allOf` of their schemas under `dependentSchemas`.
 The schema is resolved one level at a time: a `$ref` under `properties`, `items` or an `anyOf`/`oneOf` option is handed out as it stands, for the caller to retrieve when it renders that subschema.
 Every subschema handed out carries where it came from, so retrieving it resolves it as the field it is: a recursive `$ref` under `properties` is handed out flagged with `RJSF_REF_CYCLE_KEY`, [`expandRefCycle()`](#expandrefcycles-extends-strictrjsfschema--rjsfschema) expands it by one level, and retrieving a schema `retrieveSchema()` returned gives the same schema back.
+A copy of a schema it returned is read from the keywords the copy holds, so an entry left under `dependentRequired` or `dependentSchemas` is applied where the copy's `properties` declare its key, as they do once the key was stubbed among them.
 A copy carrying `RJSF_REF_CYCLE_KEY: false` is retrieved like any other copy of the field it was made from.
 A `schema` the root does not hold is parsed once per content and kept for as long as the root, so one built from form data keeps an entry for each distinct value until the root changes.
 Like the root, it must not be changed once handed in: calls handed the same content share its result.
