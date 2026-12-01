@@ -1381,6 +1381,29 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
         const schema = prefixed({ type: 'number' });
         expect(schemaUtils.sanitizeDataForNewSchema(schema, schema, [1, 'a'])).toStrictEqual([1, 'a']);
       });
+      it.each(['prefixItems', 'items'] as const)(
+        'drops an item past a %s tuple that the new unevaluatedItems rejects, where nothing else describes it',
+        (tupleKey) => {
+          const schema: RJSFSchema = {
+            type: 'array',
+            [tupleKey]: [{ type: 'number' }],
+            unevaluatedItems: { type: 'string', enum: ['a'] },
+          };
+          expect(schemaUtils.sanitizeDataForNewSchema(schema, {}, [1, 'b', 'a'])).toStrictEqual([1, 'a']);
+        },
+      );
+      it.each(['items', 'unevaluatedItems'] as const)(
+        'is cleared where it holds an item past a tuple whose new %s is false',
+        (restKey) => {
+          const schema: RJSFSchema = { type: 'array', prefixItems: [{ type: 'number' }], [restKey]: false };
+          expect(schemaUtils.sanitizeDataForNewSchema(schema, {}, [1, 'b'])).toBeUndefined();
+          expect(schemaUtils.sanitizeDataForNewSchema(schema, {}, [1])).toStrictEqual([1]);
+        },
+      );
+      it('reads an item past a tuple against the items beside it, rather than against an unevaluatedItems', () => {
+        const schema: RJSFSchema = { ...prefixed({ type: 'number' }), unevaluatedItems: { type: 'number' } };
+        expect(schemaUtils.sanitizeDataForNewSchema(schema, {}, [1, 'a', 2])).toStrictEqual([1, 'a']);
+      });
       it('drops an item past the prefix the new items reject, and is cleared where a prefix item is rejected', () => {
         const schema = prefixed({ type: 'number', enum: [1] });
         expect(schemaUtils.sanitizeDataForNewSchema(schema, {}, [1, 'b', 'a'])).toStrictEqual([1, 'a']);

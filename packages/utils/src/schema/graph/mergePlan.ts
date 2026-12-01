@@ -20,6 +20,7 @@ import {
   REF_KEY,
   RJSF_REF_KEY,
   THEN_KEY,
+  UNEVALUATED_ITEMS_KEY,
   UNEVALUATED_PROPERTIES_KEY,
 } from '../../constants.ts';
 import deepEquals from '../../deepEquals.ts';
@@ -1634,8 +1635,9 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       }
     }
     // `mergeSchemas()` built each subschema both declare anew from both declarations, so it is set on in place. A
-    // pattern, an `additionalProperties` or `unevaluatedProperties` and an `items` describing every item are met as a
-    // property is, since an extra key or an item is rendered from what this merge leaves under them
+    // pattern, an `additionalProperties` or `unevaluatedProperties`, an `items` describing every item and an
+    // `additionalItems` or `unevaluatedItems` describing those past a tuple are met as a property is, since an extra key
+    // or an item is rendered from what this merge leaves under them
     // shortcut: a subschema's own `allOf` entries close a pair as written, so a `$ref` among them isn't followed to a
     // closing definition, which the field's own plan, retrieving it again, follows; upgrade if this merge's result has to
     // close such a pair itself
@@ -1660,7 +1662,13 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         }
       }
     }
-    for (const keyword of [ADDITIONAL_PROPERTIES_KEY, UNEVALUATED_PROPERTIES_KEY, ITEMS_KEY, ADDITIONAL_ITEMS_KEY]) {
+    for (const keyword of [
+      ADDITIONAL_PROPERTIES_KEY,
+      UNEVALUATED_PROPERTIES_KEY,
+      ITEMS_KEY,
+      ADDITIONAL_ITEMS_KEY,
+      UNEVALUATED_ITEMS_KEY,
+    ]) {
       meet(own, branch, merged, keyword);
     }
   }

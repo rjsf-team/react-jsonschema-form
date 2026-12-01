@@ -53,6 +53,10 @@ function rendersItemFields<S extends StrictRJSFSchema>(rendered: S): boolean {
   return !isWholeValueSelect<S>(rendered) && getXxxOfKey<S>(rendered) === undefined;
 }
 
+/** The keywords that describe an array's items, `unevaluatedItems` describing those past a tuple that declares nothing
+ * else for them */
+const ITEMS_KEYWORDS = ['items', 'prefixItems', 'additionalItems', 'unevaluatedItems'] as const;
+
 /** Whether the options of `schema` a switch leaves and selects render the items of an array alike, as
  * `MultiSchemaField` renders each option with what it inherits from `schema`. `uniqueItems` can turn enumerated items
  * into one multi-select, which renders no field per item, and the uiSchema picks the field each item renders with. The
@@ -76,9 +80,7 @@ function rendersItemsAlike<T, S extends StrictRJSFSchema, F extends FormContextT
     rendersItemFields<S>(oldRendered) &&
     rendersItemFields<S>(newRendered) &&
     (oldRendered.items !== undefined || oldRendered.prefixItems !== undefined) &&
-    deepEquals(oldRendered.items, newRendered.items) &&
-    deepEquals(oldRendered.prefixItems, newRendered.prefixItems) &&
-    deepEquals(oldRendered.additionalItems, newRendered.additionalItems) &&
+    ITEMS_KEYWORDS.every((keyword) => deepEquals(oldRendered[keyword], newRendered[keyword])) &&
     oldRendered.uniqueItems === newRendered.uniqueItems
   );
 }
