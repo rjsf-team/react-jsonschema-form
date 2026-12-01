@@ -7,6 +7,10 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 # 7.0.0-beta.3
 
+## @rjsf/core
+
+- Fix a `Form` passed `formData` reading clean once you change another field yourself, such as a city filled in after a lookup: a value you pass doesn't make the form dirty, and the user's own edits stay dirty ([#6007](https://github.com/rjsf-team/react-jsonschema-form/pull/6007), [#6006](https://github.com/rjsf-team/react-jsonschema-form/issues/6006))
+
 # 7.0.0-beta.2 (2026-11-30)
 
 ## @rjsf/antd
