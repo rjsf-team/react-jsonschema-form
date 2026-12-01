@@ -846,7 +846,7 @@ describe('ATAValidator validating a subschema by its place in the root', () => {
   });
   // ata-validator 1.66.0 resolves this pointer through `new URL()`, which writes the lone surrogate as U+FFFD, so the
   // `$ref` names nothing and every value fails. Its generated code, which a precompiled validator runs, resolves it.
-  // An ata bug: make this an `it` again once an ata release fixes it.
+  // An ata bug, fixed by ata-core/ata-validator#153: make this an `it` again once an ata release ships it.
   it.fails('resolves a pointer below a property whose name holds a lone surrogate, which has no URI encoding', () => {
     const validator = customizeValidator();
     const condition: RJSFSchema = { properties: { v: { const: 'x' } }, required: ['v'] };
