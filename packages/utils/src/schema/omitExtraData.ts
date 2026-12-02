@@ -41,7 +41,7 @@ import type {
 import { fieldShownOptionSchema, rendersOptionsAsSelect } from './fieldShownOption.ts';
 import { closestOption } from './getClosestMatchingOption.ts';
 import { getItemSchema, getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
-import { mergeAllOf } from './graph/mergePlan.ts';
+import { mayClose, mergeAllOf } from './graph/mergePlan.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import { provenanceOf } from './graph/provenance.ts';
 import { schemaFrom, schemaOfBoolean } from './graph/schemaFrom.ts';
@@ -53,8 +53,10 @@ import retrieveSchema, {
   mergesOwnSubschemas,
   resolveOwnRef,
   planFieldFor,
+  retrieveFieldFor,
 } from './retrieveSchema.ts';
 import { DEPENDENCY_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS } from './schemaKeywords.ts';
+import type { ClosedParts } from './shallowAllOfMerge.ts';
 
 /** The `anyOf`/`oneOf` option `omitExtraData()` applied to an object, as the field holding it shows it */
 interface ShownOption<S extends StrictRJSFSchema> {
@@ -85,6 +87,8 @@ interface FormField<S extends StrictRJSFSchema> {
   schema(): S;
   /** The field's schema retrieved for its value */
   retrieved(): S;
+  /** What the merge plan of the field, built for its value, closed, see `closeOver()`. Asked once per value */
+  closed(): ClosedParts | undefined;
 }
 
 /** Returns `option` without the stubs `retrieveSchema()` makes among its `properties` for the extra keys of the data,
@@ -180,6 +184,17 @@ export default function omitExtraData<
   formData?: T,
   fieldState?: FormFieldState<S>,
 ): T | undefined {
+  // Only a schema holding an `unevaluatedProperties: false` has keys or options a field's merge plan closes, see
+  // `closeOver()`, so only then is a field's reach checked for one
+  let closesMemo: boolean | undefined;
+  const closes = (): boolean => {
+    if (closesMemo === undefined) {
+      const graph = parseSchemaGraph<S>(rootSchema);
+      closesMemo = !context.customMergeAllOf && (graph.closes || graph.adopt(schema).graph.closes);
+    }
+    return closesMemo;
+  };
+
   /** The path of the child at `key`, which only `fieldState` is asked about, so without one no path is built */
   const childPath = (path: FieldPathList, key: string | number): FieldPathList => (fieldState ? [...path, key] : path);
 
@@ -217,6 +232,20 @@ export default function omitExtraData<
       retrieved: () => {
         retrieved ??= retrieveSchema<unknown, S, F>(context, schemaOnce(), rootSchema, value);
         return retrieved;
+      },
+      // The plan is built only where a closer is in reach, see `mayClose()`, and where it closed something the field is
+      // retrieved from it, as `retrieveSchema()` would build it again
+      closed: () => {
+        const root = parseSchemaGraph<S>(rootSchema);
+        const field = fieldOf<S>(root, schemaOnce());
+        if (!field.seeds.some(({ node }) => mayClose<S>(field.graph, node))) {
+          return undefined;
+        }
+        const plan = planFieldFor<S, F>(context, root, field, value, value);
+        if (plan.closed) {
+          retrieved ??= retrieveFieldFor<S, F>(context, root, field, value, value, plan).schema;
+        }
+        return plan.closed;
       },
     };
   }
@@ -757,6 +786,36 @@ export default function omitExtraData<
     return rebuilt;
   }
 
+  /** Returns `localSchema` with the lists `closed` names in place of its own, as the field renders them, retrieved for
+   * its data. They are recorded in `renderedLists`, so the option the field shows is read in them as they stand
+   */
+  function withClosedLists(localSchema: S, field: FormField<S>, closed: ClosedParts): S {
+    const lists = closed.lists.filter((keyword) => Array.isArray(Reflect.get(localSchema, keyword)));
+    if (lists.length === 0) {
+      return localSchema;
+    }
+    const retrieved = field.retrieved();
+    const rendered = lists.map((keyword) => [keyword, Reflect.get(retrieved, keyword) as unknown[]] as const);
+    rendered.forEach(([, list]) => renderedLists.add(list));
+    return { ...localSchema, ...Object.fromEntries(rendered) };
+  }
+
+  /** Returns the keys of `value` that `closed` closed, by name or as an extra key, and that the field the form renders
+   * it with, retrieved for its data, takes neither among its own nor through the `option` it shows: their fields the
+   * form hides
+   */
+  function closedKeys(value: GenericObjectType, field: FormField<S>, closed: ClosedParts, option?: S): string[] {
+    const judge = extraKeyJudgeOf<S>(withoutStubs<S>(field.retrieved()), option);
+    const rest = absentKeywordAllows<S, F>(context, judge.schema) || additionalPropertiesKeyword<S>(judge.schema);
+    return Object.keys(value).filter(
+      (key) =>
+        (closed.keys.has(key) || closed.extraKeys) &&
+        !judge.declared.has(key) &&
+        (rest === undefined || rest === false) &&
+        Object.keys(getMatchingPatternProperties<S>(judge.schema, key)).length === 0,
+    );
+  }
+
   /** Returns the merge of a schema's `allOf`, made once per schema object and remembered for the rest of this call.
    *
    * Each entry's own reference is resolved before merging, as the merge plan follows an entry's `$ref` before it merges
@@ -858,6 +917,12 @@ export default function omitExtraData<
       }
     }
 
+    // A branch, dependency or `allOf` entry applied to the same value leaves what a closer closed to the value's own
+    // omit, which knows the option the field shows
+    const closed = useSourceAsFallback && isObjectValue(source) && closes() ? valueField.closed() : undefined;
+    if (closed) {
+      localSchema = withClosedLists(localSchema, valueField, closed);
+    }
     // The options of a select are read as the constants they name, as the form renders them, `$ref`s included
     localSchema = resolveConstantOptions<S>(localSchema, rootSchema);
     // An `anyOf` is the list the field reads over a `oneOf` beside it (see `getXxxOfKey()`), so its option, applied
@@ -925,6 +990,11 @@ export default function omitExtraData<
     }
 
     const result = handleDependencies(localSchema, written ?? schemaDef, source, afterConditions, path, valueField);
+    if (closed && judgesExtraKeys && type === 'object' && isObjectValue(result)) {
+      for (const key of closedKeys(result, valueField, closed, shown.option)) {
+        delete result[key];
+      }
+    }
 
     return result ?? (useSourceAsFallback ? source : undefined);
   }

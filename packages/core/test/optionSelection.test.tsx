@@ -6240,6 +6240,50 @@ describe('option selection as form state', () => {
 
       expect(getSelectedOptionValue(selectOf(node, select))).toBe(shown);
     });
+
+    // The form hides the key, so a value loaded under it has no field to show or clear it (#6035)
+    const string: RJSFSchema = { type: 'string' };
+    describe.each([
+      ['Ajv2020', validator],
+      ['the default validator', undefined],
+    ])('under omitExtraData, with %s', (_name, submitValidator) => {
+      it.each<[string, RJSFSchema, object, object, string]>([
+        [
+          "a key of the field's own a taken else closes",
+          {
+            type: 'object',
+            properties: { kind: { type: 'string', enum: ['simple', 'advanced'] }, extra: string },
+            if: { properties: { kind: { const: 'advanced' } }, required: ['kind'] },
+            else: { properties: { kind: {} }, unevaluatedProperties: false },
+          },
+          { kind: 'simple', extra: 'loaded' },
+          { kind: 'simple' },
+          '#root_extra',
+        ],
+        [
+          "a key of the shown option an allOf entry's closer closes",
+          {
+            type: 'object',
+            properties: { name: string },
+            anyOf: [{ properties: { b: string } }, { properties: { c: string } }],
+            allOf: [{ properties: { name: {} }, unevaluatedProperties: false }],
+          },
+          { name: 'n', b: 'loaded' },
+          { name: 'n' },
+          '#root_b',
+        ],
+      ])('submits none of the data loaded under %s', async (_, schema, formData, submitted, hidden) => {
+        const { node, onSubmit } = createFormComponent(
+          { schema, formData, omitExtraData: true, liveOmit: 'onChange' },
+          submitValidator,
+        );
+        expect(node.querySelector(hidden)).not.toBeInTheDocument();
+
+        await submitForm(node, user);
+
+        expectToHaveBeenCalledWithFormData(onSubmit, submitted, true);
+      });
+    });
   });
 
   // Matching passes over the pairs' missing `required` keys and the typed values differ from the defaults, so every

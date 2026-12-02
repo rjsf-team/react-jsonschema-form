@@ -41,6 +41,7 @@ import { DEPENDENCY_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS } from '../schemaKeyword
 import shallowAllOfMerge, {
   ANNOTATION_KEYS,
   closeOver,
+  closedKeysOfPair,
   mergedPair,
   mergeOptionLists,
   markedAs,
@@ -48,7 +49,7 @@ import shallowAllOfMerge, {
   takesKey,
   withoutInPlaceKeys,
 } from '../shallowAllOfMerge.ts';
-import type { KeepsOpen } from '../shallowAllOfMerge.ts';
+import type { ClosedParts, KeepsOpen } from '../shallowAllOfMerge.ts';
 import KeyedMemo from './keyedMemo.ts';
 import type { NodeId, ObjectNode, SchemaGraph, SchemaNode } from './parseSchemaGraph.ts';
 import { booleanSchema, schemaFrom } from './schemaFrom.ts';
@@ -248,6 +249,36 @@ export interface MergePlan<S extends StrictRJSFSchema = RJSFSchema> {
    * asked for an option; a plan that was not holds for any data
    */
   readonly readsData: boolean;
+  /** What an `unevaluatedProperties: false` beside the field closed of the merged schema, see `closeOver()` */
+  readonly closed?: ClosedParts;
+}
+
+/** Returns whether a plan seeded at the node `id` can close the field's keys or options: whether its scope, see
+ * `scopeOf()`, or an `anyOf`/`oneOf` option of a dependency entry in it or of the entry's own scope, its `then`/`else`
+ * included, which the plan takes as a closer where the data picks it, holds `unevaluatedProperties: false`. A plan asks this before it closes anything, so a reader that
+ * asks it too, as `omitExtraData()` does before building the plan, learns of every closer the plan reads
+ *
+ * @param graph - The graph the node belongs to
+ * @param id - The seed's node
+ * @returns - Whether a closer is in reach
+ */
+export function mayClose<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, id: NodeId): boolean {
+  const closes = ({ raw }: { raw: S }) => Reflect.get(raw, UNEVALUATED_PROPERTIES_KEY) === false;
+  return scopeOf<S>(graph, id).some(
+    (member) =>
+      closes(member) ||
+      DEPENDENT_SCHEMA_KEYWORDS.some((keyword) =>
+        graph
+          .subschemas(member.id, keyword)
+          .some(([, entry]) =>
+            scopeOf<S>(graph, entry).some((holder) =>
+              [ANY_OF_KEY, ONE_OF_KEY].some((list) =>
+                graph.subschemas(holder.id, list).some(([, option]) => scopeOf<S>(graph, option).some(closes)),
+              ),
+            ),
+          ),
+      ),
+  );
 }
 
 /** What `buildPlan()` plans a field from */
@@ -1412,7 +1443,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       return [{ scope, part: scoped, node: seed.node }];
     });
     const merged = this.mergeSeeds(expanded, 0);
-    if (!this.context.customMergeAllOf) {
+    let closed: ClosedParts | undefined;
+    if (!this.context.customMergeAllOf && seeds.some((seed) => mayClose(this.graph, seed.node))) {
       // A list the plan chose an option of stays as the merge left it, since the fold tells the lists it chose from by
       // the list
       const keywords = [ANY_OF_KEY, ONE_OF_KEY].filter(
@@ -1421,7 +1453,20 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
             ({ list, selected }) => selected !== undefined && list === Reflect.get(merged.schema, keyword),
           ),
       );
-      closeOver(merged.schema, this.closers, keywords, this.keepsOpen(), [...this.keptKeys()]);
+      // Read before `closeOver()` copies the pairs it closes further
+      const pairsClosed = [ANY_OF_KEY, ONE_OF_KEY].flatMap((keyword): [string, readonly string[]][] => {
+        const list: unknown = Reflect.get(merged.schema, keyword);
+        const keys = Array.isArray(list) ? list.flatMap(closedKeysOfPair) : [];
+        return keys.length > 0 ? [[keyword, keys]] : [];
+      });
+      closed = closeOver(merged.schema, this.closers, keywords, this.keepsOpen(), [...this.keptKeys()]);
+      if (pairsClosed.length > 0) {
+        closed = {
+          keys: new Set([...(closed?.keys ?? []), ...pairsClosed.flatMap(([, keys]) => keys)]),
+          extraKeys: closed?.extraKeys ?? false,
+          lists: [...new Set([...(closed?.lists ?? []), ...pairsClosed.map(([keyword]) => keyword)])],
+        };
+      }
     }
     const schema = this.unread.size > 0 ? markedAs({ ...merged.schema }, merged.schema) : merged.schema;
     this.unread.forEach((kept, keyword) => Reflect.set(schema, keyword, Object.fromEntries(kept)));
@@ -1436,6 +1481,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       choices: this.choices,
       checked: this.checked,
       readsData: this.readsData,
+      closed,
     };
   }
 

@@ -331,6 +331,7 @@ export function retrieveField<S extends StrictRJSFSchema, F extends FormContextT
  * @param field - The provenance of the field
  * @param data - The field's data, whose extra keys are stubbed
  * @param depData - The data the field's conditions are checked against and its `dependencies` qualify against
+ * @param [plan] - The plan of the field for `data` and `depData`, where the caller built it already
  * @returns - The field's schema and the plan of the field it was merged from
  */
 export function retrieveFieldFor<S extends StrictRJSFSchema, F extends FormContextType>(
@@ -339,8 +340,8 @@ export function retrieveFieldFor<S extends StrictRJSFSchema, F extends FormConte
   field: Provenance<S>,
   data: unknown,
   depData: unknown,
+  plan: MergePlan<S> = planFieldFor<S, F>(context, root, field, data, depData),
 ): { schema: S; plan: MergePlan<S> } {
-  const plan = planFieldFor<S, F>(context, root, field, data, depData);
   return { schema: buildView<S, F>(context, root, field, data, false, plan), plan };
 }
 

@@ -1720,6 +1720,203 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
       });
     });
 
+    describe('the keys an unevaluatedProperties: false the field applies closes (#6035)', () => {
+      const string: RJSFSchema = { type: 'string' };
+      const branching = (otherwise: RJSFSchema): RJSFSchema => ({
+        type: 'object',
+        properties: { kind: { type: 'string', enum: ['simple', 'advanced'] }, extra: string },
+        if: false,
+        else: otherwise,
+      });
+      const listing: RJSFSchema = {
+        type: 'object',
+        properties: { name: string },
+        anyOf: [{ properties: { b: string } }, { properties: { c: string } }],
+        allOf: [{ properties: { name: {} }, unevaluatedProperties: false }],
+      };
+      const showing = (index: number): FormFieldState => ({ selectedOption: () => index, isExpanded: () => false });
+
+      it("drops a key of the field's own that a taken branch's closer rejects, which the form hides", () => {
+        const schema = branching({ properties: { kind: {} }, unevaluatedProperties: false });
+        const formData = { kind: 'simple', extra: 'loaded' };
+        expect(retrieveSchema({ validator: testValidator }, schema, schema, formData).properties).not.toHaveProperty(
+          'extra',
+        );
+        expect(omitExtraData({ validator: testValidator }, schema, schema, formData)).toEqual({ kind: 'simple' });
+        const allowing = createSchemaUtils(
+          { validator: testValidator, additionalPropertiesWhenAbsent: 'allow' },
+          schema,
+        );
+        expect(allowing.omitExtraData(schema, formData)).toEqual({ kind: 'simple' });
+      });
+      const keyedOptions: RJSFSchema[] = [
+        { properties: { a: { const: '1' } }, unevaluatedProperties: false },
+        { properties: { a: { const: '2' }, extra: {} } },
+      ];
+      it.each<[string, RJSFSchema]>([
+        ['its own oneOf', { oneOf: keyedOptions }],
+        ["its then's oneOf", { if: true, then: { oneOf: keyedOptions } }],
+      ])("drops a key of the field's own that the closer of a dependency's chosen option of %s rejects", (_, entry) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { a: { type: 'string', enum: ['1', '2'] }, extra: string },
+          dependencies: { a: entry },
+        };
+        // Each option is matched by a `$ref` to its `a`, which holds where the data's `a` is the option's index plus one
+        testValidator.setReturnValues({
+          isValid: (checked, data) => {
+            const condition = JSON.stringify(checked);
+            return (
+              !condition.includes('/oneOf/') || (isObject(data) && condition.includes(`/oneOf/${Number(data.a) - 1}/`))
+            );
+          },
+        });
+        try {
+          expect(
+            retrieveSchema({ validator: testValidator }, schema, schema, { a: '1', extra: 'loaded' }).properties,
+          ).not.toHaveProperty('extra');
+          expect(omitExtraData({ validator: testValidator }, schema, schema, { a: '1', extra: 'loaded' })).toEqual({
+            a: '1',
+          });
+          expect(omitExtraData({ validator: testValidator }, schema, schema, { a: '2', extra: 'loaded' })).toEqual({
+            a: '2',
+            extra: 'loaded',
+          });
+        } finally {
+          // The answer is a function, which later tests' answers don't replace by running out
+          testValidator.setReturnValues({ isValid: [] });
+        }
+      });
+      it('keeps the key where the taken branch closes nothing', () => {
+        const schema = branching({ properties: { kind: {} } });
+        const formData = { kind: 'simple', extra: 'loaded' };
+        expect(omitExtraData({ validator: testValidator }, schema, schema, formData)).toEqual(formData);
+      });
+      it("keeps the shown option's keys through a taken branch where an unrelated schema closes", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { a: string },
+          oneOf: [{ properties: { x: string } }, { properties: { y: string } }],
+          if: { properties: { a: { const: '1' } }, required: ['a'] },
+          then: { properties: { t: string } },
+          $defs: { closed: { type: 'object', unevaluatedProperties: false } },
+        };
+        const formData = { a: '1', x: 'w', t: 'z' };
+        expect(omitExtraData({ validator: testValidator }, schema, schema, formData)).toEqual(formData);
+      });
+      it("drops the key of the shown option that an allOf entry's closer rejects, which the form hides", () => {
+        const formData = { name: 'n', b: 'loaded' };
+        expect(omitExtraData({ validator: testValidator }, listing, listing, formData)).toEqual({ name: 'n' });
+        expect(omitExtraData({ validator: testValidator }, listing, listing, formData, showing(0))).toEqual({
+          name: 'n',
+        });
+      });
+      it("drops the keys of the pairs a taken branch's list builds with the field's that an allOf entry's closer rejects", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { name: string },
+          oneOf: [{ properties: { b: string } }, { properties: { c: string } }],
+          allOf: [{ properties: { name: {} }, unevaluatedProperties: false }],
+          if: true,
+          then: { oneOf: [{ properties: { d: string } }, { properties: { e: string } }] },
+        };
+        const formData = { name: 'n', b: 'loaded', d: 'loaded' };
+        expect(omitExtraData({ validator: testValidator }, schema, schema, formData)).toEqual({ name: 'n' });
+      });
+      it("drops the key of a taken branch's list that an allOf entry's closer rejects", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { name: string },
+          allOf: [{ properties: { name: {} }, unevaluatedProperties: false }],
+          if: true,
+          then: { oneOf: [{ properties: { b: string } }, { properties: { c: string } }] },
+        };
+        expect(omitExtraData({ validator: testValidator }, schema, schema, { name: 'n', b: 'loaded' })).toEqual({
+          name: 'n',
+        });
+      });
+      // Only what a closer rejects is dropped, so a closer elsewhere in the schema changes nothing here
+      it.each<[string, RJSFSchema, unknown]>([
+        [
+          "a key a dependencies entry's option declares",
+          {
+            type: 'object',
+            properties: { a: string },
+            oneOf: [{ properties: { x: string } }, { properties: { y: string } }],
+            dependencies: {
+              a: { oneOf: [{ properties: { a: { const: '1' }, p: string } }, { properties: { a: { const: '2' } } }] },
+            },
+          },
+          { a: '1', x: 'w', p: 'z' },
+        ],
+        [
+          "a key of the shown option, beside a dependencies entry's own list",
+          {
+            type: 'object',
+            properties: { a: string },
+            oneOf: [{ properties: { x: string } }, { properties: { y: string } }],
+            dependencies: { a: { oneOf: [{ properties: { p: string } }, { properties: { q: string } }] } },
+          },
+          { a: '1', x: 'w', p: 'z' },
+        ],
+        [
+          // An item holding no `a` leaves the entry applying the item's schema again unapplied
+          'each item of a list whose schema applies itself through a dependencies entry',
+          {
+            type: 'array',
+            items: { $ref: '#/$defs/node' },
+            $defs: {
+              node: {
+                type: 'object',
+                properties: { a: string, p: string },
+                dependencies: { a: { $ref: '#/$defs/node' } },
+              },
+            },
+          },
+          [{ p: 'z', x: 'w' }, { p: 'y' }],
+        ],
+      ])('omits the same data whether or not an unrelated schema closes, for %s', (_, schema, formData) => {
+        const withCloser: RJSFSchema = {
+          ...schema,
+          $defs: { ...schema.$defs, closed: { type: 'object', unevaluatedProperties: false } },
+        };
+        expect(omitExtraData({ validator: testValidator }, withCloser, withCloser, formData)).toEqual(
+          omitExtraData({ validator: testValidator }, schema, schema, formData),
+        );
+      });
+      it('drops a key a closer rejects where only the schema passed holds the closer, not the root', () => {
+        const schema = branching({ properties: { kind: {} }, unevaluatedProperties: false });
+        const root: RJSFSchema = { type: 'object' };
+        expect(omitExtraData({ validator: testValidator }, schema, root, { kind: 'simple', extra: 'loaded' })).toEqual({
+          kind: 'simple',
+        });
+      });
+      it('drops the key a closer rejects through a schema that applies one the walk was still inside', () => {
+        const props = { a: string, b: string, c: string, extra: string };
+        const schema: RJSFSchema = {
+          type: 'object',
+          // `x`, checked first, reaches `y`'s schema through its `a` entry and back
+          properties: { x: { $ref: '#/$defs/A' }, y: { $ref: '#/$defs/B' } },
+          $defs: {
+            A: {
+              type: 'object',
+              properties: props,
+              dependencies: {
+                a: { $ref: '#/$defs/B' },
+                c: { properties: { a: {}, b: {}, c: {} }, unevaluatedProperties: false },
+              },
+            },
+            B: { type: 'object', properties: props, dependencies: { b: { $ref: '#/$defs/A' } } },
+          },
+        };
+        const formData = { x: { c: '1' }, y: { b: '1', c: '1', extra: 'loaded' } };
+        expect(omitExtraData({ validator: testValidator }, schema, schema, formData)).toEqual({
+          x: { c: '1' },
+          y: { b: '1', c: '1' },
+        });
+      });
+    });
+
     describe('propertyNames support', () => {
       it('returns empty object when propertyNames is defined but no properties are declared', () => {
         // propertyNames only constrains key names — it does not declare which properties are allowed.

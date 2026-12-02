@@ -584,6 +584,24 @@ function closedBy(
     );
 }
 
+/** What `closeOver()` closed of a schema */
+export interface ClosedParts {
+  /** The names of the properties it left out, of the schema's own and of its lists' options */
+  readonly keys: ReadonlySet<string>;
+  /** Whether it closed the schema's own extra keys: its `patternProperties` or `additionalProperties` */
+  readonly extraKeys: boolean;
+  /** The `anyOf`/`oneOf` keywords whose lists it closed */
+  readonly lists: readonly string[];
+}
+
+/** Returns the names among the `properties` of `before` that `after` leaves out */
+function droppedKeys(before: object, after: object): string[] {
+  const kept: unknown = Reflect.get(after, 'properties');
+  return Object.keys(Reflect.get(before, 'properties') ?? {}).filter(
+    (key) => !isObject(kept) || !Object.hasOwn(kept, key),
+  );
+}
+
 /** Sets on `schema` its own keys, and the options of its lists under `keywords`, as the `unevaluatedProperties: false`
  * of the closers among `entries` leave them (see `withoutRejected()`), since each closer sees only its own subschemas.
  * A closed option keeps the options it stands for, see `sourcesOfOption()`. A closer that can't be read, as one holding
@@ -597,6 +615,7 @@ function closedBy(
  * @param [keepsOpen] - The keys each of `entries` leaves in place, see `KeepsOpen`
  * @param [kept] - The keys `keepsOpen` leaves in place, whose `additionalProperties` stays where it alone takes one, an
  *        option's only where the schema's own keys don't take it either
+ * @returns - What it closed, or undefined where it changed nothing
  */
 export function closeOver(
   schema: object,
@@ -604,12 +623,13 @@ export function closeOver(
   keywords: readonly string[],
   keepsOpen: KeepsOpen = keepsNone,
   kept: readonly string[] = [],
-): void {
+): ClosedParts | undefined {
   const [closers, keeps] = closersOf(entries, keepsOpen);
   const closing = closers.filter((closer) => Reflect.get(closer, 'unevaluatedProperties') === false);
   if (closing.length === 0) {
-    return;
+    return undefined;
   }
+  const keys = new Set<string>();
   const ownKeys = ['properties', 'patternProperties', 'additionalProperties'];
   const updates: [string, unknown][] = [];
   try {
@@ -627,6 +647,7 @@ export function closeOver(
         updates.push([key, value]);
       }
     }
+    droppedKeys(schema, own as JSONSchema7).forEach((key) => keys.add(key));
     const owned = kept.filter((key) => takesKey(own as JSONSchema7, key));
     for (const keyword of keywords.filter((key) => Array.isArray(Reflect.get(schema, key)))) {
       const list = Reflect.get(schema, keyword) as JSONSchema7Definition[];
@@ -637,6 +658,7 @@ export function closeOver(
           return option;
         }
         changed = true;
+        droppedKeys(option as object, result as object).forEach((key) => keys.add(key));
         optionSources.set(result as object, optionSources.get(option as object) ?? [option]);
         // A copy of a pair a branch's list built is labelled as that pair is, see `isBranchBuilt()`
         if (branchBuilt.has(option as object)) {
@@ -649,7 +671,7 @@ export function closeOver(
       }
     }
   } catch {
-    return;
+    return undefined;
   }
   for (const [key, value] of updates) {
     if (value === undefined) {
@@ -658,6 +680,9 @@ export function closeOver(
       Reflect.set(schema, key, value);
     }
   }
+  const extraKeys = updates.some(([key]) => key === 'patternProperties' || key === 'additionalProperties');
+  const lists = updates.map(([key]) => key).filter((key) => !ownKeys.includes(key));
+  return updates.length === 0 ? undefined : { keys, extraKeys, lists };
 }
 
 /** Shared `@x0k/json-schema-merge` shallow-allOf merge function used by `retrieveSchema` and
@@ -708,6 +733,16 @@ export const ANNOTATION_KEYS = ['title', 'description', 'default', 'examples', '
  * the written option or pair each closed copy `closeOver()` made stands for
  */
 const optionSources = new WeakMap<object, readonly unknown[]>();
+
+/** The properties the schemas beside two lists closed of each pair `mergeOptionLists()` built, see `closedBy()` */
+const pairClosedKeys = new WeakMap<object, readonly string[]>();
+
+/** Returns the names of the properties the schemas beside two lists closed of the pair `option` that
+ * `mergeOptionLists()` built, which a plan reports among what it closed, or none
+ */
+export function closedKeysOfPair(option: unknown): readonly string[] {
+  return (isObject(option) && pairClosedKeys.get(option)) || [];
+}
 
 /** Returns the options of the `anyOf`/`oneOf` lists the option `option` was built from: one from each list in the order
  * they were merged, for an option a merge of option lists built, or for a closed copy `closeOver()` made, the one
@@ -1085,7 +1120,12 @@ export function mergeOptionLists(
             : echoed;
         let paired = offered ? pair(left.option, echoPart, outside, unchecked, resolve) : undefined;
         try {
-          paired = paired === undefined ? undefined : closedBy(paired, closing, keeps, keptKeys, ownedKeys);
+          const open = paired;
+          paired = open === undefined ? undefined : closedBy(open, closing, keeps, keptKeys, ownedKeys);
+          const dropped = isSchemaObject(open) && isSchemaObject(paired) ? droppedKeys(open, paired) : [];
+          if (dropped.length > 0) {
+            pairClosedKeys.set(paired as object, dropped);
+          }
         } catch {
           // A closer the pair can't be read against, as one holding a pattern that is no regular expression, rejects it
           paired = undefined;

@@ -13,6 +13,7 @@ import {
   REF_KEY,
   RJSF_REF_KEY,
   SCHEMA_KEY,
+  UNEVALUATED_PROPERTIES_KEY,
 } from '../../constants.ts';
 import isObject, { isSchemaObject } from '../../isObject.ts';
 import { DECLARED_ABOVE_KEY, JOINED_SCHEMAS_KEY } from '../../schemaMarkers.ts';
@@ -97,6 +98,10 @@ export interface SchemaGraph<S extends StrictRJSFSchema = RJSFSchema> {
    * `$defs` holds definitions
    */
   readonly laterDialect: boolean;
+  /** Whether a schema the graph, or one it extends, parsed holds `unevaluatedProperties: false`, which can close the
+   * keys a field's merge plan applies it to, see `closeOver()`
+   */
+  readonly closes: boolean;
   /** How many nodes the graph holds: every id from 0 below it names one */
   readonly size: number;
   node(id: NodeId): SchemaNode<S>;
@@ -285,6 +290,7 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
    * other `$schema`, as draft-07, reads it as no keyword
    */
   private readonly readsAnchors: boolean;
+  private ownCloses = false;
   private readonly rootBase: string;
   private readonly offset: number;
   private readonly own: SchemaNode<S>[] = [];
@@ -313,6 +319,10 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
     this.rootBase = rootId === undefined ? '' : resolveUri('', rootId);
     this.offset = base === undefined ? 0 : base.offset + base.own.length;
     this.root = base === undefined ? this.parse(rawRoot, '', '').id : base.root;
+  }
+
+  get closes(): boolean {
+    return this.ownCloses || (this.base?.closes ?? false);
   }
 
   get size(): number {
@@ -545,6 +555,7 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
       this.dataNodes.add(node.id);
     } else {
       this.register(node, resourceId !== undefined);
+      this.ownCloses ||= Reflect.get(value, UNEVALUATED_PROPERTIES_KEY) === false;
     }
     this.visitChildren(node);
     if (stringKeyword(value, REF_KEY) !== undefined) {
