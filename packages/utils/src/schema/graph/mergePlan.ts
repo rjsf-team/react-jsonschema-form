@@ -34,7 +34,7 @@ import mergeSchemas from '../../mergeSchemas.ts';
 import { getByPath } from '../../pathUtils.ts';
 import setOwn from '../../setOwn.ts';
 import type { CustomMergeAllOf, FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../../types.ts';
-import { DEPENDENCY_KEYWORDS } from '../schemaKeywords.ts';
+import { DEPENDENCY_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS } from '../schemaKeywords.ts';
 import shallowAllOfMerge, {
   ANNOTATION_KEYS,
   mergedPair,
@@ -600,10 +600,10 @@ function scopedPart<S extends StrictRJSFSchema>(part: Part<S>, step: string): Pa
 }
 
 /** Sets on `merged`, the `mergeSchemas()` of `branch` over `own`, the `required` of both, there and in each subschema
- * both declare of a property, a pattern, the extra keys or the items, at any depth: the two describe one value, which
- * has to hold the keys both require, where `mergeSchemas()` joins the two lists only for a schema it reads as an
- * object's, since it also merges values that are no schemas. It builds anew every object both hold, so those are set
- * on in place
+ * both declare of a property, a pattern, the extra keys, the items or a dependency's key, at any depth: the two
+ * describe one value, which has to hold the keys both require, where `mergeSchemas()` joins the two lists only for a
+ * schema it reads as an object's, since it also merges values that are no schemas. It builds anew every object both
+ * hold, so those are set on in place
  */
 function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
   if (!isObject(own) || !isObject(branch) || !isObject(merged)) {
@@ -612,7 +612,7 @@ function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
   if (Array.isArray(own.required) && Array.isArray(branch.required)) {
     Reflect.set(merged, 'required', [...new Set([...own.required, ...branch.required])]);
   }
-  for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY]) {
+  for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, ...DEPENDENT_SCHEMA_KEYWORDS]) {
     const [holders, others, mergedHolders] = [own, branch, merged].map((schema) => schema[keyword]);
     if (isObject(holders) && isObject(others) && isObject(mergedHolders)) {
       for (const key of Object.keys(others).filter((name) => Object.hasOwn(holders, name))) {
@@ -620,7 +620,13 @@ function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
       }
     }
   }
-  for (const keyword of [ADDITIONAL_PROPERTIES_KEY, UNEVALUATED_PROPERTIES_KEY, ITEMS_KEY, ADDITIONAL_ITEMS_KEY]) {
+  for (const keyword of [
+    ADDITIONAL_PROPERTIES_KEY,
+    UNEVALUATED_PROPERTIES_KEY,
+    ITEMS_KEY,
+    ADDITIONAL_ITEMS_KEY,
+    UNEVALUATED_ITEMS_KEY,
+  ]) {
     joinRequired(own[keyword], branch[keyword], merged[keyword]);
   }
 }

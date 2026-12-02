@@ -3682,6 +3682,18 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           (required) => ({ properties: { k: string, addr: { properties: { home: required } } } }),
         ],
         ['the items of a property', (required) => ({ properties: { k: string, addr: { items: required } } })],
+        [
+          'the unevaluatedItems of a property',
+          (required) => ({ properties: { k: string, list: { unevaluatedItems: required } } }),
+        ],
+        [
+          'the dependentSchemas entry of a property',
+          (required) => ({ properties: { k: string, addr: { dependentSchemas: { x: required } } } }),
+        ],
+        [
+          'the dependencies entry of a property',
+          (required) => ({ properties: { k: string, addr: { dependencies: { x: required } } } }),
+        ],
         ['a pattern', (required) => ({ patternProperties: { '^a': required } })],
         ['the additionalProperties', (required) => ({ additionalProperties: required })],
       ])('joins the required of %s naming no type with that of a branch declaring it too', (_, declare) => {
