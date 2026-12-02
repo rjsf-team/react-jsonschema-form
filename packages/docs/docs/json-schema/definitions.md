@@ -58,7 +58,9 @@ const schema: RJSFSchema = {
   },
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 The name is looked up in the resource the `$ref` sits in: the root schema, or the nearest subschema above it that declares an `$id`.

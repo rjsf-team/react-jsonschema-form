@@ -44,7 +44,9 @@ const schema: RJSFSchema = {
   prefixItems: [{ type: 'string' }, { type: 'number' }],
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 ```ts

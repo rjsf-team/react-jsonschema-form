@@ -133,7 +133,9 @@ const uiSchema: UiSchema = {
   items: { 'ui:widget': 'radio' },
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 The default `@rjsf/validator-ajv8` validator is draft-07 and ignores `prefixItems`, so it checks each item against `items` alone. Import the validator from `@rjsf/validator-ajv8/2020`, as above, to check each position against its own schema; see [JSON Schema versions](./versions.md).
