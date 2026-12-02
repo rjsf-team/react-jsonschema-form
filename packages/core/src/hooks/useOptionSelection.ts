@@ -1,5 +1,5 @@
 import { use, useCallback, useEffect, useInsertionEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { deepEquals, isObject } from '@rjsf/utils';
+import { ALL_OF_KEY, deepEquals, isObject, REF_KEY } from '@rjsf/utils';
 import type { FieldPath, FormContextType, Registry, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import ShownOptionContext from '../components/fields/ShownOptionContext.ts';
@@ -44,18 +44,66 @@ interface ShownOptionState extends OptionSelectionState {
 
 const noSubscription = () => () => undefined;
 
-/** Whether `option` declares a property, at any depth, an array's `items` included, that `listed` doesn't: only then
- * can it keep data the omit would drop under `listed`, which, unlike a copy stored when the field reported it, the omit
- * retrieves for the data it omits
+/** The keywords an option can declare or keep properties under that `declaresMoreThan()` doesn't follow */
+const DECLARING_KEYWORDS = [
+  'anyOf',
+  'oneOf',
+  'if',
+  'then',
+  'else',
+  'dependencies',
+  'dependentSchemas',
+  'additionalProperties',
+  'patternProperties',
+  'unevaluatedProperties',
+  'prefixItems',
+  'additionalItems',
+];
+
+/** Whether `option` declares a property, at any depth, an array's `items` included, that `listed` doesn't, or holds a
+ * keyword it can declare one under that `listed` doesn't hold equal: only then can it keep data the omit would drop
+ * under `listed`, which, unlike a copy stored when the field reported it, the omit retrieves for the data it omits.
+ * Where either side holds a `$ref` or an `allOf`, both are compared as `retrieve` gives them, so a copy written or
+ * resolved differently from the listed option still compares equal
  */
-function declaresMoreThan(option: unknown, listed: unknown): boolean {
+function declaresMoreThan(
+  retrieve: (schema: object) => unknown,
+  given: unknown,
+  givenListed: unknown,
+  seen = new Set<string>(),
+): boolean {
+  const retrieved = (schema: unknown) => isObject(schema) && (REF_KEY in schema || ALL_OF_KEY in schema);
+  const compared = retrieved(given) || retrieved(givenListed);
+  if (compared) {
+    // Equal sides, or a pair already being compared, end the walk, and with it a recursive `$ref`'s, even one each
+    // side writes under a definition of its own
+    const pair = JSON.stringify([given, givenListed]);
+    if (seen.has(pair) || deepEquals(given, givenListed)) {
+      return false;
+    }
+    seen.add(pair);
+  }
+  const [option, listed] = [given, givenListed].map((schema) =>
+    compared && isObject(schema) ? retrieve(schema) : schema,
+  );
+  // A tuple's `items` holds its item schemas in an array, which the walk below doesn't follow
+  if (
+    isObject(option) &&
+    [...DECLARING_KEYWORDS, ...(Array.isArray(option.items) ? ['items'] : [])].some(
+      (keyword) => keyword in option && !(isObject(listed) && deepEquals(option[keyword], listed[keyword])),
+    )
+  ) {
+    return true;
+  }
   const propertiesOf = (schema: unknown) => (isObject(schema) && isObject(schema.properties) ? schema.properties : {});
   const declared = propertiesOf(listed);
   return (
     Object.entries(propertiesOf(option)).some(
-      ([key, property]) => !Object.hasOwn(declared, key) || declaresMoreThan(property, declared[key]),
+      ([key, property]) => !Object.hasOwn(declared, key) || declaresMoreThan(retrieve, property, declared[key], seen),
     ) ||
-    (isObject(option) && isObject(option.items) && declaresMoreThan(option.items, isObject(listed) && listed.items))
+    (isObject(option) &&
+      isObject(option.items) &&
+      declaresMoreThan(retrieve, option.items, isObject(listed) && listed.items, seen))
   );
 }
 
@@ -66,6 +114,7 @@ function declaresMoreThan(option: unknown, listed: unknown): boolean {
  * cleared selection, -1, is stored as it is
  */
 function storedOptionOf(
+  retrieve: (schema: object) => unknown,
   listed: readonly unknown[] | undefined,
   options: readonly unknown[] | undefined,
   index: number,
@@ -79,7 +128,7 @@ function storedOptionOf(
     return { index: at };
   }
   const isCopy = index < listed.length && !(options ?? []).some((offered) => deepEquals(offered, listed[index]));
-  if (isCopy && !declaresMoreThan(option, listed[index])) {
+  if (isCopy && !declaresMoreThan(retrieve, option, listed[index])) {
     return { index };
   }
   return { index: isCopy ? index : listed.length + index, option };
@@ -106,6 +155,7 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
 ): ShownOptionState {
   const { schemaUtils } = registry;
   const rootSchema = schemaUtils.getRootSchema();
+  const retrieve = useCallback((schema: object) => schemaUtils.retrieveSchema(schema as S), [schemaUtils]);
   const list = useMemo(
     () => options && (listKey ?? optionListKey<S>(options, rootSchema)),
     [options, listKey, rootSchema],
@@ -121,7 +171,9 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     const stored = list === undefined || pick === undefined ? undefined : uiState.selection(fieldPath, list);
     let selection = stored;
     if (stored && listed && stored.index >= 0) {
-      const index = options.findIndex((_option, at) => storedOptionOf(listed, options, at).index === stored.index);
+      const index = options.findIndex(
+        (_option, at) => storedOptionOf(retrieve, listed, options, at).index === stored.index,
+      );
       selection = index < 0 ? undefined : { ...stored, index };
     }
     const index = shownOption<T, S, F>(schemaUtils, selection, options, formData, discriminatorField);
@@ -130,7 +182,7 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
       index !== selection.index &&
       heldOption<T, S, F>(schemaUtils, selection, options, formData, discriminatorField) === index;
     return { selectedOption: index, switched: switchedTo };
-  }, [options, list, listed, pick, uiState, fieldPath, formData, schemaUtils, discriminatorField]);
+  }, [options, list, listed, pick, uiState, fieldPath, formData, schemaUtils, discriminatorField, retrieve]);
   // The option a value the discriminator names switched to is recorded as the render commits, as an edit inside the
   // field records it, so an edit made elsewhere since begins from the option shown. `SchemaField` records it for a
   // custom field's options, except a switch from one the field offers beyond them, which it doesn't read
@@ -138,10 +190,22 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     const from = list === undefined ? undefined : uiState.selection(fieldPath, list)?.index;
     if (switched && list !== undefined && (!listed || (from !== undefined && from >= listed.length))) {
       const count = (listed?.length ?? 0) + (options?.length ?? 0);
-      const { index: at, option } = storedOptionOf(listed, options, selectedOption);
+      const { index: at, option } = storedOptionOf(retrieve, listed, options, selectedOption);
       uiState.keep(fieldPath, list, at, formData, pick, count, discriminatorField, option);
     }
-  }, [switched, list, listed, uiState, fieldPath, selectedOption, formData, pick, options, discriminatorField]);
+  }, [
+    switched,
+    list,
+    listed,
+    uiState,
+    fieldPath,
+    selectedOption,
+    formData,
+    pick,
+    options,
+    discriminatorField,
+    retrieve,
+  ]);
   // What the last committed render showed, which the handlers record: they run after it, and read it rather than close
   // over it so that a field's children keep the handlers they were given while the data changes
   const shown = useRef({ index: selectedOption, data: formData, options, pick });
@@ -158,8 +222,8 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     };
   }, []);
   useInsertionEffect(
-    () => reportAbove?.(() => storedOptionOf(listed, shown.current.options, shown.current.index)),
-    [listed, reportAbove],
+    () => reportAbove?.(() => storedOptionOf(retrieve, listed, shown.current.options, shown.current.index)),
+    [listed, reportAbove, retrieve],
   );
   const selectOption = useCallback(
     (index: number, holdsFor?: readonly unknown[]) => {
@@ -167,10 +231,10 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
         return;
       }
       const { options: shownOptions, data } = shown.current;
-      const { index: at, option } = storedOptionOf(listed, shownOptions, index);
+      const { index: at, option } = storedOptionOf(retrieve, listed, shownOptions, index);
       uiState.select(fieldPath, list, at, holdsFor ?? [data], discriminatorField, option);
     },
-    [list, listed, uiState, fieldPath, discriminatorField],
+    [list, listed, uiState, fieldPath, discriminatorField, retrieve],
   );
   const keepSelection = useCallback(() => {
     if (list !== undefined) {
