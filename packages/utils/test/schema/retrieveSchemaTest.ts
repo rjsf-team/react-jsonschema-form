@@ -1944,9 +1944,19 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         ).toEqual(['A:ab', 'B:bc']);
       });
       it.each<[string, RJSFSchema[], string[], (string | undefined)[]]>([
-        ['reorders', [rC, w('L2', 200), w('S2', 20)], ['C:c', 'Small:w=20', 'Large:w=200'], [undefined, 'S2', 'L2']],
-        ['narrows', [rC, w('L2', 200)], ['C:c', 'Large:w=200'], [undefined, 'L2']],
-        ['repeats', [rC, w('S2', 20), w('L2', 200)], ['C:c', 'Small:w=20', 'Large:w=200'], [undefined, 'S2', 'L2']],
+        [
+          'reorders',
+          [rC, w('L2', 200), w('S2', 20)],
+          ['C:c', 'Small:w=20', 'Large:w=200'],
+          [undefined, 'Small', 'Large'],
+        ],
+        ['narrows', [rC, w('L2', 200)], ['C:c', 'Large:w=200'], [undefined, 'Large']],
+        [
+          'repeats',
+          [rC, w('S2', 20), w('L2', 200)],
+          ['C:c', 'Small:w=20', 'Large:w=200'],
+          [undefined, 'Small', 'Large'],
+        ],
       ])('matches a third list that %s the second to the options it repeats exactly', (_, third, expected, titles) => {
         const schema = parsed({
           type: 'object',

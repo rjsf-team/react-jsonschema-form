@@ -596,6 +596,19 @@ export function sourcesOf(schema: unknown): readonly unknown[] {
   return sources ? sources.flatMap(sourcesOf) : [schema];
 }
 
+/** The options a merge of a `then`'s, `else`'s or `dependencies` list over the field's built, see `mergeOptionLists()` */
+const branchBuilt = new WeakSet<object>();
+
+/** Returns whether a merge of a branch's list over the field's built `option`, so the second option it was built from,
+ * see `sourcesOfOption()`, is the branch's, whose annotations win over the first's
+ *
+ * @param option - The option
+ * @returns - Whether a branch's merge built it
+ */
+export function isBranchBuilt(option: object): boolean {
+  return branchBuilt.has(option);
+}
+
 /** The options a merge of option lists handed back as written, see `mergeOptionLists()` */
 const handedBack = new WeakSet<object>();
 
@@ -655,15 +668,15 @@ export function equalButForAnnotations(
   );
 }
 
-/** Returns whether `later` gives every `default` `earlier` gives, whatever its value, so it relabels `earlier` rather
+/** Returns whether `winner` gives every `default` `loser` gives, whatever its value, so it relabels `loser` rather
  * than standing for options of it that differ in one, as an option without a `default` does. Another annotation, as a
- * `description`, fills no data, so leaving it out keeps `later` the same option
+ * `description`, fills no data, so leaving it out keeps `winner` the same option
  *
- * @param later - A schema
- * @param earlier - Another, equal to it but for its annotations
- * @returns - Whether `later` keeps each `default` of `earlier`
+ * @param winner - A schema whose annotations the merge that took both kept
+ * @param loser - Another, equal to it but for its annotations
+ * @returns - Whether `winner` keeps each `default` of `loser`
  */
-export function keepsDefaultsOf(later: unknown, earlier: unknown): boolean {
+export function keepsDefaultsOf(winner: unknown, loser: unknown): boolean {
   // `named` is a map of subschemas by name, as `properties`, whose keys are names rather than keywords. A subschema
   // `one` doesn't hold as an object, as a property written `true`, keeps no `default` but loses none it lacks
   const covers = (one: unknown, other: unknown, named = false): boolean => {
@@ -679,8 +692,8 @@ export function keepsDefaultsOf(later: unknown, earlier: unknown): boolean {
     );
   };
   return covers(
-    annotationsPart(later as JSONSchema7Definition, true),
-    annotationsPart(earlier as JSONSchema7Definition, true),
+    annotationsPart(winner as JSONSchema7Definition, true),
+    annotationsPart(loser as JSONSchema7Definition, true),
   );
 }
 
@@ -809,19 +822,25 @@ export function mergeOptionLists(
     const echoes = merged.map((left) =>
       [...list.keys()].filter((at) => right.rows[at].every((leaf) => left.leaves.includes(leaf))),
     );
-    const repeats = (
-      left: LeafedOption,
-      at: number,
-      same: (own: JSONSchema7Definition, echo: JSONSchema7Definition) => boolean,
-    ) =>
-      right.rows[at].every((leaf, slot) =>
-        left.leaves.some(
-          (own, k) =>
-            own === leaf &&
-            same(namedDefinition(left.written[k], resolve), namedDefinition(right.written[at][slot], resolve)),
-        ),
+    type Same = (own: JSONSchema7Definition, echo: JSONSchema7Definition) => boolean;
+    // Whether `left` holds the written option the option at `at` comes down to at `slot`, as `same` compares them
+    const repeatsLeaf = (left: LeafedOption, at: number, slot: number, same: Same) =>
+      left.leaves.some(
+        (own, k) =>
+          own === right.rows[at][slot] &&
+          same(namedDefinition(left.written[k], resolve), namedDefinition(right.written[at][slot], resolve)),
       );
+    const repeats = (left: LeafedOption, at: number, same: Same) =>
+      right.rows[at].every((_, slot) => repeatsLeaf(left, at, slot, same));
     const annotated = merged.map((left, from) => echoes[from].find((at) => repeats(left, at, sameAnnotations)));
+    // Whether each option repeats, annotations included, each written option the option at `at` comes down to that it
+    // holds, or undefined where it holds none
+    const repeatsShared = merged.map((left) =>
+      list.map((_, at) => {
+        const shared = right.rows[at].flatMap((leaf, slot) => (left.leaves.includes(leaf) ? [slot] : []));
+        return shared.length === 0 ? undefined : shared.every((slot) => repeatsLeaf(left, at, slot, sameAnnotations));
+      }),
+    );
     const exact = merged.map(
       (left, from) =>
         annotated[from] ?? echoes[from].find((at) => !annotated.includes(at) && repeats(left, at, sameTitle)),
@@ -883,13 +902,22 @@ export function mergeOptionLists(
     const exacts: [LeafedOption, number][] = [];
     const besides: [LeafedOption, number][] = [];
     for (const [from, left] of merged.entries()) {
+      const optionAnnotations = annotationsOf(left.option, left.written);
       for (const [at, option] of list.entries()) {
         const added = right.rows[at];
         const echo = echoes[from].includes(at);
         // An option both lists hold pairs only with itself in a `oneOf`, which data meeting it and another option of
         // the list holding both fails; an `anyOf` is met by fewer options, see `withoutSupersets()`
+        // An option the next list's option adds to, where another option repeats what they share as written, annotations
+        // included, is left to that one, as an echo is, so options equal but for their annotations each keep their own
+        const sharedElsewhere =
+          !echo &&
+          repeatsShared[from][at] === false &&
+          repeatsShared.some((other, j) => j !== from && other[at] === true);
         const offered =
-          (!echo || chosen[from].includes(at)) && !(exclusive && crosses(left.leaves, added, lists, right.lists));
+          (!echo || chosen[from].includes(at)) &&
+          !sharedElsewhere &&
+          !(exclusive && crosses(left.leaves, added, lists, right.lists));
         // A branch's `$ref` echo relabels by its definition's annotations, unless they are those the option reads as
         // already or the option is still the written one naming the same `$ref`, so a `$ref` both lists name keeps the
         // annotations written beside it. An `allOf` entry's keeps the option's, as one written inline does, and those
@@ -901,17 +929,18 @@ export function mergeOptionLists(
           left.option.$ref !== undefined &&
           left.option.$ref === option.$ref;
         const relabel =
-          echo &&
-          !dropEqual &&
-          !isWritten &&
-          !sameAnnotations(annotationsOf(left.option, left.written), namedDefinition(option, resolve))
+          echo && !dropEqual && !isWritten && !sameAnnotations(optionAnnotations, namedDefinition(option, resolve))
             ? namedDefinition(option, resolve)
             : option;
         // An echo's constraints are the option's own already, and merging them again isn't idempotent: it sorts an
-        // `enum` and multiplies a list the option holds, so only its annotations are paired
-        let paired = offered
-          ? pair(left.option, echo ? annotationsPart(relabel, true) : option, outside, unchecked, resolve)
-          : undefined;
+        // `enum` and multiplies a list the option holds, so only its annotations are paired. An `allOf` entry's give way
+        // to those the option reads as, a `$ref`'s definition's included, as a conjunction keeps its first's (#6002)
+        const echoed = offered && echo ? annotationsPart(relabel, true) : option;
+        const echoPart =
+          echo && dropEqual && isSchemaObject(echoed) && isSchemaObject(optionAnnotations)
+            ? withoutHeldBy(echoed, optionAnnotations)
+            : echoed;
+        let paired = offered ? pair(left.option, echoPart, outside, unchecked, resolve) : undefined;
         try {
           paired = paired === undefined ? undefined : closedBy(paired, closing);
         } catch {
@@ -993,10 +1022,30 @@ export function mergeOptionLists(
         handedBack.add(option);
       } else {
         optionSources.set(option, sources);
+        // Only a branch's list is merged over the field's without dropping equal pairs, see `mergeBranchOver()`
+        if (!dropEqual) {
+          branchBuilt.add(option);
+        }
       }
     }
     return { option, sources };
   });
+}
+
+/** Returns `schema` without each annotation, see `ANNOTATION_KEYS`, that `other` holds too, followed into the
+ * subschemas both hold. `named` is a map of subschemas by name, as `properties`, whose keys are names
+ */
+function withoutHeldBy(schema: object, other: object, named = false): JSONSchema7 {
+  return Object.fromEntries(
+    Object.entries(schema).flatMap(([key, value]: [string, unknown]) => {
+      const held: unknown = Reflect.get(other, key);
+      if (!named && ANNOTATION_KEYS.includes(key)) {
+        return held === undefined ? [[key, value]] : [];
+      }
+      const inner = !named && ['properties', 'patternProperties'].includes(key);
+      return [[key, isSchemaObject(value) && isSchemaObject(held) ? withoutHeldBy(value, held, inner) : value]];
+    }),
+  );
 }
 
 /**

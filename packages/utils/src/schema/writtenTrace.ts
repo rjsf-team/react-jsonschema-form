@@ -20,17 +20,24 @@ import {
   sourcesOf,
 } from './shallowAllOfMerge.ts';
 
-/** Returns the options `entry`, an option `retrieveSchema()` handed out, was built from, one from each list a merge of
- * lists rebuilt it from, in the order they were merged, or else `entry` itself
+/** Returns the schema the root declares for `entry`, an option `retrieveSchema()` handed out, which a merge of lists
+ * may have rebuilt, see `sourcesOfOption()`
  */
-export function builtFrom<S extends StrictRJSFSchema>(entry: unknown, rootSchema: S): readonly unknown[] {
+export function declaredOption<S extends StrictRJSFSchema>(entry: unknown, rootSchema: S): unknown {
   if (!isSchemaObject<S>(entry)) {
-    return sourcesOf(entry);
+    return entry;
   }
   const { graph, node } = nodeOfSchema<S>(entry, rootSchema);
   const declared = graph.node(node);
   /* v8 ignore next -- an object the root holds, or adopts beside it, is an object node, as is a field handed out */
-  return declared.kind === 'schema' ? sourcesOf(declared.raw) : [];
+  return declared.kind === 'schema' ? declared.raw : entry;
+}
+
+/** Returns the options `entry`, an option `retrieveSchema()` handed out, was built from, one from each list a merge of
+ * lists rebuilt it from, in the order they were merged, or else `entry` itself
+ */
+export function builtFrom<S extends StrictRJSFSchema>(entry: unknown, rootSchema: S): readonly unknown[] {
+  return sourcesOf(declaredOption<S>(entry, rootSchema));
 }
 
 /** Returns the index in `options` of the option each option `retrieveSchema()` handed out stands for, given the
