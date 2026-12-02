@@ -30,6 +30,7 @@ import {
 } from '../../src/schema/getDefaultFormState.ts';
 import { AdditionalItemsHandling, getInnerSchemaForArrayItem } from '../../src/schema/getInnerSchemaForArrayItem.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
+import { DEPENDENCY_SPELLINGS } from '../testUtils/dependencySpellings.ts';
 import {
   PET_RESOURCE_DEEP_SCHEMA,
   PET_RESOURCE_SCHEMA,
@@ -8718,30 +8719,42 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               }
             },
           );
-          it('fills an object field with the const of the option a dependencies entry offers, whatever data it holds', () => {
-            const dependencies = { k: { oneOf: [{ const: { k: 'a', z: 1 } }] } };
-            const x = {
-              type: 'object' as const,
-              properties: { k: { type: 'string' as const, default: 'a' } },
-              ...(inAllOf ? { allOf: [{ dependencies }] } : { dependencies }),
-            };
-            const skipping = { validator: testValidator, defaultFormStateBehavior: { allOf: 'skipDefaults' as const } };
-            for (const formData of [undefined, { x: {} }, { x: { k: 'a' } }]) {
-              expect(getDefaultFormState(skipping, { schema: rootOf(x), formData })).toStrictEqual({
-                x: { k: 'a', z: 1 },
+          it.each(DEPENDENCY_SPELLINGS)(
+            'fills an object field with the const of the option a dependencies entry offers, whatever data it holds (%s)',
+            (_, spell) => {
+              const dependencies = { k: { oneOf: [{ const: { k: 'a', z: 1 } }] } };
+              const x = spell({
+                type: 'object' as const,
+                properties: { k: { type: 'string' as const, default: 'a' } },
+                ...(inAllOf ? { allOf: [{ dependencies }] } : { dependencies }),
               });
-            }
-          });
-          it('keeps an object field whose default qualifies a dependencies entry offering an enum as the same entry on the field does', () => {
-            const dependencies = { k: { enum: [{ k: 'a', z: 1 }] } };
-            const x = {
-              type: 'object' as const,
-              properties: { k: { type: 'string' as const, default: 'a' } },
-              ...(inAllOf ? { allOf: [{ dependencies }] } : { dependencies }),
-            };
-            const skipping = { validator: testValidator, defaultFormStateBehavior: { allOf: 'skipDefaults' as const } };
-            expect(getDefaultFormState(skipping, { schema: rootOf(x) })).toStrictEqual({ x: { k: 'a' } });
-          });
+              const skipping = {
+                validator: testValidator,
+                defaultFormStateBehavior: { allOf: 'skipDefaults' as const },
+              };
+              for (const formData of [undefined, { x: {} }, { x: { k: 'a' } }]) {
+                expect(getDefaultFormState(skipping, { schema: rootOf(x), formData })).toStrictEqual({
+                  x: { k: 'a', z: 1 },
+                });
+              }
+            },
+          );
+          it.each(DEPENDENCY_SPELLINGS)(
+            'keeps an object field whose default qualifies a dependencies entry offering an enum as the same entry on the field does (%s)',
+            (_, spell) => {
+              const dependencies = { k: { enum: [{ k: 'a', z: 1 }] } };
+              const x = spell({
+                type: 'object' as const,
+                properties: { k: { type: 'string' as const, default: 'a' } },
+                ...(inAllOf ? { allOf: [{ dependencies }] } : { dependencies }),
+              });
+              const skipping = {
+                validator: testValidator,
+                defaultFormStateBehavior: { allOf: 'skipDefaults' as const },
+              };
+              expect(getDefaultFormState(skipping, { schema: rootOf(x) })).toStrictEqual({ x: { k: 'a' } });
+            },
+          );
         });
         it('keeps the default of an object field whose allOf member offers options beside dependencies under skipDefaults', () => {
           const options = ['a', 'b'].map((k, index) => ({
@@ -10845,41 +10858,50 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           getDefaultFormState({ validator: testValidator }, { schema: { const: [1, 2], default: { a: 1 } } }),
         ).toEqual([1, 2]);
       });
-      it('should compute array defaults for an array schema with dependencies', () => {
-        const schema: RJSFSchema = {
-          type: 'array',
-          items: { type: 'string', default: 'x' },
-          minItems: 2,
-          dependencies: { a: ['b'] },
-        };
-        expect(getDefaultFormState({ validator: testValidator }, { schema })).toEqual(['x', 'x']);
-      });
-      it('should compute the item defaults of an array schema with dependencies only once', () => {
-        // Each computation of the item's defaults validates its `oneOf` dependency once
-        const schema: RJSFSchema = {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: { a: { type: 'string', default: 'x' } },
-            dependencies: { a: { oneOf: [{ properties: { a: { const: 'x' } } }] } },
-          },
-          minItems: 1,
-          dependencies: { b: ['c'] },
-        };
-        const { validator, isValid } = withIsValidSpy();
-        computeDefaults({ validator }, schema, { rootSchema: schema });
-        expect(isValid).toHaveBeenCalledTimes(1);
-      });
-      it('should resolve dependencies against the inherited default of a whole-value select with an array type', () => {
-        const schema: RJSFSchema = {
-          type: ['array', 'object'],
-          enum: [{ a: 1 }, { a: 2 }],
-          dependencies: { a: { oneOf: [{ properties: { a: { const: 1 } } }] } },
-        };
-        const { validator, isValid } = withIsValidSpy();
-        computeDefaults({ validator }, schema, { rootSchema: schema, parentDefaults: { a: 1 } });
-        expect(isValid).toHaveBeenCalled();
-      });
+      it.each(DEPENDENCY_SPELLINGS)(
+        'should compute array defaults for an array schema with dependencies (%s)',
+        (_, spell) => {
+          const schema: RJSFSchema = spell({
+            type: 'array',
+            items: { type: 'string', default: 'x' },
+            minItems: 2,
+            dependencies: { a: ['b'] },
+          });
+          expect(getDefaultFormState({ validator: testValidator }, { schema })).toEqual(['x', 'x']);
+        },
+      );
+      it.each(DEPENDENCY_SPELLINGS)(
+        'should compute the item defaults of an array schema with dependencies only once (%s)',
+        (_, spell) => {
+          // Each computation of the item's defaults validates its `oneOf` dependency once
+          const schema: RJSFSchema = spell({
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { a: { type: 'string', default: 'x' } },
+              dependencies: { a: { oneOf: [{ properties: { a: { const: 'x' } } }] } },
+            },
+            minItems: 1,
+            dependencies: { b: ['c'] },
+          });
+          const { validator, isValid } = withIsValidSpy();
+          computeDefaults({ validator }, schema, { rootSchema: schema });
+          expect(isValid).toHaveBeenCalledTimes(1);
+        },
+      );
+      it.each(DEPENDENCY_SPELLINGS)(
+        'should resolve dependencies against the inherited default of a whole-value select with an array type (%s)',
+        (_, spell) => {
+          const schema: RJSFSchema = spell({
+            type: ['array', 'object'],
+            enum: [{ a: 1 }, { a: 2 }],
+            dependencies: { a: { oneOf: [{ properties: { a: { const: 1 } } }] } },
+          });
+          const { validator, isValid } = withIsValidSpy();
+          computeDefaults({ validator }, schema, { rootSchema: schema, parentDefaults: { a: 1 } });
+          expect(isValid).toHaveBeenCalled();
+        },
+      );
     });
     describe('nested default', () => {
       it('should map schema object prop default to form state', () => {
@@ -12923,13 +12945,15 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
         ];
         it.each(
           nestedPlacements.flatMap((placement) =>
-            dependencyCases.map((dependencyCase) => ({ ...placement, ...dependencyCase })),
+            dependencyCases.flatMap((dependencyCase) =>
+              DEPENDENCY_SPELLINGS.map(([spelling, spell]) => ({ ...placement, ...dependencyCase, spelling, spell })),
+            ),
           ),
         )(
-          'should populate the defaults of $entry in a dependencies entry in $where once its property has a value, even when emptyObjectFields is skipEmptyDefaults',
-          ({ wrap, wrapData, dependency }) => {
+          'should populate the defaults of $entry in a dependencies entry in $where once its property has a value, even when emptyObjectFields is skipEmptyDefaults ($spelling)',
+          ({ wrap, wrapData, dependency, spell }) => {
             const dependentSchema = (animal: RJSFSchema): RJSFSchema =>
-              wrap({ type: 'object', properties: { animal }, dependencies: { animal: dependency } });
+              spell(wrap({ type: 'object', properties: { animal }, dependencies: { animal: dependency } }));
             const defaultedSchema = dependentSchema({ type: 'string', default: 'Cat' });
             const noDefaultSchema = dependentSchema({ type: 'string' });
             const formData = wrapData({});
@@ -13793,8 +13817,8 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           ),
         ).toEqual({ foo: 'fooVal', baz: 'bazIsRequired' });
       });
-      it('should populate defaults for oneOf + dependencies', () => {
-        const schema: RJSFSchema = {
+      it.each(DEPENDENCY_SPELLINGS)('should populate defaults for oneOf + dependencies (%s)', (_, spell) => {
+        const schema: RJSFSchema = spell({
           oneOf: [
             {
               type: 'object',
@@ -13821,7 +13845,7 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               ],
             },
           },
-        };
+        });
         expect(getDefaultFormState({ validator: testValidator }, { schema, formData: { name: 'Name' } })).toEqual({
           name: 'Name',
           grade: 'A',
@@ -14382,8 +14406,8 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           ),
         ).toEqual({ foo: 'fooVal', baz: 'bazIsRequired' });
       });
-      it('should populate defaults for anyOf + dependencies', () => {
-        const schema: RJSFSchema = {
+      it.each(DEPENDENCY_SPELLINGS)('should populate defaults for anyOf + dependencies (%s)', (_, spell) => {
+        const schema: RJSFSchema = spell({
           anyOf: [
             {
               type: 'object',
@@ -14411,7 +14435,7 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               ],
             },
           },
-        };
+        });
         expect(getDefaultFormState({ validator: testValidator }, { schema, formData: { name: 'Name' } })).toEqual({
           name: 'Name',
           grade: 'A',
@@ -14437,6 +14461,46 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
       });
     });
     describe('with dependencies', () => {
+      describe('a select over object constants beside the keyword, under skipOneOf', () => {
+        const defaultOfSelect = (dependent: RJSFSchema, place: 'root' | 'property') => {
+          const select: RJSFSchema = {
+            type: 'object',
+            oneOf: [{ const: { kind: 'x' } }, { const: { kind: 'y' } }],
+            ...dependent,
+          };
+          const defaults: unknown = getDefaultFormState(
+            { validator: testValidator, defaultFormStateBehavior: { constAsDefaults: 'skipOneOf' } },
+            { schema: place === 'root' ? select : { type: 'object', properties: { pick: select } } },
+          );
+          return place === 'root' || !isObject(defaults) ? defaults : defaults.pick;
+        };
+        const places = ['root', 'property'] as const;
+
+        it.each<[string, RJSFSchema]>([
+          ['dependentRequired', { dependentRequired: { kind: ['other'] } }],
+          ['an empty dependentRequired', { dependentRequired: {} }],
+          ['dependentSchemas', { dependentSchemas: { kind: { properties: { other: { type: 'string' } } } } }],
+          ['an empty dependentSchemas', { dependentSchemas: {} }],
+        ])(
+          'leaves the select beside %s unset, as one beside neither keyword, since the field offers the list',
+          (_, dependent) => {
+            for (const place of places) {
+              expect(defaultOfSelect({}, place)).toBeUndefined();
+              expect(defaultOfSelect(dependent, place)).toBeUndefined();
+            }
+          },
+        );
+
+        it.each<[string, RJSFSchema]>([
+          ['dependencies', { dependencies: { kind: ['other'] } }],
+          ['an empty dependencies', { dependencies: {} }],
+          ['dependencies and dependentRequired', { dependencies: {}, dependentRequired: { kind: ['other'] } }],
+        ])('starts the select beside %s on the constant of the option merged in', (_, dependent) => {
+          for (const place of places) {
+            expect(defaultOfSelect(dependent, place)).toEqual({ kind: 'x' });
+          }
+        });
+      });
       describe('a select over object constants (#5407)', () => {
         type Dependencies = NonNullable<RJSFSchema['dependencies']>;
         const defaultOfSelect = (
@@ -14583,104 +14647,116 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           expect(defaultOfSelect({ dependencies: pinningA2 }, { defaultOn: 'none' })).toStrictEqual({});
         });
       });
-      it.each([
-        'inline',
-        'allOf',
-        '$ref',
-        'inside allOf',
-        '$ref inside allOf',
-        'nested allOf',
-        'properties outside allOf',
-      ])('should populate dependency defaults when formData is undefined with %s', (variant) => {
-        testValidator.setReturnValues({ isValid: asRealValidator });
-        const dependencySchema: RJSFSchema = {
-          type: 'object',
-          required: ['type'],
-          properties: {
-            type: { type: 'integer', default: 0 },
-          },
-          dependencies: {
-            type: {
-              oneOf: [
-                {
-                  properties: {
-                    type: { enum: [0] },
-                    value: { type: 'integer', default: 5 },
-                  },
-                  required: ['value'],
-                },
-                {
-                  properties: {
-                    type: { enum: [1] },
-                  },
-                },
-              ],
-            },
-          },
-        };
-        let schema = dependencySchema;
-        if (variant === '$ref') {
-          schema = { $ref: '#/definitions/dep', definitions: { dep: dependencySchema } };
-        } else if (variant === 'allOf') {
-          schema = {
-            ...dependencySchema,
-            allOf: [{ properties: { fromAllOf: { type: 'string', default: 'A' } } }],
-          };
-        } else if (variant === 'inside allOf') {
-          schema = { type: 'object', allOf: [dependencySchema] };
-        } else if (variant === '$ref inside allOf') {
-          schema = {
+      it.each(
+        [
+          'inline',
+          'allOf',
+          '$ref',
+          'inside allOf',
+          '$ref inside allOf',
+          'nested allOf',
+          'properties outside allOf',
+        ].flatMap((variant) => DEPENDENCY_SPELLINGS.map(([spelling, spell]) => ({ variant, spelling, spell }))),
+      )(
+        'should populate dependency defaults when formData is undefined with $variant ($spelling)',
+        ({ variant, spell }) => {
+          testValidator.setReturnValues({ isValid: asRealValidator });
+          const dependencySchema: RJSFSchema = {
             type: 'object',
-            allOf: [{ $ref: '#/definitions/dep' }],
-            definitions: { dep: dependencySchema },
-          };
-        } else if (variant === 'nested allOf') {
-          schema = { type: 'object', allOf: [{ allOf: [dependencySchema] }] };
-        } else if (variant === 'properties outside allOf') {
-          schema = {
-            type: 'object',
-            properties: dependencySchema.properties,
-            allOf: [{ dependencies: dependencySchema.dependencies }],
-          };
-        }
-        expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual({
-          type: 0,
-          value: 5,
-          ...(variant === 'allOf' ? { fromAllOf: 'A' } : {}),
-        });
-      });
-      it('should count a default as the value of a root dependencies entry whatever else the form data holds, as a nested entry does', () => {
-        const schema: RJSFSchema = {
-          type: 'object',
-          properties: { animal: { type: 'string', default: 'Cat' }, other: { type: 'string' } },
-          dependencies: { animal: { properties: { food: { type: 'string', default: 'meat' } } } },
-        };
-        const nested: RJSFSchema = { type: 'object', properties: { n: schema } };
-        expect(
-          getDefaultFormState({ validator: testValidator }, { schema, formData: { other: 'x' }, rootSchema: schema }),
-        ).toEqual({ animal: 'Cat', other: 'x', food: 'meat' });
-        expect(
-          getDefaultFormState(
-            { validator: testValidator },
-            { schema: nested, formData: { n: { other: 'x' } }, rootSchema: nested },
-          ),
-        ).toEqual({ n: { animal: 'Cat', other: 'x', food: 'meat' } });
-      });
-      it('should populate dependency defaults when formData is an empty object', () => {
-        testValidator.setReturnValues({ isValid: [true] });
-        const schema: RJSFSchema = {
-          type: 'object',
-          properties: { type: { type: 'integer', default: 0 } },
-          dependencies: {
-            type: {
-              oneOf: [{ properties: { type: { enum: [0] }, value: { type: 'integer', default: 5 } } }],
+            required: ['type'],
+            properties: {
+              type: { type: 'integer', default: 0 },
             },
-          },
-        };
-        expect(getDefaultFormState({ validator: testValidator }, { schema, formData: {}, rootSchema: schema })).toEqual(
-          { type: 0, value: 5 },
-        );
-      });
+            dependencies: {
+              type: {
+                oneOf: [
+                  {
+                    properties: {
+                      type: { enum: [0] },
+                      value: { type: 'integer', default: 5 },
+                    },
+                    required: ['value'],
+                  },
+                  {
+                    properties: {
+                      type: { enum: [1] },
+                    },
+                  },
+                ],
+              },
+            },
+          };
+          let schema = dependencySchema;
+          if (variant === '$ref') {
+            schema = { $ref: '#/definitions/dep', definitions: { dep: dependencySchema } };
+          } else if (variant === 'allOf') {
+            schema = {
+              ...dependencySchema,
+              allOf: [{ properties: { fromAllOf: { type: 'string', default: 'A' } } }],
+            };
+          } else if (variant === 'inside allOf') {
+            schema = { type: 'object', allOf: [dependencySchema] };
+          } else if (variant === '$ref inside allOf') {
+            schema = {
+              type: 'object',
+              allOf: [{ $ref: '#/definitions/dep' }],
+              definitions: { dep: dependencySchema },
+            };
+          } else if (variant === 'nested allOf') {
+            schema = { type: 'object', allOf: [{ allOf: [dependencySchema] }] };
+          } else if (variant === 'properties outside allOf') {
+            schema = {
+              type: 'object',
+              properties: dependencySchema.properties,
+              allOf: [{ dependencies: dependencySchema.dependencies }],
+            };
+          }
+          const spelled = spell(schema);
+          expect(getDefaultFormState({ validator: testValidator }, { schema: spelled, rootSchema: spelled })).toEqual({
+            type: 0,
+            value: 5,
+            ...(variant === 'allOf' ? { fromAllOf: 'A' } : {}),
+          });
+        },
+      );
+      it.each(DEPENDENCY_SPELLINGS)(
+        'should count a default as the value of a root dependencies entry whatever else the form data holds, as a nested entry does (%s)',
+        (_, spell) => {
+          const schema: RJSFSchema = spell({
+            type: 'object',
+            properties: { animal: { type: 'string', default: 'Cat' }, other: { type: 'string' } },
+            dependencies: { animal: { properties: { food: { type: 'string', default: 'meat' } } } },
+          });
+          const nested: RJSFSchema = { type: 'object', properties: { n: schema } };
+          expect(
+            getDefaultFormState({ validator: testValidator }, { schema, formData: { other: 'x' }, rootSchema: schema }),
+          ).toEqual({ animal: 'Cat', other: 'x', food: 'meat' });
+          expect(
+            getDefaultFormState(
+              { validator: testValidator },
+              { schema: nested, formData: { n: { other: 'x' } }, rootSchema: nested },
+            ),
+          ).toEqual({ n: { animal: 'Cat', other: 'x', food: 'meat' } });
+        },
+      );
+      it.each(DEPENDENCY_SPELLINGS)(
+        'should populate dependency defaults when formData is an empty object (%s)',
+        (_, spell) => {
+          testValidator.setReturnValues({ isValid: [true] });
+          const schema: RJSFSchema = spell({
+            type: 'object',
+            properties: { type: { type: 'integer', default: 0 } },
+            dependencies: {
+              type: {
+                oneOf: [{ properties: { type: { enum: [0] }, value: { type: 'integer', default: 5 } } }],
+              },
+            },
+          });
+          expect(
+            getDefaultFormState({ validator: testValidator }, { schema, formData: {}, rootSchema: schema }),
+          ).toEqual({ type: 0, value: 5 });
+        },
+      );
       it.each([undefined, {}])(
         'should resolve dependency references without rootSchema and with formData=%j',
         (formData) => {
@@ -17069,6 +17145,138 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           'b',
           'z',
         ]);
+      });
+
+      it("fills a position a then's longer tuple declares from the default of the field's own rest past its tuple", () => {
+        const schema: RJSFSchema = {
+          type: 'array',
+          prefixItems: [{ type: 'string' }],
+          items: { type: 'number', default: 7 },
+          if: true,
+          then: { prefixItems: [{}, { title: 'Width' }] },
+        };
+        expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual([
+          undefined,
+          7,
+        ]);
+      });
+
+      it("fills a field's position past a then's shorter tuple from the default of the then's unevaluatedItems", () => {
+        const schema: RJSFSchema = {
+          type: 'array',
+          prefixItems: [{ type: 'string' }, { type: 'number' }],
+          if: true,
+          then: { prefixItems: [{}], unevaluatedItems: { default: 7 } },
+        };
+        expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual([
+          undefined,
+          7,
+        ]);
+      });
+      // A parent's then declares the field in a schema of its own, whose tuple the field's unevaluatedItems doesn't see
+      it.each<[string, RJSFSchema, unknown]>([
+        [
+          "a parent's then, from the field's own unevaluatedItems",
+          {
+            type: 'object',
+            properties: { p: { type: 'array', prefixItems: [{}], unevaluatedItems: { default: 3 } } },
+            if: true,
+            then: { properties: { p: { prefixItems: [{}, {}] } } },
+          },
+          { p: [undefined, 3] },
+        ],
+        [
+          'a then on the field itself, which evaluates it',
+          {
+            type: 'array',
+            prefixItems: [{}],
+            unevaluatedItems: { default: 3 },
+            if: true,
+            then: { prefixItems: [{}, {}] },
+          },
+          [undefined, undefined],
+        ],
+        [
+          "a then on a field only a parent's then declares, which evaluates it",
+          {
+            type: 'object',
+            if: true,
+            then: {
+              properties: {
+                p: {
+                  type: 'array',
+                  prefixItems: [{}],
+                  unevaluatedItems: { default: 3 },
+                  if: true,
+                  then: { prefixItems: [{}, {}] },
+                },
+              },
+            },
+          },
+          { p: [undefined, undefined] },
+        ],
+        [
+          "a then on the field itself and a parent's then both reach, which the field's then evaluates",
+          {
+            type: 'object',
+            properties: {
+              p: {
+                type: 'array',
+                prefixItems: [{}],
+                unevaluatedItems: { default: 3 },
+                if: true,
+                then: { prefixItems: [{}, {}] },
+              },
+            },
+            if: true,
+            then: { properties: { p: { prefixItems: [{}, {}] } } },
+          },
+          { p: [undefined, undefined] },
+        ],
+        [
+          "a parent's then reaches past the tuple of a then on the field itself, from the field's own unevaluatedItems",
+          {
+            type: 'object',
+            properties: {
+              p: {
+                type: 'array',
+                prefixItems: [{}],
+                unevaluatedItems: { default: 3 },
+                if: true,
+                then: { prefixItems: [{}, {}] },
+              },
+            },
+            if: true,
+            then: { properties: { p: { prefixItems: [{}, {}, {}] } } },
+          },
+          { p: [undefined, undefined, 3] },
+        ],
+        [
+          "a parent's then reaches through a then of its own, which evaluates it before the parent's unevaluatedItems",
+          {
+            type: 'object',
+            properties: { p: { type: 'array', prefixItems: [{}] } },
+            if: true,
+            then: {
+              properties: {
+                p: { prefixItems: [{}], unevaluatedItems: { default: 3 }, if: true, then: { prefixItems: [{}, {}] } },
+              },
+            },
+          },
+          { p: [undefined, undefined] },
+        ],
+        [
+          "a then on the field itself reaches through a then of its own, which evaluates it before the outer then's unevaluatedItems",
+          {
+            type: 'array',
+            prefixItems: [{}, {}, {}],
+            if: true,
+            then: { prefixItems: [{}], unevaluatedItems: { default: 3 }, if: true, then: { prefixItems: [{}, {}] } },
+          },
+          [undefined, undefined, 3],
+        ],
+      ])("fills a position past the field's own tuple that %s", (_, schema, expected) => {
+        expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual(expected);
       });
 
       it('merges the defaults of the items past a prefixItems tuple into the default, as additionalItems ones', () => {

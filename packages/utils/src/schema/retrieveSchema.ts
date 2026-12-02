@@ -14,7 +14,6 @@ import {
   ADDITIONAL_PROPERTY_FLAG,
   ALL_OF_KEY,
   ANY_OF_KEY,
-  DEPENDENCIES_KEY,
   EXTRA_KEY_OPTION_KEY,
   EXTRA_KEYS_ELSEWHERE_FLAG,
   GUESSED_TYPE_FLAG,
@@ -46,8 +45,9 @@ import type {
   RJSFSchema,
   SchemaContext,
   StrictRJSFSchema,
+  ValidatorType,
 } from '../types.ts';
-import { firstMatchingOption } from './getFirstMatchingOption.ts';
+import { builtSources, firstMatchingOption } from './getFirstMatchingOption.ts';
 import { markHandedOut, isHandedOut } from './graph/handedOut.ts';
 import KeyedMemo from './graph/keyedMemo.ts';
 import buildPlan, {
@@ -67,6 +67,7 @@ import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { AdoptedSchema, NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
 import {
   childProvenance,
+  copyProvenance,
   extendChain,
   extraKeyProvenance,
   provenanceOf,
@@ -78,8 +79,14 @@ import type { GuardChain, Provenance } from './graph/provenance.ts';
 import { childField, collapses, restartSeeds } from './graph/recursionRule.ts';
 import type { ContainmentEdge, FieldPosition } from './graph/recursionRule.ts';
 import { schemaFrom, schemaOfBoolean } from './graph/schemaFrom.ts';
-import { pointerTo, scoringTarget, withVariantId } from './graph/validationTargets.ts';
-import { constrainsValue, EXCLUDED_STUB_KEYWORDS, EXTRA_KEY_KEYWORDS, UNSTUBBABLE_KEYWORDS } from './schemaKeywords.ts';
+import { declaresProperties, pointerTo, scoringTarget, targetOf, withVariantId } from './graph/validationTargets.ts';
+import {
+  constrainsValue,
+  DEPENDENCY_KEYWORDS,
+  EXCLUDED_STUB_KEYWORDS,
+  EXTRA_KEY_KEYWORDS,
+  UNSTUBBABLE_KEYWORDS,
+} from './schemaKeywords.ts';
 
 /** Retrieves the schema of one field: the `schema` with its own `$ref`, `allOf`, `if`/`then`/`else`, `dependencies`
  * and patterns merged in for the `rawFormData`, and the extra keys of that data stubbed among its `properties`. The
@@ -161,10 +168,10 @@ export function retrievedRootOf<S extends StrictRJSFSchema = RJSFSchema>(schema:
 }
 
 /** Whether `schema` merges subschemas of its own into itself for the data, as an `allOf`, an `if`'s `then` or `else`, or
- * a `dependencies` schema does
+ * an entry of one of the `DEPENDENCY_KEYWORDS` does
  */
 export function mergesOwnSubschemas(schema: object): boolean {
-  return [ALL_OF_KEY, IF_KEY, DEPENDENCIES_KEY].some((keyword) => Object.hasOwn(schema, keyword));
+  return [ALL_OF_KEY, IF_KEY, ...DEPENDENCY_KEYWORDS].some((keyword) => Object.hasOwn(schema, keyword));
 }
 
 /** Returns the schema a field offering options is asked whether it renders a field of its own beside them with (see
@@ -202,7 +209,7 @@ const NON_LEAF_KEYWORDS: readonly string[] = [
   REF_KEY,
   ALL_OF_KEY,
   IF_KEY,
-  DEPENDENCIES_KEY,
+  ...DEPENDENCY_KEYWORDS,
   ANY_OF_KEY,
   ONE_OF_KEY,
   PROPERTIES_KEY,
@@ -286,14 +293,16 @@ const views = new KeyedMemo<MemoizedView>();
 const namedTypes = new KeyedMemo<string | undefined>();
 
 /** Whether a field seeded by `seeds` merges nothing into its one subschema: a field that does, through a `$ref`, an
- * `allOf`, a condition, `dependencies` or options, is the only kind the recursion rule can collapse
+ * `allOf`, a condition, one of the `DEPENDENCY_KEYWORDS` or options, is the only kind the recursion rule can collapse
  */
 function mergesNothing<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, seeds: readonly Seed[]): boolean {
   const node = seeds.length === 1 ? graph.node(seeds[0].node) : undefined;
   return (
     node?.kind === 'schema' &&
     node.ref === undefined &&
-    [ALL_OF_KEY, IF_KEY, DEPENDENCIES_KEY, ANY_OF_KEY, ONE_OF_KEY].every((keyword) => !Object.hasOwn(node.raw, keyword))
+    [ALL_OF_KEY, IF_KEY, ANY_OF_KEY, ONE_OF_KEY, ...DEPENDENCY_KEYWORDS].every(
+      (keyword) => !Object.hasOwn(node.raw, keyword),
+    )
   );
 }
 
@@ -331,9 +340,29 @@ export function retrieveFieldFor<S extends StrictRJSFSchema, F extends FormConte
   data: unknown,
   depData: unknown,
 ): { schema: S; plan: MergePlan<S> } {
-  const { graph, seeds } = field;
-  const plan = buildPlan<S, F>({ context, graph, seeds, data, depData, policy: ownPolicy<S, F>(context, root, field) });
+  const plan = planFieldFor<S, F>(context, root, field, data, depData);
   return { schema: buildView<S, F>(context, root, field, data, false, plan), plan };
+}
+
+/** The plan `retrieveFieldFor()` merges the field's schema from, for a caller that reads what the plan merged and not
+ * the schema
+ *
+ * @param context - The `SchemaContext` that will be forwarded to all the APIs
+ * @param root - The graph of the root the field is retrieved in
+ * @param field - The provenance of the field
+ * @param data - The field's data
+ * @param depData - The data the field's conditions are checked against and its `dependencies` qualify against
+ * @returns - The plan of the field
+ */
+export function planFieldFor<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  root: SchemaGraph<S>,
+  field: Provenance<S>,
+  data: unknown,
+  depData: unknown,
+): MergePlan<S> {
+  const { graph, seeds } = field;
+  return buildPlan<S, F>({ context, graph, seeds, data, depData, policy: ownPolicy<S, F>(context, root, field) });
 }
 
 /** Returns the field `schema` is the schema of. An unstamped schema, or one stamped for another root, is a call root.
@@ -357,7 +386,7 @@ export function fieldOf<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, schem
   }
   const adopted = stamped.graph.adoptCopy(schema, stamped, stamped.seeds[0].node);
   const { chain, declared } = stamped;
-  return childProvenance(
+  return copyProvenance(
     stamped,
     { seeds: [{ node: adopted.node, refPath: stamped.seeds[0].refPath }], chain, declared },
     adopted.graph,
@@ -532,6 +561,48 @@ export function getValidationTarget<S extends StrictRJSFSchema = RJSFSchema>(sch
 export function getScoringTarget<S extends StrictRJSFSchema = RJSFSchema>(schema: S, rootSchema: S): S {
   const { graph, node } = nodeOfSchema<S>(schema, rootSchema);
   return scoringTarget<S>(graph, node, false);
+}
+
+/** Returns whether `data` meets `option`, an `anyOf`/`oneOf` option as `retrieveSchema()` hands it out, as
+ * `getFirstMatchingOption()` checks it: an option a merge of lists built, or a closing `unevaluatedProperties: false`
+ * closed, is checked against each written option it stands for, since a precompiled validator compiled those but not
+ * the option, which has no place in `rootSchema`. Any other option is checked as `getValidationTarget()` names it, or
+ * with `scoring` as `getScoringTarget()` does
+ *
+ * @param validator - The validator to check `data` with
+ * @param option - The option
+ * @param data - The data to check
+ * @param rootSchema - The root schema the option belongs to
+ * @param [scoring=false] - Whether the option is read as scored rather than as validated
+ * @returns - Whether `data` meets the option
+ */
+export function isValidOption<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>(
+  validator: ValidatorType<S, F>,
+  option: S,
+  data: unknown,
+  rootSchema: S,
+  scoring = false,
+): boolean {
+  const adopted = nodeOfSchema<S>(option, rootSchema);
+  const sources = builtSources<S>(adopted);
+  if (sources === undefined) {
+    const target = scoring ? getScoringTarget<S>(option, rootSchema) : getValidationTarget<S>(option, rootSchema);
+    return validator.isValid(target, data, rootSchema);
+  }
+  // Each source is scored with its `required`s loosened where the merged option declares `properties`, as
+  // `optionMatches()` scores it
+  const looseRequired = sources.length > 1 && declaresProperties<S>(adopted.graph, adopted.node);
+  return sources.every((source) =>
+    typeof source === 'boolean'
+      ? source
+      : validator.isValid(
+          scoring
+            ? scoringTarget<S>(source.graph, source.node, false, looseRequired)
+            : targetOf<S>(source.graph, source.node),
+          data,
+          rootSchema,
+        ),
+  );
 }
 
 /** Returns whether `data` satisfies the `if` `condition`: a schema one is checked as `getValidationTarget()` names it,

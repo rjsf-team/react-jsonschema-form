@@ -1,4 +1,30 @@
-import { ADDITIONAL_PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, UNEVALUATED_PROPERTIES_KEY } from '../constants.ts';
+import {
+  ADDITIONAL_PROPERTIES_KEY,
+  DEPENDENCIES_KEY,
+  DEPENDENT_REQUIRED_KEY,
+  DEPENDENT_SCHEMAS_KEY,
+  PATTERN_PROPERTIES_KEY,
+  UNEVALUATED_PROPERTIES_KEY,
+} from '../constants.ts';
+
+/** The keywords whose entries apply once the object holds the entry's key: draft-07's `dependencies`, an entry of which
+ * lists keys the object then requires or is a schema it then has to meet, and the two keywords 2019-09 split it into,
+ * `dependentRequired` for the lists and `dependentSchemas` for the schemas. The form reads each wherever a schema
+ * writes it, whatever draft the validator is configured for, and a key several of them name gets the entry of each.
+ */
+export const DEPENDENCY_KEYWORDS = [DEPENDENCIES_KEY, DEPENDENT_REQUIRED_KEY, DEPENDENT_SCHEMAS_KEY] as const;
+
+/** The `DEPENDENCY_KEYWORDS` an entry of which can be a schema */
+export const DEPENDENT_SCHEMA_KEYWORDS = [DEPENDENCIES_KEY, DEPENDENT_SCHEMAS_KEY] as const;
+
+/** Whether `schema` holds one of the `DEPENDENCY_KEYWORDS`
+ *
+ * @param schema - The schema to check
+ * @returns - True when it holds one
+ */
+export function holdsDependencies(schema: object): boolean {
+  return DEPENDENCY_KEYWORDS.some((keyword) => Object.hasOwn(schema, keyword));
+}
 
 /** The keywords that constrain a value of a given type without naming the type itself. A typeless `additionalProperties`
  * subschema carrying any of them constrains the property it describes, so the property is not free to hold any type.

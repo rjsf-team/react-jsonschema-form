@@ -1,10 +1,7 @@
-import { REF_KEY, RJSF_REF_KEY } from '../constants.ts';
 import { TranslatableString } from '../enums.ts';
 import { fieldPathFromList } from '../fieldPath.ts';
 import getDiscriminatorFieldFromSchema from '../getDiscriminatorFieldFromSchema.ts';
-import getUiOptions from '../getUiOptions.ts';
 import getXxxOfOptions from '../getXxxOfOptions.ts';
-import type { XxxOfOptions } from '../getXxxOfOptions.ts';
 import isConstantOptionList from '../isConstantOptionList.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
 import { definitionRef, mergeOptionDefinitions } from '../resolveUiSchema.ts';
@@ -19,23 +16,20 @@ import type {
   UiSchema,
 } from '../types.ts';
 import getClosestMatchingOption from './getClosestMatchingOption.ts';
-import { isHandedOut } from './graph/handedOut.ts';
-import { emptySchema, refDefinition } from './graph/mergePlan.ts';
-import type { Seed } from './graph/mergePlan.ts';
+import { emptySchema } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
-import parseSchemaGraph from './graph/parseSchemaGraph.ts';
-import type { NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
-import { readProvenance } from './graph/provenance.ts';
 import retrieveSchema, { getValidationTarget, OPTION_KEYWORDS } from './retrieveSchema.ts';
+import { equalButForAnnotations, isBranchBuilt, sourcesOf, sourcesOfOption } from './shallowAllOfMerge.ts';
 import {
-  equalButForAnnotations,
-  isHandedBack,
-  keepsDefaultsOf,
-  namedDefinition,
-  sameAnnotations,
-  sameTitle,
-  sourcesOfOption,
-} from './shallowAllOfMerge.ts';
+  builtFrom,
+  declaredOption,
+  definitionOf,
+  entryIndices,
+  optionName,
+  orderedEntries,
+  writtenIndices,
+  writtenTrace,
+} from './writtenTrace.ts';
 
 /** Whether a field offering `options` renders them as one select rather than as an option field, as an `enum` beside
  * them or a list of constants does. A select stores no option it shows, so there is none to ask about.
@@ -48,26 +42,26 @@ export function rendersOptionsAsSelect<S extends StrictRJSFSchema = RJSFSchema>(
   return Array.isArray(schema.enum) || isConstantOptionList<S>(options);
 }
 
-/** Returns the options a schema is read as built from: those a plan's merge of lists rebuilt it from, see
- * `sourcesOfOption()`, each read the same way, as a `then` list merged over one an `allOf` rebuilt builds from rebuilt
- * options, or else the schema itself
+/** A merge of lists taking an option: its place among the merge's sources, and whether it came from a branch's list
+ * merged over the field's, see `isBranchBuilt()`
  */
-function sourcesOf(schema: unknown): readonly unknown[] {
-  const sources = isObject(schema) ? sourcesOfOption(schema) : undefined;
-  return sources ? sources.flatMap(sourcesOf) : [schema];
-}
+type MergeStep = readonly [number, boolean];
 
-/** Returns the options `entry`, an option `retrieveSchema()` handed out, was built from, one from each list a merge of
- * lists rebuilt it from, in the order they were merged, or else `entry` itself
+/** Returns each option `sourcesOf()` reads `schema` as built from, with the merges of lists that took it, outermost
+ * first
  */
-function builtFrom<S extends StrictRJSFSchema>(entry: unknown, rootSchema: S): readonly unknown[] {
-  if (!isSchemaObject<S>(entry)) {
-    return sourcesOf(entry);
+function stepsToSources(schema: unknown): (readonly [unknown, readonly MergeStep[]])[] {
+  const sources = isObject(schema) ? sourcesOfOption(schema) : undefined;
+  if (!sources) {
+    return [[schema, []]];
   }
-  const { graph, node } = nodeOfSchema<S>(entry, rootSchema);
-  const declared = graph.node(node);
-  /* v8 ignore next -- an object the root holds, or adopts beside it, is an object node, as is a field handed out */
-  return declared.kind === 'schema' ? sourcesOf(declared.raw) : [];
+  // A branch's option handing back one an earlier merge built records the option it repeats, which that one holds
+  const held = isBranchBuilt(schema as object) ? [sources[0], ...sourcesOf(sources[0])] : undefined;
+  return sources.flatMap((source, at) =>
+    stepsToSources(source).map(
+      ([leaf, steps]) => [leaf, [[at, held !== undefined && at > 0 && !held.includes(source)], ...steps]] as const,
+    ),
+  );
 }
 
 /** Returns the place in `rootSchema` of `option`, an option `retrieveSchema()` handed out: the pointer
@@ -89,176 +83,6 @@ export function optionPlace<S extends StrictRJSFSchema = RJSFSchema>(option: S, 
   return places.some((place) => place !== '') ? places.join('+') : '';
 }
 
-/** Returns the index in `options` of the option each option `retrieveSchema()` handed out stands for, given the
- * options each was `built` from: the option, or the one of `options` a merge of lists built it from, read at the same
- * position of each entry's sources, the position of the list `options` is. The position is what tells the field's own
- * list apart, since an option object can sit in more than one of the lists merged. A `false` entry, as a pair merged
- * to `false` is, records nothing it was built from, so it stands for none of them, -1, rather than leaving the whole
- * list untraced. Undefined where no position traces every other entry to an option
- */
-function writtenIndices<S extends StrictRJSFSchema>(
-  built: readonly (readonly unknown[])[],
-  options: readonly unknown[],
-  rootSchema: S,
-): number[] | undefined {
-  const resolve = (schema: object) => definitionOf<S>(schema as S, rootSchema);
-  const positions = Math.max(1, ...built.map((sources) => sources.length));
-  // An option a merge of lists handed back as another list writes it stands for the option of this list it equals but
-  // for its annotations: one with its annotations, else one with its title, else the first no other stands for, else
-  // the first, as the merge pairs them. One a `customMergeAllOf` hands back is read by its position instead, unless it
-  // is a constant the view resolved from a `$ref` the field's own list writes
-  const like = (same: (option: unknown, source: unknown) => boolean) => (option: unknown, source: unknown) =>
-    same(namedDefinition(option, resolve), namedDefinition(source, resolve)) &&
-    equalButForAnnotations(option, source, resolve);
-  const relabels = (option: unknown, source: unknown) => equalButForAnnotations(option, source, resolve);
-  // A select of constants hands out each `$ref` option as a copy of the definition it names, marked with that `$ref`,
-  // so a copy of one the field's own list writes stands for it, as the option handed back does
-  const refs = new Set(
-    options.flatMap((option) => (isSchemaObject<S>(option) && option[REF_KEY] ? [option[REF_KEY]] : [])),
-  );
-  const resolvesOwnRef = (source: unknown) =>
-    isSchemaObject<S>(source) && refs.has(Reflect.get(source, RJSF_REF_KEY) as string);
-  const passes: [(option: unknown, source: unknown) => boolean, boolean][] = [
-    [like(sameAnnotations), true],
-    [like(sameTitle), true],
-    [relabels, true],
-    [relabels, false],
-  ];
-  // Where no position traces every option so, one merged again with another list, as a second `allOf` entry's, is
-  // read the same way by its source at the position, which the later merge may have copied
-  for (const spanned of [false, true]) {
-    for (let at = 0; at < positions; at += 1) {
-      const indices = built.map((sources) =>
-        options.findIndex((option) => sourcesOf(option).every((source, i) => sources[at + i] === source)),
-      );
-      for (const [equal, unclaimed] of passes) {
-        for (const [entry, sources] of built.entries()) {
-          const single = sources.length === 1;
-          const source = single ? sources[0] : sources[at];
-          if (indices[entry] < 0 && (single ? isHandedBack(source) || resolvesOwnRef(source) : spanned)) {
-            indices[entry] = options.findIndex(
-              (option, index) => (!unclaimed || !indices.includes(index)) && equal(option, source),
-            );
-          }
-        }
-      }
-      if (indices.every((index, entry) => index >= 0 || built[entry][0] === false)) {
-        return indices;
-      }
-    }
-  }
-  return undefined;
-}
-
-/** Returns the list `keyword` holds where the node `id` declares a field, following a `$ref` that holds no list of its
- * own, or undefined where none of them holds one, as a field whose lists sit only in `allOf` entries
- *
- * @param graph - The graph holding the field
- * @param id - The node of the field's declaration
- * @param keyword - The `anyOf` or `oneOf` keyword
- * @returns - The list as written, or undefined
- * @testSeam Exported for utils' own tests
- */
-export function writtenListOf<S extends StrictRJSFSchema>(
-  graph: SchemaGraph<S>,
-  id: NodeId,
-  keyword: string,
-): readonly unknown[] | undefined {
-  const seen = new Set<NodeId>();
-  for (let at: NodeId | undefined = id; at !== undefined && !seen.has(at);) {
-    seen.add(at);
-    const declared = graph.node(at);
-    if (declared.kind !== 'schema') {
-      return undefined;
-    }
-    const list: unknown = Reflect.get(declared.raw, keyword);
-    if (Array.isArray(list)) {
-      return list as readonly unknown[];
-    }
-    at = declared.ref;
-  }
-  return undefined;
-}
-
-/** Returns the list `keyword` holds where the field the seeds `seeds` of `graph` declare is declared, see
- * `writtenListOf()`, read from the first declaring one. Every seed is read, since a field declared in two places is
- * seeded by each. A seed outside a parent's `then`, `else` or `dependencies` is read first, as the field's own, which
- * the branch's list is merged over; else the last seed inside one is, as `mergeSeeds()` merges the others over it
- *
- * @param graph - The graph holding the field
- * @param seeds - The field's seeds
- * @param keyword - The `anyOf` or `oneOf` keyword
- * @returns - The list as written, or undefined
- */
-export function seedsWrittenList<S extends StrictRJSFSchema>(
-  graph: SchemaGraph<S>,
-  seeds: readonly Seed[],
-  keyword: string,
-): readonly unknown[] | undefined {
-  const own = seeds.filter(({ scope }) => !scope?.some((step) => step.startsWith('b')));
-  return [...own, ...[...seeds].reverse()]
-    .map(({ node }) => writtenListOf<S>(graph, node, keyword))
-    .find((list) => list !== undefined);
-}
-
-/** The options a field `retrieveSchema()` handed out offers, what each was built from, see `builtFrom()`, and the
- * field's list as written with the index in it of the option each stands for, where they trace to it
- */
-interface WrittenTrace {
-  readonly listed: XxxOfOptions;
-  readonly built: readonly (readonly unknown[])[];
-  readonly written: readonly unknown[] | undefined;
-  readonly indices: number[] | undefined;
-}
-
-/** Returns the options `view`, a field's schema `retrieveSchema()` handed out, offers traced to its list as written,
- * see `WrittenTrace`, or undefined where it offers none
- */
-function writtenTrace<S extends StrictRJSFSchema>(view: S, rootSchema: S): WrittenTrace | undefined {
-  const listed = getXxxOfOptions<S>(view);
-  if (!listed) {
-    return undefined;
-  }
-  const built = listed.options.map((option) => builtFrom<S>(option, rootSchema));
-  const stamped = isHandedOut(view) ? readProvenance<S>(view, parseSchemaGraph<S>(rootSchema)) : undefined;
-  const written = stamped && seedsWrittenList<S>(stamped.graph, stamped.seeds, listed.key);
-  const traced = written && writtenIndices<S>(built, written, rootSchema);
-  const indices = traced && entryIndices<S>(built, written, traced, rootSchema);
-  return { listed, built, written, indices };
-}
-
-/** Returns `traced`, the index in `written` each option `built` from its sources stands for, with -1 for each option
- * reading no uiSchema entry: of the options relabelling one option of the field's, the one as written keeps its
- * entry, else those a later list repeats under its title, else the first; any other is another option of that list
- */
-function entryIndices<S extends StrictRJSFSchema>(
-  built: readonly (readonly unknown[])[],
-  written: readonly unknown[],
-  traced: readonly number[],
-  rootSchema: S,
-): number[] {
-  const resolve = (schema: object) => definitionOf<S>(schema as S, rootSchema);
-  // Each option is compared once, and not with itself, as a `null` option can't be
-  const relabelled = traced.map((index, at) =>
-    built[at].every((source) => source === written[index] || equalButForAnnotations(source, written[index], resolve)),
-  );
-  return traced.map((index, at) => {
-    const alike = built.filter((_, other) => traced[other] === index && relabelled[other]);
-    if (!relabelled[at] || alike.length === 1) {
-      return index;
-    }
-    const option = written[index];
-    const titled = { title: optionName<S>(option, rootSchema) };
-    const keeps =
-      [
-        (sources: readonly unknown[]) => sources.length === 1,
-        (sources: readonly unknown[]) =>
-          sources.some((source) => source !== option && sameTitle(namedDefinition(source, resolve), titled)),
-      ].find((keep) => alike.some(keep)) ?? ((sources: readonly unknown[]) => sources === alike[0]);
-    return keeps(built[at]) ? index : -1;
-  });
-}
-
 /** Returns the index in `written`, a field's list as written, of the uiSchema entry each of `options` reads, as
  * `renderedOptionsUiSchema()` reads them, -1 for one reading none, or undefined where an option can't be traced to one
  * of them
@@ -278,9 +102,6 @@ export function writtenOptionIndices<S extends StrictRJSFSchema>(
   return traced && entryIndices<S>(built, written, traced, rootSchema);
 }
 
-/** The entry lists `renderedOptionsUiSchema()` returned reordered, which it hands back as they stand */
-const orderedEntries = new WeakSet<object>();
-
 /** Returns the `anyOf`/`oneOf` entries of `uiSchema` in the order of the options `view`, a field's schema
  * `retrieveSchema()` handed out, offers, for an option's entry to be looked up by its position among them, as with
  * `selectOptionUiSchema()`. An entry describes the option of the field's list as written at its index, and an option
@@ -292,11 +113,13 @@ const orderedEntries = new WeakSet<object>();
  * one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as under a
  * `customMergeAllOf`, which keeps no record of what it built or handed back; each option then reads the entry at its
  * own position. A constant the view resolved from a `$ref` the field's own list writes, as a select of constants hands
- * them out, stands for that option wherever it sits, under a `customMergeAllOf` too. Entries it returned reordered are
- * returned as they stand, so a field handed them, as one named over a select of constants is, can pass them on
+ * them out, stands for that option wherever it sits, under a `customMergeAllOf` too. Entries it returned reordered, and
+ * copies `mergeOptionDefinitions()` merged from them or from none, are returned as they stand, so a field handed them,
+ * as one named over a select of constants is, can pass them on
  *
  * @param uiSchema - The field's uiSchema
- * @param view - The field's schema as `retrieveSchema()` handed it out
+ * @param view - The field's schema as `retrieveSchema()` handed it out, or a copy of it keeping its `anyOf`/`oneOf`
+ *   list, as a spread with a keyword of its own does, which is ordered as it is
  * @param rootSchema - The root schema
  * @returns - The entries in the order of the options the field renders, or undefined where `uiSchema` lists none
  */
@@ -319,49 +142,17 @@ export function renderedOptionsUiSchema<
   return ordered;
 }
 
-/** Returns the name the option `source` is labelled with: its `title`, or that of the definition its `$ref` names, or
- * the `title` its uiSchema entry `entry` gives it, `ui:title` or `ui:options.title`, as `MultiSchemaField` reads it
- */
-function optionName<S extends StrictRJSFSchema>(source: unknown, rootSchema: S, entry?: unknown): string | undefined {
-  const uiTitle: unknown = isObject(entry) ? getUiOptions(entry).title : undefined;
-  const title: unknown = isSchemaObject<S>(source)
-    ? (Reflect.get(source, 'title') ?? definitionTitle<S>(source, rootSchema))
-    : undefined;
-  const name = typeof uiTitle === 'string' ? uiTitle : title;
-  return typeof name === 'string' && name !== '' ? name : undefined;
-}
-
-/** Returns the `title` of the definition the `$ref` of `source` names, followed in the resource `source` sits in, or
- * undefined for a reference that resolves to nothing
- */
-function definitionTitle<S extends StrictRJSFSchema>(source: S, rootSchema: S): unknown {
-  const definition = typeof source[REF_KEY] === 'string' ? definitionOf<S>(source, rootSchema) : undefined;
-  return definition && Reflect.get(definition, 'title');
-}
-
-/** Returns the definition the `$ref` of `source` names, followed in the resource `source` sits in, or undefined for a
- * reference that resolves to nothing
- */
-function definitionOf<S extends StrictRJSFSchema>(source: S, rootSchema: S): S | undefined {
-  const { graph, node } = nodeOfSchema<S>(source, rootSchema);
-  try {
-    return refDefinition<S>(graph, node);
-  } catch {
-    return undefined;
-  }
-}
-
 /** Returns, for each option `view`, a field's schema `retrieveSchema()` handed out, offers, the title of an option a
  * merge of lists built: the names of the options it was built from, each named once, in the order they were merged,
  * joined pairwise by `translateString`'s `TranslatableString.MergedOptionTitle`, where at least two differ. The option
  * of the field's own list it was built from is named by its uiSchema entry's title first, see
- * `renderedOptionsUiSchema()`, and each other option by its `title`; one a later option equals but for its annotations
- * only relabels, so the later's name alone stands for both, even as the only one, unless the uiSchema names the
- * earlier; an option a branch declares is later than an `allOf` entry's, and one of the same name only repeats
- * the earlier. A later option repeating more than one option of a list renames none of them, nor does one leaving out
- * a `default` the earlier gives, unless it outranks it, as a branch's does an `allOf` entry's. Where one of them is
- * named, an untitled one is named by its place in its list, as `TranslatableString.OptionPrefix` gives it. An option
- * built from one, or from options naming no two names, has none, and is labelled as any other option is, as is one
+ * `renderedOptionsUiSchema()`, and each other option by its `title`; options equal but for their annotations only
+ * relabel each other, so the name of the one whose annotations the option renders stands for them all, even as the
+ * only one, unless the uiSchema names another: a branch's list's over the options it is merged over, else the first
+ * the merge took, as a conjunction keeps the first's; one of the same name only repeats the other. An option repeating
+ * more than one option of a list it wins over renames none of them (#5985, #6002). Where one of them is named, an
+ * untitled one is named by its place in its list, as `TranslatableString.OptionPrefix` gives it. An option built from
+ * one, or from options naming no two names, has none, and is labelled as any other option is, as is one
  * whose entry names it where the entries describe the options at their positions, as for a field whose lists sit only
  * in `allOf` entries
  *
@@ -396,6 +187,10 @@ export function renderedOptionTitles<
   const given: unknown = uiSchema?.[listed.key];
   const entries = Array.isArray(given) ? given : [];
   const ordered = orderedEntries.has(entries);
+  const stepsOf = listed.options.map((option) =>
+    stepsToSources(declaredOption<S>(option, rootSchema)).map(([, path]) => path),
+  );
+  const pathsOf = stepsOf.map((steps) => steps.map((path) => path.map(([at]) => at).join('.')));
   const owns = built.map((sources, position) => {
     const writtenAt = indices?.[position];
     if (
@@ -416,17 +211,18 @@ export function renderedOptionTitles<
     const isWritten = (source: unknown) => writtenAt !== undefined && source === writtenOption;
     const own = sources.map((source) => optionName(source, rootSchema, isWritten(source) ? entry : undefined));
     const fromUi = sources.map((source) => isWritten(source) && optionName(undefined, rootSchema, entry) !== undefined);
-    return { own, fromUi, sources, writtenAt, writtenOption };
+    return { own, fromUi, sources, steps: stepsOf[position], paths: pathsOf[position], writtenAt, writtenOption };
   });
-  // The options each source repeats but for their annotations, by the position of their list, since an `allOf` entry
-  // relabelling one option is another list
-  const repeats = new Map<unknown, Set<unknown>[]>();
-  for (const sources of built) {
+  // The options each source repeats but for their annotations, by the merge path of their list, since an `allOf` entry
+  // relabelling one option is another list, and options built by different numbers of merges list their sources apart
+  const repeats = new Map<unknown, Map<string, Set<unknown>>>();
+  for (const [position, sources] of built.entries()) {
     for (const source of sources) {
       for (const [at, other] of sources.entries()) {
         if (other !== source && equalButForAnnotations(source, other, resolve)) {
-          const lists = repeats.get(source) ?? [];
-          (lists[at] ??= new Set()).add(other);
+          const path = pathsOf[position][at];
+          const lists = repeats.get(source) ?? new Map<string, Set<unknown>>();
+          lists.set(path, (lists.get(path) ?? new Set()).add(other));
           repeats.set(source, lists);
         }
       }
@@ -439,7 +235,7 @@ export function renderedOptionTitles<
     if (!pair) {
       return undefined;
     }
-    const { own, fromUi, sources, writtenAt, writtenOption } = pair;
+    const { own, fromUi, sources, steps, paths, writtenAt, writtenOption } = pair;
     // An option is numbered by where the root lists it, since a pair the merge left out shifts the order it took the
     // options in. shortcut: an option the root doesn't hold is numbered in that order; upgrade if one is mislabelled
     const pointerOf = (source: unknown) => {
@@ -458,33 +254,45 @@ export function renderedOptionTitles<
         ? Number(place[1])
         : [...new Set<unknown>(built.map((each) => each[slot]).filter((each) => each !== undefined))].indexOf(source);
     };
+    // Of two sources, the merge that took both keeps the annotations of the one a branch's list merged over the other
+    // holds, else of the first, as a conjunction keeps the first's. Returns whether `slot`'s won over `other`'s
+    const versus = (slot: number, other: number) => {
+      const [mine, theirs] = [steps[slot], steps[other]];
+      const depth = mine.findIndex(([at], level) => at !== theirs[level]?.[0]);
+      if (depth < 0) {
+        return false;
+      }
+      const [[at, branch], [otherAt, otherBranch]] = [mine[depth], theirs[depth]];
+      return at > otherAt === (at > otherAt ? branch : otherBranch);
+    };
+    // A source repeated at a later place stands in for an echo that took nothing, see `stepsToSources()`
+    const standsIn = (slot: number) => sources.indexOf(sources[slot]) !== slot;
     // Sources equal but for their annotations only relabel each other, so each such group is named once: by the name the
-    // uiSchema gives one, else the latest name among them, at the first place written with it, or the first where none
-    // is named, since an untitled one names none. One a branch declares is later than one an `allOf` entry or the field
-    // declares, whichever the merge took first
-    // A token after a keyword holding subschemas by name is a name, as a property called `then`, not a keyword
-    const ranks = sources.map(
-      (source) =>
-        pointerOf(source).match(
-          /(?<!\/(?:properties|patternProperties|definitions|\$defs|dependencies|dependentSchemas))\/(?:then|else|dependencies)(?=\/)/g,
-        )?.length ?? 0,
-    );
-    // A later source relabels an earlier one only where it repeats no other option of a list but a later one it doesn't
-    // outrank, as a branch's source outranks a later `allOf` entry's, so the options it stands for read apart, and,
-    // unless it outranks it, drops no `default` of its, since one without a `default` stands for each option differing
-    // in theirs rather than renaming it
-    const relabels = (slot: number, best: number) =>
-      (ranks[slot] === ranks[best]
-        ? slot > best && keepsDefaultsOf(sources[slot], sources[best])
-        : ranks[slot] > ranks[best]) &&
-      (repeats.get(sources[slot]) ?? []).every((list, at) => list.size < 2 || (at > slot && ranks[at] >= ranks[slot]));
+    // uiSchema gives one, else the name of the one whose annotations the rendered option took, at the first place
+    // written with it, or the first where none is named, since an untitled one names none
+    // A source relabels one it won over only where it repeats no other option of a list but one that won over it, so
+    // the options it stands for read apart
+    const relabels = (slot: number, best: number) => {
+      const lists = repeats.get(sources[slot]) ?? new Map<string, Set<unknown>>();
+      return (
+        versus(slot, best) &&
+        // `repeats` reads every option's sources, and another option can be built through merges this one wasn't, from
+        // a list this one has no source from, or only a stand-in, which holds nothing for it to tell apart
+        [...lists].every(([path, list]) => {
+          const at = paths.indexOf(path);
+          return list.size < 2 || at < 0 || standsIn(at) || (at !== slot && versus(at, slot));
+        })
+      );
+    };
     const groups = sources.map((source) =>
       sources.findIndex((other) => equalButForAnnotations(source, other, resolve)),
     );
     const placeOfGroup = (group: number) => {
       const members = [...groups.keys()].filter((slot) => groups[slot] === group);
-      const titled = members.filter((slot) => own[slot] !== undefined).sort((one, other) => ranks[one] - ranks[other]);
-      // Read from the lowest rank, since the merge takes a branch's list before the entries it lists the field in
+      const titled = members
+        .filter((slot) => own[slot] !== undefined)
+        .sort((one, other) => (versus(one, other) ? 1 : -1));
+      // Read from the one each other won over, whichever order the merge took them in
       const latest = titled.reduce((best, slot) => (relabels(slot, best) ? slot : best), titled[0]);
       return (
         members.find((slot) => fromUi[slot]) ??
@@ -634,6 +442,52 @@ export default function fieldShownOption<
   data: unknown,
   retrieved?: readonly unknown[],
 ): number {
+  return shownIn<S, F>(context, fieldState, path, schema, options, rootSchema, data, retrieved).index();
+}
+
+/** Returns the option the field at `path` offering `options` shows, as `fieldShownOption()` finds it, or the one a custom
+ * field there shows that `options` don't hold, see `FormFieldState.customOption()`; undefined for none shown
+ *
+ * @param context - The `SchemaContext` the options are retrieved in
+ * @param fieldState - The fields the form shows
+ * @param path - The path of the field
+ * @param schema - The schema offering the options, which names their discriminator
+ * @param options - Its `anyOf` or `oneOf` list
+ * @param rootSchema - The root schema, to resolve `$ref`s with
+ * @param data - The field's data
+ * @param [retrieved] - The list the field retrieved for its data renders, see `fieldShownOption()`
+ * @returns - The option shown, as written in `options` or as the custom field offers it
+ */
+export function fieldShownOptionSchema<
+  S extends StrictRJSFSchema = RJSFSchema,
+  F extends FormContextType = FormContextType,
+>(
+  context: SchemaContext<S, F>,
+  fieldState: FormFieldState<S>,
+  path: FieldPathList,
+  schema: S,
+  options: readonly unknown[],
+  rootSchema: S,
+  data: unknown,
+  retrieved?: readonly unknown[],
+): unknown {
+  const shown = shownIn<S, F>(context, fieldState, path, schema, options, rootSchema, data, retrieved);
+  return shown.custom() ?? options[shown.index()];
+}
+
+/** Reads `fieldShownOption()`'s index, and the option a custom field shows in its place, of the options the field
+ * renders, which are retrieved once for both
+ */
+function shownIn<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  fieldState: FormFieldState<S>,
+  path: FieldPathList,
+  schema: S,
+  options: readonly unknown[],
+  rootSchema: S,
+  data: unknown,
+  retrieved: readonly unknown[] | undefined,
+): { index: () => number; custom: () => S | undefined } {
   const keyword = OPTION_KEYWORDS.find((key) => schema[key] === options);
   const rendered = renderedOptions<S, F>(
     context,
@@ -642,11 +496,11 @@ export default function fieldShownOption<
     rootSchema,
     data,
   );
-  const index = fieldState.selectedOption(
-    fieldPathFromList(path),
-    rendered.views(),
-    data,
-    getDiscriminatorFieldFromSchema<S>(schema),
-  );
-  return writtenIndex<S>(rendered, options, index);
+  const fieldPath = fieldPathFromList(path);
+  const views = rendered.views();
+  const discriminator = getDiscriminatorFieldFromSchema<S>(schema);
+  return {
+    index: () => writtenIndex<S>(rendered, options, fieldState.selectedOption(fieldPath, views, data, discriminator)),
+    custom: () => fieldState.customOption?.(fieldPath, views, data, discriminator),
+  };
 }

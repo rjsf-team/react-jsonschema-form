@@ -152,6 +152,19 @@ describe('matching options through the schema graph', () => {
         { k: 'y', a: 'x' },
         0,
       ],
+      [
+        'leaving a key its dependentSchemas declare to them',
+        [
+          { properties: { a: { type: 'string' } } },
+          {
+            properties: { k: { type: 'string' } },
+            dependentSchemas: { k: { properties: { a: { type: 'number' } } } },
+            additionalProperties: true,
+          },
+        ],
+        { k: 'y', a: 'x' },
+        0,
+      ],
     ])('%s', (_, options, formData, expected) => {
       const rootSchema: RJSFSchema = { type: 'object', properties: { v: { anyOf: options } } };
       const retrieved = options.map((option) => retrieveSchema({ validator }, option, rootSchema, formData));
