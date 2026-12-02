@@ -50,15 +50,8 @@ import type {
 import fieldLabelForLog from '../../fieldLabelForLog.ts';
 import useSendBlur from '../../hooks/useSendBlur.ts';
 import useUiState from '../../hooks/useUiState.ts';
-import {
-  heldOption,
-  optionListKey,
-  optionsMayDisagreeAbout,
-  pinsValue,
-  retrievedOptionsOf,
-  shownOption,
-} from '../uiState.ts';
-import type { UiState, UiStateReader } from '../uiState.ts';
+import { optionsMayDisagreeAbout, shownSelection } from '../uiState.ts';
+import type { UiState } from '../uiState.ts';
 import AdditionalEntryContext from './AdditionalEntryContext.ts';
 import {
   declaresItems,
@@ -459,52 +452,6 @@ function schemaHolding<T, S extends StrictRJSFSchema, F extends FormContextType>
         uiState.keep(fieldPath, shownAt.list, shownAt.index, data, pick, shownAt.options.length, discriminator)),
     isSwitch: shownAt?.isSwitch,
   };
-}
-
-/** The option the form shows for `data` among `schema`'s options at `fieldPath`, which no `SchemaField` renders: the
- * one the form's selection holds, as `useShownOption()` reads it, else the closest match for the data. With a
- * `discriminator`, the option `findSelectedOptionInXxxOf()` picks until a selection is made, and then the option shown
- * where it pins the data's value, see `pinsValue()`, so the cells follow the selector among options sharing the value
- * and an edit in them records the option they show, or, where no option pins it, the option `shownOption()` shows, as
- * `MultiSchemaField` shows it. Data holding no discriminator value, or one no other option names, shows the option a
- * selection holds for it, see `heldOption()`, so clearing and retyping a discriminator cell keeps the cells. Undefined
- * for options of constants, which a select renders, or where a discriminated field shows an option not pinning a value
- * another option pins
- */
-function shownSelection<T, S extends StrictRJSFSchema, F extends FormContextType>(
-  schemaUtils: SchemaUtilsType<T, S, F>,
-  schema: S,
-  xxx: 'anyOf' | 'oneOf',
-  data: T | undefined,
-  fieldPath: FieldPath,
-  uiState: UiStateReader,
-  discriminator?: string,
-): { options: S[]; list: string; index: number; isSwitch?: boolean } | undefined {
-  const value: unknown = discriminator === undefined ? undefined : getByPath(data, discriminator);
-  const options = retrievedOptionsOf<T, S, F>(schemaUtils, schema, data);
-  if (!options) {
-    return undefined;
-  }
-  const list = optionListKey<S>(options, schemaUtils.getRootSchema());
-  const selection = uiState.selection(fieldPath, list);
-  if (discriminator === undefined) {
-    return { options, list, index: shownOption<T, S, F>(schemaUtils, selection, options, data) };
-  }
-  const held = heldOption<T, S, F>(schemaUtils, selection, options, data, discriminator);
-  if (held !== undefined || value === undefined) {
-    return held === undefined || held < 0
-      ? undefined
-      : { options, list, index: held, isSwitch: held !== selection?.index };
-  }
-  if (selection === undefined) {
-    // The option the cells show before any pick, so an edit records it, as `SchemaField` records the option it shows
-    const found = schemaUtils.findSelectedOptionInXxxOf(schema, discriminator, xxx, data);
-    const at = options.findIndex((option) => deepEquals(option, found));
-    return at < 0 ? undefined : { options, list, index: at };
-  }
-  const index = shownOption<T, S, F>(schemaUtils, selection, options, data, discriminator);
-  const pins = (option: S) => pinsValue<T, S, F>(schemaUtils, option, discriminator, value);
-  return pins(options[index]) || !options.some(pins) ? { options, list, index } : undefined;
 }
 
 /** Given a `dottedPath` to a field in the `initialSchema`, iterate through each individual path in the schema until
