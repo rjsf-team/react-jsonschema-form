@@ -5768,6 +5768,71 @@ describe('option selection as form state', () => {
             'C-def',
           ]);
         });
+        describe('as the items of a multi-select (#6034)', () => {
+          it.each<[string, RJSFSchema, string[]]>([
+            ['a oneOf', { type: 'string', oneOf: refs('A', 'B', 'C') }, ['A-def', 'B-def', 'C-def']],
+            ['an anyOf', { type: 'string', anyOf: refs('A', 'B', 'C') }, ['A-def', 'B-def', 'C-def']],
+            [
+              'a oneOf an allOf entry narrows',
+              { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
+              ['B-def', 'C-def'],
+            ],
+          ])('of %s', async (_, items, labels) => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              $defs,
+              properties: { langs: { type: 'array', uniqueItems: true, items } },
+            };
+            const { node, onChange } = createFormComponent({ schema, uiSchema: { 'ui:definitions': definitions } });
+            const select = selectOf(node, 'root_langs');
+
+            expect([...select.options].map((option) => option.textContent)).toEqual(labels);
+            await user.selectOptions(select, 'C-def');
+
+            expectToHaveBeenCalledWithFormData(onChange, { langs: ['c'] }, 'root_langs');
+          });
+          it('as checkboxes', async () => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              $defs,
+              properties: {
+                langs: { type: 'array', uniqueItems: true, items: { type: 'string', oneOf: refs('A', 'B', 'C') } },
+              },
+            };
+            const { node, onChange } = createFormComponent({
+              schema,
+              uiSchema: { 'ui:definitions': definitions, langs: { 'ui:widget': 'checkboxes' } },
+            });
+
+            expect([...node.querySelectorAll('#root_langs input + span')].map((label) => label.textContent)).toEqual([
+              'A-def',
+              'B-def',
+              'C-def',
+            ]);
+            await user.click(screen.getByLabelText('C-def'));
+
+            expectToHaveBeenCalledWithFormData(onChange, { langs: ['c'] }, 'root_langs');
+          });
+          it('with the entry of the `$ref` its items are', () => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              $defs: { ...$defs, Lang: { type: 'string', oneOf: refs('A', 'B', 'C') } },
+              properties: { langs: { type: 'array', uniqueItems: true, items: { $ref: '#/$defs/Lang' } } },
+            };
+            const { node } = createFormComponent({
+              schema,
+              uiSchema: {
+                'ui:definitions': { ...definitions, '#/$defs/Lang': { oneOf: [{ 'ui:title': 'A-lang' }] } },
+              },
+            });
+
+            expect([...selectOf(node, 'root_langs').options].map((option) => option.textContent)).toEqual([
+              'A-lang',
+              'B-def',
+              'C-def',
+            ]);
+          });
+        });
         it.each<[string, RJSFSchema, string, unknown]>([
           [
             'at the root',
