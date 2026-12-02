@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/mui
 
-> Every v7 breaking change that applies to a user of `@rjsf/mui`: the entries for `@rjsf/mui` and for `*`, `@rjsf/core` and `@rjsf/utils`. 304 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/mui`: the entries for `@rjsf/mui` and for `*`, `@rjsf/core` and `@rjsf/utils`. 305 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -9682,7 +9682,7 @@ The `oneOf`/`anyOf` list of the `then` or `else` that applies used to replace th
 #### Detect
 
 - In your schema: a field with a `oneOf` or `anyOf` of its own and an `if` whose `then` or `else` holds a list under the same keyword, without a `customMergeAllOf`: an `if` on the field, or one on the parent object declaring the field's list, as `then: { properties: { p: { oneOf: [C, D] } } }`.
-- In your schema: a parent's `dependencies` schema declaring such a field's list, or the option of its own `anyOf` or `oneOf` the data picks, and a parent's branch declaring the list of a pattern or additional property, or of an array's `items` or `additionalItems`, as `then: { properties: { arr: { items: { oneOf: [C, D] } } } }`.
+- In your schema: a parent's `dependencies` schema declaring such a field's list, or the option of its own `anyOf` or `oneOf` the data picks, and a parent's branch declaring the list of a pattern or additional property, or of an array's `items` or `additionalItems` or a position of its tuple `items` or `prefixItems`, as `then: { properties: { arr: { items: { oneOf: [C, D] } } } }`.
 - In your `uiSchema`: `oneOf`/`anyOf` entries for such a field, written for the branch's options.
 - In your code or tests: `retrieveSchema()` results for such a field, or assertions on the options or labels its selector shows.
 - On the rendered page: the selector offers more options than before, labelled after two options each, as "A, C".
@@ -9748,6 +9748,89 @@ See [`oneOf`, `anyOf`, and `allOf`](https://rjsf-team.github.io/react-jsonschema
 #### Verify
 
 - The selector offers the options you expect, labelled from your `uiSchema` entries and the branch options' `title`s.
+
+### A tuple in a then or else is met with the field's tuple position by position
+
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `form`, `utils-api`, `ui-schema`
+- schema: `arrays`, `defaults`
+- affects: `data`, `appearance`
+- related: [then-else-option-list-merges-with-field-options](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-option-list-merges-with-field-options.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-tuple-meets-field-tuple-by-position.md
+
+A tuple a `then`, `else` or `dependencies` schema declares replaced the array's own, and now each position takes both, or the other side's rest past its end. Close a shorter branch tuple with `additionalItems: false` (`items: false` beside `prefixItems`).
+
+#### Detect
+
+- In your schema: an array field with a tuple, `items` as a list or `prefixItems`, and a `then`, `else` or `dependencies` schema declaring a shorter tuple for it under the same keyword, on the field or on a parent object, as `then: { properties: { p: { items: [{ title: 'Short name' }] } } }`.
+- In your schema: such a field with `additionalItems`, or `items` beside `prefixItems`, whose branch declares a longer tuple than the field's own, on the field or on a parent object, as `then: { items: [{}, { title: 'Width' }] }` for a field with one position.
+- In your code or tests: `retrieveSchema()` results for any array field whose branch declares a tuple under the same keyword, whatever its length, since each position now keeps the field's own constraints; `getDefaultFormState()` results holding the default of a field the bullets above describe; or assertions on the rows such a field renders.
+- In your uiSchema: a `uiSchema.additionalItems` entry on such a field whose branch also declares `additionalItems`.
+- On the rendered page: the field renders its own positions past a shorter branch tuple, where it rendered only the branch's, and renders a position only a longer branch tuple declares with the type of the field's `additionalItems`.
+
+#### Change
+
+Before, the branch's tuple replaced the field's own, so the form rendered and filled only the branch's positions, though the validator accepted items at the field's positions past them. Now the two tuples are met position by position. Each position keeps the constraints of both, and a position only the field declares also takes the branch's `additionalItems`, or its `items` beside `prefixItems`, where the branch declares one, or else its `unevaluatedItems`. A position only a branch declares likewise takes the field's `additionalItems`, or its `items` beside `prefixItems`, whether the branch is on the field or on a parent, so it renders with that schema's type and is filled with its `default`. Where the field declares neither, the position takes the field's `unevaluatedItems` where only a parent's branch declares it, as `then: { properties: { p: … } }`, and not where a branch on the field itself does, alone or beside a parent's.
+
+With this schema and the form data `{ mode: 'short' }`, `p` rendered one row, Short name, and `getDefaultFormState()` filled `p: [undefined]`. It now renders Short name and Age, and fills `p: [undefined, undefined]`:
+
+```ts
+const schema: RJSFSchema = {
+  type: 'object',
+  properties: {
+    mode: { type: 'string', enum: ['short', 'long'] },
+    p: { type: 'array', items: [{ type: 'string', title: 'Name' }, { type: 'number', title: 'Age' }] },
+  },
+  if: { properties: { mode: { const: 'short' } }, required: ['mode'] },
+  then: { properties: { p: { items: [{ type: 'string', title: 'Short name' }] } } },
+};
+```
+
+To keep a shorter tuple, close the branch's tuple with `additionalItems: false`, or with `items: false` or `unevaluatedItems: false` beside `prefixItems`. The validator then rejects an item past it as well:
+
+```diff
+-  then: { properties: { p: { items: [{ type: 'string', title: 'Short name' }] } } },
++  then: { properties: { p: { items: [{ type: 'string', title: 'Short name' }], additionalItems: false } } },
+```
+
+A branch that also declares `additionalItems` can't be closed this way. The rows past its tuple were additional items and are now positions of the field's tuple, so they read `uiSchema.items` at their index where they read `uiSchema.additionalItems`, and they no longer offer Remove. Move the entry to each of those positions:
+
+```ts
+const schema: RJSFSchema = {
+  type: 'array',
+  items: [
+    { type: 'string', title: 'Unit', enum: ['size', 'text'] },
+    { type: 'string', title: 'First' },
+    { type: 'string', title: 'Second' },
+  ],
+  if: { items: [{ const: 'size' }] },
+  then: { items: [{}], additionalItems: { enum: ['S', 'M', 'L'] } },
+};
+```
+
+```diff
+-const uiSchema = { additionalItems: { 'ui:widget': 'radio' } };
++const uiSchema = { items: [{}, { 'ui:widget': 'radio' }, { 'ui:widget': 'radio' }] };
+```
+
+A branch's longer tuple changes the form too. With this schema, the branch's second position was retrieved as `{ title: 'Width' }` and `getDefaultFormState()` filled `[undefined, undefined]`. It is now retrieved as `{ type: 'number', default: 3, title: 'Width' }` and renders as a number field, and `getDefaultFormState()` fills `[undefined, 3]`. The validator already rejected anything but a number there:
+
+```ts
+const schema: RJSFSchema = {
+  type: 'array',
+  items: [{ type: 'string', title: 'Label' }],
+  additionalItems: { type: 'number', default: 3 },
+  if: true,
+  then: { items: [{}, { title: 'Width' }] },
+};
+```
+
+#### Verify
+
+- The field renders the rows you expect under each branch, and `getDefaultFormState()` fills that many items.
+- Each row keeps the constraints the field declares for its position beside those the branch adds.
+- A row only a longer branch tuple declares renders with the type of the field's `additionalItems`, and a form with no data for it fills that schema's `default`.
+- The rows past the branch's tuple take the uiSchema you set for their positions, and offer no Remove button.
 
 ### TimeWidget appends the local UTC offset to a time value
 
