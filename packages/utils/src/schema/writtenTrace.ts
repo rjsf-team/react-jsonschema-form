@@ -4,13 +4,13 @@ import getXxxOfOptions from '../getXxxOfOptions.ts';
 import type { XxxOfOptions } from '../getXxxOfOptions.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
 import type { StrictRJSFSchema } from '../types.ts';
-import { isHandedOut } from './graph/handedOut.ts';
+import { isHandedOut, isHandedOutList } from './graph/handedOut.ts';
 import { refDefinition } from './graph/mergePlan.ts';
 import type { Seed } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
-import { readProvenance } from './graph/provenance.ts';
+import { copiedFieldOf, readProvenance } from './graph/provenance.ts';
 import {
   equalButForAnnotations,
   isHandedBack,
@@ -145,6 +145,11 @@ export function seedsWrittenList<S extends StrictRJSFSchema>(
     .find((list) => list !== undefined);
 }
 
+/** The entry lists `renderedOptionsUiSchema()` returned reordered, which it hands back as they stand, and copies
+ * `mergeOptionDefinitions()` merged from them
+ */
+export const orderedEntries = new WeakSet<object>();
+
 /** The options a field `retrieveSchema()` handed out offers, what each was built from, see `builtFrom()`, and the
  * field's list as written with the index in it of the option each stands for, where they trace to it
  */
@@ -152,23 +157,45 @@ interface WrittenTrace {
   readonly listed: XxxOfOptions;
   readonly built: readonly (readonly unknown[])[];
   readonly written: readonly unknown[] | undefined;
-  readonly indices: number[] | undefined;
+  readonly indices: readonly number[] | undefined;
 }
 
-/** Returns the options `view`, a field's schema `retrieveSchema()` handed out, offers traced to its list as written,
- * see `WrittenTrace`, or undefined where it offers none
+/** Each handed-out view's trace by root schema, as `resolveUiSchema()` and `renderedOptionsUiSchema()` both trace it */
+const traces = new WeakMap<object, WeakMap<object, WrittenTrace>>();
+
+/** Returns the options `view`, a field's schema `retrieveSchema()` handed out or a copy of one, offers traced to its
+ * list as written, see `WrittenTrace`, or undefined where it offers none
  */
 export function writtenTrace<S extends StrictRJSFSchema>(view: S, rootSchema: S): WrittenTrace | undefined {
   const listed = getXxxOfOptions<S>(view);
   if (!listed) {
     return undefined;
   }
+  // Only a view `retrieveSchema()` handed out is kept, since a schema as the caller wrote it may be edited in place
+  const handedOut = isHandedOut(view);
+  const cached = handedOut ? traces.get(rootSchema) : undefined;
+  const hit = cached?.get(view);
+  if (hit) {
+    return hit;
+  }
   const built = listed.options.map((option) => builtFrom<S>(option, rootSchema));
-  const stamped = isHandedOut(view) ? readProvenance<S>(view, parseSchemaGraph<S>(rootSchema)) : undefined;
-  const written = stamped && seedsWrittenList<S>(stamped.graph, stamped.seeds, listed.key);
+  // A copy of a view keeping its list, as an option taking its parent's `type` is, is traced as the field it copies,
+  // as is the copy's own view, whose node holds that list as handed out; a list a caller put in its place is its own
+  const stamped =
+    handedOut || isHandedOutList(listed.options) ? readProvenance<S>(view, parseSchemaGraph<S>(rootSchema)) : undefined;
+  let list = stamped && seedsWrittenList<S>(stamped.graph, stamped.seeds, listed.key);
+  let copied = stamped && copiedFieldOf<S>(stamped);
+  for (; copied && isHandedOutList(list); copied = copiedFieldOf<S>(copied)) {
+    list = seedsWrittenList<S>(copied.graph, copied.seeds, listed.key);
+  }
+  const written = list;
   const traced = written && writtenIndices<S>(built, written, rootSchema);
   const indices = traced && entryIndices<S>(built, written, traced, rootSchema);
-  return { listed, built, written, indices };
+  const trace = { listed, built, written, indices };
+  if (handedOut) {
+    traces.set(rootSchema, (cached ?? new WeakMap()).set(view, trace));
+  }
+  return trace;
 }
 
 /** Returns `traced`, the index in `written` each option `built` from its sources stands for, with -1 for each option

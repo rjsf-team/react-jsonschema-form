@@ -205,6 +205,40 @@ export function stamp<S extends StrictRJSFSchema = RJSFSchema>(schema: S, proven
   return { ...schema, [RJSF_PROVENANCE_KEY]: provenance };
 }
 
+/** The provenance of the field each copy's field was copied from, see `copyProvenance()` */
+const copiedFields = new WeakMap<object, Provenance>();
+
+/** Returns the provenance of the field a copy of a schema handed out for `copied` is the schema of: a child of
+ * `copied` holding `fields`, recorded as its copy, see `copiedFieldOf()`
+ *
+ * @param copied - The provenance of the field the copy was made of
+ * @param fields - The copy's seeds, chain and flags
+ * @param graph - The graph the copy is adopted in
+ * @returns - The interned provenance
+ */
+export function copyProvenance<S extends StrictRJSFSchema = RJSFSchema>(
+  copied: Provenance<S>,
+  fields: ProvenanceFields,
+  graph: SchemaGraph<S>,
+): Provenance<S> {
+  const copy = childProvenance(copied, fields, graph);
+  copiedFields.set(copy, copied);
+  return copy;
+}
+
+/** Returns the provenance of the field the copy `provenance` is the field of was copied from, or undefined where it is
+ * no copy's. A copy's own node holds the lists it copied as they were handed out, so the lists as written are read
+ * from that field
+ *
+ * @param provenance - The provenance
+ * @returns - The provenance of the field copied, if any
+ */
+export function copiedFieldOf<S extends StrictRJSFSchema = RJSFSchema>(
+  provenance: Provenance<S>,
+): Provenance<S> | undefined {
+  return copiedFields.get(provenance) as Provenance<S> | undefined;
+}
+
 /** Returns `provenance` for an extra key its parent stubs, see `ProvenanceFields.extraKey`
  *
  * @param provenance - The provenance of the key's subschema as retrieved

@@ -4895,6 +4895,33 @@ describe('option selection as form state', () => {
           'German',
         ]);
       });
+      it.each<[string, RJSFSchema, RJSFSchema]>([
+        ['on the option', {}, { type: 'string' }],
+        ['on the union', { type: 'string' }, {}],
+      ])('inside a union option, typed %s', async (_, union, typed) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: {
+            p: {
+              ...union,
+              oneOf: [
+                { title: 'Lang', ...typed, oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] },
+                { title: 'Other', type: 'string', pattern: '^x' },
+              ],
+            },
+          },
+        };
+        const { node, onChange } = createFormComponent({
+          schema,
+          uiSchema: { p: { oneOf: [{ oneOf: entries }, {}] } },
+        });
+        const select = selectOf(node, 'root_p');
+
+        expect([...select.options].map((option) => option.textContent)).toEqual(['', 'English', 'German']);
+        await user.selectOptions(select, 'English');
+
+        expectToHaveBeenCalledWithFormData(onChange, { p: 'en' }, 'root_p');
+      });
       it.each<[string, RJSFSchema, UiSchema]>([
         ['ui:field', {}, { 'ui:field': 'Wrapper' }],
         ['$id', { $id: 'Wrapper' }, {}],
@@ -4968,6 +4995,28 @@ describe('option selection as form state', () => {
             expectToHaveBeenCalledWithFormData(onChange, { p: 'c' }, 'root_p');
           },
         );
+        it('inside a union option typed on the union', async () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            $defs,
+            properties: {
+              p: {
+                type: 'string',
+                oneOf: [
+                  { title: 'Lang', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
+                  { title: 'Other', pattern: '^x' },
+                ],
+              },
+            },
+          };
+          const { node, onChange } = createFormComponent({ schema, uiSchema: { 'ui:definitions': definitions } });
+          const select = selectOf(node, 'root_p');
+
+          expect([...select.options].map((option) => option.textContent)).toEqual(['', 'B-def', 'C-def']);
+          await user.selectOptions(select, 'C-def');
+
+          expectToHaveBeenCalledWithFormData(onChange, { p: 'c' }, 'root_p');
+        });
         it('as an array item', () => {
           const schema: RJSFSchema = {
             type: 'array',
@@ -5029,6 +5078,72 @@ describe('option selection as form state', () => {
             'A-def',
             'C-def',
           ]);
+        });
+        describe('as a field named over it rendering an option field with the props it is handed', () => {
+          function OptionWrapper(props: FieldProps) {
+            const { OneOfField } = props.registry.fields;
+            return <OneOfField {...props} />;
+          }
+          const select: RJSFSchema = { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] };
+          it.each<[string, UiSchema, string[]]>([
+            ['', {}, ['B-def', 'C-def']],
+            [
+              ' beside entries it writes',
+              { oneOf: [{ 'ui:title': 'A-loc' }, {}, { 'ui:title': 'C-loc' }] },
+              ['B-def', 'C-loc'],
+            ],
+          ])('as a property%s', (_, entries, labels) => {
+            const schema: RJSFSchema = { type: 'object', $defs, properties: { p: select } };
+            const { node } = createFormComponent({
+              schema,
+              uiSchema: { 'ui:definitions': definitions, p: { 'ui:field': 'OptionWrapper', ...entries } },
+              fields: { OptionWrapper },
+            });
+
+            expect([...node.querySelectorAll('option')].map((option) => option.textContent)).toEqual(labels);
+          });
+          it('at the root', () => {
+            const { node } = createFormComponent({
+              schema: { $defs, ...select },
+              uiSchema: { 'ui:definitions': definitions, 'ui:field': 'OptionWrapper' },
+              fields: { OptionWrapper },
+            });
+
+            expect([...node.querySelectorAll('option')].map((option) => option.textContent)).toEqual([
+              'B-def',
+              'C-def',
+            ]);
+          });
+        });
+        it("reads each object option's definition in an array item's option field", () => {
+          const option = (kind: string): RJSFSchema => ({
+            title: kind,
+            type: 'object',
+            properties: { kind: { const: kind, default: kind }, v: { type: 'string' } },
+            required: ['kind'],
+          });
+          const schema: RJSFSchema = {
+            type: 'array',
+            $defs: { A: option('a'), B: option('b'), C: option('c') },
+            items: { oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
+          };
+          const { node } = createFormComponent({
+            schema,
+            uiSchema: {
+              'ui:definitions': {
+                '#/$defs/A': { 'ui:title': 'A-def', v: { 'ui:title': 'A-v' } },
+                '#/$defs/B': { 'ui:title': 'B-def', v: { 'ui:title': 'B-v' } },
+                '#/$defs/C': { 'ui:title': 'C-def', v: { 'ui:title': 'C-v', 'ui:required': true } },
+              },
+            },
+            formData: [{ kind: 'b' }],
+          });
+
+          expect([...selectOf(node, 'root_0__oneof_select').options].map((option) => option.textContent)).toEqual([
+            'B-def',
+            'C-def',
+          ]);
+          expect(node.querySelector('label[for="root_0_v"]')).toHaveTextContent(/^B-v$/);
         });
       });
       it('as a field named over it rendering SchemaField with a copy of its entries', () => {

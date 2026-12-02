@@ -20,7 +20,15 @@ import { emptySchema } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
 import retrieveSchema, { getValidationTarget, OPTION_KEYWORDS } from './retrieveSchema.ts';
 import { equalButForAnnotations, keepsDefaultsOf } from './shallowAllOfMerge.ts';
-import { builtFrom, definitionOf, entryIndices, optionName, writtenIndices, writtenTrace } from './writtenTrace.ts';
+import {
+  builtFrom,
+  definitionOf,
+  entryIndices,
+  optionName,
+  orderedEntries,
+  writtenIndices,
+  writtenTrace,
+} from './writtenTrace.ts';
 
 /** Whether a field offering `options` renders them as one select rather than as an option field, as an `enum` beside
  * them or a list of constants does. A select stores no option it shows, so there is none to ask about.
@@ -71,9 +79,6 @@ export function writtenOptionIndices<S extends StrictRJSFSchema>(
   return traced && entryIndices<S>(built, written, traced, rootSchema);
 }
 
-/** The entry lists `renderedOptionsUiSchema()` returned reordered, which it hands back as they stand */
-const orderedEntries = new WeakSet<object>();
-
 /** Returns the `anyOf`/`oneOf` entries of `uiSchema` in the order of the options `view`, a field's schema
  * `retrieveSchema()` handed out, offers, for an option's entry to be looked up by its position among them, as with
  * `selectOptionUiSchema()`. An entry describes the option of the field's list as written at its index, and an option
@@ -85,11 +90,13 @@ const orderedEntries = new WeakSet<object>();
  * one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as under a
  * `customMergeAllOf`, which keeps no record of what it built or handed back; each option then reads the entry at its
  * own position. A constant the view resolved from a `$ref` the field's own list writes, as a select of constants hands
- * them out, stands for that option wherever it sits, under a `customMergeAllOf` too. Entries it returned reordered are
- * returned as they stand, so a field handed them, as one named over a select of constants is, can pass them on
+ * them out, stands for that option wherever it sits, under a `customMergeAllOf` too. Entries it returned reordered, and
+ * copies `mergeOptionDefinitions()` merged from them or from none, are returned as they stand, so a field handed them,
+ * as one named over a select of constants is, can pass them on
  *
  * @param uiSchema - The field's uiSchema
- * @param view - The field's schema as `retrieveSchema()` handed it out
+ * @param view - The field's schema as `retrieveSchema()` handed it out, or a copy of it keeping its `anyOf`/`oneOf`
+ *   list, as a spread with a keyword of its own does, which is ordered as it is
  * @param rootSchema - The root schema
  * @returns - The entries in the order of the options the field renders, or undefined where `uiSchema` lists none
  */

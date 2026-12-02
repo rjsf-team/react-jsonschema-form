@@ -2635,7 +2635,7 @@ The `anyOf`/`oneOf` field and `getUiRequiredErrorSchema()` call this, so they ag
 
 #### Returns
 
-- UiSchema&lt;T, S, F>[]: `optionsUiSchema`, or a copy with the merged entries where there are any
+- UiSchema&lt;T, S, F>[]: `optionsUiSchema`, or a copy with the merged entries where there are any, which `renderedOptionsUiSchema()` hands back as they stand where `optionsUiSchema` is empty or one it returned reordered, so `refs` then follows the options the field renders
 
 ### mergeSchemas()
 
@@ -3051,12 +3051,12 @@ So does such an option merged again with another list, as a second `allOf` entry
 Of the options equal but for their annotations to one option of the field's, an option that only names a definition by `$ref` read as that definition, the one rendered as written reads its entry, else those another list repeats under its `title` do, else the first, and any other, as one a `then` adds beside them, reads none.
 The entries come back as they stand where the field declares no list of its own, as one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as under a `customMergeAllOf`, which keeps no record of what it built or handed back; each option then reads the entry at its own position.
 A constant the field's view resolved from a `$ref` its own list writes, as a select of constants hands them out, reads that option's entry wherever it sits, under a `customMergeAllOf` too, so a `then` reordering `[$ref S, $ref A, $ref B]` to `[$ref B, $ref A]`, where `A` and `B` are constants, reads the entries of `B` and `A`.
-Entries it returned reordered come back as they stand, so a field handed them, as a field named over a select of constants is by `SchemaField`, can pass them on to one that orders them again.
+Entries it returned reordered, and copies `mergeOptionDefinitions()` merged from them or from none, come back as they stand, so a field handed them, as a field named over a select of constants is by `SchemaField`, can pass them on to one that orders them again.
 
 #### Parameters
 
 - uiSchema: UiSchema&lt;T, S, F> | undefined - The field's uiSchema
-- view: S - The field's schema as `retrieveSchema()` handed it out
+- view: S - The field's schema as `retrieveSchema()` handed it out, or a copy of it keeping its `anyOf`/`oneOf` list, as a spread with a keyword of its own does, which is ordered as it is
 - rootSchema: S - The root schema
 
 #### Returns
