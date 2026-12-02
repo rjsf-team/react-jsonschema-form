@@ -2327,6 +2327,75 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         const schema: RJSFSchema = { type: 'object', ...declaring };
         expect(omitExtraData({ validator: testValidator }, schema, schema, data)).toEqual(kept);
       });
+
+      describe('in a field an allOf entry of the object above declares too', () => {
+        const held = { b: entry };
+        const fieldData = { a: '1', b: '1', c: 'C' };
+
+        it.each<[string, RJSFSchema, unknown, unknown]>([
+          [
+            'keeps the data of an entry held by a property declaring no properties',
+            {
+              type: 'object',
+              properties: { p: { type: 'object', dependentSchemas: held } },
+              allOf: [{ properties: { p: { properties: { a: string } } } }],
+            },
+            { p: fieldData },
+            { p: { a: '1', c: 'C' } },
+          ],
+          [
+            'keeps the data of an entry held by an items schema declaring no properties',
+            {
+              type: 'object',
+              properties: { p: { type: 'array', items: { type: 'object', dependentSchemas: held } } },
+              allOf: [{ properties: { p: { items: { properties: { a: string } } } } }],
+            },
+            { p: [fieldData] },
+            { p: [{ a: '1', c: 'C' }] },
+          ],
+          [
+            'drops the data of an entry keyed by a property only the allOf entry declares',
+            {
+              type: 'object',
+              properties: { p: { type: 'object', properties: { a: string }, dependentSchemas: held } },
+              allOf: [{ properties: { p: { properties: { b: string } } } }],
+            },
+            { p: fieldData },
+            { p: { a: '1', b: '1' } },
+          ],
+          [
+            'drops the data of an entry keyed by a property only the allOf entry declares, in an items schema',
+            {
+              type: 'object',
+              properties: {
+                p: { type: 'array', items: { type: 'object', properties: { a: string }, dependentSchemas: held } },
+              },
+              allOf: [{ properties: { p: { items: { properties: { b: string } } } } }],
+            },
+            { p: [fieldData] },
+            { p: [{ a: '1', b: '1' }] },
+          ],
+        ])('%s', (_, schema, formData, kept) => {
+          expect(omitExtraData({ validator: testValidator }, schema, schema, formData)).toEqual(kept);
+        });
+      });
+
+      it('plans a property the object hands out no schema for as the field of the schema an applied entry gives it', () => {
+        // `y` is `false` beside the `dependencies` entry the form does not read, which is applied all the same
+        const schema: RJSFSchema = {
+          ...closed,
+          properties: { a: string, y: false },
+          dependencies: {
+            x: { properties: { y: { type: 'object', properties: { q: string }, dependentSchemas: { r: entry } } } },
+          },
+        };
+        const formData = { a: '1', x: '1', y: { q: '1', r: '1', c: 'C' } };
+        expect(omitExtraData({ validator: testValidator }, schema, schema, formData)).toEqual({
+          a: '1',
+          x: '1',
+          y: { q: '1' },
+        });
+      });
     });
 
     describe('a dependentSchemas entry the form reads through another schema', () => {

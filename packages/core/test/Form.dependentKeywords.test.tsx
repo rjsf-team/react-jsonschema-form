@@ -150,6 +150,43 @@ describe.each([
     expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ formData: {} }), expect.anything());
   });
 
+  it.each<[string, RJSFSchema, string[], object]>([
+    [
+      'keeps the data of a dependentSchemas field it renders',
+      { type: 'object', dependentSchemas: { b: { properties: { c: string } } } },
+      ['a'],
+      { a: '1', c: 'C' },
+    ],
+    [
+      'drops the data of a dependentSchemas field it does not render',
+      { type: 'object', properties: { a: string }, dependentSchemas: { b: { properties: { c: string } } } },
+      ['b'],
+      { a: '1', b: '1' },
+    ],
+  ])(
+    '%s in a property an allOf entry of the object declares too, with omitExtraData',
+    async (_, property, declaredInAllOf, submitted) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { p: property },
+        allOf: [{ properties: { p: { properties: Object.fromEntries(declaredInAllOf.map((key) => [key, string])) } } }],
+      };
+      const { container, node, onSubmit } = createFormComponent(
+        { schema, omitExtraData: true, initialFormData: { p: { a: '1', b: '1', c: 'C' } } },
+        dialectValidator,
+      );
+      const rendersC = 'c' in submitted;
+      expect(container.querySelector('#root_p_c') !== null).toBe(rendersC);
+
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ formData: { p: submitted } }),
+        expect.anything(),
+      );
+    },
+  );
+
   it.each(['dependencies', 'dependentSchemas'])(
     'labels the options a %s schema repeats under other titles by those titles',
     (keyword) => {
