@@ -524,35 +524,49 @@ export function fieldStateOf<T, S extends StrictRJSFSchema, F extends FormContex
   const rootSchema = schemaUtils.getRootSchema();
   const holds = (fieldPath: FieldPath) =>
     editedPath !== undefined && isPathPrefix(fieldPathToList(fieldPath), editedPath);
+  // A custom field's option of its own in place of one it hides is matched in that one's place, so the data never
+  // matches the hidden one
+  const withOptionInPlace = (selection: OptionSelection | undefined, options: S[]) =>
+    selection !== undefined &&
+    isSchemaObject<S>(selection.option) &&
+    selection.index >= 0 &&
+    selection.index < options.length
+      ? options.with(selection.index, selection.option)
+      : options;
   return {
     ...(drawsControlsBesideOptions && { drawsControlsBesideOptions }),
     ...(fallbackType && { fallbackType }),
     ...(rendersArrayWidget && { rendersArrayWidget }),
-    selectedOption: (fieldPath, options, formData, discriminator) =>
-      shownOption<T, S, F>(
+    selectedOption: (fieldPath, options, formData, discriminator) => {
+      const selection = uiState.selection(fieldPath, optionListKey<S>(options, rootSchema));
+      return shownOption<T, S, F>(
         schemaUtils,
-        uiState.selection(fieldPath, optionListKey<S>(options, rootSchema)),
-        options,
+        selection,
+        withOptionInPlace(selection, options),
         asFieldValue<T>(formData),
         discriminator,
         holds(fieldPath),
-      ),
+      );
+    },
     customOption: (fieldPath, options, formData, discriminator) => {
       const selection = uiState.selection(fieldPath, optionListKey<S>(options, rootSchema));
       const option = selection?.option;
       if (selection === undefined || !isSchemaObject<S>(option)) {
         return undefined;
       }
-      // Held, or matched again, among the list as the custom field's own list holds it, read ahead of the list's options
+      // Held, or matched again, among the list as the custom field's own list holds it: in place of the option it hides,
+      // or ahead of the list's options for one it offers past them
+      const listed = withOptionInPlace(selection, options);
+      const at = listed === options ? 0 : selection.index;
       const shown = shownOption<T, S, F>(
         schemaUtils,
-        { ...selection, index: 0 },
-        [option, ...options],
+        { ...selection, index: at },
+        listed === options ? [option, ...options] : listed,
         asFieldValue<T>(formData),
         discriminator,
         holds(fieldPath),
       );
-      return shown === 0 ? option : undefined;
+      return shown === at ? option : undefined;
     },
     isExpanded: (fieldPath) => uiState.isExpanded(fieldPath),
   };

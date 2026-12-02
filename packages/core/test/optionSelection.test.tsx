@@ -3637,6 +3637,73 @@ describe('option selection as form state', () => {
     },
   );
 
+  it('keeps under liveOmit an option of its own a custom OneOfField shows in place of one it hides once the data scores higher on the hidden one (#6001)', async () => {
+    const own: RJSFSchema = { title: 'X', properties: { e: { type: 'string' } } };
+    function InPlace(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(() => [own, props.options[1]], [props.options]);
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          properties: { name: { type: 'string' }, age: { type: 'string' } },
+          oneOf: [
+            { title: 'A', properties: { name: { type: 'string' }, age: { type: 'string' }, x: { type: 'string' } } },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: { OneOfField: InPlace },
+      initialFormData: { thing: {} },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    await user.type(elementOf(node, '#root_thing_e'), 'abc');
+    // A names both, so each edit releases the selection to be matched again
+    await user.type(elementOf(node, '#root_thing_name'), 'n');
+    await user.type(elementOf(node, '#root_thing_age'), 'a');
+
+    expect(elementOf(node, '#root_thing_e')).toHaveValue('abc');
+    expect(node.querySelector('#root_thing_x')).toBeNull();
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { name: 'n', age: 'a', e: 'abc' } });
+  });
+
+  it('omits by the listed option a custom AnyOfField shows, not the one its own option hides, once data from outside scores lower on its own (#6001)', async () => {
+    const own: RJSFSchema = { title: 'X', properties: { e: { type: 'string' } } };
+    function InPlace(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(() => [own, props.options[1]], [props.options]);
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          properties: { name: { type: 'string' }, age: { type: 'string' } },
+          anyOf: [
+            { title: 'A', properties: { name: { type: 'string' }, age: { type: 'string' }, x: { type: 'string' } } },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const props = { schema, fields: { AnyOfField: InPlace }, omitExtraData: true };
+    const { node, onSubmit, rerender } = createFormComponent({ ...props, formData: { thing: {} } });
+
+    await user.type(elementOf(node, '#root_thing_e'), 'abc');
+    rerender({ ...props, formData: { thing: { name: 'n', age: 'a', y: 'q' } } });
+    expect(elementOf(node, '#root_thing_y')).toHaveValue('q');
+    await submitForm(node, user);
+
+    expectToHaveBeenCalledWithFormData(onSubmit, { thing: { name: 'n', age: 'a', y: 'q' } }, true);
+  });
+
   it("keeps under liveOmit what a dependency brings in for a copy of a listed option a custom OneOfField passes with its properties' $refs resolved", async () => {
     const addr: RJSFSchema = { type: 'object', properties: { street: { type: 'string' } } };
     const schema: RJSFSchema = {
