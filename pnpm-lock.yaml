@@ -334,8 +334,8 @@ importers:
         specifier: ^0.4.0
         version: 0.4.0
       lucide-react:
-        specifier: ^1.84.0
-        version: 1.84.0(@types/react@19.3.3)(react@19.3.1)
+        specifier: ^1.85.0
+        version: 1.85.0(@types/react@19.3.3)(react@19.3.1)
       react:
         specifier: '>=19'
         version: 19.3.1
@@ -751,14 +751,14 @@ importers:
         specifier: ^1.1.1
         version: 1.1.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
       lucide-react:
-        specifier: ^1.84.0
-        version: 1.84.0(@types/react@19.3.3)(react@19.3.1)
+        specifier: ^1.85.0
+        version: 1.85.0(@types/react@19.3.3)(react@19.3.1)
       react:
         specifier: '>=19'
         version: 19.3.1
       tailwind-merge:
-        specifier: ^3.7.1
-        version: 3.7.1
+        specifier: ^3.7.2
+        version: 3.7.2
     devDependencies:
       '@rjsf/core':
         specifier: workspace:^
@@ -8327,8 +8327,8 @@ packages:
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
 
-  lucide-react@1.84.0:
-    resolution: {integrity: sha512-kTIK/SVxMHW/d7hpjgleufRON3s6iWOvv7w9C8AeGQDYM4tDyWp58xltDHzlh7+x2uydNevrr7FgiAv0/dynLA==}
+  lucide-react@1.85.0:
+    resolution: {integrity: sha512-LKMsNNmDCJnnx/sPm5A4HrOXN/x/+nxfxwaud7s2Z7RX7mukpJyyySCH10bO0PIDQvQofMOIoBzd6q7CxMxGiQ==}
     peerDependencies:
       '@types/react': '*'
       react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -10328,8 +10328,8 @@ packages:
     resolution: {integrity: sha512-yEFYrVhod+hdNyx7g5Bnkkb0G6si8HJurOoOEgC8B/O0uXLHlaey/65KRv6cuWBNhBgHKAROVpc7QyYqE5gFng==}
     engines: {node: '>=20'}
 
-  tailwind-merge@3.7.1:
-    resolution: {integrity: sha512-v7y4BV4FUlO8exj/4M5UXKeoowDiuugVUg3tkMNIyOUCOHy5xp8+5aWQeXCtZ2491sUV1YPsVeM9EveZ6/xuZQ==}
+  tailwind-merge@3.7.2:
+    resolution: {integrity: sha512-iChEpEKqfjoBSXyv5GskXgJ6KaXqRyeOTpnP2U+Kjj2JPEAp2w5VKaHtV2VziHdOvFJXnEpV0rTh/uMsZxBAgg==}
 
   tailwindcss@4.3.5:
     resolution: {integrity: sha512-FcQk9BuffmEHJP2G0XmB2SplU1aLTI7j07Kunk+U74Ny+XiWOtzXz9aujFZ/avntw1e2cOv/3PkgzflQ7gX2vQ==}
@@ -20191,7 +20191,7 @@ snapshots:
     dependencies:
       yallist: 3.1.1
 
-  lucide-react@1.84.0(@types/react@19.3.3)(react@19.3.1):
+  lucide-react@1.85.0(@types/react@19.3.3)(react@19.3.1):
     dependencies:
       react: 19.3.1
     optionalDependencies:
@@ -22692,7 +22692,7 @@ snapshots:
 
   tagged-tag@1.0.0: {}
 
-  tailwind-merge@3.7.1: {}
+  tailwind-merge@3.7.2: {}
 
   tailwindcss@4.3.5: {}
 
