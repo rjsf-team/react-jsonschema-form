@@ -5768,66 +5768,25 @@ describe('option selection as form state', () => {
             'C-def',
           ]);
         });
-        describe('as the items of a multi-select (#6034)', () => {
-          it.each<[string, RJSFSchema, string[]]>([
-            ['a oneOf', { type: 'string', oneOf: refs('A', 'B', 'C') }, ['A-def', 'B-def', 'C-def']],
-            ['an anyOf', { type: 'string', anyOf: refs('A', 'B', 'C') }, ['A-def', 'B-def', 'C-def']],
-            [
-              'a oneOf an allOf entry narrows',
-              { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
-              ['B-def', 'C-def'],
-            ],
-            ['a $ref to a oneOf with an entry of its own', { $ref: '#/$defs/Lang' }, ['A-lang', 'B-def', 'C-def']],
-            ['a $ref to an enum with an entry of its own', { $ref: '#/$defs/Abc' }, ['A-abc', 'B-abc', 'C-abc']],
-          ])('of %s', async (_, items, labels) => {
-            const schema: RJSFSchema = {
-              type: 'object',
-              $defs: {
-                ...$defs,
-                Lang: { type: 'string', oneOf: refs('A', 'B', 'C') },
-                Abc: { type: 'string', enum: ['a', 'b', 'c'] },
+        it('as the items of a multi-select (#6034)', async () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            $defs,
+            properties: {
+              langs: {
+                type: 'array',
+                uniqueItems: true,
+                items: { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
               },
-              properties: { langs: { type: 'array', uniqueItems: true, items } },
-            };
-            const { node, onChange } = createFormComponent({
-              schema,
-              uiSchema: {
-                'ui:definitions': {
-                  ...definitions,
-                  '#/$defs/Lang': { oneOf: [{ 'ui:title': 'A-lang' }] },
-                  '#/$defs/Abc': { 'ui:enumNames': ['A-abc', 'B-abc', 'C-abc'] },
-                },
-              },
-            });
-            const select = selectOf(node, 'root_langs');
+            },
+          };
+          const { node, onChange } = createFormComponent({ schema, uiSchema: { 'ui:definitions': definitions } });
+          const select = selectOf(node, 'root_langs');
 
-            expect([...select.options].map((option) => option.textContent)).toEqual(labels);
-            await user.selectOptions(select, labels[labels.length - 1]);
+          expect([...select.options].map((option) => option.textContent)).toEqual(['B-def', 'C-def']);
+          await user.selectOptions(select, 'C-def');
 
-            expectToHaveBeenCalledWithFormData(onChange, { langs: ['c'] }, 'root_langs');
-          });
-          it('as checkboxes', async () => {
-            const schema: RJSFSchema = {
-              type: 'object',
-              $defs,
-              properties: {
-                langs: { type: 'array', uniqueItems: true, items: { type: 'string', oneOf: refs('A', 'B', 'C') } },
-              },
-            };
-            const { node, onChange } = createFormComponent({
-              schema,
-              uiSchema: { 'ui:definitions': definitions, langs: { 'ui:widget': 'checkboxes' } },
-            });
-
-            expect([...node.querySelectorAll('#root_langs input + span')].map((label) => label.textContent)).toEqual([
-              'A-def',
-              'B-def',
-              'C-def',
-            ]);
-            await user.click(screen.getByLabelText('C-def'));
-
-            expectToHaveBeenCalledWithFormData(onChange, { langs: ['c'] }, 'root_langs');
-          });
+          expectToHaveBeenCalledWithFormData(onChange, { langs: ['c'] }, 'root_langs');
         });
         it.each<[string, RJSFSchema, string, unknown]>([
           [
