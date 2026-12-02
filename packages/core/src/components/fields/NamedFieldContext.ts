@@ -16,6 +16,10 @@ export interface NamedFieldPath {
    * for the `SchemaField` framed inside its template to take as its own
    */
   errors?: string[];
+  /** Whether the `SchemaField` that named the field ordered its `uiSchema`'s entries for a select of constants, which a
+   * `SchemaField` below at that path then leaves as they are
+   */
+  entriesOrdered?: boolean;
 }
 
 /** The data path a `SchemaField` above has rendered the field its `ui:field` or `$id` names for. `SchemaField` and

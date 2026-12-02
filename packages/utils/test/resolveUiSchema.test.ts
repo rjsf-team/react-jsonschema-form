@@ -3,6 +3,7 @@ import {
   mergeOptionDefinitions,
   mergeThemePresentation,
   noop,
+  renderedOptionsUiSchema,
   resolveUiSchema,
   retrieveSchema,
   RJSF_REF_KEY,
@@ -569,6 +570,48 @@ describe('resolveUiSchema() - the options of an allOf member', () => {
     const result = resolveUiSchema(rootSchema, undefined, makeRegistry(rootSchema, definitions));
     expect(result.anyOf).toEqual([{ 'ui:title': 'Foo' }, { 'ui:title': 'Bar' }]);
   });
+
+  describe('for a view a member narrowed', () => {
+    const refs = (...names: string[]) => names.map((name) => ({ $ref: `#/$defs/${name}` }));
+    const field: RJSFSchema = { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('C', 'A') }] };
+    const schemaUtils = createSchemaUtils(
+      { validator: getTestValidator({}) },
+      { $defs: { A: { const: 'a' }, B: { const: 'b' }, C: { const: 'c' } }, properties: { field } },
+    );
+    const view = schemaUtils.retrieveSchema(field);
+    const registry = makeRegistry(schemaUtils.getRootSchema(), {
+      '#/$defs/A': { 'ui:title': 'A-def' },
+      '#/$defs/C': { 'ui:title': 'C-def' },
+    });
+
+    it("merges each option's definition into the entry of the option as written", () => {
+      const result = resolveUiSchema(view, { oneOf: [{}, {}, { 'ui:description': 'Mine' }] }, registry);
+      expect(result.oneOf).toEqual([{ 'ui:title': 'A-def' }, {}, { 'ui:title': 'C-def', 'ui:description': 'Mine' }]);
+    });
+
+    it("merges each option's definition into the entry at its own position where the entries are ordered", () => {
+      const result = resolveUiSchema(view, { oneOf: [{ 'ui:description': 'Mine' }, {}] }, registry, true);
+      expect(result.oneOf).toEqual([{ 'ui:title': 'A-def', 'ui:description': 'Mine' }, { 'ui:title': 'C-def' }]);
+    });
+  });
+});
+
+describe('resolveUiSchema() - an option entry it merged already', () => {
+  it('keeps the origin recording the entry the caller wrote where it resolves its own result again', () => {
+    const rootSchema: RJSFSchema = { $defs: { A: { const: 'a' }, B: { const: 'b' } } };
+    const schema: RJSFSchema = { oneOf: [{ $ref: '#/$defs/A' }, { $ref: '#/$defs/B' }] };
+    const reg = makeRegistry(rootSchema, { '#/$defs/A': { 'ui:title': 'A-def' } });
+    const given: UiSchema = { 'ui:description': 'Mine' };
+    const once = resolveUiSchema(schema, { oneOf: [given] }, reg);
+    const twice = resolveUiSchema(schema, once, reg);
+
+    expect(twice.oneOf).toEqual([{ 'ui:title': 'A-def', 'ui:description': 'Mine' }]);
+    expect(Reflect.get(twice.oneOf?.[0] ?? {}, UI_DEFINITION_ORIGIN_KEY)).toEqual({
+      ref: '#/$defs/A',
+      local: given,
+      definition: { 'ui:title': 'A-def' },
+    });
+  });
 });
 
 describe('mergeOptionDefinitions()', () => {
@@ -591,5 +634,25 @@ describe('mergeOptionDefinitions()', () => {
     const given: UiSchema[] = [recorded, {}];
     expect(mergeOptionDefinitions(['#/$defs/Foo', '#/$defs/Missing'], given, registry)).toBe(given);
     expect(mergeOptionDefinitions(['#/$defs/Foo'], given, makeRegistry({}, undefined))).toBe(given);
+  });
+
+  it.each<[string, UiSchema[] | undefined]>([
+    ['built from no entries', undefined],
+    ['merged into entries renderedOptionsUiSchema() ordered', [{}, {}, { 'ui:description': 'Mine' }]],
+  ])('returns entries %s that renderedOptionsUiSchema() hands back as they stand', (_, written) => {
+    const refs = (...names: string[]) => names.map((name) => ({ $ref: `#/$defs/${name}` }));
+    const rootSchema: RJSFSchema = {
+      $defs: { A: { const: 'a' }, B: { const: 'b' }, C: { const: 'c' } },
+      type: 'string',
+      oneOf: refs('A', 'B', 'C'),
+      allOf: [{ oneOf: refs('C', 'A') }],
+    };
+    const view = retrieveSchema({ validator: getTestValidator({}) }, rootSchema, rootSchema);
+    const reg = makeRegistry(rootSchema, { '#/$defs/A': { 'ui:title': 'A' }, '#/$defs/C': { 'ui:title': 'C' } });
+    const ordered = written ? (renderedOptionsUiSchema({ oneOf: written }, view, rootSchema) ?? []) : [];
+    const merged = mergeOptionDefinitions(['#/$defs/A', '#/$defs/C'], ordered, reg);
+
+    expect(merged).toEqual([{ 'ui:title': 'A' }, { 'ui:title': 'C', ...written?.[2] }]);
+    expect(renderedOptionsUiSchema({ oneOf: merged }, view, rootSchema)).toBe(merged);
   });
 });

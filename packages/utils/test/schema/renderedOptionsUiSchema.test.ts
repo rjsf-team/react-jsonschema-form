@@ -6,9 +6,10 @@ import {
   retrieveSchema,
 } from '../../src/index.ts';
 import type { CustomMergeAllOf, RJSFSchema, UiSchema } from '../../src/index.ts';
-import { writtenListOf, writtenOptionIndices } from '../../src/schema/fieldShownOption.ts';
+import { writtenOptionIndices } from '../../src/schema/fieldShownOption.ts';
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
+import { writtenListOf } from '../../src/schema/writtenTrace.ts';
 import getTestValidator from '../testUtils/getTestValidator.ts';
 
 const testValidator = getTestValidator({});
@@ -34,6 +35,29 @@ describe('renderedOptionsUiSchema()', () => {
     const ordered = renderedOptionsUiSchema(uiSchema, view, root);
     expect(ordered).toEqual([uiB]);
     expect(renderedOptionsUiSchema({ oneOf: ordered }, view, root)).toBe(ordered);
+  });
+  describe('for a copy of a view', () => {
+    const uiC: UiSchema = { 'ui:title': 'C' };
+    const root: RJSFSchema = { type: 'object', oneOf: [A, B, C], allOf: [{ oneOf: [B, C] }] };
+    const view = retrieveSchema({ validator: testValidator }, root, root);
+    const retrieve = (schema: RJSFSchema) => retrieveSchema({ validator: testValidator }, schema, root);
+
+    it('orders the entries as for the view where the copy keeps its list, and for its view and a copy of that', () => {
+      const entries: UiSchema = { oneOf: [uiA, uiB, uiC] };
+      const copy: RJSFSchema = { ...view, title: 'Copy' };
+      const copyView = retrieve(copy);
+      const again = retrieve({ ...copyView, description: 'Again' });
+      for (const schema of [copy, copyView, again]) {
+        expect(renderedOptionsUiSchema(entries, schema, root)).toEqual([uiB, uiC]);
+      }
+    });
+    it('hands back the entries as they stand where the copy puts a list of its own in place of it', () => {
+      const entries: UiSchema = { oneOf: [uiC, uiB] };
+      const copy: RJSFSchema = { ...view, oneOf: [...(view.oneOf ?? [])].reverse() };
+      for (const schema of [copy, retrieve(copy)]) {
+        expect(renderedOptionsUiSchema(entries, schema, root)).toBe(entries.oneOf);
+      }
+    });
   });
   it.each<[string, RJSFSchema]>([
     ['an allOf entry', { allOf: [{ oneOf: [C, D] }] }],
