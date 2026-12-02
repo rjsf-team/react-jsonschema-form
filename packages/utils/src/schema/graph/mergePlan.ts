@@ -2384,7 +2384,7 @@ export function seedsAt<S extends StrictRJSFSchema = RJSFSchema>(
 
 /** Returns the seeds of a tuple's item at `index`: under `prefixItems`, or under `items` in a chain that holds a list
  * there, and past a chain's tuple what it declares for the items past it, as `mergeListsOver()` fills that position:
- * a branch's `unevaluatedItems` where it declares neither, and the field's own where a parent's branch, one the
+ * a branch's `unevaluatedItems` where it declares neither, and the field's own where only a parent's branch, one the
  * field's seeds are scoped by, reaches the position
  *
  * @param seeding - The array field's graph, chains and seeds
@@ -2417,9 +2417,20 @@ export function tupleSeeds<S extends StrictRJSFSchema = RJSFSchema>(
     scope.some(
       (step) => step.startsWith('b') && (!parentSteps.has(step) || tuples.some((other) => !other.scope.includes(step))),
     );
-  const reachedFromParent = (scope: Scope) =>
+  const outside = (scope: Scope, other: Scope) => other.some((step) => parentSteps.has(step) && !scope.includes(step));
+  // A tuple on the field itself that reaches the position evaluates it, as `mergeListsOver()` merges it in first
+  const reachedFromParent = (scope: Scope) => {
+    const reaching = tuples.filter((other) => index < other.length);
+    return reaching.length > 0 && reaching.every((other) => outside(scope, other.scope));
+  };
+  // A branch inside a chain's own declaration is merged into it before it is met, so its tuple evaluates the position
+  const evaluatedInside = (scope: Scope) =>
     tuples.some(
-      (other) => index < other.length && other.scope.some((step) => parentSteps.has(step) && !scope.includes(step)),
+      (other) =>
+        index < other.length &&
+        other.scope.length > scope.length &&
+        scope.every((step, at) => other.scope[at] === step) &&
+        !outside(scope, other.scope),
     );
   return chains.flatMap((chain) => {
     const tuple = tupleOf(chain);
@@ -2431,7 +2442,9 @@ export function tupleSeeds<S extends StrictRJSFSchema = RJSFSchema>(
       return seedsAt(own, tuple.keyword, String(index));
     }
     const unevaluated =
-      chain.get(tuple.restKey) === undefined && (isBranch(tuple.scope) || reachedFromParent(tuple.scope));
+      chain.get(tuple.restKey) === undefined &&
+      !evaluatedInside(tuple.scope) &&
+      (isBranch(tuple.scope) || reachedFromParent(tuple.scope));
     return seedsAt(own, unevaluated ? UNEVALUATED_ITEMS_KEY : tuple.restKey);
   });
 }

@@ -17215,6 +17215,66 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           },
           { p: [undefined, undefined] },
         ],
+        [
+          "a then on the field itself and a parent's then both reach, which the field's then evaluates",
+          {
+            type: 'object',
+            properties: {
+              p: {
+                type: 'array',
+                prefixItems: [{}],
+                unevaluatedItems: { default: 3 },
+                if: true,
+                then: { prefixItems: [{}, {}] },
+              },
+            },
+            if: true,
+            then: { properties: { p: { prefixItems: [{}, {}] } } },
+          },
+          { p: [undefined, undefined] },
+        ],
+        [
+          "a parent's then reaches past the tuple of a then on the field itself, from the field's own unevaluatedItems",
+          {
+            type: 'object',
+            properties: {
+              p: {
+                type: 'array',
+                prefixItems: [{}],
+                unevaluatedItems: { default: 3 },
+                if: true,
+                then: { prefixItems: [{}, {}] },
+              },
+            },
+            if: true,
+            then: { properties: { p: { prefixItems: [{}, {}, {}] } } },
+          },
+          { p: [undefined, undefined, 3] },
+        ],
+        [
+          "a parent's then reaches through a then of its own, which evaluates it before the parent's unevaluatedItems",
+          {
+            type: 'object',
+            properties: { p: { type: 'array', prefixItems: [{}] } },
+            if: true,
+            then: {
+              properties: {
+                p: { prefixItems: [{}], unevaluatedItems: { default: 3 }, if: true, then: { prefixItems: [{}, {}] } },
+              },
+            },
+          },
+          { p: [undefined, undefined] },
+        ],
+        [
+          "a then on the field itself reaches through a then of its own, which evaluates it before the outer then's unevaluatedItems",
+          {
+            type: 'array',
+            prefixItems: [{}, {}, {}],
+            if: true,
+            then: { prefixItems: [{}], unevaluatedItems: { default: 3 }, if: true, then: { prefixItems: [{}, {}] } },
+          },
+          [undefined, undefined, 3],
+        ],
       ])("fills a position past the field's own tuple that %s", (_, schema, expected) => {
         expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual(expected);
       });

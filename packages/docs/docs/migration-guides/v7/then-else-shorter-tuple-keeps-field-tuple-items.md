@@ -17,7 +17,7 @@ related: [then-else-option-list-merges-with-field-options]
 
 ## Change
 
-Before, the branch's tuple replaced the field's own, so the form rendered and filled only the branch's positions, though the validator accepted items at the field's positions past them. Now the two tuples are met position by position. Each position keeps the constraints of both, and a position only the field declares also takes the branch's `additionalItems`, or its `items` beside `prefixItems`, where the branch declares one, or else its `unevaluatedItems`. A position only the branch declares takes the field's `unevaluatedItems` the same way where the branch sits on a parent, as `then: { properties: { p: … } }`, and not where the branch sits on the field itself.
+Before, the branch's tuple replaced the field's own, so the form rendered and filled only the branch's positions, though the validator accepted items at the field's positions past them. Now the two tuples are met position by position. Each position keeps the constraints of both, and a position only the field declares also takes the branch's `additionalItems`, or its `items` beside `prefixItems`, where the branch declares one, or else its `unevaluatedItems`. A position only a branch declares takes the field's `unevaluatedItems` the same way where only a parent's branch declares it, as `then: { properties: { p: … } }`, and not where a branch on the field itself does, alone or beside a parent's.
 
 With this schema and the form data `{ mode: 'short' }`, `p` rendered one row, Short name, and `getDefaultFormState()` filled `p: [undefined]`. It now renders Short name and Age, and fills `p: [undefined, undefined]`:
 
