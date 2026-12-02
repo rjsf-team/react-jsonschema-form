@@ -323,8 +323,8 @@ function ArrayAsMultiSelect<
   // For computing `enumOptions`, fallback to the array property's uiSchema if there is no `items` schema
   // Avoids a breaking change reported in https://github.com/rjsf-team/react-jsonschema-form/issues/4985
   const itemsUiSchema = (uiSchema?.items ?? uiSchema) as UiSchema<T[], S, F>;
-  // Memoized since tracing the entries compares each option with each written one. Resolved, ordered and merged as
-  // `SchemaField` resolves a single select, so the `ui:definitions` entry of an `items` `$ref` applies here too
+  // Memoized since tracing the entries compares each option with each written one. Matches `SchemaField`'s single
+  // select, so the `ui:definitions` entries of the options and of an `items` `$ref` apply here too
   const orderedItemsUiSchema = useMemo(
     () =>
       withOptionDefinitions<T[], S, F>(
