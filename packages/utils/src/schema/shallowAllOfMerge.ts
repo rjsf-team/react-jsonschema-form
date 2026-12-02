@@ -749,8 +749,9 @@ export function mergedPair(
           [],
           keyword === 'oneOf',
         );
-        /* v8 ignore next -- the merge above met a pair of the lists, and each pair it meets is one these keep */
-        pair[keyword] = options?.map(({ option }) => option) ?? pair[keyword];
+        // Where no pair merges, as two naming different `$ref`s a branch's merge rejects, the branch's list replaces the
+        // option's, as it does one level up; the shallow merge rejects no pair the merge above met
+        pair[keyword] = options?.map(({ option }) => option) ?? second;
       }
     }
     return pair;

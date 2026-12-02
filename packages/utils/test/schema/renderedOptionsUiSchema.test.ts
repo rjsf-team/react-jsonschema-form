@@ -1420,6 +1420,26 @@ describe('renderedOptionTitles()', () => {
       expect(renderedOptionTitles(undefined, field, root, englishStringTranslator)).toEqual(rendered);
     },
   );
+
+  // A pair naming different `$ref`s is left out, so where every nested pair is, the then's list replaces the field's
+  // option's, as one level up
+  it("offers the then's nested list where none of its options pairs with the field's option's", () => {
+    const option = (inner: RJSFSchema): RJSFSchema => ({ properties: { k: { type: 'string' } }, anyOf: [inner] });
+    const root: RJSFSchema = {
+      type: 'object',
+      definitions: {
+        X: titled('X', { properties: { x: { type: 'string' } } }),
+        Y: titled('Y', { properties: { y: { type: 'string' } } }),
+      },
+      oneOf: [option({ $ref: '#/definitions/X' })],
+      if: true,
+      then: { oneOf: [option({ $ref: '#/definitions/Y' })] },
+    };
+    const view = retrieveSchema({ validator: testValidator }, root, root);
+    const field = retrieveSchema({ validator: testValidator }, (view.oneOf as RJSFSchema[])[0], root);
+    expect(field.anyOf).toEqual([{ $ref: '#/definitions/Y' }]);
+    expect(renderedOptionTitles(undefined, field, root, englishStringTranslator)).toEqual([undefined]);
+  });
 });
 
 describe('optionPlace()', () => {
