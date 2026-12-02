@@ -71,6 +71,7 @@ import getInheritedOptionUiSchema from './getInheritedOptionUiSchema.ts';
 import getItemUiSchemaForItem from './getItemUiSchemaForItem.ts';
 import getLabelId from './getLabelId.ts';
 import getOptionSelectorSchema from './getOptionSelectorSchema.ts';
+import getOptionSelectorValue from './getOptionSelectorValue.ts';
 import getOptionUiSchema, { selectOptionUiSchema, withoutFieldOptions } from './getOptionUiSchema.ts';
 import getOptionValueFormat from './getOptionValueFormat.ts';
 import getPresentationDeclaration, { WIDGET_FIELD_PRESENTATION } from './getPresentationDeclaration.ts';
@@ -175,6 +176,7 @@ import resolveDefaultWidget from './resolveDefaultWidget.ts';
 import resolveFieldPresentation from './resolveFieldPresentation.ts';
 import type { FieldPresentationInputs } from './resolveFieldPresentation.ts';
 import resolveUiSchema, { mergeOptionDefinitions } from './resolveUiSchema.ts';
+import { getScoringTarget, getValidationTarget } from './schema/retrieveSchema.ts';
 import schemaRequiresTrueValue from './schemaRequiresTrueValue.ts';
 import { keywordShape, normalizeUri, resolveUri } from './schemaUri.ts';
 import SelectedOptionDescription from './SelectedOptionDescription.tsx';
@@ -271,15 +273,18 @@ export {
   getItemSchema,
   getOpenPrefixLength,
   getPrefixLength,
-  getScoringTarget,
-  getValidationTarget,
   isTupleSchema,
+  isValidOption,
   optionPlace,
   renderedOptionTitles,
   renderedOptionsUiSchema,
   formatChangeClears,
   typeChangeClears,
 } from './schema/index.ts';
+/** @public The schemas the form validates and scores an `anyOf`/`oneOf` option with, which a custom validator or field
+ * checking an option as the form does reads, as `isValidOption()` does
+ */
+export { getScoringTarget, getValidationTarget };
 /** @public The validator-based API that `createSchemaUtils()` binds, which consumers call directly with a validator */
 export {
   childFillOf,
@@ -409,6 +414,7 @@ export {
   getMatchingPatternProperties,
   getOptionalDataControlsType,
   getOptionSelectorSchema,
+  getOptionSelectorValue,
   getPresentationDeclaration,
   getPropertySchema,
   getOptionValueFormat,

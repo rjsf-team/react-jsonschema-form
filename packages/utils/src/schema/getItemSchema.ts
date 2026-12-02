@@ -33,6 +33,36 @@ export function getRestItemsKeyword<S extends StrictRJSFSchema = RJSFSchema>(
   return schema[key] === undefined && schema.unevaluatedItems !== undefined ? UNEVALUATED_ITEMS_KEY : key;
 }
 
+/** Lines two tuples up position by position, for a caller meeting them. A position only one of them describes takes
+ * what the other declares for the items past its tuple, which describes that position there. A list there, such as an
+ * `items` list beside `prefixItems`, describes no item, as `getItemSchema()` reads it. Where one closes its tuple with
+ * `false`, both end at that one's length rather than lining up a `false` position, which a tuple `items` can't hold and
+ * stay one `isFixedItems()` reads as a tuple; the `false` the two meet in past it still allows no item there.
+ *
+ * @param first - The first tuple's subschemas, one per position
+ * @param second - The second tuple's subschemas, one per position
+ * @param firstRest - What the first declares for the items past its tuple, if anything
+ * @param secondRest - What the second declares for the items past its tuple, if anything
+ * @returns - Both tuples' subschemas, one per position either describes and the other allows, `undefined` where one
+ *            declares nothing there
+ */
+export function alignTuples(
+  first: readonly unknown[],
+  second: readonly unknown[],
+  firstRest: unknown,
+  secondRest: unknown,
+): [unknown[], unknown[]] {
+  const [firstPast, secondPast] = [firstRest, secondRest].map((rest) => (Array.isArray(rest) ? undefined : rest));
+  const length = Math.min(
+    Math.max(first.length, second.length),
+    firstPast === false ? first.length : Infinity,
+    secondPast === false ? second.length : Infinity,
+  );
+  const aligned = (tuple: readonly unknown[], past: unknown) =>
+    Array.from({ length }, (_, index): unknown => (index < tuple.length ? tuple[index] : past));
+  return [aligned(first, firstPast), aligned(second, secondPast)];
+}
+
 /** Returns the number of items `schema` describes by position, through `prefixItems` or a tuple `items`
  *
  * @param schema - The array schema

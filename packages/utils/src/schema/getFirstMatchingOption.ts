@@ -1,4 +1,12 @@
-import { CONST_KEY, ENUM_KEY } from '../constants.ts';
+import {
+  ADDITIONAL_PROPERTIES_KEY,
+  ALL_OF_KEY,
+  CONST_KEY,
+  ENUM_KEY,
+  PATTERN_PROPERTIES_KEY,
+  PROPERTIES_KEY,
+  REF_KEY,
+} from '../constants.ts';
 import guessType from '../guessType.ts';
 import { isSchemaObject } from '../isObject.ts';
 import { getByPath } from '../pathUtils.ts';
@@ -8,11 +16,13 @@ import type { AdoptedSchema, SchemaNode } from './graph/parseSchemaGraph.ts';
 import {
   declaredProperties,
   declaredPropertyTarget,
+  declaresProperties,
   holdsDeclaredKey,
   scoringTarget,
   targetOf,
 } from './graph/validationTargets.ts';
 import { constrainsValue } from './schemaKeywords.ts';
+import { sourcesOf } from './shallowAllOfMerge.ts';
 
 /** An option as matching reads it: the node it stands for, or a boolean option given as one */
 export type OptionNode<S extends StrictRJSFSchema = RJSFSchema> = AdoptedSchema<S> | boolean;
@@ -160,11 +170,35 @@ function discriminates<S extends StrictRJSFSchema = RJSFSchema>(
   });
 }
 
+/** Returns the written options `option` was built from, by a merge of lists or a closer, see `validatedNodes()`, or
+ * undefined for an option as written
+ */
+export function builtSources<S extends StrictRJSFSchema>({
+  graph,
+  node,
+}: AdoptedSchema<S>): OptionNode<S>[] | undefined {
+  const declared = graph.node(node);
+  const raw = declared.kind === 'schema' ? declared.raw : undefined;
+  const sources = sourcesOf(raw);
+  // A closed copy of one written option is built from that one alone
+  return sources[0] !== raw ? sources.map((source) => optionNodeOf<S>(source, graph.rawRoot)) : undefined;
+}
+
+/** Returns the nodes data is validated against to match `option`: for an option a merge of lists built, the options it
+ * was built from, since data meets the pair where it meets each, and a precompiled validator compiled each of those as
+ * a subschema of the root but not the pair, which has no place in it; or else `option` itself
+ */
+function validatedNodes<S extends StrictRJSFSchema>(option: AdoptedSchema<S>): OptionNode<S>[] {
+  return builtSources(option) ?? [option];
+}
+
 /** Returns whether `option` matches `formData`. With a `discriminatorField` the option names a property for, and whose
  * declarations of it can tell it from the others, see `discriminates()`, only that property is checked, against the
  * data's value for it. Otherwise the data has to hold a key the option declares, see `holdsDeclaredKey()`, and
  * validate against the option as scored, see `scoringTarget()`, which reads a property or item recurring along with a
- * recursive choice as the types it takes. A boolean option matches whatever it says.
+ * recursive choice as the types it takes. An option a merge of lists built is checked against each option it was built
+ * from, see `validatedNodes()`, each with its `required`s loosened where the merged option declares `properties`. A
+ * boolean option matches whatever it says.
  *
  * @param context - The `SchemaContext` whose `validator` checks the option
  * @param formData - The data being matched
@@ -184,16 +218,49 @@ export function optionMatches<S extends StrictRJSFSchema = RJSFSchema, F extends
     return option;
   }
   const { graph, node } = option;
+  const validated = validatedNodes(option);
   if (discriminatorField) {
     const value = getByPath(formData, discriminatorField);
-    const discriminator = declaredPropertyTarget(graph, node, discriminatorField);
-    if (discriminator !== undefined && discriminates<S>(option, discriminatorField, value)) {
-      return context.validator.isValid(discriminator, value, graph.rawRoot);
+    const discriminators = validated.map((source) =>
+      typeof source === 'boolean' ? undefined : declaredPropertyTarget(source.graph, source.node, discriminatorField),
+    );
+    if (discriminators.some((one) => one !== undefined) && discriminates<S>(option, discriminatorField, value)) {
+      return discriminators.every((one) => one === undefined || context.validator.isValid(one, value, graph.rawRoot));
     }
   }
+  const looseRequired = validated.length > 1 && declaresProperties(graph, node);
+  // A closed copy holds the keys its written option declares, which it is validated against, so one the closer left no
+  // key of doesn't take any data
+  const [only] = validated;
+  const declaring = validated.length === 1 && typeof only === 'object' ? only : { graph, node };
+  // A pair a closer left no key of holds the keys the options it was built from declare, as a closed copy of one does.
+  // A closer strips only the pair's own keys, so one holding a `$ref` or an `allOf` keeps what those declare
+  const declared = graph.node(node);
+  const keyed = validated.filter(
+    (source): source is Exclude<OptionNode<S>, boolean> =>
+      typeof source === 'object' && declaresProperties(source.graph, source.node),
+  );
+  const emptied =
+    validated.length > 1 &&
+    keyed.length > 0 &&
+    declared.kind === 'schema' &&
+    [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, ADDITIONAL_PROPERTIES_KEY, REF_KEY, ALL_OF_KEY].every(
+      (key) => !Object.hasOwn(declared.raw, key),
+    );
   return (
-    holdsDeclaredKey(context, graph, node, formData) &&
-    context.validator.isValid(scoringTarget(graph, node, relax), formData, graph.rawRoot)
+    (emptied
+      ? keyed.some((source) => holdsDeclaredKey(context, source.graph, source.node, formData))
+      : holdsDeclaredKey(context, declaring.graph, declaring.node, formData)) &&
+    validated.every(
+      (source) =>
+        source === true ||
+        (source !== false &&
+          context.validator.isValid(
+            scoringTarget(source.graph, source.node, relax, looseRequired),
+            formData,
+            graph.rawRoot,
+          )),
+    )
   );
 }
 
@@ -230,7 +297,12 @@ export function firstMatchingOption<
     ? shared[0]
     : (shared.find((at) => {
         const option = options[at] as AdoptedSchema<S>;
-        return context.validator.isValid(targetOf(option.graph, option.node), formData, option.graph.rawRoot);
+        return validatedNodes(option).every(
+          (source) =>
+            source === true ||
+            (source !== false &&
+              context.validator.isValid(targetOf(source.graph, source.node), formData, option.graph.rawRoot)),
+        );
       }) ?? shared[0]);
 }
 
