@@ -4525,6 +4525,26 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           expect(retrieveSchema({ validator: testValidator }, schema, schema, { k: 'x' })).toMatchObject(merged);
         }
       });
+      it.each(['items', 'prefixItems'])(
+        'joins the required of a %s position of a property naming no type with that of a branch declaring it too',
+        (keyword) => {
+          const declare = (required: RJSFSchema): RJSFSchema => ({
+            properties: { k: string, list: { [keyword]: [string, required] } },
+          });
+          const branches: RJSFSchema[] = [
+            { dependencies: { k: declare({ required: ['zip'] }) } },
+            { dependentSchemas: { k: declare({ required: ['zip'] }) } },
+            { if: {}, then: declare({ required: ['zip'] }) },
+          ];
+          for (const branch of branches) {
+            const schema: RJSFSchema = { type: 'object', ...declare({ required: ['street'] }), ...branch };
+            expect(retrieveSchema({ validator: testValidator }, schema, schema, { k: 'x' })).toMatchObject({
+              type: 'object',
+              ...declare({ required: ['street', 'zip'] }),
+            });
+          }
+        },
+      );
       describe('the lists of a dependentSchemas entry the form applies', () => {
         const pets = { enum: ['No', 'One', 'More', 'Both'] };
         const options: RJSFSchema[] = [

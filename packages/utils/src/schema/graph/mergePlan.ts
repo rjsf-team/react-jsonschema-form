@@ -665,12 +665,15 @@ function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
   }
 }
 
-/** Returns a tuple position the field declares as `own` and a branch as `branch` merged by `mergeSchemas()`, or the one
- * declared where only one is. A `true` adds nothing, and a `false` allows no item there.
+/** Returns a tuple position the field declares as `own` and a branch as `branch` merged by `mergeSchemas()`, with the
+ * `required` of both, see `joinRequired()`, or the one declared where only one is. A `true` adds nothing, and a
+ * `false` allows no item there.
  */
 function metPosition(own: unknown, branch: unknown): unknown {
   if (isObject(own) && isObject(branch)) {
-    return mergeSchemas(own, branch);
+    const merged = mergeSchemas(own, branch);
+    joinRequired(own, branch, merged);
+    return merged;
   }
   if (own === false || branch === false) {
     return false;
