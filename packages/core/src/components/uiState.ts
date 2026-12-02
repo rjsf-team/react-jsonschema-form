@@ -58,6 +58,14 @@ export interface OptionSelection {
    * last rendered: the data it leaves is matched again
    */
   readonly isReleased: boolean;
+  /** The option a custom field showed at `index` that the list doesn't hold there: one it offers beyond the list or in
+   * place of one it hides, which the omit applies in place of the list's
+   */
+  readonly option?: unknown;
+  /** The indexes of the listed options the custom field showing `option` doesn't offer, which the data is matched
+   * without, as the field shows them
+   */
+  readonly hidden?: readonly number[];
 }
 
 /** The key a field's option list is stored under: the list's place in the root schema, which each option's place
@@ -390,6 +398,61 @@ export function shownOption<T, S extends StrictRJSFSchema, F extends FormContext
   );
 }
 
+/** `options` with the option of a custom field's own that `selection` holds in place of the one it hides there, see
+ * `OptionSelection.option`
+ */
+export function withOptionInPlace<S extends StrictRJSFSchema>(
+  selection: OptionSelection | undefined,
+  options: readonly S[],
+): readonly S[] {
+  return selection !== undefined &&
+    isSchemaObject<S>(selection.option) &&
+    selection.index >= 0 &&
+    selection.index < options.length
+    ? options.with(selection.index, selection.option)
+    : options;
+}
+
+/** `shownOption()` among `options` as the custom field whose option of its own `selection` holds shows them: that
+ * option in place of the one it hides at the selection's index and the others it hides left out, see
+ * `OptionSelection.hidden`, so the data never matches one the field doesn't offer. One it offers past the list is
+ * matched ahead of them where `withOwn` asks, and left out otherwise
+ *
+ * @returns - The index in `options` of the option shown, the selection's own index where its option of its own is,
+ *   -1 when there are none
+ */
+export function shownListedOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  selection: OptionSelection | undefined,
+  options: readonly S[],
+  formData: T | undefined,
+  discriminator?: string,
+  holds = false,
+  withOwn = false,
+): number {
+  const own = selection?.option;
+  if (selection === undefined || selection.index < 0 || !isSchemaObject<S>(own)) {
+    return shownOption<T, S, F>(schemaUtils, selection, options, formData, discriminator, holds);
+  }
+  const hidden = new Set(selection.hidden);
+  // The index in `options` each option the field shows stands for
+  const shownAt = [
+    ...(selection.index >= options.length && withOwn ? [selection.index] : []),
+    ...options.flatMap((_option, at) => (at === selection.index || !hidden.has(at) ? [at] : [])),
+  ];
+  const ownAt = shownAt.indexOf(selection.index);
+  const shown = shownOption<T, S, F>(
+    schemaUtils,
+    // An option past the list left out is preferred as one past those matched, as `shownOption()` reads it
+    { ...selection, index: ownAt < 0 ? shownAt.length : ownAt },
+    shownAt.map((at) => (at === selection.index ? own : options[at])),
+    formData,
+    discriminator,
+    holds,
+  );
+  return shown < 0 ? -1 : shownAt[shown];
+}
+
 /** The selection once an edit left `data` at its field, made for no data once the edit changed its discriminator
  * value, so the value it leaves names its option. One that holds for no data, or that the edit released, is left as it
  * is, so the data the edit leaves is matched again
@@ -518,19 +581,38 @@ export function fieldStateOf<T, S extends StrictRJSFSchema, F extends FormContex
   rendersArrayWidget?: FormFieldState<S>['rendersArrayWidget'],
 ): FormFieldState<S> {
   const rootSchema = schemaUtils.getRootSchema();
+  const holds = (fieldPath: FieldPath) =>
+    editedPath !== undefined && isPathPrefix(fieldPathToList(fieldPath), editedPath);
   return {
     ...(drawsControlsBesideOptions && { drawsControlsBesideOptions }),
     ...(fallbackType && { fallbackType }),
     ...(rendersArrayWidget && { rendersArrayWidget }),
     selectedOption: (fieldPath, options, formData, discriminator) =>
-      shownOption<T, S, F>(
+      shownListedOption<T, S, F>(
         schemaUtils,
         uiState.selection(fieldPath, optionListKey<S>(options, rootSchema)),
         options,
         asFieldValue<T>(formData),
         discriminator,
-        editedPath !== undefined && isPathPrefix(fieldPathToList(fieldPath), editedPath),
+        holds(fieldPath),
       ),
+    customOption: (fieldPath, options, formData, discriminator) => {
+      const selection = uiState.selection(fieldPath, optionListKey<S>(options, rootSchema));
+      const option = selection?.option;
+      if (selection === undefined || !isSchemaObject<S>(option)) {
+        return undefined;
+      }
+      const shown = shownListedOption<T, S, F>(
+        schemaUtils,
+        selection,
+        options,
+        asFieldValue<T>(formData),
+        discriminator,
+        holds(fieldPath),
+        true,
+      );
+      return shown === selection.index ? option : undefined;
+    },
     isExpanded: (fieldPath) => uiState.isExpanded(fieldPath),
   };
 }
@@ -783,11 +865,29 @@ export function createUiState() {
     selection: selectionAt,
     /** Selects option `index` of `list` at `path`, holding for the data in `holdsFor`: what the form kept for the
      * switch, or nothing where the form's data is to be matched again with the selection preferred. `discriminator` is
-     * the property the options are told apart by, if any
+     * the property the options are told apart by, if any, and `option` the one a custom field shows, with the `hidden`
+     * listed options it doesn't offer, see `OptionSelection.option`
      */
-    select: (path: FieldPath, list: string, index: number, holdsFor: readonly unknown[], discriminator?: string) => {
+    select: (
+      path: FieldPath,
+      list: string,
+      index: number,
+      holdsFor: readonly unknown[],
+      discriminator?: string,
+      option?: unknown,
+      hidden?: readonly number[],
+    ) => {
       picks += 1;
-      setSelection(path, list, { index, pick: picks, holdsFor, madeFor: holdsFor, discriminator, isReleased: false });
+      setSelection(path, list, {
+        index,
+        pick: picks,
+        holdsFor,
+        madeFor: holdsFor,
+        discriminator,
+        isReleased: false,
+        option,
+        hidden,
+      });
       notify();
     },
     /** Records the option shown for `data` before an edit inside the field, unless the selection already holds for that
@@ -796,7 +896,8 @@ export function createUiState() {
      * pick is still the `pick` the render showed, so a pick made since stands, and while its index is one of the `count`
      * options rendered, so an option a custom field offers beyond the schema's list stands too. A caller recording the
      * option such a field reports it shows leaves `count` out. `discriminator` is the property the options are told
-     * apart by, if any, which a selection made without it learns
+     * apart by, if any, which a selection made without it learns, and `option` the one a custom field shows, with the
+     * `hidden` listed options it doesn't offer, see `OptionSelection.option`
      */
     keep: (
       path: FieldPath,
@@ -806,8 +907,15 @@ export function createUiState() {
       pick?: number,
       count = Infinity,
       discriminator?: string,
+      option?: unknown,
+      hidden?: readonly number[],
     ) => {
       const current = selectionAt(path, list);
+      // An option past the `count` rendered stands with no report, but the option it carries is no longer shown
+      const learnsOption =
+        current !== undefined &&
+        (current.option !== option || !deepEquals(current.hidden, hidden)) &&
+        (current.index === index || (option === undefined && current.index >= count));
       if (
         current === undefined ||
         !isHeldFor(current, data) ||
@@ -820,10 +928,17 @@ export function createUiState() {
           madeFor: [data],
           discriminator,
           isReleased: false,
+          option,
+          hidden,
         });
-      } else if (current.discriminator === undefined && discriminator !== undefined) {
-        // A custom field's pick made without naming the discriminator learns it here, before the edit
-        setSelection(path, list, { ...current, discriminator });
+      } else if (learnsOption || (current.discriminator === undefined && discriminator !== undefined)) {
+        // A selection made without naming the discriminator, or the option a custom field shows at its index, learns
+        // them here, before the edit, and drops an option once the index shows the listed one again
+        setSelection(path, list, {
+          ...current,
+          discriminator: current.discriminator ?? discriminator,
+          ...(learnsOption && { option, hidden }),
+        });
       }
     },
     /** Lets the data an edit to a property of the object's own that the options can disagree about leaves be matched
@@ -1072,7 +1187,15 @@ export function withSwitchUndone(
   }
   const undone = latest && {
     list: latest[0],
-    selection: { ...latest[1], index: oldIndex, holdsFor: [oldData], madeFor: [oldData], isReleased: false },
+    selection: {
+      ...latest[1],
+      index: oldIndex,
+      holdsFor: [oldData],
+      madeFor: [oldData],
+      isReleased: false,
+      option: undefined,
+      hidden: undefined,
+    },
   };
   return {
     selection: (at, list) =>
