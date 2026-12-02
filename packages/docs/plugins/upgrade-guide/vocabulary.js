@@ -96,7 +96,8 @@ const SCHEMA = [
   {
     id: 'defaults',
     label: 'Defaults',
-    detect: 'Your schema has `default`, `allOf`, `dependencies`, `if`/`then`/`else`, or a `const` used as a default.',
+    detect:
+      'Your schema has `default`, `allOf`, `dependencies`, `dependentRequired`, `dependentSchemas`, `if`/`then`/`else`, or a `const` used as a default.',
   },
   {
     id: 'additional-properties',

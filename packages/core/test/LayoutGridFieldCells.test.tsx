@@ -1031,6 +1031,197 @@ describe('a discriminated cell of a layout grid', () => {
     expect(screen.getByLabelText('AA')).toBeInTheDocument();
   });
 
+  /** A field declaring the discriminator `kind` beside its `oneOf`, in a grid naming each option's cells (#6003) */
+  const thingSchema = (oneOf: RJSFSchema[]): RJSFSchema => ({
+    type: 'object',
+    properties: {
+      thing: {
+        type: 'object',
+        properties: { kind: { type: 'string', title: 'Kind' } },
+        discriminator: { propertyName: 'kind' },
+        oneOf,
+      },
+    },
+  });
+  const thingUiSchema: UiSchema = {
+    'ui:field': 'LayoutGridField',
+    'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.XX', 'thing.YY'] }] },
+  };
+  const sharingOptions: RJSFSchema[] = [
+    { title: 'Option A1', properties: { kind: { type: 'string', enum: ['a'] }, XX: { type: 'string', title: 'XX' } } },
+    { title: 'Option A2', properties: { kind: { type: 'string', enum: ['a'] }, ZZ: { type: 'string', title: 'ZZ' } } },
+    { title: 'Option B', properties: { kind: { type: 'string', enum: ['b'] }, YY: { type: 'string', title: 'YY' } } },
+  ];
+
+  it.each<[string, Record<string, RJSFSchema>, RJSFSchema]>([
+    [
+      'declaring no discriminator the object declares beside its options',
+      {},
+      { type: 'string', title: 'Kind', default: 'beta' },
+    ],
+    [
+      'whose discriminator enum offers several values',
+      { kind: { type: 'string', enum: ['a1', 'a2'] } },
+      { type: 'string', const: 'b' },
+    ],
+  ])('renders the cells of a picked option %s (#6003)', async (_option, aKind, bKind) => {
+    const schema = thingSchema([
+      { title: 'Option A', properties: { ...aKind, XX: { type: 'string', title: 'XX' } } },
+      { title: 'Option B', properties: { kind: bKind, YY: { type: 'string', title: 'YY' } } },
+    ]);
+    const { onChange } = createFormComponent({
+      schema,
+      uiSchema: thingUiSchema,
+      initialFormData: { thing: { XX: 'abc' } },
+    });
+
+    await user.click(screen.getAllByRole('radio')[0]);
+
+    expect(screen.getAllByRole('radio')[0]).toBeChecked();
+    expect(screen.getByLabelText('XX')).toHaveValue('abc');
+    expect(screen.queryByLabelText('YY')).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('XX'), 'd');
+
+    expect(screen.getByLabelText('XX')).toHaveValue('abcd');
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { XX: 'abcd' } });
+  });
+
+  // The selector shows the option the cells show, none here, so a click on an option picks it and its cells render.
+  // Option A's `enum` pins no one value and doesn't take `zzz`, so no option shows for it
+  it.each<[string, RJSFSchema[], Record<string, unknown>]>([
+    [
+      'a value no option pins or takes',
+      [
+        {
+          title: 'Option A',
+          properties: { kind: { type: 'string', enum: ['a1', 'a2'] }, XX: { type: 'string', title: 'XX' } },
+        },
+        {
+          title: 'Option B',
+          properties: { kind: { type: 'string', enum: ['beta'] }, YY: { type: 'string', title: 'YY' } },
+        },
+      ],
+      { kind: 'zzz', XX: 'abc' },
+    ],
+    ['no value, among options sharing the one they pin', sharingOptions, { XX: 'abc' }],
+  ])(
+    'checks no option in the selector for %s, and renders the cells of the one picked (#6003)',
+    async (_data, oneOf, thing) => {
+      createFormComponent({ schema: thingSchema(oneOf), uiSchema: thingUiSchema, initialFormData: { thing } });
+      screen.getAllByRole('radio').forEach((radio) => expect(radio).not.toBeChecked());
+      expect(screen.queryByLabelText('XX')).not.toBeInTheDocument();
+
+      await user.click(screen.getAllByRole('radio')[0]);
+
+      expect(screen.getAllByRole('radio')[0]).toBeChecked();
+      expect(screen.getByLabelText('XX')).toHaveValue('abc');
+    },
+  );
+
+  it.each<[string, RJSFSchema[], Record<string, unknown>]>([
+    ['options sharing a value, the data holding none', sharingOptions, { XX: 'abc' }],
+    [
+      'a value no option pins or takes',
+      [
+        {
+          title: 'Option A',
+          properties: { kind: { type: 'string', enum: ['a1', 'a2'] }, XX: { type: 'string', title: 'XX' } },
+        },
+        sharingOptions[2],
+      ],
+      { kind: 'zzz', XX: 'abc' },
+    ],
+  ])(
+    'checks no option after transformChange refuses a switch from a selector checking none, for %s (#6003)',
+    async (_data, oneOf, thing) => {
+      let refuses = true;
+      createFormComponent({
+        schema: thingSchema(oneOf),
+        uiSchema: thingUiSchema,
+        initialFormData: { thing },
+        transformChange: (next, previous) => (refuses ? previous : next),
+      });
+
+      await user.click(screen.getAllByRole('radio').at(-1)!);
+
+      screen.getAllByRole('radio').forEach((radio) => expect(radio).not.toBeChecked());
+
+      refuses = false;
+      await user.click(screen.getAllByRole('radio')[0]);
+
+      expect(screen.getAllByRole('radio')[0]).toBeChecked();
+      expect(screen.getByLabelText('XX')).toHaveValue('abc');
+    },
+  );
+
+  // As data holding no value shows it, so the data an edit in the Kind cell leaves reopens the way it was left, whether
+  // or not the option's own field is filled in and valid
+  it.each<[string, Record<string, unknown>, string]>([
+    ['beside a valid field of its own', { kind: 'q', XX: 'abc' }, 'abc'],
+    ['alone', { kind: 'q' }, ''],
+    ['beside a half-typed field of its own', { kind: 'q', XX: 'ab' }, 'ab'],
+  ])(
+    'shows the option pinning no value for a value no option pins that it takes, %s (#6003)',
+    async (_data, thing, xx) => {
+      const schema = thingSchema([
+        { title: 'Option A', properties: { XX: { type: 'string', title: 'XX', minLength: 3 } } },
+        {
+          title: 'Option B',
+          properties: { kind: { type: 'string', const: 'b' }, YY: { type: 'string', title: 'YY' } },
+        },
+      ]);
+      const { onChange } = createFormComponent({ schema, uiSchema: thingUiSchema, initialFormData: { thing } });
+
+      expect(screen.getAllByRole('radio')[0]).toBeChecked();
+      expect(screen.getByLabelText('XX')).toHaveValue(xx);
+
+      await user.type(screen.getByLabelText('XX'), 'd');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { kind: 'q', XX: `${xx}d` } });
+    },
+  );
+
+  // An option declaring no `properties` is chosen by its `required`, which the value alone doesn't fill in
+  it('shows an option chosen by its required for a value no option pins, the data filling them in (#6003)', () => {
+    const schema = thingSchema([
+      { title: 'Option A', required: ['XX'] },
+      { title: 'Option B', properties: { kind: { type: 'string', const: 'b' }, YY: { type: 'string', title: 'YY' } } },
+    ]);
+    schema.properties!.thing = {
+      ...(schema.properties!.thing as RJSFSchema),
+      properties: { kind: { type: 'string', title: 'Kind' }, XX: { type: 'string', title: 'XX' } },
+    };
+    createFormComponent({ schema, uiSchema: thingUiSchema, initialFormData: { thing: { kind: 'q', XX: 'abc' } } });
+
+    expect(screen.getAllByRole('radio')[0]).toBeChecked();
+  });
+
+  it('drops the fields of the option the data matches on a pick while the selector checks none (#6003)', async () => {
+    const { onChange } = createFormComponent({
+      schema: thingSchema(sharingOptions),
+      uiSchema: thingUiSchema,
+      initialFormData: { thing: { XX: 'abc' } },
+    });
+
+    await user.click(screen.getAllByRole('radio')[2]);
+
+    expect(onChange.mock.lastCall?.[0].formData.thing).not.toHaveProperty('XX');
+    expect(onChange.mock.lastCall?.[0].formData.thing.kind).toBe('b');
+  });
+
+  // Outside a grid, `SchemaField` renders the options beside the selector, so it checks the option they show
+  it('checks the option SchemaField renders beside a LayoutMultiSchemaField named outside a grid (#6003)', () => {
+    createFormComponent({
+      schema: thingSchema(sharingOptions),
+      uiSchema: { thing: { 'ui:field': 'LayoutMultiSchemaField', 'ui:widget': 'radio' } },
+      initialFormData: { thing: { XX: 'abc' } },
+    });
+
+    expect(screen.getByLabelText('XX')).toHaveValue('abc');
+    expect(document.querySelectorAll<HTMLInputElement>('input[name="root_thing__XxxOf"]')[0]).toBeChecked();
+  });
+
   it('switches to the option a value retyped into a cleared discriminator cell pins (#5982)', async () => {
     createFormComponent({
       schema: kindCellSchema,

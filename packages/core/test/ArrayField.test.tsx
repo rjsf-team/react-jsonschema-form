@@ -1828,6 +1828,62 @@ describe('ArrayField', () => {
       });
     });
 
+    describe('labelled by ui:definitions (#6034)', () => {
+      const refs = (...names: string[]) => names.map((name) => ({ $ref: `#/$defs/${name}` }));
+      const $defs: RJSFSchema['$defs'] = {
+        A: { const: 'a' },
+        B: { const: 'b' },
+        C: { const: 'c' },
+        Lang: { type: 'string', oneOf: refs('A', 'B', 'C') },
+        Abc: { type: 'string', enum: ['a', 'b', 'c'] },
+      };
+      const definitions = {
+        '#/$defs/A': { 'ui:title': 'A-def' },
+        '#/$defs/B': { 'ui:title': 'B-def' },
+        '#/$defs/C': { 'ui:title': 'C-def' },
+        '#/$defs/Lang': { oneOf: [{ 'ui:title': 'A-lang' }] },
+        '#/$defs/Abc': { 'ui:enumNames': ['A-abc', 'B-abc', 'C-abc'] },
+      };
+      const langsOf = (items: RJSFSchema): RJSFSchema => ({
+        type: 'object',
+        $defs,
+        properties: { langs: { type: 'array', uniqueItems: true, items } },
+      });
+
+      it.each<[string, RJSFSchema, string[]]>([
+        ['a oneOf', { type: 'string', oneOf: refs('A', 'B', 'C') }, ['A-def', 'B-def', 'C-def']],
+        ['an anyOf', { type: 'string', anyOf: refs('A', 'B', 'C') }, ['A-def', 'B-def', 'C-def']],
+        ['a $ref to a oneOf with an entry of its own', { $ref: '#/$defs/Lang' }, ['A-lang', 'B-def', 'C-def']],
+        ['a $ref to an enum with an entry of its own', { $ref: '#/$defs/Abc' }, ['A-abc', 'B-abc', 'C-abc']],
+      ])('as a multiple select of %s', async (_, items, labels) => {
+        const { onChange } = createFormComponent({
+          schema: langsOf(items),
+          uiSchema: { 'ui:definitions': definitions },
+        });
+        const select = screen.getByRole('listbox');
+
+        expect(Array.from(select.querySelectorAll('option'), (option) => option.textContent)).toEqual(labels);
+        await user.selectOptions(select, labels[labels.length - 1]);
+
+        expectToHaveBeenCalledWithFormData(onChange, { langs: ['c'] }, 'root_langs');
+      });
+      it('as checkboxes', async () => {
+        const { node, onChange } = createFormComponent({
+          schema: langsOf({ type: 'string', oneOf: refs('A', 'B', 'C') }),
+          uiSchema: { 'ui:definitions': definitions, langs: { 'ui:widget': 'checkboxes' } },
+        });
+
+        expect(Array.from(node.querySelectorAll('#root_langs input + span'), (label) => label.textContent)).toEqual([
+          'A-def',
+          'B-def',
+          'C-def',
+        ]);
+        await user.click(screen.getByLabelText('C-def'));
+
+        expectToHaveBeenCalledWithFormData(onChange, { langs: ['c'] }, 'root_langs');
+      });
+    });
+
     // A required array left alone holds the `[]` `getDefaultFormState()` seeds it with, which the schema accepts unless
     // `minItems` turns it down, so a widget rendering the whole array is required only then (#5744)
     describe('a required array rendered as one widget', () => {

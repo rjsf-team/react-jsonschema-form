@@ -17,7 +17,9 @@ const schema: RJSFSchema = {
   },
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 ## Arrays of objects
@@ -40,7 +42,9 @@ const schema: RJSFSchema = {
   },
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 ## uiSchema for array items
@@ -64,7 +68,9 @@ const uiSchema = {
   },
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 > NOTE: The `items` property in `uiSchema` can also accept a function for dynamic UI schema generation based on array item data. See [Dynamic UI Schema Examples](../api-reference/dynamic-ui-schema-examples.md) for advanced use cases.
@@ -101,7 +107,9 @@ const schema: RJSFSchema = {
   },
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 ## Tuples with `prefixItems`
@@ -125,7 +133,9 @@ const uiSchema: UiSchema = {
   items: { 'ui:widget': 'radio' },
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 The default `@rjsf/validator-ajv8` validator is draft-07 and ignores `prefixItems`, so it checks each item against `items` alone. Import the validator from `@rjsf/validator-ajv8/2020`, as above, to check each position against its own schema; see [JSON Schema versions](./versions.md).
@@ -153,7 +163,9 @@ const uiSchema: UiSchema = {
 
 const validator = customizeValidator({ AjvClass: Ajv2020 });
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 An `items` beside `prefixItems`, or an `additionalItems` beside a tuple `items`, evaluates the items past the tuple itself, `true` included, so the form reads that keyword and the `unevaluatedItems` says nothing.
@@ -194,7 +206,9 @@ const uiSchema: UiSchema = {
   },
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 ### `addable` option
@@ -218,7 +232,9 @@ const uiSchema: UiSchema = {
   },
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 ### `copyable` option
@@ -243,7 +259,9 @@ const uiSchema: UiSchema = {
   },
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 ### `removable` option
@@ -267,7 +285,9 @@ const uiSchema: UiSchema = {
   },
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 ### `itemLabel` option
@@ -295,15 +315,16 @@ const uiSchema: UiSchema = {
   },
 };
 
-render(
-  <Form
-    schema={schema}
-    uiSchema={uiSchema}
-    initialFormData={[{ fileName: 'report.pdf' }, { fileName: 'invoice.pdf' }]}
-    validator={validator}
-  />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      uiSchema={uiSchema}
+      initialFormData={[{ fileName: 'report.pdf' }, { fileName: 'invoice.pdf' }]}
+      validator={validator}
+    />
+  );
+}
 ```
 
 A dotted path, such as `'file.name'`, reads a nested property, and `'.'` names each item by its own value, for an array of strings or numbers. Since `.`, `[` and `]` always separate the parts of the path, a property whose own key contains one of them can't name the items, and a path of only separators other than `'.'`, such as `'[]'`, names nothing. An item whose value there isn't a non-empty string or a number keeps the default titles, such as one added to an array whose items have no default for that property.
@@ -332,7 +353,9 @@ const schema: RJSFSchema = {
   uniqueItems: true,
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 By default, this will render a multiple select box. If you prefer a list of checkboxes, just set the uiSchema `ui:widget` directive to `checkboxes` for that field:
@@ -355,7 +378,9 @@ const uiSchema: UiSchema = {
   'ui:widget': 'checkboxes',
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 ## Custom widgets
@@ -396,10 +421,9 @@ const widgets = {
   CustomSelect: CustomSelectComponent,
 };
 
-render(
-  <Form schema={schema} uiSchema={uiSchema} widgets={widgets} validator={validator} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} widgets={widgets} validator={validator} />;
+}
 ```
 
 ## Specifying the minimum or maximum number of items
@@ -423,7 +447,9 @@ const schema: RJSFSchema = {
   uniqueItems: true,
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 You can also specify the maximum number of items in an array using the `maxItems` property.
@@ -454,7 +480,9 @@ const uiSchema: UiSchema = {
   },
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 ## Long arrays

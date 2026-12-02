@@ -1904,35 +1904,38 @@ describeRepeated('Form common: error contextualization', (createFormComponent) =
 
       // The root retrieved schema is the same object either side of this swap, since `retrieveSchema()` resolves only
       // the conditionals declared on the schema it is given, so the swapped subschema is only reachable by walking in
-      it("should apply a nested dependency's new branch defaults over the old branch's (#5349)", async () => {
-        const nestedDependentDefaultSchema: RJSFSchema = {
-          type: 'object',
-          properties: {
-            keep: { type: 'string', default: 'untouched' },
-            m: {
-              type: 'object',
-              properties: { animal: { type: 'string', enum: ['Cat', 'Fish'], default: 'Fish' } },
-              dependencies: {
-                animal: {
-                  oneOf: [
-                    { properties: { animal: { const: 'Cat' }, diet: dietFor('meat') } },
-                    { properties: { animal: { const: 'Fish' }, diet: dietFor('worms') } },
-                  ],
+      it.each(['dependencies', 'dependentSchemas'] as const)(
+        "should apply a nested %s entry's new branch defaults over the old branch's (#5349)",
+        async (keyword) => {
+          const nestedDependentDefaultSchema: RJSFSchema = {
+            type: 'object',
+            properties: {
+              keep: { type: 'string', default: 'untouched' },
+              m: {
+                type: 'object',
+                properties: { animal: { type: 'string', enum: ['Cat', 'Fish'], default: 'Fish' } },
+                [keyword]: {
+                  animal: {
+                    oneOf: [
+                      { properties: { animal: { const: 'Cat' }, diet: dietFor('meat') } },
+                      { properties: { animal: { const: 'Fish' }, diet: dietFor('worms') } },
+                    ],
+                  },
                 },
               },
             },
-          },
-        };
-        const { node, onChange } = createFormComponent({ schema: nestedDependentDefaultSchema });
+          };
+          const { node, onChange } = createFormComponent({ schema: nestedDependentDefaultSchema });
 
-        await user.selectOptions(node.querySelector<HTMLSelectElement>('#root_m_animal')!, 'Cat');
+          await user.selectOptions(node.querySelector<HTMLSelectElement>('#root_m_animal')!, 'Cat');
 
-        expectToHaveBeenCalledWithFormData(
-          onChange,
-          { keep: 'untouched', m: { animal: 'Cat', diet: { food: 'meat' } } },
-          'root_m_animal',
-        );
-      });
+          expectToHaveBeenCalledWithFormData(
+            onChange,
+            { keep: 'untouched', m: { animal: 'Cat', diet: { food: 'meat' } } },
+            'root_m_animal',
+          );
+        },
+      );
 
       // Live validation runs against the `retrievedSchema` the derivation commits. The key's declaration lives in a
       // dependency keyed on its presence, and the replacement is written in place, so the schema committed still

@@ -44,7 +44,9 @@ const schema: RJSFSchema = {
   prefixItems: [{ type: 'string' }, { type: 'number' }],
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 ```ts
@@ -98,21 +100,22 @@ A draft-07 schema without a `$schema` is therefore read as 2020-12, which ignore
 The table lists the keywords that 2019-09 and 2020-12 added or changed, and what the form does with each.
 "Validation only" means the keyword changes nothing in what the form renders, and the validators for its draft check it on submit.
 
-| Keyword                                  | Since   | In the form                                                                                                                                            |
-| ---------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `$defs`                                  | 2019-09 | A `$ref` into it resolves, as one into `definitions` does                                                                                              |
-| Keywords beside a `$ref`                 | 2019-09 | Read together with the schema the `$ref` names, under every draft                                                                                      |
-| `$anchor`                                | 2019-09 | A `$ref` to it resolves when the root schema declares 2019-09 or 2020-12. Not yet without a `$schema`: the form throws `Could not find a definition`   |
-| `$recursiveRef`, `$recursiveAnchor`      | 2019-09 | Not yet: the field renders as an unsupported field, see [#5988](https://github.com/rjsf-team/react-jsonschema-form/issues/5988)                        |
-| `$dynamicRef`, `$dynamicAnchor`          | 2020-12 | Not yet: the field renders as an unsupported field, see [#5988](https://github.com/rjsf-team/react-jsonschema-form/issues/5988)                        |
-| `prefixItems`, with `items` for the rest | 2020-12 | Renders a tuple, see [Tuples with `prefixItems`](./arrays.md#tuples-with-prefixitems)                                                                  |
-| `unevaluatedItems`                       | 2019-09 | Not yet: the items past a tuple do not render, and no Add button shows for them. Validation only                                                       |
-| `unevaluatedProperties`                  | 2019-09 | Read as `additionalProperties` is where the object names none, see [Additional and pattern properties](./objects.md#additional-and-pattern-properties) |
-| `dependentRequired`                      | 2019-09 | Not yet: the form does not mark the dependent field as required. Validation only                                                                       |
-| `dependentSchemas`                       | 2019-09 | Not yet: the fields of the dependent schema do not render. Validation only                                                                             |
-| `contains`, `minContains`, `maxContains` | 2019-09 | Validation only (`contains` itself is older; the two counts are new)                                                                                   |
-| `deprecated`                             | 2019-09 | Adds "(deprecated)" to the field's label, see [Deprecated fields](./single.md#deprecated-fields)                                                       |
-| The `duration` and `uuid` formats        | 2019-09 | Render as a text input. Validation only, and the draft-07 `@rjsf/validator-ajv8` checks them too                                                       |
+| Keyword                                  | Since   | In the form                                                                                                                                                                                                                                                                            |
+| ---------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `$defs`                                  | 2019-09 | A `$ref` into it resolves, as one into `definitions` does                                                                                                                                                                                                                              |
+| Keywords beside a `$ref`                 | 2019-09 | Read together with the schema the `$ref` names, under every draft                                                                                                                                                                                                                      |
+| `$anchor`                                | 2019-09 | A `$ref` to it resolves where the root schema declares no `$schema`, or declares 2019-09 or 2020-12, see [References to an `$anchor`](./definitions.md#references-to-an-anchor). Under a root declaring another draft, such as draft-07, the form throws `Could not find a definition` |
+| `$recursiveRef`, `$recursiveAnchor`      | 2019-09 | Not yet: the field renders as an unsupported field, see [#5988](https://github.com/rjsf-team/react-jsonschema-form/issues/5988)                                                                                                                                                        |
+| `$dynamicRef`, `$dynamicAnchor`          | 2020-12 | Not yet: the field renders as an unsupported field, see [#5988](https://github.com/rjsf-team/react-jsonschema-form/issues/5988)                                                                                                                                                        |
+| `prefixItems`, with `items` for the rest | 2020-12 | Renders a tuple, see [Tuples with `prefixItems`](./arrays.md#tuples-with-prefixitems)                                                                                                                                                                                                  |
+| `unevaluatedItems`                       | 2019-09 | Describes the items past a tuple that declares no `items` or `additionalItems` for them: they render, with an Add button, see [The `unevaluatedItems` keyword](./arrays.md#the-unevaluateditems-keyword). Validation only anywhere else                                                |
+| `unevaluatedProperties`                  | 2019-09 | Read as `additionalProperties` is where the object names none, see [Additional and pattern properties](./objects.md#additional-and-pattern-properties)                                                                                                                                 |
+| `dependentRequired`                      | 2019-09 | Read as the `dependencies` entries that list keys, under every draft: the dependent field is marked required, see [Dependencies](./dependencies.md)                                                                                                                                    |
+| `dependentSchemas`                       | 2019-09 | Read as the `dependencies` entries that hold schemas, under every draft: the fields of the dependent schema render, see [Dependencies](./dependencies.md)                                                                                                                              |
+| `contains`, `minContains`, `maxContains` | 2019-09 | Validation only (`contains` itself is older; the two counts are new)                                                                                                                                                                                                                   |
+| `deprecated`                             | 2019-09 | Adds "(deprecated)" to the field's label, see [Deprecated fields](./single.md#deprecated-fields)                                                                                                                                                                                       |
+| The `duration` and `uuid` formats        | 2019-09 | Render as a text input. Validation only, and the draft-07 `@rjsf/validator-ajv8` checks them too                                                                                                                                                                                       |
 
 The `dependencies` keyword that `dependentRequired` and `dependentSchemas` replace is read by the form under every draft, see [Dependencies](./dependencies.md), and `@rjsf/validator-ajv8/2019` and `@rjsf/validator-ajv8/2020` still check it.
+The draft-07 `@rjsf/validator-ajv8` does not check `dependentRequired` or `dependentSchemas`, though the form reads them.
 A tuple written the draft-07 way, as an `items` array with `additionalItems`, renders under every draft and is checked by `@rjsf/validator-ajv8` and `@rjsf/validator-ajv8/2019`, while `@rjsf/validator-ajv8/2020` reports such a schema as invalid: write it with `prefixItems` there.
