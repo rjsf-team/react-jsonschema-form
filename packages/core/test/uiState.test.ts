@@ -4,6 +4,7 @@ import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 
 import {
   createUiState,
+  fieldsRendered,
   fieldStateOf,
   heldOption,
   optionListKey,
@@ -228,5 +229,34 @@ describe("the option a custom field shows that the schema's list doesn't hold (#
 
     expect(fieldState.customOption?.(path, options, data)).toBeUndefined();
     expect(fieldState.selectedOption(path, options, data)).toBe(1);
+  });
+});
+
+describe('fieldsRendered() under the option of its own a custom field shows in place of a listed one (#6030)', () => {
+  const options: RJSFSchema[] = [
+    { title: 'A', properties: { x: { type: 'string' } } },
+    { title: 'B', properties: { y: { type: 'string' } } },
+  ];
+  const thing: RJSFSchema = { type: 'object', oneOf: options };
+  const schema: RJSFSchema = { type: 'object', properties: { thing } };
+  const own: RJSFSchema = { title: 'X', properties: { e: { type: 'string' } } };
+
+  it.each([
+    ['before any pick', false],
+    ['once an edit stored it', true],
+  ])('walks the fields of the option of its own %s, not the hidden option’s', (_when, isStored) => {
+    const schemaUtils = createSchemaUtils({ validator }, schema);
+    const uiState = createUiState();
+    const at = fieldPathFromList(['thing']);
+    const list = optionListKey(options, schema);
+    uiState.show(at, list, () => ({ index: 0, option: own, hidden: [] }));
+    if (isStored) {
+      uiState.keep(at, list, 0, {}, undefined, Infinity, undefined, own, []);
+    }
+
+    const rendered = fieldsRendered(uiState, schemaUtils, schema, { thing: {} });
+
+    expect(rendered(['thing', 'e'])).toBe(true);
+    expect(rendered(['thing', 'x'])).toBe(false);
   });
 });

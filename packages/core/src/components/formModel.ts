@@ -3,6 +3,7 @@ import {
   additionalKeyId,
   buttonId,
   callWithDeferredThrow,
+  deepEquals,
   propertyToPath,
   ROOT_FIELD_PATH,
   replaceEqualDeep,
@@ -594,6 +595,7 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
     }
     const props = committedProps;
     const path = fieldPathToList(fieldPath);
+    const learned = uiState.takeLearned();
     // A parent field that sends a switch's data at its own path while the switch is being sent, holding the value the
     // switch announced where the switch put it, sends the switch all the same, so it takes the switch as its own change
     // does and the switching field learns what became of it. Only a switch is taken this way: a key move a parent sends
@@ -622,6 +624,27 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
       const withHeld = { ...taken.value, ...held };
       value = at.length === 0 ? asFieldValue<T>(withHeld) : setByPath(copyAlongPath(newValue, at), at, withHeld);
     }
+    // The first edit inside a custom field that learned it shows an option of its own is judged as a switch from the
+    // listed option there, which the form filled its data under, see `UiState.takeLearned()`. Only an edit inside the
+    // field, or a parent sending one at its own path, which changes the field's data: a parent that dropped the edit that
+    // learned the option, or a change elsewhere, leaves the note to the next edit that reaches the field, while the field
+    // still shows the option, and one the form refuses to the next edit
+    const learnedAt = learned && isFieldEdit ? fieldPathToList(learned.path) : undefined;
+    const editsLearned =
+      learnedAt !== undefined &&
+      (isPathPrefix(learnedAt, path) ||
+        (isPathPrefix(path, learnedAt) &&
+          !deepEquals(
+            getAt<unknown>(newValue, learnedAt.slice(path.length)),
+            getAt<unknown>(current().formData, learnedAt),
+          )));
+    const relearned = editsLearned ? learned : undefined;
+    if (learned && !relearned && uiState.selection(learned.path, learned.list)?.option !== undefined) {
+      uiState.learnAgain(learned);
+    }
+    const switched =
+      putBack ??
+      (relearned && learnedAt ? { fieldPath: relearned.path, at: learnedAt, index: relearned.index } : undefined);
     // The selections and expansions under keys the change moves, or under a property it removes, move before it is
     // applied, so the sanitize reads them where the change puts the data; a change the form refuses puts them back
     const fieldChange: FieldChange<T> = {
@@ -644,11 +667,23 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
       // The field tree before a switch is read under the selections from before it, which the move drops under the keys
       // the switch removes
       let applied = fieldChange;
-      if (putBack) {
-        const oldData = getAt<unknown>(current().formData, putBack.at);
-        const shownBefore = withSwitchUndone(unmoved ?? uiState.save(), putBack.fieldPath, putBack.index, oldData);
-        const heldKeys = new Set(Object.keys(putBack.held));
-        applied = { ...fieldChange, switchedFrom: { path: putBack.at, heldKeys, uiState: shownBefore } };
+      if (switched) {
+        const oldData = getAt<unknown>(current().formData, switched.at);
+        let held: object | undefined = putBack?.held;
+        if (!putBack && isPlainObject(oldData)) {
+          held = oldData;
+        }
+        if (held) {
+          const shownBefore = withSwitchUndone(
+            unmoved ?? uiState.save(),
+            switched.fieldPath,
+            switched.index,
+            oldData,
+            putBack ? undefined : relearned?.list,
+          );
+          const heldKeys = new Set(Object.keys(held));
+          applied = { ...fieldChange, switchedFrom: { path: switched.at, heldKeys, uiState: shownBefore } };
+        }
       }
       if (uiMove) {
         uiState.move(uiMove.container, uiMove.newKeyOf);
@@ -695,6 +730,10 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
           uiState.restore(unmoved);
         }
         throw error;
+      } finally {
+        if (relearned && edit.isRefused) {
+          uiState.learnAgain(relearned);
+        }
       }
     });
   };

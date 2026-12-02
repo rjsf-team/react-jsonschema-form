@@ -1,5 +1,13 @@
 import { useMemo, useState } from 'react';
-import { getRenderedOptionSchema, isPlainObject, mergeSchemas, ROOT_FIELD_PATH, toFieldPath } from '@rjsf/utils';
+import {
+  fieldPathToList,
+  getRenderedOptionSchema,
+  isPlainObject,
+  mergeSchemas,
+  ROOT_FIELD_PATH,
+  setByPath,
+  toFieldPath,
+} from '@rjsf/utils';
 import type {
   CustomMergeAllOf,
   CustomValidator,
@@ -6822,3 +6830,294 @@ describe('cycle expansion as form state', () => {
 function getSelected(select: HTMLSelectElement) {
   return select.selectedOptions[0]?.textContent;
 }
+
+describe('the option of its own a custom OneOfField shows in place of one it hides (#6030)', () => {
+  /** Shows `own` in place of `thing`'s first option, A, leaving any other list as it is */
+  const inPlaceOf = (own: RJSFSchema) =>
+    function InPlace(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(
+        () => (props.options[0]?.title === 'A' ? [own, ...props.options.slice(1)] : props.options),
+        [props.options],
+      );
+      return <MultiSchemaField {...props} options={options} />;
+    };
+  const schemaWith = (x: RJSFSchema): RJSFSchema => ({
+    type: 'object',
+    properties: {
+      thing: {
+        type: 'object',
+        oneOf: [
+          { title: 'A', properties: { x } },
+          { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] },
+        ],
+      },
+    },
+  });
+  const schema = schemaWith({ type: 'string', default: 'dx' });
+  const OneOfField = inPlaceOf({ title: 'X', properties: { e: { type: 'string' } } });
+
+  it('fills none of the hidden option’s defaults once the user edits the option shown', async () => {
+    const { node, onChange } = createFormComponent({ schema, fields: { OneOfField }, formData: { thing: {} } });
+
+    await user.type(elementOf(node, '#root_thing_e'), 'abc');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'abc' } });
+  });
+
+  it('drops the data loaded under a key only the hidden option declares once the user edits the option shown, as a switch from it does', async () => {
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: { OneOfField },
+      formData: { thing: { x: 'saved' } },
+    });
+
+    await user.type(elementOf(node, '#root_thing_e'), 'abc');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'abc' } });
+  });
+
+  it('judges no edit outside the field as a switch from the hidden option where a parent dropped the edit that learned the option, but the next edit inside it', async () => {
+    // Drops the first change below `thing`, after `SchemaField` learned the option the edit was made in
+    let dropped = false;
+    function DroppingFirst(props: FieldProps) {
+      const { ObjectField } = props.registry.fields;
+      const onChange: FieldProps['onChange'] = (value, fieldPath, ...rest) => {
+        if (!dropped && fieldPath.startsWith('thing')) {
+          dropped = true;
+          return;
+        }
+        props.onChange(value, fieldPath, ...rest);
+      };
+      return <ObjectField {...props} onChange={onChange} />;
+    }
+    const { node, onChange } = createFormComponent({
+      schema: { ...schema, properties: { ...schema.properties, other: { type: 'string' } } },
+      uiSchema: { 'ui:field': DroppingFirst },
+      fields: { OneOfField },
+      formData: { thing: {} },
+    });
+    await user.type(elementOf(node, '#root_thing_e'), 'a');
+    expect(dropped).toBe(true);
+
+    await user.type(elementOf(node, '#root_other'), 'z');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { x: 'dx' }, other: 'z' });
+
+    await user.type(elementOf(node, '#root_thing_e'), 'b');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'b' }, other: 'z' });
+  });
+
+  it('drops the hidden option’s defaults where a parent sends the edit at its own path', async () => {
+    function SendingWhole(props: FieldProps) {
+      const { ObjectField } = props.registry.fields;
+      const onChange: FieldProps['onChange'] = (value, fieldPath, ...rest) => {
+        const whole = structuredClone(props.formData ?? {});
+        setByPath(whole, fieldPathToList(fieldPath), value);
+        props.onChange(whole, ROOT_FIELD_PATH, ...rest);
+      };
+      return <ObjectField {...props} onChange={onChange} />;
+    }
+    const { node, onChange } = createFormComponent({
+      schema,
+      uiSchema: { 'ui:field': SendingWhole },
+      fields: { OneOfField },
+      formData: { thing: {} },
+    });
+
+    await user.type(elementOf(node, '#root_thing_e'), 'abc');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'abc' } });
+  });
+
+  it('judges no edit a parent sends at its own path that leaves the field alone as a switch where the parent dropped the edit that learned the option', async () => {
+    // Drops the first change below `thing`, and sends every other as the whole value at the root
+    let dropped = false;
+    function DroppingThenSendingWhole(props: FieldProps) {
+      const { ObjectField } = props.registry.fields;
+      const onChange: FieldProps['onChange'] = (value, fieldPath, ...rest) => {
+        if (!dropped && fieldPath.startsWith('thing')) {
+          dropped = true;
+          return;
+        }
+        const whole = structuredClone(props.formData ?? {});
+        setByPath(whole, fieldPathToList(fieldPath), value);
+        props.onChange(whole, ROOT_FIELD_PATH, ...rest);
+      };
+      return <ObjectField {...props} onChange={onChange} />;
+    }
+    const { node, onChange } = createFormComponent({
+      schema: { ...schema, properties: { ...schema.properties, other: { type: 'string' } } },
+      uiSchema: { 'ui:field': DroppingThenSendingWhole },
+      fields: { OneOfField },
+      formData: { thing: {} },
+    });
+    await user.type(elementOf(node, '#root_thing_e'), 'a');
+    expect(dropped).toBe(true);
+
+    await user.type(elementOf(node, '#root_other'), 'z');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { x: 'dx' }, other: 'z' });
+  });
+
+  it('drops the option’s data when the user switches from it to a listed option, as a switch between listed options does', async () => {
+    const { node, onChange } = createFormComponent({ schema, fields: { OneOfField }, formData: { thing: {} } });
+    await user.type(elementOf(node, '#root_thing_e'), 'abc');
+
+    await user.selectOptions(selectOf(node, 'root_thing__oneof_select'), 'B');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: {} });
+  });
+
+  it('reads the option shown with the uiSchema entry of its own place when the data matches another listed option better', async () => {
+    // Among the listed options the data matches B, since A requires `x`, while the custom field shows X in A's place
+    const requiringX: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            { title: 'A', properties: { x: { type: 'string' } }, required: ['x'] },
+            { title: 'B', properties: { e: { type: 'string' }, y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: requiringX,
+      uiSchema: { thing: { oneOf: [{ f: { 'ui:required': true } }, {}] } },
+      fields: { OneOfField: inPlaceOf({ title: 'X', properties: { e: { type: 'string' }, f: { type: 'string' } } }) },
+      formData: { thing: { e: 'q' } },
+      noHtml5Validate: true,
+    });
+    expect(elementOf(node, '#root_thing_f')).toBeInTheDocument();
+
+    await submitForm(node, user);
+
+    expect(onError).toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('keeps the option’s data under omitExtraData when the user submits it untouched', async () => {
+    const { node, onSubmit } = createFormComponent({
+      schema,
+      fields: { OneOfField },
+      formData: { thing: { e: 'q' } },
+      omitExtraData: true,
+    });
+
+    await submitForm(node, user);
+
+    expectToHaveBeenCalledWithFormData(onSubmit, { thing: { e: 'q' } }, true);
+  });
+
+  it.each([
+    ['once the user edits the option shown', 'abc'],
+    ['when the user submits it untouched', undefined],
+  ])('checks none of the hidden option’s ui:required fields %s', async (_when, typed) => {
+    // No default, which would fill the hidden field and meet its ui:required whichever option is read
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: schemaWith({ type: 'string' }),
+      uiSchema: { thing: { x: { 'ui:required': true } } },
+      fields: { OneOfField },
+      formData: { thing: {} },
+      noHtml5Validate: true,
+    });
+    if (typed) {
+      await user.type(elementOf(node, '#root_thing_e'), typed);
+    }
+
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['with', { discriminator: { propertyName: 'kind' } }],
+    ['without', {}],
+  ])('fills the option’s own const, not the hidden one’s, under liveOmit %s a discriminator', async (_with, extra) => {
+    const pinned = (title: string, kind: string, key: string): RJSFSchema => ({
+      title,
+      properties: { kind: { type: 'string', const: kind }, [key]: { type: 'string' } },
+      required: ['kind'],
+    });
+    const { node, onChange } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: {
+          thing: { type: 'object', ...extra, oneOf: [pinned('A', 'a', 'x'), pinned('B', 'b', 'y')] },
+        },
+      },
+      fields: { OneOfField: inPlaceOf(pinned('X', 'x', 'e')) },
+      formData: { thing: {} },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    await user.type(elementOf(node, '#root_thing_e'), 'abc');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { kind: 'x', e: 'abc' } });
+  });
+
+  it('drops the hidden option’s defaults on the first edit the form takes after refusing one', async () => {
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: { OneOfField },
+      formData: { thing: {} },
+      transformChange: (next: unknown, previous: unknown) =>
+        JSON.stringify(next ?? null).includes('"e":"1') ? previous : next,
+    });
+    await user.type(elementOf(node, '#root_thing_e'), '1');
+
+    await user.type(elementOf(node, '#root_thing_e'), 'abc');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'abc' } });
+  });
+
+  it('drops the hidden option’s defaults where the user picked in the list a condition swapped out at the same path', async () => {
+    const { node, onChange } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { mode: { type: 'string', enum: ['p', 'q'] }, thing: { type: 'object' } },
+        if: { properties: { mode: { const: 'p' } } },
+        then: { properties: { thing: schemaWith({ type: 'string', default: 'dx' }).properties?.thing as RJSFSchema } },
+        else: {
+          properties: {
+            thing: {
+              oneOf: [
+                { title: 'C', properties: { c: { type: 'string' } } },
+                { title: 'D', properties: { d: { type: 'string' } } },
+              ],
+            },
+          },
+        },
+      },
+      fields: { OneOfField },
+      formData: { mode: 'q', thing: {} },
+    });
+    await user.selectOptions(elementOf(node, 'select:not(#root_mode)'), 'D');
+    await user.selectOptions(elementOf(node, '#root_mode'), 'p');
+
+    await user.type(elementOf(node, '#root_thing_e'), 'abc');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ mode: 'p', thing: { e: 'abc' } });
+  });
+
+  it('keeps the option’s data under liveOmit when the user moves its array item', async () => {
+    const { node, onChange } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { list: { type: 'array', items: schemaWith({ type: 'string' }).properties?.thing as RJSFSchema } },
+      },
+      fields: { OneOfField },
+      formData: { list: [{ y: 'keep' }, { e: 'q' }] },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    await user.click(node.querySelectorAll<HTMLElement>('.rjsf-array-item-move-up')[1]);
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ list: [{ e: 'q' }, { y: 'keep' }] });
+  });
+});
