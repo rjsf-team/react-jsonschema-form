@@ -40,6 +40,7 @@ import shallowAllOfMerge, {
   mergeOptionLists,
   markedAs,
   sourcesOfOption,
+  takesKey,
   withoutInPlaceKeys,
 } from '../shallowAllOfMerge.ts';
 import type { KeepsOpen } from '../shallowAllOfMerge.ts';
@@ -395,22 +396,25 @@ export function conditionReads<S extends StrictRJSFSchema>(condition: S): readon
 }
 
 /** Returns the keys the `properties` and `required` of the condition `id` name, through its `$ref`s, `allOf` entries,
- * `anyOf`/`oneOf` options and `not`, which a closing branch leaves in place so the user can change the data that took it
+ * `anyOf`/`oneOf` options and `not`, which a closing branch leaves in place so the user can change the data that took
+ * it. With `declaredOnly`, only those its `properties` declare, which an `unevaluatedProperties: false` beside them
+ * lets through, the `required` and `not` left out
  */
 function conditionNames<S extends StrictRJSFSchema>(
   graph: SchemaGraph<S>,
   id: NodeId,
+  declaredOnly = false,
   seen = new Set<NodeId>(),
 ): string[] {
   seen.add(id);
   return scopeOf<S>(graph, id, 'unconditional').flatMap(({ id: at, raw: { properties, required } }) => [
     ...Object.keys(isObject(properties) ? properties : {}),
-    ...(Array.isArray(required) ? required : []),
+    ...(Array.isArray(required) && !declaredOnly ? required : []),
     ...[...graph.subschemas(at, ANY_OF_KEY), ...graph.subschemas(at, ONE_OF_KEY)]
       .map(([, sub]) => sub)
-      .concat(graph.child(at, NOT_KEY) ?? [])
+      .concat((declaredOnly ? undefined : graph.child(at, NOT_KEY)) ?? [])
       .filter((sub) => !seen.has(sub))
-      .flatMap((sub) => conditionNames(graph, sub, seen)),
+      .flatMap((sub) => conditionNames(graph, sub, declaredOnly, seen)),
   ]);
 }
 
@@ -1325,7 +1329,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       } else if (part !== undefined && scope.length > 0) {
         const written = this.writtenAt(seed.node);
         if (scope.some((step) => step.startsWith('b'))) {
-          this.pushClosers(written, this.parentConditionNames(seed.node, scope));
+          // The closers the seed's own expansion pushed, as its `allOf` members, apply only where the branch does too
+          this.pushClosers([...this.closers.splice(closers), ...written], this.parentConditionNames(seed.node, scope));
         } else {
           this.closers.push(...written);
         }
@@ -1346,7 +1351,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
             ({ list, selected }) => selected !== undefined && list === Reflect.get(merged.schema, keyword),
           ),
       );
-      closeOver(merged.schema, this.closers, keywords, this.keepsOpen());
+      closeOver(merged.schema, this.closers, keywords, this.keepsOpen(), [...this.keptKeys()]);
     }
     return {
       graph: this.graph,
@@ -1617,8 +1622,13 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
    * too; upgrade if such a definition has to close a key some condition names
    */
   private keepsOpen(closers: readonly object[] = []): KeepsOpen {
-    const kept = new Set([...this.closers, ...closers].flatMap((closer) => this.conditionKeys.get(closer) ?? []));
+    const kept = this.keptKeys(closers);
     return (closer, key) => kept.has(key) && this.conditionKeys.has(closer);
+  }
+
+  /** Returns the keys the conditions of the taken branches and dependencies applying the closers name */
+  private keptKeys(closers: readonly object[] = []): Set<string> {
+    return new Set([...this.closers, ...closers].flatMap((closer) => this.conditionKeys.get(closer) ?? []));
   }
 
   /** Returns the keys the condition of each parent's `then`/`else` in `scope` names under the property it declares as
@@ -1723,6 +1733,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
           listClosers,
           keyword === ONE_OF_KEY,
           this.keepsOpen(listClosers),
+          [...this.keptKeys(listClosers)].filter((key) => !takesKey(merged, key)),
         );
         if (options !== undefined) {
           Reflect.set(
@@ -1934,14 +1945,34 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
   ): Part<S> {
     const anyOf = this.chooseOption(ANY_OF_KEY, anyOfList, true);
     const oneOf = this.chooseOption(ONE_OF_KEY, oneOfList, true);
-    // The first option stands in where the data matches none, so an option closes the field only where the data holds it
-    for (const { id } of [anyOf, oneOf].filter((chosen) => chosen !== undefined)) {
-      const written = this.writtenAt(id);
+    // The first option stands in where the data matches none, so an option closes the field only where the data holds
+    // it, and the data can switch to another option, so only where every other option closes it too, leaving the keys
+    // they declare. A `false` option, which no data switches to, closes it, and one beside an `additionalProperties`,
+    // which takes every key, doesn't. shortcut: the keys another option's `patternProperties` take aren't kept; upgrade
+    // if a dependency's closing options have to keep those
+    const closes = (option: NodeId) => {
+      const node = this.graph.node(option);
+      const written = this.writtenAt(option);
+      return node.kind === 'boolean'
+        ? !node.value
+        : written.some((schema) => Reflect.get(schema, UNEVALUATED_PROPERTIES_KEY) === false) &&
+            written.every((schema) => Reflect.get(schema, ADDITIONAL_PROPERTIES_KEY) == null);
+    };
+    for (const [chosen, list, keyword] of [
+      [anyOf, anyOfList, ANY_OF_KEY],
+      [oneOf, oneOfList, ONE_OF_KEY],
+    ] as const) {
+      const options = chosen && list ? this.graph.subschemas(list.node.id, keyword).map(([, option]) => option) : [];
       if (
-        written.some((schema) => Reflect.get(schema, UNEVALUATED_PROPERTIES_KEY) === false) &&
-        this.context.validator.isValid(targetOf(this.graph, id), this.depData, this.graph.rawRoot)
+        chosen !== undefined &&
+        options.every(closes) &&
+        this.context.validator.isValid(targetOf(this.graph, chosen.id), this.depData, this.graph.rawRoot)
       ) {
-        this.pushClosers(written, [key]);
+        const others = options.filter((option) => option !== chosen.id);
+        this.pushClosers(this.writtenAt(chosen.id), [
+          key,
+          ...others.flatMap((option) => conditionNames(this.graph, option, true)),
+        ]);
       }
     }
     let next = withoutList(part, ANY_OF_KEY, anyOf !== undefined);
