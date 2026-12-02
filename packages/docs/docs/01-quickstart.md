@@ -22,7 +22,7 @@ export default function App() {
 }
 ```
 
-To show `App` in a React app without a framework, such as one made with Vite, render it with `createRoot(document.getElementById('root')!).render(<App />)` from `react-dom/client`.
+To show `App` in a React app without a framework, such as one made with Vite, render it with `createRoot(document.getElementById('root')!).render(<App />)` from `react-dom/client` (leave out the `!` in a JavaScript entry such as `main.jsx`).
 
 You can also render an object with multiple fields with the below schema:
 
