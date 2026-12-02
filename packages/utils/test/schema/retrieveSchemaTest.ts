@@ -4311,6 +4311,96 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           expect(retrieveSchema({ validator: testValidator }, schema, schema, { k: 'x' })).toMatchObject(merged);
         }
       });
+      describe('a property a branch redeclares', () => {
+        type ApplyBranch = (branch: RJSFSchema) => RJSFSchema;
+        const branchCases: [string, ApplyBranch, boolean | undefined][] = [
+          ['a dependencies entry', (branch) => ({ dependencies: { k: { properties: { p: branch } } } }), undefined],
+          [
+            'a dependentSchemas entry',
+            (branch) => ({ dependentSchemas: { k: { properties: { p: branch } } } }),
+            undefined,
+          ],
+          ['a then', (branch) => ({ if: { required: ['q'] }, then: { properties: { p: branch } } }), true],
+          ['an else', (branch) => ({ if: { required: ['q'] }, else: { properties: { p: branch } } }), false],
+        ];
+        const propertyOf = (
+          own: RJSFSchema,
+          branch: RJSFSchema,
+          apply: ApplyBranch,
+          conditionAnswer: boolean | undefined,
+        ) => {
+          if (conditionAnswer !== undefined) {
+            testValidator.setReturnValues({ isValid: [conditionAnswer] });
+          }
+          try {
+            const schema: RJSFSchema = {
+              type: 'object',
+              properties: { k: string, p: own },
+              ...apply(branch),
+            };
+            return retrieveSchema({ validator: testValidator }, schema, schema, { k: '1', p: {} }).properties?.p;
+          } finally {
+            if (conditionAnswer !== undefined) {
+              testValidator.reset?.();
+            }
+          }
+        };
+
+        it.each(branchCases)('keeps both nested allOf lists of %s', (_, apply, conditionAnswer) => {
+          expect(
+            propertyOf({ allOf: [{ required: ['a'] }] }, { allOf: [{ required: ['b'] }] }, apply, conditionAnswer),
+          ).toMatchObject({ allOf: [{ required: ['a'] }, { required: ['b'] }] });
+        });
+
+        it.each(branchCases)('keeps both nested not schemas of %s', (_, apply, conditionAnswer) => {
+          expect(
+            propertyOf({ not: { required: ['a'] } }, { not: { required: ['b'] } }, apply, conditionAnswer),
+          ).toMatchObject({ allOf: [{ not: { required: ['a'] } }, { not: { required: ['b'] } }] });
+        });
+
+        it.each(branchCases)('joins the dependentRequired lists of %s', (_, apply, conditionAnswer) => {
+          expect(
+            propertyOf(
+              { dependentRequired: { x: ['a'] } },
+              { dependentRequired: { x: ['b'] } },
+              apply,
+              conditionAnswer,
+            ),
+          ).toMatchObject({ dependentRequired: { x: ['a', 'b'] } });
+        });
+
+        it('appends the not schemas of a property whose allOf lists join', () => {
+          expect(
+            propertyOf(
+              { allOf: [{ minLength: 1 }], not: { required: ['a'] } },
+              { allOf: [{ minLength: 2 }], not: { required: ['b'] } },
+              branchCases[0][1],
+              undefined,
+            ),
+          ).toMatchObject({
+            allOf: [{ minLength: 1 }, { minLength: 2 }, { not: { required: ['a'] } }, { not: { required: ['b'] } }],
+          });
+        });
+
+        it('leaves a dependentRequired value that is not a list as the branch writes it', () => {
+          expect(
+            propertyOf(
+              looseSchema({ dependentRequired: { x: 'not a list' } }),
+              { dependentRequired: { x: ['b'] } },
+              branchCases[0][1],
+              undefined,
+            ),
+          ).toMatchObject({ dependentRequired: { x: ['b'] } });
+          expect(
+            propertyOf(
+              { dependentRequired: { x: ['a'] } },
+              looseSchema({ dependentRequired: { x: 'not a list' } }),
+              branchCases[0][1],
+              undefined,
+            ),
+          ).toMatchObject({ dependentRequired: { x: 'not a list' } });
+        });
+      });
       describe('the lists of a dependentSchemas entry the form applies', () => {
         const pets = { enum: ['No', 'One', 'More', 'Both'] };
         const options: RJSFSchema[] = [
