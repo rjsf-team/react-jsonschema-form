@@ -1,4 +1,4 @@
-import { createSchemaUtils, isObject, noop, omitExtraData } from '../../src/index.ts';
+import { createSchemaUtils, isObject, noop, omitExtraData, retrieveSchema } from '../../src/index.ts';
 import type { FormFieldState, RJSFSchema } from '../../src/index.ts';
 import { isValueEmpty } from '../../src/schema/omitExtraData.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
@@ -2395,6 +2395,54 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           x: '1',
           y: { q: '1' },
         });
+      });
+    });
+
+    describe('a dependentSchemas entry of a field whose parent hands it out as written', () => {
+      const string = { type: 'string' } as const;
+      // `b` is declared by the entry of `a` alone, so the plan of the field decides it, and `x` by no schema
+      const inner: RJSFSchema = {
+        type: 'object',
+        properties: { a: string },
+        patternProperties: { '^x$': string },
+        additionalProperties: false,
+        dependentSchemas: {
+          a: { properties: { b: string } },
+          b: { properties: { d: string } },
+          x: { properties: { c: string } },
+        },
+      };
+      const value = { a: '1', b: '1', d: 'D', x: '1', c: 'C' };
+      const kept = { a: '1', b: '1', d: 'D', x: '1' };
+      const row: RJSFSchema = { type: 'object', properties: { p: inner } };
+
+      it.each<[string, RJSFSchema, unknown, unknown]>([
+        ['a property', row, { p: value }, { p: kept }],
+        ['the items', { type: 'array', items: inner }, [value, value], [kept, kept]],
+        ['the additionalProperties', { type: 'object', additionalProperties: inner }, { p: value }, { p: kept }],
+        [
+          'the definition a $ref holding nothing else names',
+          { type: 'array', items: { $ref: '#/$defs/Inner' }, $defs: { Inner: inner } },
+          [value],
+          [kept],
+        ],
+        [
+          "a property of a $ref's definition",
+          { type: 'array', items: { $ref: '#/$defs/Row' }, $defs: { Row: row } },
+          [{ p: value }],
+          [{ p: kept }],
+        ],
+      ])('applies the entries the form reads in %s', (_, schema, formData, expected) => {
+        expect(omitExtraData({ validator: testValidator }, schema, schema, formData)).toEqual(expected);
+      });
+
+      it('applies the entries the form reads in a property of a schema retrieveSchema() handed out', () => {
+        const retrieved = retrieveSchema({ validator: testValidator }, row, row, { p: value });
+        expect(omitExtraData({ validator: testValidator }, retrieved, retrieved, { p: value })).toEqual({ p: kept });
+      });
+
+      it('applies the entries the form reads in a property of a schema the root does not hold', () => {
+        expect(omitExtraData({ validator: testValidator }, row, { ...row }, { p: value })).toEqual({ p: kept });
       });
     });
 

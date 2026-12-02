@@ -14,6 +14,7 @@ import {
   ELSE_KEY,
   IF_KEY,
   ONE_OF_KEY,
+  PATTERN_PROPERTIES_KEY,
   REF_KEY,
   THEN_KEY,
 } from '../constants.ts';
@@ -49,6 +50,7 @@ import retrieveSchema, {
   conditionHolds,
   fieldOf,
   joinOptionExtraKeys,
+  mergesOwnSubschemas,
   resolveOwnRef,
   planFieldFor,
 } from './retrieveSchema.ts';
@@ -221,7 +223,8 @@ export default function omitExtraData<
 
   /** Returns the field the form renders `value`, a child of the value of `parent`, with: the schema `pick` reads off
    * `parent` retrieved, or `own`, the schema `omit()` applies to the child, where the retrieved parent hands out none.
-   * A child `omit()` applies no schema object to asks for no field
+   * A parent of the root graph that merges nothing and declares `own` there hands out `own`'s field as written, so it
+   * is not retrieved to ask. A child `omit()` applies no schema object to asks for no field
    */
   function childField(
     parent: FormField<S>,
@@ -233,6 +236,18 @@ export default function omitExtraData<
       return undefined;
     }
     return formField(() => {
+      const written = parent.schema();
+      if (
+        pick(written) === own &&
+        !mergesOwnSubschemas(written) &&
+        [REF_KEY, ANY_OF_KEY, ONE_OF_KEY, PATTERN_PROPERTIES_KEY].every(
+          (keyword) => !Object.hasOwn(written, keyword),
+        ) &&
+        provenanceOf<S>(written) === undefined &&
+        parseSchemaGraph<S>(rootSchema).byObject(written) !== undefined
+      ) {
+        return own;
+      }
       const handedOut = pick(parent.retrieved());
       return isSchemaObject<S>(handedOut) ? handedOut : own;
     }, value);
@@ -602,9 +617,19 @@ export default function omitExtraData<
    * against the `properties` of the node providing them, which is the node itself where it holds no `$ref`, so only a
    * node of the root graph is read at once. A schema `retrieveSchema()` handed out is planned as the field it came
    * from, and a copy merged here, such as a property an `allOf` entry of the object declares too, holds the
-   * `properties` of several declarations; both are left to the plan, as is an entry another schema holds
+   * `properties` of several declarations; both are left to the plan, as is an entry another schema holds. A `$ref`
+   * holding nothing but annotations provides the `properties` and entries of the node it resolves to, so it is judged
+   * by that node
    */
-  function isReadAtOnce(schemaDef: S, source: Record<string, unknown>, key: string, entry: unknown): boolean {
+  function isReadAtOnce(written: S, source: Record<string, unknown>, key: string, entry: unknown): boolean {
+    const graph = parseSchemaGraph<S>(rootSchema);
+    const id = graph.byObject(written);
+    const node = id === undefined ? undefined : graph.node(id);
+    const target = node?.kind === 'schema' && node.pureRef && node.ref !== undefined ? graph.node(node.ref) : node;
+    if (target?.kind !== 'schema') {
+      return false;
+    }
+    const schemaDef = target.raw;
     const entries: unknown = schemaDef[DEPENDENT_SCHEMAS_KEY];
     const { properties } = schemaDef;
     return (
@@ -613,7 +638,6 @@ export default function omitExtraData<
       source[key] !== undefined &&
       !(REF_KEY in schemaDef) &&
       provenanceOf<S>(schemaDef) === undefined &&
-      parseSchemaGraph<S>(rootSchema).byObject(schemaDef) !== undefined &&
       (!isObject(properties) || Object.hasOwn(properties, key))
     );
   }
