@@ -631,24 +631,47 @@ function scopedPart<S extends StrictRJSFSchema>(part: Part<S>, step: string): Pa
   return { ...part, chains: part.chains.map((chain) => scopedChain(chain, step)) };
 }
 
-/** Sets on `merged`, the `mergeSchemas()` of `branch` over `own`, the `required` of both, there and in each subschema
+/** Sets on `merged`, the `mergeSchemas()` of `branch` over `own`, what both constrain, there and in each subschema
  * both declare of a property, a pattern, the extra keys, the items or a dependency's key, at any depth: the two
  * describe one value, which has to hold the keys both require, where `mergeSchemas()` joins the two lists only for a
  * schema it reads as an object's, since it also merges values that are no schemas. It builds anew every object both
  * hold, so those are set on in place
  */
-function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
+function joinSchemaConstraints(own: unknown, branch: unknown, merged: unknown): void {
   if (!isObject(own) || !isObject(branch) || !isObject(merged)) {
     return;
   }
   if (Array.isArray(own.required) && Array.isArray(branch.required)) {
     Reflect.set(merged, 'required', [...new Set([...own.required, ...branch.required])]);
   }
+  if (Array.isArray(own[ALL_OF_KEY]) && Array.isArray(branch[ALL_OF_KEY])) {
+    Reflect.set(merged, ALL_OF_KEY, [...own[ALL_OF_KEY], ...branch[ALL_OF_KEY]]);
+  }
+  const [ownRequired, branchRequired, mergedRequired] = [own, branch, merged].map(
+    (schema) => schema[DEPENDENT_REQUIRED_KEY],
+  );
+  if (isObject(ownRequired) && isObject(branchRequired) && isObject(mergedRequired)) {
+    for (const key of Object.keys(branchRequired).filter((name) => Object.hasOwn(ownRequired, name))) {
+      const [ownList, branchList] = [ownRequired[key], branchRequired[key]];
+      if (Array.isArray(ownList) && Array.isArray(branchList)) {
+        Reflect.set(mergedRequired, key, [...new Set([...ownList, ...branchList])]);
+      }
+    }
+  }
+  if (Object.hasOwn(own, NOT_KEY) && Object.hasOwn(branch, NOT_KEY)) {
+    const allOf = merged[ALL_OF_KEY];
+    Reflect.set(merged, ALL_OF_KEY, [
+      ...(Array.isArray(allOf) ? allOf : []),
+      { [NOT_KEY]: own[NOT_KEY] },
+      { [NOT_KEY]: branch[NOT_KEY] },
+    ]);
+    Reflect.deleteProperty(merged, NOT_KEY);
+  }
   for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, ...DEPENDENT_SCHEMA_KEYWORDS]) {
     const [holders, others, mergedHolders] = [own, branch, merged].map((schema) => schema[keyword]);
     if (isObject(holders) && isObject(others) && isObject(mergedHolders)) {
       for (const key of Object.keys(others).filter((name) => Object.hasOwn(holders, name))) {
-        joinRequired(holders[key], others[key], mergedHolders[key]);
+        joinSchemaConstraints(holders[key], others[key], mergedHolders[key]);
       }
     }
   }
@@ -659,17 +682,17 @@ function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
     ADDITIONAL_ITEMS_KEY,
     UNEVALUATED_ITEMS_KEY,
   ]) {
-    joinRequired(own[keyword], branch[keyword], merged[keyword]);
+    joinSchemaConstraints(own[keyword], branch[keyword], merged[keyword]);
   }
 }
 
-/** Merges `branch` into `part` with `mergeSchemas()`, the branch's keywords winning but for the `required` lists, see
- * `joinRequired()`, keeping the `RJSF_REF_KEY` of `part` when it has one, so the merged schema is still named after
- * the field's own `$ref`
+/** Merges `branch` into `part` with `mergeSchemas()`, the branch's keywords winning but for the constraints of both,
+ * see `joinSchemaConstraints()`, keeping the `RJSF_REF_KEY` of `part` when it has one, so the merged schema is still
+ * named after the field's own `$ref`
  */
 function mergeOver<S extends StrictRJSFSchema>(part: Part<S>, branch: Part<S>): Part<S> {
   const merged = mergeSchemas(part.schema, branch.schema);
-  joinRequired(part.schema, branch.schema, merged);
+  joinSchemaConstraints(part.schema, branch.schema, merged);
   const schema = markedAs(schemaFrom(part.schema, merged), part.schema);
   const ownRef: unknown = Reflect.get(part.schema, RJSF_REF_KEY);
   if (ownRef !== undefined) {
