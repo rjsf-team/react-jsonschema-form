@@ -24,7 +24,9 @@ const schema: RJSFSchema = {
   },
 };
 
-render(<Form schema={schema} validator={validator} useFallbackUiForUnsupportedType />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} useFallbackUiForUnsupportedType />;
+}
 ```
 
 - On the rendered page, these fields now show a type selector. v6 rendered the first listed type, or the type the data held, with no way to switch.
