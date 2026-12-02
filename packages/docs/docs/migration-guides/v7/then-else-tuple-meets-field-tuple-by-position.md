@@ -1,6 +1,6 @@
 ---
 title: A tuple in a then or else is met with the field's tuple position by position
-description: "A tuple a `then`, `else` or `dependencies` schema declares for an array used to replace the array's own, and now each position takes both, or the other side's rest past one's end. Close a shorter branch tuple with `additionalItems: false` to keep it short."
+description: "A tuple a `then`, `else` or `dependencies` schema declares replaced the array's own, and now each position takes both, or the other side's rest past its end. Close a shorter branch tuple with `additionalItems: false` (`items: false` beside `prefixItems`)."
 packages: ['@rjsf/core', '@rjsf/utils']
 uses: [form, utils-api, ui-schema]
 schema: [arrays, defaults]
@@ -12,7 +12,7 @@ related: [then-else-option-list-merges-with-field-options]
 
 - In your schema: an array field with a tuple, `items` as a list or `prefixItems`, and a `then`, `else` or `dependencies` schema declaring a shorter tuple for it under the same keyword, on the field or on a parent object, as `then: { properties: { p: { items: [{ title: 'Short name' }] } } }`.
 - In your schema: such a field with `additionalItems`, or `items` beside `prefixItems`, whose branch declares a longer tuple than the field's own, on the field or on a parent object, as `then: { items: [{}, { title: 'Width' }] }` for a field with one position.
-- In your code or tests: `retrieveSchema()` results for such a field, `getDefaultFormState()` results holding its default, or assertions on the rows it renders.
+- In your code or tests: `retrieveSchema()` results for any array field whose branch declares a tuple under the same keyword, whatever its length, since each position now keeps the field's own constraints; `getDefaultFormState()` results holding the default of a field the bullets above describe; or assertions on the rows such a field renders.
 - In your uiSchema: a `uiSchema.additionalItems` entry on such a field whose branch also declares `additionalItems`.
 - On the rendered page: the field renders its own positions past a shorter branch tuple, where it rendered only the branch's, and renders a position only a longer branch tuple declares with the type of the field's `additionalItems`.
 
