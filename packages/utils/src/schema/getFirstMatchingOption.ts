@@ -1,4 +1,12 @@
-import { CONST_KEY, ENUM_KEY } from '../constants.ts';
+import {
+  ADDITIONAL_PROPERTIES_KEY,
+  ALL_OF_KEY,
+  CONST_KEY,
+  ENUM_KEY,
+  PATTERN_PROPERTIES_KEY,
+  PROPERTIES_KEY,
+  REF_KEY,
+} from '../constants.ts';
 import guessType from '../guessType.ts';
 import { isSchemaObject } from '../isObject.ts';
 import { getByPath } from '../pathUtils.ts';
@@ -225,8 +233,24 @@ export function optionMatches<S extends StrictRJSFSchema = RJSFSchema, F extends
   // key of doesn't take any data
   const [only] = validated;
   const declaring = validated.length === 1 && typeof only === 'object' ? only : { graph, node };
+  // A pair a closer left no key of holds the keys the options it was built from declare, as a closed copy of one does.
+  // A closer strips only the pair's own keys, so one holding a `$ref` or an `allOf` keeps what those declare
+  const declared = graph.node(node);
+  const keyed = validated.filter(
+    (source): source is Exclude<OptionNode<S>, boolean> =>
+      typeof source === 'object' && declaresProperties(source.graph, source.node),
+  );
+  const emptied =
+    validated.length > 1 &&
+    keyed.length > 0 &&
+    declared.kind === 'schema' &&
+    [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, ADDITIONAL_PROPERTIES_KEY, REF_KEY, ALL_OF_KEY].every(
+      (key) => !Object.hasOwn(declared.raw, key),
+    );
   return (
-    holdsDeclaredKey(context, declaring.graph, declaring.node, formData) &&
+    (emptied
+      ? keyed.some((source) => holdsDeclaredKey(context, source.graph, source.node, formData))
+      : holdsDeclaredKey(context, declaring.graph, declaring.node, formData)) &&
     validated.every(
       (source) =>
         source === true ||

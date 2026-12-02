@@ -440,15 +440,16 @@ export function takesKey({ properties, patternProperties }: JSONSchema7, key: st
 }
 
 /** Returns `open` without the `properties`, `patternProperties` and `additionalProperties` one of `closers`, each an
- * `unevaluatedProperties: false` that sees only its own subschemas, rejects (see `rejects()`), but for a property a
- * closer rejecting it keeps open, see `KeepsOpen`, and an `additionalProperties` that alone takes one of `kept` such a
- * closer keeps open
+ * `unevaluatedProperties: false` that sees only its own subschemas, rejects (see `rejects()`), but for a property or
+ * pattern a closer rejecting it keeps open, see `KeepsOpen`, and an `additionalProperties` that alone takes one of
+ * `kept` such a closer keeps open and that isn't one of `owned`, which the schema beside `open` takes
  */
 function withoutRejected(
   open: JSONSchema7Definition,
   closers: readonly JSONSchema7[],
   keeps: KeepsOpen = keepsNone,
   kept: readonly string[] = [],
+  owned: readonly string[] = [],
 ): JSONSchema7Definition {
   if (typeof open !== 'object' || closers.length === 0) {
     return open;
@@ -467,13 +468,29 @@ function withoutRejected(
           ),
       ),
   );
-  const extra = kept.filter((key) => !takesKey(open, key));
+  const extra = kept.filter((key) => !takesKey(open, key) && !owned.includes(key));
   const seen = {
     properties: keptProperties.length > 0 ? Object.fromEntries(keptProperties) : undefined,
-    // A pattern meets each closer as `meeting()` meets one, so a key it shares with a closer's pattern keeps its schema
+    // A pattern meets each closer as `meeting()` meets one, so a key it shares with a closer's pattern keeps its schema,
+    // but for one taking a key the closer keeps open
     patternProperties: closers.reduce<JSONSchema7['patternProperties']>((patterns, closer) => {
-      const met = patterns && meeting({ patternProperties: patterns }, closer).patternProperties;
-      return met && Object.keys(met).length > 0 ? met : undefined;
+      const keepsPattern = (pattern: string) =>
+        kept.some((key) => keeps(closer, key) && patternRegExp(pattern).test(key));
+      const met =
+        patterns &&
+        meeting(
+          {
+            patternProperties: Object.fromEntries(
+              Object.entries(patterns).filter(([pattern]) => !keepsPattern(pattern)),
+            ),
+          },
+          closer,
+        ).patternProperties;
+      const result = patterns && {
+        ...met,
+        ...Object.fromEntries(Object.entries(patterns).filter(([pattern]) => keepsPattern(pattern))),
+      };
+      return result && Object.keys(result).length > 0 ? result : undefined;
     }, patternProperties),
     // A `false` closes what the entry does, and says so to a reader that knows no `unevaluatedProperties`
     additionalProperties:
@@ -553,13 +570,14 @@ function closedBy(
   closers: readonly JSONSchema7[],
   keeps: KeepsOpen = keepsNone,
   kept: readonly string[] = [],
+  owned: readonly string[] = [],
 ): JSONSchema7Definition {
   const isFalse = (closer: JSONSchema7) => Reflect.get(closer, 'unevaluatedProperties') === false;
   return closers
     .filter((closer) => !isFalse(closer))
     .reduce(
       (result, closer) => (typeof result === 'object' ? meeting(result, closer) : result),
-      withoutRejected(open, closers.filter(isFalse), keeps, kept),
+      withoutRejected(open, closers.filter(isFalse), keeps, kept, owned),
     );
 }
 
@@ -606,17 +624,21 @@ export function closeOver(
         updates.push([key, value]);
       }
     }
-    const unowned = kept.filter((key) => !takesKey(own as JSONSchema7, key));
+    const owned = kept.filter((key) => takesKey(own as JSONSchema7, key));
     for (const keyword of keywords.filter((key) => Array.isArray(Reflect.get(schema, key)))) {
       const list = Reflect.get(schema, keyword) as JSONSchema7Definition[];
       let changed = false;
       const closed = list.map((option) => {
-        const result = withoutRejected(option, closing, keeps, unowned);
+        const result = withoutRejected(option, closing, keeps, kept, owned);
         if (deepEquals(result, option)) {
           return option;
         }
         changed = true;
         optionSources.set(result as object, optionSources.get(option as object) ?? [option]);
+        // A copy of a pair a branch's list built is labelled as that pair is, see `isBranchBuilt()`
+        if (branchBuilt.has(option as object)) {
+          branchBuilt.add(result as object);
+        }
         return result;
       });
       if (changed) {
@@ -865,8 +887,9 @@ export function mergedPair(
  *        `allOf` entries and branches beside the object's own keywords, whose own `unevaluatedProperties` sees every option
  * @param [exclusive=true] - Whether the lists are `oneOf` lists, whose data meets exactly one option of each
  * @param [keepsOpen] - The keys each of `closers` leaves in place, see `KeepsOpen`
- * @param [keptKeys] - The keys `keepsOpen` leaves in place that the object's own keys don't take, whose
- *        `additionalProperties` a pair keeps where it alone takes one
+ * @param [keptKeys] - The keys `keepsOpen` leaves in place, whose pattern a pair keeps, and whose
+ *        `additionalProperties` it keeps where that alone takes one the object's own keys don't
+ * @param [ownedKeys] - Those of `keptKeys` the object's own keys take
  * @returns - The options, or undefined where no pair merges, which the merge rejects
  */
 export function mergeOptionLists(
@@ -886,6 +909,7 @@ export function mergeOptionLists(
   exclusive = true,
   keepsOpen: KeepsOpen = keepsNone,
   keptKeys: readonly string[] = [],
+  ownedKeys: readonly string[] = [],
 ): MergedOption[] | undefined {
   const outside = inPlaceResolved(beside, resolve);
   // The annotations an option reads as: its own over those of the definition a written option naming its `$ref` reads
@@ -1058,7 +1082,7 @@ export function mergeOptionLists(
             : echoed;
         let paired = offered ? pair(left.option, echoPart, outside, unchecked, resolve) : undefined;
         try {
-          paired = paired === undefined ? undefined : closedBy(paired, closing, keeps, keptKeys);
+          paired = paired === undefined ? undefined : closedBy(paired, closing, keeps, keptKeys, ownedKeys);
         } catch {
           // A closer the pair can't be read against, as one holding a pattern that is no regular expression, rejects it
           paired = undefined;

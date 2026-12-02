@@ -1612,6 +1612,19 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
             ['locked'],
           ],
           [
+            "then's pattern",
+            {
+              properties: { p: { type: 'object', properties: { locked: { type: 'boolean' }, note: string } } },
+              if: {
+                properties: { p: { properties: { locked: { const: true } }, required: ['locked'] } },
+                required: ['p'],
+              },
+              then: { patternProperties: { '^p$': { unevaluatedProperties: false } } },
+            },
+            { p: { locked: true } },
+            ['locked'],
+          ],
+          [
             'nested then',
             {
               properties: { p: { type: 'object', properties: { locked: { type: 'boolean' }, note: string } } },
@@ -1712,7 +1725,8 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
               dependencies: {
                 a: {
                   oneOf: [
-                    { properties: { b: {} }, unevaluatedProperties: false },
+                    // A pattern, not a property, evaluates the key, which leaves the list keyless
+                    { properties: { b: {} }, patternProperties: { '^a$': {} }, unevaluatedProperties: false },
                     { properties: { c: {} }, required: ['c'] },
                   ],
                 },
@@ -1727,7 +1741,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
               dependencies: {
                 a: {
                   anyOf: [
-                    { properties: { b: {} }, unevaluatedProperties: false },
+                    { properties: { a: {}, b: {} }, unevaluatedProperties: false },
                     { properties: { c: {} }, unevaluatedProperties: false },
                   ],
                 },
@@ -1742,7 +1756,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
               dependencies: {
                 a: {
                   anyOf: [
-                    { properties: { b: {} }, unevaluatedProperties: false },
+                    { properties: { a: {}, b: {} }, unevaluatedProperties: false },
                     { required: ['c'], not: { required: ['c'] }, unevaluatedProperties: false },
                   ],
                 },
@@ -1757,7 +1771,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
               dependencies: {
                 a: {
                   anyOf: [
-                    { properties: { b: {} }, unevaluatedProperties: false },
+                    { properties: { a: {}, b: {} }, unevaluatedProperties: false },
                     { required: ['c'], additionalProperties: true, unevaluatedProperties: false },
                   ],
                 },
@@ -1771,6 +1785,69 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
             { dependencies: { a: { anyOf: [{ properties: { a: {}, b: {} }, unevaluatedProperties: false }, false] } } },
             { a: 'x' },
             ['a', 'b'],
+          ],
+          [
+            "a dependency's anyOf option closing the object keeps the keys another option takes from no other closer, as a closing then",
+            {
+              properties: { a: string, b: string, c: string, d: string },
+              dependencies: {
+                a: {
+                  anyOf: [
+                    { properties: { a: {}, b: {}, d: {} }, unevaluatedProperties: false },
+                    { properties: { a: {}, c: {}, d: {} }, unevaluatedProperties: false },
+                  ],
+                },
+              },
+              if: { required: ['d'] },
+              then: { properties: { a: {}, d: {} }, unevaluatedProperties: false },
+            },
+            { a: 'x', d: 'y' },
+            ['a', 'd'],
+          ],
+          [
+            "a definition two dependencies' anyOf options name keeps only the keys both lists can switch to",
+            {
+              $defs: { S: { properties: { a: {}, e: {}, b: {} }, unevaluatedProperties: false } },
+              properties: { a: string, e: string, b: string, c: string, f: string },
+              dependencies: {
+                a: {
+                  anyOf: [{ $ref: '#/$defs/S' }, { properties: { a: {}, e: {}, c: {} }, unevaluatedProperties: false }],
+                },
+                e: {
+                  anyOf: [{ $ref: '#/$defs/S' }, { properties: { a: {}, e: {}, f: {} }, unevaluatedProperties: false }],
+                },
+              },
+            },
+            { a: 'x', e: 'y' },
+            ['a', 'e', 'b'],
+          ],
+          [
+            "a definition an allOf entry and a dependency's anyOf option both name drops the keys the other option declares",
+            {
+              $defs: { S: { properties: { a: {}, b: {} }, unevaluatedProperties: false } },
+              allOf: [{ $ref: '#/$defs/S' }],
+              dependencies: {
+                a: { anyOf: [{ $ref: '#/$defs/S' }, { properties: { a: {}, c: {} }, unevaluatedProperties: false }] },
+              },
+            },
+            { a: 'x' },
+            ['a', 'b'],
+          ],
+          [
+            "a definition a then and a dependency's anyOf option both name drops the keys the other option declares",
+            {
+              $defs: { S: { properties: { a: {}, b: {}, d: {} }, unevaluatedProperties: false } },
+              properties: { a: string, b: string, c: string, d: string },
+              dependencies: {
+                a: {
+                  anyOf: [{ $ref: '#/$defs/S' }, { properties: { a: {}, c: {}, d: {} }, unevaluatedProperties: false }],
+                },
+              },
+              if: { required: ['d'] },
+              then: { $ref: '#/$defs/S' },
+            },
+            { a: 'x', d: 'y' },
+            ['a', 'b', 'd'],
           ],
           [
             "an allOf entry closing the object drops the key a closing branch's if reads",
@@ -1804,6 +1881,31 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           expect(
             field({ ...schema, patternProperties: { '^fl': string } }, { flag: 'x' }).additionalProperties,
           ).toBeUndefined();
+        });
+        it("keeps the pattern that alone takes the key a closing then's if reads", () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { b: string },
+            patternProperties: { '^x': string, '^y': string },
+            if: { required: ['x1'] },
+            then: { properties: { b: {} }, unevaluatedProperties: false },
+          };
+          const retrieved = field(schema, { x1: 'v' });
+          // The data's key renders from the pattern kept for it
+          expect(Object.keys(retrieved.properties ?? {})).toEqual(['b', 'x1']);
+          expect(retrieved.patternProperties).toEqual({ '^x': string });
+        });
+        it("keeps an option's pattern taking the key a closing then's if reads where the field's own pattern takes it", () => {
+          const pattern: RJSFSchema = { patternProperties: { '^x': { minLength: 1 } } };
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { b: string },
+            patternProperties: { '^x': string },
+            anyOf: [pattern, { properties: { b: {} } }],
+            if: { required: ['x1'] },
+            then: { properties: { b: {} }, unevaluatedProperties: false },
+          };
+          expect((field(schema, { x1: 'v' }).anyOf as RJSFSchema[])[0]).toEqual(pattern);
         });
         it("keeps an option's additionalProperties only where it alone takes the key a closing then's if reads", () => {
           const option: RJSFSchema = { properties: { x: string }, additionalProperties: string };
@@ -2526,6 +2628,22 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           then: { properties: { p: { oneOf: [x('a', 'A', 'own'), x('b', 'B', 'own')] } } },
         });
         expect(renderedOptionTitles(undefined, property(schema), schema, englishStringTranslator)).toEqual(['A', 'B']);
+      });
+      it("titles a pair a then's list relabels by the then's name where a parent's closing allOf entry closes it", () => {
+        const x = (title: string, key: string): RJSFSchema => ({
+          title,
+          properties: { [key]: { type: 'string' }, x: { type: 'string' } },
+        });
+        const schema = parsed({
+          type: 'object',
+          properties: {
+            p: { type: 'object', anyOf: [x('P', 'p'), x('Q', 'q')], if: true, then: { anyOf: [x('P2', 'p')] } },
+          },
+          allOf: [{ properties: { p: { properties: { p: {}, q: {} }, unevaluatedProperties: false } } }],
+        });
+        const view = property(schema);
+        expect(read(view.anyOf)).toEqual(['P2:p']);
+        expect(renderedOptionTitles(undefined, view, schema, englishStringTranslator)?.[0]).toBe('P2');
       });
       // A parent's then is merged over the parent's own declaration of the field, and the parent's allOf entries are
       // conjoined after it, as the parent's allOf is merged into it after its then

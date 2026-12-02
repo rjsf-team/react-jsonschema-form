@@ -172,6 +172,31 @@ export default function getFirstMatchingOptionTest(testValidator: TestValidatorT
       // Each option fails at its first source, the field's own
       expect(validated).toEqual([{ $ref: '#/oneOf/0/anyOf/0' }, { $ref: '#/oneOf/0/anyOf/1' }]);
     });
+    it('matches a merged pair a closer left no key of by the keys its options declare', () => {
+      const string: RJSFSchema = { type: 'string' };
+      const root: RJSFSchema = {
+        type: 'object',
+        anyOf: [
+          { title: 'B', properties: { b: string } },
+          { title: 'C', properties: { c: string } },
+        ],
+        allOf: [{ properties: { c: {}, z: {} }, unevaluatedProperties: false }],
+        if: true,
+        then: {
+          anyOf: [
+            { title: 'Z', properties: { z: string } },
+            { title: 'W', properties: { w: string } },
+          ],
+        },
+      };
+      const { anyOf = [] } = createSchemaUtils({ validator: testValidator }, root).retrieveSchema(root, {});
+      // B, W
+      expect(anyOf[1]).toEqual({ title: 'W' });
+      const options = anyOf as RJSFSchema[];
+      expect(getFirstMatchingOption({ validator: testValidator }, { c: 'x' }, options, root)).toBe(2);
+      expect(getFirstMatchingOption({ validator: testValidator }, { other: 'x' }, options, root)).toBe(0);
+      expect(getFirstMatchingOption({ validator: testValidator }, { w: 'x' }, options, root)).toBe(1);
+    });
     it('scores an option without a key the data holds as no match, without asking the validator', () => {
       const { validated, validator } = recordingValidator();
       const options: RJSFSchema[] = [{ type: 'object', properties: { id: { enum: ['a'] } } }];

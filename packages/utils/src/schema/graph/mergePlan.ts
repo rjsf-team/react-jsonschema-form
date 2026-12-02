@@ -1289,6 +1289,10 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
   private readonly closers: object[] = [];
   /** The keys the condition of the taken branch or dependency applying each closer names, see `keepsOpen()` */
   private readonly conditionKeys = new Map<object, readonly string[]>();
+  /** For the closer at each position of `closers` a dependency's option list chose, the keys the list's other options
+   * declare, which only that application of it keeps, since only that list's data can switch to them, see `keepsOpen()`
+   */
+  private readonly switching: (readonly string[] | undefined)[] = [];
 
   constructor(
     context: SchemaContext<S, F>,
@@ -1325,14 +1329,14 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       const closers = this.closers.length;
       const part = this.expand(seed.node, seed.refPath, 'seed');
       if (scope.some((step) => step.startsWith('o'))) {
-        this.closers.length = closers;
+        this.dropClosers(closers);
       } else if (part !== undefined && scope.length > 0) {
         const written = this.writtenAt(seed.node);
         if (scope.some((step) => step.startsWith('b'))) {
           // The closers the seed's own expansion pushed, as its `allOf` members, apply only where the branch does too
-          this.pushClosers([...this.closers.splice(closers), ...written], this.parentConditionNames(seed.node, scope));
+          this.pushClosers(written, this.parentConditionNames(seed.node, scope), closers);
         } else {
-          this.closers.push(...written);
+          this.pushClosers(written);
         }
       }
       if (part === undefined) {
@@ -1522,7 +1526,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     ) {
       return part;
     }
-    this.closers.push(...this.allOfOthers(provider));
+    this.pushClosers(this.allOfOthers(provider));
     const members = this.graph.subschemas(provider.node.id, ALL_OF_KEY);
     const outer = this.enclosing;
     const outerClosing = this.closing;
@@ -1605,53 +1609,84 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     };
   }
 
-  /** Adds `written`, which a taken branch or dependency whose condition names `keeps` applies, to the closers, see
-   * `keepsOpen()`
+  /** Adds `written` to the closers: one a taken branch or dependency whose condition names `keeps` applies, as do the
+   * closers pushed since there were `from` of them, or with no `keeps` one the plan applies whatever the data, or with
+   * `switches` the option a dependency's list chose, see `keepsOpen()`
    */
-  private pushClosers(written: readonly object[], keeps: readonly string[]): void {
-    for (const closer of written) {
-      this.conditionKeys.set(closer, [...(this.conditionKeys.get(closer) ?? []), ...keeps]);
-    }
+  private pushClosers(
+    written: readonly object[],
+    keeps?: readonly string[],
+    from = this.closers.length,
+    switches?: readonly string[],
+  ): void {
     this.closers.push(...written);
+    this.switching.push(...written.map(() => switches));
+    if (keeps) {
+      for (const closer of this.closers.slice(from)) {
+        this.conditionKeys.set(closer, [...(this.conditionKeys.get(closer) ?? []), ...keeps]);
+      }
+    }
+  }
+
+  /** Removes the closers pushed since there were `from` of them */
+  private dropClosers(from: number): void {
+    this.closers.length = from;
+    this.switching.length = from;
   }
 
   /** Has each closer a taken branch or dependency applies leave in place every key the condition of any such closer
    * among the field's and `closers` names, so the user can change the data that took it, and two closing branches
    * don't each hide the key the other's condition names. A closer no condition applies, as an `allOf` entry, drops it.
+   * A dependency option's closer keeps the keys of the options the data can switch it to as well, only where every
+   * application of it is such an option's, so not where an `allOf` entry or a `then` names the same definition too, and
+   * where two lists choose it, only the keys both can switch to.
    * shortcut: a schema the plan applies both ways, as a definition an `allOf` entry and a `then` both name, keeps it
    * too; upgrade if such a definition has to close a key some condition names
    */
   private keepsOpen(closers: readonly object[] = []): KeepsOpen {
-    const kept = this.keptKeys(closers);
-    return (closer, key) => kept.has(key) && this.conditionKeys.has(closer);
+    const named = new Set([...this.closers, ...closers].flatMap((closer) => this.conditionKeys.get(closer) ?? []));
+    return (closer, key) => {
+      const at = this.closers.flatMap((one, index) => (one === closer ? [index] : []));
+      return (
+        (named.has(key) && this.conditionKeys.has(closer)) ||
+        (at.length > 0 && at.every((index) => !!this.switching[index]?.includes(key)))
+      );
+    };
   }
 
-  /** Returns the keys the conditions of the taken branches and dependencies applying the closers name */
+  /** Returns the keys some closer among the field's and `closers` keeps open, see `keepsOpen()` */
   private keptKeys(closers: readonly object[] = []): Set<string> {
-    return new Set([...this.closers, ...closers].flatMap((closer) => this.conditionKeys.get(closer) ?? []));
+    return new Set([
+      ...[...this.closers, ...closers].flatMap((closer) => this.conditionKeys.get(closer) ?? []),
+      ...this.switching.flatMap((switches) => switches ?? []),
+    ]);
   }
 
   /** Returns the keys the condition of each parent's `then`/`else` in `scope` names under the property it declares as
-   * `node`, which its closer leaves in place as the field's own branch leaves those its condition names. shortcut: the
-   * branch's own declaration of the property is read, not one it declares deeper; upgrade if a branch's
-   * `properties.p.properties.q` has to keep what its condition names under `q`
+   * `node`, or under each property the pattern it declares as `node` matches, which its closer leaves in place as the
+   * field's own branch leaves those its condition names. shortcut: the branch's own declaration of the property is read,
+   * not one it declares deeper; upgrade if a branch's `properties.p.properties.q` has to keep what its condition names
+   * under `q`. shortcut: a seed doesn't carry the field's key, so a pattern keeps what the condition names under every
+   * property it matches; upgrade if such a pattern has to close a key read under another property only
    */
   private parentConditionNames(node: NodeId, scope: Scope): string[] {
     return scope.flatMap((step) => {
       const branch = Number(step.slice(1));
       const condition = step.startsWith('b') ? branchConditions.get(this.graph)?.get(branch) : undefined;
-      const key =
-        condition === undefined
-          ? undefined
-          : // A branch nested in this one, which the plan took to reach `node`, declares it as this one does
-            scopeOf(this.graph, branch)
-              .flatMap(({ id }) => this.graph.subschemas(id, PROPERTIES_KEY))
-              .find(([, declared]) => declared === node)?.[0];
-      return condition === undefined || key === undefined
-        ? []
-        : scopeOf(this.graph, condition, 'unconditional')
-            .flatMap(({ id }) => this.graph.child(id, PROPERTIES_KEY, key) ?? [])
-            .flatMap((id) => conditionNames(this.graph, id));
+      if (condition === undefined) {
+        return [];
+      }
+      // A branch nested in this one, which the plan took to reach `node`, declares it as this one does
+      const declaredAs = (keyword: string) =>
+        scopeOf(this.graph, branch)
+          .flatMap(({ id }) => this.graph.subschemas(id, keyword))
+          .find(([, declared]) => declared === node)?.[0];
+      const key = declaredAs(PROPERTIES_KEY);
+      const pattern = declaredAs(PATTERN_PROPERTIES_KEY);
+      return scopeOf(this.graph, condition, 'unconditional')
+        .flatMap(({ id }) => this.graph.subschemas(id, PROPERTIES_KEY))
+        .filter(([name]) => name === key || (pattern !== undefined && patternRegExp(pattern).test(name)))
+        .flatMap(([, id]) => conditionNames(this.graph, id));
     });
   }
 
@@ -1674,7 +1709,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     from: number,
   ): Part<S> {
     // The closers the branch's own expansion pushed, as its `allOf` members, apply only where the branch does too
-    this.pushClosers([...this.closers.splice(from), ...this.writtenAt(node)], keeps);
+    this.pushClosers(this.writtenAt(node), keeps, from);
     // The branch as expanded closes the pairs its lists build, see `mergeListsOver()`
     this.conditionKeys.set(branch.schema, keeps);
     return this.mergeBranchListsOver(
@@ -1723,6 +1758,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         // Built only for a keyword both hold, since this runs for each property both declare
         const [beside, resolve] = besideLists(this.graph, keyword, [own, branch], enclosing);
         const listClosers = closers();
+        const kept = [...this.keptKeys(listClosers)];
         const options = mergeOptionLists(
           ownList,
           [other],
@@ -1733,7 +1769,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
           listClosers,
           keyword === ONE_OF_KEY,
           this.keepsOpen(listClosers),
-          [...this.keptKeys(listClosers)].filter((key) => !takesKey(merged, key)),
+          kept,
+          kept.filter((key) => takesKey(merged, key)),
         );
         if (options !== undefined) {
           Reflect.set(
@@ -1968,11 +2005,10 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         options.every(closes) &&
         this.context.validator.isValid(targetOf(this.graph, chosen.id), this.depData, this.graph.rawRoot)
       ) {
-        const others = options.filter((option) => option !== chosen.id);
-        this.pushClosers(this.writtenAt(chosen.id), [
-          key,
-          ...others.flatMap((option) => conditionNames(this.graph, option, true)),
-        ]);
+        const switches = options
+          .filter((option) => option !== chosen.id)
+          .flatMap((option) => conditionNames(this.graph, option, true));
+        this.pushClosers(this.writtenAt(chosen.id), [key], undefined, switches);
       }
     }
     let next = withoutList(part, ANY_OF_KEY, anyOf !== undefined);
@@ -2070,7 +2106,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       return this.expand(id, refPath, 'option');
     } finally {
       Object.assign(this, outer);
-      this.closers.length = closers;
+      this.dropClosers(closers);
     }
   }
 }
