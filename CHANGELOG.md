@@ -225,6 +225,10 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 - Upgraded the test tooling: `@testing-library/jest-dom` 7→8, which requires `vitest` 5
 
+## @rjsf/core
+
+- Fix `ArrayField` widget lookup errors omitting the path to the array field ([#5943](https://github.com/rjsf-team/react-jsonschema-form/pull/5943), [#4731](https://github.com/rjsf-team/react-jsonschema-form/issues/4731))
+
 # 7.0.0-beta.1 (2026-11-20)
 
 ## @rjsf/antd
