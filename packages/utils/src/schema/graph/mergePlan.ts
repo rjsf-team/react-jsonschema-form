@@ -8,6 +8,8 @@ import {
   ANY_OF_KEY,
   CONST_KEY,
   DEPENDENCIES_KEY,
+  DEPENDENT_REQUIRED_KEY,
+  DEPENDENT_SCHEMAS_KEY,
   DISCRIMINATOR_PATH,
   ELSE_KEY,
   ENUM_KEY,
@@ -33,6 +35,7 @@ import mergeSchemas from '../../mergeSchemas.ts';
 import { getByPath } from '../../pathUtils.ts';
 import setOwn from '../../setOwn.ts';
 import type { CustomMergeAllOf, FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../../types.ts';
+import { DEPENDENCY_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS } from '../schemaKeywords.ts';
 import shallowAllOfMerge, {
   ANNOTATION_KEYS,
   closeOver,
@@ -149,8 +152,9 @@ export interface OptionChoice {
   readonly options: readonly NodeId[];
   /** The list of options as the node holding it declares it */
   readonly list: unknown;
-  /** Whether the schema offering the options has `dependencies`, or is a `dependencies` entry offering an `anyOf` or a
-   * `oneOf` no option of which declares its key: the cases `retrieveSchema()` merges an option */
+  /** Whether the schema offering the options has `dependencies`, the draft-07 keyword alone, or is an entry of one of
+   * the `DEPENDENT_SCHEMA_KEYWORDS` offering an `anyOf` or a `oneOf` no option of which declares its key: the cases
+   * `retrieveSchema()` merges an option */
   readonly dependencies: boolean;
   /** The `discriminator.propertyName` of the node holding the options */
   readonly discriminator?: string;
@@ -627,11 +631,46 @@ function scopedPart<S extends StrictRJSFSchema>(part: Part<S>, step: string): Pa
   return { ...part, chains: part.chains.map((chain) => scopedChain(chain, step)) };
 }
 
-/** Merges `branch` into `part` with `mergeSchemas()`, the branch's keywords winning, keeping the `RJSF_REF_KEY` of
- * `part` when it has one, so the merged schema is still named after the field's own `$ref`
+/** Sets on `merged`, the `mergeSchemas()` of `branch` over `own`, the `required` of both, there and in each subschema
+ * both declare of a property, a pattern, the extra keys, the items or a dependency's key, at any depth: the two
+ * describe one value, which has to hold the keys both require, where `mergeSchemas()` joins the two lists only for a
+ * schema it reads as an object's, since it also merges values that are no schemas. It builds anew every object both
+ * hold, so those are set on in place
+ */
+function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
+  if (!isObject(own) || !isObject(branch) || !isObject(merged)) {
+    return;
+  }
+  if (Array.isArray(own.required) && Array.isArray(branch.required)) {
+    Reflect.set(merged, 'required', [...new Set([...own.required, ...branch.required])]);
+  }
+  for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, ...DEPENDENT_SCHEMA_KEYWORDS]) {
+    const [holders, others, mergedHolders] = [own, branch, merged].map((schema) => schema[keyword]);
+    if (isObject(holders) && isObject(others) && isObject(mergedHolders)) {
+      for (const key of Object.keys(others).filter((name) => Object.hasOwn(holders, name))) {
+        joinRequired(holders[key], others[key], mergedHolders[key]);
+      }
+    }
+  }
+  for (const keyword of [
+    ADDITIONAL_PROPERTIES_KEY,
+    UNEVALUATED_PROPERTIES_KEY,
+    ITEMS_KEY,
+    ADDITIONAL_ITEMS_KEY,
+    UNEVALUATED_ITEMS_KEY,
+  ]) {
+    joinRequired(own[keyword], branch[keyword], merged[keyword]);
+  }
+}
+
+/** Merges `branch` into `part` with `mergeSchemas()`, the branch's keywords winning but for the `required` lists, see
+ * `joinRequired()`, keeping the `RJSF_REF_KEY` of `part` when it has one, so the merged schema is still named after
+ * the field's own `$ref`
  */
 function mergeOver<S extends StrictRJSFSchema>(part: Part<S>, branch: Part<S>): Part<S> {
-  const schema = markedAs(schemaFrom(part.schema, mergeSchemas(part.schema, branch.schema)), part.schema);
+  const merged = mergeSchemas(part.schema, branch.schema);
+  joinRequired(part.schema, branch.schema, merged);
+  const schema = markedAs(schemaFrom(part.schema, merged), part.schema);
   const ownRef: unknown = Reflect.get(part.schema, RJSF_REF_KEY);
   if (ownRef !== undefined) {
     Reflect.set(schema, RJSF_REF_KEY, ownRef);
@@ -1282,6 +1321,15 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
    * `mergeOptionLists()`
    */
   private closing: readonly object[] = [];
+  /** The `dependentRequired` and `dependentSchemas` entries the plan leaves unread, see `applyDependencies()`, by
+   * keyword and key, and the `anyOf` and `oneOf` of the `dependentSchemas` entries it applies, see `keepList()`. They
+   * are held apart from the parts being merged, which would let one schema's keyword replace another's: whichever
+   * seed, option, branch or `allOf` entry declares one, it speaks of the one field. A key several of them gave an entry
+   * for keeps what each demands, as a validator applies each: the keys of every list, and the `allOf` of the schemas
+   */
+  private readonly unread = new Map<string, Map<string, unknown>>();
+  /** Whether the entry being expanded is one of `dependentSchemas`, whose lists a validator still has to be handed */
+  private keepsLists = false;
   /** The schemas applied to the field beside its own whose `unevaluatedProperties` sees only their own subschemas: the
    * members of each `allOf` merged, each branch and dependency merged and each seed a parent's `allOf` entry or branch
    * declares, but none a chosen option brings, see `closeOver()`
@@ -1357,13 +1405,15 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       );
       closeOver(merged.schema, this.closers, keywords, this.keepsOpen(), [...this.keptKeys()]);
     }
+    const schema = this.unread.size > 0 ? markedAs({ ...merged.schema }, merged.schema) : merged.schema;
+    this.unread.forEach((kept, keyword) => Reflect.set(schema, keyword, Object.fromEntries(kept)));
     return {
       graph: this.graph,
       seeds,
       entries: this.entries,
       set: this.seen,
       setKey: [...this.seen].sort((a, b) => a - b).join(','),
-      schema: merged.schema,
+      schema,
       chains: merged.chains,
       choices: this.choices,
       checked: this.checked,
@@ -1467,6 +1517,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     const unkeyedOneOf =
       entryKey !== undefined && oneOf !== undefined && declaresNoKey(this.graph, oneOf.node.id, entryKey);
     if (dependencyKey === undefined) {
+      // Only draft-07's `dependencies` takes the choice of a list beside it from the field, which forms written for
+      // it rely on: a list beside `dependentRequired` or `dependentSchemas` stays the field's to offer
       const dependencies = keywords.has(DEPENDENCIES_KEY);
       part = this.applyOption(part, ANY_OF_KEY, keywords.get(ANY_OF_KEY), dependencies);
       part = this.applyOption(part, ONE_OF_KEY, oneOf, dependencies);
@@ -1478,7 +1530,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         part = this.applyDependencyOptions(part, keywords.get(ANY_OF_KEY), unkeyedOneOf ? oneOf : undefined, entryKey);
       }
     }
-    part = this.applyDependencies(part, keywords.get(DEPENDENCIES_KEY), keywords.get(PROPERTIES_KEY));
+    part = this.applyDependencies(part, keywords);
     // A dependency's `if` belongs to the entry its data qualified, so it is applied whatever the policy, as the entry's
     // `allOf` is merged
     if (this.conditions || dependencyKey !== undefined) {
@@ -1922,49 +1974,96 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
   }
 
   /** Applies each dependency whose key the dependency data has, which the node declaring it declares as a property or
-   * declares no properties at all, its `$ref` followed and overridden by the keywords beside it. A property a
-   * dependency applied before it declares counts as declared, so the first qualifying key in order is applied until
-   * none is left. Judging these rather than the merged schema keeps a dependency from being disqualified by a property
-   * a later merge adds.
+   * declares no properties at all, its `$ref` followed and overridden by the keywords beside it. The dependencies are
+   * the entries of each of the `DEPENDENCY_KEYWORDS`, a list where the keyword holds lists and a schema where it holds
+   * schemas. A property a dependency applied before it declares counts as declared, so the first qualifying key in
+   * order is applied until none is left. Judging these rather than the merged schema keeps a dependency from being
+   * disqualified by a property a later merge adds.
+   *
+   * An entry of `dependentRequired` or `dependentSchemas` whose key the data has and nothing declares, which the form
+   * doesn't read, is set aside as `unread` for the plan's schema to hold under its keyword as written: a validator that
+   * knows the keyword still applies it, and the schema retrieved for the data stands in for the schema as written when
+   * that data is validated. An entry whose key the data lacks fails no validation of that data and is left out. So is
+   * every entry of draft-07's `dependencies`: code written for that keyword reads a retrieved schema as one that holds
+   * none.
    */
-  private applyDependencies(
-    part: Part<S>,
-    provider: Provider<S> | undefined,
-    propertiesProvider: Provider<S> | undefined,
-  ): Part<S> {
-    if (provider === undefined) {
+  private applyDependencies(part: Part<S>, keywords: Keywords<S>): Part<S> {
+    const providers = DEPENDENCY_KEYWORDS.flatMap((keyword) => {
+      const provider = keywords.get(keyword);
+      return provider === undefined ? [] : [{ keyword, provider }];
+    });
+    if (providers.length === 0) {
       return part;
     }
     this.readsData = true;
-    let next: Part<S> = { ...part, schema: withoutInPlaceKeys(part.schema, DEPENDENCIES_KEY) };
+    let next: Part<S> = { ...part, schema: withoutInPlaceKeys(part.schema, ...DEPENDENCY_KEYWORDS) };
+    const propertiesProvider = keywords.get(PROPERTIES_KEY);
     const ownProperties: unknown = propertiesProvider && Reflect.get(propertiesProvider.node.raw, PROPERTIES_KEY);
     const declared = isObject(ownProperties) ? new Set(Object.keys(ownProperties)) : undefined;
-    const dependencies: unknown = provider.node.raw[DEPENDENCIES_KEY];
-    const pending = Object.entries(isObject(dependencies) ? dependencies : {}).flatMap(
-      ([key, dependency]): [string, string[] | NodeId][] => {
-        if (Array.isArray(dependency)) {
-          return [[key, dependency.filter((entry): entry is string => typeof entry === 'string')]];
-        }
-        const schema = this.graph.child(provider.node.id, DEPENDENCIES_KEY, key);
-        return schema === undefined ? [] : [[key, schema]];
-      },
-    );
-    const qualifies = ([key]: [string, unknown]) =>
-      getByPath(this.depData, key) !== undefined && (declared === undefined || declared.has(key));
+    const pending = providers.flatMap(({ keyword, provider }) => {
+      const dependencies: unknown = provider.node.raw[keyword];
+      return Object.entries(isObject(dependencies) ? dependencies : {}).flatMap(
+        ([key, dependency]): [string, string[] | NodeId, RefPath, boolean?][] => {
+          if (Array.isArray(dependency)) {
+            const names = dependency.filter((entry): entry is string => typeof entry === 'string');
+            return keyword === DEPENDENT_SCHEMAS_KEY ? [] : [[key, names, provider.refPath]];
+          }
+          const schema = this.graph.child(provider.node.id, keyword, key);
+          return schema === undefined ? [] : [[key, schema, provider.refPath, keyword === DEPENDENT_SCHEMAS_KEY]];
+        },
+      );
+    });
+    const held = (key: string) => getByPath(this.depData, key) !== undefined;
+    const declares = (key: string) => declared === undefined || declared.has(key);
+    const qualifies = ([key]: [string, ...unknown[]]) => held(key) && declares(key);
     for (let index = pending.findIndex(qualifies); index >= 0; index = pending.findIndex(qualifies)) {
-      const [[key, dependency]] = pending.splice(index, 1);
+      const [[key, dependency, refPath, keepsLists = false]] = pending.splice(index, 1);
       if (Array.isArray(dependency)) {
         next = { ...next, schema: markedAs(withRequired(next.schema, dependency), next.schema) };
       } else {
+        const outer = this.keepsLists;
+        this.keepsLists = keepsLists;
         const from = this.closers.length;
-        const dependent = this.expandBranch(dependency, provider.refPath, 'dependency', key);
+        let dependent: Part<S> | undefined;
+        try {
+          dependent = this.expandBranch(dependency, refPath, 'dependency', key);
+        } finally {
+          this.keepsLists = outer;
+        }
         if (dependent !== undefined) {
           Object.keys(dependent.schema.properties ?? {}).forEach((name) => declared?.add(name));
           next = this.mergeBranchOver(next, dependent, dependency, undefined, [key], from);
         }
       }
     }
+    for (const { keyword, provider } of providers) {
+      const entries: unknown = keyword === DEPENDENCIES_KEY ? undefined : provider.node.raw[keyword];
+      for (const [key, entry] of Object.entries(isObject(entries) ? entries : {})) {
+        if (held(key) && !declares(key)) {
+          this.keep(keyword, key, entry);
+        }
+      }
+    }
     return next;
+  }
+
+  /** Sets `entry` aside as one of `unread`, beside what the key already keeps under `keyword` */
+  private keep(keyword: string, key: string, entry: unknown): void {
+    const kept = this.unread.get(keyword) ?? new Map<string, unknown>();
+    const both = [kept.get(key), entry];
+    const together = keyword === DEPENDENT_REQUIRED_KEY ? [...new Set(both.flat())] : { allOf: both };
+    this.unread.set(keyword, kept.set(key, kept.has(key) ? together : entry));
+  }
+
+  /** Keeps the `keyword` list at `provider` for a validator, under the `dependentSchemas` entry of `key` it belongs
+   * to: the merge holds at most the one option the plan chose of it, and none of a keyed `oneOf` the data matches no
+   * option of or several, so the schema the plan builds would otherwise pass data the list rejects. A list of a
+   * `dependencies` entry is left out, as that keyword is whole
+   */
+  private keepList(keyword: 'anyOf' | 'oneOf', provider: Provider<S> | undefined, key: string): void {
+    if (this.keepsLists && provider !== undefined) {
+      this.keep(DEPENDENT_SCHEMAS_KEY, key, { [keyword]: Reflect.get(provider.node.raw, keyword) });
+    }
   }
 
   /** Applies a dependency's `anyOf`, and its `oneOf` where no option declares `key`, as the same lists beside
@@ -2014,10 +2113,15 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     let next = withoutList(part, ANY_OF_KEY, anyOf !== undefined);
     next = withoutList(next, ONE_OF_KEY, oneOf !== undefined);
     if (anyOf !== undefined) {
+      this.keepList(ANY_OF_KEY, anyOfList, key);
       const keyed = declaredProperties(this.graph, anyOf.id, key).length > 0;
       next = mergeBranch(next, keyed ? withoutProperty(anyOf.option, key) : anyOf.option, 'b', anyOf.id);
     }
-    return oneOf === undefined ? next : mergeBranch(next, oneOf.option, 'b', oneOf.id);
+    if (oneOf === undefined) {
+      return next;
+    }
+    this.keepList(ONE_OF_KEY, oneOfList, key);
+    return mergeBranch(next, oneOf.option, 'b', oneOf.id);
   }
 
   /** Applies the one option of a dependency's `oneOf` whose `properties[key]` the data satisfies, less that property;
@@ -2037,6 +2141,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       });
     if (valid.length !== 1) {
       logOnce(`ignoring oneOf in dependencies of "${key}" because there isn't exactly one subschema that is valid`);
+      this.keepList(ONE_OF_KEY, provider, key);
       return part;
     }
     const from = this.closers.length;

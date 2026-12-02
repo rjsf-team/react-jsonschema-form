@@ -9,6 +9,7 @@ import {
   setByPath,
 } from '../../src/index.ts';
 import type { DefaultFormStateBehavior, RJSFMarkedSchema, SchemaUtilsType, RJSFSchema } from '../../src/index.ts';
+import { DEPENDENCY_SPELLINGS } from '../testUtils/dependencySpellings.ts';
 import { FIRST_ONE_OF, oneOfData, oneOfSchema, SECOND_ONE_OF } from '../testUtils/testData.ts';
 import { check } from './graph/miniValidator.ts';
 import type { TestValidatorType } from './types.ts';
@@ -830,74 +831,47 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
         sanitizeDataForNewSchema({ validator: testValidator }, rootSchema, newSchema, oldSchema, { oldField: 'test' }),
       ).toEqual({});
     });
-    it('resolves a dependency nested inside a property before sanitizing its data (#5250)', () => {
-      // The root schema itself has no top-level `dependencies`, so its own retrieved form is identical whether
-      // `animal` is "Cat" or "Fish" -- only calling retrieveSchema() on the `m` property itself (as
-      // sanitizeDataForNewSchema now does) picks up the active `food` branch for the current `animal` value.
-      const rootSchema: RJSFSchema = {
-        type: 'object',
-        properties: {
-          m: {
-            type: 'object',
-            properties: {
-              animal: { type: 'string', enum: ['Cat', 'Fish'] },
-            },
-            dependencies: {
-              animal: {
-                oneOf: [
-                  { properties: { animal: { enum: ['Cat'] }, food: { type: 'string', enum: ['meat'] } } },
-                  { properties: { animal: { enum: ['Fish'] }, food: { type: 'string', enum: ['worms'] } } },
-                ],
-              },
-            },
-          },
-        },
-      };
-      // The old and new schema for `m` are identical here, so its dependency is only resolved once (not once per
-      // side); that resolution checks both oneOf branches: the "Cat" branch matches, the "Fish" branch does not.
-      testValidator.setReturnValues({ isValid: [true, false] });
-      expect(
-        sanitizeDataForNewSchema({ validator: testValidator }, rootSchema, rootSchema, rootSchema, {
-          m: { animal: 'Cat', food: 'worms' },
-        }),
-      ).toEqual({ m: { animal: 'Cat', food: 'meat' } });
-    });
-    it('resolves a dependency nested inside array items, per item, before sanitizing its data (#5250)', () => {
-      const rootSchema: RJSFSchema = {
-        type: 'array',
-        items: {
+    it.each(DEPENDENCY_SPELLINGS)(
+      'resolves a dependency nested inside a property before sanitizing its data (#5250) (%s)',
+      (_, spell) => {
+        // The root schema itself has no top-level `dependencies`, so its own retrieved form is identical whether
+        // `animal` is "Cat" or "Fish" -- only calling retrieveSchema() on the `m` property itself (as
+        // sanitizeDataForNewSchema now does) picks up the active `food` branch for the current `animal` value.
+        const rootSchema: RJSFSchema = spell({
           type: 'object',
           properties: {
-            animal: { type: 'string', enum: ['Cat', 'Fish'] },
-          },
-          dependencies: {
-            animal: {
-              oneOf: [
-                { properties: { animal: { enum: ['Cat'] }, food: { type: 'string', enum: ['meat'] } } },
-                { properties: { animal: { enum: ['Fish'] }, food: { type: 'string', enum: ['worms'] } } },
-              ],
+            m: {
+              type: 'object',
+              properties: {
+                animal: { type: 'string', enum: ['Cat', 'Fish'] },
+              },
+              dependencies: {
+                animal: {
+                  oneOf: [
+                    { properties: { animal: { enum: ['Cat'] }, food: { type: 'string', enum: ['meat'] } } },
+                    { properties: { animal: { enum: ['Fish'] }, food: { type: 'string', enum: ['worms'] } } },
+                  ],
+                },
+              },
             },
           },
-        },
-      };
-      // Each of the two array items resolves its own dependency independently: item 0 matches the "Cat" branch,
-      // item 1 matches the "Fish" branch. The old and new items schema is identical, so each item's dependency is
-      // only resolved once (not once per side).
-      testValidator.setReturnValues({ isValid: [true, false, false, true] });
-      expect(
-        sanitizeDataForNewSchema({ validator: testValidator }, rootSchema, rootSchema, rootSchema, [
-          { animal: 'Cat', food: 'worms' },
-          { animal: 'Fish', food: 'meat' },
-        ]),
-      ).toEqual([
-        { animal: 'Cat', food: 'meat' },
-        { animal: 'Fish', food: 'worms' },
-      ]);
-    });
-    it('resolves an items schema whose object type and dependency are only reachable through allOf, not a direct $ref (#5250)', () => {
-      const rootSchema: RJSFSchema = {
-        definitions: {
-          Animal: {
+        });
+        // The old and new schema for `m` are identical here, so its dependency is only resolved once (not once per
+        // side); that resolution checks both oneOf branches: the "Cat" branch matches, the "Fish" branch does not.
+        testValidator.setReturnValues({ isValid: [true, false] });
+        expect(
+          sanitizeDataForNewSchema({ validator: testValidator }, rootSchema, rootSchema, rootSchema, {
+            m: { animal: 'Cat', food: 'worms' },
+          }),
+        ).toEqual({ m: { animal: 'Cat', food: 'meat' } });
+      },
+    );
+    it.each(DEPENDENCY_SPELLINGS)(
+      'resolves a dependency nested inside array items, per item, before sanitizing its data (#5250) (%s)',
+      (_, spell) => {
+        const rootSchema: RJSFSchema = spell({
+          type: 'array',
+          items: {
             type: 'object',
             properties: {
               animal: { type: 'string', enum: ['Cat', 'Fish'] },
@@ -911,25 +885,61 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
               },
             },
           },
-        },
-        type: 'array',
-        // No direct `$ref` on `items` itself -- the object type and the nested dependency are only visible after
-        // resolving the `allOf` wrapper, which the array-items type check must do to detect them (#5250).
-        items: {
-          allOf: [{ $ref: '#/definitions/Animal' }],
-        },
-      };
-      testValidator.setReturnValues({ isValid: [true, false, false, true] });
-      expect(
-        sanitizeDataForNewSchema({ validator: testValidator }, rootSchema, rootSchema, rootSchema, [
-          { animal: 'Cat', food: 'worms' },
-          { animal: 'Fish', food: 'meat' },
-        ]),
-      ).toEqual([
-        { animal: 'Cat', food: 'meat' },
-        { animal: 'Fish', food: 'worms' },
-      ]);
-    });
+        });
+        // Each of the two array items resolves its own dependency independently: item 0 matches the "Cat" branch,
+        // item 1 matches the "Fish" branch. The old and new items schema is identical, so each item's dependency is
+        // only resolved once (not once per side).
+        testValidator.setReturnValues({ isValid: [true, false, false, true] });
+        expect(
+          sanitizeDataForNewSchema({ validator: testValidator }, rootSchema, rootSchema, rootSchema, [
+            { animal: 'Cat', food: 'worms' },
+            { animal: 'Fish', food: 'meat' },
+          ]),
+        ).toEqual([
+          { animal: 'Cat', food: 'meat' },
+          { animal: 'Fish', food: 'worms' },
+        ]);
+      },
+    );
+    it.each(DEPENDENCY_SPELLINGS)(
+      'resolves an items schema whose object type and dependency are only reachable through allOf, not a direct $ref (#5250) (%s)',
+      (_, spell) => {
+        const rootSchema: RJSFSchema = spell({
+          definitions: {
+            Animal: {
+              type: 'object',
+              properties: {
+                animal: { type: 'string', enum: ['Cat', 'Fish'] },
+              },
+              dependencies: {
+                animal: {
+                  oneOf: [
+                    { properties: { animal: { enum: ['Cat'] }, food: { type: 'string', enum: ['meat'] } } },
+                    { properties: { animal: { enum: ['Fish'] }, food: { type: 'string', enum: ['worms'] } } },
+                  ],
+                },
+              },
+            },
+          },
+          type: 'array',
+          // No direct `$ref` on `items` itself -- the object type and the nested dependency are only visible after
+          // resolving the `allOf` wrapper, which the array-items type check must do to detect them (#5250).
+          items: {
+            allOf: [{ $ref: '#/definitions/Animal' }],
+          },
+        });
+        testValidator.setReturnValues({ isValid: [true, false, false, true] });
+        expect(
+          sanitizeDataForNewSchema({ validator: testValidator }, rootSchema, rootSchema, rootSchema, [
+            { animal: 'Cat', food: 'worms' },
+            { animal: 'Fish', food: 'meat' },
+          ]),
+        ).toEqual([
+          { animal: 'Cat', food: 'meat' },
+          { animal: 'Fish', food: 'worms' },
+        ]);
+      },
+    );
     it('keeps the items of an array whose type list also allows null, as it does for a plain array', () => {
       const oldSchema: RJSFSchema = { type: ['array', 'null'], items: { type: 'string' }, minItems: 1 };
       const newSchema: RJSFSchema = { type: ['null', 'array'], items: { type: 'string' }, maxItems: 3 };

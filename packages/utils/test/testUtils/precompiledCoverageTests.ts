@@ -18,6 +18,7 @@ import {
   SCHEMA_MERGED_FOR_PATTERN_PROPERTY,
   titleChoiceMergeAllOf as customMergeAllOf,
 } from './customMergeAllOfData.ts';
+import { DEPENDENCY_SPELLINGS } from './dependencySpellings.ts';
 import {
   CONDITIONAL_UNMERGED_ALL_OF_FORM_DATA,
   CONDITIONAL_UNMERGED_ALL_OF_OMITTED,
@@ -515,8 +516,8 @@ export default function precompiledCoverageTests(buildValidator: BuildPrecompile
       const retrieved = (options ?? []).map((option) => schemaUtils.retrieveSchema(isObject(option) ? option : {}));
       expect(schemaUtils.getClosestMatchingOption({ y: 1 }, retrieved, 0)).toBe(1);
     });
-    it("matches a dependency's oneOf option on the property it names", () => {
-      const rootSchema: RJSFSchema = {
+    it.each(DEPENDENCY_SPELLINGS)("matches a dependency's oneOf option on the property it names (%s)", (_, spell) => {
+      const rootSchema: RJSFSchema = spell({
         type: 'object',
         properties: { a: { type: 'string', enum: ['p', 'q'] } },
         dependencies: {
@@ -527,12 +528,34 @@ export default function precompiledCoverageTests(buildValidator: BuildPrecompile
             ],
           },
         },
-      };
+      });
       const validator = buildValidator(rootSchema);
       expect(getDefaultFormState({ validator }, { schema: rootSchema, rootSchema, formData: { a: 'q' } })).toEqual({
         a: 'q',
         q: 'Q',
       });
+    });
+    it.each<[string, RJSFSchema]>([
+      ['dependentRequired', { dependentRequired: { card: ['billing'] } }],
+      ['dependentSchemas', { dependentSchemas: { card: { properties: { cvc: { type: 'string', default: '000' } } } } }],
+    ])('covers the options of a list the field offers beside %s', (_, dependent) => {
+      const field: RJSFSchema = {
+        type: 'object',
+        properties: { card: { type: 'string' }, billing: { type: 'string' } },
+        ...dependent,
+        oneOf: [
+          { title: 'Person', properties: { first: { type: 'string' } }, required: ['first'] },
+          { title: 'Company', properties: { vat: { type: 'string', default: 'V' } }, required: ['vat'] },
+        ],
+      };
+      const rootSchema: RJSFSchema = { type: 'object', properties: { pay: field } };
+      const schemaUtils = createSchemaUtils({ validator: buildValidator(rootSchema) }, rootSchema);
+      const formData = { card: '4', vat: 'V1', junk: 1 };
+      const retrieved = schemaUtils.retrieveSchema(field, formData);
+      expect(schemaUtils.getClosestMatchingOption(formData, (retrieved.oneOf ?? []).filter(isObject), 0)).toBe(1);
+      const cvc = 'dependentSchemas' in dependent ? { cvc: '000' } : {};
+      expect(schemaUtils.getDefaultFormState(rootSchema, { pay: formData })).toEqual({ pay: { ...formData, ...cvc } });
+      expect(schemaUtils.omitExtraData(rootSchema, { pay: formData })).toEqual({ pay: { card: '4', vat: 'V1' } });
     });
     const discriminatedOptions: RJSFSchema[] = [
       { properties: { kind: { type: 'string', const: 'a' }, a: { type: 'string' } } },

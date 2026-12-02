@@ -2,6 +2,7 @@ import { createSchemaUtils, getByPath, getClosestMatchingOption, isSchemaObject 
 import type { CustomMergeAllOf, RJSFSchema, SchemaContext, SchemaUtilsType } from '../../src/index.ts';
 import { calculateIndexScore } from '../../src/schema/getClosestMatchingOption.ts';
 import { DECLARED_ABOVE_KEY } from '../../src/schemaMarkers.ts';
+import { DEPENDENCY_SPELLINGS } from '../testUtils/dependencySpellings.ts';
 import {
   oneOfData,
   oneOfSchema,
@@ -985,6 +986,8 @@ export default function getClosestMatchingOptionTest(testValidator: TestValidato
         ['through an allOf', { allOf: [{ properties: { b: { type: 'number' } } }] }],
         ['beside an if', { properties: { b: { type: 'number' } }, if: { required: ['z'] }, then: {} }],
         ['beside dependencies', { properties: { b: { type: 'number' } }, dependencies: { z: {} } }],
+        ['beside dependentSchemas', { properties: { b: { type: 'number' } }, dependentSchemas: { z: {} } }],
+        ['beside dependentRequired', { properties: { b: { type: 'number' } }, dependentRequired: { z: ['b'] } }],
       ])("scores the data's extra key an option declaring its properties %s takes", (_, declaring) => {
         const options: RJSFSchema[] = [
           { type: 'object', properties: { a: { type: 'number' } } },
@@ -992,18 +995,21 @@ export default function getClosestMatchingOptionTest(testValidator: TestValidato
         ];
         expect(getClosestMatchingOption({ validator: testValidator }, rootSchema, { t: 2 }, options)).toBe(1);
       });
-      it("stubs a key only a dependencies schema that doesn't apply to the data declares, as the option retrieved for it holds", () => {
-        const options: RJSFSchema[] = [
-          { type: 'object', properties: { a: { type: 'number' } } },
-          {
-            type: 'object',
-            properties: { a: { type: 'number' } },
-            additionalProperties: true,
-            dependencies: { z: { properties: { t: { type: 'string' } } } },
-          },
-        ];
-        expect(getClosestMatchingOption({ validator: testValidator }, rootSchema, { a: 1, t: 2 }, options)).toBe(1);
-      });
+      it.each(DEPENDENCY_SPELLINGS)(
+        "stubs a key only a dependencies schema that doesn't apply to the data declares, as the option retrieved for it holds (%s)",
+        (_, spell) => {
+          const options: RJSFSchema[] = [
+            { type: 'object', properties: { a: { type: 'number' } } },
+            spell({
+              type: 'object',
+              properties: { a: { type: 'number' } },
+              additionalProperties: true,
+              dependencies: { z: { properties: { t: { type: 'string' } } } },
+            }),
+          ];
+          expect(getClosestMatchingOption({ validator: testValidator }, rootSchema, { a: 1, t: 2 }, options)).toBe(1);
+        },
+      );
       it('scores no stub for a key a then declares, which retrieval declares through it', () => {
         // A stub would score `t` by the type its value guesses, where the `then` gives it its own
         const option: RJSFSchema = {
@@ -1079,9 +1085,10 @@ export default function getClosestMatchingOptionTest(testValidator: TestValidato
           ['a then', (list) => ({ if: true, then: { oneOf: list } })],
           ['an else', (list) => ({ if: false, else: { oneOf: list } })],
           ['a dependencies schema', (list) => ({ dependencies: { t: { oneOf: list } } })],
+          ['a dependentSchemas schema', (list) => ({ dependentSchemas: { t: { oneOf: list } } })],
         ];
-        // Retrieval merges the option a `dependencies` schema's list matches into the field, which types it as that
-        // option's object
+        // Retrieval merges the option a `dependencies` or `dependentSchemas` schema's list matches into the field, which
+        // types it as that option's object
         it.each(
           holders.flatMap(([holder, holding]) => [
             { holder, holding, field: 'a typed object', type: { type: 'object' as const }, expected: 1 },
@@ -1090,7 +1097,7 @@ export default function getClosestMatchingOptionTest(testValidator: TestValidato
               holding,
               field: 'a field with no type',
               type: {},
-              expected: holder === 'a dependencies schema' ? 1 : 0,
+              expected: holder.endsWith(' schema') ? 1 : 0,
             },
           ]),
         )('reads a list $holder holds as $field it merges into reads it', ({ holding, type, expected }) => {
@@ -1102,6 +1109,7 @@ export default function getClosestMatchingOptionTest(testValidator: TestValidato
           ['a then beside the list', (list) => ({ if: true, then: { type: 'object' }, oneOf: list })],
           ['a then holding the list', (list) => ({ if: true, then: { type: 'object', oneOf: list } })],
           ['a dependencies schema', (list) => ({ dependencies: { t: { type: 'object' } }, oneOf: list })],
+          ['a dependentSchemas schema', (list) => ({ dependentSchemas: { t: { type: 'object' } }, oneOf: list })],
         ])('reads a list beside a field typed through %s as that field reads it', (_, typed) => {
           const declaring: RJSFSchema = { type: 'object', properties: { p: typed(options) } };
           expect(getClosestMatchingOption(context, declaring, { t: 2 }, options)).toBe(1);

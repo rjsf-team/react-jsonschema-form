@@ -44,9 +44,10 @@ function hasSchemaDependency(schema: object): boolean {
   return isSchemaObject(dependencies) && Object.values(dependencies).some((dependency) => !Array.isArray(dependency));
 }
 
-/** Copies `schema` without `keys`, keywords whose subschemas its `unevaluatedProperties` sees. A copy that loses one,
- * or is made of such a copy, is marked for the merge to keep that `unevaluatedProperties` a keyword rather than read it
- * as closing every key the copy leaves undeclared, and to read what the schema declares from the schema as written
+/** Copies `schema` without `keys`. A copy that loses a keyword whose subschemas its `unevaluatedProperties` sees, one
+ * of `IN_PLACE_KEYS` or a `dependencies` holding a schema, or is made of such a copy, is marked for the merge to keep
+ * that `unevaluatedProperties` a keyword rather than read it as closing every key the copy leaves undeclared, and to
+ * read what the schema declares from the schema as written
  */
 export function withoutInPlaceKeys<S extends object>(schema: S, ...keys: string[]): S {
   const copy = { ...schema };
@@ -55,7 +56,9 @@ export function withoutInPlaceKeys<S extends object>(schema: S, ...keys: string[
   }
   if (
     partial.has(schema) ||
-    keys.some((key) => (key === 'dependencies' ? hasSchemaDependency(schema) : Object.hasOwn(schema, key)))
+    keys.some((key) =>
+      key === 'dependencies' ? hasSchemaDependency(schema) : IN_PLACE_KEYS.includes(key) && Object.hasOwn(schema, key),
+    )
   ) {
     partial.set(copy, partial.get(schema) ?? schema);
   }

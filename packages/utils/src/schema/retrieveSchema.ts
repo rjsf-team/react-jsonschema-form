@@ -14,7 +14,6 @@ import {
   ADDITIONAL_PROPERTY_FLAG,
   ALL_OF_KEY,
   ANY_OF_KEY,
-  DEPENDENCIES_KEY,
   EXTRA_KEY_OPTION_KEY,
   EXTRA_KEYS_ELSEWHERE_FLAG,
   GUESSED_TYPE_FLAG,
@@ -81,7 +80,13 @@ import { childField, collapses, restartSeeds } from './graph/recursionRule.ts';
 import type { ContainmentEdge, FieldPosition } from './graph/recursionRule.ts';
 import { schemaFrom, schemaOfBoolean } from './graph/schemaFrom.ts';
 import { declaresProperties, pointerTo, scoringTarget, targetOf, withVariantId } from './graph/validationTargets.ts';
-import { constrainsValue, EXCLUDED_STUB_KEYWORDS, EXTRA_KEY_KEYWORDS, UNSTUBBABLE_KEYWORDS } from './schemaKeywords.ts';
+import {
+  constrainsValue,
+  DEPENDENCY_KEYWORDS,
+  EXCLUDED_STUB_KEYWORDS,
+  EXTRA_KEY_KEYWORDS,
+  UNSTUBBABLE_KEYWORDS,
+} from './schemaKeywords.ts';
 
 /** Retrieves the schema of one field: the `schema` with its own `$ref`, `allOf`, `if`/`then`/`else`, `dependencies`
  * and patterns merged in for the `rawFormData`, and the extra keys of that data stubbed among its `properties`. The
@@ -163,10 +168,10 @@ export function retrievedRootOf<S extends StrictRJSFSchema = RJSFSchema>(schema:
 }
 
 /** Whether `schema` merges subschemas of its own into itself for the data, as an `allOf`, an `if`'s `then` or `else`, or
- * a `dependencies` schema does
+ * an entry of one of the `DEPENDENCY_KEYWORDS` does
  */
 export function mergesOwnSubschemas(schema: object): boolean {
-  return [ALL_OF_KEY, IF_KEY, DEPENDENCIES_KEY].some((keyword) => Object.hasOwn(schema, keyword));
+  return [ALL_OF_KEY, IF_KEY, ...DEPENDENCY_KEYWORDS].some((keyword) => Object.hasOwn(schema, keyword));
 }
 
 /** Returns the schema a field offering options is asked whether it renders a field of its own beside them with (see
@@ -204,7 +209,7 @@ const NON_LEAF_KEYWORDS: readonly string[] = [
   REF_KEY,
   ALL_OF_KEY,
   IF_KEY,
-  DEPENDENCIES_KEY,
+  ...DEPENDENCY_KEYWORDS,
   ANY_OF_KEY,
   ONE_OF_KEY,
   PROPERTIES_KEY,
@@ -288,14 +293,16 @@ const views = new KeyedMemo<MemoizedView>();
 const namedTypes = new KeyedMemo<string | undefined>();
 
 /** Whether a field seeded by `seeds` merges nothing into its one subschema: a field that does, through a `$ref`, an
- * `allOf`, a condition, `dependencies` or options, is the only kind the recursion rule can collapse
+ * `allOf`, a condition, one of the `DEPENDENCY_KEYWORDS` or options, is the only kind the recursion rule can collapse
  */
 function mergesNothing<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, seeds: readonly Seed[]): boolean {
   const node = seeds.length === 1 ? graph.node(seeds[0].node) : undefined;
   return (
     node?.kind === 'schema' &&
     node.ref === undefined &&
-    [ALL_OF_KEY, IF_KEY, DEPENDENCIES_KEY, ANY_OF_KEY, ONE_OF_KEY].every((keyword) => !Object.hasOwn(node.raw, keyword))
+    [ALL_OF_KEY, IF_KEY, ANY_OF_KEY, ONE_OF_KEY, ...DEPENDENCY_KEYWORDS].every(
+      (keyword) => !Object.hasOwn(node.raw, keyword),
+    )
   );
 }
 
@@ -333,9 +340,29 @@ export function retrieveFieldFor<S extends StrictRJSFSchema, F extends FormConte
   data: unknown,
   depData: unknown,
 ): { schema: S; plan: MergePlan<S> } {
-  const { graph, seeds } = field;
-  const plan = buildPlan<S, F>({ context, graph, seeds, data, depData, policy: ownPolicy<S, F>(context, root, field) });
+  const plan = planFieldFor<S, F>(context, root, field, data, depData);
   return { schema: buildView<S, F>(context, root, field, data, false, plan), plan };
+}
+
+/** The plan `retrieveFieldFor()` merges the field's schema from, for a caller that reads what the plan merged and not
+ * the schema
+ *
+ * @param context - The `SchemaContext` that will be forwarded to all the APIs
+ * @param root - The graph of the root the field is retrieved in
+ * @param field - The provenance of the field
+ * @param data - The field's data
+ * @param depData - The data the field's conditions are checked against and its `dependencies` qualify against
+ * @returns - The plan of the field
+ */
+export function planFieldFor<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  root: SchemaGraph<S>,
+  field: Provenance<S>,
+  data: unknown,
+  depData: unknown,
+): MergePlan<S> {
+  const { graph, seeds } = field;
+  return buildPlan<S, F>({ context, graph, seeds, data, depData, policy: ownPolicy<S, F>(context, root, field) });
 }
 
 /** Returns the field `schema` is the schema of. An unstamped schema, or one stamped for another root, is a call root.
