@@ -1370,29 +1370,56 @@ describe('renderedOptionTitles()', () => {
     expect(renderedOptionTitles(undefined, view, root, englishStringTranslator)).toEqual(['S']);
   });
 
-  // The nested lists are merged as an `allOf` entry's are, so the field's option keeps its annotations, a `$ref`'s
-  // definition's included, as one written inline does
+  // The nested lists are merged as the branch's are, so the `then` option's annotations win over the field's option's,
+  // a `$ref`'s definition's included, as one level up
   it.each<[string, RJSFSchema]>([
-    ['written inline', { title: 'S', properties: { w: { type: 'number' } } }],
+    ['written inline', { title: 'S', properties: { w: { type: 'number', default: 10 } } }],
     ['written as a $ref', { $ref: '#/definitions/S' }],
-  ])("titles the nested option a then relabels inside the field's option by the field's name, %s", (_, nested) => {
-    const w: RJSFSchema = { properties: { w: { type: 'number' } } };
+  ])("titles the nested option a then relabels inside the field's option by the then's name, %s", (_, nested) => {
+    const w = (value: number): RJSFSchema => ({ properties: { w: { type: 'number', default: value } } });
     const option = (inner: RJSFSchema): RJSFSchema => ({ properties: { k: { type: 'string' } }, anyOf: [inner] });
     const root: RJSFSchema = {
       type: 'object',
-      definitions: { S: titled('S', w) },
+      definitions: { S: titled('S', w(10)) },
       oneOf: [option(nested)],
       if: true,
-      then: { oneOf: [option(titled('Branch S', w))] },
+      then: { oneOf: [option(titled('Branch S', w(20)))] },
     };
     const view = retrieveSchema({ validator: testValidator }, root, root);
     const field = retrieveSchema({ validator: testValidator }, (view.oneOf as RJSFSchema[])[0], root);
-    const rendered = (field.anyOf as RJSFSchema[]).map(
-      (each) => retrieveSchema({ validator: testValidator }, each, root).title,
+    const options = (field.anyOf as RJSFSchema[]).map((each) =>
+      retrieveSchema({ validator: testValidator }, each, root),
     );
-    expect(rendered).toEqual(['S']);
+    expect(options).toMatchObject([{ title: 'Branch S', properties: { w: { default: 20 } } }]);
+    const rendered = options.map(({ title }) => title);
     expect(renderedOptionTitles(undefined, field, root, englishStringTranslator)).toEqual(rendered);
   });
+
+  // The nested lists are merged as the `allOf` entry's are, so the field's option keeps its annotations
+  it.each<[string, RJSFSchema]>([
+    ['written inline', { title: 'S', properties: { w: { type: 'number', default: 10 } } }],
+    ['written as a $ref', { $ref: '#/definitions/S' }],
+  ])(
+    "titles the nested option an allOf entry relabels inside the field's option by the field's name, %s",
+    (_, nested) => {
+      const w = (value: number): RJSFSchema => ({ properties: { w: { type: 'number', default: value } } });
+      const option = (inner: RJSFSchema): RJSFSchema => ({ properties: { k: { type: 'string' } }, anyOf: [inner] });
+      const root: RJSFSchema = {
+        type: 'object',
+        definitions: { S: titled('S', w(10)) },
+        oneOf: [option(nested)],
+        allOf: [{ oneOf: [option(titled('Entry S', w(20)))] }],
+      };
+      const view = retrieveSchema({ validator: testValidator }, root, root);
+      const field = retrieveSchema({ validator: testValidator }, (view.oneOf as RJSFSchema[])[0], root);
+      const options = (field.anyOf as RJSFSchema[]).map((each) =>
+        retrieveSchema({ validator: testValidator }, each, root),
+      );
+      expect(options).toMatchObject([{ title: 'S', properties: { w: { default: 10 } } }]);
+      const rendered = options.map(({ title }) => title);
+      expect(renderedOptionTitles(undefined, field, root, englishStringTranslator)).toEqual(rendered);
+    },
+  );
 });
 
 describe('optionPlace()', () => {

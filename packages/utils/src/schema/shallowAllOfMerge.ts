@@ -708,7 +708,9 @@ export interface MergedOption {
  * result is a new object, since a pair holding an empty option merges to the other, whose recorded sources it would
  * otherwise overwrite. `outside`, the subschemas of the schemas the lists sit in, can close a property of the pair but
  * never opens one; the merge that later meets one of `unchecked`, those of them not reached through a `$ref`, holding a
- * `$ref` sees the property as the pair left it
+ * `$ref` sees the property as the pair left it. `nested` merges the pairs of a list both hold, as a branch's merge
+ * passes its own so a `then` option's annotations win inside the options too; the shallow merge's, dropping a pair
+ * equal to one kept, by default
  */
 export function mergedPair(
   left: JSONSchema7Definition,
@@ -716,6 +718,7 @@ export function mergedPair(
   outside: readonly JSONSchema7[] = [],
   unchecked: readonly JSONSchema7[] = outside,
   resolve?: (schema: JSONSchema7) => JSONSchema7 | undefined,
+  nested?: Parameters<typeof mergeOptionLists>[3],
 ): JSONSchema7Definition | undefined {
   try {
     const objects = [left, right].filter((entry) => typeof entry !== 'boolean');
@@ -736,7 +739,16 @@ export function mergedPair(
     for (const keyword of ['anyOf', 'oneOf'] as const) {
       const [first, second] = objects.map((entry) => entry[keyword]);
       if (first && second) {
-        const options = mergeOptionLists(first, [second], [], mergedPair, true, resolve, [], keyword === 'oneOf');
+        const options = mergeOptionLists(
+          first,
+          [second],
+          [],
+          nested ?? mergedPair,
+          nested === undefined,
+          resolve,
+          [],
+          keyword === 'oneOf',
+        );
         /* v8 ignore next -- the merge above met a pair of the lists, and each pair it meets is one these keep */
         pair[keyword] = options?.map(({ option }) => option) ?? pair[keyword];
       }
