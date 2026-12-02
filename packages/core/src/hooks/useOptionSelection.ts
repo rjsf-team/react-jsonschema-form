@@ -58,6 +58,7 @@ const DECLARING_KEYWORDS = [
   'unevaluatedProperties',
   'prefixItems',
   'additionalItems',
+  'unevaluatedItems',
 ];
 
 /** Whether `option` declares a property, at any depth, an array's `items` included, that `listed` doesn't, or holds a
@@ -76,8 +77,21 @@ function declaresMoreThan(
   const compared = retrieved(given) || retrieved(givenListed);
   if (compared) {
     // Equal sides, or a pair already being compared, end the walk, and with it a recursive `$ref`'s, even one each
-    // side writes under a definition of its own
-    const pair = JSON.stringify([given, givenListed]);
+    // side writes under a definition of its own. An object met again inside itself is written as a marker, so a schema a
+    // dereferencer made circular can't throw, while one the two sides share is written out, so two pairs can't collide
+    const ancestors: unknown[] = [];
+    const pair = JSON.stringify([given, givenListed], function writeOnce(this: unknown, _key, value: unknown) {
+      while (ancestors.length > 0 && ancestors.at(-1) !== this) {
+        ancestors.pop();
+      }
+      if (typeof value === 'object' && value !== null) {
+        if (ancestors.includes(value)) {
+          return '[met]';
+        }
+        ancestors.push(value);
+      }
+      return value;
+    });
     if (seen.has(pair) || deepEquals(given, givenListed)) {
       return false;
     }
@@ -86,11 +100,23 @@ function declaresMoreThan(
   const [option, listed] = [given, givenListed].map((schema) =>
     compared && isObject(schema) ? retrieve(schema) : schema,
   );
-  // A tuple's `items` holds its item schemas in an array, which the walk below doesn't follow
+  // A list of schemas, such as a nested `oneOf`, holds alike where each entry declares no more than the listed one's, so
+  // one written or resolved differently still compares equal
+  const holdsAlike = (value: unknown, listedValue: unknown) =>
+    deepEquals(value, listedValue) ||
+    (Array.isArray(value) &&
+      Array.isArray(listedValue) &&
+      value.length === listedValue.length &&
+      value.every(
+        (entry, at) =>
+          isObject(entry) && isObject(listedValue[at]) && !declaresMoreThan(retrieve, entry, listedValue[at], seen),
+      ));
+  // A tuple's `items` holds its item schemas in an array, which the walk below doesn't follow, and beside `prefixItems`
+  // an `items` schema opens the items past the tuple, which the walk only reads for properties
   if (
     isObject(option) &&
-    [...DECLARING_KEYWORDS, ...(Array.isArray(option.items) ? ['items'] : [])].some(
-      (keyword) => keyword in option && !(isObject(listed) && deepEquals(option[keyword], listed[keyword])),
+    [...DECLARING_KEYWORDS, ...(Array.isArray(option.items) || 'prefixItems' in option ? ['items'] : [])].some(
+      (keyword) => keyword in option && !(isObject(listed) && holdsAlike(option[keyword], listed[keyword])),
     )
   ) {
     return true;
@@ -113,7 +139,7 @@ function declaresMoreThan(
  * `OptionSelection.option`, except a copy declaring nothing the listed one doesn't, which is read as that one. A
  * cleared selection, -1, is stored as it is
  */
-function storedOptionOf(
+function storedIndexOf(
   retrieve: (schema: object) => unknown,
   listed: readonly unknown[] | undefined,
   options: readonly unknown[] | undefined,
@@ -132,6 +158,23 @@ function storedOptionOf(
     return { index };
   }
   return { index: isCopy ? index : listed.length + index, option };
+}
+
+/** `storedIndexOf()`, with the listed options none of `options` is stored at beside an option of the field's own, see
+ * `OptionSelection.hidden`
+ */
+function storedOptionOf(
+  retrieve: (schema: object) => unknown,
+  listed: readonly unknown[] | undefined,
+  options: readonly unknown[] | undefined,
+  index: number,
+): ReportedOption {
+  const stored = storedIndexOf(retrieve, listed, options, index);
+  if (stored.option === undefined || !listed || !options) {
+    return stored;
+  }
+  const offered = new Set(options.map((_option, at) => storedIndexOf(retrieve, listed, options, at).index));
+  return { ...stored, hidden: listed.flatMap((_option, at) => (offered.has(at) ? [] : [at])) };
 }
 
 /** `useOptionSelection()` with `keepSelection()` and `editOwnProperty()`, which `SchemaField` calls from the
@@ -172,7 +215,7 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     let selection = stored;
     if (stored && listed && stored.index >= 0) {
       const index = options.findIndex(
-        (_option, at) => storedOptionOf(retrieve, listed, options, at).index === stored.index,
+        (_option, at) => storedIndexOf(retrieve, listed, options, at).index === stored.index,
       );
       selection = index < 0 ? undefined : { ...stored, index };
     }
@@ -190,8 +233,8 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     const from = list === undefined ? undefined : uiState.selection(fieldPath, list)?.index;
     if (switched && list !== undefined && (!listed || (from !== undefined && from >= listed.length))) {
       const count = (listed?.length ?? 0) + (options?.length ?? 0);
-      const { index: at, option } = storedOptionOf(retrieve, listed, options, selectedOption);
-      uiState.keep(fieldPath, list, at, formData, pick, count, discriminatorField, option);
+      const { index: at, option, hidden } = storedOptionOf(retrieve, listed, options, selectedOption);
+      uiState.keep(fieldPath, list, at, formData, pick, count, discriminatorField, option, hidden);
     }
   }, [
     switched,
@@ -231,8 +274,8 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
         return;
       }
       const { options: shownOptions, data } = shown.current;
-      const { index: at, option } = storedOptionOf(retrieve, listed, shownOptions, index);
-      uiState.select(fieldPath, list, at, holdsFor ?? [data], discriminatorField, option);
+      const { index: at, option, hidden } = storedOptionOf(retrieve, listed, shownOptions, index);
+      uiState.select(fieldPath, list, at, holdsFor ?? [data], discriminatorField, option, hidden);
     },
     [list, listed, uiState, fieldPath, discriminatorField, retrieve],
   );
@@ -250,6 +293,7 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
         below === undefined ? current.options?.length : undefined,
         discriminatorField,
         below?.option,
+        below?.hidden,
       );
     }
   }, [list, uiState, fieldPath, discriminatorField]);

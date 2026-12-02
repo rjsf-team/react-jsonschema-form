@@ -69,7 +69,14 @@ import type { FieldEdit, SwitchedFrom } from './formState.ts';
 import { clearsIn, emptyValue } from './keepClears.ts';
 import { moveOfItems } from './keyMove.ts';
 import type { ContainerKeyMove, KeyMove } from './keyMove.ts';
-import { asFieldValue, fieldStateOf, optionListKey, retrievedOptionsOf, shownOption } from './uiState.ts';
+import {
+  asFieldValue,
+  fieldStateOf,
+  optionListKey,
+  retrievedOptionsOf,
+  shownListedOption,
+  withOptionInPlace,
+} from './uiState.ts';
 import type { UiStateReader } from './uiState.ts';
 
 /** The data the form fills `data` with on its first render, with the schema utilities and uiSchema `tree` is built
@@ -430,12 +437,13 @@ function layersOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
   }
   const list = optionListKey<S>(options, rootSchema);
   const given = list === '' ? undefined : shown.get(list);
+  const selection = uiState.selection(fieldPathFromList(path), list);
   const index =
     given !== undefined && given < options.length
       ? given
-      : shownOption<T, S, F>(
+      : shownListedOption<T, S, F>(
           schemaUtils,
-          uiState.selection(fieldPathFromList(path), list),
+          selection,
           options,
           data,
           getDiscriminatorFieldFromSchema<S>(view),
@@ -445,10 +453,12 @@ function layersOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
   if (index < 0) {
     return [view];
   }
-  const own = rendersOwnFieldBesideOption<S>(view, options[index])
+  // A custom field's option of its own in place of one it hides is the one it renders there
+  const option = withOptionInPlace<S>(selection, options)[index];
+  const own = rendersOwnFieldBesideOption<S>(view, option)
     ? schemaUtils.retrieveSchema(schema, data, false, index)
     : view;
-  const optionSchema = getRenderedOptionSchema<S>(view, options[index]);
+  const optionSchema = getRenderedOptionSchema<S>(view, option);
   return [own, ...layersOf(ctx, schemaUtils, uiState, optionSchema, value, path, shown)];
 }
 

@@ -202,4 +202,31 @@ describe("the option a custom field shows that the schema's list doesn't hold (#
     expect(uiState.selection(path, 'list')?.option).toBeUndefined();
     expect(uiState.selection(path, 'list')?.index).toBe(0);
   });
+
+  it('learns from keep() the listed options a custom field hides beside the same option of its own', () => {
+    const uiState = createUiState();
+    const data = { e: 'v' };
+    uiState.select(path, 'list', 2, [data], undefined, custom, [1]);
+
+    uiState.keep(path, 'list', 2, data, undefined, undefined, undefined, custom, [0]);
+    expect(uiState.selection(path, 'list')?.hidden).toEqual([0]);
+  });
+
+  it('matches the data among the listed options a custom field offers past the list without the ones it hides', () => {
+    const options: RJSFSchema[] = [
+      { title: 'A', properties: { x: { type: 'string' }, y: { type: 'string' } } },
+      { title: 'B', properties: { y: { type: 'string' } } },
+    ];
+    const schema: RJSFSchema = { type: 'object', properties: { thing: { type: 'object', anyOf: options } } };
+    const schemaUtils = createSchemaUtils({ validator }, schema);
+    const uiState = createUiState();
+    const list = optionListKey(options, schema);
+    const own: RJSFSchema = { title: 'X', properties: { e: { type: 'string' } }, required: ['e'] };
+    uiState.select(path, list, 2, [{ e: 'v' }], undefined, own, [0]);
+    const fieldState = fieldStateOf(uiState, schemaUtils);
+    const data = { x: 'w', y: 'w' };
+
+    expect(fieldState.customOption?.(path, options, data)).toBeUndefined();
+    expect(fieldState.selectedOption(path, options, data)).toBe(1);
+  });
 });

@@ -25,7 +25,7 @@ export interface ShownOption {
 }
 
 /** The option a custom field shows, as `SchemaField` stores it, see `OptionSelection.option` */
-export type ReportedOption = Pick<OptionSelection, 'index' | 'option'>;
+export type ReportedOption = Pick<OptionSelection, 'index' | 'option' | 'hidden'>;
 
 /** Set by every `SchemaField` around its field component and its option field, undefined where it renders no options.
  * A field reads the option from here rather than working it out again, which would repeat every rule by which
