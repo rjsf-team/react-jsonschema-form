@@ -45,8 +45,9 @@ import type {
   RJSFSchema,
   SchemaContext,
   StrictRJSFSchema,
+  ValidatorType,
 } from '../types.ts';
-import { firstMatchingOption } from './getFirstMatchingOption.ts';
+import { builtSources, firstMatchingOption } from './getFirstMatchingOption.ts';
 import { markHandedOut, isHandedOut } from './graph/handedOut.ts';
 import KeyedMemo from './graph/keyedMemo.ts';
 import buildPlan, {
@@ -78,7 +79,7 @@ import type { GuardChain, Provenance } from './graph/provenance.ts';
 import { childField, collapses, restartSeeds } from './graph/recursionRule.ts';
 import type { ContainmentEdge, FieldPosition } from './graph/recursionRule.ts';
 import { schemaFrom, schemaOfBoolean } from './graph/schemaFrom.ts';
-import { pointerTo, scoringTarget, withVariantId } from './graph/validationTargets.ts';
+import { declaresProperties, pointerTo, scoringTarget, targetOf, withVariantId } from './graph/validationTargets.ts';
 import {
   constrainsValue,
   DEPENDENCY_KEYWORDS,
@@ -560,6 +561,48 @@ export function getValidationTarget<S extends StrictRJSFSchema = RJSFSchema>(sch
 export function getScoringTarget<S extends StrictRJSFSchema = RJSFSchema>(schema: S, rootSchema: S): S {
   const { graph, node } = nodeOfSchema<S>(schema, rootSchema);
   return scoringTarget<S>(graph, node, false);
+}
+
+/** Returns whether `data` meets `option`, an `anyOf`/`oneOf` option as `retrieveSchema()` hands it out, as
+ * `getFirstMatchingOption()` checks it: an option a merge of lists built, or a closing `unevaluatedProperties: false`
+ * closed, is checked against each written option it stands for, since a precompiled validator compiled those but not
+ * the option, which has no place in `rootSchema`. Any other option is checked as `getValidationTarget()` names it, or
+ * with `scoring` as `getScoringTarget()` does
+ *
+ * @param validator - The validator to check `data` with
+ * @param option - The option
+ * @param data - The data to check
+ * @param rootSchema - The root schema the option belongs to
+ * @param [scoring=false] - Whether the option is read as scored rather than as validated
+ * @returns - Whether `data` meets the option
+ */
+export function isValidOption<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>(
+  validator: ValidatorType<S, F>,
+  option: S,
+  data: unknown,
+  rootSchema: S,
+  scoring = false,
+): boolean {
+  const adopted = nodeOfSchema<S>(option, rootSchema);
+  const sources = builtSources<S>(adopted);
+  if (sources === undefined) {
+    const target = scoring ? getScoringTarget<S>(option, rootSchema) : getValidationTarget<S>(option, rootSchema);
+    return validator.isValid(target, data, rootSchema);
+  }
+  // Each source is scored with its `required`s loosened where the merged option declares `properties`, as
+  // `optionMatches()` scores it
+  const looseRequired = sources.length > 1 && declaresProperties<S>(adopted.graph, adopted.node);
+  return sources.every((source) =>
+    typeof source === 'boolean'
+      ? source
+      : validator.isValid(
+          scoring
+            ? scoringTarget<S>(source.graph, source.node, false, looseRequired)
+            : targetOf<S>(source.graph, source.node),
+          data,
+          rootSchema,
+        ),
+  );
 }
 
 /** Returns whether `data` satisfies the `if` `condition`: a schema one is checked as `getValidationTarget()` names it,

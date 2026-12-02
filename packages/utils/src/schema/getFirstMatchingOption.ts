@@ -1,4 +1,12 @@
-import { CONST_KEY, ENUM_KEY } from '../constants.ts';
+import {
+  ADDITIONAL_PROPERTIES_KEY,
+  ALL_OF_KEY,
+  CONST_KEY,
+  ENUM_KEY,
+  PATTERN_PROPERTIES_KEY,
+  PROPERTIES_KEY,
+  REF_KEY,
+} from '../constants.ts';
 import guessType from '../guessType.ts';
 import { isSchemaObject } from '../isObject.ts';
 import { getByPath } from '../pathUtils.ts';
@@ -162,14 +170,26 @@ function discriminates<S extends StrictRJSFSchema = RJSFSchema>(
   });
 }
 
+/** Returns the written options `option` was built from, by a merge of lists or a closer, see `validatedNodes()`, or
+ * undefined for an option as written
+ */
+export function builtSources<S extends StrictRJSFSchema>({
+  graph,
+  node,
+}: AdoptedSchema<S>): OptionNode<S>[] | undefined {
+  const declared = graph.node(node);
+  const raw = declared.kind === 'schema' ? declared.raw : undefined;
+  const sources = sourcesOf(raw);
+  // A closed copy of one written option is built from that one alone
+  return sources[0] !== raw ? sources.map((source) => optionNodeOf<S>(source, graph.rawRoot)) : undefined;
+}
+
 /** Returns the nodes data is validated against to match `option`: for an option a merge of lists built, the options it
  * was built from, since data meets the pair where it meets each, and a precompiled validator compiled each of those as
  * a subschema of the root but not the pair, which has no place in it; or else `option` itself
  */
-function validatedNodes<S extends StrictRJSFSchema>({ graph, node }: AdoptedSchema<S>): OptionNode<S>[] {
-  const declared = graph.node(node);
-  const sources = declared.kind === 'schema' ? sourcesOf(declared.raw) : [];
-  return sources.length > 1 ? sources.map((source) => optionNodeOf<S>(source, graph.rawRoot)) : [{ graph, node }];
+function validatedNodes<S extends StrictRJSFSchema>(option: AdoptedSchema<S>): OptionNode<S>[] {
+  return builtSources(option) ?? [option];
 }
 
 /** Returns whether `option` matches `formData`. With a `discriminatorField` the option names a property for, and whose
@@ -209,8 +229,28 @@ export function optionMatches<S extends StrictRJSFSchema = RJSFSchema, F extends
     }
   }
   const looseRequired = validated.length > 1 && declaresProperties(graph, node);
+  // A closed copy holds the keys its written option declares, which it is validated against, so one the closer left no
+  // key of doesn't take any data
+  const [only] = validated;
+  const declaring = validated.length === 1 && typeof only === 'object' ? only : { graph, node };
+  // A pair a closer left no key of holds the keys the options it was built from declare, as a closed copy of one does.
+  // A closer strips only the pair's own keys, so one holding a `$ref` or an `allOf` keeps what those declare
+  const declared = graph.node(node);
+  const keyed = validated.filter(
+    (source): source is Exclude<OptionNode<S>, boolean> =>
+      typeof source === 'object' && declaresProperties(source.graph, source.node),
+  );
+  const emptied =
+    validated.length > 1 &&
+    keyed.length > 0 &&
+    declared.kind === 'schema' &&
+    [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, ADDITIONAL_PROPERTIES_KEY, REF_KEY, ALL_OF_KEY].every(
+      (key) => !Object.hasOwn(declared.raw, key),
+    );
   return (
-    holdsDeclaredKey(context, graph, node, formData) &&
+    (emptied
+      ? keyed.some((source) => holdsDeclaredKey(context, source.graph, source.node, formData))
+      : holdsDeclaredKey(context, declaring.graph, declaring.node, formData)) &&
     validated.every(
       (source) =>
         source === true ||

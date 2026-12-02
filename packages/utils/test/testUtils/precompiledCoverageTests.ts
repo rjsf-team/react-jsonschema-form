@@ -282,6 +282,41 @@ export default function precompiledCoverageTests(buildValidator: BuildPrecompile
       const { oneOf = [] } = schemaUtils.retrieveSchema(p, REQUIRED_ONLY_PAIR_FORM_DATA);
       expect(schemaUtils.getFirstMatchingOption(REQUIRED_ONLY_PAIR_FORM_DATA, oneOf as RJSFSchema[])).toBe(2);
     });
+    // A closer leaves a copy of the written option, which has no place in the root either (#5973)
+    it('scores an option an allOf entry closes by the written option it was built from', () => {
+      const B: RJSFSchema = { title: 'B', properties: { b: { type: 'string' } }, additionalProperties: true };
+      const C: RJSFSchema = { title: 'C', properties: { c: { type: 'string' } }, required: ['c'] };
+      const declared: RJSFSchema = {
+        type: 'object',
+        oneOf: [B, C],
+        allOf: [{ properties: { c: {} }, unevaluatedProperties: false }],
+      };
+      const rootSchema: RJSFSchema = { type: 'object', properties: { p: declared } };
+      const schemaUtils = createSchemaUtils({ validator: buildValidator(rootSchema) }, rootSchema);
+      const formData = { c: 'x' };
+      const p = schemaUtils.retrieveSchema(declared, formData);
+      const options = Array.isArray(p.oneOf) ? p.oneOf.filter(isObject) : [];
+      expect(options[0]).toEqual({ title: 'B' });
+      expect(schemaUtils.getClosestMatchingOption(formData, options, 0, undefined, p)).toBe(1);
+    });
+    // B1 requires a key the data lacks, so a pair a merge built would lose the tie to B2
+    it('keeps the selected option where it ties, as written, with another an allOf entry closes', () => {
+      const string: RJSFSchema = { type: 'string' };
+      const B1: RJSFSchema = { title: 'B1', properties: { x: string, y: string }, required: ['q'] };
+      const B2: RJSFSchema = { title: 'B2', properties: { x: string, z: string } };
+      const declared: RJSFSchema = {
+        type: 'object',
+        oneOf: [B1, B2],
+        allOf: [{ properties: { x: {} }, unevaluatedProperties: false }],
+      };
+      const rootSchema: RJSFSchema = { type: 'object', properties: { p: declared } };
+      const schemaUtils = createSchemaUtils({ validator: buildValidator(rootSchema) }, rootSchema);
+      const formData = { x: 'a' };
+      const p = schemaUtils.retrieveSchema(declared, formData);
+      const options = Array.isArray(p.oneOf) ? p.oneOf.filter(isObject) : [];
+      expect(options[1]).toEqual({ title: 'B2', properties: { x: string } });
+      expect(schemaUtils.getClosestMatchingOption(formData, options, 0, undefined, p)).toBe(0);
+    });
     it('scores an option the merge of two patternProperties makes by the options it was built from', () => {
       // Both patterns match `ab`, and merging their `oneOf`s makes options neither pattern has, so none is compiled
       const rootSchema = SCHEMA_TWO_MATCHING_PATTERNS;
