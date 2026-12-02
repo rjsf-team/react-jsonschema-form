@@ -78,7 +78,6 @@ import type {
 import fieldShownOption, {
   rebuiltOptionPick,
   rendersOptionsAsSelect,
-  seedsWrittenList,
   writtenOptionIndices,
 } from './fieldShownOption.ts';
 import { closestOption } from './getClosestMatchingOption.ts';
@@ -151,6 +150,7 @@ import {
   stubExistingAdditionalProperties,
 } from './retrieveSchema.ts';
 import { DEPENDENCY_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS, holdsDependencies } from './schemaKeywords.ts';
+import { seedsWrittenList } from './writtenTrace.ts';
 
 const PRIMITIVE_TYPES = ['string', 'number', 'integer', 'boolean', 'null'];
 

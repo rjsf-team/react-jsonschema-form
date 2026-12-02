@@ -17,6 +17,7 @@ import parseSchemaGraph, { stringKeyword } from './schema/graph/parseSchemaGraph
 import { declaresNoKey } from './schema/graph/validationTargets.ts';
 import { resolveOwnRef } from './schema/retrieveSchema.ts';
 import { DEPENDENT_SCHEMA_KEYWORDS } from './schema/schemaKeywords.ts';
+import { orderedEntries, writtenTrace } from './schema/writtenTrace.ts';
 import type { FormContextType, GenericObjectType, Registry, RJSFSchema, StrictRJSFSchema, UiSchema } from './types.ts';
 
 /** Merges a `ui:definitions` entry under the local uiSchema of a field whose schema `$ref`s it. A definition is typed
@@ -157,7 +158,10 @@ function offeredOptions<S extends StrictRJSFSchema>(
  * titles. It populates none for a keyword that two lists, or a `then`/`else` or `dependencies` entry, offer, since the
  * list the field shows then need not keep the written positions; `mergeOptionDefinitions()` merges those. A
  * `dependencies` entry's `oneOf` one of whose options declares the entry's key doesn't count, as the data picks one of
- * its options to merge in rather than showing it, though a list one of its options offers does.
+ * its options to merge in rather than showing it, though a list one of its options offers does. For a schema
+ * `retrieveSchema()` handed out narrowed or reordered, as an `allOf` beside the list narrows it, each branch's entry is
+ * populated at the index of the branch as written, where the entries describe them, unless `entriesOrdered` says they
+ * are in the order of the branches `schema` offers already.
  *
  * Resolution order (later sources override earlier):
  * 1. `ui:definitions[$ref]` - base definition from registry
@@ -166,6 +170,8 @@ function offeredOptions<S extends StrictRJSFSchema>(
  * @param schema - The JSON schema (may contain `$ref` or `RJSF_REF_KEY`)
  * @param rawLocalUiSchema - The uiSchema at the current path (local overrides), as the caller supplied it
  * @param registry - The registry containing `uiSchemaDefinitions`
+ * @param [entriesOrdered=false] - Whether the `oneOf`/`anyOf` entries of `rawLocalUiSchema` are in the order of the
+ *   branches `schema` offers, as `renderedOptionsUiSchema()` returns them, rather than in that of the list as written
  * @returns - The resolved uiSchema with definitions merged in
  */
 export default function resolveUiSchema<
@@ -176,6 +182,7 @@ export default function resolveUiSchema<
   schema: S,
   rawLocalUiSchema: UiSchema<T, S, F> | undefined,
   registry: Pick<Registry<T, S, F>, 'rootSchema' | 'uiSchemaDefinitions'>,
+  entriesOrdered = false,
 ): UiSchema<T, S, F> {
   const ref = definitionRef(schema);
   const definitions = registry.uiSchemaDefinitions;
@@ -223,13 +230,25 @@ export default function resolveUiSchema<
         const currentUiSchemaArray = (result as GenericObjectType)[keyword];
         const uiSchemaArray: UiSchema<T, S, F>[] = Array.isArray(currentUiSchemaArray) ? [...currentUiSchemaArray] : [];
 
+        const optionRefs = schemaOptions.map((option) => {
+          const optionRef = definitionRef(option);
+          return optionRef && Object.hasOwn(definitions, optionRef) ? optionRef : undefined;
+        });
+        // Tracing reads the schema graph, so it is skipped where no option names a definition to merge
+        const trace =
+          entriesOrdered || !optionRefs.some(Boolean)
+            ? undefined
+            : writtenTrace<S>(resolvedSchema, registry.rootSchema);
+        const indices = trace?.listed.options === schemaOptions ? trace.indices : undefined;
         let hasExpanded = false;
         for (let i = 0; i < schemaOptions.length; i++) {
-          const optionRef = definitionRef(schemaOptions[i]);
-          if (optionRef && optionRef in definitions) {
-            const local = uiSchemaArray[i];
-            uiSchemaArray[i] = mergeDefinition(definitions[optionRef], local || {});
-            recordDefinitionOrigin(uiSchemaArray[i], optionRef, local, definitions[optionRef]);
+          const optionRef = optionRefs[i];
+          const at = indices?.[i] ?? i;
+          const local = uiSchemaArray[at];
+          // An entry merged already, as one resolved again below a named field is, keeps the origin recorded for it
+          if (at >= 0 && optionRef && !(isObject(local) && UI_DEFINITION_ORIGIN_KEY in local)) {
+            uiSchemaArray[at] = mergeDefinition(definitions[optionRef], local || {});
+            recordDefinitionOrigin(uiSchemaArray[at], optionRef, local, definitions[optionRef]);
             hasExpanded = true;
           }
         }
@@ -261,7 +280,8 @@ export default function resolveUiSchema<
  * @param refs - The `ui:definitions` key each option's schema is named by, as `resolveUiSchema()` reads it, if any
  * @param optionsUiSchema - The field's `uiSchema.anyOf`/`oneOf` entries, or `[]` where it gives none
  * @param registry - The registry containing `uiSchemaDefinitions`
- * @returns - `optionsUiSchema`, or a copy with the merged entries where there are any
+ * @returns - `optionsUiSchema`, or a copy with the merged entries where there are any, which `renderedOptionsUiSchema()`
+ *   hands back as they stand where `optionsUiSchema` is empty or one it returned reordered
  */
 export function mergeOptionDefinitions<
   T = unknown,
@@ -290,5 +310,9 @@ export function mergeOptionDefinitions<
     // A schema naming only the definition, which is all `resolveUiSchema()` reads to merge it
     merged[i] = resolveUiSchema<T, S, F>({ [RJSF_REF_KEY]: ref } as unknown as S, optionsUiSchema[i], registry);
   });
+  // Entries built from none follow `refs`, the options as rendered, as do those merged into entries ordered so
+  if (merged !== optionsUiSchema && (optionsUiSchema.length === 0 || orderedEntries.has(optionsUiSchema))) {
+    orderedEntries.add(merged);
+  }
   return merged;
 }

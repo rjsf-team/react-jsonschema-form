@@ -66,6 +66,7 @@ import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { AdoptedSchema, NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
 import {
   childProvenance,
+  copyProvenance,
   extendChain,
   extraKeyProvenance,
   provenanceOf,
@@ -384,7 +385,7 @@ export function fieldOf<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, schem
   }
   const adopted = stamped.graph.adoptCopy(schema, stamped, stamped.seeds[0].node);
   const { chain, declared } = stamped;
-  return childProvenance(
+  return copyProvenance(
     stamped,
     { seeds: [{ node: adopted.node, refPath: stamped.seeds[0].refPath }], chain, declared },
     adopted.graph,
