@@ -34,7 +34,9 @@ const schema: RJSFSchema = {
   ],
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 ## anyOf
@@ -67,7 +69,9 @@ const schema: RJSFSchema = {
   ],
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 ## allOf
@@ -90,7 +94,9 @@ const schema: RJSFSchema = {
   ],
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 A field with a `oneOf` or `anyOf` of its own beside one in an `allOf` entry, or in the `then` or `else` that applies, written on the field or on the parent object as `then: { properties: { p: { oneOf: [...] } } }`, or in a parent's `dependencies` schema, or the option of its `anyOf` or `oneOf` the data picks, declaring the field's list, offers each of its own options merged with each of the other list's, since the data has to match both.
