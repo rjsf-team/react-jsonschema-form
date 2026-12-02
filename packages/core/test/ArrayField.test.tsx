@@ -1849,6 +1849,15 @@ describe('ArrayField', () => {
         $defs,
         properties: { langs: { type: 'array', uniqueItems: true, items } },
       });
+      const branched: RJSFSchema = {
+        type: 'string',
+        enum: ['a', 'b', 'x'],
+        if: { const: 'a' },
+        then: { enum: ['a', 'b'] },
+        else: { enum: ['x'] },
+      };
+      const optionLabels = () =>
+        Array.from(screen.getByRole('listbox').querySelectorAll('option'), (option) => option.textContent);
 
       it.each<[string, RJSFSchema, string[]]>([
         ['a oneOf', { type: 'string', oneOf: refs('A', 'B', 'C') }, ['A-def', 'B-def', 'C-def']],
@@ -1881,6 +1890,73 @@ describe('ArrayField', () => {
         await user.click(screen.getByLabelText('C-def'));
 
         expectToHaveBeenCalledWithFormData(onChange, { langs: ['c'] }, 'root_langs');
+      });
+
+      // The options name the items' values, so the items uiSchema sets them as a single select of the items reads it,
+      // and the array's own, the nearer one, wins where both do (#6045)
+      it.each<[string, UiSchema, string[]]>([
+        ['their ui:definitions entry', { 'ui:definitions': { '#/$defs/Abc': { 'ui:enumDisabled': ['a'] } } }, ['a']],
+        ['the items uiSchema', { langs: { items: { 'ui:enumDisabled': ['a'] } } }, ['a']],
+        [
+          'the array over the items',
+          { langs: { 'ui:enumDisabled': ['b'], items: { 'ui:enumDisabled': ['a'] } } },
+          ['b'],
+        ],
+      ])('disables the options %s names', (_, uiSchema, disabled) => {
+        createFormComponent({ schema: langsOf({ $ref: '#/$defs/Abc' }), uiSchema });
+        const options = Array.from(screen.getByRole('listbox').querySelectorAll('option'));
+
+        expect(options.filter((option) => option.disabled).map((option) => option.textContent)).toEqual(disabled);
+      });
+      it('disables the checkboxes the items uiSchema names', () => {
+        createFormComponent({
+          schema: langsOf({ $ref: '#/$defs/Abc' }),
+          uiSchema: { langs: { 'ui:widget': 'checkboxes', items: { 'ui:enumDisabled': ['a'] } } },
+        });
+
+        expect(screen.getByLabelText('a')).toBeDisabled();
+        expect(screen.getByLabelText('b')).toBeEnabled();
+      });
+      // Each item is checked against the items schema with its own value, never the array's, so an option is offered
+      // where the items schema resolved for it as the item's value still lists it (#6044)
+      it.each<[string, RJSFSchema, string[]]>([
+        ["an if/then/else on each item's value", branched, ['a', 'x']],
+        [
+          'an if no item can meet',
+          { type: 'string', enum: ['a', 'b'], if: { type: 'array' }, then: { enum: ['a'] } },
+          ['a', 'b'],
+        ],
+      ])('offers the options the items schema lists with each as the item, for %s', async (_, items, offered) => {
+        const { onChange } = createFormComponent({ schema: langsOf(items), formData: { langs: ['a'] } });
+        const select = screen.getByRole('listbox');
+
+        expect(optionLabels()).toEqual(offered);
+        await user.selectOptions(select, offered);
+
+        expectToHaveBeenCalledWithFormData(onChange, { langs: offered }, 'root_langs');
+        expect(optionLabels()).toEqual(offered);
+      });
+      // An option the items don't list for itself stays while it's selected, so it can be cleared
+      it('keeps the option of a selected value the items schema rejects for itself', async () => {
+        const { onChange } = createFormComponent({
+          schema: langsOf(branched),
+          formData: { langs: ['b'] },
+        });
+        const select = screen.getByRole('listbox');
+
+        expect(optionLabels()).toEqual(['a', 'b', 'x']);
+        await user.deselectOptions(select, 'b');
+
+        expectToHaveBeenCalledWithFormData(onChange, { langs: [] }, 'root_langs');
+        expect(optionLabels()).toEqual(['a', 'x']);
+      });
+      it('groups the options as the items uiSchema names them', () => {
+        createFormComponent({
+          schema: langsOf({ $ref: '#/$defs/Abc' }),
+          uiSchema: { langs: { items: { 'ui:options': { optgroups: { First: ['a', 'b'] } } } } },
+        });
+
+        expect(screen.getByRole('group', { name: 'First' }).querySelectorAll('option')).toHaveLength(2);
       });
     });
 
