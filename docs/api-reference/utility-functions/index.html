@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="generator" content="Docusaurus v3.10.2">
 <title data-rh="true">RJSF utility functions, constants and types | react-jsonschema-form</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:url" content="https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-default-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-default-current"><meta data-rh="true" property="og:title" content="RJSF utility functions, constants and types | react-jsonschema-form"><meta data-rh="true" name="description" content="The utility functions live in their own library called @rjsf/utils."><meta data-rh="true" property="og:description" content="The utility functions live in their own library called @rjsf/utils."><link data-rh="true" rel="icon" href="/react-jsonschema-form/docs/img/favicon.ico"><link data-rh="true" rel="canonical" href="https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions"><link data-rh="true" rel="alternate" href="https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions" hreflang="en"><link data-rh="true" rel="alternate" href="https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions" hreflang="x-default"><link data-rh="true" rel="preconnect" href="https://LRQC6J0BO6-dsn.algolia.net" crossorigin="anonymous"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"API Reference","item":"https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/"},{"@type":"ListItem","position":2,"name":"RJSF utility functions, constants and types","item":"https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions"}]}</script><link rel="search" type="application/opensearchdescription+xml" title="react-jsonschema-form" href="/react-jsonschema-form/docs/opensearch.xml"><link rel="stylesheet" href="/react-jsonschema-form/docs/assets/css/styles.b7b237c1.css">
-<script src="/react-jsonschema-form/docs/assets/js/runtime~main.5a4f38d4.js" defer="defer"></script>
+<script src="/react-jsonschema-form/docs/assets/js/runtime~main.2f04bff7.js" defer="defer"></script>
 <script src="/react-jsonschema-form/docs/assets/js/main.abbd4a0c.js" defer="defer"></script>
 </head>
 <body>
@@ -2225,7 +2225,7 @@ The <code>anyOf</code>/<code>oneOf</code> field and <code>getUiRequiredErrorSche
 </ul>
 <h4 class="anchor anchorTargetStickyNavbar_IOgU" id="returns-150">Returns<a href="#returns-150" class="hash-link" aria-label="Direct link to Returns" title="Direct link to Returns" translate="no">​</a></h4>
 <ul>
-<li class="">UiSchema&lt;T, S, F&gt;[]: <code>optionsUiSchema</code>, or a copy with the merged entries where there are any</li>
+<li class="">UiSchema&lt;T, S, F&gt;[]: <code>optionsUiSchema</code>, or a copy with the merged entries where there are any, which <code>renderedOptionsUiSchema()</code> hands back as they stand where <code>optionsUiSchema</code> is empty or one it returned reordered, so <code>refs</code> then follows the options the field renders</li>
 </ul>
 <h3 class="anchor anchorTargetStickyNavbar_IOgU" id="mergeschemas">mergeSchemas()<a href="#mergeschemas" class="hash-link" aria-label="Direct link to mergeSchemas()" title="Direct link to mergeSchemas()" translate="no">​</a></h3>
 <p>Recursively merge deeply nested schemas.
@@ -2567,11 +2567,11 @@ So does such an option merged again with another list, as a second <code>allOf</
 Of the options equal but for their annotations to one option of the field&#x27;s, an option that only names a definition by <code>$ref</code> read as that definition, the one rendered as written reads its entry, else those another list repeats under its <code>title</code> do, else the first, and any other, as one a <code>then</code> adds beside them, reads none.
 The entries come back as they stand where the field declares no list of its own, as one whose lists sit only in <code>allOf</code> entries, or where an option can&#x27;t be traced to that list, as under a <code>customMergeAllOf</code>, which keeps no record of what it built or handed back; each option then reads the entry at its own position.
 A constant the field&#x27;s view resolved from a <code>$ref</code> its own list writes, as a select of constants hands them out, reads that option&#x27;s entry wherever it sits, under a <code>customMergeAllOf</code> too, so a <code>then</code> reordering <code>[$ref S, $ref A, $ref B]</code> to <code>[$ref B, $ref A]</code>, where <code>A</code> and <code>B</code> are constants, reads the entries of <code>B</code> and <code>A</code>.
-Entries it returned reordered come back as they stand, so a field handed them, as a field named over a select of constants is by <code>SchemaField</code>, can pass them on to one that orders them again.</p>
+Entries it returned reordered, and copies <code>mergeOptionDefinitions()</code> merged from them or from none, come back as they stand, so a field handed them, as a field named over a select of constants is by <code>SchemaField</code>, can pass them on to one that orders them again.</p>
 <h4 class="anchor anchorTargetStickyNavbar_IOgU" id="parameters-178">Parameters<a href="#parameters-178" class="hash-link" aria-label="Direct link to Parameters" title="Direct link to Parameters" translate="no">​</a></h4>
 <ul>
 <li class="">uiSchema: UiSchema&lt;T, S, F&gt; | undefined - The field&#x27;s uiSchema</li>
-<li class="">view: S - The field&#x27;s schema as <code>retrieveSchema()</code> handed it out</li>
+<li class="">view: S - The field&#x27;s schema as <code>retrieveSchema()</code> handed it out, or a copy of it keeping its <code>anyOf</code>/<code>oneOf</code> list, as a spread with a keyword of its own does, which is ordered as it is</li>
 <li class="">rootSchema: S - The root schema</li>
 </ul>
 <h4 class="anchor anchorTargetStickyNavbar_IOgU" id="returns-176">Returns<a href="#returns-176" class="hash-link" aria-label="Direct link to Returns" title="Direct link to Returns" translate="no">​</a></h4>
@@ -2652,7 +2652,8 @@ Each part is placed <code>template</code> or <code>self</code> by its declared o
 Called at runtime for each field. When the schema contains a <code>$ref</code>, looks up the corresponding uiSchema definition from <code>registry.uiSchemaDefinitions</code> and merges it with local overrides.
 For schemas with <code>oneOf</code>/<code>anyOf</code> branches, its own or those of an <code>allOf</code> member, also populates <code>uiSchema[keyword][i]</code> for branches whose <code>$ref</code> matches a definition, so <code>MultiSchemaField</code> can read dropdown option titles.
 It populates none for a keyword that two lists, or a <code>then</code>/<code>else</code> or <code>dependencies</code> entry, offer, since the list the field shows then need not keep the written positions; <code>mergeOptionDefinitions()</code> merges those.
-A <code>dependencies</code> entry&#x27;s <code>oneOf</code> one of whose options declares the entry&#x27;s key doesn&#x27;t count, as the data picks one of its options to merge in rather than showing it, though a list one of its options offers does.</p>
+A <code>dependencies</code> entry&#x27;s <code>oneOf</code> one of whose options declares the entry&#x27;s key doesn&#x27;t count, as the data picks one of its options to merge in rather than showing it, though a list one of its options offers does.
+For a schema <code>retrieveSchema()</code> handed out narrowed or reordered, as an <code>allOf</code> beside the list narrows it, each branch&#x27;s entry is populated at the index of the branch as written, where the entries describe them, unless <code>entriesOrdered</code> says they are in the order of the branches <code>schema</code> offers already.</p>
 <p>Resolution order (later sources override earlier):</p>
 <ol>
 <li class=""><code>ui:definitions[$ref]</code> - base definition from registry</li>
@@ -2663,6 +2664,7 @@ A <code>dependencies</code> entry&#x27;s <code>oneOf</code> one of whose options
 <li class="">schema: S - The JSON schema (may contain <code>$ref</code> or <code>RJSF_REF_KEY</code>)</li>
 <li class="">rawLocalUiSchema: UiSchema&lt;T, S, F&gt; | undefined - The uiSchema at the current path (local overrides)</li>
 <li class="">registry: Pick&lt;Registry&lt;T, S, F&gt;, &#x27;rootSchema&#x27; | &#x27;uiSchemaDefinitions&#x27;&gt; - The registry containing <code>uiSchemaDefinitions</code></li>
+<li class="">[entriesOrdered=false]: boolean - Whether the <code>oneOf</code>/<code>anyOf</code> entries of <code>rawLocalUiSchema</code> are in the order of the branches <code>schema</code> offers, as <code>renderedOptionsUiSchema()</code> returns them, rather than in that of the list as written</li>
 </ul>
 <h4 class="anchor anchorTargetStickyNavbar_IOgU" id="returns-181">Returns<a href="#returns-181" class="hash-link" aria-label="Direct link to Returns" title="Direct link to Returns" translate="no">​</a></h4>
 <ul>
