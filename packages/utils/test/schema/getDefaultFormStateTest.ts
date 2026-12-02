@@ -17147,6 +17147,138 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
         ]);
       });
 
+      it("fills a position a then's longer tuple declares from the default of the field's own rest past its tuple", () => {
+        const schema: RJSFSchema = {
+          type: 'array',
+          prefixItems: [{ type: 'string' }],
+          items: { type: 'number', default: 7 },
+          if: true,
+          then: { prefixItems: [{}, { title: 'Width' }] },
+        };
+        expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual([
+          undefined,
+          7,
+        ]);
+      });
+
+      it("fills a field's position past a then's shorter tuple from the default of the then's unevaluatedItems", () => {
+        const schema: RJSFSchema = {
+          type: 'array',
+          prefixItems: [{ type: 'string' }, { type: 'number' }],
+          if: true,
+          then: { prefixItems: [{}], unevaluatedItems: { default: 7 } },
+        };
+        expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual([
+          undefined,
+          7,
+        ]);
+      });
+      // A parent's then declares the field in a schema of its own, whose tuple the field's unevaluatedItems doesn't see
+      it.each<[string, RJSFSchema, unknown]>([
+        [
+          "a parent's then, from the field's own unevaluatedItems",
+          {
+            type: 'object',
+            properties: { p: { type: 'array', prefixItems: [{}], unevaluatedItems: { default: 3 } } },
+            if: true,
+            then: { properties: { p: { prefixItems: [{}, {}] } } },
+          },
+          { p: [undefined, 3] },
+        ],
+        [
+          'a then on the field itself, which evaluates it',
+          {
+            type: 'array',
+            prefixItems: [{}],
+            unevaluatedItems: { default: 3 },
+            if: true,
+            then: { prefixItems: [{}, {}] },
+          },
+          [undefined, undefined],
+        ],
+        [
+          "a then on a field only a parent's then declares, which evaluates it",
+          {
+            type: 'object',
+            if: true,
+            then: {
+              properties: {
+                p: {
+                  type: 'array',
+                  prefixItems: [{}],
+                  unevaluatedItems: { default: 3 },
+                  if: true,
+                  then: { prefixItems: [{}, {}] },
+                },
+              },
+            },
+          },
+          { p: [undefined, undefined] },
+        ],
+        [
+          "a then on the field itself and a parent's then both reach, which the field's then evaluates",
+          {
+            type: 'object',
+            properties: {
+              p: {
+                type: 'array',
+                prefixItems: [{}],
+                unevaluatedItems: { default: 3 },
+                if: true,
+                then: { prefixItems: [{}, {}] },
+              },
+            },
+            if: true,
+            then: { properties: { p: { prefixItems: [{}, {}] } } },
+          },
+          { p: [undefined, undefined] },
+        ],
+        [
+          "a parent's then reaches past the tuple of a then on the field itself, from the field's own unevaluatedItems",
+          {
+            type: 'object',
+            properties: {
+              p: {
+                type: 'array',
+                prefixItems: [{}],
+                unevaluatedItems: { default: 3 },
+                if: true,
+                then: { prefixItems: [{}, {}] },
+              },
+            },
+            if: true,
+            then: { properties: { p: { prefixItems: [{}, {}, {}] } } },
+          },
+          { p: [undefined, undefined, 3] },
+        ],
+        [
+          "a parent's then reaches through a then of its own, which evaluates it before the parent's unevaluatedItems",
+          {
+            type: 'object',
+            properties: { p: { type: 'array', prefixItems: [{}] } },
+            if: true,
+            then: {
+              properties: {
+                p: { prefixItems: [{}], unevaluatedItems: { default: 3 }, if: true, then: { prefixItems: [{}, {}] } },
+              },
+            },
+          },
+          { p: [undefined, undefined] },
+        ],
+        [
+          "a then on the field itself reaches through a then of its own, which evaluates it before the outer then's unevaluatedItems",
+          {
+            type: 'array',
+            prefixItems: [{}, {}, {}],
+            if: true,
+            then: { prefixItems: [{}], unevaluatedItems: { default: 3 }, if: true, then: { prefixItems: [{}, {}] } },
+          },
+          [undefined, undefined, 3],
+        ],
+      ])("fills a position past the field's own tuple that %s", (_, schema, expected) => {
+        expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual(expected);
+      });
+
       it('merges the defaults of the items past a prefixItems tuple into the default, as additionalItems ones', () => {
         const schema: RJSFSchema = {
           type: 'array',

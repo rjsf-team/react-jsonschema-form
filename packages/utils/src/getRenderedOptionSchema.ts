@@ -24,6 +24,7 @@ import hasSchemaMarker from './hasSchemaMarker.ts';
 import isObject from './isObject.ts';
 import mergeSchemas from './mergeSchemas.ts';
 import rendersOwnFieldBesideOption, { takesParentExtraKeys } from './rendersOwnFieldBesideOption.ts';
+import { alignTuples } from './schema/getItemSchema.ts';
 import KeyedMemo from './schema/graph/keyedMemo.ts';
 import { withoutKeys } from './schema/graph/mergePlan.ts';
 import { joinOptionExtraKeys } from './schema/retrieveSchema.ts';
@@ -211,11 +212,7 @@ function meetKeyword(
   return meetSubschema(parentValue, optionValue);
 }
 
-/** Meets two tuples position by position. A position only one of them describes is met with what the other declares
- * for the items past its tuple, which describes that position there. A list there, such as an `items` list beside
- * `prefixItems`, describes no item, as `getItemSchema()` reads it. Where the other closes its tuple with `false`, the
- * met tuple ends at that one's length rather than holding a `false` position, which a tuple `items` can't hold and stay
- * one `isFixedItems()` reads as a tuple; the `false` the two meet in past it still allows no item there.
+/** Meets two tuples position by position, lined up as `alignTuples()` lines them up
  *
  * @param parent - The parent's subschemas, one per position
  * @param option - The option's subschemas, one per position
@@ -224,18 +221,8 @@ function meetKeyword(
  * @returns - The subschemas the two meet in, one per position either describes and the other allows
  */
 function meetTuples(parent: unknown[], option: unknown[], parentRest: unknown, optionRest: unknown): unknown[] {
-  const [parentPast, optionPast] = [parentRest, optionRest].map((rest) => (Array.isArray(rest) ? undefined : rest));
-  const length = Math.min(
-    Math.max(parent.length, option.length),
-    parentPast === false ? parent.length : Infinity,
-    optionPast === false ? option.length : Infinity,
-  );
-  return Array.from({ length }, (_, index) =>
-    meetSubschema(
-      index < parent.length ? parent[index] : parentPast,
-      index < option.length ? option[index] : optionPast,
-    ),
-  );
+  const [parentAt, optionAt] = alignTuples(parent, option, parentRest, optionRest);
+  return parentAt.map((position, index) => meetSubschema(position, optionAt[index]));
 }
 
 /** Returns the subschema that meets both `parent` and `option`. A parent's `false`, which nothing meets, stays in place
