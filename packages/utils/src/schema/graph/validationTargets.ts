@@ -2019,7 +2019,9 @@ function forEachPlace<S extends StrictRJSFSchema>(
 /** Returns every schema the form hands a validator for the root of `graph`: the root itself; each `if`, `then` and
  * `else`, a branch being checked where the defaults of a field cycle, see `getDefaultFormState()`; each
  * `anyOf`/`oneOf` option, as a pointer and as scored, plain and relaxed, which for a boolean option is the schema it
- * reads as, `{}` or `{ not: {} }`, and `{}` where an option is a boolean; the property each option declares under any
+ * reads as, `{}` or `{ not: {} }`, and so again with its `required` left out, as the source of a merged option is
+ * scored, listed whether or not its list is merged and a copy of its own only where its scope declares no
+ * `properties`; `{}` where an option is a boolean; the property each option declares under any
  * `discriminator.propertyName` in the root; and the condition each `oneOf` option of a `dependencies` schema is matched
  * on. Each is listed at every place the root holds it, see `forEachPlace()`, and named by that place, so the list
  * depends on the root's content alone, never on form data nor on which objects the root shares: one object the root

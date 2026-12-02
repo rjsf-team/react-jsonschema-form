@@ -7534,12 +7534,12 @@ describe.each(['oneOf', 'anyOf'] as const)('an %s option switch the form takes',
 });
 
 describe('oneOf with a precompiled validator', () => {
-  function precompiledValidator(schema: RJSFSchema) {
+  function precompiledValidator(schema: RJSFSchema, options?: Parameters<typeof compileSchemaValidatorsCode>[1]) {
     const validateFns: ValidatorFunctions = {};
     // The compiled module is CommonJS that writes its functions to `exports` and loads Ajv's runtime helpers, such as
     // the one a `minLength` counts characters with, through `require`, which is how a bundler would load it
     // oxlint-disable-next-line no-new-func, typescript/no-implied-eval
-    new Function('exports', 'require', compileSchemaValidatorsCode(schema)).call(
+    new Function('exports', 'require', compileSchemaValidatorsCode(schema, options)).call(
       undefined,
       validateFns,
       createRequire(import.meta.url),
@@ -7726,5 +7726,35 @@ describe('oneOf with a precompiled validator', () => {
 
     expect(input(node, 'root_kind')).toHaveValue('b1');
     expect(node.querySelector('#root_y')).toBeInTheDocument();
+  });
+
+  // The closed copy has no place in the root, so it is checked against the option it stands for, which was compiled
+  it('switches to an option a closer closed where transformChange rewrites the switch (#5973)', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { stamp: { type: 'number' } },
+      oneOf: [
+        { title: 'B', properties: { b: { type: 'string' } } },
+        { title: 'C', properties: { c: { type: 'string' } } },
+      ],
+      allOf: [{ properties: { stamp: {}, b: {} }, unevaluatedProperties: false }],
+    };
+    const { node } = createFormComponent(
+      { schema, formData: { b: 'x' }, transformChange: (next) => ({ ...(next as object), stamp: 1 }) },
+      precompiledValidator(schema, { AjvClass: Ajv2020 }),
+    );
+    const select = node.querySelector('#root__oneof_select') as HTMLSelectElement;
+    // React reports an error thrown in the change handler to a window `error` event rather than to the awaited pick
+    const onWindowError = vi.fn((event: Event) => event.preventDefault());
+    window.addEventListener('error', onWindowError);
+
+    try {
+      await user.selectOptions(select, 'C');
+    } finally {
+      window.removeEventListener('error', onWindowError);
+    }
+
+    expect(onWindowError).not.toHaveBeenCalled();
+    expect(getSelectedOptionValue(select)).toBe('C');
   });
 });
