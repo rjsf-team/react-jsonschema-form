@@ -5768,6 +5768,26 @@ describe('option selection as form state', () => {
             'C-def',
           ]);
         });
+        it('as the items of a multi-select (#6034)', async () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            $defs,
+            properties: {
+              langs: {
+                type: 'array',
+                uniqueItems: true,
+                items: { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
+              },
+            },
+          };
+          const { node, onChange } = createFormComponent({ schema, uiSchema: { 'ui:definitions': definitions } });
+          const select = selectOf(node, 'root_langs');
+
+          expect([...select.options].map((option) => option.textContent)).toEqual(['B-def', 'C-def']);
+          await user.selectOptions(select, 'C-def');
+
+          expectToHaveBeenCalledWithFormData(onChange, { langs: ['c'] }, 'root_langs');
+        });
         it.each<[string, RJSFSchema, string, unknown]>([
           [
             'at the root',
