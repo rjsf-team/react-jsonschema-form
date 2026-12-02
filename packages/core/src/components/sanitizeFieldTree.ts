@@ -214,8 +214,8 @@ function declarationsOf(link: ShownAbove): readonly unknown[] {
   return known;
 }
 
-/** Whether the field `link` describes, or one above it, holds an `if` or `dependencies`, which can read its keys'
- * values. Worked out only once a key below it is judged against the form's fill
+/** Whether the field `link` describes, or one above it, holds an `if`, `dependencies`, `dependentRequired` or
+ * `dependentSchemas`, which can read its keys' values. Worked out only once a key below it is judged against the form's fill
  */
 function readsKeysAt(link: ShownAbove | undefined, rootSchema: object): boolean {
   if (!link) {
@@ -231,15 +231,16 @@ function readsKeysAt(link: ShownAbove | undefined, rootSchema: object): boolean 
   return answer;
 }
 
-/** Whether `schema` holds an `if` or `dependencies`, itself or through its `$ref`s, its `allOf` and every option it
- * offers, which can decide what the field's keys are filled with from the values of the others
+/** Whether `schema` holds an `if`, `dependencies`, `dependentRequired` or `dependentSchemas`, itself or through its
+ * `$ref`s, its `allOf` and every option it offers, which can decide what the field's keys are filled with from the
+ * values of the others
  */
 function readsKeys(schema: unknown, rootSchema: object, seen = new Set<object>()): boolean {
   if (!isObject(schema) || seen.has(schema)) {
     return false;
   }
   seen.add(schema);
-  if ('if' in schema || 'dependencies' in schema) {
+  if (['if', 'dependencies', 'dependentRequired', 'dependentSchemas'].some((keyword) => keyword in schema)) {
     return true;
   }
   const members = [schema[ALL_OF_KEY], schema[ANY_OF_KEY], schema[ONE_OF_KEY]].filter(Array.isArray).flat();
