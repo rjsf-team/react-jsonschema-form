@@ -34,11 +34,7 @@ import {
   resolveOwnRef,
   stubExistingAdditionalProperties,
 } from '../../src/schema/retrieveSchema.ts';
-import shallowAllOfMerge, {
-  keepsDefaultsOf,
-  mergedPair,
-  mergeOptionLists,
-} from '../../src/schema/shallowAllOfMerge.ts';
+import shallowAllOfMerge, { mergedPair, mergeOptionLists } from '../../src/schema/shallowAllOfMerge.ts';
 import {
   PROPERTY_DEPENDENCIES,
   RECURSIVE_REF,
@@ -597,12 +593,6 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         }),
       ).toEqual({ properties: { a: shared, b: false }, additionalProperties: shared });
       expect(mergedPair({ properties: { kind: shared } }, { properties: { kind: number } })).toBeUndefined();
-    });
-    it("reads a property written true, or left out, as keeping no default of another option's", () => {
-      const earlier: RJSFSchema = { properties: { w: { default: 1 }, u: { title: 'U' } } };
-      expect(keepsDefaultsOf({ properties: { w: true, u: true } }, earlier)).toBe(false);
-      expect(keepsDefaultsOf({ properties: {} }, earlier)).toBe(false);
-      expect(keepsDefaultsOf({ properties: { w: { default: 2 } } }, earlier)).toBe(true);
     });
     it('drops a pair of options whose properties conflict, though one was merged with an unevaluatedProperties schema', () => {
       const a: RJSFSchema = { properties: { kind: { enum: ['a'] } } };
@@ -1944,9 +1934,19 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         ).toEqual(['A:ab', 'B:bc']);
       });
       it.each<[string, RJSFSchema[], string[], (string | undefined)[]]>([
-        ['reorders', [rC, w('L2', 200), w('S2', 20)], ['C:c', 'Small:w=20', 'Large:w=200'], [undefined, 'S2', 'L2']],
-        ['narrows', [rC, w('L2', 200)], ['C:c', 'Large:w=200'], [undefined, 'L2']],
-        ['repeats', [rC, w('S2', 20), w('L2', 200)], ['C:c', 'Small:w=20', 'Large:w=200'], [undefined, 'S2', 'L2']],
+        [
+          'reorders',
+          [rC, w('L2', 200), w('S2', 20)],
+          ['C:c', 'Small:w=20', 'Large:w=200'],
+          [undefined, 'Small', 'Large'],
+        ],
+        ['narrows', [rC, w('L2', 200)], ['C:c', 'Large:w=200'], [undefined, 'Large']],
+        [
+          'repeats',
+          [rC, w('S2', 20), w('L2', 200)],
+          ['C:c', 'Small:w=20', 'Large:w=200'],
+          [undefined, 'Small', 'Large'],
+        ],
       ])('matches a third list that %s the second to the options it repeats exactly', (_, third, expected, titles) => {
         const schema = parsed({
           type: 'object',
@@ -2831,6 +2831,22 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       expect(option).toEqual({
         title: 'O',
         properties: { o: { type: 'object', properties: { q: { type: 'string' } } } },
+      });
+    });
+    // The pair follows the branch's `$ref` to the definition, whose unevaluatedProperties: false closes the property
+    it("leaves a pair without the additionalProperties: true a then's option closes through a $ref", () => {
+      const root: RJSFSchema = {
+        type: 'object',
+        definitions: { closed: { type: 'object', properties: { q: {} }, unevaluatedProperties: false } },
+        oneOf: [
+          { properties: { o: { type: 'object', properties: { q: { type: 'string' } }, additionalProperties: true } } },
+        ],
+        if: true,
+        then: { oneOf: [{ properties: { o: { $ref: '#/definitions/closed' } } }] },
+      };
+      const [option] = retrieved(root).oneOf ?? [];
+      expect(option).toEqual({
+        properties: { o: { type: 'object', properties: { q: { type: 'string' } }, $ref: '#/definitions/closed' } },
       });
     });
     // Each list's option has to be met, so an `anyOf` drops only an option built from every option another was built
