@@ -78,7 +78,6 @@ import type {
 import fieldShownOption, {
   rebuiltOptionPick,
   rendersOptionsAsSelect,
-  seedsWrittenList,
   writtenOptionIndices,
 } from './fieldShownOption.ts';
 import { closestOption } from './getClosestMatchingOption.ts';
@@ -88,7 +87,7 @@ import {
   getItemSchema,
   getOpenPrefixLength,
   getPrefixLength,
-  getRestItemsKey,
+  getRestItemsKeyword,
   isTupleSchema,
 } from './getItemSchema.ts';
 import { isHandedOut } from './graph/handedOut.ts';
@@ -150,6 +149,7 @@ import {
   joinOptionExtraKeys,
   stubExistingAdditionalProperties,
 } from './retrieveSchema.ts';
+import { seedsWrittenList } from './writtenTrace.ts';
 
 const PRIMITIVE_TYPES = ['string', 'number', 'integer', 'boolean', 'null'];
 
@@ -2743,7 +2743,7 @@ function innerItem<S extends StrictRJSFSchema>(
     return { seeds: seedsAt(view, ITEMS_KEY), edge: 'item', fallback: schema.items };
   }
   // Beside a list the items past it are `additionalItems`, as `getInnerSchemaForArrayItem()` reads them
-  const restKey = isTupleSchema<S>(schema) ? getRestItemsKey<S>(schema) : ADDITIONAL_ITEMS_KEY;
+  const restKey = isTupleSchema<S>(schema) ? getRestItemsKeyword<S>(schema) : ADDITIONAL_ITEMS_KEY;
   const rest: unknown = schema[restKey];
   if (additionalItems !== AdditionalItemsHandling.Ignore && isObject(rest)) {
     return { seeds: seedsAt(view, restKey), edge: 'item', fallback: rest };

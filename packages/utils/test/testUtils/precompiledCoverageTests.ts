@@ -26,13 +26,14 @@ import {
   identityMergeAllOf,
   NESTED_ALL_OF_FORM_DATA,
   ONE_OF_ALL_OF_REF_OPTIONS,
+  REQUIRED_ONLY_PAIR_FORM_DATA,
   SCHEMA_CONDITIONAL_UNMERGED_ALL_OF,
   SCHEMA_DEPENDENCY_ONE_OF,
   SCHEMA_NESTED_ALL_OF,
   SCHEMA_ONE_OF_ALL_OF_REF,
+  SCHEMA_REQUIRED_ONLY_PAIR,
   SCHEMA_TWO_MATCHING_PATTERNS,
   SCHEMA_UNMERGED_ALL_OF,
-  TWO_MATCHING_PATTERNS_FORM_DATA,
   UNMERGED_ALL_OF_FORM_DATA,
   UNMERGED_ALL_OF_OMITTED,
 } from './parsedSchemaData.ts';
@@ -60,6 +61,20 @@ export type BuildPrecompiledValidator = (
  * @param buildValidator - Compiles a schema and returns the package's precompiled validator for it
  */
 export default function precompiledCoverageTests(buildValidator: BuildPrecompiledValidator) {
+  const X_OPTION: RJSFSchema = { properties: { x: { type: 'string' } }, required: ['x'] };
+  const Y_OPTION: RJSFSchema = { properties: { y: { type: 'string' } }, required: ['y'] };
+  /** Asserts that a precompiled validator scores `expected` as the option of the field `p`, built from `field`, that
+   * `{ kind: 'a', y: 'yy' }` matches */
+  const scoresMergedDiscriminatedPair = (field: RJSFSchema, expected: number) => {
+    const declared: RJSFSchema = { type: 'object', discriminator: { propertyName: 'kind' }, ...field };
+    const rootSchema: RJSFSchema = { type: 'object', properties: { p: declared } };
+    const schemaUtils = createSchemaUtils({ validator: buildValidator(rootSchema) }, rootSchema);
+    const formData = { kind: 'a', y: 'yy' };
+    const p = schemaUtils.retrieveSchema(declared, formData);
+    const options = Array.isArray(p.oneOf) ? p.oneOf.filter(isObject) : [];
+    expect(options).toHaveLength(4);
+    expect(schemaUtils.getClosestMatchingOption(formData, options, 0, 'kind', p)).toBe(expected);
+  };
   describe('missing precompiled validators', () => {
     const rootSchema: RJSFSchema = { $id: 'root', type: 'string' };
 
@@ -220,16 +235,99 @@ export default function precompiledCoverageTests(buildValidator: BuildPrecompile
         owner: DEPENDENCY_ONE_OF_OMITTED,
       });
     });
-    it('has no function for an option the merge of two patternProperties makes', () => {
-      // Both patterns match `ab`, and merging their `oneOf`s makes options neither pattern has
+    // A merged option has no place in the root, so it is scored by the options it was built from, each compiled (#5979)
+    it.each<[string, RJSFSchema]>([
+      ['an allOf entry', { allOf: [{ oneOf: [X_OPTION, Y_OPTION] }] }],
+      ['a then', { if: true, then: { oneOf: [X_OPTION, Y_OPTION] } }],
+    ])("scores the options %s's list merges with a discriminated field's own", (_, list) => {
+      const pin = (kind: string): RJSFSchema => ({ properties: { kind: { const: kind } }, required: ['kind'] });
+      scoresMergedDiscriminatedPair({ oneOf: [pin('a'), pin('b')], ...list }, 1);
+    });
+    it("scores a merged option built from a field's boolean option", () => {
+      const pin: RJSFSchema = { properties: { kind: { const: 'a' } }, required: ['kind'] };
+      // true×Y, the fourth pair, holds the data as A×Y does, and A×Y comes first
+      scoresMergedDiscriminatedPair({ oneOf: [pin, true], if: true, then: { oneOf: [X_OPTION, Y_OPTION] } }, 1);
+    });
+    it('scores the options of a list both options of a merged pair hold', () => {
+      // An option holding an anyOf of `required`s, one for each key it declares, beside `pinned`
+      const atLeastOne = (pinned: RJSFSchema, ...keys: string[]): RJSFSchema => ({
+        ...pinned,
+        properties: { ...pinned.properties, ...Object.fromEntries(keys.map((key) => [key, { type: 'string' }])) },
+        anyOf: keys.map((key) => ({ required: [key] })),
+      });
+      const pin = (kind: string): RJSFSchema => ({ properties: { kind: { const: kind } }, required: ['kind'] });
+      const declared: RJSFSchema = {
+        type: 'object',
+        discriminator: { propertyName: 'kind' },
+        oneOf: [atLeastOne(pin('a'), 'a1', 'a2'), pin('b')],
+        if: true,
+        then: { oneOf: [atLeastOne({}, 'x1', 'x2'), Y_OPTION] },
+      };
+      const rootSchema: RJSFSchema = { type: 'object', properties: { p: declared } };
+      const schemaUtils = createSchemaUtils({ validator: buildValidator(rootSchema) }, rootSchema);
+      const formData = { kind: 'a', a2: 'q', x2: 'q' };
+      const p = schemaUtils.retrieveSchema(declared, formData);
+      const options = Array.isArray(p.oneOf) ? p.oneOf.filter(isObject) : [];
+      expect(schemaUtils.getClosestMatchingOption(formData, options, 0, 'kind', p)).toBe(0);
+      const pair = schemaUtils.retrieveSchema(options[0], formData);
+      const inner = Array.isArray(pair.anyOf) ? pair.anyOf.filter(isObject) : [];
+      expect(inner).toHaveLength(4);
+      expect(schemaUtils.getClosestMatchingOption(formData, inner, 0, undefined, pair)).toBe(3);
+    });
+    it('scores an option merged with one stating only a required, its required loosened', () => {
+      const rootSchema = SCHEMA_REQUIRED_ONLY_PAIR;
+      const schemaUtils = createSchemaUtils({ validator: buildValidator(rootSchema) }, rootSchema);
+      const p = rootSchema.properties?.p as RJSFSchema;
+      const { oneOf = [] } = schemaUtils.retrieveSchema(p, REQUIRED_ONLY_PAIR_FORM_DATA);
+      expect(schemaUtils.getFirstMatchingOption(REQUIRED_ONLY_PAIR_FORM_DATA, oneOf as RJSFSchema[])).toBe(2);
+    });
+    // A closer leaves a copy of the written option, which has no place in the root either (#5973)
+    it('scores an option an allOf entry closes by the written option it was built from', () => {
+      const B: RJSFSchema = { title: 'B', properties: { b: { type: 'string' } }, additionalProperties: true };
+      const C: RJSFSchema = { title: 'C', properties: { c: { type: 'string' } }, required: ['c'] };
+      const declared: RJSFSchema = {
+        type: 'object',
+        oneOf: [B, C],
+        allOf: [{ properties: { c: {} }, unevaluatedProperties: false }],
+      };
+      const rootSchema: RJSFSchema = { type: 'object', properties: { p: declared } };
+      const schemaUtils = createSchemaUtils({ validator: buildValidator(rootSchema) }, rootSchema);
+      const formData = { c: 'x' };
+      const p = schemaUtils.retrieveSchema(declared, formData);
+      const options = Array.isArray(p.oneOf) ? p.oneOf.filter(isObject) : [];
+      expect(options[0]).toEqual({ title: 'B' });
+      expect(schemaUtils.getClosestMatchingOption(formData, options, 0, undefined, p)).toBe(1);
+    });
+    // B1 requires a key the data lacks, so a pair a merge built would lose the tie to B2
+    it('keeps the selected option where it ties, as written, with another an allOf entry closes', () => {
+      const string: RJSFSchema = { type: 'string' };
+      const B1: RJSFSchema = { title: 'B1', properties: { x: string, y: string }, required: ['q'] };
+      const B2: RJSFSchema = { title: 'B2', properties: { x: string, z: string } };
+      const declared: RJSFSchema = {
+        type: 'object',
+        oneOf: [B1, B2],
+        allOf: [{ properties: { x: {} }, unevaluatedProperties: false }],
+      };
+      const rootSchema: RJSFSchema = { type: 'object', properties: { p: declared } };
+      const schemaUtils = createSchemaUtils({ validator: buildValidator(rootSchema) }, rootSchema);
+      const formData = { x: 'a' };
+      const p = schemaUtils.retrieveSchema(declared, formData);
+      const options = Array.isArray(p.oneOf) ? p.oneOf.filter(isObject) : [];
+      expect(options[1]).toEqual({ title: 'B2', properties: { x: string } });
+      expect(schemaUtils.getClosestMatchingOption(formData, options, 0, undefined, p)).toBe(0);
+    });
+    it('scores an option the merge of two patternProperties makes by the options it was built from', () => {
+      // Both patterns match `ab`, and merging their `oneOf`s makes options neither pattern has, so none is compiled
       const rootSchema = SCHEMA_TWO_MATCHING_PATTERNS;
-      const validator = buildValidator(rootSchema);
-      expect(() =>
-        getDefaultFormState(
-          { validator },
-          { schema: rootSchema, rootSchema, formData: TWO_MATCHING_PATTERNS_FORM_DATA },
-        ),
-      ).toThrow('No precompiled validator function was found for the given schema');
+      const schemaUtils = createSchemaUtils({ validator: buildValidator(rootSchema) }, rootSchema);
+      const formData = { ab: { x: 'q', w: 1 } };
+      const ab = schemaUtils.retrieveSchema(rootSchema, formData).properties?.ab;
+      const options = isObject(ab) && Array.isArray(ab.oneOf) ? ab.oneOf.filter(isObject) : [];
+      expect(options).toHaveLength(4);
+      expect(schemaUtils.getClosestMatchingOption(formData.ab, options, 0)).toBe(1);
+      expect(
+        getDefaultFormState({ validator: buildValidator(rootSchema) }, { schema: rootSchema, rootSchema, formData }),
+      ).toEqual(formData);
     });
   });
 

@@ -356,12 +356,25 @@ describe('transformRJSFValidationErrors()', () => {
       expect(errors[0]).toEqual(expect.objectContaining({ title: 'Wrapper', stack: "'Wrapper' must be string" }));
     });
 
-    it('keeps the raw name of a missing property under a $ref to an $anchor', () => {
-      const schema: RJSFSchema = {
-        $defs: { I: { ...item, $anchor: 'i' } },
-        type: 'object',
-        properties: { a: { $ref: '#i' } },
-      };
+    const anchored: RJSFSchema = {
+      $defs: { I: { ...item, $anchor: 'i' } },
+      type: 'object',
+      properties: { a: { $ref: '#i' } },
+    };
+
+    it('for a missing property under a $ref to an $anchor, under a root declaring no $schema', () => {
+      const { errors } = customizeValidator().validateFormData({ a: {} }, anchored);
+      expect(errors[0]).toEqual(
+        expect.objectContaining({
+          property: '.a.name',
+          title: 'Full name',
+          message: "must have required property 'Full name'",
+        }),
+      );
+    });
+
+    it('keeps the raw name of a missing property under a $ref to an $anchor a draft-07 root declares', () => {
+      const schema: RJSFSchema = { $schema: 'http://json-schema.org/draft-07/schema#', ...anchored };
       const { errors } = customizeValidator().validateFormData({ a: {} }, schema);
       expect(errors[0]).toEqual(
         expect.objectContaining({ property: '.a.name', title: '', message: "must have required property 'name'" }),

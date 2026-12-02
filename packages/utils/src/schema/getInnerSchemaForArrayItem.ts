@@ -14,7 +14,8 @@ export type AdditionalItemsHandling = (typeof AdditionalItemsHandling)[keyof typ
 /** Given a `schema` will return an inner schema that for an array item. This is computed differently based on the
  * `additionalItems` enum and the value of `idx`. A tuple's positions are its `prefixItems`, or its `items` where it
  * declares no `prefixItems`, and the items past them are described by the `items` beside `prefixItems`, or the
- * `additionalItems` beside a tuple `items` (see `getItemSchema()`). There are four possible returns:
+ * `additionalItems` beside a tuple `items`, or the `unevaluatedItems` of a tuple declaring neither (see
+ * `getItemSchema()`). There are four possible returns:
  * 1. If `idx` is >= 0 and within a tuple, the position at `idx` is returned, or {} for a boolean position.
  * 2. If `idx` is < 0, `schema` declares no positions and `schema.items` is a schema object, then `schema.items` is
  *    returned, otherwise it falls through to 3.

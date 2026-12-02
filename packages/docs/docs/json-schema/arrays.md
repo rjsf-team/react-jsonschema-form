@@ -120,8 +120,7 @@ The uiSchema mirrors the schema: `uiSchema.prefixItems` holds one entry per posi
 
 ```tsx
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
-import { customizeValidator } from '@rjsf/validator-ajv8';
-import Ajv2020 from 'ajv/dist/2020';
+import validator from '@rjsf/validator-ajv8/2020';
 
 const schema: RJSFSchema = {
   type: 'array',
@@ -134,6 +133,32 @@ const uiSchema: UiSchema = {
   items: { 'ui:widget': 'radio' },
 };
 
+render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+```
+
+The default `@rjsf/validator-ajv8` validator is draft-07 and ignores `prefixItems`, so it checks each item against `items` alone. Import the validator from `@rjsf/validator-ajv8/2020`, as above, to check each position against its own schema; see [JSON Schema versions](./versions.md).
+
+## The `unevaluatedItems` keyword
+
+A tuple that says nothing about the items past it, with no `items` beside its `prefixItems` or no `additionalItems` beside its tuple `items`, leaves those items unevaluated, so an `unevaluatedItems` beside it is what describes them.
+The form reads it there as it reads the keyword it stands in for: a schema renders the items past the tuple, shows the add button, fills a new row with its defaults and keeps those items under `omitExtraData`, and `false` allows none, so no add button shows and `omitExtraData` drops them.
+Their uiSchema is the one of the items past the tuple: `uiSchema.items` beside `prefixItems`, and `uiSchema.additionalItems` beside a tuple `items`.
+
+```tsx
+import { RJSFSchema, UiSchema } from '@rjsf/utils';
+import { customizeValidator } from '@rjsf/validator-ajv8';
+import Ajv2020 from 'ajv/dist/2020';
+
+const schema: RJSFSchema = {
+  type: 'array',
+  prefixItems: [{ type: 'string', title: 'Name' }],
+  unevaluatedItems: { type: 'number', title: 'Score' },
+};
+
+const uiSchema: UiSchema = {
+  items: { 'ui:widget': 'updown' },
+};
+
 const validator = customizeValidator({ AjvClass: Ajv2020 });
 
 export default function App() {
@@ -141,7 +166,17 @@ export default function App() {
 }
 ```
 
-The default `@rjsf/validator-ajv8` validator is draft-07 and ignores `prefixItems`, so it checks each item against `items` alone. Pass the 2020-12 Ajv class, as [`AjvClass`](../usage/validation.md#ajvclass) describes, to check each position against its own schema.
+An `items` beside `prefixItems`, or an `additionalItems` beside a tuple `items`, evaluates the items past the tuple itself, `true` included, so the form reads that keyword and the `unevaluatedItems` says nothing.
+
+The form reads the keywords the array holds once its `allOf` and a `$ref` beside its keywords are merged in, so a tuple one of those declares counts as the array's own.
+It does not follow the keyword any further than that:
+
+- An `unevaluatedItems` that an `allOf` entry or an `anyOf`/`oneOf` option declares is read as the array's own, where a validator applies it to the items that subschema alone leaves unevaluated. Where several `allOf` entries declare one, an item past the tuple renders with what all of them declare, and the first decides whether such items are allowed, so a later entry's `false` still leaves the add button.
+- A tuple `items` whose `anyOf`/`oneOf` option declares a single `items` schema still renders the items past the tuple with the `unevaluatedItems`, where a validator checks them against the option's `items`.
+- An item a `contains` matches still renders with the `unevaluatedItems`, where a 2020-12 validator counts it as evaluated.
+- An array that declares no tuple and no `items` still renders as one missing its items definition, whatever its `unevaluatedItems` says. Write that schema as `items`.
+
+The default `@rjsf/validator-ajv8` validator is draft-07 and ignores `unevaluatedItems`. Pass the 2019-09 or 2020-12 Ajv class, as [`AjvClass`](../usage/validation.md#ajvclass) describes, to have those items checked.
 
 ## Array item uiSchema options
 
@@ -176,7 +211,7 @@ export default function App() {
 
 ### `addable` option
 
-If either `items` or `additionalItems` contains a schema object, an add button for new items is shown by default (beside `prefixItems`, only `items` counts). You can turn this off with the `addable` option in `uiSchema`:
+If either `items` or `additionalItems` contains a schema object, an add button for new items is shown by default (beside `prefixItems`, only `items` counts). An [`unevaluatedItems`](#the-unevaluateditems-keyword) holding a schema object shows it too where it describes the items past a tuple. You can turn this off with the `addable` option in `uiSchema`:
 
 ```tsx
 import { RJSFSchema, UiSchema } from '@rjsf/utils';

@@ -1516,6 +1516,7 @@ An option with an entry renders with it, as [`getRenderedOptionUiSchema()`](#get
 ### getItemSchema&lt;S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the schema an array schema declares for its item at `index`: the `prefixItems` or tuple `items` entry there, and past them its `items`, or the `additionalItems` beside a tuple.
+A tuple declaring neither of those leaves the items past it unevaluated, so its `unevaluatedItems` is what describes them, and is returned for them.
 A position it declares nothing at, or something other than a schema at, constrains nothing and is `true`, as is one under an array `items` beside `prefixItems`, which mixes the two ways of writing a tuple.
 `sanitizeDataForNewSchema()` and `Form`'s sanitize of a schema change read an array's items position by position through it.
 
@@ -1531,6 +1532,7 @@ A position it declares nothing at, or something other than a schema at, constrai
 ### getItemsUiSchemaKey&lt;S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the uiSchema key the array item at `index` reads its uiSchema from, mirroring the schema keyword that describes it, as `ArrayField` renders the item: `prefixItems` for a position of a `prefixItems` tuple, `items` past it, and for a tuple `items`, `items` at its positions and `additionalItems` past them.
+The items past a tuple read the same key where an `unevaluatedItems` describes them.
 An array that is no tuple, as [`isTupleSchema()`](#istupleschemas-extends-strictrjsfschema--rjsfschema) reads it, reads `items` for every item.
 
 #### Parameters
@@ -1617,6 +1619,19 @@ Only an own property counts, so a selector named `__proto__` that the option doe
 #### Returns
 
 - S | undefined: The selector's schema, or `undefined` where the option declares no schema for it
+
+### getOptionSelectorValue&lt;S extends StrictRJSFSchema = RJSFSchema>()
+
+Returns the value an `anyOf`/`oneOf` option's selector pins the option to, which its selector widget offers it by and writes on a pick: the selector's `default`, else its `const`, else the only entry of its `enum`.
+A selector holding none of these, or an `enum` of several entries, pins no value, so the widget offers its options by index.
+
+#### Parameters
+
+- selector: S | undefined - The selector's schema, see [getOptionSelectorSchema()](#getoptionselectorschemas-extends-strictrjsfschema--rjsfschema)
+
+#### Returns
+
+- unknown: The value the selector pins, or `undefined` where it pins none
 
 ### getOptionUiSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
@@ -1802,7 +1817,6 @@ If the type is not explicitly defined, then an attempt is made to infer it from 
 
 Returns the schema [`getFirstMatchingOption()`](#getfirstmatchingoptiont--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) scores `schema` with as an `anyOf`/`oneOf` option: the `{ $ref }` naming its place in `rootSchema`, as [`getValidationTarget()`](#getvalidationtargets-extends-strictrjsfschema--rjsfschema) names it, or, where something in its scope states a `required` or lists names under `dependencies`, a copy without them, so data that has yet to fill in a key the option requires still matches it. An option declaring no `properties` keeps its `required`s, which are what it is chosen by.
 A precompiled validator holds a function for it wherever the root holds the schema as an option.
-`@rjsf/core` asks with it whether the option shown, which declares no schema for the `discriminator`, takes the data without the discriminator's value, and the value alone.
 
 #### Parameters
 
@@ -1947,7 +1961,7 @@ A schema allowing a single type, with or without `null`, is one that [getSchemaT
 ### getValidationSchemas&lt;S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns every schema a form hands its validator for `rootSchema`, keyed by its [`schemaKey()`](#schemakeys-extends-strictrjsfschema--rjsfschema) and carrying that key as its `$id`.
-They are the root itself and, read off the schema graph, a `{ $ref: '#/<pointer>' }` naming each place each `if`, each schema `then` and `else` beside an `if`, each `anyOf`/`oneOf` option and each property an option names as its discriminator sits in the root; the copy of an option that option scoring derives where the option's scope declares `properties` and something in it states a `required` or lists names under `dependencies`, or where, relaxed, something in it sets `additionalProperties: false`; for each `oneOf` option of a `dependencies` schema, the `{ type: 'object', properties: { <key>: { $ref } } }` it is matched on; and, where an option is a boolean, `{}`, the schema `SchemaField` retrieves such an option as, with `{ not: {} }`, the schema a `false` option reads as.
+They are the root itself and, read off the schema graph, a `{ $ref: '#/<pointer>' }` naming each place each `if`, each schema `then` and `else` beside an `if`, each `anyOf`/`oneOf` option and each property an option names as its discriminator sits in the root; the copy of an option that option scoring derives where the option's scope declares `properties` and something in it states a `required` or lists names under `dependencies`, or where, relaxed, something in it sets `additionalProperties: false`; the copy of each option with its `required` left out, plain and relaxed, as option scoring derives it for an option a merged option was built from, listed for every option whether or not its list is merged, and adding a schema only where the option's scope declares no `properties` but states a `required` or lists names under `dependencies`; for each `oneOf` option of a `dependencies` schema, the `{ type: 'object', properties: { <key>: { $ref } } }` it is matched on; and, where an option is a boolean, `{}`, the schema `SchemaField` retrieves such an option as, with `{ not: {} }`, the schema a `false` option reads as.
 The list depends on the content of the root alone, never on form data, on how `allOf` is merged or on which objects the root shares, and grows with the size of the root.
 A subschema the root holds in several places, as a schema module that reuses one object holds it, is listed at each, as two equal copies of it would be, and the copies and pointers made for it name what sits below it at that place, so the list for such a module serves an equal copy of it, such as its JSON, and the other way round.
 A schema a merge makes, such as an option a `customMergeAllOf` rewrites, has no place in the root and is not listed.
@@ -2433,6 +2447,25 @@ For a schema declaring no `prefixItems` this is [`isFixedItems()`](#isfixeditems
 
 - boolean: True where `schema` declares a tuple
 
+### isValidOption&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+
+Returns whether `data` meets `option`, an `anyOf`/`oneOf` option as `retrieveSchema()` hands it out, checked as [`getFirstMatchingOption()`](#getfirstmatchingoptiont--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) checks it.
+An option a merge of lists built, or a closing `unevaluatedProperties: false` closed, has no place in `rootSchema`, so a precompiled validator holds no function for it; it is checked against each written option it stands for, which the validator compiled, and a `true` or `false` one answers for itself.
+Any other option is checked as [`getValidationTarget()`](#getvalidationtargets-extends-strictrjsfschema--rjsfschema) names it, or with `scoring` as [`getScoringTarget()`](#getscoringtargets-extends-strictrjsfschema--rjsfschema) does.
+`@rjsf/core` asks with it whether a switch `transformChange` rewrote still fits the option picked, and whether the option shown, which declares no schema for the `discriminator`, takes the data without the discriminator's value, and the value alone.
+
+#### Parameters
+
+- validator: ValidatorType&lt;S, F> - The validator to check `data` with
+- option: S - The option
+- data: unknown - The data to check
+- rootSchema: S - The root schema the option belongs to
+- [scoring=false]: boolean - Whether the option is read as scored rather than as validated
+
+#### Returns
+
+- boolean: Whether `data` meets the option
+
 ### isWholeValueSelect&lt;S extends StrictRJSFSchema = RJSFSchema>()
 
 Checks whether `schema` is a select over object or array constants, which holds one of them as a whole rather than
@@ -2620,7 +2653,7 @@ The `anyOf`/`oneOf` field and `getUiRequiredErrorSchema()` call this, so they ag
 
 #### Returns
 
-- UiSchema&lt;T, S, F>[]: `optionsUiSchema`, or a copy with the merged entries where there are any
+- UiSchema&lt;T, S, F>[]: `optionsUiSchema`, or a copy with the merged entries where there are any, which `renderedOptionsUiSchema()` hands back as they stand where `optionsUiSchema` is empty or one it returned reordered, so `refs` then follows the options the field renders
 
 ### mergeSchemas()
 
@@ -3007,8 +3040,8 @@ At least one star is drawn, so a schema no such value meets draws one it rejects
 Returns, for each option a field renders, the title of an option built by merging lists, as `MultiSchemaField` and `LayoutMultiSchemaField` label it.
 An option built by merging the field's own list with one an `allOf` entry, `then` or `else` holds is titled after each option it was built from, in the order they were merged, the names joined pairwise with `TranslatableString.MergedOptionTitle`: the field's own option by the `ui:title` of its `uiSchema.anyOf`/`uiSchema.oneOf` entry, merged with the `ui:definitions` entry its `$ref` names, or else its `title`, and each other option by its `title`, an option written as a `$ref` taking its definition's `title` where none is written beside it.
 Where one of them is named, an untitled one is named by its place in its list with `TranslatableString.OptionPrefix`, as "A, Option 2".
-An option equal to a later one but for its annotations is named by the later alone, unless the field's uiSchema entry gives it a `ui:title`; an option a `then`, `else` or `dependencies` schema declares counts as later than an `allOf` entry's, and one with the same name only repeats the earlier.
-A later option repeating more than one option of a list renames none of them, nor does one that leaves out a `default` the earlier gives, unless it outranks it, as a branch's does an `allOf` entry's.
+Options equal but for their annotations are named once, by the one whose annotations the option renders, unless the field's uiSchema entry gives one a `ui:title`: a `then`, `else` or `dependencies` option over the option it is merged over, and otherwise the first the merge took, as an `allOf` keeps the first's; one with the same name only repeats the other.
+An option repeating more than one option of a list it wins over renames none of them.
 An option built from a single option, or from options with no two different names, has no title and is labelled as any other option is.
 So is one whose entry has a `ui:title` where the field has no list of its own, as when its lists sit only in `allOf` entries, since the entries then describe the options at their positions.
 Known limitation: an option a `then` narrows an `allOf` entry's list to, merged again with a second entry's list, is titled after the `title`s of the options it was built from, as "B, C", rather than by its `uiSchema` entry's `ui:title`.
@@ -3036,12 +3069,12 @@ So does such an option merged again with another list, as a second `allOf` entry
 Of the options equal but for their annotations to one option of the field's, an option that only names a definition by `$ref` read as that definition, the one rendered as written reads its entry, else those another list repeats under its `title` do, else the first, and any other, as one a `then` adds beside them, reads none.
 The entries come back as they stand where the field declares no list of its own, as one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as under a `customMergeAllOf`, which keeps no record of what it built or handed back; each option then reads the entry at its own position.
 A constant the field's view resolved from a `$ref` its own list writes, as a select of constants hands them out, reads that option's entry wherever it sits, under a `customMergeAllOf` too, so a `then` reordering `[$ref S, $ref A, $ref B]` to `[$ref B, $ref A]`, where `A` and `B` are constants, reads the entries of `B` and `A`.
-Entries it returned reordered come back as they stand, so a field handed them, as a field named over a select of constants is by `SchemaField`, can pass them on to one that orders them again.
+Entries it returned reordered, and copies `mergeOptionDefinitions()` merged from them or from none, come back as they stand, so a field handed them, as a field named over a select of constants is by `SchemaField`, can pass them on to one that orders them again.
 
 #### Parameters
 
 - uiSchema: UiSchema&lt;T, S, F> | undefined - The field's uiSchema
-- view: S - The field's schema as `retrieveSchema()` handed it out
+- view: S - The field's schema as `retrieveSchema()` handed it out, or a copy of it keeping its `anyOf`/`oneOf` list, as a spread with a keyword of its own does, which is ordered as it is
 - rootSchema: S - The root schema
 
 #### Returns
@@ -3133,6 +3166,7 @@ Called at runtime for each field. When the schema contains a `$ref`, looks up th
 For schemas with `oneOf`/`anyOf` branches, its own or those of an `allOf` member, also populates `uiSchema[keyword][i]` for branches whose `$ref` matches a definition, so `MultiSchemaField` can read dropdown option titles.
 It populates none for a keyword that two lists, or a `then`/`else` or `dependencies` entry, offer, since the list the field shows then need not keep the written positions; `mergeOptionDefinitions()` merges those.
 A `dependencies` entry's `oneOf` one of whose options declares the entry's key doesn't count, as the data picks one of its options to merge in rather than showing it, though a list one of its options offers does.
+For a schema `retrieveSchema()` handed out narrowed or reordered, as an `allOf` beside the list narrows it, each branch's entry is populated at the index of the branch as written, where the entries describe them, unless `entriesOrdered` says they are in the order of the branches `schema` offers already.
 
 Resolution order (later sources override earlier):
 
@@ -3144,6 +3178,7 @@ Resolution order (later sources override earlier):
 - schema: S - The JSON schema (may contain `$ref` or `RJSF_REF_KEY`)
 - rawLocalUiSchema: UiSchema&lt;T, S, F> | undefined - The uiSchema at the current path (local overrides)
 - registry: Pick&lt;Registry&lt;T, S, F>, 'rootSchema' | 'uiSchemaDefinitions'> - The registry containing `uiSchemaDefinitions`
+- [entriesOrdered=false]: boolean - Whether the `oneOf`/`anyOf` entries of `rawLocalUiSchema` are in the order of the branches `schema` offers, as `renderedOptionsUiSchema()` returns them, rather than in that of the list as written
 
 #### Returns
 
@@ -3884,7 +3919,7 @@ const defaults = getDefaultFormState(context, { schema, formData, rootSchema });
 
 ### findFieldInSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
-Finds the field at the given path within the root or a nested `schema` node, following `oneOf` / `anyOf` using `formData` where needed. At each key of the path, a property declared beside a `oneOf` / `anyOf` is found before its options are, and a key no property declares is found through a `patternProperties` or `additionalProperties` subschema. An index of an array finds the item the array renders there, from `items` or `additionalItems`, which is never required. Each step is read as the form renders it, with its `$ref`, `allOf` and the `if`/`then` its data meets merged in, and an array's `items` met with those of its selected option. An `additionalProperties: true` describes no field, so it finds nothing. A list of keys can name a property keyed `''`, as `['p', '']` does, while an empty segment of a dotted path, as `'p.'` leaves, finds nothing. If nothing matches the path, `{ field: undefined, isRequired: undefined }` is returned. When a leaf is found, the result includes whether that leaf is required under its parent.
+Finds the field at the given path within the root or a nested `schema` node, following `oneOf` / `anyOf` using `formData` where needed. At each key of the path, a property declared beside a `oneOf` / `anyOf` is found before its options are, and a key no property declares is found through a `patternProperties` or `additionalProperties` subschema. An index of an array finds the item the array renders there, from `items`, `prefixItems`, `additionalItems` or the `unevaluatedItems` of a tuple, which is never required. Each step is read as the form renders it, with its `$ref`, `allOf` and the `if`/`then` its data meets merged in, and an array's `items` met with those of its selected option. An `additionalProperties: true` describes no field, so it finds nothing. A list of keys can name a property keyed `''`, as `['p', '']` does, while an empty segment of a dotted path, as `'p.'` leaves, finds nothing. If nothing matches the path, `{ field: undefined, isRequired: undefined }` is returned. When a leaf is found, the result includes whether that leaf is required under its parent.
 
 #### Parameters
 
@@ -4226,7 +4261,7 @@ Also, any properties in the old schema that are non-existent in the new schema, 
 An object property the data doesn't hold, or holds as `null` where neither its type list nor `nullable: true` allows `null`, is left out, for the defaults to fill in.
 An object property under a type list is sanitized by what it holds, an object as an object where the list names `object` and an array as an array where it names `array`, whichever type the list renders as, and one whose new schema drops the `type` as its old `type` reads it, by the `anyOf`/`oneOf` option `getClosestMatchingOption()` picks for it where the new schema offers any, with the field's own `properties` beside an object's; at the top level, `data` is read through `getSchemaType()` alone.
 An object or array equal to the new schema's `const` is kept as it is. One the new `const` rejects once sanitized takes the new `const` where it holds the old one, and is otherwise cleared, or dropped as an array item, unless the old schema declared the same `const`.
-An array is sanitized item by item, each item against the schemas the two sides declare at its position: a `prefixItems` or tuple `items` entry, and past them `items`, or `additionalItems` beside a tuple. A position an old schema declares nothing, `true` or `false` at constrains nothing, since an old `false` shaped no item there, and an old schema declaring no type has its items read without the `type` they declare. The array is cleared where its old type was guessed from the data and the new schema describes its items otherwise, where an item reaches a position only the new side declares `false` at, or where an item the new `prefixItems` or tuple describes is dropped, as one is that the `type` its position changes to can't hold (see [`typeChangeClears()`](#typechangeclears)), which would move the items after it, unless the item is `undefined`, which stays a hole, or both sides constrain its position alike, as `constrainsAlike()` reads them, the defaults aside, which keeps it for validation to report. Past the prefix, such an item is dropped and the array kept, and a `maxItems` cuts the array only where it differs from the old schema's, an item past an unchanged one clearing nothing. A `null` item at a position whose constraints changed becomes `undefined`, a row for the defaults to fill, where the new position fills it with a `default`, its own or an `anyOf`/`oneOf` option's, and doesn't allow `null`. An object item is sanitized as an object wherever its new type list names `object`, and an array item as an array wherever it names `array`, without the `properties` the list declares, and an `undefined` item under a type list or `type: 'array'` items stays a hole, for the defaults to fill. An item that isn't an object is dropped where the new items declare `type: 'object'`, unless it is a `null` that `nullable: true` allows, and one the new items' `const` rejects is dropped unless it holds the old `const`, which takes the new one.
+An array is sanitized item by item, each item against the schemas the two sides declare at its position: a `prefixItems` or tuple `items` entry, and past them `items`, or `additionalItems` beside a tuple, or the `unevaluatedItems` of a tuple declaring neither. A position an old schema declares nothing, `true` or `false` at constrains nothing, since an old `false` shaped no item there, and an old schema declaring no type has its items read without the `type` they declare. The array is cleared where its old type was guessed from the data and the new schema describes its items otherwise, where an item reaches a position only the new side declares `false` at, or where an item the new `prefixItems` or tuple describes is dropped, as one is that the `type` its position changes to can't hold (see [`typeChangeClears()`](#typechangeclears)), which would move the items after it, unless the item is `undefined`, which stays a hole, or both sides constrain its position alike, as `constrainsAlike()` reads them, the defaults aside, which keeps it for validation to report. Past the prefix, such an item is dropped and the array kept, and a `maxItems` cuts the array only where it differs from the old schema's, an item past an unchanged one clearing nothing. A `null` item at a position whose constraints changed becomes `undefined`, a row for the defaults to fill, where the new position fills it with a `default`, its own or an `anyOf`/`oneOf` option's, and doesn't allow `null`. An object item is sanitized as an object wherever its new type list names `object`, and an array item as an array wherever it names `array`, without the `properties` the list declares, and an `undefined` item under a type list or `type: 'array'` items stays a hole, for the defaults to fill. An item that isn't an object is dropped where the new items declare `type: 'object'`, unless it is a `null` that `nullable: true` allows, and one the new items' `const` rejects is dropped unless it holds the old `const`, which takes the new one.
 A new schema declaring no type is read by the types its `anyOf`/`oneOf` options hold where each says one, a nested list of options aside, and otherwise as an `object` where it renders as one, by its `properties` or `additionalProperties`.
 A property is considered to have changed type when the two differ, except when both types carry the `GUESSED_TYPE_FLAG`: those types were guessed from the data itself, so a difference means the data changed type rather than the schema, and the value is kept.
 A new schema that declares a type of its own is the type the data has to satisfy, so a value that type can't hold is still cleared.

@@ -25,6 +25,8 @@ import type { ErrorObject, ValidateFunction, Ajv } from 'ajv';
 import ajvRootSchemaId from './ajvRootSchemaId.ts';
 import createAjvInstance from './createAjvInstance.ts';
 import { changesData, copyForValidation } from './dataForValidation.ts';
+import dialectMismatch, { importValidatorWithoutAjvClass } from './dialectMismatch.ts';
+import type { Remedy } from './dialectMismatch.ts';
 import localizeErrors from './localizeErrors.ts';
 import processRawValidationErrors from './processRawValidationErrors.ts';
 import type { CustomValidatorOptionsType, Localizer, SuppressDuplicateFilteringType } from './types.ts';
@@ -86,12 +88,21 @@ export default class AJV8Validator<
    */
   private readonly changesDataOf = new WeakMap<ValidateFunction, boolean>();
 
+  /** What the error for a schema of another draft says to do, see `dialectMismatch()`, when `options` named the Ajv
+   * class to construct. Without one, the error says to import the validator for that draft
+   *
+   * @private
+   */
+  private readonly dialectRemedy?: Remedy;
+
   /** Constructs an `AJV8Validator` instance using the `options`
    *
    * @param options - The `CustomValidatorOptionsType` options that are used to create the AJV instance
    * @param [localizer] - If provided, is used to localize a list of Ajv `ErrorObject`s
+   * @param [DefaultAjvClass] - The Ajv class to construct when `options` names none, which the entry point for another
+   *        draft passes. Draft-07's `Ajv` when omitted
    */
-  constructor(options: CustomValidatorOptionsType, localizer?: Localizer) {
+  constructor(options: CustomValidatorOptionsType, localizer?: Localizer, DefaultAjvClass?: typeof Ajv) {
     const {
       additionalMetaSchemas,
       customFormats,
@@ -106,9 +117,10 @@ export default class AJV8Validator<
       customFormats,
       ajvOptionsOverrides,
       ajvFormatOptions,
-      AjvClass,
+      AjvClass ?? DefaultAjvClass,
       extenderFn,
     );
+    this.dialectRemedy = AjvClass && importValidatorWithoutAjvClass;
     this.localizer = localizer;
     this.suppressDuplicateFiltering = suppressDuplicateFiltering;
   }
@@ -186,6 +198,12 @@ export default class AJV8Validator<
     schema: S,
     formData?: unknown,
   ): { result: RawValidationResult<ErrorObject>; validated?: ValidateFunction } {
+    // Ajv checks a schema's `$schema` while it adds the schema, so not that of one it already holds, such as a root
+    // `isValid()` registered unvalidated, which it would validate the data against as this instance's own dialect
+    const mismatch = dialectMismatch(this.ajv, schema, this.dialectRemedy);
+    if (mismatch) {
+      return { result: { validationError: mismatch } };
+    }
     let compilationError: Error | undefined = undefined;
     let compiledValidator: ValidateFunction | undefined;
     try {
@@ -327,6 +345,12 @@ export default class AJV8Validator<
         this.ajv.addSchema(rootSchema, id);
       }
     } catch {
+      const mismatch = dialectMismatch(this.ajv, rootSchema, this.dialectRemedy);
+      if (mismatch) {
+        // `isValid()` has no error to return, and matches the root's options and conditions as this instance's dialect
+        // reads them from here on
+        logOnce(mismatch.message);
+      }
       // A root this instance's dialect rejects, such as a 2020-12 root under the default draft-07 Ajv, is still
       // registered, unvalidated, so a `$ref` into its definitions resolves from the first call on. What was registered
       // under its id is dropped first because comparing against it compiles it, which throws for a rejected root. The
@@ -422,7 +446,7 @@ export default class AJV8Validator<
         compiled
           ? `Error encountered validating form data against schema${named}:`
           : `Error encountered compiling schema${named}:`,
-        { error: e },
+        { error: compiled ? e : (dialectMismatch(this.ajv, schema, this.dialectRemedy) ?? e) },
       );
       // Remove the broken schema from AJV's registry so a subsequent rawValidation
       // or isValid call does not silently reuse a cached entry that bypassed

@@ -147,7 +147,7 @@ function isItemRequired<S extends StrictRJSFSchema = RJSFSchema>(itemSchema: S) 
 
 /** Whether the array's options let it add an item at all, whatever its number of items. A tuple can only add an item
  * that a schema describes past its positions: the `items` beside `prefixItems`, or the `additionalItems` beside a tuple
- * `items`, and none past a `false` position, which ends it
+ * `items`, or the `unevaluatedItems` of a tuple declaring neither, and none past a `false` position, which ends it
  */
 function isAddable<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schema: S,

@@ -4,7 +4,8 @@ import type { FormContextType, RJSFSchema, StrictRJSFSchema, UiSchema } from './
 
 /** Returns the uiSchema key the array item at `index` of `schema` reads its uiSchema from, mirroring the schema
  * keyword that describes it: `prefixItems` for a position of a `prefixItems` tuple, `additionalItems` past a tuple
- * `items`, and `items` otherwise, which past a `prefixItems` tuple describes the items as the schema's `items` does
+ * `items`, and `items` otherwise, which past a `prefixItems` tuple describes the items as the schema's `items` does.
+ * The items past a tuple that an `unevaluatedItems` describes read the key the keyword it stands in for names
  *
  * @param schema - The array schema
  * @param index - The index of the item

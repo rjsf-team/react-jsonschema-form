@@ -11,11 +11,14 @@ import type {
 import { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 
 import { useShownOptionBeside } from '../src/components/fields/ShownOptionContext.ts';
 import { MultiSchemaField, useOptionSelection } from '../src/index.ts';
+import type { FormRef } from '../src/index.ts';
 import { getTestRegistry } from '../src/testing.ts';
 import {
+  AcceptingParent,
   createFormComponent,
   createFormRef,
   elementOf,
@@ -2677,22 +2680,267 @@ describe('option selection as form state', () => {
     });
   });
 
-  it('keeps the selection through a reset', async () => {
-    const schema: RJSFSchema = {
-      oneOf: [
-        { title: 'A', type: 'object', properties: { a: { type: 'string' } } },
-        { title: 'B', type: 'object', properties: { b: { type: 'string' } } },
-      ],
-    };
-    const ref = createFormRef();
-    const { node } = createFormComponent({ ref, schema, initialFormData: {} });
-    await user.selectOptions(selectOf(node, 'root__oneof_select'), 'B');
-    await user.type(elementOf(node, '#root_b'), 'y');
+  describe('a reset (#5944)', () => {
+    const optionsOf = (hasDefaults: boolean): RJSFSchema[] =>
+      ['a', 'b'].map((key) => ({
+        title: key.toUpperCase(),
+        type: 'object',
+        properties: { [key]: { type: 'string', ...(hasDefaults && { default: `${key.toUpperCase()}!` }) } },
+      }));
+    const placements = (
+      field: RJSFSchema,
+      keyword: string,
+    ): { place: string; schema: RJSFSchema; selectId: string; seeds: unknown[] }[] => [
+      { place: 'the root', schema: field, selectId: `root__${keyword}_select`, seeds: [{}, undefined] },
+      {
+        place: 'an object property',
+        schema: { type: 'object', properties: { v: field } },
+        selectId: `root_v__${keyword}_select`,
+        seeds: [{ v: {} }, {}, undefined],
+      },
+      {
+        place: 'an array item',
+        schema: { type: 'object', properties: { l: { type: 'array', minItems: 1, items: field } } },
+        selectId: `root_l_0__${keyword}_select`,
+        seeds: [{ l: [{}] }, undefined],
+      },
+    ];
 
-    act(() => handleOf(ref).reset());
+    it.each(
+      (['oneOf', 'anyOf'] as const).flatMap((keyword) =>
+        [true, false].flatMap((hasDefaults) =>
+          placements({ [keyword]: optionsOf(hasDefaults) }, keyword.toLowerCase()).flatMap(
+            ({ place, schema, selectId, seeds }) =>
+              seeds.map((seed) => ({
+                keyword,
+                defaults: hasDefaults ? 'with defaults' : 'without defaults',
+                place,
+                schema,
+                selectId,
+                seed,
+              })),
+          ),
+        ),
+      ),
+    )(
+      'shows what a mount on the seed shows after a pick, $keyword options $defaults at $place seeded with $seed',
+      async ({ schema, selectId, seed }) => {
+        const ref = createFormRef();
+        const { node, getFormData } = createFormComponent({ ref, schema, initialFormData: seed });
+        const shown = () => [selectOf(node, selectId).value, getFormData()];
+        const atMount = shown();
+        expect(selectOf(node, selectId)).toHaveDisplayValue('A');
+        await user.selectOptions(selectOf(node, selectId), 'B');
+        expect(selectOf(node, selectId)).toHaveDisplayValue('B');
 
-    expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
-    expect(node.querySelector('#root_b')).toHaveValue('');
+        act(() => handleOf(ref).reset());
+
+        expect(shown()).toEqual(atMount);
+        expect(handleOf(ref).getStatus().dirty).toBe(false);
+      },
+    );
+
+    it('drops what the user typed under the option picked along with the pick', async () => {
+      const ref = createFormRef();
+      const { node } = createFormComponent({ ref, schema: { oneOf: optionsOf(false) }, initialFormData: {} });
+      await user.selectOptions(selectOf(node, 'root__oneof_select'), 'B');
+      await user.type(elementOf(node, '#root_b'), 'y');
+
+      act(() => handleOf(ref).reset());
+
+      expect(selectOf(node, 'root__oneof_select')).toHaveDisplayValue('A');
+      expect(node.querySelector('#root_a')).toHaveValue('');
+      expect(node.querySelector('#root_b')).toBeNull();
+    });
+
+    it('shows a form passed formData the option a mount on the data it holds shows', async () => {
+      const ref = createFormRef();
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { plain: { oneOf: optionsOf(false) }, filled: { oneOf: optionsOf(true) } },
+      };
+      const { container } = render(<AcceptingParent ref={ref} schema={schema} initialValue={{ plain: {} }} />);
+      await user.selectOptions(selectOf(container, 'root_plain__oneof_select'), 'B');
+      await user.selectOptions(selectOf(container, 'root_filled__oneof_select'), 'B');
+      expect(handleOf(ref).getFormData()).toEqual({ plain: {}, filled: { b: 'B!' } });
+
+      act(() => handleOf(ref).reset());
+
+      // The parent stored both switches, so the data stays: `filled` holds what only B fills, and `plain` nothing to
+      // tell its options apart by
+      expect(handleOf(ref).getFormData()).toEqual({ plain: {}, filled: { b: 'B!' } });
+      expect(selectOf(container, 'root_plain__oneof_select')).toHaveDisplayValue('A');
+      expect(selectOf(container, 'root_filled__oneof_select')).toHaveDisplayValue('B');
+      expect(handleOf(ref).getStatus().dirty).toBe(false);
+    });
+
+    describe('to saved data', () => {
+      // Each option of `shared` takes `name`, so data holding nothing else fits both
+      const optionsWith = (shared: boolean, hasDefaults = false): RJSFSchema[] =>
+        optionsOf(hasDefaults).map((option) => ({
+          ...option,
+          properties: { ...(shared && { name: { type: 'string' } }), ...option.properties },
+        }));
+      const mount = (options: RJSFSchema[], initialFormData: unknown = { v: {}, w: {} }) => {
+        const ref = createFormRef();
+        const { node } = createFormComponent({
+          ref,
+          schema: {
+            type: 'object',
+            properties: { note: { type: 'string' }, v: { oneOf: options }, w: { oneOf: options } },
+          },
+          initialFormData,
+        });
+        return { node, handle: handleOf(ref), option: (key: string) => selectOf(node, `root_${key}__oneof_select`) };
+      };
+      /** The form's data with `changes` written over it, each key they leave out holding the form's own value */
+      const dataWith = (handle: FormRef, changes: object) => {
+        const data = handle.getFormData();
+        if (!isPlainObject(data)) {
+          throw new Error('The form holds no object');
+        }
+        return { ...data, ...changes };
+      };
+      const jsonCopyOf = (data: unknown): unknown => JSON.parse(JSON.stringify(data));
+
+      it('keeps the options picked where the saved data is the data the form holds', async () => {
+        const { handle, option } = mount(optionsWith(false));
+        await user.selectOptions(option('v'), 'B');
+        await user.selectOptions(option('w'), 'B');
+
+        act(() => handle.reset(dataWith(handle, { note: 'saved' })));
+
+        expect(handle.getFormData()).toEqual({ note: 'saved', v: {}, w: {} });
+        expect(option('v')).toHaveDisplayValue('B');
+        expect(option('w')).toHaveDisplayValue('B');
+        expect(handle.getStatus().dirty).toBe(false);
+      });
+
+      it('keeps an option picked for a copy a server sent back, which holds no key the form left undefined', async () => {
+        const { node, handle, option } = mount(optionsWith(true));
+        await user.selectOptions(option('v'), 'B');
+        await user.type(elementOf(node, '#root_v_name'), 'n');
+        expect(handle.getFormData()).toStrictEqual({ v: { name: 'n', b: undefined }, w: {} });
+
+        act(() => handle.reset(jsonCopyOf(handle.getFormData())));
+
+        expect(handle.getFormData()).toStrictEqual({ v: { name: 'n' }, w: {} });
+        expect(option('v')).toHaveDisplayValue('B');
+        expect(handle.getStatus().dirty).toBe(false);
+
+        await user.selectOptions(option('v'), 'A');
+        act(() => handle.reset());
+
+        expect(handle.getFormData()).toStrictEqual({ v: { name: 'n' }, w: {} });
+        expect(option('v')).toHaveDisplayValue('B');
+        expect(handle.getStatus().dirty).toBe(false);
+      });
+
+      it('keeps an option picked at the root where the saved data differs in another field', async () => {
+        const ref = createFormRef();
+        const { node } = createFormComponent({
+          ref,
+          schema: {
+            type: 'object',
+            properties: { note: { type: 'string' } },
+            oneOf: optionsWith(true).map(({ title, properties }) => ({ title, properties })),
+          },
+          initialFormData: {},
+        });
+        const handle = handleOf(ref);
+        const option = () => selectOf(node, 'root__oneof_select');
+        await user.selectOptions(option(), 'B');
+        await user.type(elementOf(node, '#root_name'), 'n');
+
+        act(() => handle.reset({ name: 'n', note: 'saved' }));
+
+        expect(handle.getFormData()).toEqual({ name: 'n', note: 'saved' });
+        expect(option()).toHaveDisplayValue('B');
+        expect(handle.getStatus().dirty).toBe(false);
+
+        await user.selectOptions(option(), 'A');
+        act(() => handle.reset());
+
+        expect(handle.getFormData()).toEqual({ name: 'n', note: 'saved' });
+        expect(option()).toHaveDisplayValue('B');
+        expect(handle.getStatus().dirty).toBe(false);
+      });
+
+      it.each([
+        { record: 'no data', saved: {} },
+        { record: 'empty fields', saved: { v: {}, w: {} } },
+        { record: 'another record', saved: { v: { name: 'other' }, w: { name: 'other' } } },
+      ])('keeps an option picked for $record that fits it as well as the first option', async ({ saved }) => {
+        const { node, handle, option } = mount(optionsWith(true));
+        await user.selectOptions(option('v'), 'B');
+        await user.type(elementOf(node, '#root_v_name'), 'n');
+
+        act(() => handle.reset(saved));
+
+        expect(handle.getFormData()).toEqual(saved);
+        expect(option('v')).toHaveDisplayValue('B');
+        expect(option('w')).toHaveDisplayValue('A');
+        expect(handle.getStatus().dirty).toBe(false);
+      });
+
+      it('shows the option the saved data fits where it no longer fits the one picked', async () => {
+        const { handle, option } = mount(optionsWith(false));
+        await user.selectOptions(option('v'), 'B');
+        await user.selectOptions(option('w'), 'B');
+
+        act(() => handle.reset(dataWith(handle, { w: { a: 'x' } })));
+
+        expect(handle.getFormData()).toEqual({ v: {}, w: { a: 'x' } });
+        expect(option('v')).toHaveDisplayValue('B');
+        expect(option('w')).toHaveDisplayValue('A');
+        expect(handle.getStatus().dirty).toBe(false);
+
+        await user.selectOptions(option('w'), 'B');
+        act(() => handle.reset());
+
+        expect(handle.getFormData()).toEqual({ v: {}, w: { a: 'x' } });
+        expect(option('v')).toHaveDisplayValue('B');
+        expect(option('w')).toHaveDisplayValue('A');
+      });
+
+      it.each([
+        { defaults: 'without defaults', hasDefaults: false, saved: { v: {}, w: {} } },
+        { defaults: 'with defaults', hasDefaults: true, saved: { v: { b: 'B!' }, w: { a: 'A!' } } },
+      ])(
+        'is where a later reset() goes back to, with the option saved under, options $defaults',
+        async ({ hasDefaults, saved }) => {
+          const { node, handle, option } = mount(optionsWith(false, hasDefaults));
+          await user.selectOptions(option('v'), 'B');
+          act(() => handle.reset(handle.getFormData()));
+          expect(handle.getFormData()).toEqual(saved);
+          expect(option('v')).toHaveDisplayValue('B');
+
+          await user.selectOptions(option('v'), 'A');
+          await user.type(elementOf(node, '#root_v_a'), 'x');
+          await user.selectOptions(option('w'), 'B');
+          act(() => handle.reset());
+
+          expect(handle.getFormData()).toEqual(saved);
+          expect(option('v')).toHaveDisplayValue('B');
+          expect(option('w')).toHaveDisplayValue('A');
+          expect(handle.getStatus().dirty).toBe(false);
+        },
+      );
+
+      it('shows the option saved under again after every later reset()', async () => {
+        const { handle, option } = mount(optionsWith(false));
+        await user.selectOptions(option('v'), 'B');
+        act(() => handle.reset(handle.getFormData()));
+
+        await user.selectOptions(option('v'), 'A');
+        act(() => handle.reset());
+        expect(option('v')).toHaveDisplayValue('B');
+
+        await user.selectOptions(option('v'), 'A');
+        act(() => handle.reset());
+        expect(option('v')).toHaveDisplayValue('B');
+      });
+    });
   });
 
   describe('data from outside equal to the data before a switch the form rendered', () => {
@@ -3862,37 +4110,13 @@ describe('option selection as form state', () => {
     ]);
   });
 
-  // Merged, A×X and A×Y would both pin `kind: 'a'`, so the then's list replaces the field's own, as 6.11.1 did (#5979)
-  it("offers a then's list in place of the field's own where a discriminator couldn't tell the pairs apart (#5930)", () => {
-    const schema: RJSFSchema = {
-      type: 'object',
-      properties: {
-        p: {
-          type: 'object',
-          discriminator: { propertyName: 'kind' },
-          oneOf: [
-            { title: 'A', properties: { kind: { const: 'a' }, aa: { type: 'string' } }, required: ['kind'] },
-            { title: 'B', properties: { kind: { const: 'b' }, bb: { type: 'string' } }, required: ['kind'] },
-          ],
-          if: true,
-          then: {
-            oneOf: [
-              { title: 'X', properties: { x: { type: 'string' } }, required: ['x'] },
-              { title: 'Y', properties: { y: { type: 'string' } }, required: ['y'] },
-            ],
-          },
-        },
-      },
-    };
-    const { node } = createFormComponent({ schema, initialFormData: { p: { kind: 'a', y: 'yy' } } });
-    const select = selectOf(node, 'root_p__oneof_select');
-    expect([...select.options].map(({ text }) => text)).toEqual(['X', 'Y']);
-    expect(getSelectedOptionValue(select)).toBe('Y');
-    expect(node.querySelector('#root_p_y')).toHaveValue('yy');
-  });
-
-  // An allOf entry builds the pairs, as a parent's `then` declaring `p`'s list replaces `p`'s own instead (#5953)
-  const sharedValueSchemaOf = (pin: RJSFSchema): RJSFSchema => ({
+  const xyList: RJSFSchema = {
+    oneOf: [
+      { title: 'X', properties: { x: { type: 'string' } }, required: ['x'] },
+      { title: 'Y', properties: { y: { type: 'string' } }, required: ['y'] },
+    ],
+  };
+  const sharedValueSchemaOf = (pin: RJSFSchema, listIn: 'allOf' | 'then' = 'allOf'): RJSFSchema => ({
     type: 'object',
     properties: {
       p: {
@@ -3902,35 +4126,102 @@ describe('option selection as form state', () => {
           { title: 'A', properties: { kind: pin, aa: { type: 'string' } }, required: ['kind'] },
           { title: 'B', properties: { kind: { const: 'b' }, bb: { type: 'string' } }, required: ['kind'] },
         ],
-        allOf: [
-          {
-            oneOf: [
-              { title: 'X', properties: { x: { type: 'string' } }, required: ['x'] },
-              { title: 'Y', properties: { y: { type: 'string' } }, required: ['y'] },
-            ],
-          },
-        ],
+        ...(listIn === 'allOf' ? { allOf: [xyList] } : { if: true, then: xyList }),
       },
     },
   });
-  const sharedValueSchema = sharedValueSchemaOf({ const: 'a' });
 
-  it("shows the pair of an allOf list with the field's own that the data matches, where the pairs share a discriminator value (#5957)", () => {
-    const { node } = createFormComponent({ schema: sharedValueSchema, initialFormData: { p: { kind: 'a', y: 'yy' } } });
-    expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('A, Y');
-    expect(node.querySelector('#root_p_y')).toHaveValue('yy');
-    expect(node.querySelector('#root_p_x')).toBeNull();
+  it.each([
+    { by: 'an allOf entry', listIn: 'allOf' as const },
+    { by: 'a then', listIn: 'then' as const },
+  ])(
+    "shows the pair of $by's list with the field's own that the data matches, where the pairs share a discriminator value (#5957, #5979)",
+    ({ listIn }) => {
+      const { node } = createFormComponent({
+        schema: sharedValueSchemaOf({ const: 'a' }, listIn),
+        initialFormData: { p: { kind: 'a', y: 'yy' } },
+      });
+      expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('A, Y');
+      expect(node.querySelector('#root_p_y')).toHaveValue('yy');
+      expect(node.querySelector('#root_p_x')).toBeNull();
+    },
+  );
+
+  // A known limit: the closer drops `kind` from each pair, which `holdsDeclaredKey()` and `discriminates()` read, while
+  // `isValid()` reads the pair's sources, so the pair `kind` names is picked. A validator that applies
+  // `unevaluatedProperties` rejects this data whichever pair is picked. Pinned so a change to it is deliberate
+  it("picks the pair the data's discriminator names where an allOf entry's unevaluatedProperties: false drops it from the pairs (#5979)", () => {
+    const shared = sharedValueSchemaOf({ const: 'a' });
+    const p = shared.properties?.p as RJSFSchema;
+    const closer: RJSFSchema = { properties: { z: { type: 'string' } }, unevaluatedProperties: false };
+    const schema: RJSFSchema = { ...shared, properties: { p: { ...p, allOf: [xyList, closer] } } };
+    const { node } = createFormComponent({ schema, initialFormData: { p: { kind: 'b', x: 'q' } } });
+
+    expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('B, X');
+  });
+
+  it("merges a then's list with a discriminated field's own, so a pair's discriminator is set and the form submits (#5979)", async () => {
+    const { node, onSubmit } = createFormComponent({ schema: sharedValueSchemaOf({ const: 'a' }, 'then') });
+    const select = selectOf(node, 'root_p__oneof_select');
+    expect([...select.options].map(({ text }) => text)).toEqual(['A, X', 'A, Y', 'B, X', 'B, Y']);
+
+    await user.type(node.querySelector('#root_p_x')!, 'xx');
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.lastCall?.[0].formData).toEqual({ p: { kind: 'a', x: 'xx' } });
+  });
+
+  it('offers each pair of the lists both options of a merged pair hold, labelled after both (#5979)', () => {
+    const atLeastOne = (pinned: RJSFSchema, ...keys: string[]): RJSFSchema => ({
+      ...pinned,
+      properties: { ...pinned.properties, ...Object.fromEntries(keys.map((key) => [key, { type: 'string' }])) },
+      anyOf: keys.map((key) => ({ title: `has ${key}`, required: [key] })),
+    });
+    const pin = (kind: string): RJSFSchema => ({ properties: { kind: { const: kind } }, required: ['kind'] });
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        p: {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            { title: 'A', ...atLeastOne(pin('a'), 'a1', 'a2') },
+            { title: 'B', ...pin('b') },
+          ],
+          if: true,
+          then: {
+            oneOf: [
+              { title: 'X', ...atLeastOne({}, 'x1', 'x2') },
+              { title: 'Y', properties: { y: { type: 'string' } }, required: ['y'] },
+            ],
+          },
+        },
+      },
+    };
+    const { node } = createFormComponent({ schema, initialFormData: { p: { kind: 'a', a2: 'q', x2: 'q' } } });
+
+    expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('A, X');
+    const inner = selectOf(node, 'root_p__anyof_select');
+    expect([...inner.options].map(({ text }) => text)).toEqual([
+      'has a1, has x1',
+      'has a1, has x2',
+      'has a2, has x1',
+      'has a2, has x2',
+    ]);
+    expect(getSelectedOptionValue(inner)).toBe('has a2, has x2');
   });
 
   // The data's `y` scores A×Y above A×X, yet the discriminator value names both, so the user's pick decides
   it.each([
-    { by: 'a const', pin: { const: 'a' } },
-    { by: 'an enum', pin: { enum: ['a'] } },
+    { by: 'a const', pin: { const: 'a' }, listIn: 'allOf' as const },
+    { by: 'an enum', pin: { enum: ['a'] }, listIn: 'allOf' as const },
+    { by: "a const, merged from a then's list", pin: { const: 'a' }, listIn: 'then' as const },
   ])(
-    'switches between pairs sharing a discriminator value pinned by $by where the data holds a key only one declares (#5957)',
-    async ({ pin }) => {
+    'switches between pairs sharing a discriminator value pinned by $by where the data holds a key only one declares (#5957, #5979)',
+    async ({ pin, listIn }) => {
       const { node, onChange } = createFormComponent({
-        schema: sharedValueSchemaOf(pin),
+        schema: sharedValueSchemaOf(pin, listIn),
         initialFormData: { p: { kind: 'a', y: 'yy' } },
       });
       const select = selectOf(node, 'root_p__oneof_select');
@@ -4582,6 +4873,301 @@ describe('option selection as form state', () => {
 
         expect([...node.querySelectorAll('option')].map((option) => option.textContent)).toEqual(['English', 'German']);
       });
+      it.each(['OneOfField', 'AnyOfField'])('inside the option a %s named over the union renders', (field) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: {
+            p: {
+              oneOf: [
+                { title: 'Lang', type: 'string', oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] },
+                { title: 'Num', type: 'number' },
+              ],
+            },
+          },
+        };
+        const { node } = createFormComponent({
+          schema,
+          uiSchema: { p: { 'ui:field': field, oneOf: [{ oneOf: entries }, {}] } },
+        });
+
+        expect([...selectOf(node, 'root_p').options].map((option) => option.textContent)).toEqual([
+          '',
+          'English',
+          'German',
+        ]);
+      });
+      it.each<[string, RJSFSchema, RJSFSchema]>([
+        ['on the option', {}, { type: 'string' }],
+        ['on the union', { type: 'string' }, {}],
+      ])('inside a union option, typed %s', async (_, union, typed) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: {
+            p: {
+              ...union,
+              oneOf: [
+                { title: 'Lang', ...typed, oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] },
+                { title: 'Other', type: 'string', pattern: '^x' },
+              ],
+            },
+          },
+        };
+        const { node, onChange } = createFormComponent({
+          schema,
+          uiSchema: { p: { oneOf: [{ oneOf: entries }, {}] } },
+        });
+        const select = selectOf(node, 'root_p');
+
+        expect([...select.options].map((option) => option.textContent)).toEqual(['', 'English', 'German']);
+        await user.selectOptions(select, 'English');
+
+        expectToHaveBeenCalledWithFormData(onChange, { p: 'en' }, 'root_p');
+      });
+      it.each<[string, RJSFSchema, UiSchema]>([
+        ['ui:field', {}, { 'ui:field': 'Wrapper' }],
+        ['$id', { $id: 'Wrapper' }, {}],
+      ])('inside the option a field rendering SchemaField named over the union by %s renders', (_, id, named) => {
+        function Wrapper(props: FieldProps) {
+          const { SchemaField } = props.registry.fields;
+          return <SchemaField {...props} />;
+        }
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: {
+            p: {
+              ...id,
+              oneOf: [
+                { title: 'Lang', type: 'string', oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] },
+                { title: 'Num', type: 'number' },
+              ],
+            },
+          },
+        };
+        const { node } = createFormComponent({
+          schema,
+          uiSchema: { p: { ...named, oneOf: [{ oneOf: entries }, {}] } },
+          fields: { Wrapper },
+        });
+
+        expect([...selectOf(node, 'root_p').options].map((option) => option.textContent)).toEqual([
+          '',
+          'English',
+          'German',
+        ]);
+      });
+      describe('labelled by ui:definitions', () => {
+        function Wrapper(props: FieldProps) {
+          const { SchemaField } = props.registry.fields;
+          return <SchemaField {...props} />;
+        }
+        const refs = (...names: string[]) => names.map((name) => ({ $ref: `#/$defs/${name}` }));
+        const $defs = { A: { const: 'a' }, B: { const: 'b' }, C: { const: 'c' } };
+        const definitions = {
+          '#/$defs/A': { 'ui:title': 'A-def' },
+          '#/$defs/B': { 'ui:title': 'B-def' },
+          '#/$defs/C': { 'ui:title': 'C-def' },
+        };
+
+        it.each([undefined, 'OneOfField', 'AnyOfField', 'Wrapper'])(
+          'inside the option a union named by %s renders',
+          async (field) => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              $defs,
+              properties: {
+                p: {
+                  oneOf: [
+                    { title: 'Lang', type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
+                    { title: 'Num', type: 'number' },
+                  ],
+                },
+              },
+            };
+            const { node, onChange } = createFormComponent({
+              schema,
+              uiSchema: { 'ui:definitions': definitions, p: field ? { 'ui:field': field } : {} },
+              fields: { Wrapper },
+            });
+            const select = selectOf(node, 'root_p');
+
+            expect([...select.options].map((option) => option.textContent)).toEqual(['', 'B-def', 'C-def']);
+            await user.selectOptions(select, 'C-def');
+
+            expectToHaveBeenCalledWithFormData(onChange, { p: 'c' }, 'root_p');
+          },
+        );
+        it('inside a union option typed on the union', async () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            $defs,
+            properties: {
+              p: {
+                type: 'string',
+                oneOf: [
+                  { title: 'Lang', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
+                  { title: 'Other', pattern: '^x' },
+                ],
+              },
+            },
+          };
+          const { node, onChange } = createFormComponent({ schema, uiSchema: { 'ui:definitions': definitions } });
+          const select = selectOf(node, 'root_p');
+
+          expect([...select.options].map((option) => option.textContent)).toEqual(['', 'B-def', 'C-def']);
+          await user.selectOptions(select, 'C-def');
+
+          expectToHaveBeenCalledWithFormData(onChange, { p: 'c' }, 'root_p');
+        });
+        it('as an array item', () => {
+          const schema: RJSFSchema = {
+            type: 'array',
+            $defs,
+            items: { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
+          };
+          const { node } = createFormComponent({
+            schema,
+            uiSchema: { 'ui:definitions': definitions },
+            formData: ['c'],
+          });
+
+          expect([...selectOf(node, 'root_0').options].map((option) => option.textContent)).toEqual([
+            '',
+            'B-def',
+            'C-def',
+          ]);
+        });
+        it.each<[string, RJSFSchema, string, unknown]>([
+          [
+            'at the root',
+            { $defs, type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
+            'root',
+            'c',
+          ],
+          [
+            'as a property',
+            {
+              type: 'object',
+              $defs,
+              properties: { p: { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] } },
+            },
+            'root_p',
+            { p: 'c' },
+          ],
+        ])('%s', async (_, schema, id, formData) => {
+          const { node, onChange } = createFormComponent({ schema, uiSchema: { 'ui:definitions': definitions } });
+          const select = selectOf(node, id);
+
+          expect([...select.options].map((option) => option.textContent)).toEqual(['', 'B-def', 'C-def']);
+          await user.selectOptions(select, 'C-def');
+
+          expectToHaveBeenCalledWithFormData(onChange, formData, id);
+        });
+        it('as a field rendering SchemaField named over it', () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            $defs,
+            properties: { p: { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('C', 'A') }] } },
+          };
+          const { node } = createFormComponent({
+            schema,
+            uiSchema: { 'ui:definitions': definitions, p: { 'ui:field': 'Wrapper' } },
+            fields: { Wrapper },
+          });
+
+          expect([...selectOf(node, 'root_p').options].map((option) => option.textContent)).toEqual([
+            '',
+            'A-def',
+            'C-def',
+          ]);
+        });
+        describe('as a field named over it rendering an option field with the props it is handed', () => {
+          function OptionWrapper(props: FieldProps) {
+            const { OneOfField } = props.registry.fields;
+            return <OneOfField {...props} />;
+          }
+          const select: RJSFSchema = { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] };
+          it.each<[string, UiSchema, string[]]>([
+            ['', {}, ['B-def', 'C-def']],
+            [
+              ' beside entries it writes',
+              { oneOf: [{ 'ui:title': 'A-loc' }, {}, { 'ui:title': 'C-loc' }] },
+              ['B-def', 'C-loc'],
+            ],
+          ])('as a property%s', (_, entries, labels) => {
+            const schema: RJSFSchema = { type: 'object', $defs, properties: { p: select } };
+            const { node } = createFormComponent({
+              schema,
+              uiSchema: { 'ui:definitions': definitions, p: { 'ui:field': 'OptionWrapper', ...entries } },
+              fields: { OptionWrapper },
+            });
+
+            expect([...node.querySelectorAll('option')].map((option) => option.textContent)).toEqual(labels);
+          });
+          it('at the root', () => {
+            const { node } = createFormComponent({
+              schema: { $defs, ...select },
+              uiSchema: { 'ui:definitions': definitions, 'ui:field': 'OptionWrapper' },
+              fields: { OptionWrapper },
+            });
+
+            expect([...node.querySelectorAll('option')].map((option) => option.textContent)).toEqual([
+              'B-def',
+              'C-def',
+            ]);
+          });
+        });
+        it("reads each object option's definition in an array item's option field", () => {
+          const option = (kind: string): RJSFSchema => ({
+            title: kind,
+            type: 'object',
+            properties: { kind: { const: kind, default: kind }, v: { type: 'string' } },
+            required: ['kind'],
+          });
+          const schema: RJSFSchema = {
+            type: 'array',
+            $defs: { A: option('a'), B: option('b'), C: option('c') },
+            items: { oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
+          };
+          const { node } = createFormComponent({
+            schema,
+            uiSchema: {
+              'ui:definitions': {
+                '#/$defs/A': { 'ui:title': 'A-def', v: { 'ui:title': 'A-v' } },
+                '#/$defs/B': { 'ui:title': 'B-def', v: { 'ui:title': 'B-v' } },
+                '#/$defs/C': { 'ui:title': 'C-def', v: { 'ui:title': 'C-v', 'ui:required': true } },
+              },
+            },
+            formData: [{ kind: 'b' }],
+          });
+
+          expect([...selectOf(node, 'root_0__oneof_select').options].map((option) => option.textContent)).toEqual([
+            'B-def',
+            'C-def',
+          ]);
+          expect(node.querySelector('label[for="root_0_v"]')).toHaveTextContent(/^B-v$/);
+        });
+      });
+      it('as a field named over it rendering SchemaField with a copy of its entries', () => {
+        function Wrapper(props: FieldProps) {
+          const { SchemaField } = props.registry.fields;
+          return <SchemaField {...props} uiSchema={{ ...props.uiSchema, oneOf: [...(props.uiSchema?.oneOf ?? [])] }} />;
+        }
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { p: { type: 'string', oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] } },
+        };
+        const { node } = createFormComponent({
+          schema,
+          uiSchema: { p: { 'ui:field': 'Wrapper', oneOf: entries } },
+          fields: { Wrapper },
+        });
+
+        expect([...selectOf(node, 'root_p').options].map((option) => option.textContent)).toEqual([
+          '',
+          'English',
+          'German',
+        ]);
+      });
       it('as a select of booleans its labels ask for', () => {
         const schema: RJSFSchema = {
           type: 'object',
@@ -4759,6 +5345,149 @@ describe('option selection as form state', () => {
 
     expect(node.querySelector('#root_p_c')).toBeInTheDocument();
     expect(node.querySelector('#root_p_a')).not.toBeInTheDocument();
+  });
+
+  // Each closer sees only its own keys, so the validator rejects every key the option declares (#5973)
+  it.each<[string, RJSFSchema]>([
+    [
+      "a parent's allOf entry declaring the property, beside a then merging a list",
+      {
+        type: 'object',
+        properties: { p: { type: 'object', oneOf: [{ title: 'B', properties: { b: { type: 'string' } } }] } },
+        allOf: [{ properties: { p: { unevaluatedProperties: false } } }],
+        if: true,
+        then: { properties: { p: { oneOf: [{ title: 'A', properties: { a: { type: 'string' } } }] } } },
+      },
+    ],
+    [
+      "the property's own allOf entry, beside a single list",
+      {
+        type: 'object',
+        properties: {
+          p: {
+            type: 'object',
+            oneOf: [{ title: 'B', properties: { b: { type: 'string' } }, additionalProperties: true }],
+            allOf: [{ unevaluatedProperties: false }],
+          },
+        },
+      },
+    ],
+  ])('renders none of the keys of an option that %s closes', (_, schema) => {
+    const { node } = createFormComponent({ schema, formData: { p: {} } });
+
+    expect(node.querySelector('#root_p_a')).not.toBeInTheDocument();
+    expect(node.querySelector('#root_p_b')).not.toBeInTheDocument();
+  });
+
+  describe('a closer the validator reads, with Ajv2020 (#5973)', () => {
+    const validator = customizeValidator({ AjvClass: Ajv2020 });
+
+    // The data that took the branch has to stay editable, or the form can't leave it
+    it("keeps the field a closing then's if reads as the user types into it", async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { a: { type: 'string' }, b: { type: 'string' } },
+        if: { required: ['a'] },
+        then: { unevaluatedProperties: false },
+      };
+      const { node } = createFormComponent({ schema }, validator);
+
+      await user.type(elementOf(node, '#root_a'), 'x');
+
+      expect(node.querySelector('#root_a')).toHaveValue('x');
+      expect(node.querySelector('#root_b')).not.toBeInTheDocument();
+    });
+
+    it("keeps the field a closing else's if reads, so the user can take the then", async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { kind: { type: 'string', enum: ['simple', 'advanced'] }, extra: { type: 'string' } },
+        if: { properties: { kind: { const: 'advanced' } }, required: ['kind'] },
+        then: { required: ['extra'] },
+        else: { unevaluatedProperties: false },
+      };
+      const { node } = createFormComponent({ schema }, validator);
+      expect(node.querySelector('#root_extra')).not.toBeInTheDocument();
+
+      await user.selectOptions(selectOf(node, 'root_kind'), 'advanced');
+
+      expect(node.querySelector('#root_extra')).toBeInTheDocument();
+    });
+
+    it("keeps the field a closing then's if reads in each pair its own list builds with the field's", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        oneOf: [
+          { title: 'A', properties: { kind: { const: 'a' }, x: { type: 'string' } } },
+          { title: 'B', properties: { kind: { const: 'b' }, y: { type: 'string' } } },
+        ],
+        if: { properties: { kind: { const: 'a' } }, required: ['kind'] },
+        then: { oneOf: [{ title: 'Z', properties: { z: { type: 'string' } } }], unevaluatedProperties: false },
+      };
+      const { node } = createFormComponent({ schema, formData: { kind: 'a' } }, validator);
+
+      expect([...selectOf(node, 'root__oneof_select').options].map(({ text }) => text)).toEqual(['A, Z', 'B, Z']);
+      expect(node.querySelector('#root_kind')).toBeInTheDocument();
+    });
+
+    // An option the closer leaves no key of holds no key of the data either, so it doesn't take it
+    it.each<[string, RJSFSchema, object | undefined, string, string]>([
+      [
+        'no data',
+        {
+          definitions: {
+            base: {
+              properties: { name: { type: 'string' }, street: { type: 'string' } },
+              unevaluatedProperties: false,
+            },
+          },
+          allOf: [{ $ref: '#/definitions/base' }],
+          anyOf: [
+            { title: 'Home', properties: { street: { type: 'string' } } },
+            { title: 'Work', properties: { company: { type: 'string' } } },
+          ],
+        },
+        undefined,
+        'root__anyof_select',
+        'Home',
+      ],
+      [
+        'data holding a key no option declares',
+        {
+          definitions: {
+            base: {
+              properties: { name: { type: 'string' }, street: { type: 'string' } },
+              unevaluatedProperties: false,
+            },
+          },
+          allOf: [{ $ref: '#/definitions/base' }],
+          anyOf: [
+            { title: 'Home', properties: { street: { type: 'string' } } },
+            { title: 'Work', properties: { company: { type: 'string' } } },
+          ],
+        },
+        { name: 'n' },
+        'root__anyof_select',
+        'Home',
+      ],
+      [
+        'no data, beside an allOf entry closing every key but the first option',
+        {
+          oneOf: [
+            { title: 'B', properties: { b: { type: 'string' } } },
+            { title: 'C', properties: { c: { type: 'string' } } },
+          ],
+          allOf: [{ properties: { b: {} }, unevaluatedProperties: false }],
+        },
+        undefined,
+        'root__oneof_select',
+        'B',
+      ],
+    ])('opens on the first option, not one the closer leaves no key of, for %s', (_, rest, formData, select, shown) => {
+      const { node } = createFormComponent({ schema: { type: 'object', ...rest }, formData }, validator);
+
+      expect(getSelectedOptionValue(selectOf(node, select))).toBe(shown);
+    });
   });
 
   // Matching passes over the pairs' missing `required` keys and the typed values differ from the defaults, so every

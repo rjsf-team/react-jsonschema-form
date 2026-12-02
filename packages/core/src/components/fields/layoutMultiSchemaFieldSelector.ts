@@ -1,10 +1,9 @@
 import {
-  CONST_KEY,
-  DEFAULT_KEY,
   deepEquals,
   getByPath,
   getDiscriminatorFieldFromSchema,
   getOptionSelectorSchema,
+  getOptionSelectorValue,
   getPropertySchema,
   getSchemaType,
   getUiOptions,
@@ -43,13 +42,11 @@ export function getSelectedOptionIndex<S extends StrictRJSFSchema = RJSFSchema>(
   value: unknown,
   pick?: (indices: number[]) => number,
 ): number {
-  const defaultValue = '!@#!@$@#$!@$#';
   const pinning = options.flatMap(({ schema: option }, index) => {
-    const selector = getPropertySchema<S>(option, selectorField);
-    // Pinned as `optionsList()` reads it, so options its widget entries give one value are all named by it
-    const onlyEntry = selector.enum?.length === 1 ? selector.enum[0] : defaultValue;
-    const result = getByPath(selector, DEFAULT_KEY, getByPath(selector, CONST_KEY, onlyEntry));
-    return result === value ? [index] : [];
+    // Pinned as `optionsList()` reads it, so options its widget entries give one value are all named by it, and one
+    // pinning none isn't named by data holding none
+    const pinned = getOptionSelectorValue<S>(getPropertySchema<S>(option, selectorField));
+    return pinned !== undefined && pinned === value ? [index] : [];
   });
   const holding =
     pinning.length > 0

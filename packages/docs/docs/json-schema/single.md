@@ -52,7 +52,7 @@ export default function App() {
 
 The JSON Schema `deprecated` keyword can be used to indicate that a field is no longer supported.
 
-The `deprecated` keyword is a JSON Schema Draft 2019-09 feature. You may need to configure your schema validator to properly recognize it. See the [Validation](../usage/validation.md#ajvclass) documentation for more details.
+The `deprecated` keyword comes from JSON Schema 2019-09. It describes the field and checks nothing, so the form reads it whichever validator it is given, the default draft-07 `@rjsf/validator-ajv8` included. See [JSON Schema versions](./versions.md) for the other keywords of the newer drafts.
 
 ```tsx
 import { RJSFSchema } from '@rjsf/utils';

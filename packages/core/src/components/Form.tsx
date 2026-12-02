@@ -53,7 +53,7 @@ import type { FormRef } from './FormRef.ts';
 import { deriveState, initialState } from './formState.ts';
 import type { ClearedPaths, RevealedPaths, TouchedPaths } from './formState.ts';
 import type { IChangeEvent } from './IChangeEvent.ts';
-import type { UiState, UiStateReader } from './uiState.ts';
+import type { BaselineUiState, UiState } from './uiState.ts';
 import UiStateContext from './UiStateContext.ts';
 
 /** `T` itself for any concrete type, but not a position TypeScript infers `T` from. `FormProps` wraps the configuration
@@ -331,10 +331,11 @@ export interface FormState<
   clearedPaths: ClearedPaths;
   /** Where `liveValidate`'s trigger fired, which decides the errors `liveErrors: 'field'` shows */
   revealed: RevealedPaths;
-  /** The option selections the baseline is derived under, whenever a prop change or an omission derives it again: none
-   * for the baseline the form mounted with, and those shown at the last `reset()` for the one it seeded
+  /** The option selections the baseline was taken under, which `reset()` goes back to along with its data, and which
+   * the baseline is derived under whenever a prop change or an omission derives it again: none for the baseline the
+   * form mounted with, and those shown at the last `reset(saved)` for the one it seeded
    */
-  baselineUiState: UiStateReader;
+  baselineUiState: BaselineUiState;
   /** Whether there is data to live-validate when a prop changes: the props seeded the form with data, rather than
    * leaving it to the schema's defaults, or it has been edited since it mounted or was last reset
    */
