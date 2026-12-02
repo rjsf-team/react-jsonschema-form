@@ -668,35 +668,6 @@ export function equalButForAnnotations(
   );
 }
 
-/** Returns whether `winner` gives every `default` `loser` gives, whatever its value, so it relabels `loser` rather
- * than standing for options of it that differ in one, as an option without a `default` does. Another annotation, as a
- * `description`, fills no data, so leaving it out keeps `winner` the same option
- *
- * @param winner - A schema whose annotations the merge that took both kept
- * @param loser - Another, equal to it but for its annotations
- * @returns - Whether `winner` keeps each `default` of `loser`
- */
-export function keepsDefaultsOf(winner: unknown, loser: unknown): boolean {
-  // `named` is a map of subschemas by name, as `properties`, whose keys are names rather than keywords. A subschema
-  // `one` doesn't hold as an object, as a property written `true`, keeps no `default` but loses none it lacks
-  const covers = (one: unknown, other: unknown, named = false): boolean => {
-    const own = isSchemaObject(one) ? one : {};
-    return (
-      !isSchemaObject(other) ||
-      Object.entries(other).every(([key, value]) =>
-        // A `default` is kept whatever its value holds, as an object of other keys
-        !named && ANNOTATION_KEYS.includes(key)
-          ? key !== 'default' || key in own
-          : covers(Reflect.get(own, key), value, !named && ['properties', 'patternProperties'].includes(key)),
-      )
-    );
-  };
-  return covers(
-    annotationsPart(winner as JSONSchema7Definition, true),
-    annotationsPart(loser as JSONSchema7Definition, true),
-  );
-}
-
 /** An option the merge of option lists builds, with the options of the lists it was built from, in their order */
 export interface MergedOption {
   readonly option: JSONSchema7Definition;

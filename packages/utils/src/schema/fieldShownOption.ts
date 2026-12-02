@@ -19,14 +19,7 @@ import getClosestMatchingOption from './getClosestMatchingOption.ts';
 import { emptySchema } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
 import retrieveSchema, { getValidationTarget, OPTION_KEYWORDS } from './retrieveSchema.ts';
-import {
-  equalButForAnnotations,
-  isBranchBuilt,
-  keepsDefaultsOf,
-  namedDefinition,
-  sourcesOf,
-  sourcesOfOption,
-} from './shallowAllOfMerge.ts';
+import { equalButForAnnotations, isBranchBuilt, sourcesOf, sourcesOfOption } from './shallowAllOfMerge.ts';
 import {
   builtFrom,
   declaredOption,
@@ -157,10 +150,9 @@ export function renderedOptionsUiSchema<
  * relabel each other, so the name of the one whose annotations the option renders stands for them all, even as the
  * only one, unless the uiSchema names another: a branch's list's over the options it is merged over, else the first
  * the merge took, as a conjunction keeps the first's; one of the same name only repeats the other. An option repeating
- * more than one option of a list it wins over renames none of them, nor does one leaving out a `default` the
- * several it echoes give, unless a branch's list was merged over theirs (#5985, #6002). Where one of them is
- * named, an untitled one is named by its place in its list, as `TranslatableString.OptionPrefix` gives it. An option
- * built from one, or from options naming no two names, has none, and is labelled as any other option is, as is one
+ * more than one option of a list it wins over renames none of them (#5985, #6002). Where one of them is named, an
+ * untitled one is named by its place in its list, as `TranslatableString.OptionPrefix` gives it. An option built from
+ * one, or from options naming no two names, has none, and is labelled as any other option is, as is one
  * whose entry names it where the entries describe the options at their positions, as for a field whose lists sit only
  * in `allOf` entries
  *
@@ -263,17 +255,15 @@ export function renderedOptionTitles<
         : [...new Set<unknown>(built.map((each) => each[slot]).filter((each) => each !== undefined))].indexOf(source);
     };
     // Of two sources, the merge that took both keeps the annotations of the one a branch's list merged over the other
-    // holds, else of the first, as a conjunction keeps the first's. Returns whether `slot`'s won over `other`'s, and
-    // whether a branch's did
+    // holds, else of the first, as a conjunction keeps the first's. Returns whether `slot`'s won over `other`'s
     const versus = (slot: number, other: number) => {
       const [mine, theirs] = [steps[slot], steps[other]];
       const depth = mine.findIndex(([at], level) => at !== theirs[level]?.[0]);
       if (depth < 0) {
-        return { wins: false, byBranch: false };
+        return false;
       }
       const [[at, branch], [otherAt, otherBranch]] = [mine[depth], theirs[depth]];
-      const later = at > otherAt ? branch : otherBranch;
-      return { wins: at > otherAt === later, byBranch: later };
+      return at > otherAt === (at > otherAt ? branch : otherBranch);
     };
     // A source repeated at a later place stands in for an echo that took nothing, see `stepsToSources()`
     const standsIn = (slot: number) => sources.indexOf(sources[slot]) !== slot;
@@ -281,22 +271,16 @@ export function renderedOptionTitles<
     // uiSchema gives one, else the name of the one whose annotations the rendered option took, at the first place
     // written with it, or the first where none is named, since an untitled one names none
     // A source relabels one it won over only where it repeats no other option of a list but one that won over it, so
-    // the options it stands for read apart, and, unless a branch's won, drops no `default` of one of several it echoes,
-    // since one without a `default` stands for each option differing in theirs rather than renaming it
+    // the options it stands for read apart
     const relabels = (slot: number, best: number) => {
-      const { wins, byBranch } = versus(slot, best);
       const lists = repeats.get(sources[slot]) ?? new Map<string, Set<unknown>>();
-      const echoesSeveral = (lists.get(paths[best])?.size ?? 0) > 1;
       return (
-        wins &&
-        (byBranch ||
-          !echoesSeveral ||
-          keepsDefaultsOf(namedDefinition(sources[slot], resolve), namedDefinition(sources[best], resolve))) &&
+        versus(slot, best) &&
         // `repeats` reads every option's sources, and another option can be built through merges this one wasn't, from
         // a list this one has no source from, or only a stand-in, which holds nothing for it to tell apart
         [...lists].every(([path, list]) => {
           const at = paths.indexOf(path);
-          return list.size < 2 || at < 0 || standsIn(at) || (at !== slot && versus(at, slot).wins);
+          return list.size < 2 || at < 0 || standsIn(at) || (at !== slot && versus(at, slot));
         })
       );
     };
@@ -307,7 +291,7 @@ export function renderedOptionTitles<
       const members = [...groups.keys()].filter((slot) => groups[slot] === group);
       const titled = members
         .filter((slot) => own[slot] !== undefined)
-        .sort((one, other) => (versus(one, other).wins ? 1 : -1));
+        .sort((one, other) => (versus(one, other) ? 1 : -1));
       // Read from the one each other won over, whichever order the merge took them in
       const latest = titled.reduce((best, slot) => (relabels(slot, best) ? slot : best), titled[0]);
       return (

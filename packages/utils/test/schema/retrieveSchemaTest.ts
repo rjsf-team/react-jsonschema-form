@@ -34,11 +34,7 @@ import {
   resolveOwnRef,
   stubExistingAdditionalProperties,
 } from '../../src/schema/retrieveSchema.ts';
-import shallowAllOfMerge, {
-  keepsDefaultsOf,
-  mergedPair,
-  mergeOptionLists,
-} from '../../src/schema/shallowAllOfMerge.ts';
+import shallowAllOfMerge, { mergedPair, mergeOptionLists } from '../../src/schema/shallowAllOfMerge.ts';
 import {
   PROPERTY_DEPENDENCIES,
   RECURSIVE_REF,
@@ -597,12 +593,6 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         }),
       ).toEqual({ properties: { a: shared, b: false }, additionalProperties: shared });
       expect(mergedPair({ properties: { kind: shared } }, { properties: { kind: number } })).toBeUndefined();
-    });
-    it("reads a property written true, or left out, as keeping no default of another option's", () => {
-      const earlier: RJSFSchema = { properties: { w: { default: 1 }, u: { title: 'U' } } };
-      expect(keepsDefaultsOf({ properties: { w: true, u: true } }, earlier)).toBe(false);
-      expect(keepsDefaultsOf({ properties: {} }, earlier)).toBe(false);
-      expect(keepsDefaultsOf({ properties: { w: { default: 2 } } }, earlier)).toBe(true);
     });
     it('drops a pair of options whose properties conflict, though one was merged with an unevaluatedProperties schema', () => {
       const a: RJSFSchema = { properties: { kind: { enum: ['a'] } } };

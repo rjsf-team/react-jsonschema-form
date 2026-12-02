@@ -804,7 +804,7 @@ describe('renderedOptionTitles()', () => {
     expect(propertyTitlesOf(root)).toEqual(['A3, C', 'B, C']);
   });
 
-  // The allOf entry's option holds no default, so it stands for each of the field's options rather than renaming them
+  // The allOf entry's option repeats both of the field's options, which win over it, so it renames neither
   it("titles each option an allOf entry's more general option echoes by its own title", () => {
     const sized = (title: string, value?: number) =>
       titled(title, {
@@ -1130,7 +1130,7 @@ describe('renderedOptionTitles()', () => {
     });
   });
 
-  // The field's option echoes only the one, so it stands for no several options its default would tell apart
+  // The field's option wins over the allOf entry's, as a conjunction keeps the first's, though it lacks the default
   it("titles an option an allOf entry relabels, giving a default the field's option lacks, by the field's", () => {
     const root: RJSFSchema = {
       type: 'object',
