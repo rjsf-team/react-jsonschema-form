@@ -6864,17 +6864,70 @@ describe('the option of its own a custom OneOfField shows in place of one it hid
     expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'abc' } });
   });
 
-  it('drops the data loaded under a key only the hidden option declares once the user edits the option shown, as a switch from it does', async () => {
+  it('keeps the data loaded under a key only the hidden option declares once the user edits the option shown', async () => {
     const { node, onChange } = createFormComponent({
       schema,
       fields: { OneOfField },
+      formData: { thing: { e: 'q', x: 'saved', extra: 'k' } },
+    });
+
+    await user.type(elementOf(node, '#root_thing_e'), 'abc');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'qabc', x: 'saved', extra: 'k' } });
+  });
+
+  it('keeps the data loaded under a key the option shown declares with another type than the hidden one', async () => {
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: {
+        OneOfField: inPlaceOf({ title: 'X', properties: { e: { type: 'string' }, x: { type: 'number' } } }),
+      },
       formData: { thing: { x: 'saved' } },
     });
 
     await user.type(elementOf(node, '#root_thing_e'), 'abc');
 
-    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'abc' } });
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'abc', x: 'saved' } });
   });
+
+  it.each([
+    [
+      'loaded data sits beside them',
+      { addr: { city: 's' } },
+      '#root_thing_e',
+      { e: 'a', addr: { city: 's', kind: 'x' } },
+    ],
+    ['the edit is made beside them', {}, '#root_thing_addr_city', { addr: { city: 'a', kind: 'x' } }],
+  ])(
+    'refills what the hidden option filled in an object both options declare where %s',
+    async (_where, thing, at, expected) => {
+      const addr = (kind: string, more: RJSFSchema['properties'] = {}): RJSFSchema => ({
+        type: 'object',
+        properties: { kind: { type: 'string', const: kind }, city: { type: 'string' }, ...more },
+        required: ['kind'],
+      });
+      const { node, onChange } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: {
+            thing: {
+              type: 'object',
+              oneOf: [
+                { title: 'A', properties: { addr: addr('a', { zip: { type: 'string', default: 'dz' } }) } },
+                { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] },
+              ],
+            },
+          },
+        },
+        fields: { OneOfField: inPlaceOf({ title: 'X', properties: { e: { type: 'string' }, addr: addr('x') } }) },
+        formData: { thing },
+      });
+
+      await user.type(elementOf(node, at), 'a');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: expected });
+    },
+  );
 
   it('judges no edit outside the field as a switch from the hidden option where a parent dropped the edit that learned the option, but the next edit inside it', async () => {
     // Drops the first change below `thing`, after `SchemaField` learned the option the edit was made in
@@ -7166,6 +7219,35 @@ describe('the option of its own a custom OneOfField shows in place of one it hid
         });
       },
     );
+
+    it('keeps another item’s data when a parent sends the move at its own path', async () => {
+      function SendingWhole(props: FieldProps) {
+        const { ObjectField } = props.registry.fields;
+        const onChange: FieldProps['onChange'] = (value, fieldPath, ...rest) => {
+          const whole = structuredClone(props.formData ?? {});
+          setByPath(whole, fieldPathToList(fieldPath), value);
+          props.onChange(whole, ROOT_FIELD_PATH, ...rest);
+        };
+        return <ObjectField {...props} onChange={onChange} />;
+      }
+      const { node, onChange } = createFormComponent({
+        schema: listSchema,
+        uiSchema: { 'ui:field': SendingWhole },
+        fields: { OneOfField },
+        formData: { list: [{ y: 'keep', x: 'loaded' }, { e: 'q' }] },
+        transformChange: refusing,
+      });
+      await user.type(elementOf(node, '#root_list_1_e'), '1');
+
+      await user.click(node.querySelectorAll<HTMLElement>('.rjsf-array-item-move-up')[1]);
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({
+        list: [
+          { e: 'q', x: 'dx' },
+          { y: 'keep', x: 'loaded' },
+        ],
+      });
+    });
 
     it.each([
       ['refuses the move', (_next: unknown, previous: unknown) => previous, {}],

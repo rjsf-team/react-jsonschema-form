@@ -107,6 +107,10 @@ interface TreeContext<T, S extends StrictRJSFSchema, F extends FormContextType> 
   newKeyOf?: KeyMove;
   /** For an option switch, the switched field, the option switched away from and the keys the switch put back */
   switchedFrom?: SwitchedFrom;
+  /** The old data as the option switched away from fills it, where only the values it filled are judged against that
+   * option, see `SwitchedFrom.judgesOnlyFills`
+   */
+  heldFill?: unknown;
   /** The data the previous tree is built for */
   oldData: unknown;
   /** The previous tree, which a fill of the previous data is made as */
@@ -340,6 +344,17 @@ function judgesAt<T, S extends StrictRJSFSchema, F extends FormContextType>(
     judgedClears === undefined ||
     (value === emptyValue(isItem) && (!isItem || judgedClears.recorded.has(fieldPathFromList(path))))
   );
+}
+
+/** Whether only what the option switched away from filled is judged, and `value`, at `oldPath` before the change, isn't
+ * that, see `TreeContext.heldFill`
+ */
+function isNoHeldFill<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  { heldFill }: TreeContext<T, S, F>,
+  oldPath: FieldPathList | undefined,
+  value: unknown,
+): boolean {
+  return heldFill !== undefined && oldPath !== undefined && !deepEquals(getByPath(heldFill, oldPath), value);
 }
 
 /** Where the value of each key of the array or object at `path` was before the change: under the key the change moved
@@ -1132,6 +1147,11 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   if (isUnchanged(ctx, edited, oldRaw, newRaw, oldValue, newValue, () => fillsMatch(pair))) {
     return newValue;
   }
+  // An object holding more than the fill, or the edit, is judged below
+  const isKept = isNoHeldFill(ctx, oldPath, newValue);
+  if (isKept && !edited && !isPlainObject(newValue)) {
+    return newValue;
+  }
   const { oldFill, newFill, oldUiSchema } = pair;
   // The old side shows the options the new side shows from the same lists: which option the data is shown under is
   // the selection's, or the match's, so a matching change changes no field's constraints. The keys a switch put back
@@ -1187,7 +1207,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
     return renderedUiSchema.known;
   };
   // The edited value and the values holding it are the user's
-  if (!edited && judgesAt(ctx, path, newValue, isItem)) {
+  if (!edited && !isKept && judgesAt(ctx, path, newValue, isItem)) {
     // A value is judged by the default of the option it shows. A clear is judged as the fill fills a field holding no
     // data, which picks its option by the field's own `default` and writes that option's, so it is read from the
     // field's own layer, options and all, for the fill to pick as it does, and so is a value whose shown option can't
@@ -1319,14 +1339,22 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
         heldShown,
         oldRetrieved,
       );
+      const heldShownHere =
+        oldPath === undefined
+          ? shownAbove
+          : { oldPath, shown: heldShown, above: shownAbove, oldRaw, oldLayers: heldLayers };
+      if (switchedFrom.judgesOnlyFills && oldPath) {
+        heldCtx.heldFill = oldFormFillWithout(
+          heldCtx,
+          [...switchedFrom.heldKeys].map((key) => [...oldPath, key]),
+          heldShownHere,
+        );
+      }
       heldSide = {
         keys: switchedFrom.heldKeys,
         properties: propertiesOf(heldLayers),
         fillSchema: fillSchemaOf(heldLayers),
-        shownHere:
-          oldPath === undefined
-            ? shownAbove
-            : { oldPath, shown: heldShown, above: shownAbove, oldRaw, oldLayers: heldLayers },
+        shownHere: heldShownHere,
         ctx: heldCtx,
         optionUiSchema: shownOptionUiSchemaOf<T, S, F>(
           ctx.oldSchemaUtils,
@@ -1423,6 +1451,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
         newChild === undefined &&
         !isEdited(ctx, childPath) &&
         judgesAt(ctx, childPath, newValue[key], false) &&
+        !isNoHeldFill(from?.ctx ?? ctx, oldPath && [...oldPath, key], newValue[key]) &&
         // A key the option switched away from fills without declaring it, as a key its object `const` names, renders
         // under neither option, so it drops where the old fill puts it back, as the keys that option declares do
         (oldChild !== undefined ||

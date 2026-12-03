@@ -689,7 +689,10 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
             putBack ? undefined : relearned?.list,
           );
           const heldKeys = new Set(Object.keys(held));
-          applied = { ...fieldChange, switchedFrom: { path: switched.at, heldKeys, uiState: shownBefore } };
+          applied = {
+            ...fieldChange,
+            switchedFrom: { path: switched.at, heldKeys, uiState: shownBefore, judgesOnlyFills: !putBack },
+          };
         }
       }
       if (uiMove) {

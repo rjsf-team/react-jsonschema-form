@@ -714,6 +714,10 @@ export interface SwitchedFrom {
   path: FieldPathList;
   heldKeys: ReadonlySet<string>;
   uiState: UiStateReader;
+  /** Whether only the values the option switched away from filled are judged against it, for a first edit
+   * that learned a custom field's own option: the user switched nothing, so the data the form loaded stays
+   */
+  judgesOnlyFills?: boolean;
 }
 
 /** A change being made to the data: its path, where it moved the keys of the array or object there, if it moved any,
