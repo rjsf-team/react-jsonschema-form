@@ -34,6 +34,7 @@ import getXxxOfOptions from '../getXxxOfOptions.ts';
 import guessType from '../guessType.ts';
 import hasSchemaMarker from '../hasSchemaMarker.ts';
 import isConstantOptionList from '../isConstantOptionList.ts';
+import isContainerValue from '../isContainerValue.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
 import rendersOwnFieldBesideOption, { rendersOwnFieldBesideOwnOptions } from '../rendersOwnFieldBesideOption.ts';
 import { DECLARED_ABOVE_KEY } from '../schemaMarkers.ts';
@@ -277,12 +278,12 @@ interface MemoizedView {
   readonly holds: readonly ((data: unknown) => boolean)[];
 }
 
-/** The views that read the data only through some of its keys, by field, plan, whether options are resolved and
- * whether there is data: an object field's data is a new object on every edit, so such a view is reused while each
- * property that read its data would be handed out as before. A property handed out as it stands depends on its data
- * only through whether it collapses, which is checked again against the data, so a caller that mutates that data in
- * place gets an answer for what the data holds now. A property its patterns are merged into belongs to an object that
- * stubs its extra keys, whose view is not memoized.
+/** The views that read the data only through some of its keys, by field, plan (or what a plan `buildView()` shares views
+ * between decided), whether options are resolved and whether there is data: an object field's data is a new object on
+ * every edit, so such a view is reused while each property that read its data would be handed out as before. A property
+ * handed out as it stands depends on its data only through whether it collapses, which is checked again against the
+ * data, so a caller that mutates that data in place gets an answer for what the data holds now. A property its patterns
+ * are merged into belongs to an object that stubs its extra keys, whose view is not memoized.
  */
 const views = new KeyedMemo<MemoizedView>();
 
@@ -909,10 +910,28 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   const planOf = (seedsToPlan: readonly Seed[], dataToPlan: unknown) =>
     buildPlan({ context, graph, seeds: seedsToPlan, data: dataToPlan, policy });
   const plan = planned ?? buildPlan({ context, graph, seeds, data, policy: ownPolicy(context, root, field) });
+  // A plan of data that is no object reads it only to decide its conditions and to choose options, so one that chose none
+  // gives the view of any other that decided them alike: a list of constants under an `if`, retrieved for each constant,
+  // is built once per branch rather than once per constant. A selected option is retrieved for the data itself, and a
+  // `planned` plan may have qualified its `dependencies` against an object other than the data
+  const sharesView =
+    planned === undefined &&
+    plan.readsData &&
+    selectedOption === undefined &&
+    !isContainerValue(data) &&
+    plan.choices.every(({ selected }) => selected === undefined);
+  const planKey = sharesView
+    ? [
+        context.validator,
+        context.customMergeAllOf,
+        policy,
+        JSON.stringify(plan.checked.map(({ site, satisfied, noValue }) => [site, satisfied, noValue])),
+      ]
+    : [plan];
   // Keyed on what an absent `additionalProperties` means too, which decides whether the view stubs its extra keys
   const viewKey = [
     field,
-    plan,
+    ...planKey,
     resolveOptions,
     data === undefined,
     selectedOption,
@@ -1125,9 +1144,9 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   }
   const view = handOut(keyView, field);
   const resolvedOptions = resolveOptions && OPTION_KEYWORDS.some((keyword) => Array.isArray(merged[keyword]));
-  // A view whose own plan read the data, whose options or extra keys were resolved for it, or typed by it, holds for
-  // that data alone
-  if (!plan.readsData && !resolvedOptions && !stubsExtraKeys && !typedAsKey) {
+  // A view whose own plan read the data for more than `sharesView` allows, whose options or extra keys were resolved for
+  // it, or typed by it, holds for that data alone
+  if ((!plan.readsData || sharesView) && !resolvedOptions && !stubsExtraKeys && !typedAsKey) {
     views.set(viewKey, { view, holds });
   }
   return view;

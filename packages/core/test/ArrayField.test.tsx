@@ -1902,6 +1902,11 @@ describe('ArrayField', () => {
           { langs: { 'ui:enumDisabled': ['b'], items: { 'ui:enumDisabled': ['a'] } } },
           ['b'],
         ],
+        [
+          'the items where the array leaves it undefined',
+          { langs: { 'ui:enumDisabled': undefined, items: { 'ui:enumDisabled': ['a'] } } },
+          ['a'],
+        ],
       ])('disables the options %s names', (_, uiSchema, disabled) => {
         createFormComponent({ schema: langsOf({ $ref: '#/$defs/Abc' }), uiSchema });
         const options = Array.from(screen.getByRole('listbox').querySelectorAll('option'));
@@ -1936,7 +1941,8 @@ describe('ArrayField', () => {
         expectToHaveBeenCalledWithFormData(onChange, { langs: offered }, 'root_langs');
         expect(optionLabels()).toEqual(offered);
       });
-      // An option the items don't list for itself stays while it's selected, so it can be cleared
+      // An option the items don't list for itself stays once it was selected, so it can be cleared, and clearing it moves
+      // no other option into its place under the user's focus
       it('keeps the option of a selected value the items schema rejects for itself', async () => {
         const { onChange } = createFormComponent({
           schema: langsOf(branched),
@@ -1948,7 +1954,81 @@ describe('ArrayField', () => {
         await user.deselectOptions(select, 'b');
 
         expectToHaveBeenCalledWithFormData(onChange, { langs: [] }, 'root_langs');
+        expect(optionLabels()).toEqual(['a', 'b', 'x']);
+      });
+      it('picks no other option where the user presses Space again on the one just cleared', async () => {
+        const { onChange } = createFormComponent({
+          schema: langsOf(branched),
+          uiSchema: { langs: { 'ui:widget': 'checkboxes' } },
+          formData: { langs: ['b'] },
+        });
+        screen.getByLabelText('b').focus();
+
+        await user.keyboard(' ');
+
+        expectToHaveBeenCalledWithFormData(onChange, { langs: [] }, 'root_langs');
+        expect(screen.getByLabelText('b')).toHaveFocus();
+
+        await user.keyboard(' ');
+
+        expectToHaveBeenCalledWithFormData(onChange, { langs: ['b'] }, 'root_langs');
+      });
+      it('keeps the option of a value the items schema rejects that arrives after the first render', async () => {
+        const schema = langsOf(branched);
+        const { rerender, onChange } = createFormComponent({ schema, formData: { langs: [] } });
         expect(optionLabels()).toEqual(['a', 'x']);
+
+        rerender({ schema, formData: { langs: ['b'] } });
+        expect(optionLabels()).toEqual(['a', 'b', 'x']);
+        await user.deselectOptions(screen.getByRole('listbox'), 'b');
+
+        expectToHaveBeenCalledWithFormData(onChange, { langs: [] }, 'root_langs');
+        expect(optionLabels()).toEqual(['a', 'b', 'x']);
+      });
+      it('offers the options a ui:optionsSchemaSelector in the items uiSchema reads', () => {
+        const option = (k: string): RJSFSchema => ({ const: { k }, title: k, properties: { k: { const: k } } });
+        createFormComponent({
+          schema: langsOf({ oneOf: [option('a'), option('b')] }),
+          uiSchema: { langs: { items: { 'ui:optionsSchemaSelector': 'k' } } },
+        });
+
+        expect(optionLabels()).toEqual(['a', 'b']);
+      });
+      it('offers an option whose branch adds an anyOf a ui:optionsSchemaSelector reads no values from', () => {
+        const option = (k: string): RJSFSchema => ({ const: { k }, title: k, properties: { k: { const: k } } });
+        createFormComponent({
+          schema: langsOf({
+            oneOf: [option('a'), option('b')],
+            if: { const: 'a' },
+            then: { anyOf: [{ minLength: 1 }, { pattern: 'z' }] },
+          }),
+          uiSchema: { langs: { items: { 'ui:optionsSchemaSelector': 'k' } } },
+        });
+
+        expect(optionLabels()).toEqual(['a', 'b']);
+      });
+      it('offers an option whose branch adds an anyOf that lists no values', () => {
+        createFormComponent({
+          schema: langsOf({
+            type: 'string',
+            oneOf: [{ const: 'a' }, { const: 'b' }],
+            if: { const: 'a' },
+            then: { anyOf: [{ minLength: 1 }, { pattern: 'z' }] },
+          }),
+        });
+
+        expect(optionLabels()).toEqual(['a', 'b']);
+      });
+      it('offers an object option the branch it takes lists as an equal copy', () => {
+        createFormComponent({
+          schema: langsOf({
+            if: { properties: { v: { const: 1 } }, required: ['v'] },
+            then: { enum: [{ v: 2 }, { v: 1 }] },
+            else: { enum: [{ v: 1 }, { v: 3 }] },
+          }),
+        });
+
+        expect(optionLabels()).toEqual(['{"v":1}', '{"v":3}']);
       });
       it('groups the options as the items uiSchema names them', () => {
         createFormComponent({
