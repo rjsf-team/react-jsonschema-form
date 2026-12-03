@@ -7120,4 +7120,75 @@ describe('the option of its own a custom OneOfField shows in place of one it hid
 
     expect(onChange.mock.lastCall?.[0].formData).toEqual({ list: [{ e: 'q' }, { y: 'keep' }] });
   });
+
+  describe('where the form refused the edit that learned the option of an array item', () => {
+    const listSchema: RJSFSchema = {
+      type: 'object',
+      properties: { list: { type: 'array', items: schema.properties?.thing as RJSFSchema } },
+    };
+    const refusing = (next: unknown, previous: unknown) =>
+      JSON.stringify(next ?? null).includes('"e":"q1') ? previous : next;
+
+    it.each([
+      ['moves the item', 'move-up', 1, [{ y: 'keep', x: 'loaded' }, { e: 'q' }], '#root_list_1_e', '#root_list_0_e'],
+      [
+        'removes an earlier item',
+        'remove',
+        0,
+        [{ y: 'first' }, { e: 'q' }, { y: 'keep', x: 'loaded' }],
+        '#root_list_1_e',
+        '#root_list_0_e',
+      ],
+    ])(
+      'keeps another item’s data when the user %s, and drops the hidden option’s defaults on the next edit',
+      async (_what, button, at, list, editedBefore, editedAfter) => {
+        const { node, onChange } = createFormComponent({
+          schema: listSchema,
+          fields: { OneOfField },
+          formData: { list },
+          transformChange: refusing,
+        });
+        await user.type(elementOf(node, editedBefore), '1');
+
+        await user.click(node.querySelectorAll<HTMLElement>(`.rjsf-array-item-${button}`)[at]);
+
+        expect(onChange.mock.lastCall?.[0].formData).toEqual({
+          list: [
+            { e: 'q', x: 'dx' },
+            { y: 'keep', x: 'loaded' },
+          ],
+        });
+
+        await user.type(elementOf(node, editedAfter), 'a');
+
+        expect(onChange.mock.lastCall?.[0].formData).toEqual({
+          list: [{ e: 'qa' }, { y: 'keep', x: 'loaded' }],
+        });
+      },
+    );
+
+    it.each([
+      ['refuses the move', (_next: unknown, previous: unknown) => previous, {}],
+      ['rewrites the move back', (_next: unknown, previous: unknown) => ({ ...(previous as object), n: 1 }), { n: 1 }],
+    ])('drops the hidden option’s defaults on the next edit where the form %s', async (_what, decideMove, rest) => {
+      let decide = (_next: unknown, previous: unknown) => previous;
+      const { node, onChange } = createFormComponent({
+        schema: { ...listSchema, properties: { ...listSchema.properties, n: { type: 'number' } } },
+        fields: { OneOfField },
+        formData: { list: [{ y: 'keep', x: 'loaded' }, { e: 'q' }] },
+        transformChange: (next: unknown, previous: unknown) => decide(next, previous),
+      });
+      await user.type(elementOf(node, '#root_list_1_e'), '1');
+      decide = decideMove;
+      await user.click(node.querySelectorAll<HTMLElement>('.rjsf-array-item-move-up')[1]);
+      decide = (next) => next;
+
+      await user.type(elementOf(node, '#root_list_1_e'), 'a');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({
+        ...rest,
+        list: [{ y: 'keep', x: 'loaded' }, { e: 'qa' }],
+      });
+    });
+  });
 });

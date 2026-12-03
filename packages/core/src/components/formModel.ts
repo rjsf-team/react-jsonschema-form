@@ -624,27 +624,6 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
       const withHeld = { ...taken.value, ...held };
       value = at.length === 0 ? asFieldValue<T>(withHeld) : setByPath(copyAlongPath(newValue, at), at, withHeld);
     }
-    // The first edit inside a custom field that learned it shows an option of its own is judged as a switch from the
-    // listed option there, which the form filled its data under, see `UiState.takeLearned()`. Only an edit inside the
-    // field, or a parent sending one at its own path, which changes the field's data: a parent that dropped the edit that
-    // learned the option, or a change elsewhere, leaves the note to the next edit that reaches the field, while the field
-    // still shows the option, and one the form refuses to the next edit
-    const learnedAt = learned && isFieldEdit ? fieldPathToList(learned.path) : undefined;
-    const editsLearned =
-      learnedAt !== undefined &&
-      (isPathPrefix(learnedAt, path) ||
-        (isPathPrefix(path, learnedAt) &&
-          !deepEquals(
-            getAt<unknown>(newValue, learnedAt.slice(path.length)),
-            getAt<unknown>(current().formData, learnedAt),
-          )));
-    const relearned = editsLearned ? learned : undefined;
-    if (learned && !relearned && uiState.selection(learned.path, learned.list)?.option !== undefined) {
-      uiState.learnAgain(learned);
-    }
-    const switched =
-      putBack ??
-      (relearned && learnedAt ? { fieldPath: relearned.path, at: learnedAt, index: relearned.index } : undefined);
     // The selections and expansions under keys the change moves, or under a property it removes, move before it is
     // applied, so the sanitize reads them where the change puts the data; a change the form refuses puts them back
     const fieldChange: FieldChange<T> = {
@@ -661,6 +640,34 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
     };
     const uiMove = keyMoveOf(fieldChange);
     const containerPath = uiMove && fieldPathToList(uiMove.container);
+    // The first edit inside a custom field that learned it shows an option of its own is judged as a switch from the
+    // listed option there, which the form filled its data under, see `UiState.takeLearned()`. Only an edit inside the
+    // field, or a parent sending one at its own path, which changes the field's data: a parent that dropped the edit that
+    // learned the option, or a change elsewhere, leaves the note to the next edit that reaches the field, while the field
+    // still shows the option, and one the form refuses to the next edit
+    // A change that moves the keys the field sits under only moves the note with it
+    const learnedAt = learned && isFieldEdit ? fieldPathToList(learned.path) : undefined;
+    const movesLearned =
+      containerPath !== undefined &&
+      learnedAt !== undefined &&
+      containerPath.length < learnedAt.length &&
+      isPathPrefix(containerPath, learnedAt);
+    const editsLearned =
+      learnedAt !== undefined &&
+      !movesLearned &&
+      (isPathPrefix(learnedAt, path) ||
+        (isPathPrefix(path, learnedAt) &&
+          !deepEquals(
+            getAt<unknown>(newValue, learnedAt.slice(path.length)),
+            getAt<unknown>(current().formData, learnedAt),
+          )));
+    const relearned = editsLearned ? learned : undefined;
+    if (learned && !relearned && uiState.selection(learned.path, learned.list)?.option !== undefined) {
+      uiState.learnAgain(learned);
+    }
+    const switched =
+      putBack ??
+      (relearned && learnedAt ? { fieldPath: relearned.path, at: learnedAt, index: relearned.index } : undefined);
     deliver(() => {
       const before = containerPath && getAt<unknown>(current().formData, containerPath);
       const unmoved = uiMove && uiState.save();

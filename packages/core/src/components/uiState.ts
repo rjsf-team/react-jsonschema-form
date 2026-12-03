@@ -584,27 +584,28 @@ export function fieldStateOf<T, S extends StrictRJSFSchema, F extends FormContex
   const rootSchema = schemaUtils.getRootSchema();
   const holds = (fieldPath: FieldPath) =>
     editedPath !== undefined && isPathPrefix(fieldPathToList(fieldPath), editedPath);
-  /** The selection showing the option of its own a custom field shows in place of a listed one, where it shows it: the
-   * stored one, or before any pick or edit the one `UiState.shown()` records, which the data is matched preferring
+  /** The option of its own a custom field shows in place of the listed one at `index`, where it shows it: the stored
+   * selection's, or before any pick or edit the one `UiState.shown()` records, which the data is matched preferring
    */
   const showingOwn = (fieldPath: FieldPath, list: string, options: S[], formData: unknown, discriminator?: string) => {
     const stored = uiState.selection(fieldPath, list);
     const own = stored ? undefined : uiState.shown(fieldPath, list);
     const selection: OptionSelection | undefined =
       stored ?? (own && { ...own, pick: 0, holdsFor: [], madeFor: [], isReleased: false });
-    return selection &&
-      isSchemaObject<S>(selection.option) &&
-      shownListedOption<T, S, F>(
-        schemaUtils,
-        selection,
-        options,
-        asFieldValue<T>(formData),
-        discriminator,
-        holds(fieldPath),
-        true,
-      ) === selection.index
-      ? selection
-      : undefined;
+    const option = selection?.option;
+    if (!selection || !isSchemaObject<S>(option)) {
+      return undefined;
+    }
+    const index = shownListedOption<T, S, F>(
+      schemaUtils,
+      selection,
+      options,
+      asFieldValue<T>(formData),
+      discriminator,
+      holds(fieldPath),
+      true,
+    );
+    return index === selection.index ? { index, option } : undefined;
   };
   return {
     ...(drawsControlsBesideOptions && { drawsControlsBesideOptions }),
@@ -628,9 +629,7 @@ export function fieldStateOf<T, S extends StrictRJSFSchema, F extends FormContex
           );
     },
     customOption: (fieldPath, options, formData, discriminator) =>
-      showingOwn(fieldPath, optionListKey<S>(options, rootSchema), options, formData, discriminator)?.option as
-        | S
-        | undefined,
+      showingOwn(fieldPath, optionListKey<S>(options, rootSchema), options, formData, discriminator)?.option,
     isExpanded: (fieldPath) => uiState.isExpanded(fieldPath),
   };
 }
@@ -826,6 +825,7 @@ export interface UiStateSnapshot {
   fallbackTypes: Map<FieldPath, Map<string, KeptFallbackType>>;
   expanded: Set<FieldPath>;
   shownOwn: Map<FieldPath, Map<string, () => ReportedOption>>;
+  learned: LearnedOption | undefined;
 }
 
 /** The option of its own the custom field at `path` reports showing for `list` in `shownOwn`, see `UiState.show()` */
@@ -1107,18 +1107,19 @@ export function createUiState() {
       expanded.add(path);
       notify();
     },
-    /** The selections, fallback UI types, expansions and shown options of their own as they are, for `restore()` to
-     * put back
+    /** The selections, fallback UI types, expansions, shown options of their own and learned option as they are, for
+     * `restore()` to put back
      */
     save: (): UiStateSnapshot => ({
       selections: copyOfLists(selections),
       fallbackTypes: copyOfLists(fallbackTypes),
       expanded: new Set(expanded),
       shownOwn: copyOfLists(shownOwn),
+      learned,
     }),
     /** Puts back what `save()` returned, as a change the form refused leaves it */
     restore: (snapshot: UiStateSnapshot) => {
-      ({ selections, fallbackTypes, expanded, shownOwn } = snapshot);
+      ({ selections, fallbackTypes, expanded, shownOwn, learned } = snapshot);
       notify();
     },
     /** Settles a move at `container` that `transformChange` rewrote, key by key, as `fateOf` says of each: one the
@@ -1132,10 +1133,17 @@ export function createUiState() {
       );
       expanded = new Set(settledEntries(expanded, unmoved.expanded, (path) => path, container, fateOf));
       shownOwn = new Map(settledEntries(shownOwn, unmoved.shownOwn, ([path]) => path, container, fateOf));
+      [learned] = settledEntries(
+        learned ? [learned] : [],
+        unmoved.learned ? [unmoved.learned] : [],
+        ({ path }) => path,
+        container,
+        fateOf,
+      );
       notify();
     },
-    /** Moves the selections, fallback types, expansions and shown options of their own under the array or object at
-     * `container` as its keys did
+    /** Moves the selections, fallback types, expansions, shown options of their own and learned option under the array
+     * or object at `container` as its keys did
      */
     move: (container: FieldPath, newKeyOf: KeyMove) => {
       const containerSegments = fieldPathToList(container);
@@ -1144,6 +1152,8 @@ export function createUiState() {
       expanded = movedPaths(expanded, containerSegments, newKeyOf);
       // A field reports its option from its new path only once it renders there, after the change is derived
       shownOwn = movedEntries(shownOwn, containerSegments, newKeyOf);
+      const learnedPath = learned && movedPath(learned.path, containerSegments, newKeyOf);
+      learned = learned && learnedPath !== undefined ? { ...learned, path: learnedPath } : undefined;
       notify();
     },
   };
