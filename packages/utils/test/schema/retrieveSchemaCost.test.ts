@@ -799,3 +799,154 @@ describe("the options scored under additionalPropertiesWhenAbsent: 'allow' for d
     expect(getClosestMatchingOption(context, rootSchema, data, options, -1)).toBe(1);
   });
 });
+
+describe('a view kept for other data', () => {
+  /** The view retrieved for each of `values` in turn with one context, beside the view a context retrieving nothing
+   * else gets for it, read as JSON
+   */
+  const retrievedInTurn = (schema: RJSFSchema, values: unknown[], selectedOption?: number) => {
+    const context = { validator: miniValidator() };
+    const asJson = (view: unknown): unknown => JSON.parse(JSON.stringify(view));
+    return values.map((value) => [
+      asJson(retrieveSchema(context, schema, schema, value, false, selectedOption)),
+      asJson(retrieveSchema({ validator: miniValidator() }, schema, schema, value, false, selectedOption)),
+    ]);
+  };
+  it.each<[string, RJSFSchema, unknown[]]>([
+    [
+      'an if deciding by a key',
+      {
+        type: 'object',
+        properties: { kind: { type: 'string' } },
+        if: { properties: { kind: { const: 'a' } }, required: ['kind'] },
+        then: { properties: { a: { type: 'string' } } },
+        else: { properties: { b: { type: 'string' } } },
+      },
+      [{ kind: 'a' }, { kind: 'b' }, { kind: 'a' }, {}, { kind: 'b' }],
+    ],
+    [
+      'an if inside the branch of another',
+      {
+        type: 'object',
+        properties: { x: { type: 'string' }, y: { type: 'string' } },
+        if: { properties: { x: { const: '1' } }, required: ['x'] },
+        then: {
+          if: { properties: { y: { const: '1' } }, required: ['y'] },
+          then: { properties: { both: { type: 'string' } } },
+          else: { properties: { xOnly: { type: 'string' } } },
+        },
+      },
+      [
+        { x: '1', y: '1' },
+        { x: '1', y: '2' },
+        { x: '2', y: '1' },
+        { x: '1', y: '1' },
+      ],
+    ],
+    [
+      'dependencies a key triggers',
+      {
+        type: 'object',
+        properties: { a: { type: 'string' }, b: { type: 'string' } },
+        dependencies: { a: { properties: { c: { type: 'string' } } }, b: ['a'] },
+      },
+      [{ a: 'x' }, { b: 'y' }, { a: 'x', b: 'y' }, {}, { a: 'z' }],
+    ],
+    [
+      'a dependency choosing among options by its key',
+      {
+        type: 'object',
+        properties: { kind: { type: 'string', enum: ['p', 'q'] } },
+        dependencies: {
+          kind: {
+            oneOf: [
+              { properties: { kind: { const: 'p' }, p: { type: 'string' } } },
+              { properties: { kind: { const: 'q' }, q: { type: 'string' } } },
+            ],
+          },
+        },
+      },
+      [{ kind: 'p' }, { kind: 'q' }, { kind: 'p' }, {}],
+    ],
+  ])('is handed out for data only where it is the view retrieved for that data afresh: %s', (_, schema, values) => {
+    for (const [kept, afresh] of retrievedInTurn(schema, values)) {
+      expect(kept).toEqual(afresh);
+    }
+  });
+  it('is handed out for a selected option only where the option is retrieved as before for the data', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { kind: { type: 'string' } },
+      oneOf: [
+        {
+          if: { properties: { kind: { const: 'closed' } }, required: ['kind'] },
+          then: { additionalProperties: false },
+          else: { additionalProperties: { type: 'number' } },
+        },
+      ],
+    };
+    const [, [open, openAfresh]] = retrievedInTurn(schema, [{ kind: 'closed' }, { kind: 'open' }], 0);
+    expect(open).toEqual(openAfresh);
+  });
+  describe('holding a property its patterns are merged into, built for the value at its key', () => {
+    const patterned: RJSFSchema = {
+      type: 'object',
+      properties: { k: { type: 'string' } },
+      if: { properties: { k: { const: '1' } }, required: ['k'] },
+      then: { properties: { p: { type: 'string' } } },
+    };
+    const rows = [{ x_a: { k: '1' } }, { x_a: { k: '2' } }, { x_a: { k: '1' } }];
+    it('builds it for each row where the parent reads no data', () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { x_a: patterned },
+        patternProperties: { '^x_': { type: 'object' } },
+      };
+      for (const [kept, afresh] of retrievedInTurn(schema, rows)) {
+        expect(kept).toEqual(afresh);
+      }
+    });
+    it('builds it for each row where the parent reads the data too', () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { t: { type: 'string' } },
+        if: { properties: { t: { const: 'a' } }, required: ['t'] },
+        then: { properties: { x_a: patterned } },
+        patternProperties: { '^x_': { type: 'object' } },
+      };
+      for (const [kept, afresh] of retrievedInTurn(
+        schema,
+        rows.map((row) => ({ t: 'a', ...row })),
+      )) {
+        expect(kept).toEqual(afresh);
+      }
+    });
+    it('hands it out again where another property has the parent built again', () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { x_a: { type: 'object', properties: { k: { type: 'string' } } }, x_b: patterned },
+        patternProperties: { '^x_': { type: 'object' } },
+      };
+      const context = { validator: miniValidator() };
+      const first = retrieveSchema(context, schema, schema, { x_a: {}, x_b: { k: '1' } });
+      const second = retrieveSchema(context, schema, schema, { x_a: {}, x_b: { k: '2' } });
+
+      expect(second.properties?.x_b).not.toEqual(first.properties?.x_b);
+      expect(second.properties?.x_a).toBe(first.properties?.x_a);
+    });
+    it("builds it again for the extra keys a row's value at its key holds", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { x_a: { type: 'object', properties: { k: { type: 'string' } } } },
+        patternProperties: { '^x_': { type: 'object' } },
+      };
+      const allowing = () => ({ validator: miniValidator(), additionalPropertiesWhenAbsent: 'allow' as const });
+      const context = allowing();
+      const propertyOf = (contextOfCall: SchemaContext, data: unknown): unknown =>
+        JSON.parse(JSON.stringify(retrieveSchema(contextOfCall, schema, schema, data).properties?.x_a));
+      propertyOf(context, { x_a: { k: '1' } });
+      const extra = { x_a: { k: '1', extra: 2 } };
+      expect(propertyOf(context, extra)).toEqual(propertyOf(allowing(), extra));
+    });
+  });
+});
