@@ -510,6 +510,13 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         const schema: RJSFSchema = { type: 'object', properties: { a: { type: 'string' } }, allOf: [false] };
         expect(omitExtraData(context, schema, schema, { a: 'x', z: 1 })).toEqual({ a: 'x' });
       });
+      it.each<[string, RJSFSchema['allOf']]>([
+        ['names no type', [{ required: ['a'] }]],
+        ['is true', [true, { required: ['a'] }]],
+      ])('keeps no extra key by an entry that %s', (_, allOf) => {
+        const schema: RJSFSchema = { type: 'object', properties: { a: { type: 'string' } }, allOf };
+        expect(omitExtraData(context, schema, schema, { a: 'x', z: 1 })).toEqual({ a: 'x' });
+      });
     });
     it('drops the value of a property declared false', () => {
       const schema: RJSFSchema = { type: 'object', properties: { never: false, keep: { type: 'string' } } };
@@ -2666,6 +2673,60 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         ],
       ])('keeps the data of a schema applying %s once', (_, schema, data, kept) => {
         expect(omitExtraData({ validator: testValidator }, schema, schema, data)).toEqual(kept);
+      });
+    });
+    describe('a dependencies entry the data triggers that declares no object', () => {
+      const string = { type: 'string' } as const;
+      const n: RJSFSchema = {
+        type: 'object',
+        properties: { a: string, b: string },
+        dependencies: { a: { required: ['b'] } },
+      };
+      const failingIf = { if: { properties: { b: { const: 'q' } } }, then: { properties: { c: string } } };
+      it.each<[string, RJSFSchema, object, object]>([
+        [
+          'a $ref root declaring the trigger',
+          { $ref: '#/definitions/n', definitions: { n } },
+          { a: 'x', b: 'y', z: 1 },
+          { a: 'x', b: 'y' },
+        ],
+        [
+          'a property reached through a $ref declaring the trigger',
+          { type: 'object', properties: { o: { $ref: '#/definitions/n' } }, definitions: { n } },
+          { o: { a: 'x', b: 'y', secret: 's' } },
+          { o: { a: 'x', b: 'y' } },
+        ],
+        [
+          'an object not declaring the trigger',
+          { type: 'object', properties: { b: string }, dependencies: { a: { required: ['b'] } } },
+          { a: 'x', b: 'y', z: 1 },
+          { b: 'y' },
+        ],
+        [
+          'a $ref root whose entry takes no branch of its if',
+          {
+            $ref: '#/definitions/m',
+            definitions: {
+              m: { type: 'object', properties: { a: string, b: string }, dependencies: { a: failingIf } },
+            },
+          },
+          { a: 'x', b: 'y', z: 1 },
+          { a: 'x', b: 'y' },
+        ],
+        [
+          'an object not declaring the trigger of an entry taking no branch of its if',
+          { type: 'object', properties: { b: string }, dependencies: { a: failingIf } },
+          { a: 'x', b: 'y', z: 1 },
+          { b: 'y' },
+        ],
+        [
+          'an allOf entry declaring the trigger',
+          { type: 'object', allOf: [n] },
+          { a: 'x', b: 'y', z: 1 },
+          { a: 'x', b: 'y' },
+        ],
+      ])('keeps no extra key by it under %s', (_, schema, data, kept) => {
+        expect(omitExtraData({ validator: miniValidator() }, schema, schema, data)).toEqual(kept);
       });
     });
     describe('a dependentSchemas entry the form does not read', () => {

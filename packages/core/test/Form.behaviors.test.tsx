@@ -775,6 +775,27 @@ describe('omitExtraData on submit', () => {
     },
   );
 
+  it('submits no key the form renders no field for by a dependencies entry naming no type, under a $ref root', async () => {
+    const { node, onSubmit } = createFormComponent({
+      schema: {
+        $ref: '#/definitions/n',
+        definitions: {
+          n: {
+            type: 'object',
+            properties: { a: { type: 'string' }, b: { type: 'string' } },
+            dependencies: { a: { required: ['b'] } },
+          },
+        },
+      },
+      initialFormData: { a: 'x', b: 'y', z: 1 },
+      omitExtraData: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { a: 'x', b: 'y' } }), expect.anything());
+  });
+
   it('omits on each change the data of a schema applying itself again through a dependencies entry the data activates (#6052)', async () => {
     // A submit validates the data, which recurses through the entry in the validator itself, so the change is checked
     const { onChange } = createFormComponent({

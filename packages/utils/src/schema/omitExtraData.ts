@@ -197,6 +197,11 @@ export default function omitExtraData<
     closed: boolean;
     /** The keys the field of the object beside an option renders, for the option's field */
     rendersBeside?: (key: string) => boolean;
+    /** Whether the schema is an `allOf` entry retrieval leaves unmerged or a `dependencies` entry the walk applies, which
+     * describes keys of the object beside its own field: it keeps only the keys it declares, and nothing where it
+     * declares no object, as `true`, `{}` or `{ required: ['b'] }` don't
+     */
+    entry?: boolean;
   }
 
   /** The names the field that kept each object requires of it, for the objects an optional field kept */
@@ -279,13 +284,15 @@ export default function omitExtraData<
     if (data === undefined || fieldSchema === false) {
       return undefined;
     }
+    // What a field rendering the whole value keeps, which an entry describing no object keeps none of
+    const whole = above?.entry ? undefined : data;
     if (!isSchemaObject<S>(fieldSchema)) {
-      return data;
+      return whole;
     }
     const asWritten = rendersAsWritten(fieldSchema);
     // A field rendered as written merges nothing in, so one of a primitive type renders its whole value
     if (asWritten && typeof fieldSchema.type === 'string' && !CONTAINER_TYPES.has(fieldSchema.type)) {
-      return data;
+      return whole;
     }
     if (asWritten && !above && isPlainContainer(fieldSchema)) {
       return keepPlain(fieldSchema, data, place, dropsEmpty);
@@ -309,7 +316,7 @@ export default function omitExtraData<
       !above &&
       !mergesAny(retrieved) &&
       isPlainContainer(retrieved) &&
-      unreadDependencies(field, isObject(data) ? data : {}).length === 0
+      unreadDependencies(field, retrieved, isObject(data) ? data : {}).length === 0
     ) {
       return keepPlain(retrieved, data, place, dropsEmpty);
     }
@@ -324,7 +331,7 @@ export default function omitExtraData<
     // A select holds one of its constants as a whole, so an `object` or `array` one has no contents to prune, nor has a
     // container `const`
     if (!written && (isWholeValueSelect<S>(retrieved) || isContainerValue(retrieved.const))) {
-      return data;
+      return whole;
     }
     let option: S | undefined;
     let optionIndex = -1;
@@ -366,6 +373,7 @@ export default function omitExtraData<
           : keep(getRenderedOptionSchema<S>(retrieved, option), data, place, [...shownAbove, ref], dropsEmpty, {
               isDeclared: declaredKeys(field, retrieved, option, isObject(data) ? data : {}, above?.isDeclared),
               closed: above?.closed === true || retrieved.additionalProperties === false,
+              entry: above?.entry,
             });
       }
     }
@@ -373,13 +381,13 @@ export default function omitExtraData<
       ? getSchemaTypeForValue<S>(retrieved, data)
       : getSchemaType<S>(retrieved);
     if (type !== getSchemaType<S>(retrieved)) {
-      return data;
+      return whole;
     }
     if (type === 'array') {
       return Array.isArray(data) ? omitItems(retrieved, data, place) : undefined;
     }
     if (type !== 'object') {
-      return data;
+      return whole;
     }
     if (!isObject(data)) {
       return undefined;
@@ -399,12 +407,15 @@ export default function omitExtraData<
     for (const entry of Array.isArray(retrieved.allOf) ? retrieved.allOf : []) {
       ownKept = keptByEither(
         ownKept,
-        keep(entry, data, place, shownAbove, false, { isDeclared: declaredBesideEntries, closed }),
+        keep(entry, data, place, shownAbove, false, { isDeclared: declaredBesideEntries, closed, entry: true }),
       );
     }
     // An entry already applied to the value adds nothing, so a schema applying itself again through one ends (#6052)
-    for (const entry of unreadDependencies(field, data).filter((applied) => !shownAbove.includes(applied))) {
-      ownKept = keptByEither(ownKept, keep(entry, data, place, [...shownAbove, entry], false, { isDeclared, closed }));
+    for (const entry of unreadDependencies(field, retrieved, data).filter((applied) => !shownAbove.includes(applied))) {
+      ownKept = keptByEither(
+        ownKept,
+        keep(entry, data, place, [...shownAbove, entry], false, { isDeclared, closed, entry: true }),
+      );
     }
     // The option's field renders from a copy of the object holding what its branches add, so the keys it declares
     // are the object's and the option's
@@ -427,19 +438,23 @@ export default function omitExtraData<
   /** Returns the draft-07 `dependencies` entries of the object of `field` whose key `data` holds and the form may leave
    * unread, as the merge plan does for a key the object doesn't declare, see `applyDependencies()` in the plan. Every
    * entry whose key the data holds keeps the data it describes, as a form written for `dependencies` expects; one whose
-   * key the object's own `properties` declare is read by the plan, which merged it into the field already
+   * key the object declares, where `retrieved`, the field retrieved for the data, holds it among its `properties` as no
+   * stubbed extra key, through a `$ref` or `allOf` too, is read by the plan, which merged it into the field already
    */
-  function unreadDependencies(field: S, data: GenericObjectType): unknown[] {
+  function unreadDependencies(field: S, retrieved: S, data: GenericObjectType): unknown[] {
     if (!mergesAny(field)) {
       return [];
     }
     const { graph, node } = nodeOfSchema<S>(field, rootSchema);
-    const own = field.properties ?? {};
+    const own: GenericObjectType = retrieved.properties ?? {};
     return scopeOf<S>(graph, node, 'unconditional').flatMap(({ id, raw }) => {
       // The data's keys are matched against the entries as written before the graph is asked for any entry
       const entries: unknown = Reflect.get(raw, DEPENDENCIES_KEY);
       return Object.keys(isObject(entries) ? entries : {})
-        .filter((trigger) => Object.hasOwn(data, trigger) && !Object.hasOwn(own, trigger))
+        .filter(
+          (trigger) =>
+            Object.hasOwn(data, trigger) && !(Object.hasOwn(own, trigger) && isNoExtraKey(trigger, own[trigger])),
+        )
         .flatMap((trigger) => {
           // A list of names and a boolean entry declare no key to keep
           const entry = graph.child(id, DEPENDENCIES_KEY, trigger);
