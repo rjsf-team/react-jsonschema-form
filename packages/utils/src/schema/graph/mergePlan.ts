@@ -416,8 +416,9 @@ function mayHoldDataRef(properties: object): boolean {
 }
 
 /** Returns whether the declarations of the property `key` the option `id` holds read only the value at `key`: each
- * holds no Ajv `$data`, the one keyword that reads another key of the data. A declaration that is a `$ref` is read
- * where it points; one holding any other reference may reach a `$data`, so it doesn't count
+ * holds no Ajv `$data`, the one standard keyword that reads another key of the data. A declaration that is a `$ref` is
+ * read where it points; one holding any other reference may reach a `$data`, so it doesn't count. A custom keyword
+ * that reads another key through Ajv's `parentData` isn't seen, as it isn't for an `if` (see `conditionReads()`)
  */
 function readsOnlyOwnValue<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, id: NodeId, key: string): boolean {
   return declaredProperties(graph, id, key).every((declaration) => {
@@ -448,7 +449,8 @@ function constantAnswer<S extends StrictRJSFSchema>(
 
 /** Returns the keys of an object whose values alone decide whether it satisfies `condition`: those its `properties`
  * and `required` name, where it holds no other keyword but `type`. An edit of another key then leaves the condition
- * as it was decided (#4051). None for a condition holding Ajv's `$data`, which reads a value beside the one it checks
+ * as it was decided (#4051). None for a condition holding Ajv's `$data`, which reads a value beside the one it checks.
+ * A custom keyword that reads another key through Ajv's `parentData` isn't seen
  *
  * @param condition - The `if` as the schema declares it
  * @returns - The keys, or undefined where the condition may read more of the data
@@ -2268,7 +2270,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         const condition = dependencyCondition(this.graph, option, key);
         const site = `dependency:${option}:${key}`;
         // The condition declares the one property `key`, so it is checked by that key's value, unless the option's
-        // declaration of it may hold Ajv's `$data`, which reads another key: a kept view's replay of the check (see
+        // declaration of it may hold Ajv's `$data`, which reads another key (see `readsOnlyOwnValue()` for what it
+        // doesn't see): a kept view's replay of the check (see
         // `holdsFor()`) and the build after it then ask the validator once between them
         const reads = readsOnlyOwnValue(this.graph, option, key) ? [key] : undefined;
         return condition !== undefined && this.holds(site, condition, site, undefined, reads);
