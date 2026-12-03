@@ -66,6 +66,8 @@ export const RESERVED_UI_OPTION_NAMES = Object.keys({
   enumOptions: true,
   accept: true,
   expandable: true,
+  showCollapseButton: true,
+  autoCollapse: true,
   format: true,
   hideClearButton: true,
   hideNowButton: true,

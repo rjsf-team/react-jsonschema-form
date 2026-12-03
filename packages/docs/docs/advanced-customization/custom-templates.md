@@ -236,6 +236,8 @@ The following props are passed to each `ArrayFieldItemTemplate`:
 - `buttonsProps`: The props to pass to the `ArrayFieldItemButtonsTemplate`.
 - `className`: The className string.
 - `disabled`: Whether the array item's buttons are disabled, by the array's lock or the item's own. Its inputs can stay enabled, under an item's `ui:disabled: false`.
+- `hasDisclosure`: Whether the item shows an expand/collapse control above its fields. Themes can use this to align the toolbar with the summary.
+- `hasDescription`: Whether to leave room for the field's description when positioning the item's buttons.
 - `hasToolbar`: A boolean value stating whether the array item has a toolbar.
 - `index`: A number stating the index the array item occurs in `items`.
 - `itemKey`: A stable, unique key for the array item.
@@ -245,6 +247,8 @@ The following props are passed to each `ArrayFieldItemTemplate`:
 - `registry`: The `registry` object.
 - `parentUiSchema`: The UI schema of the array item's parent array field, used for customization in some themes
 - `displayLabel`: Whether a label sits above the item's control: one the item's `FieldTemplate` draws, as the plan `SchemaField` builds for the item says, which is the `displayLabel` that template is handed, or one the item's field or widget draws itself where its theme declares it `labelPlacement: 'above'`, as a theme whose widgets draw their own label above the control does. Used to place the item's buttons beside its control rather than beside its label.
+
+When `hasDisclosure` is `true`, both `displayLabel` and `hasDescription` are `false` so the template can align the buttons with the summary. The field can still show its label and description inside the expanded item.
 
 ## ArrayFieldItemButtonsTemplate
 
