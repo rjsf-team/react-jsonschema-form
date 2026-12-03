@@ -956,8 +956,11 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   const seedNode = graph.node(seeds[0].node);
   if (field.optionOf !== undefined && seedNode.kind === 'schema' && addsNothing(plan, field, field.optionOf.set)) {
     // An option such as a `$ref` back to the schema offering it: merged in, it would render that schema again inside
-    // itself, without end
-    return handOut(withoutKeys(seedNode.raw, REF_KEY), field);
+    // itself, without end. It holds for any data its plan reads alike, as a view built in full does
+    const asWritten = handOut(withoutKeys(seedNode.raw, REF_KEY), field);
+    views.set(viewKey, [{ view: asWritten, plan, holds }, ...kept.slice(0, KEPT_VIEWS - 1)]);
+    onBuilt?.(holds, true);
+    return asWritten;
   }
   const merged = withoutKeys(plan.schema, RJSF_REF_CYCLE_KEY);
   // An option merged in is the one the data matches, so the choice it was is not offered again, unless the option
@@ -1097,10 +1100,24 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   const xxxOf = selectedOption === undefined ? undefined : getXxxOfOptions<S>(merged);
   const selected: unknown = selectedOption === undefined ? undefined : xxxOf?.options[selectedOption];
   let option: S | undefined;
+  let keepsOption = true;
   if (isSchemaObject<S>(selected)) {
-    const retrievedOption = retrieveSchema<unknown, S, F>(context, selected, graph.rawRoot, data);
+    keepsOption = false;
+    const optionRoot = parseSchemaGraph<S>(graph.rawRoot);
+    const retrievedOption = buildView<S, F>(
+      context,
+      optionRoot,
+      fieldOf<S>(optionRoot, selected),
+      data,
+      false,
+      undefined,
+      undefined,
+      (_, keptToo) => {
+        keepsOption = keptToo;
+      },
+    );
     // The option's extra-key keywords are joined in as it is retrieved for the data, so the view holds where the option
-    // is retrieved as the same view
+    // is retrieved as the same view, which it can be only where the option's view is kept
     holds.push(optionAsBefore(context, selected, graph.rawRoot, retrievedOption));
     option = retrievedOption;
   } else if (selected !== undefined) {
@@ -1165,7 +1182,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   const view = handOut(keyView, field);
   const resolvedOptions = resolveOptions && OPTION_KEYWORDS.some((keyword) => Array.isArray(merged[keyword]));
   // A view whose options or extra keys were resolved for the data, or typed by it, holds for that data alone
-  const keeps = keepsProperties && !resolvedOptions && !stubsExtraKeys && !typedAsKey;
+  const keeps = keepsProperties && keepsOption && !resolvedOptions && !stubsExtraKeys && !typedAsKey;
   if (keeps) {
     views.set(viewKey, [{ view, plan, holds }, ...kept.slice(0, KEPT_VIEWS - 1)]);
   }

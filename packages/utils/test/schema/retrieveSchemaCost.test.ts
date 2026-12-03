@@ -890,6 +890,30 @@ describe('a view kept for other data', () => {
     const [, [open, openAfresh]] = retrievedInTurn(schema, [{ kind: 'closed' }, { kind: 'open' }], 0);
     expect(open).toEqual(openAfresh);
   });
+  it('is handed out again for a selected option that refers back to the schema offering it', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { n: { type: 'string' } },
+      anyOf: [{ $ref: '#' }, { title: 't' }],
+    };
+    const context = { validator: miniValidator() };
+    const data = { n: 'a' };
+    const first = retrieveSchema(context, schema, schema, data, false, 0);
+
+    expect(retrieveSchema(context, schema, schema, data, false, 0)).toBe(first);
+    expect(retrieveSchema(context, schema, schema, { n: 'b' }, false, 0)).toBe(first);
+  });
+  it('is built afresh for a selected option that stubs its own extra keys, as the option is', () => {
+    const schema: RJSFSchema = {
+      anyOf: [
+        { type: 'object', properties: { a: { type: 'string' } }, additionalProperties: { type: 'string' } },
+        { title: 't' },
+      ],
+    };
+    for (const [kept, afresh] of retrievedInTurn(schema, [{ a: '1', e: 'x' }, { a: '1' }, { a: '1', f: 'y' }], 0)) {
+      expect(kept).toEqual(afresh);
+    }
+  });
   describe('holding a property its patterns are merged into, built for the value at its key', () => {
     const patterned: RJSFSchema = {
       type: 'object',
