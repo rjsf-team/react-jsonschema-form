@@ -19,7 +19,7 @@ import type {
   WidgetProps,
 } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
-import { act, render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 import Form from '../src/index.ts';
@@ -726,6 +726,76 @@ describe('omitExtraData on submit', () => {
 
     expect(onError).not.toHaveBeenCalled();
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { foo: 'bar' } }), expect.anything());
+  });
+
+  it('drops a loaded value under a key the form hides by an unevaluatedProperties: false of the branch it takes (#6035)', async () => {
+    const { node, onSubmit } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { kind: { type: 'string', enum: ['simple', 'advanced'] }, extra: { type: 'string' } },
+        if: { properties: { kind: { const: 'advanced' } }, required: ['kind'] },
+        else: { properties: { kind: {} }, unevaluatedProperties: false },
+      },
+      initialFormData: { kind: 'simple', extra: 'loaded' },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    expect(node.querySelector('#root_extra')).toBeNull();
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { kind: 'simple' } }), expect.anything());
+  });
+
+  const keyedOptions: RJSFSchema[] = [
+    { properties: { a: { const: '1' } }, unevaluatedProperties: false },
+    { properties: { a: { const: '2' }, extra: {} } },
+  ];
+  it.each<[string, RJSFSchema, string, object]>([
+    ["its own oneOf's option closing the object", { oneOf: keyedOptions }, '1', { a: '1' }],
+    ["its then's oneOf's option closing the object", { if: true, then: { oneOf: keyedOptions } }, '1', { a: '1' }],
+    ["its own oneOf's option declaring the key", { oneOf: keyedOptions }, '2', { a: '2', extra: 'loaded' }],
+  ])(
+    'submits a loaded value under a dependencies entry by %s as the form shows it (#6035)',
+    async (_, entry, a, kept) => {
+      const { node, onSubmit } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { a: { type: 'string', enum: ['1', '2'] }, extra: { type: 'string' } },
+          dependencies: { a: entry },
+        },
+        initialFormData: { a, extra: 'loaded' },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_extra') !== null).toBe('extra' in kept);
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: kept }), expect.anything());
+    },
+  );
+
+  it('omits on each change the data of a schema applying itself again through a dependencies entry the data activates (#6052)', async () => {
+    // A submit validates the data, which recurses through the entry in the validator itself, so the change is checked
+    const { onChange } = createFormComponent({
+      schema: {
+        $ref: '#/$defs/node',
+        $defs: {
+          node: {
+            type: 'object',
+            properties: { a: { type: 'string' } },
+            dependencies: { a: { $ref: '#/$defs/node' } },
+          },
+        },
+      },
+      initialFormData: { a: '1', z: 'extra' },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    await user.type(screen.getByRole('textbox'), '2');
+
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ formData: { a: '12' } }), 'root_a');
   });
 });
 

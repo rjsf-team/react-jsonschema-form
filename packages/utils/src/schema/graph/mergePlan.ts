@@ -126,6 +126,11 @@ export interface CheckedCondition<S extends StrictRJSFSchema = RJSFSchema> {
    * `readsOnlyOwnValue()` for a dependency's `oneOf` option; none where more may
    */
   readonly reads?: readonly string[];
+  /** For the condition of a dependency's `oneOf` option, the property it is the option's declaration of: data holding
+   * an object meets it where the object holds no such key or a value the declaration accepts, as the option's
+   * `properties` reads it, no data meets it, and any other data doesn't, since only an object takes the dependency
+   */
+  readonly property?: string;
 }
 
 /** The `then` and the `else` of an `if`, each `undefined` where there is none */
@@ -559,7 +564,7 @@ export function ownedDepData<S extends StrictRJSFSchema>(
 export function checkCondition<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
   graph: SchemaGraph<S>,
-  { key, site, condition, noValue, reads }: Omit<CheckedCondition<S>, 'satisfied' | 'branches'>,
+  { key, site, condition, noValue, reads, property }: Omit<CheckedCondition<S>, 'satisfied' | 'branches'>,
   depData: unknown,
 ): boolean | undefined {
   // A `NaN` holds no value, as the defaults that replace it read it, so it is checked as no data
@@ -567,9 +572,17 @@ export function checkCondition<S extends StrictRJSFSchema, F extends FormContext
   if (data === undefined && noValue === true) {
     return undefined;
   }
+  const isObjectData = typeof data === 'object' && data !== null && !Array.isArray(data);
+  if (property !== undefined && !isObjectData) {
+    return data === undefined;
+  }
   const keys = [context.validator, graph, key];
   if (typeof data === 'object' && data !== null) {
-    const isValid = () => context.validator.isValid(condition, data, graph.rawRoot);
+    const isValid = () =>
+      property === undefined
+        ? context.validator.isValid(condition, data, graph.rawRoot)
+        : !Object.hasOwn(data, property) ||
+          context.validator.isValid(condition, Reflect.get(data, property), graph.rawRoot);
     const check =
       reads && isObject(data)
         ? () =>
@@ -2018,9 +2031,10 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     site = key,
     branches?: CheckedCondition<S>['branches'],
     reads?: readonly string[],
+    property?: string,
   ): boolean | undefined {
     this.readsData = true;
-    const checked = { key, site, condition, noValue: this.noValue, branches, reads };
+    const checked = { key, site, condition, noValue: this.noValue, branches, reads, property };
     const outcome = this.read(conditionRead(this.context, this.graph, checked));
     const satisfied = typeof outcome === 'boolean' ? outcome : undefined;
     this.checked.push({ ...checked, satisfied });
@@ -2271,11 +2285,11 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       .filter((option) => {
         const condition = dependencyCondition(this.graph, option, key);
         const site = `dependency:${option}:${key}`;
-        // The condition declares the one property `key`, so it is checked by that key's value. A kept view's replay of
+        // The condition is the option's declaration of `key`, checked against that key's value. A kept view's replay of
         // the check (see `holdsFor()`) and the build after it then ask the validator once between them. An option whose
         // declaration of the key may hold Ajv's `$data`, which reads another key, is checked by the whole object
         const reads = readsOnlyOwnValue(this.graph, option, key) ? [key] : undefined;
-        return condition !== undefined && this.holds(site, condition, site, undefined, reads);
+        return condition !== undefined && this.holds(site, condition, site, undefined, reads, key);
       });
     if (valid.length !== 1) {
       logOnce(`ignoring oneOf in dependencies of "${key}" because there isn't exactly one subschema that is valid`);

@@ -12,7 +12,6 @@ import {
 } from '../constants.ts';
 import ErrorSchemaBuilder from '../ErrorSchemaBuilder.ts';
 import { fieldPathFromList } from '../fieldPath.ts';
-import getDiscriminatorFieldFromSchema from '../getDiscriminatorFieldFromSchema.ts';
 import getInheritedOptionUiSchema from '../getInheritedOptionUiSchema.ts';
 import getItemUiSchemaForItem from '../getItemUiSchemaForItem.ts';
 import { selectOptionUiSchema } from '../getOptionUiSchema.ts';
@@ -46,8 +45,7 @@ import type {
   UiSchemaDefinitions,
 } from '../types.ts';
 import uiBooleanOption from '../uiBooleanOption.ts';
-import { renderedOptionsUiSchema } from './fieldShownOption.ts';
-import getClosestMatchingOption from './getClosestMatchingOption.ts';
+import fieldShownOption, { renderedOptionsUiSchema } from './fieldShownOption.ts';
 import { AdditionalItemsHandling, getInnerSchemaForArrayItem } from './getInnerSchemaForArrayItem.ts';
 import { getPrefixLength } from './getItemSchema.ts';
 import { emptySchema } from './graph/mergePlan.ts';
@@ -89,16 +87,10 @@ function resolveSelectedBranch<T, S extends StrictRJSFSchema, F extends FormCont
   const { schemaContext, rootSchema, fieldState } = ctx;
   // Both keywords are dropped, since `MultiSchemaField` renders the option without the one it doesn't read either
   const { [ANY_OF_KEY]: _anyOf, [ONE_OF_KEY]: _oneOf, ...remaining } = schema;
-  const discriminator = getDiscriminatorFieldFromSchema<S>(schema);
-  // A boolean option is rendered as an empty schema, as `SchemaField` retrieves it, so the form state is asked about
-  // the options it shows
+  // A boolean option is rendered as an empty schema, as `SchemaField` retrieves it
   const empty = emptySchema<S>();
   const shownOptions = options.map((option) => (isObject(option) ? option : empty));
-  const shownIndex = fieldState
-    ? fieldState.selectedOption(fieldPathFromList(path), shownOptions, formData, discriminator)
-    : getClosestMatchingOption<unknown, S, F>(schemaContext, rootSchema, formData, options, -1, discriminator);
-  // A `fieldState` is a caller's to implement, so an index naming none of the options is none shown
-  const index = shownIndex < shownOptions.length ? shownIndex : -1;
+  const index = fieldShownOption<S, F>(schemaContext, fieldState, path, schema, options, rootSchema, formData);
   const option = index >= 0 ? shownOptions[index] : empty;
   const optionsUiSchema = mergeOptionDefinitions<T, S, F>(
     options.map(definitionRef),

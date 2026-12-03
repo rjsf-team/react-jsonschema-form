@@ -1,6 +1,6 @@
 import { createSchemaUtils, getByPath, getClosestMatchingOption, isSchemaObject } from '../../src/index.ts';
 import type { CustomMergeAllOf, RJSFSchema, SchemaContext, SchemaUtilsType } from '../../src/index.ts';
-import { calculateIndexScore } from '../../src/schema/getClosestMatchingOption.ts';
+import { calculateIndexScore, closestOption } from '../../src/schema/getClosestMatchingOption.ts';
 import { DECLARED_ABOVE_KEY } from '../../src/schemaMarkers.ts';
 import { DEPENDENCY_SPELLINGS } from '../testUtils/dependencySpellings.ts';
 import {
@@ -688,6 +688,11 @@ export default function getClosestMatchingOptionTest(testValidator: TestValidato
       };
       const options = [schema.definitions!.Foo, schema.definitions!.Bar] as RJSFSchema[];
       expect(getClosestMatchingOption({ validator: testValidator }, schema, undefined, options, -1, 'code')).toEqual(0);
+    });
+    it('passes over a boolean option, which states no discriminator value, for the option whose const holds it', () => {
+      const bar: RJSFSchema = { type: 'object', properties: { code: { const: 'bar' } } };
+      const schema: RJSFSchema = { oneOf: [false, bar] };
+      expect(closestOption({ validator: testValidator }, schema, { code: 'bar' }, [false, bar], -1, 'code')).toBe(1);
     });
     it('should return Bar when schema has discriminator for bar', () => {
       // Mock isValid to pass the second value

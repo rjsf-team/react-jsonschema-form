@@ -337,7 +337,7 @@ export function retrieveFieldFor<S extends StrictRJSFSchema, F extends FormConte
  * @param depData - The data the field's conditions are checked against and its `dependencies` qualify against
  * @returns - The plan of the field
  */
-export function planFieldFor<S extends StrictRJSFSchema, F extends FormContextType>(
+function planFieldFor<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
   root: SchemaGraph<S>,
   field: Provenance<S>,
@@ -543,7 +543,7 @@ export function getValidationTarget<S extends StrictRJSFSchema = RJSFSchema>(sch
  */
 export function getScoringTarget<S extends StrictRJSFSchema = RJSFSchema>(schema: S, rootSchema: S): S {
   const { graph, node } = nodeOfSchema<S>(schema, rootSchema);
-  return scoringTarget<S>(graph, node, false);
+  return scoringTarget<S>(graph, node);
 }
 
 /** Returns whether `data` meets `option`, an `anyOf`/`oneOf` option as `retrieveSchema()` hands it out, as
@@ -579,33 +579,11 @@ export function isValidOption<S extends StrictRJSFSchema = RJSFSchema, F extends
     typeof source === 'boolean'
       ? source
       : validator.isValid(
-          scoring
-            ? scoringTarget<S>(source.graph, source.node, false, looseRequired)
-            : targetOf<S>(source.graph, source.node),
+          scoring ? scoringTarget<S>(source.graph, source.node, looseRequired) : targetOf<S>(source.graph, source.node),
           data,
           rootSchema,
         ),
   );
-}
-
-/** Returns whether `data` satisfies the `if` `condition`: a schema one is checked as `getValidationTarget()` names it,
- * and a boolean one holds whatever it says
- *
- * @param context - The `SchemaContext` whose `validator` checks the condition
- * @param condition - What the `if` holds
- * @param data - The data the condition is checked against
- * @param rootSchema - The root schema the condition belongs to
- * @returns - Whether the condition holds
- */
-export function conditionHolds<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>(
-  context: SchemaContext<S, F>,
-  condition: unknown,
-  data: unknown,
-  rootSchema: S,
-): boolean {
-  return isSchemaObject<S>(condition)
-    ? context.validator.isValid(getValidationTarget<S>(condition, rootSchema), data, rootSchema)
-    : Boolean(condition);
 }
 
 /** Returns the node of `schema` that declares its own `$ref`, and the graph it is a node of

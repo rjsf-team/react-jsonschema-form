@@ -5,8 +5,8 @@ import {
   renderedOptionsUiSchema,
   retrieveSchema,
 } from '../../src/index.ts';
-import type { CustomMergeAllOf, RJSFSchema, UiSchema } from '../../src/index.ts';
-import { writtenOptionIndices } from '../../src/schema/fieldShownOption.ts';
+import type { CustomMergeAllOf, FormFieldState, RJSFSchema, UiSchema } from '../../src/index.ts';
+import fieldShownOption, { writtenOptionIndices } from '../../src/schema/fieldShownOption.ts';
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
 import { writtenListOf } from '../../src/schema/writtenTrace.ts';
@@ -1462,5 +1462,25 @@ describe('optionPlace()', () => {
     const other: RJSFSchema = {};
     const merged = (retrieveSchema({ validator: testValidator }, elsewhere, other).oneOf ?? []) as RJSFSchema[];
     expect(merged.map((option) => optionPlace(option, other))).toEqual(['', '']);
+  });
+});
+
+describe('fieldShownOption() over a list an allOf conjoins', () => {
+  const req = (key: string): RJSFSchema => ({ properties: { [key]: { type: 'string' } }, required: [key] });
+  const schema: RJSFSchema = {
+    type: 'object',
+    anyOf: [req('a'), req('d')],
+    allOf: [{ anyOf: [req('b')] }, { anyOf: [req('d'), { ...req('b'), title: 'B2' }] }],
+  };
+  const fieldState: FormFieldState = { selectedOption: () => 1, isExpanded: () => false };
+  const context = { validator: getTestValidator({}) };
+  const data = { b: 'x', d: 'y' };
+  it('maps the option the form state picks among the lists merged to the one the field writes', () => {
+    expect(fieldShownOption(context, fieldState, [], schema, [...(schema.anyOf ?? [])], schema, data)).toBe(1);
+  });
+  it('reads a list the merge handed back for other data as the list it writes, each option standing for its equal', () => {
+    const merged = retrieveSchema(context, schema, schema, { b: 'z', d: 'w' });
+    const list = merged.anyOf ?? [];
+    expect(fieldShownOption(context, fieldState, [], merged, list, schema, data)).toBe(1);
   });
 });
