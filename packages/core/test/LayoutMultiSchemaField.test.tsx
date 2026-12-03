@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   ANY_OF_KEY,
   DEFAULT_KEY,
@@ -27,6 +28,7 @@ import type {
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
+import LayoutMultiSchemaField from '../src/components/fields/LayoutMultiSchemaField.tsx';
 import { computeEnumOptions, getSelectedOptionIndex } from '../src/components/fields/layoutMultiSchemaFieldSelector.ts';
 import SchemaField from '../src/components/fields/SchemaField.tsx';
 import RadioWidget from '../src/components/widgets/RadioWidget.tsx';
@@ -805,6 +807,29 @@ describe('LayoutMultiSchemaField', () => {
     // Does not render the FakeFieldErrorTemplate
     const fakeFieldErrorTemplate = screen.queryByTestId(FIELD_ERROR_TEST_ID);
     expect(fakeFieldErrorTemplate).not.toBeInTheDocument();
+  });
+  test('rendered with nothing above it, checks the option picked where the data names none', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { kind: { type: 'string' } },
+      discriminator: { propertyName: 'kind' },
+      oneOf: [
+        { title: 'Option A', properties: { XX: { type: 'string' } } },
+        { title: 'Option B', properties: { YY: { type: 'string' } } },
+      ],
+    };
+    const props = getProps({ schema, formData: {} });
+    function Host() {
+      const [formData, setFormData] = useState<unknown>(props.formData);
+      return <LayoutMultiSchemaField {...props} formData={formData} onChange={setFormData} />;
+    }
+    render(<Host />);
+
+    const radios = within(screen.getByTestId(RadioWidgetTestId)).getAllByRole('radio');
+    await user.click(radios[1]);
+
+    expect(radios[1]).toBeChecked();
+    expect(radios[0]).not.toBeChecked();
   });
   describe('the styling its FieldTemplate applies', () => {
     test('appends ui:classNames and passes ui:style, without leaking either to the widget', () => {

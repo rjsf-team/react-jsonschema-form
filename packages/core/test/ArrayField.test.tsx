@@ -22,12 +22,15 @@ import type {
   RJSFSchema,
   TitleFieldProps,
   UiSchema,
+  ValidatorType,
   WidgetProps,
   FormValidation,
 } from '@rjsf/utils';
-import validator from '@rjsf/validator-ajv8';
+import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import { Ajv2019 } from 'ajv/dist/2019.js';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import { flushSync } from 'react-dom';
 
 import ArrayField from '../src/components/fields/ArrayField.tsx';
@@ -1825,6 +1828,62 @@ describe('ArrayField', () => {
       });
     });
 
+    describe('labelled by ui:definitions (#6034)', () => {
+      const refs = (...names: string[]) => names.map((name) => ({ $ref: `#/$defs/${name}` }));
+      const $defs: RJSFSchema['$defs'] = {
+        A: { const: 'a' },
+        B: { const: 'b' },
+        C: { const: 'c' },
+        Lang: { type: 'string', oneOf: refs('A', 'B', 'C') },
+        Abc: { type: 'string', enum: ['a', 'b', 'c'] },
+      };
+      const definitions = {
+        '#/$defs/A': { 'ui:title': 'A-def' },
+        '#/$defs/B': { 'ui:title': 'B-def' },
+        '#/$defs/C': { 'ui:title': 'C-def' },
+        '#/$defs/Lang': { oneOf: [{ 'ui:title': 'A-lang' }] },
+        '#/$defs/Abc': { 'ui:enumNames': ['A-abc', 'B-abc', 'C-abc'] },
+      };
+      const langsOf = (items: RJSFSchema): RJSFSchema => ({
+        type: 'object',
+        $defs,
+        properties: { langs: { type: 'array', uniqueItems: true, items } },
+      });
+
+      it.each<[string, RJSFSchema, string[]]>([
+        ['a oneOf', { type: 'string', oneOf: refs('A', 'B', 'C') }, ['A-def', 'B-def', 'C-def']],
+        ['an anyOf', { type: 'string', anyOf: refs('A', 'B', 'C') }, ['A-def', 'B-def', 'C-def']],
+        ['a $ref to a oneOf with an entry of its own', { $ref: '#/$defs/Lang' }, ['A-lang', 'B-def', 'C-def']],
+        ['a $ref to an enum with an entry of its own', { $ref: '#/$defs/Abc' }, ['A-abc', 'B-abc', 'C-abc']],
+      ])('as a multiple select of %s', async (_, items, labels) => {
+        const { onChange } = createFormComponent({
+          schema: langsOf(items),
+          uiSchema: { 'ui:definitions': definitions },
+        });
+        const select = screen.getByRole('listbox');
+
+        expect(Array.from(select.querySelectorAll('option'), (option) => option.textContent)).toEqual(labels);
+        await user.selectOptions(select, labels[labels.length - 1]);
+
+        expectToHaveBeenCalledWithFormData(onChange, { langs: ['c'] }, 'root_langs');
+      });
+      it('as checkboxes', async () => {
+        const { node, onChange } = createFormComponent({
+          schema: langsOf({ type: 'string', oneOf: refs('A', 'B', 'C') }),
+          uiSchema: { 'ui:definitions': definitions, langs: { 'ui:widget': 'checkboxes' } },
+        });
+
+        expect(Array.from(node.querySelectorAll('#root_langs input + span'), (label) => label.textContent)).toEqual([
+          'A-def',
+          'B-def',
+          'C-def',
+        ]);
+        await user.click(screen.getByLabelText('C-def'));
+
+        expectToHaveBeenCalledWithFormData(onChange, { langs: ['c'] }, 'root_langs');
+      });
+    });
+
     // A required array left alone holds the `[]` `getDefaultFormState()` seeds it with, which the schema accepts unless
     // `minItems` turns it down, so a widget rendering the whole array is required only then (#5744)
     describe('a required array rendered as one widget', () => {
@@ -2681,6 +2740,133 @@ describe('ArrayField', () => {
 
       expect(node.querySelector('#root_0')).toHaveAttribute('type', 'text');
       expect(node.querySelector('select[multiple]')).toBeNull();
+    });
+  });
+
+  describe('a tuple whose items past it only unevaluatedItems describes (#2241)', () => {
+    const unevaluatedItems: RJSFSchema = { type: 'number', default: 5 };
+    const prefixed: RJSFSchema = { type: 'array', prefixItems: [{ type: 'string' }], unevaluatedItems };
+    const draft07Tuple: RJSFSchema = { type: 'array', items: [{ type: 'string' }], unevaluatedItems };
+    const validator2019 = customizeValidator({ AjvClass: Ajv2019 });
+    const validator2020 = customizeValidator({ AjvClass: Ajv2020 });
+
+    describe.each<[string, RJSFSchema, ValidatorType, string]>([
+      ['prefixItems, with the default draft-07 validator', prefixed, validator, 'items'],
+      ['prefixItems, with a 2020-12 validator', prefixed, validator2020, 'items'],
+      ['a tuple items, with the default draft-07 validator', draft07Tuple, validator, 'additionalItems'],
+      ['a tuple items, with a 2019-09 validator', draft07Tuple, validator2019, 'additionalItems'],
+    ])('past %s', (_, schema, formValidator, uiSchemaKey) => {
+      it('renders them with it, removable where the positions are not, and offers Add', () => {
+        const { node } = createFormComponent({ schema, initialFormData: ['a', 1] }, formValidator);
+
+        expect(node.querySelector('#root_0')).toHaveValue('a');
+        expect(node.querySelector('#root_1')).toHaveAttribute('inputmode', 'decimal');
+        expect(node.querySelector('#root_1')).toHaveValue('1');
+        expect(node.querySelector('#root_0__remove')).toBeNull();
+        expect(node.querySelector('#root_1__remove')).not.toBeNull();
+        expect(node.querySelector('.rjsf-array-item-add')).not.toBeNull();
+      });
+
+      it('adds a row holding its default, read with the uiSchema of the items past the tuple', async () => {
+        const { node, onChange } = createFormComponent(
+          { schema, initialFormData: ['a'], uiSchema: { [uiSchemaKey]: { 'ui:title': 'Extra' } } },
+          formValidator,
+        );
+
+        await user.click(elementOf(node, '#root__add'));
+
+        expect(node.querySelector('#root_1')).toHaveValue('5');
+        expect(node.querySelector('label[for="root_1"]')).toHaveTextContent('Extra');
+        expectToHaveBeenCalledWithFormData(onChange, ['a', 5], 'root');
+      });
+
+      it('keeps them on a submit that omits extra data', async () => {
+        const { node, onSubmit } = createFormComponent(
+          { schema, initialFormData: ['a', 1, 2], omitExtraData: true },
+          formValidator,
+        );
+
+        await submitForm(node, user);
+
+        expectToHaveBeenCalledWithFormData(onSubmit, ['a', 1, 2], true);
+      });
+
+      it('renders no field for them and offers no Add where it is false', () => {
+        const { node } = createFormComponent(
+          { schema: { ...schema, unevaluatedItems: false }, initialFormData: ['a', 1] },
+          formValidator,
+        );
+
+        expect(node.querySelectorAll('input')).toHaveLength(1);
+        expect(node.querySelector('.rjsf-array-item-add')).toBeNull();
+      });
+    });
+
+    it.each<[string, RJSFSchema, ValidatorType]>([
+      ['prefixItems under a 2020-12 validator', prefixed, validator2020],
+      ['a tuple items under a 2019-09 validator', draft07Tuple, validator2019],
+    ])('shows the error of an item past %s on its row', async (_, schema, formValidator) => {
+      const { node } = createFormComponent(
+        { schema, initialFormData: ['a', 'b'], noHtml5Validate: true },
+        formValidator,
+      );
+
+      await submitForm(node, user);
+
+      expect(fieldErrorsById(node)).toEqual({ root_1: ['must be number'] });
+    });
+
+    it('renders the items past the tuple with the items beside it, where the array declares both', () => {
+      const { node } = createFormComponent({
+        schema: { ...prefixed, items: { type: 'boolean' } },
+        initialFormData: ['a', true],
+      });
+
+      expect(node.querySelector('#root_1')).toBeChecked();
+    });
+
+    it('reads it beside the tuple an allOf entry declares', () => {
+      const { node } = createFormComponent({
+        schema: { type: 'array', allOf: [{ prefixItems: [{ type: 'string' }] }], unevaluatedItems },
+        initialFormData: ['a', 1],
+      });
+
+      expect(node.querySelector('#root_1')).toHaveValue('1');
+      expect(node.querySelector('.rjsf-array-item-add')).not.toBeNull();
+    });
+
+    it.each<[string, (tuple: RJSFSchema[]) => RJSFSchema]>([
+      ['prefixItems', (prefixItems) => ({ prefixItems })],
+      ['a tuple items', (items) => ({ items })],
+    ])('renders the items past %s with what the array and its then both declare for them', (_, tuple) => {
+      const { node } = createFormComponent({
+        schema: {
+          definitions: { own: { type: 'number' }, branch: { title: 'Extra' } },
+          type: 'array',
+          ...tuple([{ type: 'string' }]),
+          unevaluatedItems: { $ref: '#/definitions/own' },
+          if: true,
+          then: { unevaluatedItems: { $ref: '#/definitions/branch' } },
+        },
+        initialFormData: ['a', 1],
+      });
+
+      expect(node.querySelector('#root_1')).toHaveAttribute('inputmode', 'decimal');
+      expect(node.querySelector('label[for="root_1"]')).toHaveTextContent('Extra');
+    });
+
+    it('renders the items past the tuple with what every allOf entry declares for them', () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'array',
+          prefixItems: [{ type: 'string' }],
+          allOf: [{ unevaluatedItems: { title: 'Extra' } }, { unevaluatedItems: { type: 'number' } }],
+        },
+        initialFormData: ['a', 1],
+      });
+
+      expect(node.querySelector('#root_1')).toHaveAttribute('inputmode', 'decimal');
+      expect(node.querySelector('label[for="root_1"]')).toHaveTextContent('Extra');
     });
   });
 

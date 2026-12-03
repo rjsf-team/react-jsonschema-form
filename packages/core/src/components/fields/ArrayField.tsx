@@ -14,6 +14,7 @@ import {
   isSchemaObject,
   isTupleSchema,
   optionsList,
+  resolveUiSchema,
   resolveWidget,
   shouldRenderOptionalField,
   toFieldPath,
@@ -55,6 +56,7 @@ import {
   storedValue,
   withFallbackItems,
   withGlobalUiOptions,
+  withOptionDefinitions,
   withRenderedOptionEntries,
 } from './fieldWidgetUtils.ts';
 import OwnTitleAndDescription from './OwnTitleAndDescription.tsx';
@@ -147,7 +149,7 @@ function isItemRequired<S extends StrictRJSFSchema = RJSFSchema>(itemSchema: S) 
 
 /** Whether the array's options let it add an item at all, whatever its number of items. A tuple can only add an item
  * that a schema describes past its positions: the `items` beside `prefixItems`, or the `additionalItems` beside a tuple
- * `items`, and none past a `false` position, which ends it
+ * `items`, or the `unevaluatedItems` of a tuple declaring neither, and none past a `false` position, which ends it
  */
 function isAddable<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schema: S,
@@ -321,10 +323,20 @@ function ArrayAsMultiSelect<
   // For computing `enumOptions`, fallback to the array property's uiSchema if there is no `items` schema
   // Avoids a breaking change reported in https://github.com/rjsf-team/react-jsonschema-form/issues/4985
   const itemsUiSchema = (uiSchema?.items ?? uiSchema) as UiSchema<T[], S, F>;
-  // Memoized since tracing the entries compares each option with each written one
+  // Memoized since tracing the entries compares each option with each written one. Matches `SchemaField`'s single
+  // select, so the `ui:definitions` entries of the options and of an `items` `$ref` apply here too
   const orderedItemsUiSchema = useMemo(
-    () => withRenderedOptionEntries<T[], S, F>(itemsUiSchema, itemsSchema, registry.rootSchema),
-    [itemsUiSchema, itemsSchema, registry.rootSchema],
+    () =>
+      withOptionDefinitions<T[], S, F>(
+        withRenderedOptionEntries<T[], S, F>(
+          resolveUiSchema<T[], S, F>(schema.items as S, itemsUiSchema, registry),
+          itemsSchema,
+          registry.rootSchema,
+        ),
+        itemsSchema,
+        registry,
+      ),
+    [schema.items, itemsUiSchema, itemsSchema, registry],
   );
   const enumOptions = optionsList<T[], S, F>(itemsSchema, orderedItemsUiSchema);
   const {

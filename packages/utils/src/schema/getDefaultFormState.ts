@@ -78,7 +78,6 @@ import type {
 import fieldShownOption, {
   rebuiltOptionPick,
   rendersOptionsAsSelect,
-  seedsWrittenList,
   writtenOptionIndices,
 } from './fieldShownOption.ts';
 import { closestOption } from './getClosestMatchingOption.ts';
@@ -88,7 +87,7 @@ import {
   getItemSchema,
   getOpenPrefixLength,
   getPrefixLength,
-  getRestItemsKey,
+  getRestItemsKeyword,
   isTupleSchema,
 } from './getItemSchema.ts';
 import { isHandedOut } from './graph/handedOut.ts';
@@ -150,11 +149,13 @@ import {
   joinOptionExtraKeys,
   stubExistingAdditionalProperties,
 } from './retrieveSchema.ts';
+import { DEPENDENCY_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS, holdsDependencies } from './schemaKeywords.ts';
+import { seedsWrittenList } from './writtenTrace.ts';
 
 const PRIMITIVE_TYPES = ['string', 'number', 'integer', 'boolean', 'null'];
 
 /** The keywords retrieving a schema merges subschemas in through; it leaves the own keywords of a schema holding none */
-const MERGING_KEYWORDS = [REF_KEY, ALL_OF_KEY, IF_KEY, DEPENDENCIES_KEY];
+const MERGING_KEYWORDS = [REF_KEY, ALL_OF_KEY, IF_KEY, ...DEPENDENCY_KEYWORDS];
 
 /** The keywords through which a schema may reject a value that is no object: the options it offers, and those that
  * merge in subschemas that may hold them. Under `constAsDefaults: 'always'` its `const` replaces the value too
@@ -1294,7 +1295,7 @@ function leadsToObjectConst<S extends StrictRJSFSchema>(
       [
         ...(node.ref === undefined ? [] : [node.ref]),
         ...[THEN_KEY, ELSE_KEY].flatMap((keyword) => graph.child(id, keyword) ?? []),
-        ...[ALL_OF_KEY, DEPENDENCIES_KEY, ANY_OF_KEY, ONE_OF_KEY].flatMap((keyword) =>
+        ...[ALL_OF_KEY, ...DEPENDENT_SCHEMA_KEYWORDS, ANY_OF_KEY, ONE_OF_KEY].flatMap((keyword) =>
           graph.subschemas(id, keyword).map(([, child]) => child),
         ),
       ].some(walk);
@@ -1658,12 +1659,14 @@ function keyOfDecisions(decisions: Decisions): string {
   return [...decisions].map(([key, decision]) => `${key}=${decision}`).join(';');
 }
 
-/** The `dependencies` keys of the nodes a plan merged, by node */
+/** The keys of the `DEPENDENCY_KEYWORDS` of the nodes a plan merged, by node */
 function dependencyKeysOf<S extends StrictRJSFSchema>({ graph, entries }: Reader<S>): [NodeId, string][] {
-  return entries.flatMap(({ node: id }): [NodeId, string][] => {
+  return entries.flatMap(({ node: id }) => {
     const node = graph.node(id);
-    const dependencies: unknown = node.kind === 'schema' ? node.raw.dependencies : undefined;
-    return isObject(dependencies) ? Object.keys(dependencies).map((key) => [id, key]) : [];
+    return DEPENDENCY_KEYWORDS.flatMap((keyword): [NodeId, string][] => {
+      const dependencies: unknown = node.kind === 'schema' ? node.raw[keyword] : undefined;
+      return isObject(dependencies) ? Object.keys(dependencies).map((key) => [id, key]) : [];
+    });
   });
 }
 
@@ -2707,8 +2710,9 @@ function foldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
 
 /** Returns the seeds of a tuple's position at `index`. Beside a `prefixItems` tuple, a chain whose `items` is one schema
  * beside no `prefixItems` of its own describes every item, so it seeds the position too, as `getRenderedOptionSchema()`
- * meets a list's `items` into each position an option's tuple declares. A draft-07 tuple's positions are seeded by its
- * tuple `items` alone, though `getRenderedOptionSchema()` meets a list's `items` into them too
+ * meets a list's `items` into each position an option's tuple declares. A draft-07 tuple's positions are seeded only by
+ * the chains holding a tuple `items`, see `tupleSeeds()`, though `getRenderedOptionSchema()` meets a list's `items` into
+ * them too
  */
 function positionSeeds<S extends StrictRJSFSchema>(view: DefaultsView<S>, index: number): Seed[] {
   const isPrefixTuple = Array.isArray(view.schema.prefixItems);
@@ -2717,7 +2721,7 @@ function positionSeeds<S extends StrictRJSFSchema>(view: DefaultsView<S>, index:
     const declared = (keyword: string): unknown => Reflect.get(chain.get(keyword)?.node.raw ?? {}, keyword);
     return isPrefixTuple && !Array.isArray(declared('prefixItems')) && isSchemaObject<S>(declared(ITEMS_KEY))
       ? seedsAt(own, ITEMS_KEY)
-      : tupleSeeds(own, index);
+      : tupleSeeds({ ...view, seeds: view.field.seeds }, index, [chain]);
   });
 }
 
@@ -2743,7 +2747,7 @@ function innerItem<S extends StrictRJSFSchema>(
     return { seeds: seedsAt(view, ITEMS_KEY), edge: 'item', fallback: schema.items };
   }
   // Beside a list the items past it are `additionalItems`, as `getInnerSchemaForArrayItem()` reads them
-  const restKey = isTupleSchema<S>(schema) ? getRestItemsKey<S>(schema) : ADDITIONAL_ITEMS_KEY;
+  const restKey = isTupleSchema<S>(schema) ? getRestItemsKeyword<S>(schema) : ADDITIONAL_ITEMS_KEY;
   const rest: unknown = schema[restKey];
   if (additionalItems !== AdditionalItemsHandling.Ignore && isObject(rest)) {
     return { seeds: seedsAt(view, restKey), edge: 'item', fallback: rest };
@@ -4558,7 +4562,7 @@ function reachWalk(): (keys: readonly unknown[], reach: () => boolean) => boolea
 }
 
 /** What in the scope of a node, see `scopeOf()`, can give a key of its object a `const`: whether a declaration in it
- * holds `dependencies`, whose options can bring one in, and the keys of the properties it declares whose merge reaches
+ * holds one of the `DEPENDENCY_KEYWORDS`, whose options can bring one in, and the keys of the properties it declares whose merge reaches
  * one, worked out once per graph and node
  */
 const constFillers = new KeyedMemo<{ dependencies: boolean; closes: boolean; constKeys: readonly string[] }>();
@@ -4566,7 +4570,7 @@ function constFillersOf<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, node:
   return constFillers.get([graph, node], () => {
     const scope = scopeOf<S>(graph, node);
     return {
-      dependencies: scope.some(({ raw }) => Object.hasOwn(raw, DEPENDENCIES_KEY)),
+      dependencies: scope.some(({ raw }) => holdsDependencies(raw)),
       closes: scope.some(({ raw }) => Object.hasOwn(raw, UNEVALUATED_PROPERTIES_KEY)),
       constKeys: scope.flatMap(({ id }) =>
         graph
@@ -4581,9 +4585,9 @@ function constFillersOf<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, node:
 const constWalk = reachWalk();
 
 /** Whether any subschema retrieving the node `from` may merge in declares a `const`: one its `$ref` and `allOf` merge
- * in, see `scopeOf()`, or one its `then`/`else` and `dependencies` subschemas reach in turn, but no `if`, a condition
+ * in, see `scopeOf()`, or one its `then`/`else` and the subschemas of its `DEPENDENT_SCHEMA_KEYWORDS` reach in turn, but no `if`, a condition
  * never merged into the field. Retrieving a field merges an `anyOf`/`oneOf` option in only beside `dependencies` its
- * `$ref` and `allOf` merge in, or in a `dependencies` entry, so options are read only there, and below an option so
+ * `$ref` and `allOf` merge in, or in an entry of one of those keywords, so options are read only there, and below an option so
  * merged (`withOptions`). A merge for no data reads no `then`/`else` (`withConditions`). A merge brings in no `const`
  * none of them declares, so where none does the field's schema is read without being merged
  *
@@ -4597,11 +4601,11 @@ export function mergeReachesConst<S extends StrictRJSFSchema>(
 ): boolean {
   return constWalk([graph, from, withOptions, withConditions], () => {
     const group = scopeOf<S>(graph, from, 'unconditional');
-    // The `dependencies` entries are always merged in, an option only of a list beside `dependencies`
+    // The dependent schemas are always merged in, an option only of a list beside `dependencies` itself
     const mergedLists =
       withOptions || group.some((node) => Object.hasOwn(node.raw, DEPENDENCIES_KEY))
-        ? [ANY_OF_KEY, ONE_OF_KEY, DEPENDENCIES_KEY]
-        : [DEPENDENCIES_KEY];
+        ? [ANY_OF_KEY, ONE_OF_KEY, ...DEPENDENT_SCHEMA_KEYWORDS]
+        : DEPENDENT_SCHEMA_KEYWORDS;
     const reachesAny = (subschemas: (NodeId | undefined)[], options: boolean) =>
       subschemas.some((sub) => sub !== undefined && mergeReachesConst<S>(graph, sub, options, withConditions));
     return group.some(

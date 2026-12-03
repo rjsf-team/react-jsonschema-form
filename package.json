@@ -53,8 +53,8 @@
     "knip": "^6.49.0",
     "lint-staged": "^17.6.3",
     "nx": "24.1.0",
-    "oxfmt": "^0.80.0",
-    "oxlint": "^1.95.0",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
     "oxlint-tsgolint": "^7.0.2009",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -82,5 +82,5 @@
     "packages/snapshot-tests",
     "packages/shadcn"
   ],
-  "packageManager": "pnpm@12.23.0"
+  "packageManager": "pnpm@12.25.1"
 }

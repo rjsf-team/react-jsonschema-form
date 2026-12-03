@@ -73,7 +73,8 @@ The list depends on the content of the root schema alone, never on form data, on
 A subschema held in several places, as a schema module that reuses one object holds it, is compiled at each place, so the code compiled from such a module serves an equal copy of the schema, such as its JSON, and the other way round.
 Each function is looked up by the `$id` of the schema it validates, or by a hash of that schema when it has none.
 An `$id` of the empty string names nothing, so a schema carrying one is looked up by its hash instead.
-A schema that a merge makes has no place in the root schema and has no compiled function: an `anyOf`/`oneOf` option a `customMergeAllOf` rewrites, or one made by merging the `oneOf`s of two `patternProperties` that match the same key, throws `No precompiled validator function was found for the given schema` when the form scores it.
+An `anyOf`/`oneOf` option made by merging two lists, such as a field's own and an `allOf` entry's or a `then`'s, or the `oneOf`s of two `patternProperties` that match the same key, has no place in the root schema, so the form scores it against each option it was built from, each compiled.
+An option a `customMergeAllOf` rewrites, or an option of a list both options of a merged pair declare below it, as for one of its properties, records no such options and has no compiled function, so it throws `No precompiled validator function was found for the given schema` when the form scores it.
 Regenerate the precompiled code whenever you upgrade RJSF, since what is compiled can change between releases.
 
 Compiled with `useDefaults`, `coerceTypes` or `removeAdditional`, each function in the generated file is marked `changesData`, and the precompiled validator's `isValid()` hands such a function a copy of the data, as the validator `customizeValidator()` returns does (see [ajvOptionsOverrides](#ajvoptionsoverrides)), except that data it can't copy makes `isValid()` throw.
@@ -112,7 +113,7 @@ function MyForm(props: Omit<FormProps, 'validator' | 'schema'>) {
   return <Form {...props} schema={yourSchema} validator={validator} />;
 }
 
-render(<MyForm />, document.getElementById('app'));
+export default MyForm;
 ```
 
 Things to know about the generated file:
@@ -311,10 +312,9 @@ const schema: RJSFSchema = {
 
 const formData = 'a';
 
-render(
-  <Form schema={schema} initialFormData={formData} validator={validator} liveValidate='onChange' />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} initialFormData={formData} validator={validator} liveValidate='onChange' />;
+}
 ```
 
 ## Validate form programmatically
@@ -322,25 +322,36 @@ render(
 It is possible to programmatically validate a form using the `validateForm()` function on `Form`.
 Add a `ref` to your `Form` component and call the `validateForm()` method to validate the form programmatically.
 The `validateForm()` method returns true if the form is valid, false otherwise.
-If you have provided an `onError` callback it will be called with the list of errors when the `validatorForm()` method returns false.
+If you have provided an `onError` callback it will be called with the list of errors when the `validateForm()` method returns false.
 
 ```tsx
-import { createRef } from 'react';
+import { useRef } from 'react';
 import Form, { type FormRef } from '@rjsf/core';
-import { RJSFSchema } from '@rjsf/utils';
+import type { RJSFSchema, RJSFValidationError } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
-const formRef = createRef();
-const onError = (errors) => alert(errors);
+const onError = (errors: RJSFValidationError[]) => alert(errors.map((e) => e.stack).join('\n'));
 
 const schema: RJSFSchema = {
   type: 'string',
+  minLength: 3,
 };
 
-render(<Form schema={schema} validator={validator} onError={onError} ref={formRef} />, document.getElementById('app'));
-
-if (formRef.current.validateForm()) {
-  alert('Form is valid');
+export default function App() {
+  const formRef = useRef<FormRef>(null);
+  const onValidate = () => {
+    if (formRef.current?.validateForm()) {
+      alert('Form is valid');
+    }
+  };
+  return (
+    <>
+      <Form schema={schema} validator={validator} onError={onError} ref={formRef} />
+      <button type='button' onClick={onValidate}>
+        Validate
+      </button>
+    </>
+  );
 }
 ```
 
@@ -363,7 +374,9 @@ const schema: RJSFSchema = {
   },
 };
 
-render(<Form schema={schema} validator={validator} noHtml5Validate />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} noHtml5Validate />;
+}
 ```
 
 ## Custom validation rules
@@ -393,7 +406,9 @@ const schema: RJSFSchema = {
   },
 };
 
-render(<Form schema={schema} validator={validator} customValidate={customValidate} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} customValidate={customValidate} />;
+}
 ```
 
 > Notes:
@@ -430,10 +445,9 @@ const schema: RJSFSchema = {
   },
 };
 
-render(
-  <Form schema={schema} validator={validator} transformErrors={transformErrors} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} transformErrors={transformErrors} />;
+}
 ```
 
 > Notes:
@@ -485,17 +499,19 @@ const schema: RJSFSchema = {
   const: "test"
 };
 
-render((
-  <Form schema={schema}
-        validator={validator}
-        showErrorList='top'
-        initialFormData={""}
-        liveValidate='onChange'
-        templates: {{ ErrorListTemplate }} />
-), document.getElementById("app"));
+export default function App() {
+  return (
+    <Form schema={schema}
+          validator={validator}
+          showErrorList='top'
+          initialFormData={""}
+          liveValidate='onChange'
+          templates={{ ErrorListTemplate }} />
+  );
+}
 ```
 
-> Note: Your custom `ErrorList` template will only render when `showErrorList` is `top` or `botttom`.
+> Note: Your custom `ErrorList` template will only render when `showErrorList` is `top` or `bottom`.
 
 The following props are passed to `ErrorList` as defined by the `ErrorListProps` interface in `@rjsf/utils`:
 
@@ -528,14 +544,15 @@ For example:
 }
 ```
 
-Note that react-jsonschema-form supports JSON Schema draft-07 by default.
+Note that the default `@rjsf/validator-ajv8` checks JSON Schema draft-07.
+For 2019-09 and 2020-12, import the validator from `@rjsf/validator-ajv8/2019` or `@rjsf/validator-ajv8/2020`; see [JSON Schema versions](../json-schema/versions.md).
 To support additional meta schemas, you can create and pass to the `Form` component a customized `@rjsf/validator-ajv8`:
 
 ### additionalMetaSchemas
 
 The `additionalMetaSchemas` option of `customizeValidator()` adds one or more JSON Schema meta schemas to the validator, such as JSON Schema draft-06.
 A meta schema describes schemas, not form data: the validator checks your schema against the meta schema its `$schema` names, and reports a schema that breaks it as `schema is invalid: ...`.
-Without the meta schema its `$schema` names, every validation of the form reports `no schema with key or ref "http://json-schema.org/draft-06/schema#"` instead of validating the data.
+Without the meta schema its `$schema` names, every validation of the form reports `This validator does not support the schema's "$schema", "http://json-schema.org/draft-06/schema#". Pass its meta-schema in the "additionalMetaSchemas" option.` instead of validating the data.
 
 In this example the schema names draft-06, so the validator is given the draft-06 meta schema that Ajv 8 ships:
 
@@ -552,7 +569,9 @@ const schema: RJSFSchema = {
   type: 'string',
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 Ajv 8 doesn't ship a draft-04 meta schema to pass this way. For draft-04, build the validator with the Ajv class of `ajv-draft-04` instead:
@@ -597,7 +616,9 @@ const customFormats = {
 
 const validator = customizeValidator({ customFormats });
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 Format values can be anything AJV's [`addFormat` method](https://github.com/ajv-validator/ajv/tree/6a671057ea6aae690b5967ee26a0ddf8452c6297#addformatstring-name-stringregexpfunctionobject-format---ajv) accepts.
@@ -641,7 +662,9 @@ const extraErrors: ErrorSchema = {
   },
 };
 
-render(<Form schema={schema} validator={validator} extraErrors={extraErrors} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} extraErrors={extraErrors} />;
+}
 ```
 
 By default, these errors also block the user from submitting the form, the same as JSON Schema validation errors.
@@ -668,7 +691,9 @@ const ajvOptionsOverrides = {
 
 const validator = customizeValidator({ ajvOptionsOverrides });
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 Ajv's `useDefaults`, `coerceTypes` and `removeAdditional` options change the data Ajv validates: it fills in defaults, converts values to the type the schema names and deletes properties the schema doesn't allow.
@@ -707,7 +732,7 @@ Our implementation of `@rjsf/validator-ajv8` utilizes Ajv's internal cache to av
 The `ajvOptionsOverrides` for the Ajv 8 validator are the ones supported by that version.
 Ajv 8 doesn't include the JSON Schema data formats itself, so `@rjsf/validator-ajv8` adds all of them from the `ajv-formats` package by default.
 The `ajvFormatOptions` option on the `customizeValidator()` API configures this, or turns it off with `false`.
-Additionally, the `AjvClass` option on the `customizeValidator()` API supports using one of the other [JSON schema versions](https://ajv.js.org/json-schema.html#json-schema-versions) provided by Ajv 8 besides the `draft-07` default.
+Additionally, the `@rjsf/validator-ajv8/2019` and `@rjsf/validator-ajv8/2020` entry points use one of the other [JSON schema versions](https://ajv.js.org/json-schema.html#json-schema-versions) provided by Ajv 8 besides the `draft-07` default, and the `AjvClass` option on the `customizeValidator()` API takes any other Ajv class.
 Finally, the Ajv 8 validator supports the localization of error messages.
 
 ### ajvFormatOptions
@@ -724,7 +749,9 @@ const schema: RJSFSchema = {
   format: 'email',
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 If you don't actually need any of the [ajv-formats](https://github.com/ajv-validator/ajv-formats#formats) and want to reduce the memory footprint, then you can turn it off as follows:
@@ -740,7 +767,9 @@ const schema: RJSFSchema = {
 
 const validator = customizeValidator({ ajvFormatOptions: false });
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 If you only need some of them, you can pass any of the [options](https://github.com/ajv-validator/ajv-formats#options) to the formatter:
@@ -759,32 +788,52 @@ const validator = customizeValidator({ ajvFormatOptions: ['date'] });
 // or
 // const validator = customizeValidator({ ajvFormatOptions: { mode: "fast", formats: ["date"], keywords: true } });
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 ### AjvClass
 
-By default, the `@rjsf/validator-ajv8` uses the `draft-07` schema version.
-It is possible to use one of the other version it supports, like `draft-2019-09` or `draft-2020-12`.
-NOTE: `draft-2020-12` has breaking changes and hasn't been fully tested with `@rjsf`.
+By default, `@rjsf/validator-ajv8` checks the `draft-07` schema version.
+For `draft-2019-09` or `draft-2020-12`, import the validator from the entry point for that version, `@rjsf/validator-ajv8/2019` or `@rjsf/validator-ajv8/2020`.
+Each has a ready validator as its default export and its own `customizeValidator()`, so your app doesn't need `ajv` as a dependency of its own.
+[JSON Schema versions](../json-schema/versions.md) lists what the form does with the keywords of those versions.
 
 ```tsx
 import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
-import { customizeValidator } from '@rjsf/validator-ajv8';
-import Ajv2019 from 'ajv/dist/2019';
+import validator from '@rjsf/validator-ajv8/2020';
+// or, to pass options
+// import { customizeValidator } from '@rjsf/validator-ajv8/2020';
+// const validator = customizeValidator({ ajvFormatOptions: ['date'] });
 
 const schema: RJSFSchema = {
+  $schema: 'https://json-schema.org/draft/2020-12/schema',
   type: 'string',
   format: 'date',
 };
 
-const validator = customizeValidator({ AjvClass: Ajv2019 });
-// or
-// const validator = customizeValidator({ AjvClass: Ajv2020 });
-
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
+
+The `AjvClass` option of `customizeValidator()` takes any other Ajv class, such as the one of [`ajv-draft-04`](#additionalmetaschemas).
+An entry point's `customizeValidator()` defaults the option to the class of its version, and an `AjvClass` you pass still wins.
+
+`compileSchemaValidators()` takes the option too, and compiles with the `draft-07` class without it.
+To precompile a schema of another version, pass the class of that version, which Ajv exports from `ajv/dist/2019.js` and `ajv/dist/2020.js`:
+
+```js
+import compileSchemaValidators from '@rjsf/validator-ajv8/compileSchemaValidators';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import yourSchema from 'path_to/yourSchema.js';
+
+compileSchemaValidators(yourSchema, 'path_to/yourCompiledSchema.cjs', { AjvClass: Ajv2020 });
+```
+
+That script imports from `ajv` itself, so the app needs `ajv` among its own dependencies, at a version `@rjsf/validator-ajv8` accepts.
 
 ### extenderFn
 
@@ -803,7 +852,9 @@ const schema: RJSFSchema = {
 
 const validator = customizeValidator({ extenderFn: ajvErrors });
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 ### suppressDuplicateFiltering
@@ -865,7 +916,9 @@ const schema: RJSFSchema = {
 // Disable all duplicate filtering — show every error from every anyOf/oneOf branch
 const validator = customizeValidator({ suppressDuplicateFiltering: 'all' });
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 For a precompiled validator, pass the value in the options object `createPrecompiledValidator()` takes after the schema:
@@ -908,7 +961,9 @@ const schema: RJSFSchema = {
 
 const validator = customizeValidator({}, localizer.it);
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 Using a specific locale minimizing the bundle size
@@ -925,7 +980,9 @@ const schema: RJSFSchema = {
 
 const validator = customizeValidator({}, spanishLocalizer);
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 An example of a custom `Localizer` implementation:
@@ -964,7 +1021,9 @@ const schema: RJSFSchema = {
 
 const validator = customizeValidator({}, localize_ru);
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 NOTES:

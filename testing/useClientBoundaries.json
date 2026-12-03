@@ -26,6 +26,8 @@
   "mui/src/MuiForm/MuiForm.tsx",
   "react-bootstrap/src/Form/Form.tsx",
   "shadcn/src/Form/Form.tsx",
+  "validator-ajv8/src/2019/defaultValidator.ts",
+  "validator-ajv8/src/2020/defaultValidator.ts",
   "validator-ajv8/src/defaultValidator.ts",
   "validator-ata/src/defaultValidator.ts",
   "validator-cfworker/src/defaultValidator.ts"

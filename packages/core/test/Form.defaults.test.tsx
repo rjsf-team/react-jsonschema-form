@@ -1022,40 +1022,43 @@ describeRepeated('Form common: schema definitions and defaults', (createFormComp
 
     // The level's options leave its own properties alone, and a conditional declared on one of them is judged as any
     // other field is
-    it('applies a nested branch default under a level whose oneOf declares properties', async () => {
-      const dietFor = (food: string): RJSFSchema => ({
-        type: 'object',
-        default: { food },
-        properties: { food: { type: 'string' } },
-      });
-      const { node, onChange } = createFormComponent({
-        schema: {
+    it.each(['dependencies', 'dependentSchemas'] as const)(
+      'applies a nested branch default of %s under a level whose oneOf declares properties',
+      async (keyword) => {
+        const dietFor = (food: string): RJSFSchema => ({
           type: 'object',
-          properties: {
-            m: {
-              type: 'object',
-              properties: { animal: { type: 'string', enum: ['Cat', 'Fish'], default: 'Fish' } },
-              dependencies: {
-                animal: {
-                  oneOf: [
-                    { properties: { animal: { const: 'Cat' }, diet: dietFor('meat') } },
-                    { properties: { animal: { const: 'Fish' }, diet: dietFor('worms') } },
-                  ],
+          default: { food },
+          properties: { food: { type: 'string' } },
+        });
+        const { node, onChange } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: {
+              m: {
+                type: 'object',
+                properties: { animal: { type: 'string', enum: ['Cat', 'Fish'], default: 'Fish' } },
+                [keyword]: {
+                  animal: {
+                    oneOf: [
+                      { properties: { animal: { const: 'Cat' }, diet: dietFor('meat') } },
+                      { properties: { animal: { const: 'Fish' }, diet: dietFor('worms') } },
+                    ],
+                  },
                 },
               },
             },
+            oneOf: [
+              { title: 'A', properties: { x: { type: 'string' } } },
+              { title: 'B', properties: { y: { type: 'string' } } },
+            ],
           },
-          oneOf: [
-            { title: 'A', properties: { x: { type: 'string' } } },
-            { title: 'B', properties: { y: { type: 'string' } } },
-          ],
-        },
-      });
+        });
 
-      await user.selectOptions(node.querySelector<HTMLSelectElement>('#root_m_animal')!, 'Cat');
+        await user.selectOptions(node.querySelector<HTMLSelectElement>('#root_m_animal')!, 'Cat');
 
-      expectToHaveBeenCalledWithFormData(onChange, { m: { animal: 'Cat', diet: { food: 'meat' } } }, 'root_m_animal');
-    });
+        expectToHaveBeenCalledWithFormData(onChange, { m: { animal: 'Cat', diet: { food: 'meat' } } }, 'root_m_animal');
+      },
+    );
 
     // Each `if` requires `cfg`, so a branch declares its default only while the key holds a value. The new default is
     // written in place, so the key is never empty and the branch declaring it keeps applying

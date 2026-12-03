@@ -365,6 +365,10 @@ export type SchemaFieldPath = string | FieldPathList;
 export interface FormFieldState<S extends StrictRJSFSchema = RJSFSchema> {
   /** The index of the option the field at `fieldPath` shows among its `options`, each retrieved for `formData` */
   selectedOption(fieldPath: FieldPath, options: S[], formData: unknown, discriminator?: string): number;
+  /** The option a custom field at `fieldPath` shows that `options` don't hold, as one it offers beyond them or in place
+   * of one it hides, which `selectedOption()` can't name; undefined where it shows one of them. Without it, none does
+   */
+  customOption?(fieldPath: FieldPath, options: S[], formData: unknown, discriminator?: string): S | undefined;
   /** Whether the user expanded the collapsed `$ref` cycle at `fieldPath` */
   isExpanded(fieldPath: FieldPath): boolean;
   /** Whether the object field at `fieldPath`, offering `anyOf`/`oneOf` options, draws its Optional Data Controls beside

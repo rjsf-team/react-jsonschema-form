@@ -1,4 +1,4 @@
-import { ADDITIONAL_ITEMS_KEY, ITEMS_KEY } from '../constants.ts';
+import { ADDITIONAL_ITEMS_KEY, ITEMS_KEY, UNEVALUATED_ITEMS_KEY } from '../constants.ts';
 import isFixedItems from '../isFixedItems.ts';
 import { isSchemaObject } from '../isObject.ts';
 import type { GenericObjectType, RJSFSchema, StrictRJSFSchema } from '../types.ts';
@@ -10,12 +10,57 @@ function prefixOf(schema: GenericObjectType): unknown[] | undefined {
   return Array.isArray(prefix) ? prefix : undefined;
 }
 
-/** The keyword describing the items past `schema`'s tuple: the `items` beside `prefixItems`, or the `additionalItems`
- * beside a tuple `items` */
+/** The keyword a tuple's own draft describes the items past it with: the `items` beside `prefixItems`, or the
+ * `additionalItems` beside a tuple `items`. The uiSchema of those items sits under the same key, whichever keyword
+ * `getRestItemsKeyword()` finds describing them */
 export function getRestItemsKey<S extends StrictRJSFSchema = RJSFSchema>(
   schema: S,
 ): typeof ITEMS_KEY | typeof ADDITIONAL_ITEMS_KEY {
   return Array.isArray((schema as GenericObjectType).prefixItems) ? ITEMS_KEY : ADDITIONAL_ITEMS_KEY;
+}
+
+/** The keyword describing the items past `schema`'s tuple: the one `getRestItemsKey()` names, or `unevaluatedItems`
+ * where the array declares none. The items past the tuple are then exactly the ones that go unevaluated, so that
+ * keyword is what describes or rejects them, while an `items` or `additionalItems` there, `true` included, evaluates
+ * them itself and leaves `unevaluatedItems` nothing to say, as `additionalPropertiesKeywordName()` reads an object's
+ * extra keys. Only the keywords the array itself holds are read, a tuple its `allOf` declares being one of them once
+ * `retrieveSchema()` has merged it in
+ */
+export function getRestItemsKeyword<S extends StrictRJSFSchema = RJSFSchema>(
+  schema: S,
+): typeof ITEMS_KEY | typeof ADDITIONAL_ITEMS_KEY | typeof UNEVALUATED_ITEMS_KEY {
+  const key = getRestItemsKey<S>(schema);
+  return schema[key] === undefined && schema.unevaluatedItems !== undefined ? UNEVALUATED_ITEMS_KEY : key;
+}
+
+/** Lines two tuples up position by position, for a caller meeting them. A position only one of them describes takes
+ * what the other declares for the items past its tuple, which describes that position there. A list there, such as an
+ * `items` list beside `prefixItems`, describes no item, as `getItemSchema()` reads it. Where one closes its tuple with
+ * `false`, both end at that one's length rather than lining up a `false` position, which a tuple `items` can't hold and
+ * stay one `isFixedItems()` reads as a tuple; the `false` the two meet in past it still allows no item there.
+ *
+ * @param first - The first tuple's subschemas, one per position
+ * @param second - The second tuple's subschemas, one per position
+ * @param firstRest - What the first declares for the items past its tuple, if anything
+ * @param secondRest - What the second declares for the items past its tuple, if anything
+ * @returns - Both tuples' subschemas, one per position either describes and the other allows, `undefined` where one
+ *            declares nothing there
+ */
+export function alignTuples(
+  first: readonly unknown[],
+  second: readonly unknown[],
+  firstRest: unknown,
+  secondRest: unknown,
+): [unknown[], unknown[]] {
+  const [firstPast, secondPast] = [firstRest, secondRest].map((rest) => (Array.isArray(rest) ? undefined : rest));
+  const length = Math.min(
+    Math.max(first.length, second.length),
+    firstPast === false ? first.length : Infinity,
+    secondPast === false ? second.length : Infinity,
+  );
+  const aligned = (tuple: readonly unknown[], past: unknown) =>
+    Array.from({ length }, (_, index): unknown => (index < tuple.length ? tuple[index] : past));
+  return [aligned(first, firstPast), aligned(second, secondPast)];
 }
 
 /** Returns the number of items `schema` describes by position, through `prefixItems` or a tuple `items`
@@ -28,9 +73,9 @@ export function getPrefixLength<S extends StrictRJSFSchema = RJSFSchema>(schema:
 }
 
 /** Returns the schema `schema` declares for its item at `index`: the `prefixItems` or tuple `items` entry there, and
- * past them its `items`, or the `additionalItems` beside a tuple. A position it declares nothing at, or something
- * other than a schema at, such as an array `items` beside `prefixItems`, which mixes the two ways of writing a tuple,
- * constrains nothing and is `true`
+ * past them its `items`, or the `additionalItems` beside a tuple, or the `unevaluatedItems` of a tuple declaring
+ * neither. A position it declares nothing at, or something other than a schema at, such as an array `items` beside
+ * `prefixItems`, which mixes the two ways of writing a tuple, constrains nothing and is `true`
  *
  * @param schema - The array schema
  * @param index - The index of the item
@@ -39,7 +84,9 @@ export function getPrefixLength<S extends StrictRJSFSchema = RJSFSchema>(schema:
  */
 export function getItemSchema<S extends StrictRJSFSchema = RJSFSchema>(schema: S, index: number): S | boolean {
   const prefix = prefixOf(schema as GenericObjectType);
-  const rest: unknown = (schema as GenericObjectType)[prefix === undefined ? ITEMS_KEY : getRestItemsKey<S>(schema)];
+  const rest: unknown = (schema as GenericObjectType)[
+    prefix === undefined ? ITEMS_KEY : getRestItemsKeyword<S>(schema)
+  ];
   const raw: unknown = prefix && index < prefix.length ? prefix[index] : rest;
   return typeof raw === 'boolean' || isSchemaObject<S>(raw) ? raw : true;
 }

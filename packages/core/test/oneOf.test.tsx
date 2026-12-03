@@ -17,6 +17,8 @@ import type { ValidatorFunctions } from '@rjsf/validator-ajv8';
 import { compileSchemaValidatorsCode } from '@rjsf/validator-ajv8/compileSchemaValidators';
 import { act, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import { Ajv2019 } from 'ajv/dist/2019.js';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import { createRequire } from 'node:module';
 
 import SchemaField from '../src/components/fields/SchemaField.tsx';
@@ -26,6 +28,7 @@ import {
   createFormComponent,
   createFormRef,
   elementOf,
+  fieldErrorsById,
   getSelectedOptionValue,
   handleOf,
   input,
@@ -5784,6 +5787,39 @@ describe('oneOf', () => {
       expect(onChange.mock.lastCall![0].errorSchema).toEqual({});
     });
 
+    it.each<[string, string, typeof Ajv2019]>([
+      ['items', 'prefixItems', Ajv2020],
+      ['unevaluatedItems', 'prefixItems', Ajv2020],
+      ['additionalItems', 'a tuple items', Ajv2019],
+      ['unevaluatedItems', 'a tuple items', Ajv2019],
+    ])(
+      "should drop the validator's errors of an item past the tuple when the option switched to describes it with another %s beside %s",
+      async (restKey, tuple, AjvClass) => {
+        const tupleKey = tuple === 'prefixItems' ? tuple : 'items';
+        const option = (rest: RJSFSchema): RJSFSchema => ({ [tupleKey]: [{ type: 'string' }], [restKey]: rest });
+        const { node } = createFormComponent(
+          {
+            schema: {
+              type: 'array',
+              anyOf: [option({ type: 'string', maxLength: 1 }), option({ type: 'string', minLength: 5 })],
+            },
+            initialFormData: ['a', 'bb'],
+          },
+          customizeValidator({ AjvClass }),
+        );
+        await submitForm(node, user);
+        expect(fieldErrorsById(node)).toHaveProperty('root_1', [
+          'must NOT have more than 1 characters',
+          'must NOT have fewer than 5 characters',
+        ]);
+
+        await user.selectOptions(elementOf(node, '#root__anyof_select'), 'Option 2');
+
+        expect(node.querySelector('#root_1')).toHaveValue('bb');
+        expect(fieldErrorsById(node)).not.toHaveProperty('root_1');
+      },
+    );
+
     it('should drop the errors an item raised when the switch trims the array, which mounts every item anew', async () => {
       function RaisingField({ fieldPath, formData, onChange }: FieldProps) {
         return (
@@ -6923,6 +6959,18 @@ describe.each(['oneOf', 'anyOf'] as const)('an %s option switch the form takes',
         ),
         a: { m: 'x', n: 1 },
       },
+      {
+        held: "the object's `dependentSchemas`",
+        schema: unionOf(
+          {},
+          {
+            type: 'object',
+            properties: { m: { type: 'string' }, n: { type: 'number', default: 1 } },
+            dependentSchemas: { m: { properties: { n: { default: 2 } } } },
+          },
+        ),
+        a: { m: 'x', n: 1 },
+      },
       // The fill merges every declaration of `a`, where the field is judged by the option's alone
       {
         held: 'an `if` on the object the shown option declares again without one',
@@ -7498,12 +7546,12 @@ describe.each(['oneOf', 'anyOf'] as const)('an %s option switch the form takes',
 });
 
 describe('oneOf with a precompiled validator', () => {
-  function precompiledValidator(schema: RJSFSchema) {
+  function precompiledValidator(schema: RJSFSchema, options?: Parameters<typeof compileSchemaValidatorsCode>[1]) {
     const validateFns: ValidatorFunctions = {};
     // The compiled module is CommonJS that writes its functions to `exports` and loads Ajv's runtime helpers, such as
     // the one a `minLength` counts characters with, through `require`, which is how a bundler would load it
     // oxlint-disable-next-line no-new-func, typescript/no-implied-eval
-    new Function('exports', 'require', compileSchemaValidatorsCode(schema)).call(
+    new Function('exports', 'require', compileSchemaValidatorsCode(schema, options)).call(
       undefined,
       validateFns,
       createRequire(import.meta.url),
@@ -7690,5 +7738,35 @@ describe('oneOf with a precompiled validator', () => {
 
     expect(input(node, 'root_kind')).toHaveValue('b1');
     expect(node.querySelector('#root_y')).toBeInTheDocument();
+  });
+
+  // The closed copy has no place in the root, so it is checked against the option it stands for, which was compiled
+  it('switches to an option a closer closed where transformChange rewrites the switch (#5973)', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { stamp: { type: 'number' } },
+      oneOf: [
+        { title: 'B', properties: { b: { type: 'string' } } },
+        { title: 'C', properties: { c: { type: 'string' } } },
+      ],
+      allOf: [{ properties: { stamp: {}, b: {} }, unevaluatedProperties: false }],
+    };
+    const { node } = createFormComponent(
+      { schema, formData: { b: 'x' }, transformChange: (next) => ({ ...(next as object), stamp: 1 }) },
+      precompiledValidator(schema, { AjvClass: Ajv2020 }),
+    );
+    const select = node.querySelector('#root__oneof_select') as HTMLSelectElement;
+    // React reports an error thrown in the change handler to a window `error` event rather than to the awaited pick
+    const onWindowError = vi.fn((event: Event) => event.preventDefault());
+    window.addEventListener('error', onWindowError);
+
+    try {
+      await user.selectOptions(select, 'C');
+    } finally {
+      window.removeEventListener('error', onWindowError);
+    }
+
+    expect(onWindowError).not.toHaveBeenCalled();
+    expect(getSelectedOptionValue(select)).toBe('C');
   });
 });

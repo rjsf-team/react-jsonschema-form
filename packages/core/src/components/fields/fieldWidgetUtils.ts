@@ -9,6 +9,7 @@ import {
   getSchemaOwnTypes,
   getUiOptions,
   getXxxOfKey,
+  getXxxOfOptions,
   guessType,
   hasSchemaMarker,
   hasWidget,
@@ -18,9 +19,11 @@ import {
   isObject,
   isTupleSchema,
   ITEMS_KEY,
+  mergeOptionDefinitions,
   ONE_OF_KEY,
   renderedOptionsUiSchema,
   resolveDefaultWidget,
+  RJSF_REF_KEY,
   toConstant,
   UI_GLOBAL_OPTIONS_KEY,
   UI_OPTIONS_KEY,
@@ -672,6 +675,47 @@ export function withRenderedOptionEntries<T, S extends StrictRJSFSchema, F exten
   const keyword = getXxxOfKey<S>(view);
   const entries = keyword && renderedOptionsUiSchema<T, S, F>(uiSchema, view, rootSchema);
   return !keyword || !entries || entries === uiSchema[keyword] ? uiSchema : { ...uiSchema, [keyword]: entries };
+}
+
+/** Returns the `ui:definitions` key of an option's `$ref`, where `ui:definitions` has an entry for it
+ *
+ * @param option - The option, with its own `$ref` resolved, if one is
+ * @param [uiSchemaDefinitions] - The form's `ui:definitions`
+ * @returns - The key, or undefined
+ */
+export function optionDefinitionRef<S extends StrictRJSFSchema>(
+  option: S,
+  uiSchemaDefinitions: object | undefined,
+): string | undefined {
+  const ref: unknown = Reflect.get(option, RJSF_REF_KEY) ?? option.$ref;
+  return typeof ref === 'string' && uiSchemaDefinitions && Object.hasOwn(uiSchemaDefinitions, ref) ? ref : undefined;
+}
+
+/** Returns `uiSchema` with the `ui:definitions` entry of each option `view` offers merged under that option's entry, as
+ * `mergeOptionDefinitions()` merges it, for entries in the order of those options. `resolveUiSchema()` merges none for
+ * a field whose schema as written offers two lists, as one with an `allOf` list beside its own does
+ *
+ * @param uiSchema - The field's uiSchema, its entries in the order of the options `view` offers
+ * @param view - The field's schema as `retrieveSchema()` handed it out
+ * @param registry - The registry containing `uiSchemaDefinitions`
+ * @returns - The uiSchema with the definitions merged, or `uiSchema` itself where there are none to merge
+ */
+export function withOptionDefinitions<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  uiSchema: UiSchema<T, S, F>,
+  view: S,
+  registry: Registry<T, S, F>,
+): UiSchema<T, S, F> {
+  const listed = getXxxOfOptions<S>(view);
+  const given: unknown = listed && uiSchema[listed.key];
+  const entries: UiSchema<T, S, F>[] = Array.isArray(given) ? given : [];
+  const merged =
+    listed &&
+    mergeOptionDefinitions<T, S, F>(
+      listed.options.map((option) => optionDefinitionRef<S>(option, registry.uiSchemaDefinitions)),
+      entries,
+      registry,
+    );
+  return !listed || merged === entries ? uiSchema : { ...uiSchema, [listed.key]: merged };
 }
 
 /** Returns `uiSchema` without a `ui:widget` in either of the spellings `getUiOptions()` reads, for a control that has no

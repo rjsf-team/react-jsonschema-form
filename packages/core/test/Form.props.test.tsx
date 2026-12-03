@@ -363,7 +363,8 @@ describeRepeated('Form common: form props and updates', (createFormComponent) =>
       await submitForm(node, user);
       expect(onError).toHaveBeenLastCalledWith([
         {
-          stack: 'no schema with key or ref "http://json-schema.org/draft-06/schema#"',
+          stack:
+            'This validator does not support the schema\'s "$schema", "http://json-schema.org/draft-06/schema#". Pass its meta-schema in the "additionalMetaSchemas" option.',
         },
       ]);
 
