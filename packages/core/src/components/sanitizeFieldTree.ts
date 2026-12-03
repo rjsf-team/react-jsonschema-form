@@ -419,7 +419,7 @@ function showsOptionBelow(link: ShownAbove | undefined, depth = 0): boolean {
 
 /** Whether only what the option switched away from filled is judged, and `value`, at `oldPath` before the change, isn't
  * that, see `TreeContext.heldFill`. Where a condition at or above the field's holder reads its siblings, or an option
- * shown there can be picked by them, a value filled only beside them is its fill too
+ * shown there can be picked by them, its fill is the one made beside them
  */
 function isNoHeldFill<T, S extends StrictRJSFSchema, F extends FormContextType>(
   ctx: TreeContext<T, S, F>,
@@ -427,16 +427,13 @@ function isNoHeldFill<T, S extends StrictRJSFSchema, F extends FormContextType>(
   value: unknown,
   holder: ShownAbove | undefined,
 ): boolean {
-  return (
-    ctx.heldFill !== undefined &&
-    (oldPath === undefined ||
-      (!deepEquals(getByPath(ctx.heldFill, oldPath), value) &&
-        !(
-          (showsOptionBelow(holder, ctx.switchedToUiSchemas?.depth) ||
-            readsKeysAt(holder, ctx.oldSchemaUtils.getRootSchema())) &&
-          deepEquals(getByPath(heldFillWithout(ctx, oldPath, holder), oldPath), value)
-        )))
-  );
+  if (ctx.heldFill === undefined || oldPath === undefined) {
+    return ctx.heldFill !== undefined;
+  }
+  const readsSiblings =
+    showsOptionBelow(holder, ctx.switchedToUiSchemas?.depth) || readsKeysAt(holder, ctx.oldSchemaUtils.getRootSchema());
+  const fill = readsSiblings ? heldFillWithout(ctx, oldPath, holder) : ctx.heldFill;
+  return !deepEquals(getByPath(fill, oldPath), value);
 }
 
 /** Where the value of each key of the array or object at `path` was before the change: under the key the change moved

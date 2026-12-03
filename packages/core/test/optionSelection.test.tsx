@@ -7358,6 +7358,64 @@ describe('the option of its own a custom OneOfField shows in place of one it hid
     expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'b', k: 'a', s: 'saved' } });
   });
 
+  describe('where a condition of the hidden option reads a value the data holds', () => {
+    const kinds: RJSFSchema = { type: 'object', properties: { kind: { type: 'string' } } };
+    const filling: RJSFSchema = {
+      ...kinds,
+      properties: { ...kinds.properties, p: { type: 'string' } },
+      if: { properties: { kind: { const: 'a' } } },
+      then: { properties: { p: { default: 'dp' } } },
+    };
+    const otherwise: RJSFSchema = { ...filling, else: { properties: { p: { default: 'other' } } } };
+
+    it.each<[string, RJSFSchema, object, object]>([
+      [
+        'keeps a saved value equal to a default it wouldn’t fill',
+        filling,
+        { kind: 'b', p: 'dp' },
+        { kind: 'b', p: 'dp' },
+      ],
+      [
+        'keeps a saved value equal to the other branch’s default',
+        otherwise,
+        { kind: 'b', p: 'dp' },
+        { kind: 'b', p: 'dp' },
+      ],
+      ['drops the default it fills for that value', filling, { kind: 'a' }, { kind: 'a' }],
+      ['drops the other branch’s default it fills for that value', otherwise, { kind: 'b' }, { kind: 'b' }],
+      ['drops the default it fills where the data holds no such value', filling, {}, {}],
+    ])('%s, in the field, an object and a list item', async (_what, hidden, loaded, kept) => {
+      const list = (items: RJSFSchema): RJSFSchema => ({ type: 'array', items });
+      const { node, onChange } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: {
+            thing: {
+              type: 'object',
+              oneOf: [
+                { title: 'A', ...hidden, properties: { ...hidden.properties, o: hidden, t: list(hidden) } },
+                { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] },
+              ],
+            },
+          },
+        },
+        fields: {
+          OneOfField: inPlaceOf({
+            title: 'X',
+            properties: { e: { type: 'string' }, ...kinds.properties, o: kinds, t: list(kinds) },
+          }),
+        },
+        formData: { thing: { ...loaded, o: loaded, t: [loaded, { kind: 'a', p: 'dp' }] } },
+      });
+
+      await user.type(elementOf(node, '#root_thing_e'), 'a');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({
+        thing: { e: 'a', ...kept, o: kept, t: [kept, { kind: 'a' }] },
+      });
+    });
+  });
+
   describe('where a parent changes the items of an array in its own value', () => {
     const choices = (key: string): RJSFSchema => ({
       type: 'object',
