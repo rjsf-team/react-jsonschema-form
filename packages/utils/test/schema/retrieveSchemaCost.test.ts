@@ -981,10 +981,7 @@ describe('the data a kept view was built for', () => {
   /** Collects garbage, as `--expose-gc` lets a script do, without starting the test run with that flag */
   const collectGarbage = () => {
     setFlagsFromString('--expose-gc');
-    const gc: unknown = runInNewContext('gc');
-    if (typeof gc === 'function') {
-      gc();
-    }
+    runInNewContext('gc()');
   };
   /** Retrieves `schema` for `first`, then for three other objects, and holds `first` only weakly. The views are kept by
    * validator, so the caller holds `context` for as long as the views are to be kept
@@ -1030,7 +1027,9 @@ describe('the data a kept view was built for', () => {
     const context = { validator: miniValidator() };
     const firstData = retrievedFirst(context, schema, first, others, selectedOption);
     // A `WeakRef` keeps its target alive until the job that made or read it ends
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
     collectGarbage();
 
     expect(firstData.deref()).toBeUndefined();
