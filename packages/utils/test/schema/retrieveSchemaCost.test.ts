@@ -1,3 +1,5 @@
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import type { MockInstance } from 'vitest';
 
 import {
@@ -948,6 +950,70 @@ describe('a view kept for other data', () => {
       const extra = { x_a: { k: '1', extra: 2 } };
       expect(propertyOf(context, extra)).toEqual(propertyOf(allowing(), extra));
     });
+  });
+});
+
+describe('the data a kept view was built for', () => {
+  /** Collects garbage, as `--expose-gc` lets a script do, without starting the test run with that flag */
+  const collectGarbage = () => {
+    setFlagsFromString('--expose-gc');
+    const gc: unknown = runInNewContext('gc');
+    if (typeof gc === 'function') {
+      gc();
+    }
+  };
+  /** Retrieves `schema` for `first`, then for three other objects, and holds `first` only weakly. The views are kept by
+   * validator, so the caller holds `context` for as long as the views are to be kept
+   */
+  const retrievedFirst = (
+    context: SchemaContext,
+    schema: RJSFSchema,
+    first: () => object,
+    others: () => object,
+    selectedOption?: number,
+  ) => {
+    const firstData = first();
+    retrieveSchema(context, schema, schema, firstData, false, selectedOption);
+    for (let round = 0; round < 3; round += 1) {
+      retrieveSchema(context, schema, schema, others(), false, selectedOption);
+    }
+    return new WeakRef(firstData);
+  };
+  it.each<[string, RJSFSchema, () => object, () => object, number | undefined]>([
+    [
+      'a property its patterns are merged into',
+      {
+        type: 'object',
+        properties: { x_a: { type: 'object', properties: { k: { type: 'string' } } } },
+        patternProperties: { '^x_': { type: 'object' } },
+      },
+      () => ({ x_a: { k: '1' } }),
+      () => ({ x_a: { k: '2' } }),
+      undefined,
+    ],
+    [
+      'a selected option',
+      {
+        type: 'object',
+        properties: { a: { type: 'string' } },
+        oneOf: [{ properties: { b: { type: 'string' } } }, { properties: { c: { type: 'string' } } }],
+      },
+      () => ({ a: '1' }),
+      () => ({ a: '2' }),
+      0,
+    ],
+  ])('is not kept alive by the checks of a view holding %s', async (_, schema, first, others, selectedOption) => {
+    const context = { validator: miniValidator() };
+    const firstData = retrievedFirst(context, schema, first, others, selectedOption);
+    // A `WeakRef` keeps its target alive until the job that made or read it ends
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    collectGarbage();
+
+    expect(firstData.deref()).toBeUndefined();
+    // The views are still kept: the view for the first data is handed out again
+    expect(retrieveSchema(context, schema, schema, first(), false, selectedOption)).toBe(
+      retrieveSchema(context, schema, schema, others(), false, selectedOption),
+    );
   });
 });
 

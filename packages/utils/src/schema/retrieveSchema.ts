@@ -435,7 +435,7 @@ function renderPolicy<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
   graph: SchemaGraph<S>,
 ): PlanPolicy<S> {
-  // A constant per setting, since this runs on every view the leaf memo misses
+  // A constant per setting, since this runs on every view retrieved
   return cachedPolicy<S>(context.validator, graph, RENDER_POLICY_KEYS[optionMatchKey(context)], () => {
     const matchContext = optionMatchContext(context);
     return {
@@ -850,6 +850,44 @@ function collapsesAsBefore<S extends StrictRJSFSchema, F extends FormContextType
   return (data) => collapses(input.graph, buildPlan({ ...input, data: valueOf(data, key) }), position) === collapsed;
 }
 
+/** The check that a memoized view still holds for data whose `key` property is built as the property view built for
+ * the data the view was built for. Built outside `buildView()` for the reason `collapsesAsBefore()` is.
+ *
+ * @param plan - The property's plan for the data the view was built for
+ * @param key - The property's name
+ * @param propertyHolds - The property view's own checks
+ * @returns - The check, which takes the object's data
+ */
+function propertyHoldsAsBefore<S extends StrictRJSFSchema>(
+  plan: MergePlan<S>,
+  key: string,
+  propertyHolds: MemoizedView['holds'],
+): (data: unknown) => boolean {
+  return (data) => {
+    const own = valueOf(data, key);
+    return holdsFor(plan, own, own) && propertyHolds.every((holdsToo) => holdsToo(own));
+  };
+}
+
+/** The check that a memoized view still holds for data its selected option is retrieved for as the same view, since
+ * the option's extra-key keywords are joined in as it is retrieved for the data. Built outside `buildView()` for the
+ * reason `collapsesAsBefore()` is.
+ *
+ * @param context - The context the option is retrieved in
+ * @param selected - The selected option
+ * @param rootSchema - The root schema
+ * @param retrieved - The option's view for the data the view was built for
+ * @returns - The check, which takes the field's data
+ */
+function optionAsBefore<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  selected: S,
+  rootSchema: S,
+  retrieved: S,
+): (data: unknown) => boolean {
+  return (data) => retrieveSchema<unknown, S, F>(context, selected, rootSchema, data) === retrieved;
+}
+
 /** The options of a select `schema` offers through `$ref`s, each with its own reference resolved: where every option
  * resolves to a constant, a select renders no field for them, so its readers take the constants as the view holds
  * them rather than retrieving each. A reference that names nothing is left for the field retrieving that option to
@@ -990,10 +1028,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
         propertyHolds = built;
         keepsProperties &&= keptToo;
       });
-      holds.push((dataToCheck) => {
-        const ownToCheck = valueOf(dataToCheck, key);
-        return holdsFor(childPlan, ownToCheck, ownToCheck) && propertyHolds.every((holdsToo) => holdsToo(ownToCheck));
-      });
+      holds.push(propertyHoldsAsBefore(childPlan, key, propertyHolds));
       return [key, propertyView];
     });
     Reflect.set(merged, PROPERTIES_KEY, Object.fromEntries(entries));
@@ -1066,9 +1101,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     const retrievedOption = retrieveSchema<unknown, S, F>(context, selected, graph.rawRoot, data);
     // The option's extra-key keywords are joined in as it is retrieved for the data, so the view holds where the option
     // is retrieved as the same view
-    holds.push(
-      (dataToCheck) => retrieveSchema<unknown, S, F>(context, selected, graph.rawRoot, dataToCheck) === retrievedOption,
-    );
+    holds.push(optionAsBefore(context, selected, graph.rawRoot, retrievedOption));
     option = retrievedOption;
   } else if (selected !== undefined) {
     option = schemaOfBoolean(Boolean(selected), graph.rawRoot);
