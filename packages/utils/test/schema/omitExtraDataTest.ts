@@ -396,6 +396,163 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         a: 'x',
       });
     });
+    describe('an option offering options of its own, whose shown option is closed', () => {
+      const closed = (key: string): RJSFSchema => ({
+        type: 'object',
+        properties: { [key]: { type: 'string' } },
+        additionalProperties: false,
+      });
+      const string: RJSFSchema = { type: 'string' };
+      it.each<[string, RJSFSchema, unknown]>([
+        [
+          'a oneOf',
+          { type: 'object', properties: { c: { oneOf: [{ oneOf: [closed('d'), closed('e')] }, string] } } },
+          { c: { e: 'x' } },
+        ],
+        [
+          'a nullable anyOf',
+          { type: 'object', properties: { c: { anyOf: [{ oneOf: [closed('d')] }, { type: 'null' }] } } },
+          { c: { d: 'x' } },
+        ],
+        [
+          'the items of a list',
+          { type: 'array', items: { oneOf: [{ oneOf: [closed('d'), closed('e')] }, string] } },
+          [{ d: 'x' }],
+        ],
+      ])('keeps the keys the inner option declares under %s', (_, schema, data) => {
+        expect(omitExtraData({ validator: miniValidator() }, schema, schema, data)).toEqual(data);
+      });
+    });
+    describe("a branch's own additionalProperties: false", () => {
+      const string: RJSFSchema = { type: 'string' };
+      const kindIs = (kind: string): RJSFSchema => ({ properties: { kind: { const: kind } }, required: ['kind'] });
+      it.each<[string, RJSFSchema, object, object]>([
+        [
+          'a then',
+          {
+            type: 'object',
+            properties: { kind: string },
+            if: kindIs('a'),
+            then: { properties: { kind: {}, extra: string }, additionalProperties: false },
+          },
+          { kind: 'a', extra: 'v', z: 1 },
+          { kind: 'a', extra: 'v' },
+        ],
+        [
+          "a dependencies entry's oneOf option",
+          {
+            type: 'object',
+            properties: { pets: { enum: ['no', 'yes'] } },
+            dependencies: {
+              pets: {
+                oneOf: [
+                  { properties: { pets: { const: 'no' } }, additionalProperties: false },
+                  { properties: { pets: { const: 'yes' }, age: { type: 'number' } }, additionalProperties: false },
+                ],
+              },
+            },
+          },
+          { pets: 'yes', age: 3, z: 1 },
+          { pets: 'yes', age: 3 },
+        ],
+        [
+          'a then, below an option offering options of its own',
+          {
+            type: 'object',
+            properties: {
+              c: {
+                oneOf: [
+                  {
+                    oneOf: [
+                      {
+                        type: 'object',
+                        properties: { kind: string },
+                        if: kindIs('a'),
+                        then: { properties: { kind: {}, extra: string }, additionalProperties: false },
+                      },
+                    ],
+                  },
+                  string,
+                ],
+              },
+            },
+          },
+          { c: { kind: 'a', extra: 'v', z: 1 } },
+          { c: { kind: 'a', extra: 'v' } },
+        ],
+      ])('keeps the keys %s declares, and drops the others', (_, schema, data, kept) => {
+        expect(omitExtraData({ validator: miniValidator() }, schema, schema, data)).toEqual(kept);
+      });
+      it("keeps the keys a then declares beside the object's own unevaluatedProperties: false, which they are evaluated by", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { kind: string },
+          unevaluatedProperties: false,
+          if: kindIs('a'),
+          then: { properties: { extra: string } },
+        };
+        expect(omitExtraData({ validator: miniValidator() }, schema, schema, { kind: 'a', extra: 'v', z: 1 })).toEqual({
+          kind: 'a',
+          extra: 'v',
+        });
+      });
+      it("still drops the keys a then declares past the object's own additionalProperties: false (#5194)", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { kind: string },
+          additionalProperties: false,
+          if: kindIs('a'),
+          then: { properties: { extra: string }, additionalProperties: false },
+        };
+        expect(omitExtraData({ validator: miniValidator() }, schema, schema, { kind: 'a', extra: 'v' })).toEqual({
+          kind: 'a',
+        });
+      });
+      it('drops the keys a branch declares past the additionalProperties: false of the option the object shows', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { kind: string },
+          if: kindIs('a'),
+          then: { properties: { extra: string } },
+          oneOf: [{ properties: { o: string }, additionalProperties: false }],
+        };
+        expect(
+          omitExtraData({ validator: miniValidator() }, schema, schema, { kind: 'a', extra: 'v', o: 'x' }),
+        ).toEqual({
+          kind: 'a',
+          o: 'x',
+        });
+      });
+    });
+    describe('an object property only a then or dependencies entry declares, beside a parent taking extra keys', () => {
+      const object = (extra?: boolean): RJSFSchema => ({
+        type: 'object',
+        properties: { a: { type: 'string' } },
+        ...(extra === undefined ? {} : { additionalProperties: extra }),
+      });
+      const withThen = (c: RJSFSchema): RJSFSchema => ({
+        type: 'object',
+        additionalProperties: true,
+        properties: { k: { type: 'string' } },
+        if: { properties: { k: { const: 'a' } }, required: ['k'] },
+        then: { properties: { c } },
+      });
+      const withDependency = (c: RJSFSchema): RJSFSchema => ({
+        type: 'object',
+        additionalProperties: true,
+        properties: { k: { type: 'string' } },
+        dependencies: { k: { properties: { c } } },
+      });
+      const formData = { k: 'a', c: { a: 'x', z: 1 } };
+      it.each([
+        ['a then', withThen],
+        ['a dependencies entry', withDependency],
+      ])('keeps the keys the object %s declares renders a field for', (_, of) => {
+        const context = { validator: miniValidator() };
+        expect(omitExtraData(context, of(object()), of(object()), formData)).toEqual({ k: 'a', c: { a: 'x' } });
+        expect(omitExtraData(context, of(object(true)), of(object(true)), formData)).toEqual(formData);
+      });
+    });
     describe('a list of objects offering options', () => {
       const string = { type: 'string' } as const;
       const list = (items: RJSFSchema): RJSFSchema => ({ type: 'array', items });

@@ -184,11 +184,6 @@ export default function omitExtraData<
   formData?: T,
   fieldState?: FormFieldState<S>,
 ): T | undefined {
-  /** Keeps what the field of `fieldSchema` at `path` renders of `data`, which is dropped as a whole where nothing of
-   * it is described, or where it is an optional object holding only empty values. `shownAbove` names the options
-   * already shown at the path and the `dependencies` entries already applied to its value, so a `$ref` loop of options
-   * showing themselves, or of entries applying themselves, ends
-   */
   /** What the object a rendered option's field is a copy of says of its keys: which it declares, and whether its
    * `additionalProperties: false` closes it to the others
    */
@@ -207,6 +202,11 @@ export default function omitExtraData<
   /** The names the field that kept each object requires of it, for the objects an optional field kept */
   const requiredOfKept = new WeakMap<object, readonly string[]>();
 
+  /** Keeps what the field of `fieldSchema` at `place` renders of `data`, which is dropped as a whole where nothing of
+   * it is described, or where it is an optional object holding only empty values. `shownAbove` names the options
+   * already shown at the place and the `dependencies` entries already applied to its value, so a `$ref` loop of options
+   * showing themselves, or of entries applying themselves, ends
+   */
   function omit(
     fieldSchema: unknown,
     data: unknown,
@@ -370,11 +370,7 @@ export default function omitExtraData<
         const ref = getValidationTarget<S>(option, rootSchema).$ref;
         return ref !== undefined && shownAbove.includes(ref)
           ? data
-          : keep(getRenderedOptionSchema<S>(retrieved, option), data, place, [...shownAbove, ref], dropsEmpty, {
-              isDeclared: declaredKeys(field, retrieved, option, isObject(data) ? data : {}, above?.isDeclared),
-              closed: above?.closed === true || retrieved.additionalProperties === false,
-              entry: above?.entry,
-            });
+          : keepShownWhole(field, retrieved, option, data, place, [...shownAbove, ref], dropsEmpty, above);
       }
     }
     const type = Array.isArray(retrieved.type)
@@ -398,7 +394,7 @@ export default function omitExtraData<
       customOwn ??
       (option ? retrieveSchema<unknown, S, F>(context, field, rootSchema, data, false, optionIndex) : retrieved);
     const isDeclared = declaredKeys(field, retrieved, option, data, above?.isDeclared);
-    const closed = above?.closed === true || retrieved.additionalProperties === false;
+    const closed = closes(field, retrieved, above);
     let ownKept: unknown = omitProperties(own, option, data, place, isDeclared, closed, above?.rendersBeside);
     // A `customMergeAllOf` can leave entries unmerged, each describing keys of the object on its own. A key only an
     // entry declares is no key of the object's `properties`, which an `additionalProperties: false` beside the entries
@@ -433,6 +429,49 @@ export default function omitExtraData<
       requiredOfKept.set(kept, [...(own.required ?? []), ...(option?.required ?? [])]);
     }
     return kept;
+  }
+
+  /** Keeps what the field of the option `option`, which `field`, retrieved as `retrieved`, shows in place of a field of
+   * its own, renders of `data`. The option's field renders from a copy of the object, so the keys it declares are the
+   * object's, a field's above and the option's own, as for an option inside another option
+   */
+  function keepShownWhole(
+    field: S,
+    retrieved: S,
+    option: S,
+    data: unknown,
+    place: Place,
+    shownAbove: readonly unknown[],
+    dropsEmpty: boolean,
+    above: Above | undefined,
+  ): unknown {
+    const values = isObject(data) ? data : {};
+    const declaredBeside = declaredKeys(field, retrieved, option, values, above?.isDeclared);
+    const declaredByOption = declaredKeys(option, option, undefined, values);
+    return keep(getRenderedOptionSchema<S>(retrieved, option), data, place, shownAbove, dropsEmpty, {
+      isDeclared: (key) => declaredBeside(key) || declaredByOption(key),
+      closed: closes(field, retrieved, above),
+      entry: above?.entry,
+    });
+  }
+
+  /** Returns whether the object of `field`, retrieved as `retrieved`, or a field above, is closed by an
+   * `additionalProperties: false` that applies whatever the data: the object's own, what its `$ref` names or an `allOf`
+   * entry's, which rejects the keys only a `then`/`else` or a dependency declares (#5194). A `false` that only such a
+   * branch brings in rejects no key the branch declares itself, and retrieval merged those into the object's
+   * `properties`
+   */
+  function closes(field: S, retrieved: S, above: Above | undefined): boolean {
+    if (above?.closed === true) {
+      return true;
+    }
+    if (retrieved.additionalProperties !== false) {
+      return false;
+    }
+    const { graph, node } = nodeOfSchema<S>(field, rootSchema);
+    return scopeOf<S>(graph, node, 'unconditional').some(
+      ({ raw }) => Reflect.get(raw, ADDITIONAL_PROPERTIES_KEY) === false,
+    );
   }
 
   /** Returns the draft-07 `dependencies` entries of the object of `field` whose key `data` holds and the form may leave
@@ -536,12 +575,14 @@ export default function omitExtraData<
       patterned && Object.keys(getMatchingPatternProperties<S>(keywords, key)).length > 0;
     const patternForbids = (key: string) =>
       patterned && Object.values(getMatchingPatternProperties<S>(keywords, key)).includes(false);
+    // A closed option rejects the keys it doesn't declare, whatever the object beside it declares in a branch
+    const optionCloses = option !== undefined && additionalPropertiesKeyword<S>(option) === false;
     const takes = (key: string, property: unknown) =>
       !patternForbids(key) &&
       !(rendersBeside?.(key) && rendersNoValueField(property)) &&
       (hasSchemaMarker(property, ADDITIONAL_PROPERTY_FLAG)
         ? byPattern(key) || (extra !== undefined && extra !== false)
-        : (extra !== false && !closed) || isDeclared(key) || byPattern(key));
+        : (!closed && !optionCloses) || isDeclared(key) || byPattern(key));
     return keptProperties(own, data, place, takes);
   }
 

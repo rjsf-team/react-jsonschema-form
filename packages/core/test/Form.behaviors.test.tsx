@@ -818,6 +818,41 @@ describe('omitExtraData on submit', () => {
 
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ formData: { a: '12' } }), 'root_a');
   });
+
+  const closedObject = (key: string): RJSFSchema => ({
+    type: 'object',
+    properties: { [key]: { type: 'string' } },
+    additionalProperties: false,
+  });
+  it.each<[string, RJSFSchema, object, string]>([
+    [
+      'an option inside an option, closed',
+      {
+        type: 'object',
+        properties: { c: { oneOf: [{ oneOf: [closedObject('d'), closedObject('e')] }, { type: 'string' }] } },
+      },
+      { c: { e: 'x' } },
+      '#root_c_e',
+    ],
+    [
+      'a then closing the object to the keys it declares',
+      {
+        type: 'object',
+        properties: { kind: { type: 'string' } },
+        if: { properties: { kind: { const: 'a' } }, required: ['kind'] },
+        then: { properties: { kind: {}, extra: { type: 'string' } }, additionalProperties: false },
+      },
+      { kind: 'a', extra: 'v' },
+      '#root_extra',
+    ],
+  ])('submits the value the form shows under %s', async (_, schema, formData, shown) => {
+    const { node, onSubmit } = createFormComponent({ schema, initialFormData: formData, omitExtraData: true });
+
+    expect(node.querySelector(shown)).not.toBeNull();
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData }), expect.anything());
+  });
 });
 
 describe('omitExtraData prunes empty optional objects', () => {
