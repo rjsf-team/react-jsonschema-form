@@ -2269,10 +2269,9 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       .filter((option) => {
         const condition = dependencyCondition(this.graph, option, key);
         const site = `dependency:${option}:${key}`;
-        // The condition declares the one property `key`, so it is checked by that key's value, unless the option's
-        // declaration of it may hold Ajv's `$data`, which reads another key (see `readsOnlyOwnValue()` for what it
-        // doesn't see): a kept view's replay of the check (see
-        // `holdsFor()`) and the build after it then ask the validator once between them
+        // The condition declares the one property `key`, so it is checked by that key's value. A kept view's replay of
+        // the check (see `holdsFor()`) and the build after it then ask the validator once between them. An option whose
+        // declaration of the key may hold Ajv's `$data`, which reads another key, is checked by the whole object
         const reads = readsOnlyOwnValue(this.graph, option, key) ? [key] : undefined;
         return condition !== undefined && this.holds(site, condition, site, undefined, reads);
       });
