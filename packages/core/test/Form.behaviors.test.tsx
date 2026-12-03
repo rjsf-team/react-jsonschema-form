@@ -796,6 +796,74 @@ describe('omitExtraData on submit', () => {
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { a: 'x', b: 'y' } }), expect.anything());
   });
 
+  it.each<[string, RJSFSchema]>([
+    [
+      'a oneOf option',
+      {
+        oneOf: [
+          { properties: { card: { type: 'string' } }, required: ['card'] },
+          { properties: { cash: { type: 'string' } }, required: ['cash'] },
+        ],
+      },
+    ],
+    [
+      'an anyOf option',
+      {
+        anyOf: [
+          { properties: { card: { type: 'string' } }, required: ['card'] },
+          { properties: { cash: { type: 'string' } }, required: ['cash'] },
+        ],
+      },
+    ],
+    ['a then', { if: { properties: { name: { const: 'n' } } }, then: { properties: { card: { type: 'string' } } } }],
+  ])('submits the keys a dependencies entry declares where only %s declares its trigger', async (_, declaring) => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { name: { type: 'string' } },
+        dependencies: { card: { properties: { address: { type: 'string' } }, required: ['address'] } },
+        ...declaring,
+      },
+      initialFormData: { name: 'n', card: '1', address: 'x' },
+      omitExtraData: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ formData: { name: 'n', card: '1', address: 'x' } }),
+      expect.anything(),
+    );
+  });
+
+  it.each([true, false])(
+    'submits whole an object a field shows an array option for, required: %s',
+    async (isRequired) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          required: isRequired ? ['c'] : [],
+          properties: {
+            c: {
+              oneOf: [
+                { type: 'array', items: { type: 'string' } },
+                { type: 'object', properties: { a: { type: 'string' } } },
+              ],
+            },
+          },
+        },
+        initialFormData: { c: { k: 1 } },
+        omitExtraData: true,
+      });
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { c: { k: 1 } } }), expect.anything());
+    },
+  );
+
   it('omits on each change the data of a schema applying itself again through a dependencies entry the data activates (#6052)', async () => {
     // A submit validates the data, which recurses through the entry in the validator itself, so the change is checked
     const { onChange } = createFormComponent({

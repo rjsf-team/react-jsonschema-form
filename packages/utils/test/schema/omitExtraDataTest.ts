@@ -696,6 +696,18 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         const schema: RJSFSchema = { oneOf: [{ const: { x: 1 } }, { type: 'string' }] };
         expect(omitExtraData(context, schema, schema, { x: 1, y: 2 }, shows(0))).toEqual({ x: 1, y: 2 });
       });
+      it.each<[string, unknown]>([
+        ['an object an array option', { k: 1 }],
+        ['a list an object option', ['x']],
+        ['a string an object option', 'x'],
+      ])('keeps whole %s is shown for', (_, data) => {
+        const array = { type: 'array', items: { type: 'string' } } as const;
+        const object = { type: 'object', properties: { a: { type: 'string' } } } as const;
+        const schema: RJSFSchema = {
+          oneOf: Array.isArray(data) || typeof data === 'string' ? [object, array] : [array, object],
+        };
+        expect(omitExtraData(context, schema, schema, data, shows(0))).toEqual(data);
+      });
     });
     it('drops a property whose $ref names a false definition', () => {
       const schema: RJSFSchema = {
@@ -2884,6 +2896,27 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         ],
       ])('keeps no extra key by it under %s', (_, schema, data, kept) => {
         expect(omitExtraData({ validator: miniValidator() }, schema, schema, data)).toEqual(kept);
+      });
+    });
+    describe('a dependencies entry whose trigger only a schema beside its own declares', () => {
+      const string = { type: 'string' } as const;
+      const card = { properties: { card: string }, required: ['card'] };
+      const cash = { properties: { cash: string }, required: ['cash'] };
+      const entry = { properties: { address: string }, required: ['address'] };
+      it.each<[string, RJSFSchema]>([
+        ['a oneOf option', { oneOf: [card, cash] }],
+        ['an anyOf option', { anyOf: [card, cash] }],
+        ['a then', { if: { properties: { name: { const: 'n' } } }, then: { properties: { card: string } } }],
+        ['an allOf entry beside its own properties', { allOf: [{ properties: { card: string } }] }],
+      ])('keeps the keys it declares where %s declares the trigger', (_, declaring) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { name: string },
+          dependencies: { card: entry },
+          ...declaring,
+        };
+        const data = { name: 'n', card: '1', address: 'x' };
+        expect(omitExtraData({ validator: miniValidator() }, schema, schema, data)).toEqual(data);
       });
     });
     describe('a dependentSchemas entry the form does not read', () => {

@@ -17,6 +17,7 @@ import {
   NOT_KEY,
   ONE_OF_KEY,
   PATTERN_PROPERTIES_KEY,
+  PROPERTIES_KEY,
   REF_KEY,
   RJSF_REF_CYCLE_KEY,
   THEN_KEY,
@@ -197,6 +198,10 @@ export default function omitExtraData<
      * declares no object, as `true`, `{}` or `{ required: ['b'] }` don't
      */
     entry?: boolean;
+    /** Whether the schema is an option the field of the value shows in place of its own, which holds a value of another
+     * type whole, as the field holds it: the option keeps nothing of it, and the value is still valid for the field
+     */
+    inPlace?: boolean;
   }
 
   /** The names the field that kept each object requires of it, for the objects an optional field kept */
@@ -316,7 +321,7 @@ export default function omitExtraData<
       !above &&
       !mergesAny(retrieved) &&
       isPlainContainer(retrieved) &&
-      unreadDependencies(field, retrieved, isObject(data) ? data : {}).length === 0
+      unreadDependencies(field, isObject(data) ? data : {}).length === 0
     ) {
       return keepPlain(retrieved, data, place, dropsEmpty);
     }
@@ -379,14 +384,16 @@ export default function omitExtraData<
     if (type !== getSchemaType<S>(retrieved)) {
       return whole;
     }
+    // A value of another type than the field's is dropped, unless the field is an option shown in place of the value's
+    const ofOtherType = above?.inPlace ? whole : undefined;
     if (type === 'array') {
-      return Array.isArray(data) ? omitItems(retrieved, data, place) : undefined;
+      return Array.isArray(data) ? omitItems(retrieved, data, place) : ofOtherType;
     }
     if (type !== 'object') {
       return whole;
     }
     if (!isObject(data)) {
-      return undefined;
+      return ofOtherType;
     }
     // An object beside the option it shows renders its own field, its extra keys stubbed with the option's, and the
     // option's field, each keeping the keys it renders
@@ -407,7 +414,7 @@ export default function omitExtraData<
       );
     }
     // An entry already applied to the value adds nothing, so a schema applying itself again through one ends (#6052)
-    for (const entry of unreadDependencies(field, retrieved, data).filter((applied) => !shownAbove.includes(applied))) {
+    for (const entry of unreadDependencies(field, data).filter((applied) => !shownAbove.includes(applied))) {
       ownKept = keptByEither(
         ownKept,
         keep(entry, data, place, [...shownAbove, entry], false, { isDeclared, closed, entry: true }),
@@ -452,6 +459,7 @@ export default function omitExtraData<
       isDeclared: (key) => declaredBeside(key) || declaredByOption(key),
       closed: closes(field, retrieved, above),
       entry: above?.entry,
+      inPlace: true,
     });
   }
 
@@ -475,24 +483,25 @@ export default function omitExtraData<
   }
 
   /** Returns the draft-07 `dependencies` entries of the object of `field` whose key `data` holds and the form may leave
-   * unread, as the merge plan does for a key the object doesn't declare, see `applyDependencies()` in the plan. Every
-   * entry whose key the data holds keeps the data it describes, as a form written for `dependencies` expects; one whose
-   * key the object declares, where `retrieved`, the field retrieved for the data, holds it among its `properties` as no
-   * stubbed extra key, through a `$ref` or `allOf` too, is read by the plan, which merged it into the field already
+   * unread. Every entry whose key the data holds keeps the data it describes, as a form written for `dependencies`
+   * expects. The merge plan reads an entry whose key the schema holding it declares beside it, through its own
+   * `properties`, and merged it into the field already, see `applyDependencies()` in the plan; one whose key only an
+   * option, a branch or another `allOf` entry declares it may leave unread, so the walk applies it
    */
-  function unreadDependencies(field: S, retrieved: S, data: GenericObjectType): unknown[] {
+  function unreadDependencies(field: S, data: GenericObjectType): unknown[] {
     if (!mergesAny(field)) {
       return [];
     }
     const { graph, node } = nodeOfSchema<S>(field, rootSchema);
-    const own: GenericObjectType = retrieved.properties ?? {};
     return scopeOf<S>(graph, node, 'unconditional').flatMap(({ id, raw }) => {
       // The data's keys are matched against the entries as written before the graph is asked for any entry
       const entries: unknown = Reflect.get(raw, DEPENDENCIES_KEY);
+      const declared: unknown = Reflect.get(raw, PROPERTIES_KEY);
       return Object.keys(isObject(entries) ? entries : {})
         .filter(
           (trigger) =>
-            Object.hasOwn(data, trigger) && !(Object.hasOwn(own, trigger) && isNoExtraKey(trigger, own[trigger])),
+            Object.hasOwn(data, trigger) &&
+            !(data[trigger] !== undefined && isObject(declared) && Object.hasOwn(declared, trigger)),
         )
         .flatMap((trigger) => {
           // A list of names and a boolean entry declare no key to keep
