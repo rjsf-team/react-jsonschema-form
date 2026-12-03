@@ -1,6 +1,6 @@
 ---
 title: omitExtraData prunes an object property only a branch declares
-description: "`omitExtraData()` kept the whole value of an object property that only a `then`, `else` or `dependencies` schema declares, where its parent takes extra keys, and now drops the keys that object doesn't declare. Update expected data."
+description: "`omitExtraData()` kept the whole value of a property only a `then`, `else` or `dependencies` schema declares as an object, where its parent takes extra keys or declares it untyped, and now drops the keys that object doesn't declare. Update expected data."
 packages: ['@rjsf/core', '@rjsf/utils']
 uses: [form-props, utils-api]
 schema: [defaults, additional-properties]
@@ -9,9 +9,10 @@ affects: [data]
 
 ## Detect
 
-- An object whose `additionalProperties` takes extra keys, such as `true`.
-- A property of it that only a `then`, an `else` or a `dependencies` schema declares, as an object.
-- Data that holds keys in that property's value which its `properties` don't name.
+- A property that only a `then`, an `else` or a `dependencies` schema declares as an object, where either:
+  - the object holding it takes extra keys, such as with `additionalProperties: true`, and doesn't declare the property itself; or
+  - the object holding it declares the property with no type, such as `{}` or `true`.
+- Data that holds keys in that property's value which the branch's object doesn't name in its `properties`.
 
 ## Change
 
@@ -29,6 +30,8 @@ omitExtraData({ validator }, schema, schema, { k: 'a', c: { a: 'x', z: 1 } });
 // Before: { k: 'a', c: { a: 'x', z: 1 } }
 // After: { k: 'a', c: { a: 'x' } }
 ```
+
+The same happens where the parent declares `c: {}` and takes no extra keys. A key the branch's object only lists in `required`, with no entry in its `properties`, is dropped too, so the submit then fails validation.
 
 To keep the keys, declare them in the branch's object, or give that object `additionalProperties: true`.
 
