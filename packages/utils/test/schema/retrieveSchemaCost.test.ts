@@ -950,3 +950,33 @@ describe('a view kept for other data', () => {
     });
   });
 });
+
+describe("a dependency's oneOf option checked by the value of its key", () => {
+  const schemaWith = (declaration: RJSFSchema): RJSFSchema => ({
+    type: 'object',
+    definitions: { p: { const: 'p' } },
+    properties: { kind: { type: 'string' } },
+    dependencies: {
+      kind: {
+        oneOf: [
+          { properties: { kind: declaration, p: { type: 'string' } } },
+          { properties: { kind: { const: 'q' }, q: { type: 'string' } } },
+        ],
+      },
+    },
+  });
+  /** The validator calls retrieving a second row makes, whose key holds the first row's value */
+  const callsForSecondRow = (schema: RJSFSchema) => {
+    const validator = miniValidator();
+    retrieveSchema({ validator }, schema, schema, { kind: 'p', x: 1 });
+    const before = validator.calls;
+    retrieveSchema({ validator }, schema, schema, { kind: 'p', x: 2 });
+    return validator.calls - before;
+  };
+  it('is reused for a declaration reached through a $ref', () => {
+    expect(callsForSecondRow(schemaWith({ $ref: '#/definitions/p' }))).toBe(0);
+  });
+  it('is made again for a declaration that may read another key through $data', () => {
+    expect(callsForSecondRow(schemaWith({ const: 'p', not: { const: { $data: '1/x' } } }))).toBeGreaterThan(0);
+  });
+});

@@ -415,6 +415,18 @@ function mayHoldDataRef(properties: object): boolean {
   }
 }
 
+/** Returns whether the declarations of the property `key` the option `id` holds read only the value at `key`: each
+ * holds no Ajv `$data`, the one keyword that reads another key of the data. A declaration that is a `$ref` is read
+ * where it points; one holding any other reference may reach a `$data`, so it doesn't count
+ */
+function readsOnlyOwnValue<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, id: NodeId, key: string): boolean {
+  return declaredProperties(graph, id, key).every((declaration) => {
+    const node = graph.node(declaration);
+    const target = node.kind === 'schema' && node.pureRef && node.ref !== undefined ? graph.node(node.ref) : node;
+    return target.kind !== 'schema' || !mayHoldDataRef(target.raw);
+  });
+}
+
 /** Returns the answer `condition` gives every value, where it gives all the same one: `{}`, or a `$ref` whose
  * chain of aliases reaches `true`, `false` or `{}`. Such an `if` decides an empty field's branch too, and needs no
  * validator to say, nor a precompiled one to have a function for the schema it reads as.
@@ -2255,9 +2267,11 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       .filter((option) => {
         const condition = dependencyCondition(this.graph, option, key);
         const site = `dependency:${option}:${key}`;
-        // The condition declares the one property `key`, so it is checked by that key's value: a kept view's replay of
-        // the check (see `holdsFor()`) and the build after it then ask the validator once between them
-        return condition !== undefined && this.holds(site, condition, site, undefined, [key]);
+        // The condition declares the one property `key`, so it is checked by that key's value, unless the option's
+        // declaration of it may hold Ajv's `$data`, which reads another key: a kept view's replay of the check (see
+        // `holdsFor()`) and the build after it then ask the validator once between them
+        const reads = readsOnlyOwnValue(this.graph, option, key) ? [key] : undefined;
+        return condition !== undefined && this.holds(site, condition, site, undefined, reads);
       });
     if (valid.length !== 1) {
       logOnce(`ignoring oneOf in dependencies of "${key}" because there isn't exactly one subschema that is valid`);
