@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  createSchemaUtils,
   fieldPathToList,
   getRenderedOptionSchema,
   isPlainObject,
@@ -13,6 +14,7 @@ import type {
   CustomValidator,
   DefaultFormStateBehavior,
   FieldProps,
+  RegistryFieldsType,
   RJSFSchema,
   UiSchema,
 } from '@rjsf/utils';
@@ -6853,6 +6855,37 @@ describe('the option of its own a custom OneOfField shows in place of one it hid
       },
     },
   });
+  // A parent that sends every change below it as its own value whole
+  function SendingWhole(props: FieldProps) {
+    const { ObjectField } = props.registry.fields;
+    const onChange: FieldProps['onChange'] = (value, fieldPath, ...rest) => {
+      const whole = structuredClone(props.formData ?? {});
+      setByPath(whole, fieldPathToList(fieldPath), value);
+      props.onChange(whole, ROOT_FIELD_PATH, ...rest);
+    };
+    return <ObjectField {...props} onChange={onChange} />;
+  }
+  // A list of objects declaring `p`, which a default fills, or `q`, which none does
+  const rows = (key: 'p' | 'q'): RJSFSchema => ({
+    type: 'array',
+    items: { type: 'object', properties: { [key]: { type: 'string', ...(key === 'p' && { default: 'dp' }) } } },
+  });
+  // X shown in A's place, each declaring a list `t` of its own
+  const withListOf = (hidden: RJSFSchema, shown: RJSFSchema): { schema: RJSFSchema; fields: RegistryFieldsType } => ({
+    schema: {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            { title: 'A', properties: { t: hidden } },
+            { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] },
+          ],
+        },
+      },
+    },
+    fields: { OneOfField: inPlaceOf({ title: 'X', properties: { e: { type: 'string' }, t: shown } }) },
+  });
   const schema = schemaWith({ type: 'string', default: 'dx' });
   const OneOfField = inPlaceOf({ title: 'X', properties: { e: { type: 'string' } } });
 
@@ -6929,6 +6962,663 @@ describe('the option of its own a custom OneOfField shows in place of one it hid
     },
   );
 
+  it.each<[string, RJSFSchema, RJSFSchema, unknown, string, object]>([
+    ['an item', rows('p'), rows('q'), [{}], '#root_thing_e', { e: 'a', t: [{}] }],
+    ['the item edited', rows('p'), rows('q'), [{}], '#root_thing_t_0_q', { t: [{ q: 'a' }] }],
+    [
+      'an item beside one holding its own value',
+      rows('p'),
+      rows('q'),
+      [{ p: 'mine' }, {}],
+      '#root_thing_e',
+      { e: 'a', t: [{ p: 'mine' }, {}] },
+    ],
+    [
+      'a list inside an item',
+      { type: 'array', items: { type: 'object', properties: { s: rows('p') } } },
+      { type: 'array', items: { type: 'object', properties: { s: rows('q') } } },
+      [{ s: [{}] }],
+      '#root_thing_e',
+      { e: 'a', t: [{ s: [{}] }] },
+    ],
+    [
+      'a list of lists',
+      { type: 'array', items: rows('p') },
+      { type: 'array', items: rows('q') },
+      [[{}]],
+      '#root_thing_e',
+      { e: 'a', t: [[{}]] },
+    ],
+    [
+      'more items than the option shown takes',
+      rows('p'),
+      { ...rows('q'), maxItems: 1 },
+      [{}, { p: 'mine' }],
+      '#root_thing_e',
+      { e: 'a', t: [{}, { p: 'mine' }] },
+    ],
+    [
+      'plain values equal to the hidden option’s item default',
+      { type: 'array', items: { type: 'string', default: 'd' } },
+      { type: 'array', items: { type: 'string', default: 'n' } },
+      ['d', 'z'],
+      '#root_thing_e',
+      { e: 'a', t: ['d', 'z'] },
+    ],
+    [
+      'plain values the option shown can’t hold',
+      { type: 'array', items: { type: 'string', default: 'd' } },
+      { type: 'array', items: { type: 'number' } },
+      ['d', 'z'],
+      '#root_thing_e',
+      { e: 'a', t: ['d', 'z'] },
+    ],
+    [
+      'items past a tuple the option shown closes',
+      rows('p'),
+      { type: 'array', items: [{ type: 'object', properties: { q: { type: 'string' } } }], additionalItems: false },
+      [{}, { p: 'mine' }],
+      '#root_thing_e',
+      { e: 'a', t: [{}, { p: 'mine' }] },
+    ],
+    [
+      'an item the hidden option fills by another value it holds',
+      {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { k: { type: 'string' } },
+          if: { properties: { k: { const: 'a' } }, required: ['k'] },
+          then: { properties: { p: { type: 'string', default: 'dp' } } },
+        },
+      },
+      { type: 'array', items: { type: 'object', properties: { k: { type: 'string' } } } },
+      [{ k: 'a' }],
+      '#root_thing_e',
+      { e: 'a', t: [{ k: 'a' }] },
+    ],
+  ])(
+    'drops what the hidden option filled in a loaded array both options declare, and keeps its items, for %s',
+    async (_what, hidden, shown, t, at, expected) => {
+      const { node, onChange } = createFormComponent({
+        ...withListOf(hidden, shown),
+        formData: { thing: { t } },
+      });
+
+      await user.type(elementOf(node, at), 'a');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: expected });
+    },
+  );
+
+  it('drops the items the hidden option’s default filled that the option shown can’t hold when the user edits one', async () => {
+    const { node, onChange } = createFormComponent({
+      ...withListOf(
+        { type: 'array', items: { type: 'string' }, default: ['d', 'z'] },
+        { type: 'array', items: { type: 'number' } },
+      ),
+      formData: { thing: {} },
+    });
+
+    await user.type(elementOf(node, '#root_thing_t_0'), '1');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { t: ['d1'] } });
+  });
+
+  it('keeps what the form loaded in a row and in the copy the user makes of it as the first edit', async () => {
+    const { node, onChange } = createFormComponent({
+      ...withListOf(rows('p'), rows('q')),
+      uiSchema: { thing: { t: { 'ui:copyable': true } } },
+      formData: { thing: { t: [{ p: 'mine', q: 'r' }] } },
+    });
+
+    await user.click(elementOf(node, '.rjsf-array-item-copy'));
+
+    const row = { p: 'mine', q: 'r' };
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { t: [row, row] } });
+  });
+
+  it.each<[string, RJSFSchema, object, object[]]>([
+    ['a loaded list', rows('p'), { t: [{}] }, [{}]],
+    ['a list the hidden option filled', { ...rows('p'), default: [{ p: 'a' }] }, {}, [{}]],
+  ])('keeps all of a row a custom field adds to %s as the first edit', async (_what, hidden, thing, kept) => {
+    const row = { p: 'mine', q: 'r' };
+    const Adding = ({ formData, fieldPath, onChange }: FieldProps) => (
+      <button type='button' id='add' onClick={() => onChange([...(formData as object[]), row], fieldPath)}>
+        Add
+      </button>
+    );
+    const { node, onChange } = createFormComponent({
+      ...withListOf(hidden, rows('q')),
+      uiSchema: { thing: { t: { 'ui:field': Adding } } },
+      formData: { thing },
+    });
+
+    await user.click(elementOf(node, '#add'));
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { t: [...kept, row] } });
+  });
+
+  it('drops what the hidden option filled in a row it filled whole and in the copy the user makes of it', async () => {
+    const { node, onChange } = createFormComponent({
+      ...withListOf({ ...rows('p'), default: [{ p: 'a' }] }, rows('q')),
+      uiSchema: { thing: { t: { 'ui:copyable': true } } },
+      formData: { thing: {} },
+    });
+
+    await user.click(elementOf(node, '.rjsf-array-item-copy'));
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { t: [{}, {}] } });
+  });
+
+  it('drops the hidden option’s defaults where a parent hands the field data of its own', async () => {
+    function FillingIn(props: FieldProps) {
+      const { ObjectField } = props.registry.fields;
+      const thing: unknown = isPlainObject(props.formData) ? props.formData.thing : undefined;
+      const formData = useMemo(() => ({ thing: { note: '', ...(isPlainObject(thing) && thing) } }), [thing]);
+      return <ObjectField {...props} formData={formData} />;
+    }
+    const { node, onChange } = createFormComponent({
+      schema,
+      uiSchema: { 'ui:field': FillingIn },
+      fields: { OneOfField },
+      formData: { thing: {} },
+    });
+
+    await user.type(elementOf(node, '#root_thing_e'), 'a');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'a' } });
+  });
+
+  it('drops the hidden option’s defaults where a change made in the same event refilled the field', async () => {
+    const changeE = vi.fn();
+    const E = ({ fieldPath, onChange }: FieldProps) => {
+      changeE.mockImplementation(() => onChange('b', fieldPath));
+      return null;
+    };
+    const ChangingBoth = (props: FieldProps) => {
+      const { ObjectField } = props.registry.fields;
+      const changeBoth = () => {
+        props.onChange('z', toFieldPath('other'));
+        changeE();
+      };
+      return (
+        <>
+          <button type='button' id='both' onClick={changeBoth}>
+            Both
+          </button>
+          <ObjectField {...props} />
+        </>
+      );
+    };
+    const { node, onChange } = createFormComponent({
+      schema: {
+        ...schema,
+        properties: { ...schema.properties, other: { type: 'string' } },
+        if: { properties: { other: { const: 'z' } }, required: ['other'] },
+        then: { properties: { thing: { properties: { w: { type: 'string', default: 'dw' } } } } },
+      },
+      uiSchema: { 'ui:field': ChangingBoth, thing: { e: { 'ui:field': E } } },
+      fields: { OneOfField },
+      formData: { thing: {} },
+    });
+
+    await user.click(elementOf(node, '#both'));
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'b', w: 'dw' }, other: 'z' });
+  });
+
+  it.each<[string, RJSFSchema, unknown, object[]]>([
+    [
+      'a condition fills one item by another',
+      {
+        type: 'object',
+        properties: { s: { type: 'array', items: { type: 'object', properties: { p: { type: 'string' } } } } },
+        if: { properties: { s: { contains: { properties: { p: { const: 'x' } }, required: ['p'] } } } },
+        then: { properties: { s: { items: { properties: { p: { default: 'dp' } } } } } },
+      },
+      [{ s: [{ p: 'x' }, {}] }],
+      [{ s: [{ p: 'x' }, {}] }],
+    ],
+    ...Object.entries<(reading: RJSFSchema) => RJSFSchema>({
+      'in the branch of another': (reading) => ({ if: { required: ['s'] }, then: reading }),
+      'in an allOf': (reading) => ({ allOf: [reading] }),
+      'in a dependency': (reading) => ({ dependencies: { s: reading } }),
+      'that negates one': ({ if: condition, then }) => ({ if: { not: { not: condition } }, then }),
+      'by an allOf of its own': ({ if: condition, then }) => ({ if: { allOf: [condition as RJSFSchema] }, then }),
+      'by a pattern': ({ if: condition, then }) => ({
+        if: { patternProperties: { '^s$': (condition as RJSFSchema).properties?.s as RJSFSchema } },
+        then,
+      }),
+    }).map<[string, RJSFSchema, unknown, object[]]>(([how, wrap]) => [
+      `a condition ${how} fills one item by another`,
+      {
+        type: 'object',
+        properties: { s: { type: 'array', items: { type: 'object', properties: { p: { type: 'string' } } } } },
+        ...wrap({
+          if: { properties: { s: { contains: { properties: { p: { const: 'x' } }, required: ['p'] } } } },
+          then: { properties: { s: { items: { properties: { p: { default: 'dp' } } } } } },
+        }),
+      },
+      [{ s: [{ p: 'x' }, {}] }],
+      [{ s: [{ p: 'x' }, {}] }],
+    ]),
+    [
+      'the items show options of their own',
+      {
+        type: 'object',
+        oneOf: ['a', 'b'].map((k) => ({
+          title: k,
+          properties: {
+            s: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: { k: { type: 'string', enum: [k] }, p: { type: 'string', default: `d${k}` } },
+                required: ['k'],
+              },
+            },
+          },
+        })),
+      },
+      [{ s: [{ k: 'a' }] }, { s: [{ k: 'b' }] }],
+      [{ s: [{ k: 'a' }] }, { s: [{ k: 'b' }] }],
+    ],
+  ])(
+    'drops what the hidden option filled in the lists of a loaded list where %s',
+    async (_what, items, t, expected) => {
+      const shownItem: RJSFSchema = {
+        type: 'object',
+        properties: { s: { type: 'array', items: { type: 'object', properties: { k: { type: 'string' } } } } },
+      };
+      const { node, onChange } = createFormComponent({
+        ...withListOf({ type: 'array', items }, { type: 'array', items: shownItem }),
+        formData: { thing: { t } },
+      });
+
+      await user.type(elementOf(node, '#root_thing_e'), 'a');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'a', t: expected } });
+    },
+  );
+
+  it.each<[string, RJSFSchema]>([
+    ['without a condition above it', {}],
+    [
+      'with a condition above it that reads another field',
+      { if: { properties: { z: { const: 'k' } }, required: ['z'] } },
+    ],
+    ['with a dependency above it', { dependencies: { z: { properties: { w: { type: 'string' } } } } }],
+  ])('fills the form no more often for more rows of a loaded list that hold lists %s', async (_what, above) => {
+    const schemaUtils: object = Object.getPrototypeOf(createSchemaUtils({ validator: customizeValidator() }, {}));
+    const fill = vi.spyOn(schemaUtils as ReturnType<typeof createSchemaUtils>, 'getDefaultFormState');
+    const fillsFor = async (count: number) => {
+      const list = (inner: RJSFSchema): RJSFSchema => ({
+        type: 'array',
+        items: { type: 'object', properties: { s: inner } },
+      });
+      const { schema: listSchema, fields } = withListOf(list(rows('p')), list(rows('q')));
+      const { node, unmount } = createFormComponent({
+        schema: { ...listSchema, ...above },
+        fields,
+        // Renders no row, so only the form fills
+        uiSchema: { thing: { t: { 'ui:field': () => null } } },
+        formData: { thing: { t: Array.from({ length: count }, () => ({ s: [{}] })) } },
+      });
+      fill.mockClear();
+      await user.type(elementOf(node, '#root_thing_e'), 'a');
+      unmount();
+      // The walk also asks for the default of each field alone
+      return fill.mock.calls.filter(([schema]) => schema.properties?.thing).length;
+    };
+
+    try {
+      const fills = await fillsFor(3);
+      expect(fills).toBeGreaterThan(0);
+      expect(await fillsFor(12)).toBe(fills);
+    } finally {
+      fill.mockRestore();
+    }
+  });
+
+  it.each<[string, (choices: RJSFSchema) => RJSFSchema, unknown, unknown]>([
+    ['an object', (choices) => choices, { k: '2' }, { k: '2' }],
+    ['an object holding its own value', (choices) => choices, { k: '2', p: 'mine' }, { k: '2', p: 'mine' }],
+    [
+      'the items of a list',
+      (choices) => ({ type: 'array', items: choices }),
+      [{ k: '1' }, { k: '2' }, { k: '2', p: 'mine' }],
+      [{ k: '1' }, { k: '2' }, { k: '2', p: 'mine' }],
+    ],
+  ])('drops what the hidden option filled by the choice shown in %s', async (_what, wrap, t, expected) => {
+    const choices: RJSFSchema = {
+      type: 'object',
+      oneOf: ['1', '2'].map((k) => ({
+        title: k,
+        properties: { k: { type: 'string', enum: [k] }, p: { type: 'string', default: `p${k}` } },
+        required: ['k'],
+      })),
+    };
+    const { node, onChange } = createFormComponent({
+      ...withListOf(wrap(choices), wrap({ type: 'object', properties: { k: { type: 'string' } } })),
+      formData: { thing: { t } },
+    });
+
+    await user.type(elementOf(node, '#root_thing_e'), 'a');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'a', t: expected } });
+  });
+
+  it('drops what the hidden option filled in list items whose choices are told apart by what it filled', async () => {
+    const items: RJSFSchema = {
+      type: 'object',
+      oneOf: ['a', 'b'].map((p) => ({
+        title: p,
+        properties: { p: { type: 'string', enum: [p], default: p } },
+        required: ['p'],
+      })),
+    };
+    const { node, onChange } = createFormComponent({
+      ...withListOf({ type: 'array', items }, rows('q')),
+      formData: { thing: { t: [{ p: 'a' }, { p: 'mine' }, { p: 'b' }] } },
+    });
+
+    await user.type(elementOf(node, '#root_thing_e'), 'a');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'a', t: [{}, { p: 'mine' }, {}] } });
+  });
+
+  it('drops what the hidden option fills by another value the data holds', async () => {
+    const { node, onChange } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: {
+          thing: {
+            type: 'object',
+            oneOf: [
+              {
+                title: 'A',
+                properties: { k: { type: 'string' } },
+                if: { properties: { k: { const: 'a' } }, required: ['k'] },
+                then: { properties: { p: { type: 'string', default: 'dp' }, s: { type: 'string', default: 'ds' } } },
+              },
+              { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] },
+            ],
+          },
+        },
+      },
+      fields: {
+        OneOfField: inPlaceOf({ title: 'X', properties: { e: { type: 'string' }, k: { type: 'string' } } }),
+      },
+      formData: { thing: { k: 'a', s: 'saved' } },
+    });
+
+    await user.type(elementOf(node, '#root_thing_e'), 'b');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'b', k: 'a', s: 'saved' } });
+  });
+
+  describe('where a parent changes the items of an array in its own value', () => {
+    const choices = (key: string): RJSFSchema => ({
+      type: 'object',
+      oneOf: [1, 2, 3].map((n) => ({ title: `${key}${n}`, properties: { v: { type: 'string' } } })),
+    });
+    const tuple: RJSFSchema = { type: 'array', items: [choices('a'), choices('b')] };
+    const withRest: RJSFSchema = { ...tuple, additionalItems: choices('c') };
+    const prefixTuple: RJSFSchema = { type: 'array', prefixItems: [choices('a'), choices('b')] };
+    const pq = [{ v: 'p' }, { v: 'q' }];
+    type Change = (list: unknown[]) => unknown[];
+    const swap: Change = ([first, second, ...rest]) => [second, first, ...rest];
+    const draft2020 = { validator: customizeValidator({ AjvClass: Ajv2020 }) };
+
+    // `picked` is the option picked at each select beside the items, `expected` what each select shows after the change
+    const cases: {
+      what: string;
+      list: RJSFSchema;
+      data?: unknown[];
+      change?: Change;
+      picked?: string[];
+      expected: string[];
+      props?: object;
+    }[] = [
+      { what: 'a tuple whose values it swaps', list: tuple, expected: ['1', '2'] },
+      {
+        what: 'a tuple of equal items whose values it swaps',
+        list: { type: 'array', items: [choices('a'), choices('a')] },
+        expected: ['1', '2'],
+      },
+      {
+        what: 'a tuple it copies one value of and changes another',
+        list: tuple,
+        change: ([, second]) => [second, { v: 'new' }],
+        expected: ['1', '2'],
+      },
+      {
+        what: 'a tuple it removes the first value of',
+        list: tuple,
+        change: ([, second]) => [second],
+        expected: ['1'],
+      },
+      {
+        what: 'a tuple with items past it whose fixed values it swaps',
+        list: withRest,
+        data: [...pq, { v: 'r' }],
+        picked: ['1', '2', '1'],
+        expected: ['1', '2', '1'],
+      },
+      {
+        what: 'a tuple with items past it whose values past it it swaps',
+        list: withRest,
+        data: [...pq, { v: 'r' }, { v: 's' }],
+        change: ([first, second, third, fourth]) => [first, second, fourth, third],
+        picked: ['1', '2', '1', '2'],
+        expected: ['1', '2', '1', '2'],
+      },
+      {
+        what: 'a prefixItems tuple whose values it swaps',
+        list: prefixTuple,
+        expected: ['1', '2'],
+        props: draft2020,
+      },
+      {
+        what: 'a tuple a $ref names whose values it swaps',
+        list: { $ref: '#/definitions/tuple' },
+        expected: ['1', '2'],
+      },
+      {
+        what: 'a tuple an allOf declares whose values it swaps',
+        list: { allOf: [tuple] },
+        expected: ['1', '2'],
+      },
+      {
+        what: 'a tuple a then declares whose values it swaps',
+        list: { type: 'array', if: { minItems: 1 }, then: { items: tuple.items } },
+        expected: ['1', '2'],
+      },
+      {
+        what: 'a tuple that is an item of a list whose values it swaps',
+        list: { type: 'array', items: tuple },
+        data: [pq],
+        change: ([inner]) => [swap(inner as unknown[])],
+        expected: ['1', '2'],
+      },
+      {
+        what: 'a list whose values it swaps',
+        list: { type: 'array', items: choices('a') },
+        expected: ['2', '1'],
+      },
+      {
+        what: 'a list that is an item of a tuple whose values it swaps',
+        list: { type: 'array', items: [{ type: 'array', items: choices('a') }] },
+        data: [pq],
+        change: ([inner]) => [swap(inner as unknown[])],
+        expected: ['2', '1'],
+      },
+    ];
+    const optionCases: typeof cases = [
+      {
+        what: 'a tuple a listed option holds whose values it swaps',
+        list: {
+          oneOf: [
+            { title: 'Tuple', ...tuple },
+            { title: 'Text', type: 'string' },
+          ],
+        },
+        expected: ['0', '1', '2'],
+      },
+      {
+        what: 'a tuple a custom field’s own option holds whose values it swaps',
+        list: {
+          oneOf: [
+            { title: 'A', type: 'array', items: choices('a') },
+            { title: 'B', type: 'string' },
+          ],
+        },
+        expected: ['0', '1', '2'],
+        props: { fields: { OneOfField: inPlaceOf({ title: 'X', ...tuple }) } },
+      },
+      {
+        what: 'a list a custom field’s own option holds in place of a tuple whose values it swaps',
+        list: {
+          oneOf: [
+            { title: 'A', ...tuple },
+            { title: 'B', type: 'string' },
+          ],
+        },
+        expected: ['0', '2', '1'],
+        props: { fields: { OneOfField: inPlaceOf({ title: 'X', type: 'array', items: choices('x') }) } },
+      },
+      ...Object.entries<RJSFSchema>({
+        'names by $ref': { $ref: '#/definitions/tuple' },
+        'declares in an allOf': { allOf: [tuple] },
+      }).map(([how, own]) => ({
+        what: `a tuple a custom field’s own option ${how} whose values it swaps`,
+        list: {
+          oneOf: [
+            { title: 'A', type: 'array', items: choices('a') },
+            { title: 'B', type: 'string' },
+          ],
+        } satisfies RJSFSchema,
+        expected: ['0', '1', '2'],
+        props: { fields: { OneOfField: inPlaceOf({ title: 'X', ...own }) } },
+      })),
+      {
+        what: 'a tuple an option of a listed option holds whose values it swaps',
+        list: {
+          oneOf: [
+            {
+              title: 'Outer',
+              oneOf: [
+                { title: 'Tuple', ...tuple },
+                { title: 'Text', type: 'string' },
+              ],
+            },
+            { title: 'Number', type: 'number' },
+          ],
+        },
+        expected: ['0', '0', '1', '2'],
+      },
+    ];
+    it.each([...cases, ...optionCases])(
+      'keeps the options shown at the indexes of a tuple, and on the items of a list, in $what',
+      async ({ list, data = pq, change = swap, picked = ['1', '2'], expected, props }) => {
+        function Changing({ formData, onChange, ...rest }: FieldProps<{ list: unknown[] }>) {
+          const { ObjectField } = rest.registry.fields;
+          const send = () => onChange({ list: change(formData?.list ?? []) }, ROOT_FIELD_PATH);
+          return (
+            <>
+              <ObjectField {...rest} formData={formData} onChange={onChange} />
+              <button type='button' className='change' onClick={send}>
+                Change
+              </button>
+            </>
+          );
+        }
+        const { node } = createFormComponent({
+          schema: { type: 'object', definitions: { tuple }, properties: { list } },
+          uiSchema: { 'ui:field': Changing },
+          formData: { list: data },
+          ...props,
+        });
+        const selects = () => Array.from(node.querySelectorAll('select'));
+        const before = selects().length - picked.length;
+        await picked.reduce(
+          (done, option, index) => done.then(() => user.selectOptions(selects()[before + index], option)),
+          Promise.resolve(),
+        );
+        expect(
+          selects()
+            .slice(before)
+            .map(({ value }) => value),
+        ).toEqual(picked);
+
+        await user.click(elementOf(node, '.change'));
+
+        expect(selects().map(({ value }) => value)).toEqual(expected);
+      },
+    );
+  });
+
+  it('drops the hidden option’s defaults where a parent sends an edit that makes an item equal a later one', async () => {
+    const { node, onChange } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { list: { type: 'array', items: schema.properties?.thing as RJSFSchema } },
+      },
+      uiSchema: { 'ui:field': SendingWhole },
+      fields: { OneOfField },
+      formData: { list: [{ e: 'q' }, { e: 'qa' }] },
+    });
+
+    await user.type(elementOf(node, '#root_list_0_e'), 'a');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ list: [{ e: 'qa' }, { e: 'qa', x: 'dx' }] });
+  });
+
+  it.each<[string, object, object]>([
+    ['', {}, {}],
+    [
+      ' and the form rewrote data elsewhere',
+      { transformChange: (next: unknown) => (isPlainObject(next) ? { ...next, stamp: 1 } : next) },
+      { stamp: 1 },
+    ],
+  ])(
+    'drops the hidden option’s defaults on the next edit inside the field where a change outside it refilled it after a parent dropped the first%s',
+    async (_what, props, rewritten) => {
+      let dropped = false;
+      function DroppingFirst(props: FieldProps) {
+        const { ObjectField } = props.registry.fields;
+        const onChange: FieldProps['onChange'] = (value, fieldPath, ...rest) => {
+          if (!dropped && fieldPath.startsWith('thing')) {
+            dropped = true;
+            return;
+          }
+          props.onChange(value, fieldPath, ...rest);
+        };
+        return <ObjectField {...props} onChange={onChange} />;
+      }
+      const { node, onChange } = createFormComponent({
+        schema: {
+          ...schema,
+          properties: { ...schema.properties, other: { type: 'string' } },
+          if: { properties: { other: { const: 'z' } }, required: ['other'] },
+          then: { properties: { thing: { properties: { w: { type: 'string', default: 'dw' } } } } },
+        },
+        ...props,
+        uiSchema: { 'ui:field': DroppingFirst },
+        fields: { OneOfField },
+        formData: { thing: {} },
+      });
+      await user.type(elementOf(node, '#root_thing_e'), 'a');
+      expect(dropped).toBe(true);
+      await user.type(elementOf(node, '#root_other'), 'z');
+
+      await user.type(elementOf(node, '#root_thing_e'), 'b');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'b', w: 'dw' }, other: 'z', ...rewritten });
+    },
+  );
+
   it('judges no edit outside the field as a switch from the hidden option where a parent dropped the edit that learned the option, but the next edit inside it', async () => {
     // Drops the first change below `thing`, after `SchemaField` learned the option the edit was made in
     let dropped = false;
@@ -6962,15 +7652,6 @@ describe('the option of its own a custom OneOfField shows in place of one it hid
   });
 
   it('drops the hidden option’s defaults where a parent sends the edit at its own path', async () => {
-    function SendingWhole(props: FieldProps) {
-      const { ObjectField } = props.registry.fields;
-      const onChange: FieldProps['onChange'] = (value, fieldPath, ...rest) => {
-        const whole = structuredClone(props.formData ?? {});
-        setByPath(whole, fieldPathToList(fieldPath), value);
-        props.onChange(whole, ROOT_FIELD_PATH, ...rest);
-      };
-      return <ObjectField {...props} onChange={onChange} />;
-    }
     const { node, onChange } = createFormComponent({
       schema,
       uiSchema: { 'ui:field': SendingWhole },
@@ -7220,33 +7901,141 @@ describe('the option of its own a custom OneOfField shows in place of one it hid
       },
     );
 
-    it('keeps another item’s data when a parent sends the move at its own path', async () => {
-      function SendingWhole(props: FieldProps) {
-        const { ObjectField } = props.registry.fields;
-        const onChange: FieldProps['onChange'] = (value, fieldPath, ...rest) => {
-          const whole = structuredClone(props.formData ?? {});
-          setByPath(whole, fieldPathToList(fieldPath), value);
-          props.onChange(whole, ROOT_FIELD_PATH, ...rest);
-        };
-        return <ObjectField {...props} onChange={onChange} />;
-      }
+    it.each<[string, string, number, object[], string, object[]]>([
+      [
+        'a move',
+        'move-up',
+        1,
+        [{ y: 'keep', x: 'loaded' }, { e: 'q' }],
+        '#root_list_1_e',
+        [
+          { e: 'q', x: 'dx' },
+          { y: 'keep', x: 'loaded' },
+        ],
+      ],
+      [
+        'a move of an item holding the hidden option’s default',
+        'move-up',
+        1,
+        [{ y: 'keep', x: 'dx' }, { e: 'q' }],
+        '#root_list_1_e',
+        [
+          { e: 'q', x: 'dx' },
+          { y: 'keep', x: 'dx' },
+        ],
+      ],
+      [
+        'a move down',
+        'move-down',
+        0,
+        [{ e: 'q' }, { y: 'keep', x: 'dx' }],
+        '#root_list_0_e',
+        [
+          { y: 'keep', x: 'dx' },
+          { e: 'q', x: 'dx' },
+        ],
+      ],
+      [
+        'a removal',
+        'remove',
+        0,
+        [{ y: 'first' }, { e: 'q' }, { y: 'keep', x: 'dx' }],
+        '#root_list_1_e',
+        [
+          { e: 'q', x: 'dx' },
+          { y: 'keep', x: 'dx' },
+        ],
+      ],
+    ])(
+      'keeps another item’s data when a parent sends %s at its own path',
+      async (_what, button, at, list, edited, expected) => {
+        const { node, onChange } = createFormComponent({
+          schema: listSchema,
+          uiSchema: { 'ui:field': SendingWhole },
+          fields: { OneOfField },
+          formData: { list },
+          transformChange: refusing,
+        });
+        await user.type(elementOf(node, edited), '1');
+
+        await user.click(node.querySelectorAll<HTMLElement>(`.rjsf-array-item-${button}`)[at]);
+
+        expect(onChange.mock.lastCall?.[0].formData).toEqual({ list: expected });
+
+        const moved = expected.findIndex((item) => 'e' in item);
+        await user.type(elementOf(node, `#root_list_${moved}_e`), 'z');
+
+        expect(onChange.mock.lastCall?.[0].formData).toEqual({
+          list: expected.map((item, index) => (index === moved ? { e: 'qz' } : item)),
+        });
+      },
+    );
+
+    it.each<[string, string, number, object[], number, object[]]>([
+      ['moves', 'move-up', 1, [{ e: 'p' }, { e: 'q' }], 0, [{ e: 'qz' }, { e: 'p!' }]],
+      ['removes', 'remove', 0, [{ e: 'p' }, { e: 'q' }], 0, [{ e: 'qz' }]],
+    ])(
+      'drops the hidden option’s defaults on the first edit of an item a parent’s whole value %s to an edited item’s index',
+      async (_what, button, at, list, typedIn, expected) => {
+        const { node, onChange } = createFormComponent({
+          schema: listSchema,
+          uiSchema: { 'ui:field': SendingWhole },
+          fields: { OneOfField },
+          formData: { list },
+        });
+        await user.type(elementOf(node, '#root_list_0_e'), '!');
+        await user.click(node.querySelectorAll<HTMLElement>(`.rjsf-array-item-${button}`)[at]);
+
+        await user.type(elementOf(node, `#root_list_${typedIn}_e`), 'z');
+
+        expect(onChange.mock.lastCall?.[0].formData).toEqual({ list: expected });
+      },
+    );
+
+    it('keeps the edited state of an item where the form refuses a move a parent sends whole', async () => {
+      let refuses = false;
       const { node, onChange } = createFormComponent({
         schema: listSchema,
         uiSchema: { 'ui:field': SendingWhole },
         fields: { OneOfField },
-        formData: { list: [{ y: 'keep', x: 'loaded' }, { e: 'q' }] },
-        transformChange: refusing,
+        formData: { list: [{ e: 'p' }, { e: 'q' }] },
+        transformChange: (next: unknown, previous: unknown) => (refuses ? previous : next),
+      });
+      await user.type(elementOf(node, '#root_list_0_e'), '!');
+      refuses = true;
+      await user.click(node.querySelectorAll<HTMLElement>('.rjsf-array-item-move-up')[1]);
+      refuses = false;
+
+      await user.type(elementOf(node, '#root_list_1_e'), 'z');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ list: [{ e: 'p!' }, { e: 'qz' }] });
+    });
+
+    it.each<
+      [string, (list: object[], ref: ReturnType<typeof createFormRef>, rerender: (props: object) => void) => void]
+    >([
+      ['setFieldValue()', (list, ref) => act(() => handleOf(ref).setFieldValue('list', list))],
+      ['new formData', (list, _ref, rerender) => rerender({ formData: { list } })],
+    ])('keeps another item’s data on its first edit after %s put it where the item was', async (_what, replace) => {
+      const ref = createFormRef();
+      const props = { schema: listSchema, fields: { OneOfField }, transformChange: refusing, ref };
+      const { node, onChange, rerender } = createFormComponent({
+        ...props,
+        formData: { list: [{ y: 'keep', x: 'dx' }, { e: 'q' }] },
       });
       await user.type(elementOf(node, '#root_list_1_e'), '1');
-
-      await user.click(node.querySelectorAll<HTMLElement>('.rjsf-array-item-move-up')[1]);
-
-      expect(onChange.mock.lastCall?.[0].formData).toEqual({
-        list: [
+      replace(
+        [
           { e: 'q', x: 'dx' },
-          { y: 'keep', x: 'loaded' },
+          { y: 'keep', x: 'dx' },
         ],
-      });
+        ref,
+        (more) => rerender({ ...props, ...more }),
+      );
+
+      await user.type(elementOf(node, '#root_list_1_y'), '!');
+
+      expect(onChange.mock.lastCall?.[0].formData.list[1]).toEqual({ y: 'keep!', x: 'dx' });
     });
 
     it.each([

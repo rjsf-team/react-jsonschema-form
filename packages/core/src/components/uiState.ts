@@ -3,11 +3,13 @@ import {
   constrainsValue,
   deepEquals,
   DEFAULT_KEY,
+  fieldPathFromList,
   fieldPathToList,
   getByPath,
   getDiscriminatorFieldFromSchema,
   getOptionSelectorSchema,
   getOptionSelectorValue,
+  getPrefixLength,
   getRenderedOptionSchema,
   isValidOption,
   getXxxOfOptions,
@@ -654,8 +656,11 @@ function fieldWalk<T, S extends StrictRJSFSchema, F extends FormContextType>(
     const view = schemaUtils.retrieveSchema(field, fieldData);
     const xxxOf = getXxxOfOptions<S>(view);
     const options = xxxOf && retrievedOptionsOf<T, S, F>(schemaUtils, view, fieldData);
-    const shown = options ? fieldState.selectedOption(at, options, data, getDiscriminatorFieldFromSchema<S>(view)) : -1;
-    return { view, xxxOf, options, shown };
+    const discriminator = getDiscriminatorFieldFromSchema<S>(view);
+    const shown = options ? fieldState.selectedOption(at, options, data, discriminator) : -1;
+    // A custom field's option of its own is the one its fields render in, in place of the listed one at `shown`
+    const own = options && shown >= 0 ? fieldState.customOption?.(at, options, data, discriminator) : undefined;
+    return { view, xxxOf, options, shown, own };
   };
   const reach = (path: FieldPathList) => {
     let parent: S | undefined = schema;
@@ -668,12 +673,7 @@ function fieldWalk<T, S extends StrictRJSFSchema, F extends FormContextType>(
         ({ parent, data } = known);
       } else if (isSchemaObject<S>(parent)) {
         const fieldData = asFieldValue<T>(data);
-        const { view, xxxOf, options, shown } = shownBy(at, parent, data);
-        // A custom field's option of its own is the one its fields render in, in place of the listed one at `shown`
-        const own =
-          options && shown >= 0
-            ? fieldState.customOption?.(at, options, data, getDiscriminatorFieldFromSchema<S>(view))
-            : undefined;
+        const { view, xxxOf, options, shown, own } = shownBy(at, parent, data);
         const option = own ?? options?.[shown];
         let holder = view;
         if (xxxOf && options) {
@@ -725,6 +725,36 @@ export function fieldsRendered<T, S extends StrictRJSFSchema, F extends FormCont
 ): (path: FieldPathList) => boolean {
   const { reach } = fieldWalk<T, S, F>(uiState, schemaUtils, schema, formData);
   return (path) => reach(path).parent !== undefined;
+}
+
+/** Whether the field at a path shows a tuple for `formData`, see `fieldWalk()`
+ *
+ * @param uiState - The option selections to read the data under
+ * @param schemaUtils - The schema utilities the form renders with
+ * @param schema - The root schema
+ * @param formData - The data to read
+ * @returns - Whether a tuple is shown at a given path
+ */
+export function tuplesShown<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  uiState: UiStateReader,
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  schema: S,
+  formData: T | undefined,
+): (path: FieldPathList) => boolean {
+  const { reach, shownBy } = fieldWalk<T, S, F>(uiState, schemaUtils, schema, formData);
+  // An option offering options of its own renders them at the same path
+  const showsTuple = (at: FieldPath, field: S, data: unknown): boolean => {
+    const { view, options, shown, own } = shownBy(at, field, data);
+    const option = own ?? options?.[shown];
+    return (
+      getPrefixLength<S>(view) > 0 ||
+      (isSchemaObject<S>(option) && showsTuple(at, getRenderedOptionSchema<S>(view, option), data))
+    );
+  };
+  return (path) => {
+    const { at, parent, data } = reach(path);
+    return isSchemaObject<S>(parent) && showsTuple(at, parent, data);
+  };
 }
 
 /** Which option the field at a path shows for `formData`, see `fieldWalk()`: the key of the list it offers, see
@@ -841,6 +871,10 @@ export interface LearnedOption {
   path: FieldPath;
   list: string;
   index: number;
+  /** The field's data before that edit, or as a later change refilled it. Other data at the path is another item's, or
+   * was set from outside the field
+   */
+  data: unknown;
 }
 
 /** `entries` under the paths they take once the keys of the array or object at `container` moved as `newKeyOf` says,
@@ -880,6 +914,7 @@ export function createUiState() {
   let shownOwn = new Map<FieldPath, Map<string, () => ReportedOption>>();
   // The field whose option of its own an edit's `keep()` just learned, see `takeLearned()`
   let learned: LearnedOption | undefined;
+  let formDataAt: ((path: FieldPathList) => unknown) | undefined;
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((listener) => listener());
   const selectionAt = (path: FieldPath, list: string) => selections.get(path)?.get(list);
@@ -906,6 +941,12 @@ export function createUiState() {
       };
     },
     selection: selectionAt,
+    /** Has the form's own data read for a learned option's note: a field can be handed other data, by a parent that fills
+     * in its own or before an earlier change in the same event renders
+     */
+    readFormData: (dataAt: (path: FieldPathList) => unknown) => {
+      formDataAt = dataAt;
+    },
     /** Selects option `index` of `list` at `path`, holding for the data in `holdsFor`: what the form kept for the
      * switch, or nothing where the form's data is to be matched again with the selection preferred. `discriminator` is
      * the property the options are told apart by, if any, and `option` the one a custom field shows, with the `hidden`
@@ -989,7 +1030,7 @@ export function createUiState() {
         current?.option === undefined &&
         (current === undefined || current.index === index)
       ) {
-        learned = { path, list, index };
+        learned = { path, list, index, data: formDataAt ? formDataAt(fieldPathToList(path)) : data };
       }
     },
     /** The field whose option of its own in place of a listed one the edit being made learned, as `keep()` recorded it
@@ -1006,6 +1047,12 @@ export function createUiState() {
      */
     learnAgain: (note: LearnedOption) => {
       learned = note;
+    },
+    /** Notes the data a change that left the noted field in place left it with, as `dataAt` reads it, given the data
+     * noted before
+     */
+    refreshLearned: (dataAt: (path: FieldPathList, noted: unknown) => unknown) => {
+      learned = learned && { ...learned, data: dataAt(fieldPathToList(learned.path), learned.data) };
     },
     /** Lets the data an edit to a property of the object's own that the options can disagree about leaves be matched
      * again, as data from outside the field is: the edit may be a choice between them. The data the selection holds for
@@ -1141,6 +1188,17 @@ export function createUiState() {
         fateOf,
       );
       notify();
+    },
+    /** The path of every array or object holding a field whose state is kept by path, which `move()` can move */
+    containers: (): ReadonlySet<FieldPath> => {
+      const paths = new Set<FieldPath>();
+      for (const at of [...selections.keys(), ...fallbackTypes.keys(), ...expanded, ...shownOwn.keys()]) {
+        const segments = fieldPathToList(at);
+        for (let end = segments.length - 1; end >= 0; end -= 1) {
+          paths.add(fieldPathFromList(segments.slice(0, end)));
+        }
+      }
+      return paths;
     },
     /** Moves the selections, fallback types, expansions, shown options of their own and learned option under the array
      * or object at `container` as its keys did

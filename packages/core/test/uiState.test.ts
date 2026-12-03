@@ -1,7 +1,8 @@
 import { createSchemaUtils, fieldPathFromList } from '@rjsf/utils';
-import type { RJSFSchema } from '@rjsf/utils';
+import type { FieldPathList, RJSFSchema } from '@rjsf/utils';
 import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 
+import { movesIn } from '../src/components/keyMove.ts';
 import {
   createUiState,
   fieldsRendered,
@@ -10,6 +11,83 @@ import {
   optionListKey,
   withSelectionsAsOf,
 } from '../src/components/uiState.ts';
+
+describe('movesIn()', () => {
+  it('finds the moves in the arrays a field’s state is kept under and reads no item of another', () => {
+    const uiState = createUiState();
+    uiState.select(fieldPathFromList(['list', 0]), '#/definitions', 1, []);
+    const unread = (item: number) =>
+      new Proxy([item], {
+        get: () => {
+          throw new Error('read');
+        },
+      });
+
+    const moves = movesIn(
+      { list: ['b', 'a'], other: unread(1) },
+      { list: ['a', 'b'], other: unread(2) },
+      [],
+      uiState.containers(),
+      () => false,
+    );
+
+    expect(moves.map(({ container, newKeyOf }) => [container, newKeyOf('0'), newKeyOf('1')])).toEqual([
+      [fieldPathFromList(['list']), '1', '0'],
+    ]);
+  });
+
+  it('asks whether an array is a tuple only where its items moved, and leaves a tuple’s items', () => {
+    const isTuple = vi.fn((path: FieldPathList) => path[0] === 'tuple');
+    const uiState = createUiState();
+    for (const key of ['tuple', 'list', 'same']) {
+      uiState.select(fieldPathFromList([key, 0]), '#/definitions', 1, []);
+    }
+
+    const moves = movesIn(
+      { tuple: ['b', 'a'], list: ['b', 'a'], same: ['a', 'c'] },
+      { tuple: ['a', 'b'], list: ['a', 'b'], same: ['a', 'b'] },
+      [],
+      uiState.containers(),
+      isTuple,
+    );
+
+    expect(isTuple.mock.calls).toEqual([[['tuple']], [['list']]]);
+    expect(moves.map(({ container }) => container)).toEqual([fieldPathFromList(['list'])]);
+  });
+
+  it('finds the moves in the lists of an item that stays where others move', () => {
+    const uiState = createUiState();
+    uiState.select(fieldPathFromList(['list', 2, 'inner', 0]), '#/definitions', 1, []);
+
+    const moves = movesIn(
+      { list: ['b', 'a', { inner: ['d', 'c'] }] },
+      { list: ['a', 'b', { inner: ['c', 'd'] }] },
+      [],
+      uiState.containers(),
+      () => false,
+    );
+
+    expect(moves.map(({ container, newKeyOf }) => [container, newKeyOf('0'), newKeyOf('2')])).toEqual([
+      [fieldPathFromList(['list']), '1', '2'],
+      [fieldPathFromList(['list', 2, 'inner']), '1', undefined],
+    ]);
+  });
+
+  it('finds the moves in the lists a tuple holds', () => {
+    const uiState = createUiState();
+    uiState.select(fieldPathFromList(['tuple', 0, 'list', 0]), '#/definitions', 1, []);
+
+    const moves = movesIn(
+      { tuple: [{ list: ['b', 'a'] }, 'y'] },
+      { tuple: [{ list: ['a', 'b'] }, 'x'] },
+      [],
+      uiState.containers(),
+      (path) => path.length === 1,
+    );
+
+    expect(moves.map(({ container }) => container)).toEqual([fieldPathFromList(['tuple', 0, 'list'])]);
+  });
+});
 
 describe('withSelectionsAsOf()', () => {
   const path = fieldPathFromList(['pet']);
