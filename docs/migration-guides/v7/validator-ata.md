@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/validator-ata
 
-> Every v7 breaking change that applies to a user of `@rjsf/validator-ata`: the entries for `@rjsf/validator-ata` and for `*`, `@rjsf/core` and `@rjsf/utils`. 307 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/validator-ata`: the entries for `@rjsf/validator-ata` and for `*`, `@rjsf/core` and `@rjsf/utils`. 309 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -10162,18 +10162,18 @@ To keep filling those keys, give the field a type and declare them as properties
 - affects: `data`, `code`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/validator-ata-fragment-only-id-schema-fails-validation.md
 
-With `ata-validator` 1.64.0, an extra schema whose only `$id` is a fragment, such as `#frag`, has no `$id` to register under, so every validation fails. Remove it, give it an `$id` a `$ref` can name, or key it in an `ataOptionsOverrides.schemas` record.
+An extra schema whose only `$id` is a fragment other than `#` registers under no `$id`, so every validation fails: from `ata-validator` 1.64.0 for anchors such as `#frag`, from 1.65.0 for any. Remove it, give it a full `$id`, or key it in a `schemas` record.
 
 #### Detect
 
-- In your code, a schema whose only `$id` is a fragment, such as `{ $id: '#frag' }`, passed in `additionalMetaSchemas` or in an `ataOptionsOverrides.schemas` array.
+- In your code, a schema whose only `$id` is a fragment other than a lone `#`, such as `{ $id: '#frag' }`, `{ $id: '#1' }` or `{ $id: '#/x' }`, passed in `additionalMetaSchemas` or in an `ataOptionsOverrides.schemas` array.
 - Every validation fails with `Schema in schemas option must have $id` for an `ataOptionsOverrides.schemas` entry.
 - Every validation fails with `Schema in additionalMetaSchemas must have an $id other than a fragment, not #frag` for an `additionalMetaSchemas` entry.
 - `compileSchemaValidatorsCode()` logs a warning and leaves the schema out.
 
 #### Change
 
-With `ata-validator` before 1.64.0, which 6.x installs could resolve, ata kept such a schema under `#frag`. No `$ref` reached it, so it changed nothing. `ata-validator` 1.64.0 reads such an `$id` as an `$anchor`. The schema then has no `$id` to be registered under, and every validation fails, as for an entry without an `$id`. A precompiled validator ignores it, since `compileSchemaValidatorsCode()` leaves it out.
+With `ata-validator` before 1.64.0, which 6.x installs could resolve, ata kept such a schema under `#frag`. No `$ref` reached it, so it changed nothing. `ata-validator` 1.64.0 reads such an `$id` as an `$anchor`. The schema then has no `$id` to be registered under, and every validation fails, as for an entry without an `$id`. A precompiled validator ignores it, since `compileSchemaValidatorsCode()` leaves it out. `ata-validator` 1.65.0 and later refuse the same way a fragment they do not read as an anchor, such as `#1` or `#/x`. A lone `#` is still taken.
 
 Remove the entry, or give it an `$id` a `$ref` can name, or key it by one in an `ataOptionsOverrides.schemas` record:
 
@@ -10186,6 +10186,87 @@ Remove the entry, or give it an `$id` a `$ref` can name, or key it by one in an 
 
 - Validation runs again and reports only the errors your data has.
 - `compileSchemaValidatorsCode()` logs no warning about the schema.
+
+### A ref that names nothing fails validation in the ata validator
+
+- packages: `@rjsf/validator-ata`
+- uses: `form`, `custom-validator`
+- schema: `refs`
+- affects: `data`, `code`
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/validator-ata-ref-naming-nothing-fails-validation.md
+
+With `ata-validator` 1.66.0, data reaching a `$ref` that names nothing under `not`, `if` or a `oneOf` branch, or one naming a document by URI in an extra schema, fails validation, where it passed. Point each such `$ref` at a schema or remove it.
+
+#### Detect
+
+- In your schema or in an `additionalMetaSchemas` or `ataOptionsOverrides.schemas` entry: a `$ref` that names nothing, such as one to a definition the document lacks, or, in an entry, one naming a document by URI, such as `urn:y#/definitions/none` or a relative `none.json`, where the document or the pointer is missing.
+- An error `cannot resolve $ref` followed by the `$ref` on the root, with no other errors, when the `$ref` sits under `not`, an `if`, a `oneOf` branch, a `contains` with `maxContains`, or a schema with `unevaluatedProperties` or `unevaluatedItems`.
+- The same error on the field, with the other errors of the form, when the `$ref` is in an entry, names a document by URI, and sits under none of those, such as an entry reached through a property's `$ref`.
+- A precompiled validator throws `was not compiled to a standalone validator` when the form validates against such a schema.
+
+#### Change
+
+`@rjsf/validator-ata` now needs `ata-validator` 1.66.1, where 6.x took any version from 1.56.0, so a 6.x install could already resolve 1.66.0, where this changed. A `$ref` that names nothing has no answer, and earlier versions failed only the subschema holding it. Under `not`, an `if`, a `oneOf` branch, or a `contains` with `maxContains` and `minContains: 0`, that failure could turn into a pass, so `{ not: { $ref: '#/definitions/none' } }` accepted every value. In an extra schema, a `$ref` naming a document by URI that finds nothing there accepted every value too, whether it names a document that is not registered, another entry, or the entry's own `$id`, such as `urn:x#/definitions/none` in the entry `urn:x`. A `$ref` that is a `#` pointer alone, such as `#/definitions/none`, already failed the field.
+
+Data that reaches such a `$ref` now fails validation, in one of two ways:
+
+- Under `not`, an `if`, a `oneOf` branch, a `contains` with `maxContains`, or a schema with `unevaluatedProperties` or `unevaluatedItems`, the whole validation fails with the one error `cannot resolve $ref #/definitions/none` on the root, and no other errors are reported. This holds for a `$ref` in your schema and in an extra schema. Under `not`, an `if`, a `oneOf` branch, or a `contains` with `maxContains` and `minContains: 0`, the data used to pass. Under the others it already failed, with the error on the item or the field and the form's other errors beside it.
+- Anywhere else in an extra schema, such as one reached through a property's `$ref`, a `$ref` naming a document by URI fails the field holding it with that error, and the form's other errors are reported as usual.
+
+A form whose data does not reach the `$ref` validates as before. An `anyOf` branch holding such a `$ref` is still skipped silently while another branch matches, so with the runtime validator `{ anyOf: [{ $ref: '#/definitions/none' }, { type: 'string' }] }` accepts `'x'` with no error, as before. `compileSchemaValidatorsCode()` compiles no function for such a schema, so a precompiled validator throws `was not compiled to a standalone validator`, as it already did for a `$ref` that names nothing in the root.
+
+Point each such `$ref` at a schema, register the document it names, or remove it:
+
+```diff
+ const schema = {
+-  properties: { name: { type: 'string', not: { $ref: '#/definitions/reserved' } } },
++  definitions: { reserved: { enum: ['admin', 'root'] } },
++  properties: { name: { type: 'string', not: { $ref: '#/definitions/reserved' } } },
+ };
+```
+
+#### Verify
+
+- Validation reports the errors your data has, and no `cannot resolve $ref` error. An `anyOf` branch holding a `$ref` that names nothing reports none while another branch matches, so search your schema for those too.
+- Errors for other fields show again where a `cannot resolve $ref` error on the root hid them.
+- A regenerated precompiled validator validates the form without `was not compiled to a standalone validator`.
+
+### A ref to a root $id that is only a fragment fails in the ata validator
+
+- packages: `@rjsf/validator-ata`
+- uses: `form`
+- schema: `refs`
+- affects: `data`
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/validator-ata-ref-to-fragment-root-id-fails-validation.md
+
+Before `ata-validator` 1.66.0, data reaching a `$ref` to a root `$id` that is only a fragment and no anchor, such as `#1`, passed with only its first level checked; it now fails with `cannot resolve $ref #1`. Use `$ref: '#'`, or give the root a full `$id`.
+
+#### Detect
+
+- In your schema, a root whose `$id` is only a fragment that does not start with a letter, or that holds a character other than a letter, a digit, `_`, `.`, `:` or `-`, such as `{ $id: '#1' }`, `{ $id: '#_x' }` or `{ $id: '#a b' }`, and a `$ref` to that fragment, such as `{ $ref: '#1' }`. A `$ref` to a pointer such as `#/x` already failed.
+- Validation fails with `cannot resolve $ref #1` on the field holding the `$ref` when the form's data has a value there.
+
+#### Change
+
+`@rjsf/validator-ata` now needs `ata-validator` 1.66.1. JSON Schema allows no fragment in an `$id` from 2019-09 on, and `1` is not a valid anchor name, so `$ref: '#1'` names no schema. `isValid()` already read it that way. With `ata-validator` before 1.66.0, `validateFormData()` checked the data at the `$ref` against the root one level down and accepted anything below that, so `{ n: { n: { a: 5 } } }` passed a root whose `a` must be a string. `ata-validator` 1.66.0 reads the `$ref` as naming nothing, so data reaching it fails with `cannot resolve $ref #1`. A root `$id` that is an anchor, such as `#root`, still names the root.
+
+A precompiled validator still reads `$ref: '#1'` as the root and checks the data against it, so it accepts data the runtime validator now rejects.
+
+Refer to the root with `$ref: '#'`, or give the root a full `$id` and refer to that:
+
+```diff
+ const schema = {
+   $id: '#1',
+   type: 'object',
+-  properties: { a: { type: 'string' }, n: { $ref: '#1' } },
++  properties: { a: { type: 'string' }, n: { $ref: '#' } },
+ };
+```
+
+#### Verify
+
+- Validation reports no `cannot resolve $ref` error, and reports the errors of the data at every level below the `$ref`.
+- The runtime and precompiled validators agree on the form's data.
 
 ## Markup and styles
 
