@@ -2843,6 +2843,26 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
       ])('keeps the data of a schema applying %s once', (_, schema, data, kept) => {
         expect(omitExtraData({ validator: testValidator }, schema, schema, data)).toEqual(kept);
       });
+      it('walks once each schema many entries the data activates apply, however they apply each other', () => {
+        const keys = Array.from({ length: 12 }, (_, i) => `t${i}`);
+        const toSelf = Object.fromEntries(keys.map((key) => [key, { $ref: '#/$defs/A' }]));
+        const toEach = Object.fromEntries(keys.map((key) => [key, { $ref: `#/$defs/${key}` }]));
+        const own = (key: string, dependencies: RJSFSchema['dependencies']): RJSFSchema => ({
+          type: 'object',
+          properties: { [key]: string },
+          dependencies,
+        });
+        const triggers = Object.fromEntries(keys.map((key) => [key, '1']));
+        const self: RJSFSchema = { $ref: '#/$defs/A', $defs: { A: own('a', toSelf) } };
+        expect(omitExtraData({ validator: testValidator }, self, self, { a: '1', ...triggers, z: 1 })).toEqual({
+          a: '1',
+        });
+        const each: RJSFSchema = {
+          $ref: '#/$defs/t0',
+          $defs: Object.fromEntries(keys.map((key) => [key, own(key, toEach)])),
+        };
+        expect(omitExtraData({ validator: testValidator }, each, each, { ...triggers, z: 1 })).toEqual(triggers);
+      });
     });
     describe('a dependencies entry the data triggers that declares no object', () => {
       const string = { type: 'string' } as const;

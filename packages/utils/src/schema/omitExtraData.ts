@@ -209,8 +209,8 @@ export default function omitExtraData<
 
   /** Keeps what the field of `fieldSchema` at `place` renders of `data`, which is dropped as a whole where nothing of
    * it is described, or where it is an optional object holding only empty values. `shownAbove` names the options
-   * already shown at the place and the `dependencies` entries already applied to its value, so a `$ref` loop of options
-   * showing themselves, or of entries applying themselves, ends
+   * already shown at the place and the schemas the `dependencies` entries applied to its value apply, so a `$ref` loop
+   * of options showing themselves, or of entries applying themselves, ends
    */
   function omit(
     fieldSchema: unknown,
@@ -413,12 +413,18 @@ export default function omitExtraData<
         keep(entry, data, place, shownAbove, false, { isDeclared: declaredBesideEntries, closed, entry: true }),
       );
     }
-    // An entry already applied to the value adds nothing, so a schema applying itself again through one ends (#6052)
-    for (const entry of unreadDependencies(field, data).filter((applied) => !shownAbove.includes(applied))) {
-      ownKept = keptByEither(
-        ownKept,
-        keep(entry, data, place, [...shownAbove, entry], false, { isDeclared, closed, entry: true }),
-      );
+    // An entry applying what one applied to the value already applies adds nothing, so a schema applying itself again
+    // through one ends (#6052). Entries applying one schema are walked once, and the walk of one applies none of the
+    // others again, as this walk applies them
+    const entries = new Map<unknown, unknown>();
+    for (const [entry, applies] of unreadDependencies(field, data)) {
+      if (!shownAbove.includes(applies) && !entries.has(applies)) {
+        entries.set(applies, entry);
+      }
+    }
+    const applying = [...shownAbove, ...entries.keys()];
+    for (const entry of entries.values()) {
+      ownKept = keptByEither(ownKept, keep(entry, data, place, applying, false, { isDeclared, closed, entry: true }));
     }
     // The option's field renders from a copy of the object holding what its branches add, so the keys it declares
     // are the object's and the option's
@@ -488,7 +494,7 @@ export default function omitExtraData<
    * `properties`, and merged it into the field already, see `applyDependencies()` in the plan; one whose key only an
    * option, a branch or another `allOf` entry declares it may leave unread, so the walk applies it
    */
-  function unreadDependencies(field: S, data: GenericObjectType): unknown[] {
+  function unreadDependencies(field: S, data: GenericObjectType): [entry: unknown, applies: unknown][] {
     if (!mergesAny(field)) {
       return [];
     }
@@ -503,11 +509,15 @@ export default function omitExtraData<
             Object.hasOwn(data, trigger) &&
             !(data[trigger] !== undefined && isObject(declared) && Object.hasOwn(declared, trigger)),
         )
-        .flatMap((trigger) => {
+        .flatMap((trigger): [unknown, unknown][] => {
           // A list of names and a boolean entry declare no key to keep
           const entry = graph.child(id, DEPENDENCIES_KEY, trigger);
           const entryNode = entry === undefined ? undefined : graph.node(entry);
-          return entryNode?.kind === 'schema' ? [entryNode.raw] : [];
+          if (entryNode?.kind !== 'schema') {
+            return [];
+          }
+          // An entry that is a `$ref` alone applies what it names
+          return [[entryNode.raw, entryNode.pureRef && entryNode.ref !== undefined ? entryNode.ref : entryNode.id]];
         });
     });
   }
