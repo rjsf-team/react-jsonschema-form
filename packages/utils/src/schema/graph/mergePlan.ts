@@ -52,7 +52,15 @@ import type { KeepsOpen } from '../shallowAllOfMerge.ts';
 import KeyedMemo from './keyedMemo.ts';
 import type { NodeId, ObjectNode, SchemaGraph, SchemaNode } from './parseSchemaGraph.ts';
 import { booleanSchema, schemaFrom } from './schemaFrom.ts';
-import { declaredProperties, declaresNoKey, dependencyCondition, scopeOf, targetOf } from './validationTargets.ts';
+import {
+  declaredProperties,
+  declaresNoKey,
+  dependencyCondition,
+  mayHoldDataRef,
+  readsOnlyOwnValue,
+  scopeOf,
+  targetOf,
+} from './validationTargets.ts';
 
 /** The `$ref` targets entered on the way to a plan entry, from the nearest point the recursion rule restarts it at */
 export type RefPath = readonly NodeId[];
@@ -410,30 +418,6 @@ const ABSENT = Symbol('absent');
 const READS_ONLY_OWN_KEYS = new Set<string>([PROPERTIES_KEY, REQUIRED_KEY, 'type']);
 
 const conditionReadsMemo = new WeakMap<object, { readonly keys?: readonly string[] }>();
-
-/** Whether `properties` may hold Ajv's `$data`, as do those holding a reference, whose target may hold one, and those
- * `JSON.stringify()` can't write: a schema holding itself, or a BigInt
- */
-function mayHoldDataRef(properties: object): boolean {
-  try {
-    return /"\$(data|ref|dynamicRef|recursiveRef)"/.test(JSON.stringify(properties));
-  } catch {
-    return true;
-  }
-}
-
-/** Returns whether the declarations of the property `key` the option `id` holds read only the value at `key`: each
- * holds no Ajv `$data`, the one standard keyword that reads another key of the data. A declaration that is a `$ref` is
- * read where it points; one holding any other reference may reach a `$data`, so it doesn't count. A custom keyword
- * that reads another key through Ajv's `parentData` isn't seen, as it isn't for an `if` (see `conditionReads()`)
- */
-function readsOnlyOwnValue<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, id: NodeId, key: string): boolean {
-  return declaredProperties(graph, id, key).every((declaration) => {
-    const node = graph.node(declaration);
-    const target = node.kind === 'schema' && node.pureRef && node.ref !== undefined ? graph.node(node.ref) : node;
-    return target.kind !== 'schema' || !mayHoldDataRef(target.raw);
-  });
-}
 
 /** Returns the answer `condition` gives every value, where it gives all the same one: `{}`, or a `$ref` whose
  * chain of aliases reaches `true`, `false` or `{}`. Such an `if` decides an empty field's branch too, and needs no
@@ -2285,11 +2269,15 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       .filter((option) => {
         const condition = dependencyCondition(this.graph, option, key);
         const site = `dependency:${option}:${key}`;
-        // The condition is the option's declaration of `key`, checked against that key's value. A kept view's replay of
-        // the check (see `holdsFor()`) and the build after it then ask the validator once between them. An option whose
-        // declaration of the key may hold Ajv's `$data`, which reads another key, is checked by the whole object
-        const reads = readsOnlyOwnValue(this.graph, option, key) ? [key] : undefined;
-        return condition !== undefined && this.holds(site, condition, site, undefined, reads, key);
+        // Where the option's declaration of `key` reads only that key's value, the condition is the declaration,
+        // checked against that value and reused for a value it has seen: a kept view's replay of the check (see
+        // `holdsFor()`) and the build after it then ask the validator once between them. Elsewhere it is checked
+        // against the whole object, see `dependencyCondition()`
+        const ownValue = readsOnlyOwnValue(this.graph, option, key);
+        return (
+          condition !== undefined &&
+          this.holds(site, condition, site, undefined, ownValue ? [key] : undefined, ownValue ? key : undefined)
+        );
       });
     if (valid.length !== 1) {
       logOnce(`ignoring oneOf in dependencies of "${key}" because there isn't exactly one subschema that is valid`);

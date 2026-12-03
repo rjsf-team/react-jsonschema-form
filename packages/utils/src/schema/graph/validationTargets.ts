@@ -494,9 +494,51 @@ export function declaredPropertyTarget<S extends StrictRJSFSchema = RJSFSchema>(
  */
 const declaredPropertyTargets = new KeyedMemo<object | null>();
 
-/** Returns the schema a dependency's `oneOf` option is matched on: its declaration of the property `key`, see
- * `declaredPropertyTargetAt()`, which the value the data holds for `key` is checked against, see
- * `CheckedCondition.property`, the option named where the root holds it as an option of a dependency named `key`
+/** Whether `properties` may hold Ajv's `$data`, as do those holding a reference, whose target may hold one, and those
+ * `JSON.stringify()` can't write: a schema holding itself, or a BigInt
+ */
+export function mayHoldDataRef(properties: object): boolean {
+  try {
+    return /"\$(data|ref|dynamicRef|recursiveRef)"/.test(JSON.stringify(properties));
+  } catch {
+    return true;
+  }
+}
+
+/** Returns whether the declarations of the property `key` the option `id` holds read only the value at `key`: each
+ * holds no Ajv `$data`, the one standard keyword that reads another key of the data. A declaration that is a `$ref` is
+ * read where it points; one holding any other reference may reach a `$data`, so it doesn't count. A custom keyword
+ * that reads another key through Ajv's `parentData` isn't seen, as it isn't for an `if` (see `conditionReads()` in
+ * the merge plan)
+ */
+export function readsOnlyOwnValue<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, id: NodeId, key: string): boolean {
+  return declaredProperties(graph, id, key).every((declaration) => {
+    const node = graph.node(declaration);
+    const target = node.kind === 'schema' && node.pureRef && node.ref !== undefined ? graph.node(node.ref) : node;
+    return target.kind !== 'schema' || !mayHoldDataRef(target.raw);
+  });
+}
+
+/** Returns the schema a dependency's `oneOf` option reached at `place` is matched on: its declaration of the property
+ * `key`, which the value the data holds for `key` is checked against, see `CheckedCondition.property`, where that
+ * declaration reads only that value, see `readsOnlyOwnValue()`; otherwise an object whose `key` holds the declaration,
+ * checked against the whole object, since Ajv's `$data` in it may read another key. Undefined where the option declares
+ * no property `key`
+ */
+function dependencyConditionAt<S extends StrictRJSFSchema>(
+  graph: SchemaGraph<S>,
+  option: NodeId,
+  place: Place,
+  key: string,
+): S | undefined {
+  const property = declaredPropertyTargetAt(graph, option, place, key);
+  return property === undefined || readsOnlyOwnValue(graph, option, key)
+    ? property
+    : schemaFrom(graph.rawRoot, { type: 'object', properties: { [key]: property } });
+}
+
+/** Returns the schema a dependency's `oneOf` option is matched on, see `dependencyConditionAt()`, the option named
+ * where the root holds it as an option of a dependency named `key`
  *
  * @param graph - The graph of the root
  * @param option - The node of the option
@@ -510,7 +552,7 @@ export function dependencyCondition<S extends StrictRJSFSchema = RJSFSchema>(
 ): S | undefined {
   const condition = dependencyConditions.get([graph, option, key], () => {
     const place = placeAs(graph, `${DEPENDENCIES_KEY}/${key}`, option) ?? optionPlace(graph, option);
-    return declaredPropertyTargetAt(graph, option, place, key) ?? null;
+    return dependencyConditionAt(graph, option, place, key) ?? null;
   });
   return isSchemaObject<S>(condition) ? condition : undefined;
 }
@@ -2038,7 +2080,7 @@ function reachedTargets<S extends StrictRJSFSchema>(
     return [targetAt(graph, id, place)];
   }
   if (key !== undefined) {
-    const condition = declaredPropertyTargetAt(graph, id, place, key);
+    const condition = dependencyConditionAt(graph, id, place, key);
     return condition === undefined ? [] : [condition];
   }
   const targets = [
