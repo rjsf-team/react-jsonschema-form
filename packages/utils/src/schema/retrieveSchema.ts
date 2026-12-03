@@ -928,15 +928,24 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   const policy = renderPolicy(context, root);
   const planOf = (seedsToPlan: readonly Seed[], dataToPlan: unknown) =>
     buildPlan({ context, graph, seeds: seedsToPlan, data: dataToPlan, policy });
+  const seedNode = graph.node(seeds[0].node);
+  // A field that merges nothing and holds no subschemas never calls `customMergeAllOf` and holds no condition an empty
+  // field skips, so its view is kept whatever those are. That is checked only beside a `customMergeAllOf`, which a
+  // caller may write inline and so pass anew on every render, since the check costs more than finding a kept view
+  const simple =
+    context.customMergeAllOf !== undefined &&
+    seeds.length === 1 &&
+    seedNode.kind === 'schema' &&
+    isLeafSchema(seedNode.raw);
   // Keyed on what an absent `additionalProperties` means too, which decides whether the view stubs its extra keys. A
   // plan the caller made, whose conditions may have been decided by other data, decides the view itself
   const viewKey = [
     field,
     planned,
     context.validator,
-    context.customMergeAllOf,
+    simple || context.customMergeAllOf,
     resolveOptions,
-    data === undefined,
+    simple || data === undefined,
     selectedOption,
     readsAbsentAsAllowed<S, F>(context),
   ];
@@ -953,7 +962,6 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   const holds: ((dataToCheck: unknown) => boolean)[] = [];
   // Whether each property built for its data holds for other data its checks hold for
   let keepsProperties = true;
-  const seedNode = graph.node(seeds[0].node);
   if (field.optionOf !== undefined && seedNode.kind === 'schema' && addsNothing(plan, field, field.optionOf.set)) {
     // An option such as a `$ref` back to the schema offering it: merged in, it would render that schema again inside
     // itself, without end. It holds for any data its plan reads alike, as a view built in full does

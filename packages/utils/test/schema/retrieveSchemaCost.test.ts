@@ -59,6 +59,18 @@ describe('the cost of an edit to a wide object', () => {
     expect(retrieveSchema(context, root, root, { f0: 'e', child: { a: 'x' } })).toBe(view);
     expect(retrieveSchema(context, root, root, { f0: 'e' }, true)).not.toBe(view);
   });
+  it('hands out the same view of a simple field, empty or filled, for each new `customMergeAllOf`', () => {
+    const root = wideSchema();
+    const parent = retrieveSchema({ validator: miniValidator() }, root, root, {});
+    const field = parent.properties?.f0;
+    if (!isSchemaObject(field)) {
+      throw new Error('f0 is not handed out as a schema');
+    }
+    const context = { validator: miniValidator(), customMergeAllOf: (schema: RJSFSchema) => schema };
+    const view = retrieveSchema(context, field, root, undefined);
+    expect(retrieveSchema({ ...context, customMergeAllOf: (schema: RJSFSchema) => schema }, field, root)).toBe(view);
+    expect(retrieveSchema(context, field, root, 'a')).toBe(view);
+  });
   it('hands out the same view of a field offering no options when asked to resolve its options, as ObjectField asks', () => {
     const context = { validator: miniValidator() };
     const root = wideSchema();
