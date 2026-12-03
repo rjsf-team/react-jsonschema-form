@@ -733,6 +733,23 @@ function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
   }
 }
 
+/** Sets back on `merged`, the `mergeSchemas()` of `branch` over `own`, each property of `own` that `branch` declares
+ * as `true`: `true` adds nothing to what the property already is, where `mergeSchemas()` puts it in place of
+ * the property's own schema, and the field would render the property as no field at all
+ */
+function keepOwnUnderTrue(own: object, branch: object, merged: object): void {
+  const [holders, others, mergedHolders] = [own, branch, merged].map((schema): unknown =>
+    Reflect.get(schema, PROPERTIES_KEY),
+  );
+  if (isObject(holders) && isObject(others) && isObject(mergedHolders)) {
+    for (const [key, value] of Object.entries(others)) {
+      if (value === true && Object.hasOwn(holders, key)) {
+        setOwn(mergedHolders, key, holders[key]);
+      }
+    }
+  }
+}
+
 /** Returns a tuple position the field declares as `own` and a branch as `branch` merged by `mergeSchemas()`, with the
  * `required` of both, see `joinRequired()`, or the one declared where only one is. A `true` adds nothing, and a
  * `false` allows no item there.
@@ -756,6 +773,7 @@ function metPosition(own: unknown, branch: unknown): unknown {
 function mergeOver<S extends StrictRJSFSchema>(part: Part<S>, branch: Part<S>): Part<S> {
   const merged = mergeSchemas(part.schema, branch.schema);
   joinRequired(part.schema, branch.schema, merged);
+  keepOwnUnderTrue(part.schema, branch.schema, merged);
   const schema = markedAs(schemaFrom(part.schema, merged), part.schema);
   const ownRef: unknown = Reflect.get(part.schema, RJSF_REF_KEY);
   if (ownRef !== undefined) {

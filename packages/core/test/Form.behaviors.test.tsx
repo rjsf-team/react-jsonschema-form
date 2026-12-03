@@ -19,6 +19,7 @@ import type {
   WidgetProps,
 } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
+import validator2020 from '@rjsf/validator-ajv8/2020';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
@@ -920,6 +921,92 @@ describe('omitExtraData on submit', () => {
     await submitForm(node, user);
 
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData }), expect.anything());
+  });
+
+  const text = { type: 'string' } as const;
+  const keyOption = (key: string): RJSFSchema => ({ properties: { [key]: text }, required: [key] });
+  const overlappingOptions: Record<string, RJSFSchema> = {
+    a: {
+      oneOf: [
+        { properties: { a: { enum: ['x'] }, b: text }, required: ['b'] },
+        { properties: { a: { enum: ['x', 'y'] }, c: text }, required: ['c'] },
+      ],
+    },
+  };
+  it.each<[string, RJSFSchema, object, typeof validator?]>([
+    [
+      'a dependencies entry in a then whose trigger only the object declares',
+      {
+        type: 'object',
+        properties: { a: text },
+        if: { properties: { a: { const: 'x' } } },
+        then: { properties: { c: text }, dependencies: { a: { properties: { b: text }, required: ['b'] } } },
+      },
+      { a: 'x', b: '1', c: '2' },
+    ],
+    [
+      'a dependencies entry in another entry whose trigger only the object declares',
+      {
+        type: 'object',
+        properties: { a: text, q: text },
+        dependencies: {
+          a: { properties: { b: text }, dependencies: { q: { properties: { c: text }, required: ['c'] } } },
+        },
+      },
+      { a: '1', q: '2', b: '3', c: '4' },
+    ],
+    [
+      'a oneOf beside the anyOf the field renders',
+      {
+        type: 'object',
+        properties: { a: text },
+        oneOf: [keyOption('k'), keyOption('m')],
+        anyOf: [keyOption('p'), keyOption('q')],
+      },
+      { a: 'x', k: '1', p: '2' },
+    ],
+    [
+      'a dependencies oneOf two options of which accept the trigger',
+      { type: 'object', properties: { a: text }, dependencies: overlappingOptions },
+      { a: 'x', b: '1' },
+    ],
+    [
+      'a dependentSchemas oneOf two options of which accept the trigger',
+      { type: 'object', properties: { a: text }, dependentSchemas: overlappingOptions },
+      { a: 'x', b: '1' },
+      validator2020,
+    ],
+  ])('submits the valid data it loaded under %s', async (_, schema, formData, validatorOfDraft = validator) => {
+    const { node, onSubmit, onError } = createFormComponent(
+      { schema, initialFormData: formData, omitExtraData: true },
+      validatorOfDraft,
+    );
+
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData }), expect.anything());
+  });
+
+  it('renders and submits the fields of an object property a then lists as true', async () => {
+    const { node, onSubmit } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { k: text, c: { type: 'object', properties: { a: text } } },
+        if: { properties: { k: { const: 'x' } } },
+        then: { properties: { c: true } },
+      },
+      initialFormData: { k: 'x', c: { a: '1', z: 1 } },
+      omitExtraData: true,
+    });
+
+    expect(node.querySelector('#root_c_a')).not.toBeNull();
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ formData: { k: 'x', c: { a: '1' } } }),
+      expect.anything(),
+    );
   });
 });
 

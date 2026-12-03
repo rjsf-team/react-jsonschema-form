@@ -17,7 +17,6 @@ import {
   NOT_KEY,
   ONE_OF_KEY,
   PATTERN_PROPERTIES_KEY,
-  PROPERTIES_KEY,
   REF_KEY,
   RJSF_REF_CYCLE_KEY,
   THEN_KEY,
@@ -45,14 +44,17 @@ import type {
 import { fieldShownOptionOf, rendersOptionsAsSelect } from './fieldShownOption.ts';
 import { getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
 import { isHandedOut } from './graph/handedOut.ts';
+import type { MergePlan } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
+import type { NodeId, ObjectNode } from './graph/parseSchemaGraph.ts';
 import { provenanceOf } from './graph/provenance.ts';
 import { schemaFrom } from './graph/schemaFrom.ts';
-import { declaresUnconditionally, scopeOf } from './graph/validationTargets.ts';
+import { declaresNoKey, declaresUnconditionally, scopeOf } from './graph/validationTargets.ts';
 import retrieveSchema, {
   expandRefCycle,
   getValidationTarget,
   joinOptionExtraKeys,
+  planOfView,
   stubExistingAdditionalProperties,
 } from './retrieveSchema.ts';
 import { DEPENDENT_SCHEMA_KEYWORDS, EXTRA_KEY_KEYWORDS } from './schemaKeywords.ts';
@@ -156,6 +158,23 @@ function keptByEither(first: unknown, second: unknown): unknown {
     return Array.from({ length: Math.max(first.length, second.length) }, (_, i) => keptByEither(first[i], second[i]));
   }
   return first === undefined ? second : first;
+}
+
+/** Whether the plan `plan` entered the dependency entry `entry` of `key` and chose no option of the `oneOf` it holds, or
+ * that the `$ref` it is names holds, keyed on `key`: one whose options declare the key, of which it merges the one
+ * option the value of the key matches, and none where it matches none of them or several
+ */
+function choseNoKeyedOption(plan: MergePlan, entry: ObjectNode, key: string): boolean {
+  const { graph, set } = plan;
+  const holder =
+    !Object.hasOwn(entry.raw, ONE_OF_KEY) && entry.ref !== undefined ? graph.node(entry.ref) : graph.node(entry.id);
+  return (
+    set.has(entry.id) &&
+    holder.kind === 'schema' &&
+    Array.isArray(holder.raw.oneOf) &&
+    !declaresNoKey(graph, holder.id, key) &&
+    !graph.subschemas(holder.id, ONE_OF_KEY).some(([, option]) => set.has(option))
+  );
 }
 
 /** Drops the data no field of the form renders. The walk reads the fields as the form renders them: each level is the
@@ -321,7 +340,8 @@ export default function omitExtraData<
       !above &&
       !mergesAny(retrieved) &&
       isPlainContainer(retrieved) &&
-      unreadDependencies(field, isObject(data) ? data : {}).length === 0
+      unmergedDependencies(retrieved, isObject(data) ? data : {}).length === 0 &&
+      mergedLists(retrieved).length === 0
     ) {
       return keepPlain(retrieved, data, place, dropsEmpty);
     }
@@ -413,11 +433,31 @@ export default function omitExtraData<
         keep(entry, data, place, shownAbove, false, { isDeclared: declaredBesideEntries, closed, entry: true }),
       );
     }
+    // A field renders one of its lists, its `anyOf` before its `oneOf`, and retrieval merges in the option of a list
+    // beside `dependencies` the data matches first, and the data has to meet each list: the option of each other list
+    // that a field showing it would show keeps the keys it declares, as an entry does
+    const besideLists = [retrieved.anyOf, retrieved.oneOf].flatMap((list) =>
+      Array.isArray(list) && list !== written && !rendersOptionsAsSelect<S>(retrieved, list) ? [list] : [],
+    );
+    for (const list of [...besideLists, ...mergedLists(retrieved)]) {
+      const beside = fieldShownOptionOf<S, F>(context, undefined, [], retrieved, list, rootSchema, data, list);
+      if (isSchemaObject<S>(beside.option)) {
+        const besideOption = beside.option;
+        ownKept = keptByEither(
+          ownKept,
+          keep(besideOption, data, place, shownAbove, false, {
+            isDeclared: (key) => isDeclared(key) || declaredKeys(besideOption, besideOption, undefined, data)(key),
+            closed,
+            entry: true,
+          }),
+        );
+      }
+    }
     // An entry applying what one applied to the value already applies adds nothing, so a schema applying itself again
     // through one ends (#6052). Entries applying one schema are walked once, and the walk of one applies none of the
     // others again, as this walk applies them
     const entries = new Map<unknown, unknown>();
-    for (const [entry, applies] of unreadDependencies(field, data)) {
+    for (const [entry, applies] of unmergedDependencies(retrieved, data)) {
       if (!shownAbove.includes(applies) && !entries.has(applies)) {
         entries.set(applies, entry);
       }
@@ -488,38 +528,51 @@ export default function omitExtraData<
     );
   }
 
-  /** Returns the draft-07 `dependencies` entries of the object of `field` whose key `data` holds and the form may leave
-   * unread. Every entry whose key the data holds keeps the data it describes, as a form written for `dependencies`
-   * expects. The merge plan reads an entry whose key the schema holding it declares beside it, through its own
-   * `properties`, and merged it into the field already, see `applyDependencies()` in the plan; one whose key only an
-   * option, a branch or another `allOf` entry declares it may leave unread, so the walk applies it
+  /** Returns the lists beside `dependencies` whose option the data matches first the plan `retrieved` was merged from
+   * merged in, which the field renders no selector for
    */
-  function unreadDependencies(field: S, data: GenericObjectType): [entry: unknown, applies: unknown][] {
-    if (!mergesAny(field)) {
+  function mergedLists(retrieved: S): unknown[][] {
+    return (planOfView(retrieved)?.choices ?? []).flatMap(({ keyword, list, dependencies, selected }) =>
+      dependencies && selected !== undefined && Array.isArray(list) && list !== retrieved[keyword] ? [list] : [],
+    );
+  }
+
+  /** Returns the `dependencies` and `dependentSchemas` entries whose key `data` holds that the plan `retrieved` was
+   * merged from left unmerged, each with what it applies: an entry of a schema the plan merged that the plan didn't
+   * enter, as it doesn't where the schema holding the entry doesn't declare its key, and one it entered whose keyed
+   * `oneOf` it chose no option of, as it doesn't where the data matches none of them or several. Every entry whose key
+   * the data holds keeps the data it describes, as a form written for dependencies expects
+   */
+  function unmergedDependencies(retrieved: S, data: GenericObjectType): [entry: unknown, applies: unknown][] {
+    const plan = planOfView(retrieved);
+    if (!plan?.readsData) {
       return [];
     }
-    const { graph, node } = nodeOfSchema<S>(field, rootSchema);
-    return scopeOf<S>(graph, node, 'unconditional').flatMap(({ id, raw }) => {
-      // The data's keys are matched against the entries as written before the graph is asked for any entry
-      const entries: unknown = Reflect.get(raw, DEPENDENCIES_KEY);
-      const declared: unknown = Reflect.get(raw, PROPERTIES_KEY);
-      return Object.keys(isObject(entries) ? entries : {})
-        .filter(
-          (trigger) =>
-            Object.hasOwn(data, trigger) &&
-            !(data[trigger] !== undefined && isObject(declared) && Object.hasOwn(declared, trigger)),
-        )
-        .flatMap((trigger): [unknown, unknown][] => {
+    const { graph, set } = plan;
+    const unmerged: [unknown, unknown][] = [];
+    for (const id of set) {
+      const holder = graph.node(id);
+      const raw = holder.kind === 'schema' ? holder.raw : {};
+      for (const keyword of [DEPENDENCIES_KEY, DEPENDENT_SCHEMAS_KEY]) {
+        // The data's keys are matched against the entries as written before the graph is asked for any entry
+        const entries: unknown = Reflect.get(raw, keyword);
+        for (const trigger of Object.keys(isObject(entries) ? entries : {})) {
           // A list of names and a boolean entry declare no key to keep
-          const entry = graph.child(id, DEPENDENCIES_KEY, trigger);
+          const entry = Object.hasOwn(data, trigger) ? graph.child(id, keyword, trigger) : undefined;
           const entryNode = entry === undefined ? undefined : graph.node(entry);
-          if (entryNode?.kind !== 'schema') {
-            return [];
+          // A `dependentSchemas` entry the plan leaves unread is one the form doesn't read, which keeps no key
+          const unread = keyword === DEPENDENCIES_KEY && entryNode !== undefined && !set.has(entryNode.id);
+          if (entryNode?.kind === 'schema' && (unread || choseNoKeyedOption(plan, entryNode, trigger))) {
+            // An entry that is a `$ref` alone applies what it names
+            unmerged.push([
+              entryNode.raw,
+              entryNode.pureRef && entryNode.ref !== undefined ? entryNode.ref : entryNode.id,
+            ]);
           }
-          // An entry that is a `$ref` alone applies what it names
-          return [[entryNode.raw, entryNode.pureRef && entryNode.ref !== undefined ? entryNode.ref : entryNode.id]];
-        });
-    });
+        }
+      }
+    }
+    return unmerged;
   }
 
   /** Returns whether the object of `field`, showing `option`, declares a key whatever the data: the object, what its
@@ -540,9 +593,16 @@ export default function omitExtraData<
       return declaredAbove;
     }
     let found: ReturnType<typeof nodeOfSchema<S>> | undefined;
+    // The keyed `oneOf` option of an entry the plan merged in declares the keys it merged, as the entry does
+    const merged = planOfView(retrieved)?.set;
     return (key) => {
       found ??= nodeOfSchema<S>(field, rootSchema);
       const { graph, node } = found;
+      const declaresMerged = (entry: NodeId) =>
+        declaresUnconditionally<S>(graph, entry, key) ||
+        graph
+          .subschemas(entry, ONE_OF_KEY)
+          .some(([, chosen]) => merged?.has(chosen) === true && declaresUnconditionally<S>(graph, chosen, key));
       return (
         declaresUnconditionally<S>(graph, node, key) ||
         scopeOf<S>(graph, node, 'unconditional').some(
@@ -555,7 +615,7 @@ export default function omitExtraData<
                   ([trigger, entry]) =>
                     Object.hasOwn(data, trigger) &&
                     !(isObject(unread) && Object.hasOwn(unread, trigger)) &&
-                    declaresUnconditionally<S>(graph, entry, key),
+                    declaresMerged(entry),
                 );
             }) ||
             (Object.hasOwn(raw, DEPENDENCIES_KEY) &&

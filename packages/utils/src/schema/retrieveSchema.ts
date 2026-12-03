@@ -269,6 +269,20 @@ const KEPT_VIEWS = 8;
  */
 const views = new KeyedMemo<readonly MemoizedView[]>();
 
+/** The plan each view `buildView()` built was merged from, which says what it merged, see `planOfView()` */
+const viewPlans = new WeakMap<object, MergePlan>();
+
+/** Returns the plan `view`, a schema `retrieveSchema()` handed out, was merged from: the nodes it merged, the options it
+ * chose and the conditions it checked for the data it was retrieved for, which a walk of the data reads rather than
+ * guessing at what retrieval merged
+ *
+ * @param view - The retrieved schema
+ * @returns - Its plan, or undefined for a schema `retrieveSchema()` didn't build
+ */
+export function planOfView(view: object): MergePlan | undefined {
+  return viewPlans.get(view);
+}
+
 /** The type each additional-property subschema names, its options resolved, by validator, `customMergeAllOf`, root and
  * subschema: it is read without the data, and the keys no pattern matches are all described by the one subschema, so
  * it is the same for every key and every edit
@@ -948,6 +962,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     // An option such as a `$ref` back to the schema offering it: merged in, it would render that schema again inside
     // itself, without end. It holds for any data its plan reads alike, as a view built in full does
     const asWritten = handOut(withoutKeys(seedNode.raw, REF_KEY), field);
+    viewPlans.set(asWritten, plan);
     views.set(viewKey, [{ view: asWritten, plan, holds }, ...kept.slice(0, KEPT_VIEWS - 1)]);
     onBuilt?.(holds, true);
     return asWritten;
@@ -1170,6 +1185,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     Reflect.set(keyView, ADDITIONAL_PROPERTY_FLAG, true);
   }
   const view = handOut(keyView, field);
+  viewPlans.set(view, plan);
   const resolvedOptions = resolveOptions && OPTION_KEYWORDS.some((keyword) => Array.isArray(merged[keyword]));
   // A view whose options or extra keys were resolved for the data, or typed by it, holds for that data alone
   const keeps = keepsProperties && keepsOption && !resolvedOptions && !stubsExtraKeys && !typedAsKey;
