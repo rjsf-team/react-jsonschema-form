@@ -938,10 +938,12 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     seedNode.kind === 'schema' &&
     isLeafSchema(seedNode.raw);
   // Keyed on what an absent `additionalProperties` means too, which decides whether the view stubs its extra keys. A
-  // plan the caller made, whose conditions may have been decided by other data, decides the view itself
+  // plan the caller made, whose conditions may have been decided by other data, decides the view itself. One that read
+  // no data is the plan this call would build, so the view is shared with the calls that pass none
+  const callerPlan = planned?.readsData ? planned : undefined;
   const viewKey = [
     field,
-    planned,
+    callerPlan,
     context.validator,
     simple || context.customMergeAllOf,
     resolveOptions,
@@ -952,7 +954,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   const kept = views.peek(viewKey) ?? [];
   const memoized = kept.find(
     (entry) =>
-      (planned !== undefined || holdsFor(entry.plan, data, data)) && entry.holds.every((holdsToo) => holdsToo(data)),
+      (callerPlan !== undefined || holdsFor(entry.plan, data, data)) && entry.holds.every((holdsToo) => holdsToo(data)),
   );
   if (memoized && isSchemaObject<S>(memoized.view)) {
     onBuilt?.(memoized.holds, true);

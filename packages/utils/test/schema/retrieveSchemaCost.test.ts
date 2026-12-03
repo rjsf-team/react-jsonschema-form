@@ -18,6 +18,7 @@ import {
 import type { RJSFSchema, SchemaContext } from '../../src/index.ts';
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
 import type { SchemaGraph } from '../../src/schema/graph/parseSchemaGraph.ts';
+import { fieldOf, retrieveField } from '../../src/schema/retrieveSchema.ts';
 import { miniValidator } from './graph/miniValidator.ts';
 
 /** The graphs the spied-on `graph.adopt()` returned since the last call */
@@ -70,6 +71,13 @@ describe('the cost of an edit to a wide object', () => {
     const view = retrieveSchema(context, field, root, undefined);
     expect(retrieveSchema({ ...context, customMergeAllOf: (schema: RJSFSchema) => schema }, field, root)).toBe(view);
     expect(retrieveSchema(context, field, root, 'a')).toBe(view);
+  });
+  it('hands out the same view of a field to retrieveSchema() and retrieveField() where its plan reads no data', () => {
+    const context = { validator: miniValidator() };
+    const root: RJSFSchema = { type: 'object', properties: { a: { type: 'string' } } };
+    const data = { a: 'x' };
+    const view = retrieveSchema(context, root, root, data);
+    expect(retrieveField(context, fieldOf(parseSchemaGraph(root), root), data)).toBe(view);
   });
   it('hands out the same view of a field offering no options when asked to resolve its options, as ObjectField asks', () => {
     const context = { validator: miniValidator() };
