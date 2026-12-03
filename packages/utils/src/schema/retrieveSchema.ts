@@ -240,7 +240,8 @@ function stubOf<S extends StrictRJSFSchema>(value: S, provenance: Provenance<S>)
 }
 
 /** A view, the plan it was built from, and the checks that say whether it still holds for other data: one per property
- * whose own plan read its data, and one per property built for its data
+ * whose own plan read its data, one per property built for its data, one for a selected option, which is retrieved for
+ * the data, and one for an object whose data held no extra key
  */
 interface MemoizedView {
   readonly view: object;
@@ -256,14 +257,15 @@ type OnBuilt = (holds: MemoizedView['holds'], kept: boolean) => void;
 /** How many views a field keeps, one per way the data decides it: the rows of a list are mostly decided alike */
 const KEPT_VIEWS = 8;
 
-/** The views each field was retrieved as last, by field, context, whether options are resolved, whether there is data
- * and the option selected: the one cache of retrieved views. A view is handed out again for data its plan reads as it
- * read the data it was built for (see `holdsFor()`), and for which each of its own checks holds: an object field's data
- * is a new object on every edit, and the rows of a list are mostly decided alike, so each is mostly a view kept. A
- * property handed out as it stands depends on its data only through whether it collapses, which is checked again
- * against the data, so a caller that mutates that data in place gets an answer for what the data holds now. A property
- * built for its data, as one its patterns are merged into is, holds where its own plan and checks hold for the value at
- * its key, and a view whose property is built for data it can't be kept for is not kept either.
+/** The views each field was retrieved as last, by field, the plan a caller passed where it read data, context, whether
+ * options are resolved, whether there is data, the option selected and what an absent `additionalProperties` means:
+ * the one cache of retrieved views. A view is handed out again for data its plan reads as it read the data it was built
+ * for (see `holdsFor()`), and for which each of its own checks holds: an object field's data is a new object on every
+ * edit, and the rows of a list are mostly decided alike, so each is mostly a view kept. A property handed out as it
+ * stands depends on its data only through whether it collapses, which is checked again against the data, so a caller
+ * that mutates that data in place gets an answer for what the data holds now. A property built for its data, as one its
+ * patterns are merged into is, holds where its own plan and checks hold for the value at its key, and a view whose
+ * property is built for data it can't be kept for is not kept either.
  */
 const views = new KeyedMemo<readonly MemoizedView[]>();
 

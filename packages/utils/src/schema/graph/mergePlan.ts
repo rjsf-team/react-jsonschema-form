@@ -122,7 +122,9 @@ export interface CheckedCondition<S extends StrictRJSFSchema = RJSFSchema> {
    * option is matched on
    */
   readonly branches?: Branches;
-  /** The keys of the data whose values alone decide the condition, see `conditionReads()`; none where more may */
+  /** The keys of the data whose values alone decide the condition, see `conditionReads()` for an `if` and
+   * `readsOnlyOwnValue()` for a dependency's `oneOf` option; none where more may
+   */
   readonly reads?: readonly string[];
 }
 
@@ -544,7 +546,7 @@ export function ownedDepData<S extends StrictRJSFSchema>(
 
 /** Returns whether `data` satisfies `checked.condition`, a condition of `graph`. A check of data that
  * is no object is memoized for the last data it was made on. One of an object is memoized for the values the condition
- * reads of it last checked, see `conditionReads()`, compared with a copy of them where they hold no more than
+ * reads of it last checked, see `CheckedCondition.reads`, compared with a copy of them where they hold no more than
  * `COMPARED_MEMBERS` members, and for a copy `ownedDepData()` made, which also decides the conditions fixed for it; any
  * other is checked on every call, since a caller may mutate it in place between checks
  *
