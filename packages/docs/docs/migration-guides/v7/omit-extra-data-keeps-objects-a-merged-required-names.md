@@ -3,7 +3,7 @@ title: omitExtraData keeps an optional object whose required key comes from a me
 description: "`omitExtraData()` dropped an optional object holding only empty values unless its own `required` named one of them, and now keeps it where an `allOf` entry or the option shown requires one, as it kept one a `then`/`else` requires. Update expected data."
 packages: ['@rjsf/core', '@rjsf/utils']
 uses: [form-props, utils-api]
-schema: [any-of-one-of]
+schema: [any-of-one-of, defaults]
 affects: [data]
 ---
 
