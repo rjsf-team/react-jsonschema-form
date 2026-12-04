@@ -230,11 +230,11 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       expect(viewOf(1)).toBe(unmet);
       expect(viewOf('a')).toBe(met);
     });
-    it('is not shared with an object, nor with another merge of allOf', () => {
-      const unmet = viewOf('b');
+    it('is the view an object deciding the branch alike gets afresh, and not shared with another merge of allOf', () => {
+      viewOf('b');
 
-      expect(viewOf({})).not.toBe(unmet);
-      expect(viewOf('b', (merged) => merged)).not.toBe(unmet);
+      expect(viewOf({})).toEqual(retrieveSchema({ validator: miniValidator() }, schema, schema, {}));
+      expect(viewOf('b', (merged) => merged)).not.toBe(viewOf('b'));
     });
     it('is not shared with a field whose dependencies another object qualified', () => {
       const dependent: RJSFSchema = {

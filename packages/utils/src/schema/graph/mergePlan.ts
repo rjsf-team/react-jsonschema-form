@@ -122,7 +122,9 @@ export interface CheckedCondition<S extends StrictRJSFSchema = RJSFSchema> {
    * option is matched on
    */
   readonly branches?: Branches;
-  /** The keys of the data whose values alone decide the condition, see `conditionReads()`; none where more may */
+  /** The keys of the data whose values alone decide the condition, see `conditionReads()` for an `if` and
+   * `readsOnlyOwnValue()` for a dependency's `oneOf` option; none where more may
+   */
   readonly reads?: readonly string[];
 }
 
@@ -248,6 +250,61 @@ export interface MergePlan<S extends StrictRJSFSchema = RJSFSchema> {
    * asked for an option; a plan that was not holds for any data
    */
   readonly readsData: boolean;
+  /** Each read of the data the build made, in order, with what it read, see `holdsFor()` */
+  readonly reads: readonly DataRead[];
+}
+
+/** A read of the data a plan's build made, and what it read. A read is made by one of the module's `*Read()`
+ * functions, so it holds only what it reads with, never the builder or the data the plan was built for: a kept plan
+ * keeps no data alive
+ */
+interface DataRead {
+  readonly read: (data: unknown, depData: unknown) => unknown;
+  readonly outcome: unknown;
+}
+
+/** Returns whether a build for `data` and `depData` would read them as `plan`'s build read the data it was made for,
+ * and so make the same plan: each read is made only where those before it read the same, so they are replayed in order.
+ * Every read of the data a build makes goes through `PlanBuilder.read()`, which is what makes this hold
+ *
+ * @param plan - The plan
+ * @param data - The field's data
+ * @param depData - The data its conditions are checked against
+ * @returns - Whether the plan holds for that data
+ */
+export function holdsFor<S extends StrictRJSFSchema>(plan: MergePlan<S>, data: unknown, depData: unknown): boolean {
+  return plan.reads.every(({ read, outcome }) => Object.is(read(data, depData), outcome));
+}
+
+/** Reads whether `condition` holds, see `checkCondition()` */
+function conditionRead<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  graph: SchemaGraph<S>,
+  condition: Omit<CheckedCondition<S>, 'satisfied' | 'branches'>,
+): DataRead['read'] {
+  return (_, depData) => checkCondition(context, graph, condition, depData);
+}
+
+/** Reads whether the data the dependencies qualify on holds a value at `key` */
+function heldRead(key: string): DataRead['read'] {
+  return (_, depData) => getByPath(depData, key) !== undefined;
+}
+
+/** Reads whether the data the dependencies qualify on is valid against `target` */
+function validRead<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  target: S,
+  rootSchema: S,
+): DataRead['read'] {
+  return (_, depData) => context.validator.isValid(target, depData, rootSchema);
+}
+
+/** Reads the option `selectOption` chooses for `request` */
+function optionRead<S extends StrictRJSFSchema>(
+  selectOption: NonNullable<PlanPolicy<S>['selectOption']>,
+  request: Omit<OptionRequest<S>, 'data' | 'depData'>,
+): DataRead['read'] {
+  return (data, depData) => selectOption({ ...request, data, depData });
 }
 
 /** What `buildPlan()` plans a field from */
@@ -360,6 +417,19 @@ function mayHoldDataRef(properties: object): boolean {
   }
 }
 
+/** Returns whether the declarations of the property `key` the option `id` holds read only the value at `key`: each
+ * holds no Ajv `$data`, the one standard keyword that reads another key of the data. A declaration that is a `$ref` is
+ * read where it points; one holding any other reference may reach a `$data`, so it doesn't count. A custom keyword
+ * that reads another key through Ajv's `parentData` isn't seen, as it isn't for an `if` (see `conditionReads()`)
+ */
+function readsOnlyOwnValue<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, id: NodeId, key: string): boolean {
+  return declaredProperties(graph, id, key).every((declaration) => {
+    const node = graph.node(declaration);
+    const target = node.kind === 'schema' && node.pureRef && node.ref !== undefined ? graph.node(node.ref) : node;
+    return target.kind !== 'schema' || !mayHoldDataRef(target.raw);
+  });
+}
+
 /** Returns the answer `condition` gives every value, where it gives all the same one: `{}`, or a `$ref` whose
  * chain of aliases reaches `true`, `false` or `{}`. Such an `if` decides an empty field's branch too, and needs no
  * validator to say, nor a precompiled one to have a function for the schema it reads as.
@@ -381,7 +451,8 @@ function constantAnswer<S extends StrictRJSFSchema>(
 
 /** Returns the keys of an object whose values alone decide whether it satisfies `condition`: those its `properties`
  * and `required` name, where it holds no other keyword but `type`. An edit of another key then leaves the condition
- * as it was decided (#4051). None for a condition holding Ajv's `$data`, which reads a value beside the one it checks
+ * as it was decided (#4051). None for a condition holding Ajv's `$data`, which reads a value beside the one it checks.
+ * A custom keyword that reads another key through Ajv's `parentData` isn't seen
  *
  * @param condition - The `if` as the schema declares it
  * @returns - The keys, or undefined where the condition may read more of the data
@@ -475,7 +546,7 @@ export function ownedDepData<S extends StrictRJSFSchema>(
 
 /** Returns whether `data` satisfies `checked.condition`, a condition of `graph`. A check of data that
  * is no object is memoized for the last data it was made on. One of an object is memoized for the values the condition
- * reads of it last checked, see `conditionReads()`, compared with a copy of them where they hold no more than
+ * reads of it last checked, see `CheckedCondition.reads`, compared with a copy of them where they hold no more than
  * `COMPARED_MEMBERS` members, and for a copy `ownedDepData()` made, which also decides the conditions fixed for it; any
  * other is checked on every call, since a caller may mutate it in place between checks
  *
@@ -1311,14 +1382,15 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
   private readonly checked: CheckedCondition<S>[] = [];
   private readonly context: SchemaContext<S, F>;
   private readonly graph: SchemaGraph<S>;
-  private readonly data: unknown;
-  private readonly depData: unknown;
+  /** Reads the data, see `read()`. The builder holds no data of its own, so its every read is recorded */
+  private readonly readData: (read: DataRead['read']) => unknown;
   private readonly policy: ResolvedPolicy<S>;
   private mergeAllOf: boolean;
   private conditions: boolean;
   /** Whether the keywords of a seed hold an `if`, which `allOf: 'if'` merges the `allOf`s for */
   private seedHasCondition = false;
   private readsData = false;
+  private readonly reads: DataRead[] = [];
   /** What the seeds, and the options being expanded, declare of the field's `type`, see `DeclaredTypes` */
   private declared: DeclaredTypes = NO_TYPES;
   /** Whether the field holds no value while it has no data, see `holdsNoValue()`, with the selected option being
@@ -1363,14 +1435,12 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
   constructor(
     context: SchemaContext<S, F>,
     graph: SchemaGraph<S>,
-    data: unknown,
-    depData: unknown,
+    readData: (read: DataRead['read']) => unknown,
     policy: ResolvedPolicy<S>,
   ) {
     this.context = context;
     this.graph = graph;
-    this.data = data;
-    this.depData = depData;
+    this.readData = readData;
     this.policy = policy;
     this.mergeAllOf = policy.allOf === true;
     this.conditions = policy.conditions;
@@ -1436,6 +1506,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       choices: this.choices,
       checked: this.checked,
       readsData: this.readsData,
+      reads: this.reads,
     };
   }
 
@@ -1933,6 +2004,13 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       : schemaFrom(schema, merged);
   }
 
+  /** Reads the data with `read`, recording what it read, see `MergePlan.reads` */
+  private read(read: DataRead['read']): unknown {
+    const outcome = this.readData(read);
+    this.reads.push({ read, outcome });
+    return outcome;
+  }
+
   /** Checks `condition`, see `CheckedCondition` */
   private holds(
     key: string,
@@ -1943,7 +2021,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
   ): boolean | undefined {
     this.readsData = true;
     const checked = { key, site, condition, noValue: this.noValue, branches, reads };
-    const satisfied = checkCondition(this.context, this.graph, checked, this.depData);
+    const outcome = this.read(conditionRead(this.context, this.graph, checked));
+    const satisfied = typeof outcome === 'boolean' ? outcome : undefined;
     this.checked.push({ ...checked, satisfied });
     return satisfied;
   }
@@ -2067,9 +2146,9 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         },
       );
     });
-    const held = (key: string) => getByPath(this.depData, key) !== undefined;
+    const held = (key: string) => this.read(heldRead(key)) === true;
     const declares = (key: string) => declared === undefined || declared.has(key);
-    const qualifies = ([key]: [string, ...unknown[]]) => held(key) && declares(key);
+    const qualifies = ([key]: [string, ...unknown[]]) => declares(key) && held(key);
     for (let index = pending.findIndex(qualifies); index >= 0; index = pending.findIndex(qualifies)) {
       const [[key, dependency, refPath, keepsLists = false]] = pending.splice(index, 1);
       if (Array.isArray(dependency)) {
@@ -2093,7 +2172,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     for (const { keyword, provider } of providers) {
       const entries: unknown = keyword === DEPENDENCIES_KEY ? undefined : provider.node.raw[keyword];
       for (const [key, entry] of Object.entries(isObject(entries) ? entries : {})) {
-        if (held(key) && !declares(key)) {
+        if (!declares(key) && held(key)) {
           this.keep(keyword, key, entry);
         }
       }
@@ -2156,7 +2235,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       if (
         chosen !== undefined &&
         options.every(closes) &&
-        this.context.validator.isValid(targetOf(this.graph, chosen.id), this.depData, this.graph.rawRoot)
+        this.read(validRead(this.context, targetOf(this.graph, chosen.id), this.graph.rawRoot)) === true
       ) {
         const switches = options
           .filter((option) => option !== chosen.id)
@@ -2191,7 +2270,12 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       .map(([, option]) => option)
       .filter((option) => {
         const condition = dependencyCondition(this.graph, option, key);
-        return condition !== undefined && this.holds(`dependency:${option}:${key}`, condition);
+        const site = `dependency:${option}:${key}`;
+        // The condition declares the one property `key`, so it is checked by that key's value. A kept view's replay of
+        // the check (see `holdsFor()`) and the build after it then ask the validator once between them. An option whose
+        // declaration of the key may hold Ajv's `$data`, which reads another key, is checked by the whole object
+        const reads = readsOnlyOwnValue(this.graph, option, key) ? [key] : undefined;
+        return condition !== undefined && this.holds(site, condition, site, undefined, reads);
       });
     if (valid.length !== 1) {
       logOnce(`ignoring oneOf in dependencies of "${key}" because there isn't exactly one subschema that is valid`);
@@ -2236,8 +2320,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     };
     const selectOption = dependencies || !this.policy.dependencyOptionsOnly ? this.policy.selectOption : undefined;
     this.readsData ||= selectOption !== undefined;
-    const chosen = selectOption?.({ ...request, graph: this.graph, data: this.data, depData: this.depData });
-    const selected = chosen !== undefined && chosen >= 0 && chosen < options.length ? chosen : undefined;
+    const chosen = selectOption && this.read(optionRead(selectOption, { ...request, graph: this.graph }));
+    const selected = typeof chosen === 'number' && chosen >= 0 && chosen < options.length ? chosen : undefined;
     this.choices.push({ ...request, selected, declared: this.declared });
     const optionRefPath = this.policy.optionsInheritRefPath ? provider.refPath : [];
     const option = selected === undefined ? undefined : this.expandOption(options[selected], optionRefPath);
@@ -2344,7 +2428,7 @@ export default function buildPlan<S extends StrictRJSFSchema = RJSFSchema, F ext
   if (isPlanOf(memoized, graph)) {
     return memoized;
   }
-  const plan = new PlanBuilder(context, graph, data, depData, resolved).build(seeds);
+  const plan = new PlanBuilder(context, graph, (read) => read(data, depData), resolved).build(seeds);
   if (plan.readsData) {
     plans.setLatest(keys, [data, depData], plan);
   } else {
