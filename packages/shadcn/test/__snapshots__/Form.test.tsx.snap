@@ -1413,13 +1413,13 @@ exports[`nameGenerator > bracketNameGenerator > select field with enum 1`] = `
                 aria-controls="_r_3i_"
                 aria-expanded="false"
                 aria-haspopup="listbox"
-                class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                 id="root_color"
                 role="combobox"
                 type="button"
               >
                 <span
-                  class="flex-1 line-clamp-1 text-muted-foreground"
+                  class="flex-1 truncate text-muted-foreground"
                 >
                   Select ...
                 </span>
@@ -2724,13 +2724,13 @@ exports[`nameGenerator > dotNotationNameGenerator > select field with enum 1`] =
                 aria-controls="_r_3r_"
                 aria-expanded="false"
                 aria-haspopup="listbox"
-                class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                 id="root_color"
                 role="combobox"
                 type="button"
               >
                 <span
-                  class="flex-1 line-clamp-1 text-muted-foreground"
+                  class="flex-1 truncate text-muted-foreground"
                 >
                   Select ...
                 </span>
@@ -3077,13 +3077,13 @@ exports[`select widget from a nested oneOf of constants without a type 1`] = `
                     aria-expanded="false"
                     aria-haspopup="listbox"
                     aria-labelledby="root_region__label"
-                    class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                     id="root_region__oneof_select"
                     role="combobox"
                     type="button"
                   >
                     <span
-                      class="flex-1 line-clamp-1"
+                      class="flex-1 truncate"
                     >
                       Europe
                     </span>
@@ -3134,13 +3134,13 @@ exports[`select widget from a nested oneOf of constants without a type 1`] = `
                     aria-controls="_r_4b_"
                     aria-expanded="false"
                     aria-haspopup="listbox"
-                    class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                     id="root_region"
                     role="combobox"
                     type="button"
                   >
                     <span
-                      class="flex-1 line-clamp-1"
+                      class="flex-1 truncate"
                     >
                       Germany
                     </span>
@@ -3214,13 +3214,13 @@ exports[`select widget from a single anyOf boolean constant without a type 1`] =
             aria-expanded="false"
             aria-haspopup="listbox"
             aria-label="Select ..."
-            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
             id="root"
             role="combobox"
             type="button"
           >
             <span
-              class="flex-1 line-clamp-1"
+              class="flex-1 truncate"
             >
               Subscribed
             </span>
@@ -3290,13 +3290,13 @@ exports[`select widget from anyOf constants of mixed types without a type 1`] = 
             aria-expanded="false"
             aria-haspopup="listbox"
             aria-label="Select ..."
-            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
             id="root"
             role="combobox"
             type="button"
           >
             <span
-              class="flex-1 line-clamp-1"
+              class="flex-1 truncate"
             >
               Once
             </span>
@@ -3366,13 +3366,13 @@ exports[`select widget from oneOf boolean constants with a null option without a
             aria-expanded="false"
             aria-haspopup="listbox"
             aria-label="Select ..."
-            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
             id="root"
             role="combobox"
             type="button"
           >
             <span
-              class="flex-1 line-clamp-1"
+              class="flex-1 truncate"
             >
               Unknown
             </span>
@@ -3442,13 +3442,13 @@ exports[`select widget from oneOf constants without a type 1`] = `
             aria-expanded="false"
             aria-haspopup="listbox"
             aria-label="Select ..."
-            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
             id="root"
             role="combobox"
             type="button"
           >
             <span
-              class="flex-1 line-clamp-1"
+              class="flex-1 truncate"
             >
               Bar
             </span>
@@ -3518,13 +3518,13 @@ exports[`select widget from oneOf true and false constants without a type 1`] = 
             aria-expanded="false"
             aria-haspopup="listbox"
             aria-label="Select ..."
-            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
             id="root"
             role="combobox"
             type="button"
           >
             <span
-              class="flex-1 line-clamp-1"
+              class="flex-1 truncate"
             >
               No
             </span>
@@ -3594,13 +3594,13 @@ exports[`select widget with options sharing a String() in the realValue format (
             aria-expanded="false"
             aria-haspopup="listbox"
             aria-label="Select ..."
-            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
             id="root"
             role="combobox"
             type="button"
           >
             <span
-              class="flex-1 line-clamp-1"
+              class="flex-1 truncate"
             >
               String
             </span>
@@ -5831,13 +5831,13 @@ exports[`single fields > optional data controls > does not show optional control
                     aria-expanded="false"
                     aria-haspopup="listbox"
                     aria-labelledby="root_optionalObjectWithOneofs__label"
-                    class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                     id="root_optionalObjectWithOneofs__oneof_select"
                     role="combobox"
                     type="button"
                   >
                     <span
-                      class="flex-1 line-clamp-1"
+                      class="flex-1 truncate"
                     >
                       Option 1
                     </span>
@@ -5943,13 +5943,13 @@ exports[`single fields > optional data controls > does not show optional control
                     aria-expanded="false"
                     aria-haspopup="listbox"
                     aria-labelledby="root_optionalArrayWithAnyofs__label"
-                    class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                     id="root_optionalArrayWithAnyofs__anyof_select"
                     role="combobox"
                     type="button"
                   >
                     <span
-                      class="flex-1 line-clamp-1"
+                      class="flex-1 truncate"
                     >
                       Option 1
                     </span>
@@ -6672,14 +6672,14 @@ exports[`single fields > optional data controls > does not show optional control
                     aria-expanded="false"
                     aria-haspopup="listbox"
                     aria-labelledby="root_optionalObjectWithOneofs__label"
-                    class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 opacity-50 cursor-not-allowed"
+                    class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 opacity-50 cursor-not-allowed"
                     disabled=""
                     id="root_optionalObjectWithOneofs__oneof_select"
                     role="combobox"
                     type="button"
                   >
                     <span
-                      class="flex-1 line-clamp-1"
+                      class="flex-1 truncate"
                     >
                       Option 1
                     </span>
@@ -6785,14 +6785,14 @@ exports[`single fields > optional data controls > does not show optional control
                     aria-expanded="false"
                     aria-haspopup="listbox"
                     aria-labelledby="root_optionalArrayWithAnyofs__label"
-                    class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 opacity-50 cursor-not-allowed"
+                    class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 opacity-50 cursor-not-allowed"
                     disabled=""
                     id="root_optionalArrayWithAnyofs__anyof_select"
                     role="combobox"
                     type="button"
                   >
                     <span
-                      class="flex-1 line-clamp-1"
+                      class="flex-1 truncate"
                     >
                       Option 1
                     </span>
@@ -9833,13 +9833,13 @@ exports[`single fields > select field 1`] = `
             aria-expanded="false"
             aria-haspopup="listbox"
             aria-label="Select ..."
-            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
             id="root"
             role="combobox"
             type="button"
           >
             <span
-              class="flex-1 line-clamp-1 text-muted-foreground"
+              class="flex-1 truncate text-muted-foreground"
             >
               Select ...
             </span>
@@ -10384,13 +10384,13 @@ exports[`single fields > select field single choice enumDisabled 1`] = `
             aria-expanded="false"
             aria-haspopup="listbox"
             aria-label="Select ..."
-            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
             id="root"
             role="combobox"
             type="button"
           >
             <span
-              class="flex-1 line-clamp-1 text-muted-foreground"
+              class="flex-1 truncate text-muted-foreground"
             >
               Select ...
             </span>
@@ -10679,13 +10679,13 @@ exports[`single fields > select field single choice formData 1`] = `
             aria-expanded="false"
             aria-haspopup="listbox"
             aria-label="Select ..."
-            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
             id="root"
             role="combobox"
             type="button"
           >
             <span
-              class="flex-1 line-clamp-1"
+              class="flex-1 truncate"
             >
               bar
             </span>
@@ -10755,13 +10755,13 @@ exports[`single fields > select field single choice optgroups 1`] = `
             aria-expanded="false"
             aria-haspopup="listbox"
             aria-label="Select ..."
-            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
             id="root"
             role="combobox"
             type="button"
           >
             <span
-              class="flex-1 line-clamp-1 text-muted-foreground"
+              class="flex-1 truncate text-muted-foreground"
             >
               Select ...
             </span>
@@ -10831,13 +10831,13 @@ exports[`single fields > select field single choice optgroups with enumDisabled 
             aria-expanded="false"
             aria-haspopup="listbox"
             aria-label="Select ..."
-            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
             id="root"
             role="combobox"
             type="button"
           >
             <span
-              class="flex-1 line-clamp-1 text-muted-foreground"
+              class="flex-1 truncate text-muted-foreground"
             >
               Select ...
             </span>
@@ -11034,13 +11034,13 @@ exports[`single fields > select widget with description in schema and FieldTempl
             aria-describedby="root__description"
             aria-expanded="false"
             aria-haspopup="listbox"
-            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
             id="root"
             role="combobox"
             type="button"
           >
             <span
-              class="flex-1 line-clamp-1 text-muted-foreground"
+              class="flex-1 truncate text-muted-foreground"
             >
               Select ...
             </span>
@@ -11111,13 +11111,13 @@ exports[`single fields > select widget with selected oneOf option description 1`
             aria-expanded="false"
             aria-haspopup="listbox"
             aria-label="Select ..."
-            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
             id="root"
             role="combobox"
             type="button"
           >
             <span
-              class="flex-1 line-clamp-1"
+              class="flex-1 truncate"
             >
               Foo
             </span>
@@ -11193,13 +11193,13 @@ exports[`single fields > select widget with selected oneOf option description an
             aria-expanded="false"
             aria-haspopup="listbox"
             aria-label="Select ..."
-            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
             id="root"
             role="combobox"
             type="button"
           >
             <span
-              class="flex-1 line-clamp-1"
+              class="flex-1 truncate"
             >
               Foo
             </span>
@@ -11276,13 +11276,13 @@ exports[`single fields > select widget with selected oneOf option description be
             aria-expanded="false"
             aria-haspopup="listbox"
             aria-label="Select ..."
-            class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
             id="root"
             role="combobox"
             type="button"
           >
             <span
-              class="flex-1 line-clamp-1"
+              class="flex-1 truncate"
             >
               Foo
             </span>
@@ -12232,13 +12232,13 @@ exports[`titled select widget from oneOf boolean constants without a type 1`] = 
                 aria-controls="_r_4r_"
                 aria-expanded="false"
                 aria-haspopup="listbox"
-                class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                 id="root_answer"
                 role="combobox"
                 type="button"
               >
                 <span
-                  class="flex-1 line-clamp-1"
+                  class="flex-1 truncate"
                 >
                   Yes
                 </span>
