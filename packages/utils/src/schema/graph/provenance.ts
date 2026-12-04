@@ -55,6 +55,9 @@ export interface Provenance<S extends StrictRJSFSchema = RJSFSchema> extends Pro
 interface InternTable {
   readonly chains: Map<string, GuardChain>;
   readonly provenances: Map<string, object>;
+  /** The provenance of a field of one node, seeded as written, by that node: a schema a caller passes is one, whose
+   * provenance is read on every call */
+  readonly roots: Map<NodeId, object>;
 }
 
 const tables = new WeakMap<object, InternTable>();
@@ -76,7 +79,7 @@ const provenanceGraphs = new WeakMap<object, SchemaGraph<StrictRJSFSchema>>();
 function tableOf(graph: object): InternTable {
   let table = tables.get(graph);
   if (table === undefined) {
-    table = { chains: new Map(), provenances: new Map() };
+    table = { chains: new Map(), provenances: new Map(), roots: new Map() };
     tables.set(graph, table);
   }
   return table;
@@ -176,7 +179,18 @@ export function rootProvenance<S extends StrictRJSFSchema = RJSFSchema>(
   seeds: readonly Seed[],
   declared?: DeclaredTypes,
 ): Provenance<S> {
-  return intern(graph, { seeds, declared });
+  const [seed] = seeds;
+  if (seeds.length !== 1 || seed.refPath.length > 0 || seed.scope !== undefined || declared !== undefined) {
+    return intern(graph, { seeds, declared });
+  }
+  const { roots } = tableOf(graph);
+  const known = roots.get(seed.node);
+  if (isProvenanceOf(known, graph)) {
+    return known;
+  }
+  const provenance = intern(graph, { seeds });
+  roots.set(seed.node, provenance);
+  return provenance;
 }
 
 /** Returns the provenance of a child of the field `parent` is the provenance of

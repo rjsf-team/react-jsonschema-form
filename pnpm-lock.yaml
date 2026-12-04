@@ -839,8 +839,8 @@ importers:
   packages/validator-ata:
     dependencies:
       ata-validator:
-        specifier: ^1.64.0
-        version: 1.64.0(yaml@2.9.1)
+        specifier: ^1.66.1
+        version: 1.66.1(yaml@2.9.1)
     devDependencies:
       '@rjsf/utils':
         specifier: workspace:^
@@ -1041,42 +1041,42 @@ packages:
       '@types/react-dom':
         optional: true
 
-  '@ata-validator/native-darwin-arm64@1.64.0':
-    resolution: {integrity: sha512-SnJi6A6cdUCDza2Qa6S7hKqCToe1puF3yiBJpIuDpbEwaZlusn1htdZ9Fz6BKwnMHmdsbGMAian0E6HGJQ807w==}
+  '@ata-validator/native-darwin-arm64@1.66.1':
+    resolution: {integrity: sha512-NpIfM2BFkzJcCI2Pn7dPDFJ+fTTxMexnejyg+4pHOLhV+enR/vjQnWiMEdfvPrjiLn4aqncAkUvWB+q/6p2qcg==}
     cpu: [arm64]
     os: [darwin]
 
-  '@ata-validator/native-darwin-x64@1.64.0':
-    resolution: {integrity: sha512-1wvB34meBdGszi6DOmPNsY5fsA2odHzWzfyii0uCIhMxy73v0makL5M2kwvtfJgox6sNu6lAjMVNnCcSN489ew==}
+  '@ata-validator/native-darwin-x64@1.66.1':
+    resolution: {integrity: sha512-xug/aJ052QNsEisuTt0WEVwizXvWMaBNN3YAzV8Mwm9dGTlob3niKKkfKlXgwK5TxEcSnh2Wxcrgjir+MznufQ==}
     cpu: [x64]
     os: [darwin]
 
-  '@ata-validator/native-linux-arm64-gnu@1.64.0':
-    resolution: {integrity: sha512-hrK6SY136hxmYsdkRu4vSeUzNtKy0JxqhRnXlLKNuTQcjijgZISSJXKDZaADZRYtd1mCIP2Yy+TeG9/51kg+vw==}
+  '@ata-validator/native-linux-arm64-gnu@1.66.1':
+    resolution: {integrity: sha512-pNXJ8ipyeVwX8NUQehUHBWrdBRwe8TlSorbWk52BusXIwk/yMgS49B/FnP15HnfvCcv8Ut0pw1Is4Y8y6dHKcw==}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@ata-validator/native-linux-arm64-musl@1.64.0':
-    resolution: {integrity: sha512-LD9yPh7X5HEU/mmqnlfksT3hPu6t46QBAyTO8EKCAWS3SUGAZ3+OXDNXIYtTSWGMjFEjbAVxBUik7B+UaODflw==}
+  '@ata-validator/native-linux-arm64-musl@1.66.1':
+    resolution: {integrity: sha512-tr5YAQ84+zdY1Cq5bQ9JeA0UsWMWhEJnG5PY2T6FEl3W+mr/CCKQQ/Wb7yE3+a9MBesA4tdAtkeX7K4AG49K2w==}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@ata-validator/native-linux-x64-gnu@1.64.0':
-    resolution: {integrity: sha512-H/m20uUuuGsVzbG7X7NGLDRBU03BiNwCvuO1AryPyeWRPqeH0SGNP0gO/HJcmx8QLS72hdm9JWy0mCHo5UyxUw==}
+  '@ata-validator/native-linux-x64-gnu@1.66.1':
+    resolution: {integrity: sha512-zI2G5F3/x7Hl48VmLxSJx7C233/TYKX/0FBu+dkEnTc4IB8GgIQnGiCUVC+iKuy3b7CT2mBpwaWyfJx+c/xmEA==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@ata-validator/native-linux-x64-musl@1.64.0':
-    resolution: {integrity: sha512-ct0LVGEioU9TLc5ZY+x5juysnL66kPHCBc8vwWF031TJHa8JlqUmF2UNvbfL0wc6UPljn2S+A0td9hZwMiFU+g==}
+  '@ata-validator/native-linux-x64-musl@1.66.1':
+    resolution: {integrity: sha512-i42lHbusTJGktDxCQdTR2vAzrKUE+X+oOFAWJwFHYsXmy9xNWpyvh+kVxa9tE6NTXA/69/2nFDuXyWk1ZhM1/w==}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@ata-validator/native-win32-x64@1.64.0':
-    resolution: {integrity: sha512-vmKDQjKCAIk73cHIvXilHz83B1A8rXpv66nk4y08BFm4K4KQexz8sSPmT5idwB/ji+VgDuyn0cJXDZ8iyJ6kKA==}
+  '@ata-validator/native-win32-x64@1.66.1':
+    resolution: {integrity: sha512-i7sMufMHim5HcMX5Py4S43yl/JPuOYcSv0uxKbWqu2cGVc0iLRbTqSxGURqHu5ap5lKkq8dSZNTeLHKf4gEG0Q==}
     cpu: [x64]
     os: [win32]
 
@@ -6396,8 +6396,8 @@ packages:
   async@3.2.6:
     resolution: {integrity: sha512-htCUDlxyyCLMgaM3xXg0C0LW2xqfuQ6p05pCEIsXuyQ+a1koYKTuBMzRNwmybfLgvJDMd0r1LTn4+E0Ti6C2AA==}
 
-  ata-validator@1.64.0:
-    resolution: {integrity: sha512-R77xtexNdcUdcK1ZWgkCRXhoO7MlNkRqt0zUzFYBK0IZkfxh8A/NGXssmzQcybVgLl8SV7LbkPAoEIsBkKCjcA==}
+  ata-validator@1.66.1:
+    resolution: {integrity: sha512-AvOlwIxN7AiHq0+FSdHVlRiRgO9cKSS6y45r2CVDGx8R70QYEedHWdyxJ2Fd5ifCmFeL8ta6Jpvc4OGI/aVYhQ==}
     engines: {node: '>=20.0.0'}
     hasBin: true
     peerDependencies:
@@ -11339,25 +11339,25 @@ snapshots:
       '@types/react': 19.3.3
       '@types/react-dom': 19.3.0(@types/react@19.3.3)
 
-  '@ata-validator/native-darwin-arm64@1.64.0':
+  '@ata-validator/native-darwin-arm64@1.66.1':
     optional: true
 
-  '@ata-validator/native-darwin-x64@1.64.0':
+  '@ata-validator/native-darwin-x64@1.66.1':
     optional: true
 
-  '@ata-validator/native-linux-arm64-gnu@1.64.0':
+  '@ata-validator/native-linux-arm64-gnu@1.66.1':
     optional: true
 
-  '@ata-validator/native-linux-arm64-musl@1.64.0':
+  '@ata-validator/native-linux-arm64-musl@1.66.1':
     optional: true
 
-  '@ata-validator/native-linux-x64-gnu@1.64.0':
+  '@ata-validator/native-linux-x64-gnu@1.66.1':
     optional: true
 
-  '@ata-validator/native-linux-x64-musl@1.64.0':
+  '@ata-validator/native-linux-x64-musl@1.66.1':
     optional: true
 
-  '@ata-validator/native-win32-x64@1.64.0':
+  '@ata-validator/native-win32-x64@1.66.1':
     optional: true
 
   '@babel/code-frame@7.29.7':
@@ -18172,15 +18172,15 @@ snapshots:
 
   async@3.2.6: {}
 
-  ata-validator@1.64.0(yaml@2.9.1):
+  ata-validator@1.66.1(yaml@2.9.1):
     optionalDependencies:
-      '@ata-validator/native-darwin-arm64': 1.64.0
-      '@ata-validator/native-darwin-x64': 1.64.0
-      '@ata-validator/native-linux-arm64-gnu': 1.64.0
-      '@ata-validator/native-linux-arm64-musl': 1.64.0
-      '@ata-validator/native-linux-x64-gnu': 1.64.0
-      '@ata-validator/native-linux-x64-musl': 1.64.0
-      '@ata-validator/native-win32-x64': 1.64.0
+      '@ata-validator/native-darwin-arm64': 1.66.1
+      '@ata-validator/native-darwin-x64': 1.66.1
+      '@ata-validator/native-linux-arm64-gnu': 1.66.1
+      '@ata-validator/native-linux-arm64-musl': 1.66.1
+      '@ata-validator/native-linux-x64-gnu': 1.66.1
+      '@ata-validator/native-linux-x64-musl': 1.66.1
+      '@ata-validator/native-win32-x64': 1.66.1
       yaml: 2.9.1
 
   autoprefixer@10.7.1(postcss@8.5.34):

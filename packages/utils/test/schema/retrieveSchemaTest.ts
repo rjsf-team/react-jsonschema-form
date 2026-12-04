@@ -27,11 +27,13 @@ import type { CustomMergeAllOf, RJSFMarkedSchema, RJSFSchema } from '../../src/i
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
 import {
   expandRefCycle,
+  fieldOf,
   getAdditionalPropertyType,
   getScoringTarget,
   getValidationTarget,
   resolveMergedOwnRef,
   resolveOwnRef,
+  retrieveFieldFor,
   stubExistingAdditionalProperties,
 } from '../../src/schema/retrieveSchema.ts';
 import shallowAllOfMerge, { mergedPair, mergeOptionLists } from '../../src/schema/shallowAllOfMerge.ts';
@@ -50,7 +52,7 @@ import {
   SUPER_SCHEMA,
 } from '../testUtils/testData.ts';
 import looseSchema from './graph/looseSchema.ts';
-import { check } from './graph/miniValidator.ts';
+import { check, miniValidator } from './graph/miniValidator.ts';
 import type { TestValidatorType } from './types.ts';
 
 /** Reads a subschema handed out by `retrieveSchema()` as the schema it is, or the empty schema for any other value */
@@ -204,6 +206,48 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       expect(() => resolveOwnRef({ $ref: '#/components/schemas/missing' }, { components })).toThrow(
         'Could not find a definition for #/components/schemas/missing.',
       );
+    });
+  });
+  describe('the view of data that is no object, under an if', () => {
+    const schema: RJSFSchema = {
+      type: ['string', 'number', 'object'],
+      oneOf: [{ const: 'a' }, { const: 'b' }, { const: 'c' }],
+      if: { const: 'a' },
+      then: { title: 'met' },
+      else: { title: 'unmet' },
+    };
+    const validator = miniValidator();
+    const viewOf = (formData: unknown, customMergeAllOf?: CustomMergeAllOf) =>
+      retrieveSchema({ validator, customMergeAllOf }, schema, schema, formData);
+
+    it('is one object for every value taking the same branch, whatever value came between', () => {
+      const unmet = viewOf('b');
+      const met = viewOf('a');
+
+      expect(unmet.title).toBe('unmet');
+      expect(met.title).toBe('met');
+      expect(viewOf('c')).toBe(unmet);
+      expect(viewOf(1)).toBe(unmet);
+      expect(viewOf('a')).toBe(met);
+    });
+    it('is the view an object deciding the branch alike gets afresh, and not shared with another merge of allOf', () => {
+      viewOf('b');
+
+      expect(viewOf({})).toEqual(retrieveSchema({ validator: miniValidator() }, schema, schema, {}));
+      expect(viewOf('b', (merged) => merged)).not.toBe(viewOf('b'));
+    });
+    it('is not shared with a field whose dependencies another object qualified', () => {
+      const dependent: RJSFSchema = {
+        properties: { a: {}, b: {} },
+        dependencies: { a: { required: ['x'] }, b: { required: ['y'] } },
+      };
+      const root = parseSchemaGraph(dependent);
+      const field = fieldOf(root, dependent);
+      const requiredBeside = (depData: unknown) =>
+        retrieveFieldFor({ validator }, root, field, undefined, depData).schema.required;
+
+      expect(requiredBeside({ a: 1 })).toEqual(['x']);
+      expect(requiredBeside({ b: 1 })).toEqual(['y']);
     });
   });
   describe('resolveMergedOwnRef()', () => {
