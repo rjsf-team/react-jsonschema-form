@@ -7772,6 +7772,82 @@ describe('the option of its own a custom OneOfField shows in place of one it hid
     expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: expected });
   });
 
+  it('drops the option’s own default an edit elsewhere filled when the user switches to a listed option before editing it', async () => {
+    const { node, onChange } = createFormComponent({
+      schema: { ...schema, properties: { ...schema.properties, other: { type: 'string' } } },
+      fields: { OneOfField: inPlaceOf({ title: 'X', properties: { e: { type: 'string', default: 'de' } } }) },
+      formData: { thing: {} },
+    });
+    await user.type(elementOf(node, '#root_other'), 'a');
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { x: 'dx', e: 'de' }, other: 'a' });
+
+    await user.selectOptions(selectOf(node, 'root_thing__oneof_select'), 'B');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: {}, other: 'a' });
+  });
+
+  test.each([
+    ['', {}],
+    [' where a parent sends the switch at its own path', { 'ui:field': SendingWhole }],
+  ])(
+    'drops the hidden option’s defaults when the first edit switches an option nested in the option shown%s',
+    async (_, uiSchema: UiSchema) => {
+      const nested: RJSFSchema = {
+        type: 'object',
+        oneOf: [
+          { title: 'C', properties: { c: { type: 'string' } } },
+          { title: 'D', properties: { d: { type: 'string' } } },
+        ],
+      };
+      const { node, onChange } = createFormComponent({
+        schema,
+        uiSchema,
+        fields: { OneOfField: inPlaceOf({ title: 'X', properties: { e: { type: 'string' }, inner: nested } }) },
+        formData: { thing: { inner: { c: 'v' } } },
+      });
+
+      await user.selectOptions(selectOf(node, 'root_thing_inner__oneof_select'), 'D');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { inner: {} } });
+    },
+  );
+
+  describe('where every option declares the object or list the hidden option fills inside', () => {
+    const obj = (key: 'p' | 'q'): RJSFSchema => ({
+      type: 'object',
+      properties: { [key]: { type: 'string', ...(key === 'p' && { default: 'dp' }) } },
+    });
+    const sharedSchema = (key: 'o' | 't', of: (inner: 'p' | 'q') => RJSFSchema): RJSFSchema => ({
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            { title: 'A', properties: { [key]: of('p') } },
+            { title: 'B', properties: { [key]: of('q'), y: { type: 'string' } }, required: ['y'] },
+          ],
+        },
+      },
+    });
+    const list = (inner: 'p' | 'q'): RJSFSchema => ({ type: 'array', items: obj(inner) });
+
+    test.each([
+      ['drops the default the hidden option fills in an object', 'o' as const, obj, {}, { o: {} }],
+      ['drops the default the hidden option fills in a list item', 't' as const, list, { t: [{}] }, { t: [{}] }],
+      ['keeps a loaded value in an object', 'o' as const, obj, { o: { p: 'saved' } }, { o: { p: 'saved' } }],
+    ])('%s when the user switches to a listed option before editing anything', async (_, key, of, thing, expected) => {
+      const { node, onChange } = createFormComponent({
+        schema: sharedSchema(key, of),
+        fields: { OneOfField: inPlaceOf({ title: 'X', properties: { e: { type: 'string' }, [key]: of('q') } }) },
+        formData: { thing },
+      });
+
+      await user.selectOptions(selectOf(node, 'root_thing__oneof_select'), 'B');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: expected });
+    });
+  });
+
   it('reads the option shown with the uiSchema entry of its own place when the data matches another listed option better', async () => {
     // Among the listed options the data matches B, since A requires `x`, while the custom field shows X in A's place
     const requiringX: RJSFSchema = {

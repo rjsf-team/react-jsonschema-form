@@ -494,7 +494,16 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
     props: FormProps<T, S, F>,
   ): { next: FormState<T, S, F>; edited?: FormState<T, S, F> } => {
     const isValidated = isLiveValidated(props);
-    const edited = applyChangeToData(base, change, props);
+    const switched = applyChangeToData(base, change, props);
+    // Applied after the switch, to the data it left, so a parent sending the switch whole can't put the fills back
+    const { firstEdit } = change;
+    const edited = firstEdit
+      ? applyChangeToData(
+          switched,
+          { ...firstEdit, newValue: getAt<T>(switched.formData, fieldPathToList(firstEdit.fieldPath)) },
+          props,
+        )
+      : switched;
     // A key move can leave data equal to the data before it, such as two equal items swapped, which the store hands
     // back as that data itself. `transformChange` gets a copy of it as `next`, so returning `previous` still refuses it
     const next =
@@ -706,15 +715,27 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
             putBack ? undefined : relearned?.list,
           );
           const heldKeys = new Set(Object.keys(held));
-          // A switch from an option of its own no edit learned drops what the listed option it replaced filled too
-          const filledUnder =
-            putBack && relearned?.path === putBack.fieldPath
-              ? withSwitchUndone(unmoved ?? uiState.save(), putBack.fieldPath, relearned.index, oldData, relearned.list)
-              : undefined;
           applied = {
             ...fieldChange,
-            switchedFrom: { path: switched.at, heldKeys, uiState: shownBefore, judgesOnlyFills: !putBack, filledUnder },
+            switchedFrom: { path: switched.at, heldKeys, uiState: shownBefore, judgesOnlyFills: !putBack },
           };
+        }
+        // A switch at or below a custom field whose own option no edit learned yet is also that first edit, which drops
+        // what the listed option the field replaces filled
+        const learnedData = learnedAt && getAt<unknown>(current().formData, learnedAt);
+        if (putBack && relearned && learnedAt && learnedAt.length <= putBack.at.length && isPlainObject(learnedData)) {
+          const firstEdit: FieldChange<T> = {
+            newValue: asFieldValue<T>(learnedData),
+            fieldPath: relearned.path,
+            isFieldEdit,
+            switchedFrom: {
+              path: learnedAt,
+              heldKeys: new Set(Object.keys(learnedData)),
+              uiState: withSwitchUndone(uiState.save(), relearned.path, relearned.index, learnedData, relearned.list),
+              judgesOnlyFills: true,
+            },
+          };
+          applied = { ...applied, firstEdit };
         }
       }
       uiMoves.forEach(({ container, newKeyOf }) => uiState.move(container, newKeyOf));
