@@ -3162,6 +3162,117 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         expect(omitExtraData({ validator: miniValidator() }, schema, schema, data)).toEqual({ k: 'x', c: { a: '1' } });
       });
     });
+    describe('a subschema a then or dependencies entry writes as true beside its own', () => {
+      const string = { type: 'string' } as const;
+      const extra: RJSFSchema = { type: 'object', properties: { q: string } };
+      const when = { if: { properties: { a: { const: 'x' } } } } as const;
+      const omitted = (schema: RJSFSchema, data: object) =>
+        omitExtraData({ validator: miniValidator() }, schema, schema, data);
+
+      it.each<[string, RJSFSchema]>([
+        ["a then's additionalProperties", { ...when, then: { additionalProperties: true } }],
+        ["a dependencies entry's additionalProperties", { dependencies: { a: { additionalProperties: true } } }],
+        ["a then's pattern the object does not declare", { ...when, then: { patternProperties: { '^e': true } } }],
+        ["a then's property the object does not declare", { ...when, then: { properties: { e: true } } }],
+      ])("keeps what the object's additionalProperties declares of an extra key where %s is true", (_, branch) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { a: string },
+          additionalProperties: extra,
+          ...branch,
+        };
+        const data = { a: 'x', e: { q: '1', z: 2 } };
+        expect(retrieveSchema({ validator: miniValidator() }, schema, schema, data).additionalProperties).toEqual(
+          extra,
+        );
+        expect(omitted(schema, data)).toEqual({ a: 'x', e: { q: '1' } });
+      });
+
+      it("drops an extra key the object's additionalProperties: false rejects where a then's is true", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { a: string },
+          additionalProperties: false,
+          ...when,
+          then: { additionalProperties: true },
+        };
+        expect(omitted(schema, { a: 'x', e: 1 })).toEqual({ a: 'x' });
+      });
+
+      it("keeps what the object's pattern declares where a then's same pattern is true", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { a: string },
+          patternProperties: { '^e': extra },
+          ...when,
+          then: { patternProperties: { '^e': true } },
+        };
+        const data = { a: 'x', e: { q: '1', z: 2 } };
+        expect(retrieveSchema({ validator: miniValidator() }, schema, schema, data).patternProperties).toEqual({
+          '^e': extra,
+        });
+        expect(omitted(schema, data)).toEqual({ a: 'x', e: { q: '1' } });
+      });
+
+      it("keeps what a list's items declare where a then's items for it are true", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { a: string, l: { type: 'array', items: { type: 'object', properties: { x: string } } } },
+          ...when,
+          then: { properties: { l: { items: true } } },
+        };
+        const data = { a: 'x', l: [{ x: '1', z: 1 }] };
+        expect(retrieveSchema({ validator: miniValidator() }, schema, schema, data).properties?.l).toEqual({
+          type: 'array',
+          items: { type: 'object', properties: { x: string } },
+        });
+        expect(omitted(schema, data)).toEqual({ a: 'x', l: [{ x: '1' }] });
+      });
+
+      it.each<[string, RJSFSchema]>([
+        ['the object declares no additionalProperties', { ...when, then: { patternProperties: { '^e': true } } }],
+        [
+          "the then's own additionalProperties: false takes it",
+          { ...when, then: { properties: { a: {} }, patternProperties: { '^e': true }, additionalProperties: false } },
+        ],
+      ])("keeps an extra key a then's true pattern declares where %s", (_, branch) => {
+        const schema: RJSFSchema = { type: 'object', properties: { a: string }, ...branch };
+        const data = { a: 'x', e: { q: '1', z: 2 } };
+        expect(omitted(schema, data)).toEqual(data);
+      });
+    });
+    describe.each(DEPENDENCY_SPELLINGS)('an entry whose key the data holds as undefined (%s)', (_, spell) => {
+      const string = { type: 'string' } as const;
+      it.each<[string, RJSFSchema]>([
+        ['additionalProperties: false', { additionalProperties: false }],
+        ['no additionalProperties', {}],
+      ])('declares no key, under %s', (_, closing) => {
+        const schema = spell({
+          type: 'object',
+          properties: { a: string },
+          ...closing,
+          dependencies: { a: { properties: { b: string } } },
+        });
+        expect(omitExtraData({ validator: miniValidator() }, schema, schema, { a: undefined, b: '1' })).toEqual({
+          a: undefined,
+        });
+      });
+    });
+    it('keeps a key an anyOf option beside dependencies declares where the data meets it after the one merged in', () => {
+      const string = { type: 'string' } as const;
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { a: string },
+        dependencies: { a: { properties: { b: string } } },
+        anyOf: [
+          { properties: { k: string }, required: ['k'] },
+          { properties: { k: string, m: string }, required: ['k'] },
+        ],
+      };
+      const data = { a: '1', k: '1', m: '2' };
+      expect(retrieveSchema({ validator: miniValidator() }, schema, schema, data).properties).not.toHaveProperty('m');
+      expect(omitExtraData({ validator: miniValidator() }, schema, schema, data)).toEqual(data);
+    });
     describe('a dependentSchemas entry the form does not read', () => {
       const string = { type: 'string' } as const;
       const entry = { properties: { c: string } };

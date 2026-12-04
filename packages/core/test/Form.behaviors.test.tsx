@@ -1041,6 +1041,68 @@ describe('omitExtraData on submit', () => {
       expect.anything(),
     );
   });
+
+  it("renders and submits the fields of a list's items a then lists as true", async () => {
+    const { node, onSubmit } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { k: text, l: { type: 'array', items: { type: 'object', properties: { x: text } } } },
+        if: { properties: { k: { const: 'x' } } },
+        then: { properties: { l: { items: true } } },
+      },
+      initialFormData: { k: 'x', l: [{ x: '1', z: 1 }] },
+      omitExtraData: true,
+    });
+
+    expect(node.querySelector('#root_l_0_x')).not.toBeNull();
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ formData: { k: 'x', l: [{ x: '1' }] } }),
+      expect.anything(),
+    );
+  });
+
+  it("renders and submits the fields of an extra key where a then's additionalProperties is true", async () => {
+    const { node, onSubmit } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { k: text },
+        additionalProperties: { type: 'object', properties: { q: text } },
+        if: { properties: { k: { const: 'x' } } },
+        then: { additionalProperties: true },
+      },
+      initialFormData: { k: 'x', e: { q: '1', z: 2 } },
+      omitExtraData: true,
+    });
+
+    expect(node.querySelector('#root_e_q')).not.toBeNull();
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ formData: { k: 'x', e: { q: '1' } } }),
+      expect.anything(),
+    );
+  });
+
+  it('drops on submit what a dependencies entry declares where the data holds its key as undefined', async () => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { a: text },
+        additionalProperties: false,
+        dependencies: { a: { properties: { b: text } } },
+      },
+      initialFormData: { a: undefined, b: '1' },
+      omitExtraData: true,
+    });
+
+    expect(node.querySelector('#root_b')).toBeNull();
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: {} }), expect.anything());
+  });
 });
 
 describe('omitExtraData prunes empty optional objects', () => {

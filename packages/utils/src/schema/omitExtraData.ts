@@ -598,7 +598,8 @@ export default function omitExtraData<
         const entries: unknown = Reflect.get(raw, keyword);
         for (const trigger of Object.keys(isObject(entries) ? entries : {})) {
           // A list of names and a boolean entry declare no key to keep
-          const entry = Object.hasOwn(data, trigger) ? graph.child(id, keyword, trigger) : undefined;
+          const entry =
+            Object.hasOwn(data, trigger) && data[trigger] !== undefined ? graph.child(id, keyword, trigger) : undefined;
           const entryNode = entry === undefined ? undefined : graph.node(entry);
           // A `dependentSchemas` entry the plan leaves unread is one the form doesn't read, which keeps no key
           const unread = keyword === DEPENDENCIES_KEY && entryNode !== undefined && !set.has(entryNode.id);
@@ -654,6 +655,7 @@ export default function omitExtraData<
                 .some(
                   ([trigger, entry]) =>
                     Object.hasOwn(data, trigger) &&
+                    data[trigger] !== undefined &&
                     !(isObject(unread) && Object.hasOwn(unread, trigger)) &&
                     declaresMerged(entry),
                 );

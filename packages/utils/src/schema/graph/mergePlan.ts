@@ -733,19 +733,57 @@ function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
   }
 }
 
-/** Sets back on `merged`, the `mergeSchemas()` of `branch` over `own`, each property of `own` that `branch` declares
- * as `true`: `true` adds nothing to what the property already is, where `mergeSchemas()` puts it in place of
- * the property's own schema, and the field would render the property as no field at all
+/** Sets back on `merged`, the `mergeSchemas()` of `branch` over `own`, each subschema of `own` that `branch` writes as
+ * `true` at the same place, at any depth: a property, a pattern, a dependency's key, the extra keys or the items. `true`
+ * adds nothing to what the value already is, where `mergeSchemas()` puts it in place of `own`'s schema, and the form
+ * would render the value as no field at all. Where `own` declares its extra keys, a property or pattern only `branch`
+ * writes as `true` is left out as well, so a key it names is still read by `own`'s, unless `branch` closes its own
+ * keys with an `additionalProperties` or `unevaluatedProperties` of `false`, past which the name lets the key through
  */
-function keepOwnUnderTrue(own: object, branch: object, merged: object): void {
-  const [holders, others, mergedHolders] = [own, branch, merged].map((schema): unknown =>
-    Reflect.get(schema, PROPERTIES_KEY),
-  );
-  if (isObject(holders) && isObject(others) && isObject(mergedHolders)) {
-    for (const [key, value] of Object.entries(others)) {
-      if (value === true && Object.hasOwn(holders, key)) {
-        setOwn(mergedHolders, key, holders[key]);
+function keepOwnUnderTrue(own: unknown, branch: unknown, merged: unknown): void {
+  if (!isObject(own) || !isObject(branch) || !isObject(merged)) {
+    return;
+  }
+  const ownExtraDecides =
+    Object.hasOwn(own, ADDITIONAL_PROPERTIES_KEY) &&
+    branch[ADDITIONAL_PROPERTIES_KEY] !== false &&
+    branch[UNEVALUATED_PROPERTIES_KEY] !== false;
+  for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, ...DEPENDENT_SCHEMA_KEYWORDS]) {
+    const [holders, others, mergedHolders] = [own, branch, merged].map((schema) => schema[keyword]);
+    if (isObject(others) && isObject(mergedHolders)) {
+      const ownHolders = isObject(holders) ? holders : {};
+      for (const [key, value] of Object.entries(others).filter(([name]) => Object.hasOwn(ownHolders, name))) {
+        if (value === true) {
+          setOwn(mergedHolders, key, ownHolders[key]);
+        } else {
+          keepOwnUnderTrue(ownHolders[key], value, mergedHolders[key]);
+        }
       }
+      const namesKeys = keyword === PROPERTIES_KEY || keyword === PATTERN_PROPERTIES_KEY;
+      const branchOnlyTrue = Object.keys(others).filter(
+        (name) => others[name] === true && !Object.hasOwn(ownHolders, name),
+      );
+      if (ownExtraDecides && namesKeys && branchOnlyTrue.length > 0) {
+        // A new object, since `mergeSchemas()` may have handed out the branch's own where `own` holds none
+        Reflect.set(
+          merged,
+          keyword,
+          Object.fromEntries(Object.entries(mergedHolders).filter(([name]) => !branchOnlyTrue.includes(name))),
+        );
+      }
+    }
+  }
+  for (const keyword of [
+    ADDITIONAL_PROPERTIES_KEY,
+    UNEVALUATED_PROPERTIES_KEY,
+    ITEMS_KEY,
+    ADDITIONAL_ITEMS_KEY,
+    UNEVALUATED_ITEMS_KEY,
+  ]) {
+    if (branch[keyword] === true && Object.hasOwn(own, keyword)) {
+      Reflect.set(merged, keyword, own[keyword]);
+    } else {
+      keepOwnUnderTrue(own[keyword], branch[keyword], merged[keyword]);
     }
   }
 }
