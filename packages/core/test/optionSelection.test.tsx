@@ -7761,6 +7761,17 @@ describe('the option of its own a custom OneOfField shows in place of one it hid
     expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: {} });
   });
 
+  test.each([
+    ['drops the hidden option’s defaults and the option’s data', { e: 'q', extra: 'k' }, { extra: 'k' }],
+    ['keeps data loaded under a key only the hidden option declares', { x: 'saved' }, { x: 'saved' }],
+  ])('%s when the user switches to a listed option before editing anything', async (_, thing, expected) => {
+    const { node, onChange } = createFormComponent({ schema, fields: { OneOfField }, formData: { thing } });
+
+    await user.selectOptions(selectOf(node, 'root_thing__oneof_select'), 'B');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: expected });
+  });
+
   it('reads the option shown with the uiSchema entry of its own place when the data matches another listed option better', async () => {
     // Among the listed options the data matches B, since A requires `x`, while the custom field shows X in A's place
     const requiringX: RJSFSchema = {

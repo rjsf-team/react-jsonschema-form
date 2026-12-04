@@ -961,6 +961,13 @@ export function createUiState() {
       option?: unknown,
       hidden?: readonly number[],
     ) => {
+      // A custom field's own option no edit learned still shows data the form filled under the listed one it replaces
+      // A selection a switch already made, which the field re-selects once the switch is answered, is not that option
+      const current = selectionAt(path, list);
+      const own = current?.option === undefined ? shownIn(shownOwn, path, list) : undefined;
+      if (own && (current === undefined || current.index === own.index)) {
+        learned = { path, list, index: own.index, data: formDataAt?.(fieldPathToList(path)) };
+      }
       picks += 1;
       setSelection(path, list, {
         index,

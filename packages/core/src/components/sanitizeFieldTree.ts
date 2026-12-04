@@ -1529,13 +1529,14 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
     // that `const` fills all at once, so the old fill without them is made once for all of them
     let undeclaredFill: { value: unknown } | undefined;
     const undeclaredFillOf = (from: NonNullable<typeof heldSide>, heldPath: FieldPathList) => {
+      const filledUnder = switchedFrom?.filledUnder;
       undeclaredFill ??= {
         value: oldFormFillWithout(
-          from.ctx,
+          filledUnder ? { ...from.ctx, oldUiState: filledUnder } : from.ctx,
           [...from.keys]
             .filter((key) => !newProperties.has(key) && !from.properties.has(key))
             .map((key) => [...heldPath, key]),
-          from.shownHere,
+          filledUnder ? shownAbove : from.shownHere,
         ),
       };
       return undeclaredFill.value;

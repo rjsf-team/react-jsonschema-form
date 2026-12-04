@@ -718,6 +718,10 @@ export interface SwitchedFrom {
    * that learned a custom field's own option: the user switched nothing, so the data the form loaded stays
    */
   judgesOnlyFills?: boolean;
+  /** For a switch from a custom field's own option no edit learned, the selections showing the listed option it
+   * replaced, which the form filled the data under: a key neither option declares drops where that fill holds it
+   */
+  filledUnder?: UiStateReader;
 }
 
 /** A change being made to the data: its path, where it moved the keys of the array or object there, if it moved any,

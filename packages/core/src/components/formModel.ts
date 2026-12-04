@@ -706,9 +706,14 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
             putBack ? undefined : relearned?.list,
           );
           const heldKeys = new Set(Object.keys(held));
+          // A switch from an option of its own no edit learned drops what the listed option it replaced filled too
+          const filledUnder =
+            putBack && relearned?.path === putBack.fieldPath
+              ? withSwitchUndone(unmoved ?? uiState.save(), putBack.fieldPath, relearned.index, oldData, relearned.list)
+              : undefined;
           applied = {
             ...fieldChange,
-            switchedFrom: { path: switched.at, heldKeys, uiState: shownBefore, judgesOnlyFills: !putBack },
+            switchedFrom: { path: switched.at, heldKeys, uiState: shownBefore, judgesOnlyFills: !putBack, filledUnder },
           };
         }
       }
