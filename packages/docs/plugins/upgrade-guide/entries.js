@@ -188,7 +188,9 @@ async function loadVersion(siteDir, dir, name, number, { parseFrontMatter, whyUn
         return Promise.resolve(undefined);
       }
       if (!file.isFile() || path.extname(file.name) !== '.md') {
-        fileErrors.push(`${relativePath}: an upgrade guide directory holds only \`<id>.md\` entries and \`_\` files.`);
+        fileErrors.push(
+          `${relativePath}: an upgrade guide directory holds only \`<id>.md\` entries and \`_\` or \`.\` files.`,
+        );
         return Promise.resolve(undefined);
       }
       return loadEntry(siteDir, path.join(dir, file.name), relativePath, parseFrontMatter, fileErrors);

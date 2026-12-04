@@ -102,7 +102,7 @@ describe('loadVersions', () => {
             ),
           ),
           'second-change.md': entry({
-            title: "'Moves __errors into the error schema'",
+            title: "'Moves __errors and foo__bar__baz into the error schema'",
             packages: "['*']",
             schema: '[arrays]',
             affects: '[data, appearance]',
@@ -197,9 +197,9 @@ describe('loadVersions', () => {
 
   describe('an invalid guide', () => {
     // Each fixture breaks one rule and is otherwise valid, so the error lists exactly one problem per rule. The one
-    // `_anchors.json` breaks one rule per mapping, the changelog one rule per link on its other lines, whose first and
-    // sixth lines' links all resolve, and the published package's README one and its source two; the private package's
-    // files break it too, unreported.
+    // `_anchors.json` breaks one rule per mapping, the changelog one rule per link on its other lines, whose first
+    // line's links all resolve and whose sixth line's only problem is the bare `v7/`, and the published package's
+    // README one and its source three; the private package's files break it too, unreported.
     const BAD_ANCHORS = JSON.stringify({
       'old-section': 'gone',
       'no-heading': '../../intro.md#nowhere',
@@ -221,13 +221,14 @@ describe('loadVersions', () => {
     ].join('\n');
     const README = `See [the upgrade guide](${docs}/v7.x%20upgrade%20guide#readme-gone).\n`;
     // As a published package's warnings write it: in a template literal, in a subdirectory of `src`. The links on its
-    // first two lines resolve or can't be checked, so only the last two lines' are problems; the fourth's string ends
-    // empty with no concatenation to complete it.
+    // first two lines resolve or can't be checked, so only the last three lines' are problems: the fourth's string ends
+    // empty with no concatenation to complete it, and the fifth's is non-empty before a concatenation.
     const WARNING = [
       `console.warn(\`Kept. See ${docs}/v7.x%20upgrade%20guide#unknown-key\\nor ${docs}/v7/unknown-key\\nor ${docs}/v7/unknown-\${suffix}\`);`,
       `const page = '${docs}/v7/' + id + ' or ${docs}/v7.x%20upgrade%20guide#' + anchor;`,
       `console.warn(\`Dropped. See ${docs}/v7.x%20upgrade%20guide#gone-warning\`);`,
       `console.warn('${docs}/v7/');`,
+      `console.warn('${docs}/v7/gone-warning' + suffix);`,
     ].join('\n');
     const problems = {
       'unknown frontmatter key': ['unknown-key.md', entry({ extra: 'yes' }), 'unknown frontmatter field `extra`'],
@@ -287,7 +288,7 @@ describe('loadVersions', () => {
       'a closed `__` pair in the title': [
         'title-dunder.md',
         entry({ title: "'Stops reading __proto__'" }),
-        'title-dunder.md: `title` is plain text, with no backtick, `*`, `[`, `<` or `__` pair',
+        '`title` is plain text, with no backtick, `*`, `[`, `<` or `__` pair',
       ],
       'a description over 260 chars': [
         'long-description.md',
@@ -318,6 +319,11 @@ describe('loadVersions', () => {
         'links-to-dotfile.md',
         linking('../../.notes.md'),
         `\`${path.join('docs', '.notes.md')}\`, which the docs plugin skips as a \`_\` or \`.\` file or directory`,
+      ],
+      'a link into a `.` directory': [
+        'links-to-dot-directory.md',
+        linking('../../.notes/page.md'),
+        `\`${path.join('docs', '.notes', 'page.md')}\`, which the docs plugin skips as a \`_\` or \`.\` file or directory`,
       ],
       'an extensionless relative link': [
         'links-extensionless.md',
@@ -439,7 +445,12 @@ describe('loadVersions', () => {
       "a published package's source link a string ends empty without a concatenation": [
         path.join('packages', 'core', 'src', 'hooks', 'warn.ts:4'),
         WARNING,
-        'warn.ts:4: the link `migration-guides/v7/` names no entry of v7',
+        'the link `migration-guides/v7/` names no entry of v7',
+      ],
+      "a published package's source link to no entry, before a concatenation": [
+        path.join('packages', 'core', 'src', 'hooks', 'warn.ts:5'),
+        WARNING,
+        'the link `migration-guides/v7/gone-warning` names no entry of v7',
       ],
     };
     /** @type {string} */
@@ -456,6 +467,7 @@ describe('loadVersions', () => {
         {
           '_partial.md': '# Partial\n',
           '.notes.md': '# Notes\n',
+          '.notes/page.md': '# Notes\n',
           'draft.md': '---\ndraft: true\n---\n\n# Draft\n',
           'intro.md': '# Intro\n\n## Top\n',
         },
@@ -480,15 +492,14 @@ describe('loadVersions', () => {
 
     for (const [rule, [name, , expected]] of Object.entries(problems)) {
       it(`reports ${rule}`, () => {
-        const line = message.split('\n').find((candidate) => candidate.includes(expected));
-        assert.ok(line, `no problem says ${JSON.stringify(expected)} in:\n${message}`);
-        assert.ok(line.includes(name), `the problem names ${name}: ${line}`);
+        const line = message.split('\n').find((candidate) => candidate.includes(name) && candidate.includes(expected));
+        assert.ok(line, `no problem for ${name} says ${JSON.stringify(expected)} in:\n${message}`);
       });
     }
   });
 
   it('fails on a version directory with no entries', async () => {
-    const message = await failure(load(await site({ '_anchors.json': '{}' })));
+    const message = await failure(load(await site({ '_anchors.json': '{}', '.DS_Store': '' })));
     assert.match(message, /migration-guides\/v7: holds no entries; the v7 guide page needs at least one `<id>\.md`\./);
   });
 
