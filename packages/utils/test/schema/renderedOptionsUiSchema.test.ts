@@ -3,11 +3,11 @@ import {
   optionPlace,
   renderedOptionTitles,
   renderedOptionsUiSchema,
-  retrieveSchema,
 } from '../../src/index.ts';
 import type { CustomMergeAllOf, RJSFSchema, UiSchema } from '../../src/index.ts';
 import { writtenOptionIndices } from '../../src/schema/fieldShownOption.ts';
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
+import { retrieveSchema } from '../../src/schema/index.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
 import { writtenListOf } from '../../src/schema/writtenTrace.ts';
 import getTestValidator from '../testUtils/getTestValidator.ts';

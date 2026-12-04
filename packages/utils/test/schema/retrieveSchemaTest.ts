@@ -15,7 +15,6 @@ import {
   JSON_SCHEMA_DRAFT_2019_09,
   JSON_SCHEMA_DRAFT_2020_12,
   PROPERTIES_KEY,
-  retrieveSchema,
   RJSF_PROVENANCE_KEY,
   RJSF_REF_CYCLE_KEY,
   RJSF_REF_KEY,
@@ -25,6 +24,7 @@ import {
 } from '../../src/index.ts';
 import type { CustomMergeAllOf, RJSFMarkedSchema, RJSFSchema } from '../../src/index.ts';
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
+import { retrieveSchema } from '../../src/schema/index.ts';
 import {
   expandRefCycle,
   fieldOf,

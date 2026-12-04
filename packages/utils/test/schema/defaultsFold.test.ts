@@ -1,4 +1,4 @@
-import { createSchemaUtils, getDefaultFormState, isObject } from '../../src/index.ts';
+import { createSchemaUtils, isObject } from '../../src/index.ts';
 import type {
   CustomMergeAllOf,
   DefaultFormStateBehavior,
@@ -18,6 +18,7 @@ import {
 import type { PlanInput } from '../../src/schema/graph/mergePlan.ts';
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
 import type { Provenance } from '../../src/schema/graph/provenance.ts';
+import { getDefaultFormState } from '../../src/schema/index.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
 import { DEPENDENCY_SPELLINGS } from '../testUtils/dependencySpellings.ts';
 import looseSchema from './graph/looseSchema.ts';

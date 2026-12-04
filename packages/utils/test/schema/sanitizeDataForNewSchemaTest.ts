@@ -5,10 +5,10 @@ import {
   getPrefixLength,
   GUESSED_TYPE_FLAG,
   isTupleSchema,
-  sanitizeDataForNewSchema,
   setByPath,
 } from '../../src/index.ts';
 import type { DefaultFormStateBehavior, RJSFMarkedSchema, SchemaUtilsType, RJSFSchema } from '../../src/index.ts';
+import { sanitizeDataForNewSchema } from '../../src/schema/index.ts';
 import { DEPENDENCY_SPELLINGS } from '../testUtils/dependencySpellings.ts';
 import { FIRST_ONE_OF, oneOfData, oneOfSchema, SECOND_ONE_OF } from '../testUtils/testData.ts';
 import { check } from './graph/miniValidator.ts';

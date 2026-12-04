@@ -31,7 +31,7 @@ const schema: RJSFSchema = {
     },
   },
 };
-getDefaultFormState(context, { schema, rootSchema: schema, formData: { k: 'b' } });
+createSchemaUtils(context, schema).getDefaultFormState(schema, { k: 'b' });
 // before: { k: 'b' }, the form shows `k` alone and warns "ignoring oneOf in dependencies"
 // after:  { k: 'b', kb: 'B' }, the form shows `k` and `kb`
 ```
@@ -51,7 +51,7 @@ const schema: RJSFSchema = {
     },
   },
 };
-getDefaultFormState(context, { schema, rootSchema: schema, formData: { k: 'b' } });
+createSchemaUtils(context, schema).getDefaultFormState(schema, { k: 'b' });
 // before: { k: 'b', kb: 'B' }, the form shows `k` and `kb`
 // after:  { k: 'b' }, the form shows `k` alone and warns "ignoring oneOf in dependencies"
 ```

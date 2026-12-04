@@ -1,5 +1,6 @@
-import { createSchemaUtils, isObject, noop, omitExtraData, retrieveSchema } from '../../src/index.ts';
+import { createSchemaUtils, isObject, noop } from '../../src/index.ts';
 import type { FormFieldState, RJSFSchema } from '../../src/index.ts';
+import { omitExtraData, retrieveSchema } from '../../src/schema/index.ts';
 import { isValueEmpty } from '../../src/schema/omitExtraData.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
 import { DEPENDENCY_SPELLINGS } from '../testUtils/dependencySpellings.ts';

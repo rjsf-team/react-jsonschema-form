@@ -1,16 +1,7 @@
 import { createDeepAllOfMerge } from '@x0k/json-schema-merge';
 import type { MockInstance } from 'vitest';
 
-import {
-  createSchemaUtils,
-  fieldPathFromList,
-  getDefaultFormState,
-  getFilledDefault,
-  isObject,
-  noop,
-  resetLogOnce,
-  retrieveSchema,
-} from '../../src/index.ts';
+import { createSchemaUtils, fieldPathFromList, isObject, noop, resetLogOnce } from '../../src/index.ts';
 import type {
   CustomMergeAllOf,
   DefaultFormStateBehavior,
@@ -29,6 +20,7 @@ import {
   ensureFormDataMatchingSchema,
 } from '../../src/schema/getDefaultFormState.ts';
 import { AdditionalItemsHandling, getInnerSchemaForArrayItem } from '../../src/schema/getInnerSchemaForArrayItem.ts';
+import { getDefaultFormState, getFilledDefault, retrieveSchema } from '../../src/schema/index.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
 import { DEPENDENCY_SPELLINGS } from '../testUtils/dependencySpellings.ts';
 import {

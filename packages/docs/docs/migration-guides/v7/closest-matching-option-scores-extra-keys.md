@@ -20,7 +20,7 @@ related: [get-closest-matching-option-always-returns-an-option]
 
 ```ts
 const options: RJSFSchema[] = [{ required: ['p'], additionalProperties: {} }, { properties: { p: { type: 'null' } } }];
-getClosestMatchingOption(context, rootSchema, { m: 'b' }, options);
+createSchemaUtils(context, rootSchema).getClosestMatchingOption({ m: 'b' }, options);
 // Before: 1. After: 0, the option a field shows for { m: 'b' }
 
 const schema: RJSFSchema = {
