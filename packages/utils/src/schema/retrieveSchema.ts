@@ -1,5 +1,4 @@
 import {
-  absentKeywordAllows,
   additionalPropertiesKeyword,
   additionalPropertiesKeywordName,
   allowsAdditionalProperties,
@@ -14,7 +13,6 @@ import {
   ADDITIONAL_PROPERTY_FLAG,
   ALL_OF_KEY,
   ANY_OF_KEY,
-  DEPENDENCIES_KEY,
   EXTRA_KEY_OPTION_KEY,
   EXTRA_KEYS_ELSEWHERE_FLAG,
   GUESSED_TYPE_FLAG,
@@ -46,8 +44,9 @@ import type {
   RJSFSchema,
   SchemaContext,
   StrictRJSFSchema,
+  ValidatorType,
 } from '../types.ts';
-import { firstMatchingOption } from './getFirstMatchingOption.ts';
+import { builtSources, firstMatchingOption } from './getFirstMatchingOption.ts';
 import { markHandedOut, isHandedOut } from './graph/handedOut.ts';
 import KeyedMemo from './graph/keyedMemo.ts';
 import buildPlan, {
@@ -55,6 +54,7 @@ import buildPlan, {
   childSeeds,
   conjoinDefinition,
   extraKeySeeds,
+  holdsFor,
   conjunctionOf,
   refDefinition,
   seedsAt,
@@ -67,6 +67,7 @@ import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { AdoptedSchema, NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
 import {
   childProvenance,
+  copyProvenance,
   extendChain,
   extraKeyProvenance,
   provenanceOf,
@@ -78,8 +79,14 @@ import type { GuardChain, Provenance } from './graph/provenance.ts';
 import { childField, collapses, restartSeeds } from './graph/recursionRule.ts';
 import type { ContainmentEdge, FieldPosition } from './graph/recursionRule.ts';
 import { schemaFrom, schemaOfBoolean } from './graph/schemaFrom.ts';
-import { pointerTo, scoringTarget, withVariantId } from './graph/validationTargets.ts';
-import { constrainsValue, EXCLUDED_STUB_KEYWORDS, EXTRA_KEY_KEYWORDS, UNSTUBBABLE_KEYWORDS } from './schemaKeywords.ts';
+import { declaresProperties, pointerTo, scoringTarget, targetOf, withVariantId } from './graph/validationTargets.ts';
+import {
+  constrainsValue,
+  DEPENDENCY_KEYWORDS,
+  EXCLUDED_STUB_KEYWORDS,
+  EXTRA_KEY_KEYWORDS,
+  UNSTUBBABLE_KEYWORDS,
+} from './schemaKeywords.ts';
 
 /** Retrieves the schema of one field: the `schema` with its own `$ref`, `allOf`, `if`/`then`/`else`, `dependencies`
  * and patterns merged in for the `rawFormData`, and the extra keys of that data stubbed among its `properties`. The
@@ -123,13 +130,7 @@ export default function retrieveSchema<
     return schemaFrom(schema, {});
   }
   const graph = parseSchemaGraph<S>(rootSchema ?? schemaFrom(schema, {}));
-  // An object the context opens to any extra key stubs those of the data, keywords or not, so its view reads the data
-  const isMemoized = !absentKeywordAllows<S, F>(context, schema);
-  const leaf = isMemoized ? leafViews.get(schema) : undefined;
-  if (leaf?.graph === graph && isSchemaObject<S>(leaf.view)) {
-    return leaf.view;
-  }
-  const view = buildView<S, F>(
+  return buildView<S, F>(
     context,
     graph,
     fieldOf<S>(graph, schema),
@@ -138,10 +139,6 @@ export default function retrieveSchema<
     undefined,
     selectedOption,
   );
-  if (isMemoized && isLeaf(graph, schema)) {
-    leafViews.set(schema, { graph, view });
-  }
-  return view;
 }
 
 /** Returns the root `schema` was retrieved from, where `retrieveSchema()` handed `schema` out, as it stands, for the
@@ -161,10 +158,10 @@ export function retrievedRootOf<S extends StrictRJSFSchema = RJSFSchema>(schema:
 }
 
 /** Whether `schema` merges subschemas of its own into itself for the data, as an `allOf`, an `if`'s `then` or `else`, or
- * a `dependencies` schema does
+ * an entry of one of the `DEPENDENCY_KEYWORDS` does
  */
 export function mergesOwnSubschemas(schema: object): boolean {
-  return [ALL_OF_KEY, IF_KEY, DEPENDENCIES_KEY].some((keyword) => Object.hasOwn(schema, keyword));
+  return [ALL_OF_KEY, IF_KEY, ...DEPENDENCY_KEYWORDS].some((keyword) => Object.hasOwn(schema, keyword));
 }
 
 /** Returns the schema a field offering options is asked whether it renders a field of its own beside them with (see
@@ -189,20 +186,12 @@ export function fieldTypeSchema<S extends StrictRJSFSchema, F extends FormContex
     : field;
 }
 
-/** The views of the schemas that merge nothing and hold no subschemas, by schema: a call root, or a subschema
- * `retrieveSchema()` handed out for a field that merges nothing. Such a view reads neither the data nor the context,
- * except for an object the context opens to extra keys, which stubs those of the data and is never kept here, and
- * `isSelect()` and `sanitizeDataForNewSchema()` retrieve every property of a form on every edit, so it is retrieved
- * once per root rather than planned again on each call.
- */
-const leafViews = new WeakMap<object, { readonly graph: object; readonly view: object }>();
-
 /** The keywords that merge a subschema in, hand one out, or stub the extra keys of the data */
 const NON_LEAF_KEYWORDS: readonly string[] = [
   REF_KEY,
   ALL_OF_KEY,
   IF_KEY,
-  DEPENDENCIES_KEY,
+  ...DEPENDENCY_KEYWORDS,
   ANY_OF_KEY,
   ONE_OF_KEY,
   PROPERTIES_KEY,
@@ -222,18 +211,6 @@ const NON_LEAF_KEYWORDS: readonly string[] = [
  */
 export function isLeafSchema(schema: object): boolean {
   return !NON_LEAF_KEYWORDS.some((keyword) => Object.hasOwn(schema, keyword));
-}
-
-/** Whether `schema` is a leaf whose view depends on nothing but `schema`: a call root, or a subschema handed out as it
- * stands for a field that merges nothing. A copy a caller made of a handed-out subschema is planned from its own
- * keywords, so it is not one.
- */
-function isLeaf<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, schema: S): boolean {
-  if (!isLeafSchema(schema)) {
-    return false;
-  }
-  const stamped = readProvenance<S>(schema, graph);
-  return stamped === undefined || (isHandedOut(schema) && mergesNothing(stamped.graph, stamped.seeds));
 }
 
 /** The keywords offering a field `anyOf`/`oneOf` options */
@@ -262,22 +239,35 @@ function stubOf<S extends StrictRJSFSchema>(value: S, provenance: Provenance<S>)
   return stub;
 }
 
-/** A view, with the checks that say whether it still holds for other data: one per property whose own plan read its
- * data
+/** A view, the plan it was built from, and the checks that say whether it still holds for other data: one per property
+ * whose own plan read its data, one per property built for its data, one for a selected option, which is retrieved for
+ * the data, and one for an object whose data held no extra key
  */
 interface MemoizedView {
   readonly view: object;
+  readonly plan: MergePlan;
   readonly holds: readonly ((data: unknown) => boolean)[];
 }
 
-/** The views that read the data only through some of its keys, by field, plan, whether options are resolved and
- * whether there is data: an object field's data is a new object on every edit, so such a view is reused while each
- * property that read its data would be handed out as before. A property handed out as it stands depends on its data
- * only through whether it collapses, which is checked again against the data, so a caller that mutates that data in
- * place gets an answer for what the data holds now. A property its patterns are merged into belongs to an object that
- * stubs its extra keys, whose view is not memoized.
+/** Told the checks a view holds by, and whether it holds for any data its plan reads alike and its checks hold for:
+ * how a view built for a property's data reports to the field holding it, see `buildView()`
  */
-const views = new KeyedMemo<MemoizedView>();
+type OnBuilt = (holds: MemoizedView['holds'], kept: boolean) => void;
+
+/** How many views a field keeps, one per way the data decides it: the rows of a list are mostly decided alike */
+const KEPT_VIEWS = 8;
+
+/** The views each field was retrieved as last, by field, the plan a caller passed where it read data, context, whether
+ * options are resolved, whether there is data, the option selected and what an absent `additionalProperties` means:
+ * the one cache of retrieved views. A view is handed out again for data its plan reads as it read the data it was built
+ * for (see `holdsFor()`), and for which each of its own checks holds: an object field's data is a new object on every
+ * edit, and the rows of a list are mostly decided alike, so each is mostly a view kept. A property handed out as it
+ * stands depends on its data only through whether it collapses, which is checked again against the data, so a caller
+ * that mutates that data in place gets an answer for what the data holds now. A property built for its data, as one its
+ * patterns are merged into is, holds where its own plan and checks hold for the value at its key, and a view whose
+ * property is built for data it can't be kept for is not kept either.
+ */
+const views = new KeyedMemo<readonly MemoizedView[]>();
 
 /** The type each additional-property subschema names, its options resolved, by validator, `customMergeAllOf`, root and
  * subschema: it is read without the data, and the keys no pattern matches are all described by the one subschema, so
@@ -286,14 +276,16 @@ const views = new KeyedMemo<MemoizedView>();
 const namedTypes = new KeyedMemo<string | undefined>();
 
 /** Whether a field seeded by `seeds` merges nothing into its one subschema: a field that does, through a `$ref`, an
- * `allOf`, a condition, `dependencies` or options, is the only kind the recursion rule can collapse
+ * `allOf`, a condition, one of the `DEPENDENCY_KEYWORDS` or options, is the only kind the recursion rule can collapse
  */
 function mergesNothing<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, seeds: readonly Seed[]): boolean {
   const node = seeds.length === 1 ? graph.node(seeds[0].node) : undefined;
   return (
     node?.kind === 'schema' &&
     node.ref === undefined &&
-    [ALL_OF_KEY, IF_KEY, DEPENDENCIES_KEY, ANY_OF_KEY, ONE_OF_KEY].every((keyword) => !Object.hasOwn(node.raw, keyword))
+    [ALL_OF_KEY, IF_KEY, ANY_OF_KEY, ONE_OF_KEY, ...DEPENDENCY_KEYWORDS].every(
+      (keyword) => !Object.hasOwn(node.raw, keyword),
+    )
   );
 }
 
@@ -331,9 +323,29 @@ export function retrieveFieldFor<S extends StrictRJSFSchema, F extends FormConte
   data: unknown,
   depData: unknown,
 ): { schema: S; plan: MergePlan<S> } {
-  const { graph, seeds } = field;
-  const plan = buildPlan<S, F>({ context, graph, seeds, data, depData, policy: ownPolicy<S, F>(context, root, field) });
+  const plan = planFieldFor<S, F>(context, root, field, data, depData);
   return { schema: buildView<S, F>(context, root, field, data, false, plan), plan };
+}
+
+/** The plan `retrieveFieldFor()` merges the field's schema from, for a caller that reads what the plan merged and not
+ * the schema
+ *
+ * @param context - The `SchemaContext` that will be forwarded to all the APIs
+ * @param root - The graph of the root the field is retrieved in
+ * @param field - The provenance of the field
+ * @param data - The field's data
+ * @param depData - The data the field's conditions are checked against and its `dependencies` qualify against
+ * @returns - The plan of the field
+ */
+export function planFieldFor<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  root: SchemaGraph<S>,
+  field: Provenance<S>,
+  data: unknown,
+  depData: unknown,
+): MergePlan<S> {
+  const { graph, seeds } = field;
+  return buildPlan<S, F>({ context, graph, seeds, data, depData, policy: ownPolicy<S, F>(context, root, field) });
 }
 
 /** Returns the field `schema` is the schema of. An unstamped schema, or one stamped for another root, is a call root.
@@ -357,7 +369,7 @@ export function fieldOf<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, schem
   }
   const adopted = stamped.graph.adoptCopy(schema, stamped, stamped.seeds[0].node);
   const { chain, declared } = stamped;
-  return childProvenance(
+  return copyProvenance(
     stamped,
     { seeds: [{ node: adopted.node, refPath: stamped.seeds[0].refPath }], chain, declared },
     adopted.graph,
@@ -425,7 +437,7 @@ function renderPolicy<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
   graph: SchemaGraph<S>,
 ): PlanPolicy<S> {
-  // A constant per setting, since this runs on every view the leaf memo misses
+  // A constant per setting, since this runs on every view retrieved
   return cachedPolicy<S>(context.validator, graph, RENDER_POLICY_KEYS[optionMatchKey(context)], () => {
     const matchContext = optionMatchContext(context);
     return {
@@ -532,6 +544,48 @@ export function getValidationTarget<S extends StrictRJSFSchema = RJSFSchema>(sch
 export function getScoringTarget<S extends StrictRJSFSchema = RJSFSchema>(schema: S, rootSchema: S): S {
   const { graph, node } = nodeOfSchema<S>(schema, rootSchema);
   return scoringTarget<S>(graph, node, false);
+}
+
+/** Returns whether `data` meets `option`, an `anyOf`/`oneOf` option as `retrieveSchema()` hands it out, as
+ * `getFirstMatchingOption()` checks it: an option a merge of lists built, or a closing `unevaluatedProperties: false`
+ * closed, is checked against each written option it stands for, since a precompiled validator compiled those but not
+ * the option, which has no place in `rootSchema`. Any other option is checked as `getValidationTarget()` names it, or
+ * with `scoring` as `getScoringTarget()` does
+ *
+ * @param validator - The validator to check `data` with
+ * @param option - The option
+ * @param data - The data to check
+ * @param rootSchema - The root schema the option belongs to
+ * @param [scoring=false] - Whether the option is read as scored rather than as validated
+ * @returns - Whether `data` meets the option
+ */
+export function isValidOption<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>(
+  validator: ValidatorType<S, F>,
+  option: S,
+  data: unknown,
+  rootSchema: S,
+  scoring = false,
+): boolean {
+  const adopted = nodeOfSchema<S>(option, rootSchema);
+  const sources = builtSources<S>(adopted);
+  if (sources === undefined) {
+    const target = scoring ? getScoringTarget<S>(option, rootSchema) : getValidationTarget<S>(option, rootSchema);
+    return validator.isValid(target, data, rootSchema);
+  }
+  // Each source is scored with its `required`s loosened where the merged option declares `properties`, as
+  // `optionMatches()` scores it
+  const looseRequired = sources.length > 1 && declaresProperties<S>(adopted.graph, adopted.node);
+  return sources.every((source) =>
+    typeof source === 'boolean'
+      ? source
+      : validator.isValid(
+          scoring
+            ? scoringTarget<S>(source.graph, source.node, false, looseRequired)
+            : targetOf<S>(source.graph, source.node),
+          data,
+          rootSchema,
+        ),
+  );
 }
 
 /** Returns whether `data` satisfies the `if` `condition`: a schema one is checked as `getValidationTarget()` names it,
@@ -798,6 +852,44 @@ function collapsesAsBefore<S extends StrictRJSFSchema, F extends FormContextType
   return (data) => collapses(input.graph, buildPlan({ ...input, data: valueOf(data, key) }), position) === collapsed;
 }
 
+/** The check that a memoized view still holds for data whose `key` property is built as the property view built for
+ * the data the view was built for. Built outside `buildView()` for the reason `collapsesAsBefore()` is.
+ *
+ * @param plan - The property's plan for the data the view was built for
+ * @param key - The property's name
+ * @param propertyHolds - The property view's own checks
+ * @returns - The check, which takes the object's data
+ */
+function propertyHoldsAsBefore<S extends StrictRJSFSchema>(
+  plan: MergePlan<S>,
+  key: string,
+  propertyHolds: MemoizedView['holds'],
+): (data: unknown) => boolean {
+  return (data) => {
+    const own = valueOf(data, key);
+    return holdsFor(plan, own, own) && propertyHolds.every((holdsToo) => holdsToo(own));
+  };
+}
+
+/** The check that a memoized view still holds for data its selected option is retrieved for as the same view, since
+ * the option's extra-key keywords are joined in as it is retrieved for the data. Built outside `buildView()` for the
+ * reason `collapsesAsBefore()` is.
+ *
+ * @param context - The context the option is retrieved in
+ * @param selected - The selected option
+ * @param rootSchema - The root schema
+ * @param retrieved - The option's view for the data the view was built for
+ * @returns - The check, which takes the field's data
+ */
+function optionAsBefore<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  selected: S,
+  rootSchema: S,
+  retrieved: S,
+): (data: unknown) => boolean {
+  return (data) => retrieveSchema<unknown, S, F>(context, selected, rootSchema, data) === retrieved;
+}
+
 /** The options of a select `schema` offers through `$ref`s, each with its own reference resolved: where every option
  * resolves to a constant, a select renders no field for them, so its readers take the constants as the view holds
  * them rather than retrieving each. A reference that names nothing is left for the field retrieving that option to
@@ -830,6 +922,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   resolveOptions: boolean,
   planned?: MergePlan<S>,
   selectedOption?: number,
+  onBuilt?: OnBuilt,
 ): S {
   const { graph, seeds } = field;
   // An option is retrieved as part of the field offering it, so an empty field's option takes neither branch of its
@@ -837,26 +930,49 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   const policy = renderPolicy(context, root);
   const planOf = (seedsToPlan: readonly Seed[], dataToPlan: unknown) =>
     buildPlan({ context, graph, seeds: seedsToPlan, data: dataToPlan, policy });
-  const plan = planned ?? buildPlan({ context, graph, seeds, data, policy: ownPolicy(context, root, field) });
-  // Keyed on what an absent `additionalProperties` means too, which decides whether the view stubs its extra keys
+  const seedNode = graph.node(seeds[0].node);
+  // A field that merges nothing and holds no subschemas never calls `customMergeAllOf` and holds no condition an empty
+  // field skips, so its view is kept whatever those are. That is checked only beside a `customMergeAllOf`, which a
+  // caller may write inline and so pass anew on every render, since the check costs more than finding a kept view
+  const simple =
+    context.customMergeAllOf !== undefined &&
+    seeds.length === 1 &&
+    seedNode.kind === 'schema' &&
+    isLeafSchema(seedNode.raw);
+  // Keyed on what an absent `additionalProperties` means too, which decides whether the view stubs its extra keys. A
+  // plan the caller made, whose conditions may have been decided by other data, decides the view itself. One that read
+  // no data is the plan this call would build, so the view is shared with the calls that pass none
+  const callerPlan = planned?.readsData ? planned : undefined;
   const viewKey = [
     field,
-    plan,
+    callerPlan,
+    context.validator,
+    simple || context.customMergeAllOf,
     resolveOptions,
-    data === undefined,
+    simple || data === undefined,
     selectedOption,
     readsAbsentAsAllowed<S, F>(context),
   ];
-  const memoized = views.peek(viewKey);
-  if (memoized?.holds.every((holds) => holds(data)) && isSchemaObject<S>(memoized.view)) {
+  const kept = views.peek(viewKey) ?? [];
+  const memoized = kept.find(
+    (entry) =>
+      (callerPlan !== undefined || holdsFor(entry.plan, data, data)) && entry.holds.every((holdsToo) => holdsToo(data)),
+  );
+  if (memoized && isSchemaObject<S>(memoized.view)) {
+    onBuilt?.(memoized.holds, true);
     return memoized.view;
   }
+  const plan = planned ?? buildPlan({ context, graph, seeds, data, policy: ownPolicy(context, root, field) });
   const holds: ((dataToCheck: unknown) => boolean)[] = [];
-  const seedNode = graph.node(seeds[0].node);
+  // Whether each property built for its data holds for other data its checks hold for
+  let keepsProperties = true;
   if (field.optionOf !== undefined && seedNode.kind === 'schema' && addsNothing(plan, field, field.optionOf.set)) {
     // An option such as a `$ref` back to the schema offering it: merged in, it would render that schema again inside
-    // itself, without end
-    return handOut(withoutKeys(seedNode.raw, REF_KEY), field);
+    // itself, without end. It holds for any data its plan reads alike, as a view built in full does
+    const asWritten = handOut(withoutKeys(seedNode.raw, REF_KEY), field);
+    views.set(viewKey, [{ view: asWritten, plan, holds }, ...kept.slice(0, KEPT_VIEWS - 1)]);
+    onBuilt?.(holds, true);
+    return asWritten;
   }
   const merged = withoutKeys(plan.schema, RJSF_REF_CYCLE_KEY);
   // An option merged in is the one the data matches, so the choice it was is not offered again, unless the option
@@ -918,12 +1034,17 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
         const shown = isSchemaObject<S>(value) ? value : schemaFrom(graph.rawRoot, {});
         return [key, handOut({ ...shown, [RJSF_REF_CYCLE_KEY]: true }, provenance)];
       }
-      return [
-        key,
-        !patterned && isSchemaObject<S>(value)
-          ? stubOf(value, provenance)
-          : buildView(context, root, provenance, own, false, childPlan),
-      ];
+      if (!patterned && isSchemaObject<S>(value)) {
+        return [key, stubOf(value, provenance)];
+      }
+      // Built for the value at its key, so the view holds where the property would be built alike for the value there
+      let propertyHolds: MemoizedView['holds'] = [];
+      const propertyView = buildView(context, root, provenance, own, false, childPlan, undefined, (built, keptToo) => {
+        propertyHolds = built;
+        keepsProperties &&= keptToo;
+      });
+      holds.push(propertyHoldsAsBefore(childPlan, key, propertyHolds));
+      return [key, propertyView];
     });
     Reflect.set(merged, PROPERTIES_KEY, Object.fromEntries(entries));
   }
@@ -991,8 +1112,26 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   const xxxOf = selectedOption === undefined ? undefined : getXxxOfOptions<S>(merged);
   const selected: unknown = selectedOption === undefined ? undefined : xxxOf?.options[selectedOption];
   let option: S | undefined;
+  let keepsOption = true;
   if (isSchemaObject<S>(selected)) {
-    option = retrieveSchema<unknown, S, F>(context, selected, graph.rawRoot, data);
+    keepsOption = false;
+    const optionRoot = parseSchemaGraph<S>(graph.rawRoot);
+    const retrievedOption = buildView<S, F>(
+      context,
+      optionRoot,
+      fieldOf<S>(optionRoot, selected),
+      data,
+      false,
+      undefined,
+      undefined,
+      (_, keptToo) => {
+        keepsOption = keptToo;
+      },
+    );
+    // The option's extra-key keywords are joined in as it is retrieved for the data, so the view holds where the option
+    // is retrieved as the same view, which it can be only where the option's view is kept
+    holds.push(optionAsBefore(context, selected, graph.rawRoot, retrievedOption));
+    option = retrievedOption;
   } else if (selected !== undefined) {
     option = schemaOfBoolean(Boolean(selected), graph.rawRoot);
   }
@@ -1054,11 +1193,12 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   }
   const view = handOut(keyView, field);
   const resolvedOptions = resolveOptions && OPTION_KEYWORDS.some((keyword) => Array.isArray(merged[keyword]));
-  // A view whose own plan read the data, whose options or extra keys were resolved for it, or typed by it, holds for
-  // that data alone
-  if (!plan.readsData && !resolvedOptions && !stubsExtraKeys && !typedAsKey) {
-    views.set(viewKey, { view, holds });
+  // A view whose options or extra keys were resolved for the data, or typed by it, holds for that data alone
+  const keeps = keepsProperties && keepsOption && !resolvedOptions && !stubsExtraKeys && !typedAsKey;
+  if (keeps) {
+    views.set(viewKey, [{ view, plan, holds }, ...kept.slice(0, KEPT_VIEWS - 1)]);
   }
+  onBuilt?.(holds, keeps);
   return view;
 }
 

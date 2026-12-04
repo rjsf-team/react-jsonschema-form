@@ -612,15 +612,22 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
     expect(isValid.mock.calls.filter(([schema]) => JSON.stringify(named(schema)).includes('#/$defs/Expr'))).toEqual([]);
   });
 
-  it('keeps the required of an option whose only properties sit in a dependentSchemas entry', () => {
-    const options: RJSFSchema[] = [
-      { type: 'object', required: ['email'], dependentSchemas: { a: { properties: { b: { type: 'string' } } } } },
-      { type: 'object', required: ['phone'] },
-    ];
-    for (const matching of [validator, customizeValidator({ AjvClass: Ajv2020 })]) {
-      expect(getFirstMatchingOption({ validator: matching }, { phone: '1' }, options, { oneOf: options })).toBe(1);
-    }
-  });
+  it.each(['dependencies', 'dependentSchemas'])(
+    'matches an option whose only properties sit in a %s entry by a key the entry declares, and turns it down for data holding none',
+    (keyword) => {
+      const options: RJSFSchema[] = [
+        { type: 'object', required: ['email'], [keyword]: { a: { properties: { b: { type: 'string' } } } } },
+        { type: 'object', required: ['phone'] },
+      ];
+      for (const matching of [validator, customizeValidator({ AjvClass: Ajv2020 })]) {
+        const matched = (data: object) =>
+          getFirstMatchingOption({ validator: matching }, data, options, { oneOf: options });
+        expect(matched({ phone: '1' })).toBe(1);
+        // The declared key stands in for the `required` the data has yet to meet, which scoring then leaves out
+        expect(matched({ phone: '1', b: 'x' })).toBe(0);
+      }
+    },
+  );
 
   it('keeps the properties a then below a $ref declares for an unevaluatedProperties: false in the option, where they lead to a recursive choice', () => {
     const expression = (kind: string): RJSFSchema => ({

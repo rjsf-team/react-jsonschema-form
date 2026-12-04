@@ -11,6 +11,7 @@ import type {
 import { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 
 import { useShownOptionBeside } from '../src/components/fields/ShownOptionContext.ts';
 import { MultiSchemaField, useOptionSelection } from '../src/index.ts';
@@ -3429,8 +3430,16 @@ describe('option selection as form state', () => {
       (options) => [{ title: 'X', properties: { e: { type: 'string' } } }, ...options],
       '#root_thing_e',
     ],
+    [
+      'offering an option of its own in place of one it hides',
+      (options) => [{ title: 'X', properties: { e: { type: 'string' } } }, options[1]],
+      '#root_thing_e',
+    ],
   ])('a custom OneOfField %s', (_how, reorder, input) => {
-    it('keeps the option shown while the user types on an empty form (#5982)', async () => {
+    it.each([
+      ['while the user types on an empty form (#5982)', {}],
+      ['under liveOmit as the user types (#6001)', { omitExtraData: true, liveOmit: 'onChange' as const }],
+    ])('keeps the option shown %s', async (_when, formProps) => {
       function Reordered(props: FieldProps & { options: RJSFSchema[] }) {
         const options = useMemo(() => reorder(props.options), [props.options]);
         return <MultiSchemaField {...props} options={options} />;
@@ -3451,6 +3460,7 @@ describe('option selection as form state', () => {
         schema,
         fields: { OneOfField: Reordered },
         initialFormData: { thing: {} },
+        ...formProps,
       });
       const key = input.slice('#root_thing_'.length);
 
@@ -3459,6 +3469,729 @@ describe('option selection as form state', () => {
       expect(node.querySelector(input)).toHaveValue('abc');
       expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { [key]: 'abc' } });
     });
+  });
+
+  it('keeps what the user types under liveOmit into an option a custom OneOfField offers beyond the list, picked from its select (#6001)', async () => {
+    const extra: RJSFSchema = { title: 'X', properties: { e: { type: 'string' } } };
+    function Extended(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(() => [...props.options, extra], [props.options]);
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            { title: 'A', properties: { x: { type: 'string' } } },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: { OneOfField: Extended },
+      initialFormData: { thing: {} },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+    await user.selectOptions(selectOf(node, 'root_thing__oneof_select'), 'X');
+
+    await user.type(elementOf(node, '#root_thing_e'), 'abc');
+
+    expect(elementOf(node, '#root_thing_e')).toHaveValue('abc');
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'abc' } });
+  });
+
+  it('keeps under liveOmit what the edit brings in from a dependency of a listed option a custom OneOfField relabels', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            {
+              title: 'A',
+              properties: { trigger: { type: 'string' } },
+              dependencies: { trigger: { properties: { dep: { type: 'string', default: 'd' } } } },
+            },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    function Relabelled(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(
+        () => props.options.map((option) => ({ ...option, title: `${option.title}!` })),
+        [props.options],
+      );
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: { OneOfField: Relabelled },
+      initialFormData: { thing: {} },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    await user.type(elementOf(node, '#root_thing_trigger'), 'k');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { trigger: 'k', dep: 'd' } });
+  });
+
+  it.each([
+    ['', {}],
+    [' with a discriminator naming it', { discriminator: { propertyName: 'kind' } }],
+  ])(
+    'keeps a property a custom OneOfField leaves out of its copies of the listed options under omitExtraData%s',
+    async (_with, discriminator) => {
+      const option = (title: string, kind: string, key: string): RJSFSchema => ({
+        title,
+        properties: { kind: { const: kind }, [key]: { type: 'string' } },
+        required: ['kind'],
+      });
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          thing: { type: 'object', ...discriminator, oneOf: [option('A', 'a', 'x'), option('B', 'b', 'y')] },
+        },
+      };
+      function WithoutKind(props: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(
+          () =>
+            props.options.map((listed) => {
+              const { kind: _kind, ...properties } = listed.properties ?? {};
+              return { ...listed, properties };
+            }),
+          [props.options],
+        );
+        return <MultiSchemaField {...props} options={options} />;
+      }
+      const { node, onError, onSubmit } = createFormComponent({
+        schema,
+        fields: { OneOfField: WithoutKind },
+        initialFormData: { thing: { kind: 'a' } },
+        omitExtraData: true,
+      });
+
+      await user.type(elementOf(node, '#root_thing_x'), 'q');
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expectToHaveBeenCalledWithFormData(onSubmit, { thing: { kind: 'a', x: 'q' } }, true);
+    },
+  );
+
+  it.each<[string, RJSFSchema]>([
+    ['by a $ref', { $ref: '#/definitions/X' }],
+    ['in an allOf', { title: 'X', allOf: [{ properties: { e: { type: 'string' } } }] }],
+    ['in an if/then', { title: 'X', if: true, then: { properties: { e: { type: 'string' } } } }],
+    [
+      'in a nested oneOf',
+      {
+        title: 'X',
+        oneOf: [
+          { title: 'X1', properties: { e: { type: 'string' } } },
+          { title: 'X2', properties: { f: { type: 'string' } } },
+        ],
+      },
+    ],
+  ])(
+    'keeps under liveOmit what the user types into an option of its own a custom OneOfField declares %s in place of one it hides (#6001)',
+    async (_how, own) => {
+      function InPlace(props: FieldProps & { options: RJSFSchema[] }) {
+        // Only `thing`'s list: the nested `oneOf` row's own list is passed through
+        const options = useMemo(
+          () => (props.options[0]?.title === 'A' ? [own, props.options[1]] : props.options),
+          [props.options],
+        );
+        return <MultiSchemaField {...props} options={options} />;
+      }
+      const schema: RJSFSchema = {
+        type: 'object',
+        definitions: { X: { title: 'X', properties: { e: { type: 'string' } } } },
+        properties: {
+          thing: {
+            type: 'object',
+            oneOf: [
+              { title: 'A', properties: { x: { type: 'string' } } },
+              { title: 'B', properties: { y: { type: 'string' } } },
+            ],
+          },
+        },
+      };
+      const { node, onChange } = createFormComponent({
+        schema,
+        fields: { OneOfField: InPlace },
+        initialFormData: { thing: {} },
+        omitExtraData: true,
+        liveOmit: 'onChange',
+      });
+
+      await user.type(elementOf(node, '#root_thing_e'), 'abc');
+
+      expect(elementOf(node, '#root_thing_e')).toHaveValue('abc');
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { e: 'abc' } });
+    },
+  );
+
+  it.each<[string, RJSFSchema]>([
+    ['an items', { items: { type: 'string' } }],
+    ['an unevaluatedItems', { unevaluatedItems: { type: 'string' } }],
+  ])(
+    'keeps under liveOmit the items a custom OneOfField copy opens past a listed prefixItems tuple with %s (#6001)',
+    async (_with, rest) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          thing: {
+            type: 'object',
+            oneOf: [
+              { title: 'A', properties: { tags: { type: 'array', prefixItems: [{ type: 'string' }] } } },
+              { title: 'B', properties: { y: { type: 'string' } } },
+            ],
+          },
+        },
+      };
+      function Opened(props: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(
+          () =>
+            props.options.map((option) =>
+              option.title === 'A'
+                ? { ...option, title: 'A!', properties: { tags: { ...(option.properties?.tags as object), ...rest } } }
+                : option,
+            ),
+          [props.options],
+        );
+        return <MultiSchemaField {...props} options={options} />;
+      }
+      const { node, onChange } = createFormComponent(
+        {
+          schema,
+          fields: { OneOfField: Opened },
+          initialFormData: { thing: { tags: ['a', 'b'] } },
+          omitExtraData: true,
+          liveOmit: 'onChange',
+        },
+        customizeValidator({ AjvClass: Ajv2020 }),
+      );
+
+      await user.type(elementOf(node, '#root_thing_tags_1'), 'c');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { tags: ['a', 'bc'] } });
+    },
+  );
+
+  it('keeps under liveOmit an option of its own a custom OneOfField shows in place of one it hides once the data scores higher on the hidden one (#6001)', async () => {
+    const own: RJSFSchema = { title: 'X', properties: { e: { type: 'string' } } };
+    function InPlace(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(() => [own, props.options[1]], [props.options]);
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          properties: { name: { type: 'string' }, age: { type: 'string' } },
+          oneOf: [
+            { title: 'A', properties: { name: { type: 'string' }, age: { type: 'string' }, x: { type: 'string' } } },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: { OneOfField: InPlace },
+      initialFormData: { thing: {} },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    await user.type(elementOf(node, '#root_thing_e'), 'abc');
+    // A names both, so each edit releases the selection to be matched again
+    await user.type(elementOf(node, '#root_thing_name'), 'n');
+    await user.type(elementOf(node, '#root_thing_age'), 'a');
+
+    expect(elementOf(node, '#root_thing_e')).toHaveValue('abc');
+    expect(node.querySelector('#root_thing_x')).toBeNull();
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { name: 'n', age: 'a', e: 'abc' } });
+  });
+
+  it('keeps under liveOmit an option of its own a custom OneOfField shows past the options it reorders, once the data scores higher on one it hides (#6001)', async () => {
+    const own: RJSFSchema = { title: 'X', properties: { e: { type: 'string' } } };
+    function Reordered(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(() => [props.options[1], own], [props.options]);
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          properties: { name: { type: 'string' }, age: { type: 'string' } },
+          oneOf: [
+            { title: 'A', properties: { name: { type: 'string' }, age: { type: 'string' }, x: { type: 'string' } } },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: { OneOfField: Reordered },
+      initialFormData: { thing: {} },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    await user.selectOptions(elementOf(node, 'select'), 'X');
+    await user.type(elementOf(node, '#root_thing_e'), 'abc');
+    // A names both, so each edit releases the selection to be matched again
+    await user.type(elementOf(node, '#root_thing_name'), 'n');
+    await user.type(elementOf(node, '#root_thing_age'), 'a');
+
+    expect(elementOf(node, '#root_thing_e')).toHaveValue('abc');
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { name: 'n', age: 'a', e: 'abc' } });
+  });
+
+  it('omits by the listed option a custom AnyOfField shows, not the one its own option hides, once data from outside scores lower on its own (#6001)', async () => {
+    const own: RJSFSchema = { title: 'X', properties: { e: { type: 'string' } } };
+    function InPlace(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(() => [own, props.options[1]], [props.options]);
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          properties: { name: { type: 'string' }, age: { type: 'string' } },
+          anyOf: [
+            { title: 'A', properties: { name: { type: 'string' }, age: { type: 'string' }, x: { type: 'string' } } },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const props = { schema, fields: { AnyOfField: InPlace }, omitExtraData: true };
+    const { node, onSubmit, rerender } = createFormComponent({ ...props, formData: { thing: {} } });
+
+    await user.type(elementOf(node, '#root_thing_e'), 'abc');
+    rerender({ ...props, formData: { thing: { name: 'n', age: 'a', y: 'q' } } });
+    expect(elementOf(node, '#root_thing_y')).toHaveValue('q');
+    await submitForm(node, user);
+
+    expectToHaveBeenCalledWithFormData(onSubmit, { thing: { name: 'n', age: 'a', y: 'q' } }, true);
+  });
+
+  it("keeps under liveOmit what a dependency brings in for a copy of a listed option a custom OneOfField passes with its properties' $refs resolved", async () => {
+    const addr: RJSFSchema = { type: 'object', properties: { street: { type: 'string' } } };
+    const schema: RJSFSchema = {
+      type: 'object',
+      definitions: { Addr: addr },
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            {
+              title: 'A',
+              properties: { trigger: { type: 'string' }, addr: { $ref: '#/definitions/Addr' } },
+              dependencies: { trigger: { properties: { dep: { type: 'string', default: 'd' } } } },
+            },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    function Dereferenced(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(
+        () =>
+          props.options.map((option) => ({
+            ...option,
+            properties: Object.fromEntries(
+              Object.entries(option.properties ?? {}).map(([key, value]) => [
+                key,
+                isPlainObject(value) && value.$ref ? addr : value,
+              ]),
+            ),
+          })),
+        [props.options],
+      );
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: { OneOfField: Dereferenced },
+      initialFormData: { thing: {} },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    await user.type(elementOf(node, '#root_thing_trigger'), 'k');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { trigger: 'k', dep: 'd' } });
+  });
+
+  it("keeps under liveOmit what a dependency brings in for a copy of a listed option a custom OneOfField passes with a nested anyOf's $refs resolved", async () => {
+    const addr: RJSFSchema = { type: 'object', properties: { street: { type: 'string' } } };
+    const schema: RJSFSchema = {
+      type: 'object',
+      definitions: { Addr: addr },
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            {
+              title: 'A',
+              properties: {
+                trigger: { type: 'string' },
+                addr: { anyOf: [{ $ref: '#/definitions/Addr' }, { type: 'null' }] },
+              },
+              dependencies: { trigger: { properties: { dep: { type: 'string', default: 'd' } } } },
+            },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    function Dereferenced(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(
+        () =>
+          props.options.map((option): RJSFSchema =>
+            option.title === 'A'
+              ? { ...option, properties: { ...option.properties, addr: { anyOf: [addr, { type: 'null' }] } } }
+              : option,
+          ),
+        [props.options],
+      );
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: { OneOfField: Dereferenced },
+      initialFormData: { thing: {} },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    await user.type(elementOf(node, '#root_thing_trigger'), 'k');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { trigger: 'k', dep: 'd' } });
+  });
+
+  it('reads a relabelled copy of a listed option with a recursive $ref as that option under liveOmit', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      definitions: {
+        node: { type: 'object', properties: { name: { type: 'string' }, child: { $ref: '#/definitions/node' } } },
+      },
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            {
+              title: 'A',
+              properties: { trigger: { type: 'string' }, node: { $ref: '#/definitions/node' } },
+              dependencies: { trigger: { properties: { dep: { type: 'string', default: 'd' } } } },
+            },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    function Relabelled(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(
+        () => props.options.map((option) => ({ ...option, title: `${option.title}!` })),
+        [props.options],
+      );
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: { OneOfField: Relabelled },
+      initialFormData: { thing: {} },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    await user.type(elementOf(node, '#root_thing_trigger'), 'k');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { trigger: 'k', dep: 'd' } });
+  });
+
+  it('reads a copy of a listed option a custom OneOfField passes with a recursive $ref dereferenced into a circular object as that option under liveOmit', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      definitions: {
+        node: {
+          type: 'object',
+          properties: { name: { type: 'string' }, children: { type: 'array', items: { $ref: '#/definitions/node' } } },
+        },
+      },
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            {
+              title: 'A',
+              properties: { trigger: { type: 'string' }, node: { $ref: '#/definitions/node' } },
+              dependencies: { trigger: { properties: { dep: { type: 'string', default: 'd' } } } },
+            },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    // As a dereferencer leaves a recursive `$ref`: the node's items are the node itself
+    const circular: RJSFSchema = { type: 'object', properties: { name: { type: 'string' } } };
+    circular.properties!.children = { type: 'array', items: circular };
+    function Dereferenced(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(
+        () =>
+          props.options.map((option) =>
+            option.title === 'A' ? { ...option, properties: { ...option.properties, node: circular } } : option,
+          ),
+        [props.options],
+      );
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: { OneOfField: Dereferenced },
+      initialFormData: { thing: {} },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    await user.type(elementOf(node, '#root_thing_trigger'), 'k');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { trigger: 'k', dep: 'd' } });
+  });
+
+  it('reads a copy of a listed option that points a recursive $ref at a recursive definition of its own as that option under liveOmit', async () => {
+    const recursive = (ref: string): RJSFSchema => ({
+      type: 'object',
+      properties: { name: { type: 'string' }, child: { $ref: ref } },
+    });
+    const schema: RJSFSchema = {
+      type: 'object',
+      definitions: { node: recursive('#/definitions/node'), other: recursive('#/definitions/other') },
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            {
+              title: 'A',
+              properties: { trigger: { type: 'string' }, node: { $ref: '#/definitions/node' } },
+              dependencies: { trigger: { properties: { dep: { type: 'string', default: 'd' } } } },
+            },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    function Repointed(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(
+        () =>
+          props.options.map((option) =>
+            option.title === 'A'
+              ? { ...option, properties: { ...option.properties, node: { $ref: '#/definitions/other' } } }
+              : option,
+          ),
+        [props.options],
+      );
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: { OneOfField: Repointed },
+      initialFormData: { thing: {} },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    await user.type(elementOf(node, '#root_thing_trigger'), 'k');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { trigger: 'k', dep: 'd' } });
+  });
+
+  it('keeps under liveOmit the extra keys a custom OneOfField opens its copy of a listed option to', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            { title: 'A', properties: { x: { type: 'string' } } },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    function Opened(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(
+        (): RJSFSchema[] => [{ ...props.options[0], additionalProperties: { type: 'string' } }, props.options[1]],
+        [props.options],
+      );
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: { OneOfField: Opened },
+      initialFormData: { thing: { extra: 'v' } },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    await user.type(elementOf(node, '#root_thing_x'), 'q');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { extra: 'v', x: 'q' } });
+  });
+
+  it('keeps under liveOmit a nested property a custom OneOfField adds to its copy of a listed option', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            { title: 'A', properties: { x: { type: 'object', properties: { a: { type: 'string' } } } } },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const copy: RJSFSchema = {
+      title: 'A+',
+      properties: { x: { type: 'object', properties: { b: { type: 'string' } } } },
+    };
+    function Extended(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(() => [copy, props.options[1]], [props.options]);
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: { OneOfField: Extended },
+      initialFormData: { thing: {} },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    await user.type(elementOf(node, '#root_thing_x_b'), 'abc');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { x: { b: 'abc' } } });
+  });
+
+  it('stops applying the option a custom OneOfField offered once it shows the listed option at its place again', async () => {
+    const own: RJSFSchema = { title: 'X', properties: { e: { type: 'string' } } };
+    function Swapping(props: FieldProps & { options: RJSFSchema[] }) {
+      const offersOwn = (props.registry.formContext as { own?: boolean }).own;
+      const options = useMemo(() => (offersOwn ? [own, props.options[1]] : props.options), [offersOwn, props.options]);
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            { title: 'A', properties: { x: { type: 'string' } } },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const props = {
+      schema,
+      fields: { OneOfField: Swapping },
+      initialFormData: { thing: {} },
+      omitExtraData: true,
+      liveOmit: 'onChange' as const,
+    };
+    const { node, onChange, rerender } = createFormComponent({ ...props, formContext: { own: true } });
+    await user.type(elementOf(node, '#root_thing_e'), 'ab');
+
+    rerender({ ...props, formContext: { own: false } });
+    await user.type(elementOf(node, '#root_thing_x'), 'cd');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { x: 'cd' } });
+  });
+
+  it('stops applying the option a custom OneOfField offered beyond the list once it passes the list through', async () => {
+    const own: RJSFSchema = { title: 'X', properties: { e: { type: 'string' } } };
+    function Swapping(props: FieldProps & { options: RJSFSchema[] }) {
+      const offersOwn = (props.registry.formContext as { own?: boolean }).own;
+      const options = useMemo(() => (offersOwn ? [...props.options, own] : props.options), [offersOwn, props.options]);
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            { title: 'A', properties: { x: { type: 'string' } } },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const props = {
+      schema,
+      fields: { OneOfField: Swapping },
+      initialFormData: { thing: {} },
+      omitExtraData: true,
+      liveOmit: 'onChange' as const,
+    };
+    const { node, onChange, rerender } = createFormComponent({ ...props, formContext: { own: true } });
+    await user.selectOptions(selectOf(node, 'root_thing__oneof_select'), 'X');
+    await user.type(elementOf(node, '#root_thing_e'), 'ab');
+
+    rerender({ ...props, formContext: { own: false } });
+    await user.type(elementOf(node, '#root_thing_x'), 'cd');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { x: 'cd' } });
+  });
+
+  it("keeps under liveOmit a key a custom OneOfField adds to the items of its copy of a listed option's array", async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          oneOf: [
+            {
+              title: 'A',
+              properties: { list: { type: 'array', items: { type: 'object', properties: { a: { type: 'string' } } } } },
+            },
+            { title: 'B', properties: { y: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const copy: RJSFSchema = {
+      title: 'A+',
+      properties: { list: { type: 'array', items: { type: 'object', properties: { b: { type: 'string' } } } } },
+    };
+    function Extended(props: FieldProps & { options: RJSFSchema[] }) {
+      const options = useMemo(() => [copy, props.options[1]], [props.options]);
+      return <MultiSchemaField {...props} options={options} />;
+    }
+    const { node, onChange } = createFormComponent({
+      schema,
+      fields: { OneOfField: Extended },
+      initialFormData: { thing: { list: [{}] } },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    await user.type(elementOf(node, '#root_thing_list_0_b'), 'abc');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ thing: { list: [{ b: 'abc' }] } });
   });
 
   it.each([
@@ -4109,37 +4842,13 @@ describe('option selection as form state', () => {
     ]);
   });
 
-  // Merged, A×X and A×Y would both pin `kind: 'a'`, so the then's list replaces the field's own, as 6.11.1 did (#5979)
-  it("offers a then's list in place of the field's own where a discriminator couldn't tell the pairs apart (#5930)", () => {
-    const schema: RJSFSchema = {
-      type: 'object',
-      properties: {
-        p: {
-          type: 'object',
-          discriminator: { propertyName: 'kind' },
-          oneOf: [
-            { title: 'A', properties: { kind: { const: 'a' }, aa: { type: 'string' } }, required: ['kind'] },
-            { title: 'B', properties: { kind: { const: 'b' }, bb: { type: 'string' } }, required: ['kind'] },
-          ],
-          if: true,
-          then: {
-            oneOf: [
-              { title: 'X', properties: { x: { type: 'string' } }, required: ['x'] },
-              { title: 'Y', properties: { y: { type: 'string' } }, required: ['y'] },
-            ],
-          },
-        },
-      },
-    };
-    const { node } = createFormComponent({ schema, initialFormData: { p: { kind: 'a', y: 'yy' } } });
-    const select = selectOf(node, 'root_p__oneof_select');
-    expect([...select.options].map(({ text }) => text)).toEqual(['X', 'Y']);
-    expect(getSelectedOptionValue(select)).toBe('Y');
-    expect(node.querySelector('#root_p_y')).toHaveValue('yy');
-  });
-
-  // An allOf entry builds the pairs, as a parent's `then` declaring `p`'s list replaces `p`'s own instead (#5953)
-  const sharedValueSchemaOf = (pin: RJSFSchema): RJSFSchema => ({
+  const xyList: RJSFSchema = {
+    oneOf: [
+      { title: 'X', properties: { x: { type: 'string' } }, required: ['x'] },
+      { title: 'Y', properties: { y: { type: 'string' } }, required: ['y'] },
+    ],
+  };
+  const sharedValueSchemaOf = (pin: RJSFSchema, listIn: 'allOf' | 'then' = 'allOf'): RJSFSchema => ({
     type: 'object',
     properties: {
       p: {
@@ -4149,35 +4858,102 @@ describe('option selection as form state', () => {
           { title: 'A', properties: { kind: pin, aa: { type: 'string' } }, required: ['kind'] },
           { title: 'B', properties: { kind: { const: 'b' }, bb: { type: 'string' } }, required: ['kind'] },
         ],
-        allOf: [
-          {
-            oneOf: [
-              { title: 'X', properties: { x: { type: 'string' } }, required: ['x'] },
-              { title: 'Y', properties: { y: { type: 'string' } }, required: ['y'] },
-            ],
-          },
-        ],
+        ...(listIn === 'allOf' ? { allOf: [xyList] } : { if: true, then: xyList }),
       },
     },
   });
-  const sharedValueSchema = sharedValueSchemaOf({ const: 'a' });
 
-  it("shows the pair of an allOf list with the field's own that the data matches, where the pairs share a discriminator value (#5957)", () => {
-    const { node } = createFormComponent({ schema: sharedValueSchema, initialFormData: { p: { kind: 'a', y: 'yy' } } });
-    expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('A, Y');
-    expect(node.querySelector('#root_p_y')).toHaveValue('yy');
-    expect(node.querySelector('#root_p_x')).toBeNull();
+  it.each([
+    { by: 'an allOf entry', listIn: 'allOf' as const },
+    { by: 'a then', listIn: 'then' as const },
+  ])(
+    "shows the pair of $by's list with the field's own that the data matches, where the pairs share a discriminator value (#5957, #5979)",
+    ({ listIn }) => {
+      const { node } = createFormComponent({
+        schema: sharedValueSchemaOf({ const: 'a' }, listIn),
+        initialFormData: { p: { kind: 'a', y: 'yy' } },
+      });
+      expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('A, Y');
+      expect(node.querySelector('#root_p_y')).toHaveValue('yy');
+      expect(node.querySelector('#root_p_x')).toBeNull();
+    },
+  );
+
+  // A known limit: the closer drops `kind` from each pair, which `holdsDeclaredKey()` and `discriminates()` read, while
+  // `isValid()` reads the pair's sources, so the pair `kind` names is picked. A validator that applies
+  // `unevaluatedProperties` rejects this data whichever pair is picked. Pinned so a change to it is deliberate
+  it("picks the pair the data's discriminator names where an allOf entry's unevaluatedProperties: false drops it from the pairs (#5979)", () => {
+    const shared = sharedValueSchemaOf({ const: 'a' });
+    const p = shared.properties?.p as RJSFSchema;
+    const closer: RJSFSchema = { properties: { z: { type: 'string' } }, unevaluatedProperties: false };
+    const schema: RJSFSchema = { ...shared, properties: { p: { ...p, allOf: [xyList, closer] } } };
+    const { node } = createFormComponent({ schema, initialFormData: { p: { kind: 'b', x: 'q' } } });
+
+    expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('B, X');
+  });
+
+  it("merges a then's list with a discriminated field's own, so a pair's discriminator is set and the form submits (#5979)", async () => {
+    const { node, onSubmit } = createFormComponent({ schema: sharedValueSchemaOf({ const: 'a' }, 'then') });
+    const select = selectOf(node, 'root_p__oneof_select');
+    expect([...select.options].map(({ text }) => text)).toEqual(['A, X', 'A, Y', 'B, X', 'B, Y']);
+
+    await user.type(node.querySelector('#root_p_x')!, 'xx');
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.lastCall?.[0].formData).toEqual({ p: { kind: 'a', x: 'xx' } });
+  });
+
+  it('offers each pair of the lists both options of a merged pair hold, labelled after both (#5979)', () => {
+    const atLeastOne = (pinned: RJSFSchema, ...keys: string[]): RJSFSchema => ({
+      ...pinned,
+      properties: { ...pinned.properties, ...Object.fromEntries(keys.map((key) => [key, { type: 'string' }])) },
+      anyOf: keys.map((key) => ({ title: `has ${key}`, required: [key] })),
+    });
+    const pin = (kind: string): RJSFSchema => ({ properties: { kind: { const: kind } }, required: ['kind'] });
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        p: {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            { title: 'A', ...atLeastOne(pin('a'), 'a1', 'a2') },
+            { title: 'B', ...pin('b') },
+          ],
+          if: true,
+          then: {
+            oneOf: [
+              { title: 'X', ...atLeastOne({}, 'x1', 'x2') },
+              { title: 'Y', properties: { y: { type: 'string' } }, required: ['y'] },
+            ],
+          },
+        },
+      },
+    };
+    const { node } = createFormComponent({ schema, initialFormData: { p: { kind: 'a', a2: 'q', x2: 'q' } } });
+
+    expect(getSelectedOptionValue(selectOf(node, 'root_p__oneof_select'))).toBe('A, X');
+    const inner = selectOf(node, 'root_p__anyof_select');
+    expect([...inner.options].map(({ text }) => text)).toEqual([
+      'has a1, has x1',
+      'has a1, has x2',
+      'has a2, has x1',
+      'has a2, has x2',
+    ]);
+    expect(getSelectedOptionValue(inner)).toBe('has a2, has x2');
   });
 
   // The data's `y` scores A×Y above A×X, yet the discriminator value names both, so the user's pick decides
   it.each([
-    { by: 'a const', pin: { const: 'a' } },
-    { by: 'an enum', pin: { enum: ['a'] } },
+    { by: 'a const', pin: { const: 'a' }, listIn: 'allOf' as const },
+    { by: 'an enum', pin: { enum: ['a'] }, listIn: 'allOf' as const },
+    { by: "a const, merged from a then's list", pin: { const: 'a' }, listIn: 'then' as const },
   ])(
-    'switches between pairs sharing a discriminator value pinned by $by where the data holds a key only one declares (#5957)',
-    async ({ pin }) => {
+    'switches between pairs sharing a discriminator value pinned by $by where the data holds a key only one declares (#5957, #5979)',
+    async ({ pin, listIn }) => {
       const { node, onChange } = createFormComponent({
-        schema: sharedValueSchemaOf(pin),
+        schema: sharedValueSchemaOf(pin, listIn),
         initialFormData: { p: { kind: 'a', y: 'yy' } },
       });
       const select = selectOf(node, 'root_p__oneof_select');
@@ -4829,6 +5605,321 @@ describe('option selection as form state', () => {
 
         expect([...node.querySelectorAll('option')].map((option) => option.textContent)).toEqual(['English', 'German']);
       });
+      it.each(['OneOfField', 'AnyOfField'])('inside the option a %s named over the union renders', (field) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: {
+            p: {
+              oneOf: [
+                { title: 'Lang', type: 'string', oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] },
+                { title: 'Num', type: 'number' },
+              ],
+            },
+          },
+        };
+        const { node } = createFormComponent({
+          schema,
+          uiSchema: { p: { 'ui:field': field, oneOf: [{ oneOf: entries }, {}] } },
+        });
+
+        expect([...selectOf(node, 'root_p').options].map((option) => option.textContent)).toEqual([
+          '',
+          'English',
+          'German',
+        ]);
+      });
+      it.each<[string, RJSFSchema, RJSFSchema]>([
+        ['on the option', {}, { type: 'string' }],
+        ['on the union', { type: 'string' }, {}],
+      ])('inside a union option, typed %s', async (_, union, typed) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: {
+            p: {
+              ...union,
+              oneOf: [
+                { title: 'Lang', ...typed, oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] },
+                { title: 'Other', type: 'string', pattern: '^x' },
+              ],
+            },
+          },
+        };
+        const { node, onChange } = createFormComponent({
+          schema,
+          uiSchema: { p: { oneOf: [{ oneOf: entries }, {}] } },
+        });
+        const select = selectOf(node, 'root_p');
+
+        expect([...select.options].map((option) => option.textContent)).toEqual(['', 'English', 'German']);
+        await user.selectOptions(select, 'English');
+
+        expectToHaveBeenCalledWithFormData(onChange, { p: 'en' }, 'root_p');
+      });
+      it.each<[string, RJSFSchema, UiSchema]>([
+        ['ui:field', {}, { 'ui:field': 'Wrapper' }],
+        ['$id', { $id: 'Wrapper' }, {}],
+      ])('inside the option a field rendering SchemaField named over the union by %s renders', (_, id, named) => {
+        function Wrapper(props: FieldProps) {
+          const { SchemaField } = props.registry.fields;
+          return <SchemaField {...props} />;
+        }
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: {
+            p: {
+              ...id,
+              oneOf: [
+                { title: 'Lang', type: 'string', oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] },
+                { title: 'Num', type: 'number' },
+              ],
+            },
+          },
+        };
+        const { node } = createFormComponent({
+          schema,
+          uiSchema: { p: { ...named, oneOf: [{ oneOf: entries }, {}] } },
+          fields: { Wrapper },
+        });
+
+        expect([...selectOf(node, 'root_p').options].map((option) => option.textContent)).toEqual([
+          '',
+          'English',
+          'German',
+        ]);
+      });
+      describe('labelled by ui:definitions', () => {
+        function Wrapper(props: FieldProps) {
+          const { SchemaField } = props.registry.fields;
+          return <SchemaField {...props} />;
+        }
+        const refs = (...names: string[]) => names.map((name) => ({ $ref: `#/$defs/${name}` }));
+        const $defs = { A: { const: 'a' }, B: { const: 'b' }, C: { const: 'c' } };
+        const definitions = {
+          '#/$defs/A': { 'ui:title': 'A-def' },
+          '#/$defs/B': { 'ui:title': 'B-def' },
+          '#/$defs/C': { 'ui:title': 'C-def' },
+        };
+
+        it.each([undefined, 'OneOfField', 'AnyOfField', 'Wrapper'])(
+          'inside the option a union named by %s renders',
+          async (field) => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              $defs,
+              properties: {
+                p: {
+                  oneOf: [
+                    { title: 'Lang', type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
+                    { title: 'Num', type: 'number' },
+                  ],
+                },
+              },
+            };
+            const { node, onChange } = createFormComponent({
+              schema,
+              uiSchema: { 'ui:definitions': definitions, p: field ? { 'ui:field': field } : {} },
+              fields: { Wrapper },
+            });
+            const select = selectOf(node, 'root_p');
+
+            expect([...select.options].map((option) => option.textContent)).toEqual(['', 'B-def', 'C-def']);
+            await user.selectOptions(select, 'C-def');
+
+            expectToHaveBeenCalledWithFormData(onChange, { p: 'c' }, 'root_p');
+          },
+        );
+        it('inside a union option typed on the union', async () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            $defs,
+            properties: {
+              p: {
+                type: 'string',
+                oneOf: [
+                  { title: 'Lang', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
+                  { title: 'Other', pattern: '^x' },
+                ],
+              },
+            },
+          };
+          const { node, onChange } = createFormComponent({ schema, uiSchema: { 'ui:definitions': definitions } });
+          const select = selectOf(node, 'root_p');
+
+          expect([...select.options].map((option) => option.textContent)).toEqual(['', 'B-def', 'C-def']);
+          await user.selectOptions(select, 'C-def');
+
+          expectToHaveBeenCalledWithFormData(onChange, { p: 'c' }, 'root_p');
+        });
+        it('as an array item', () => {
+          const schema: RJSFSchema = {
+            type: 'array',
+            $defs,
+            items: { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
+          };
+          const { node } = createFormComponent({
+            schema,
+            uiSchema: { 'ui:definitions': definitions },
+            formData: ['c'],
+          });
+
+          expect([...selectOf(node, 'root_0').options].map((option) => option.textContent)).toEqual([
+            '',
+            'B-def',
+            'C-def',
+          ]);
+        });
+        it('as the items of a multi-select (#6034)', async () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            $defs,
+            properties: {
+              langs: {
+                type: 'array',
+                uniqueItems: true,
+                items: { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
+              },
+            },
+          };
+          const { node, onChange } = createFormComponent({ schema, uiSchema: { 'ui:definitions': definitions } });
+          const select = selectOf(node, 'root_langs');
+
+          expect([...select.options].map((option) => option.textContent)).toEqual(['B-def', 'C-def']);
+          await user.selectOptions(select, 'C-def');
+
+          expectToHaveBeenCalledWithFormData(onChange, { langs: ['c'] }, 'root_langs');
+        });
+        it.each<[string, RJSFSchema, string, unknown]>([
+          [
+            'at the root',
+            { $defs, type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
+            'root',
+            'c',
+          ],
+          [
+            'as a property',
+            {
+              type: 'object',
+              $defs,
+              properties: { p: { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] } },
+            },
+            'root_p',
+            { p: 'c' },
+          ],
+        ])('%s', async (_, schema, id, formData) => {
+          const { node, onChange } = createFormComponent({ schema, uiSchema: { 'ui:definitions': definitions } });
+          const select = selectOf(node, id);
+
+          expect([...select.options].map((option) => option.textContent)).toEqual(['', 'B-def', 'C-def']);
+          await user.selectOptions(select, 'C-def');
+
+          expectToHaveBeenCalledWithFormData(onChange, formData, id);
+        });
+        it('as a field rendering SchemaField named over it', () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            $defs,
+            properties: { p: { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('C', 'A') }] } },
+          };
+          const { node } = createFormComponent({
+            schema,
+            uiSchema: { 'ui:definitions': definitions, p: { 'ui:field': 'Wrapper' } },
+            fields: { Wrapper },
+          });
+
+          expect([...selectOf(node, 'root_p').options].map((option) => option.textContent)).toEqual([
+            '',
+            'A-def',
+            'C-def',
+          ]);
+        });
+        describe('as a field named over it rendering an option field with the props it is handed', () => {
+          function OptionWrapper(props: FieldProps) {
+            const { OneOfField } = props.registry.fields;
+            return <OneOfField {...props} />;
+          }
+          const select: RJSFSchema = { type: 'string', oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] };
+          it.each<[string, UiSchema, string[]]>([
+            ['', {}, ['B-def', 'C-def']],
+            [
+              ' beside entries it writes',
+              { oneOf: [{ 'ui:title': 'A-loc' }, {}, { 'ui:title': 'C-loc' }] },
+              ['B-def', 'C-loc'],
+            ],
+          ])('as a property%s', (_, entries, labels) => {
+            const schema: RJSFSchema = { type: 'object', $defs, properties: { p: select } };
+            const { node } = createFormComponent({
+              schema,
+              uiSchema: { 'ui:definitions': definitions, p: { 'ui:field': 'OptionWrapper', ...entries } },
+              fields: { OptionWrapper },
+            });
+
+            expect([...node.querySelectorAll('option')].map((option) => option.textContent)).toEqual(labels);
+          });
+          it('at the root', () => {
+            const { node } = createFormComponent({
+              schema: { $defs, ...select },
+              uiSchema: { 'ui:definitions': definitions, 'ui:field': 'OptionWrapper' },
+              fields: { OptionWrapper },
+            });
+
+            expect([...node.querySelectorAll('option')].map((option) => option.textContent)).toEqual([
+              'B-def',
+              'C-def',
+            ]);
+          });
+        });
+        it("reads each object option's definition in an array item's option field", () => {
+          const option = (kind: string): RJSFSchema => ({
+            title: kind,
+            type: 'object',
+            properties: { kind: { const: kind, default: kind }, v: { type: 'string' } },
+            required: ['kind'],
+          });
+          const schema: RJSFSchema = {
+            type: 'array',
+            $defs: { A: option('a'), B: option('b'), C: option('c') },
+            items: { oneOf: refs('A', 'B', 'C'), allOf: [{ oneOf: refs('B', 'C') }] },
+          };
+          const { node } = createFormComponent({
+            schema,
+            uiSchema: {
+              'ui:definitions': {
+                '#/$defs/A': { 'ui:title': 'A-def', v: { 'ui:title': 'A-v' } },
+                '#/$defs/B': { 'ui:title': 'B-def', v: { 'ui:title': 'B-v' } },
+                '#/$defs/C': { 'ui:title': 'C-def', v: { 'ui:title': 'C-v', 'ui:required': true } },
+              },
+            },
+            formData: [{ kind: 'b' }],
+          });
+
+          expect([...selectOf(node, 'root_0__oneof_select').options].map((option) => option.textContent)).toEqual([
+            'B-def',
+            'C-def',
+          ]);
+          expect(node.querySelector('label[for="root_0_v"]')).toHaveTextContent(/^B-v$/);
+        });
+      });
+      it('as a field named over it rendering SchemaField with a copy of its entries', () => {
+        function Wrapper(props: FieldProps) {
+          const { SchemaField } = props.registry.fields;
+          return <SchemaField {...props} uiSchema={{ ...props.uiSchema, oneOf: [...(props.uiSchema?.oneOf ?? [])] }} />;
+        }
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { p: { type: 'string', oneOf: [sv, en, de], allOf: [{ oneOf: [en, de] }] } },
+        };
+        const { node } = createFormComponent({
+          schema,
+          uiSchema: { p: { 'ui:field': 'Wrapper', oneOf: entries } },
+          fields: { Wrapper },
+        });
+
+        expect([...selectOf(node, 'root_p').options].map((option) => option.textContent)).toEqual([
+          '',
+          'English',
+          'German',
+        ]);
+      });
       it('as a select of booleans its labels ask for', () => {
         const schema: RJSFSchema = {
           type: 'object',
@@ -5006,6 +6097,149 @@ describe('option selection as form state', () => {
 
     expect(node.querySelector('#root_p_c')).toBeInTheDocument();
     expect(node.querySelector('#root_p_a')).not.toBeInTheDocument();
+  });
+
+  // Each closer sees only its own keys, so the validator rejects every key the option declares (#5973)
+  it.each<[string, RJSFSchema]>([
+    [
+      "a parent's allOf entry declaring the property, beside a then merging a list",
+      {
+        type: 'object',
+        properties: { p: { type: 'object', oneOf: [{ title: 'B', properties: { b: { type: 'string' } } }] } },
+        allOf: [{ properties: { p: { unevaluatedProperties: false } } }],
+        if: true,
+        then: { properties: { p: { oneOf: [{ title: 'A', properties: { a: { type: 'string' } } }] } } },
+      },
+    ],
+    [
+      "the property's own allOf entry, beside a single list",
+      {
+        type: 'object',
+        properties: {
+          p: {
+            type: 'object',
+            oneOf: [{ title: 'B', properties: { b: { type: 'string' } }, additionalProperties: true }],
+            allOf: [{ unevaluatedProperties: false }],
+          },
+        },
+      },
+    ],
+  ])('renders none of the keys of an option that %s closes', (_, schema) => {
+    const { node } = createFormComponent({ schema, formData: { p: {} } });
+
+    expect(node.querySelector('#root_p_a')).not.toBeInTheDocument();
+    expect(node.querySelector('#root_p_b')).not.toBeInTheDocument();
+  });
+
+  describe('a closer the validator reads, with Ajv2020 (#5973)', () => {
+    const validator = customizeValidator({ AjvClass: Ajv2020 });
+
+    // The data that took the branch has to stay editable, or the form can't leave it
+    it("keeps the field a closing then's if reads as the user types into it", async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { a: { type: 'string' }, b: { type: 'string' } },
+        if: { required: ['a'] },
+        then: { unevaluatedProperties: false },
+      };
+      const { node } = createFormComponent({ schema }, validator);
+
+      await user.type(elementOf(node, '#root_a'), 'x');
+
+      expect(node.querySelector('#root_a')).toHaveValue('x');
+      expect(node.querySelector('#root_b')).not.toBeInTheDocument();
+    });
+
+    it("keeps the field a closing else's if reads, so the user can take the then", async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { kind: { type: 'string', enum: ['simple', 'advanced'] }, extra: { type: 'string' } },
+        if: { properties: { kind: { const: 'advanced' } }, required: ['kind'] },
+        then: { required: ['extra'] },
+        else: { unevaluatedProperties: false },
+      };
+      const { node } = createFormComponent({ schema }, validator);
+      expect(node.querySelector('#root_extra')).not.toBeInTheDocument();
+
+      await user.selectOptions(selectOf(node, 'root_kind'), 'advanced');
+
+      expect(node.querySelector('#root_extra')).toBeInTheDocument();
+    });
+
+    it("keeps the field a closing then's if reads in each pair its own list builds with the field's", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        oneOf: [
+          { title: 'A', properties: { kind: { const: 'a' }, x: { type: 'string' } } },
+          { title: 'B', properties: { kind: { const: 'b' }, y: { type: 'string' } } },
+        ],
+        if: { properties: { kind: { const: 'a' } }, required: ['kind'] },
+        then: { oneOf: [{ title: 'Z', properties: { z: { type: 'string' } } }], unevaluatedProperties: false },
+      };
+      const { node } = createFormComponent({ schema, formData: { kind: 'a' } }, validator);
+
+      expect([...selectOf(node, 'root__oneof_select').options].map(({ text }) => text)).toEqual(['A, Z', 'B, Z']);
+      expect(node.querySelector('#root_kind')).toBeInTheDocument();
+    });
+
+    // An option the closer leaves no key of holds no key of the data either, so it doesn't take it
+    it.each<[string, RJSFSchema, object | undefined, string, string]>([
+      [
+        'no data',
+        {
+          definitions: {
+            base: {
+              properties: { name: { type: 'string' }, street: { type: 'string' } },
+              unevaluatedProperties: false,
+            },
+          },
+          allOf: [{ $ref: '#/definitions/base' }],
+          anyOf: [
+            { title: 'Home', properties: { street: { type: 'string' } } },
+            { title: 'Work', properties: { company: { type: 'string' } } },
+          ],
+        },
+        undefined,
+        'root__anyof_select',
+        'Home',
+      ],
+      [
+        'data holding a key no option declares',
+        {
+          definitions: {
+            base: {
+              properties: { name: { type: 'string' }, street: { type: 'string' } },
+              unevaluatedProperties: false,
+            },
+          },
+          allOf: [{ $ref: '#/definitions/base' }],
+          anyOf: [
+            { title: 'Home', properties: { street: { type: 'string' } } },
+            { title: 'Work', properties: { company: { type: 'string' } } },
+          ],
+        },
+        { name: 'n' },
+        'root__anyof_select',
+        'Home',
+      ],
+      [
+        'no data, beside an allOf entry closing every key but the first option',
+        {
+          oneOf: [
+            { title: 'B', properties: { b: { type: 'string' } } },
+            { title: 'C', properties: { c: { type: 'string' } } },
+          ],
+          allOf: [{ properties: { b: {} }, unevaluatedProperties: false }],
+        },
+        undefined,
+        'root__oneof_select',
+        'B',
+      ],
+    ])('opens on the first option, not one the closer leaves no key of, for %s', (_, rest, formData, select, shown) => {
+      const { node } = createFormComponent({ schema: { type: 'object', ...rest }, formData }, validator);
+
+      expect(getSelectedOptionValue(selectOf(node, select))).toBe(shown);
+    });
   });
 
   // Matching passes over the pairs' missing `required` keys and the typed values differ from the defaults, so every

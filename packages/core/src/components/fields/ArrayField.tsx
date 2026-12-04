@@ -3,6 +3,7 @@ import {
   getByPath,
   toPath,
   deepEquals,
+  enumOptionsIsSelected,
   getItemSchema,
   getItemUiSchemaForItem,
   getOpenPrefixLength,
@@ -14,6 +15,7 @@ import {
   isSchemaObject,
   isTupleSchema,
   optionsList,
+  resolveUiSchema,
   resolveWidget,
   shouldRenderOptionalField,
   toFieldPath,
@@ -55,6 +57,7 @@ import {
   storedValue,
   withFallbackItems,
   withGlobalUiOptions,
+  withOptionDefinitions,
   withRenderedOptionEntries,
 } from './fieldWidgetUtils.ts';
 import OwnTitleAndDescription from './OwnTitleAndDescription.tsx';
@@ -317,16 +320,66 @@ function ArrayAsMultiSelect<
   // beside the option checked. Any other value that isn't an array is the one selection it holds
   const items: T[] = props.formData ?? [];
   const { widgets, schemaUtils, globalUiOptions } = registry;
-  const itemsSchema = schemaUtils.retrieveSchema(schema.items as S, items);
+  // Each item is checked with its own value, never the array's, so the options are those of the items with no value,
+  // each kept below where the items resolved for it as the item's value still offer it. Memoized since items that merge
+  // in the option the value matches, beside `dependencies`, would otherwise be a new schema each render
+  const itemsSchema = useMemo(() => schemaUtils.retrieveSchema(schema.items as S), [schema.items, schemaUtils]);
   // For computing `enumOptions`, fallback to the array property's uiSchema if there is no `items` schema
   // Avoids a breaking change reported in https://github.com/rjsf-team/react-jsonschema-form/issues/4985
   const itemsUiSchema = (uiSchema?.items ?? uiSchema) as UiSchema<T[], S, F>;
-  // Memoized since tracing the entries compares each option with each written one
+  // Memoized since tracing the entries compares each option with each written one. Matches `SchemaField`'s single
+  // select, so the `ui:definitions` entries of the options and of an `items` `$ref` apply here too
   const orderedItemsUiSchema = useMemo(
-    () => withRenderedOptionEntries<T[], S, F>(itemsUiSchema, itemsSchema, registry.rootSchema),
-    [itemsUiSchema, itemsSchema, registry.rootSchema],
+    () =>
+      withOptionDefinitions<T[], S, F>(
+        withRenderedOptionEntries<T[], S, F>(
+          resolveUiSchema<T[], S, F>(schema.items as S, itemsUiSchema, registry),
+          itemsSchema,
+          registry.rootSchema,
+        ),
+        itemsSchema,
+        registry,
+      ),
+    [schema.items, itemsUiSchema, itemsSchema, registry],
   );
-  const enumOptions = optionsList<T[], S, F>(itemsSchema, orderedItemsUiSchema);
+  // Memoized apart from the selection, which only adds back the options it holds or held
+  const listedOptions = useMemo(() => {
+    // Constants taking the same branch share their resolved schema, whose list is read once for all of them
+    const valuesListed = new Map<S, Set<unknown> | undefined>();
+    return optionsList<T[], S, F>(itemsSchema, orderedItemsUiSchema)?.map((option) => {
+      const { value } = option;
+      // `schemaUtils` is typed for the array's data; the items schema is resolved for one item's value
+      const resolved = schemaUtils.retrieveSchema(schema.items as S, value as T[]);
+      if (!valuesListed.has(resolved)) {
+        const list = optionsList<T[], S, F>(resolved, orderedItemsUiSchema);
+        const values = list?.map((each) => each.value);
+        valuesListed.set(resolved, values && !values.includes(undefined) ? new Set(values) : undefined);
+      }
+      const values = valuesListed.get(resolved);
+      // A branch that leaves no list to read, such as one adding an `anyOf` that isn't of constants, or one a selector
+      // reads no value from, rules no option out
+      const listed =
+        !values ||
+        values.has(value) ||
+        (typeof value === 'object' && [...values].some((each) => deepEquals(each, value)));
+      return { option, listed };
+    });
+  }, [schema.items, itemsSchema, orderedItemsUiSchema, schemaUtils]);
+  // A selected value keeps its option where the items don't list it for itself, so it can be cleared, and keeps it once
+  // cleared, since the options after it would otherwise move up, the next one into the place that has the focus
+  const [keptValues, setKeptValues] = useState<unknown[]>([]);
+  const newlyKept = (listedOptions ?? [])
+    .filter(({ option: { value }, listed }) => !listed && !enumOptionsIsSelected<S>(value, keptValues))
+    .filter(({ option: { value } }) => enumOptionsIsSelected<S>(value, items))
+    .map(({ option }) => option.value);
+  if (newlyKept.length > 0) {
+    setKeptValues([...keptValues, ...newlyKept]);
+  }
+  const enumOptions = listedOptions?.flatMap(({ option, listed }) =>
+    listed || enumOptionsIsSelected<S>(option.value, keptValues) ? [option] : [],
+  );
+  // The options naming the items' values are read from the items uiSchema too, as a single select of them reads them
+  const { enumDisabled, optgroups } = getUiOptions<T[], S, F>(orderedItemsUiSchema);
   const {
     widget = ARRAY_MODE_DEFAULT_WIDGETS.multiSelect,
     title: uiTitle,
@@ -343,7 +396,12 @@ function ArrayAsMultiSelect<
       onChange={onSelectChange}
       onBlur={onBlur}
       onFocus={onFocus}
-      options={{ ...options, enumOptions }}
+      options={{
+        ...options,
+        enumDisabled: options.enumDisabled ?? enumDisabled,
+        optgroups: options.optgroups ?? optgroups,
+        enumOptions,
+      }}
       schema={schema}
       uiSchema={uiSchema}
       registry={registry}

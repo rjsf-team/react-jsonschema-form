@@ -500,27 +500,27 @@ describe('ataOptionsOverrides.schemas next to the root', () => {
     expect(v.isValid(root.properties!.x as RJSFSchema, 'abc', root)).toBe(true);
   });
 
-  it('refuses an additionalMetaSchemas entry whose only $id is a fragment, for every validation', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(noop);
-    onTestFinished(() => warn.mockRestore());
-    const v = customizeValidator({ additionalMetaSchemas: [{ $id: '#frag', maxLength: 2 }] });
-    const root = { type: 'object', properties: { x: { type: 'string' } } } as RJSFSchema;
-    const { validationError } = v.rawValidation(root, { x: 'abc' });
-    expect(validationError?.message).toBe(
-      'Schema in additionalMetaSchemas must have an $id other than a fragment, not #frag',
-    );
-    expect(v.isValid(root.properties!.x as RJSFSchema, 'abc', root)).toBe(false);
-  });
-
-  it.each(['#', '#1', '#/x'])(
-    'keeps an additionalMetaSchemas entry whose $id %s ata does not read as an anchor',
+  it.each(['#frag', '#1', '#/x'])(
+    'refuses an additionalMetaSchemas entry whose only $id is the fragment %s, for every validation',
     (id) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(noop);
+      onTestFinished(() => warn.mockRestore());
       const v = customizeValidator({ additionalMetaSchemas: [{ $id: id, maxLength: 2 }] });
       const root = { type: 'object', properties: { x: { type: 'string' } } } as RJSFSchema;
-      expect(v.rawValidation(root, { x: 'abc' }).validationError).toBeUndefined();
-      expect(v.isValid(root.properties!.x as RJSFSchema, 'abc', root)).toBe(true);
+      const { validationError } = v.rawValidation(root, { x: 'abc' });
+      expect(validationError?.message).toBe(
+        `Schema in additionalMetaSchemas must have an $id other than a fragment, not ${id}`,
+      );
+      expect(v.isValid(root.properties!.x as RJSFSchema, 'abc', root)).toBe(false);
     },
   );
+
+  it('keeps an additionalMetaSchemas entry whose $id is a lone #, which ata takes', () => {
+    const v = customizeValidator({ additionalMetaSchemas: [{ $id: '#', maxLength: 2 }] });
+    const root = { type: 'object', properties: { x: { type: 'string' } } } as RJSFSchema;
+    expect(v.rawValidation(root, { x: 'abc' }).validationError).toBeUndefined();
+    expect(v.isValid(root.properties!.x as RJSFSchema, 'abc', root)).toBe(true);
+  });
 
   it('keeps a boolean record entry what it is for the root and every sub-schema', () => {
     const v = customizeValidator(
@@ -852,6 +852,56 @@ describe('ATAValidator validating a subschema by its place in the root', () => {
     expect(pointer).toEqual({ $ref: '#/properties/a\uD800b/if' });
     expect(validator.isValid(pointer, { v: 'x' }, rootSchema)).toBe(true);
     expect(validator.isValid(pointer, { v: 'y' }, rootSchema)).toBe(false);
+  });
+  it('validates the form through a $ref naming an extra schema by URI below a property whose name holds a lone surrogate', () => {
+    const validator = customizeValidator({
+      additionalMetaSchemas: [{ $id: 'urn:x', properties: { 'a\uD800b': { type: 'string' } } }],
+    });
+    const rootSchema: RJSFSchema = { type: 'object', properties: { c: { $ref: 'urn:x#/properties/a\uD800b' } } };
+    expect(validator.validateFormData({ c: 'x' }, rootSchema).errors).toEqual([]);
+    expect(validator.validateFormData({ c: 5 }, rootSchema).errors.map((e) => e.stack)).toEqual(['.c must be string']);
+  });
+  it('shows the branch of a condition whose $ref names a definition by a name holding a lone surrogate', () => {
+    const validator = customizeValidator();
+    const rootSchema: RJSFSchema = {
+      definitions: { 'a\uD800b': { properties: { v: { const: 'x' } }, required: ['v'] } },
+      type: 'object',
+      properties: {
+        f: {
+          type: 'object',
+          properties: { v: { type: 'string' } },
+          if: { $ref: '#/definitions/a\uD800b' },
+          then: { properties: { t: { type: 'string', title: 'then' } } },
+          else: { properties: { e: { type: 'string', title: 'else' } } },
+        },
+      },
+    };
+    const schemaUtils = createSchemaUtils({ validator }, rootSchema);
+    const field = rootSchema.properties!.f as RJSFSchema;
+    expect(Object.keys(schemaUtils.retrieveSchema(field, { v: 'x' }).properties!)).toEqual(['v', 't']);
+    expect(Object.keys(schemaUtils.retrieveSchema(field, { v: 'y' }).properties!)).toEqual(['v', 'e']);
+    expect(validator.validateFormData({ f: { v: 'x', t: 5 } }, rootSchema).errors.map((e) => e.stack)).toEqual([
+      "'then' must be string",
+    ]);
+  });
+  it('fails data reaching a $ref to a root $id that is only a fragment ata does not read as an anchor, such as #1', () => {
+    const validator = customizeValidator();
+    const rootSchema: RJSFSchema = {
+      $id: '#1',
+      type: 'object',
+      properties: { a: { type: 'string' }, n: { $ref: '#1' } },
+    };
+    expect(validator.validateFormData({ a: 's' }, rootSchema).errors).toEqual([]);
+    expect(validator.validateFormData({ a: 's', n: { a: 's' } }, rootSchema).errors.map((e) => e.stack)).toEqual([
+      '.n cannot resolve $ref #1',
+    ]);
+    expect(validator.isValid(rootSchema, { a: 's', n: { a: 's' } }, rootSchema)).toBe(false);
+    // `$ref: '#'` names the root whatever its `$id`
+    const byRoot = { ...rootSchema, properties: { a: { type: 'string' }, n: { $ref: '#' } } } as RJSFSchema;
+    expect(validator.validateFormData({ a: 's', n: { a: 's' } }, byRoot).errors).toEqual([]);
+    expect(validator.validateFormData({ a: 's', n: { a: 5 } }, byRoot).errors.map((e) => e.stack)).toEqual([
+      '.n.a must be string',
+    ]);
   });
   it('resolves a pointer into a dependencies entry named like a keyword', () => {
     const validator = customizeValidator();

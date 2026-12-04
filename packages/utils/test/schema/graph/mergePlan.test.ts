@@ -803,7 +803,10 @@ describe('buildPlan()', () => {
           ['/definitions/first/items/0', ['/definitions/first']],
           ['/definitions/second/prefixItems/0', ['/definitions/second']],
         ],
-        [['/definitions/second/prefixItems/1', ['/definitions/second']]],
+        [
+          ['/definitions/first/additionalItems', ['/definitions/first']],
+          ['/definitions/second/prefixItems/1', ['/definitions/second']],
+        ],
       ]);
     });
     it('lists tuple seeds of a longer first seed after those of a shorter one', () => {
@@ -813,7 +816,10 @@ describe('buildPlan()', () => {
           ['/definitions/second/prefixItems/0', ['/definitions/second']],
           ['/definitions/first/items/0', ['/definitions/first', '/definitions/first']],
         ],
-        [['/definitions/second/prefixItems/1', ['/definitions/second']]],
+        [
+          ['/definitions/second/prefixItems/1', ['/definitions/second']],
+          ['/definitions/first/additionalItems', ['/definitions/first', '/definitions/first']],
+        ],
       ]);
     });
     it('plans no seeds as the empty schema', () => {
@@ -838,7 +844,10 @@ describe('buildPlan()', () => {
     it('names the seeds of an array row: the tuple entries, then the items or additional items', () => {
       const first = planOf(schema, { seeds: (graph) => both(graph).slice(0, 1) });
       expect(tupleSeeds(first, 0)).toHaveLength(1);
-      expect(tupleSeeds(first, 1)).toEqual([]);
+      // Past its tuple a seed's position is the one its additional items fill
+      expect(seedsOf(first, tupleSeeds(first, 1))).toEqual([
+        ['/definitions/first/additionalItems', ['/definitions/first']],
+      ]);
       expect(seedsAt(first, 'items')).toEqual([]);
       expect(seedsOf(first, seedsAt(first, 'additionalItems'))).toEqual([
         ['/definitions/first/additionalItems', ['/definitions/first']],

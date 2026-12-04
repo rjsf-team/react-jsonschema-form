@@ -1566,6 +1566,20 @@ describe('dependencyCondition()', () => {
     });
     expect(validationTargets(graph)).toContainEqual(condition);
   });
+  it('names an option of a dependentSchemas entry where the root holds it under that keyword (#2241)', () => {
+    const work: RJSFSchema = { properties: { kind: { enum: ['work'] } } };
+    const root: RJSFSchema = {
+      properties: { kind: { type: 'string' }, sample: { oneOf: [work] } },
+      dependentSchemas: { kind: { oneOf: [{ properties: { kind: { enum: ['home'] } } }, work] } },
+    };
+    const graph = parseSchemaGraph(root);
+    const condition = dependencyCondition(graph, nodeAt(graph, '/properties/sample/oneOf/0'), 'kind');
+    expect(condition).toEqual({
+      type: 'object',
+      properties: { kind: { $ref: '#/dependentSchemas/kind/oneOf/1/properties/kind' } },
+    });
+    expect(validationTargets(graph)).toContainEqual(condition);
+  });
 });
 
 describe('holdsDeclaredKey()', () => {
@@ -1581,6 +1595,17 @@ describe('holdsDeclaredKey()', () => {
   it('does not ask a value that is not an object', () => {
     expect(holdsDeclaredKey(context, graph, nodeAt(graph, '/oneOf/1'), 'text')).toBe(true);
   });
+  it.each(['dependencies', 'dependentSchemas'] as const)(
+    'counts a key a %s schema of the option declares',
+    (keyword) => {
+      const dependent: RJSFSchema = {
+        oneOf: [{ properties: { id: {} }, [keyword]: { id: { properties: { extra: {} } } } }],
+      };
+      const dependentGraph = parseSchemaGraph(dependent);
+      expect(holdsDeclaredKey(context, dependentGraph, nodeAt(dependentGraph, '/oneOf/0'), { extra: 1 })).toBe(true);
+      expect(holdsDeclaredKey(context, dependentGraph, nodeAt(dependentGraph, '/oneOf/0'), { other: 1 })).toBe(false);
+    },
+  );
   it('counts no key by a pattern no flag compiles, beside the keys the option names and patterns that compile', () => {
     const invalid: RJSFSchema = { oneOf: [{ properties: { a: {} }, patternProperties: { '(?<x': {}, '^s_': {} } }] };
     const invalidGraph = parseSchemaGraph(invalid);

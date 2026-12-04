@@ -38,7 +38,7 @@ function PersonForm() {
   );
 }
 
-render(<PersonForm />, document.getElementById('app'));
+export default PersonForm;
 ```
 
 The form does not handle a rejection for you. When the promise rejects, the form's own copy of it rejects with the same error and is reported as an unhandled rejection, even if you handle the promise you return, and it never reaches an Error Boundary. A transition is different, see [below](#with-useactionstate). Catch the error inside `onSubmit` and return a promise that resolves, as `save` does, and show the error, for example as above or as [`extraErrors`](#errors-from-the-server).
@@ -95,6 +95,8 @@ function PersonForm() {
     />
   );
 }
+
+export default PersonForm;
 ```
 
 `markSaved()` makes the saved data the baseline and keeps any edit made while the save ran, see [Making the saved data the baseline](#making-the-saved-data-the-baseline).
@@ -150,6 +152,8 @@ The action's state is a good place for errors the server reports. Return them as
       </Form>
     );
   }
+
+  export default PersonForm;
   ```
 
   Canceling the click while saving keeps the browser's constraint validation from running for a submit the form ignores. Or call `useFormStatus()` in them, and start the submission in a transition, by dispatching a `useActionState` action as above or with `startTransition`. While an async transition runs, React holds every other transition in your app until it settles. `onSubmit` returns no promise then, so the form doesn't ignore a second submit, and the button below cancels its click while pending to stop one, as the one above does. Catch the error inside the transition too: one thrown in a transition the standalone `startTransition` started reaches no Error Boundary and is reported as an uncaught error, and one thrown in a transition `useTransition` started reaches the nearest Error Boundary of the component that called `useTransition`.
@@ -175,24 +179,25 @@ The action's state is a good place for errors the server reports. Return them as
     );
   }
 
-  render(
-    <Form
-      schema={schema}
-      validator={validator}
-      onSubmit={({ formData }) =>
-        startTransition(async () => {
-          try {
-            await save(formData);
-          } catch {
-            // Show the error, as the first example does
-          }
-        })
-      }
-    >
-      <SaveButton />
-    </Form>,
-    document.getElementById('app'),
-  );
+  export default function App() {
+    return (
+      <Form
+        schema={schema}
+        validator={validator}
+        onSubmit={({ formData }) =>
+          startTransition(async () => {
+            try {
+              await save(formData);
+            } catch {
+              // Show the error, as the first example does
+            }
+          })
+        }
+      >
+        <SaveButton />
+      </Form>
+    );
+  }
   ```
 
 - **A button outside the `<form>`**, such as one in a dialog's footer that submits the form through its `form` attribute, can't read `useFormStatus()`, which only reads the `<form>` a component is rendered inside. Get the pending state from the component that owns the submission instead: `isPending` from `useActionState`, or state you keep around your own promise.
@@ -210,6 +215,16 @@ The form compares its data with a baseline: the data it was last seeded with, on
 - `submitCount`: how many submits have reached the form since it mounted or was last reset, valid or not, including one the form [ignores while a save is pending](#a-pending-submission), as TanStack Form counts every submit attempt. The browser's own constraint validation, such as for a `required` input left empty, blocks a submit before it reaches the form, so such a submit isn't counted unless you set [`noHtml5Validate`](../api-reference/form-props.md#nohtml5validate). While a save is pending, though, the form ignores a click on its own submit button, Enter in a field that clicks it, and `FormRef.submit()` before the browser's validation would run, so those are counted either way. A submit button you pass as `children`, or a `<button form>` outside the form, still goes through the browser's validation then.
 
 Changes the user didn't make leave the form clean. When a new `schema` prop fills in a default, or `omitExtraData` with `liveOmit` drops data the schema doesn't describe, the baseline changes with the data. A prop change calls no `onChange`, so the status it leaves, which can turn a dirty form clean, is read with `getStatus()` after passing the new props. A change that follows from the user's own edit does count: when changing one field makes a conditional schema drop another field's value, both fields are dirty.
+
+A [`formData`](../api-reference/form-props.md#formdata) you change yourself is a change the user didn't make too, whether it is a record that loads, the next record, or a city you fill in once a lookup of the ZIP code the user typed returns. The baseline takes your value wherever it differs from the data the form held, compared key by key in an object and by position in an array, and keeps the rest. So the form stays dirty at the fields the user edited, and a record that replaces the one shown reads clean. A value passed over edits you had not passed back leaves the baseline as it is, as when you store each edit upper-cased, or compute the city in `onChange` and store it with the edit: the city then reads dirty along with the ZIP code. Comparing values has limits:
+
+- `dirtyFields` lists the fields the user changed, not the ones you set once the edit is stored. If you save only the dirty fields, add your own, or make the change with [`setFieldValue()`](../advanced-customization/internals.md#change-form-data-programmatically), which counts as an edit.
+- A field the user edited reads clean once you pass another value for it after storing the edit.
+- A field the user edited stays dirty where the value you pass equals the user's, as when the next record holds the same value there. A field the user cleared stays dirty where the value you pass leaves it out, as a JSON copy of the data does and as the next record may: a `default` the form fills in there again is not a value you passed. Remount the form under a `key` to start another record clean.
+- An item inserted into an array, removed from it or moved within it shifts the positions, whether you do it or the user does. Where you do, the user's edit to an item at or after it reads clean. Where the user does and you then change an item it shifted, the baseline takes your value at the position the item holds now: `dirtyFields` leaves that item out, and the array stays dirty at the other positions, also after the user moves the item back. A move reads clean once you have changed every item it shifted. An array whose length the user changed follows yours whole once you change its length too.
+- A row, an object or an additional property the user added is unsaved as a whole, and so is the object a field holds once the user switched it to another `oneOf` or `anyOf` option, whether it held a string or another option's object before. It stays dirty whole while the value you pass keeps any value it held: when you fill in the city of a row the user added and typed a ZIP code into, `dirtyFields` lists the city too, and the form reads clean again once the user removes the row. It becomes yours, and reads clean, once the value you pass keeps none of its values, as when the next record holds a row of its own at that position, or when you clear the only value the user entered in it. A value that names the option, such as a `const`, is one of its values, so a switched object stays dirty when the next record holds an object of that option there. A row becomes yours only once every row the user added before it has, so a row after one that is still the user's stays listed in `dirtyFields`, although you replaced it. One that holds no value at all, as a row the user added and filled nothing of, has none to compare, so it stays dirty whatever you pass, also when the next record holds a row there.
+- That rule protects the values the user entered. So an added row or object that holds only values you set yourself reads clean once you change all of them again, as the second time you update a balance you keep in a row the user added and typed nothing into. A value the user enters in it keeps it dirty.
+- With a conditional schema, the baseline can keep a value for a field the data no longer holds and the form no longer shows, as when a value you passed brought the field in with its default and the user's next edit took the field away again: the form then stays dirty at that field until a [`reset(saved)`](#making-the-saved-data-the-baseline) or a remount.
 
 ### Making the saved data the baseline
 
@@ -276,7 +291,11 @@ function EditPersonDialog({ person, onClose }: { person: Person; onClose: () => 
     </dialog>
   );
 }
+
+export default EditPersonDialog;
 ```
+
+Render it with the record to edit and a handler that closes the dialog, for example `<EditPersonDialog person={person} onClose={() => setEditing(false)} />`.
 
 ### Disabling submit when nothing changed
 
@@ -319,7 +338,11 @@ function PersonForm({ person }: { person: Person }) {
     />
   );
 }
+
+export default PersonForm;
 ```
+
+Render it with the record to edit, for example `<PersonForm person={person} />`.
 
 ## Touched fields
 
