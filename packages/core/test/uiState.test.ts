@@ -1,14 +1,93 @@
 import { createSchemaUtils, fieldPathFromList } from '@rjsf/utils';
-import type { RJSFSchema } from '@rjsf/utils';
+import type { FieldPathList, RJSFSchema } from '@rjsf/utils';
 import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 
+import { movesIn } from '../src/components/keyMove.ts';
 import {
   createUiState,
+  fieldsRendered,
   fieldStateOf,
   heldOption,
   optionListKey,
   withSelectionsAsOf,
 } from '../src/components/uiState.ts';
+
+describe('movesIn()', () => {
+  it('finds the moves in the arrays a field’s state is kept under and reads no item of another', () => {
+    const uiState = createUiState();
+    uiState.select(fieldPathFromList(['list', 0]), '#/definitions', 1, []);
+    const unread = (item: number) =>
+      new Proxy([item], {
+        get: () => {
+          throw new Error('read');
+        },
+      });
+
+    const moves = movesIn(
+      { list: ['b', 'a'], other: unread(1) },
+      { list: ['a', 'b'], other: unread(2) },
+      [],
+      uiState.containers(),
+      () => false,
+    );
+
+    expect(moves.map(({ container, newKeyOf }) => [container, newKeyOf('0'), newKeyOf('1')])).toEqual([
+      [fieldPathFromList(['list']), '1', '0'],
+    ]);
+  });
+
+  it('asks whether an array is a tuple only where its items moved, and leaves a tuple’s items', () => {
+    const isTuple = vi.fn((path: FieldPathList) => path[0] === 'tuple');
+    const uiState = createUiState();
+    for (const key of ['tuple', 'list', 'same']) {
+      uiState.select(fieldPathFromList([key, 0]), '#/definitions', 1, []);
+    }
+
+    const moves = movesIn(
+      { tuple: ['b', 'a'], list: ['b', 'a'], same: ['a', 'c'] },
+      { tuple: ['a', 'b'], list: ['a', 'b'], same: ['a', 'b'] },
+      [],
+      uiState.containers(),
+      isTuple,
+    );
+
+    expect(isTuple.mock.calls).toEqual([[['tuple']], [['list']]]);
+    expect(moves.map(({ container }) => container)).toEqual([fieldPathFromList(['list'])]);
+  });
+
+  it('finds the moves in the lists of an item that stays where others move', () => {
+    const uiState = createUiState();
+    uiState.select(fieldPathFromList(['list', 2, 'inner', 0]), '#/definitions', 1, []);
+
+    const moves = movesIn(
+      { list: ['b', 'a', { inner: ['d', 'c'] }] },
+      { list: ['a', 'b', { inner: ['c', 'd'] }] },
+      [],
+      uiState.containers(),
+      () => false,
+    );
+
+    expect(moves.map(({ container, newKeyOf }) => [container, newKeyOf('0'), newKeyOf('2')])).toEqual([
+      [fieldPathFromList(['list']), '1', '2'],
+      [fieldPathFromList(['list', 2, 'inner']), '1', undefined],
+    ]);
+  });
+
+  it('finds the moves in the lists a tuple holds', () => {
+    const uiState = createUiState();
+    uiState.select(fieldPathFromList(['tuple', 0, 'list', 0]), '#/definitions', 1, []);
+
+    const moves = movesIn(
+      { tuple: [{ list: ['b', 'a'] }, 'y'] },
+      { tuple: [{ list: ['a', 'b'] }, 'x'] },
+      [],
+      uiState.containers(),
+      (path) => path.length === 1,
+    );
+
+    expect(moves.map(({ container }) => container)).toEqual([fieldPathFromList(['tuple', 0, 'list'])]);
+  });
+});
 
 describe('withSelectionsAsOf()', () => {
   const path = fieldPathFromList(['pet']);
@@ -228,5 +307,34 @@ describe("the option a custom field shows that the schema's list doesn't hold (#
 
     expect(fieldState.customOption?.(path, options, data)).toBeUndefined();
     expect(fieldState.selectedOption(path, options, data)).toBe(1);
+  });
+});
+
+describe('fieldsRendered() under the option of its own a custom field shows in place of a listed one (#6030)', () => {
+  const options: RJSFSchema[] = [
+    { title: 'A', properties: { x: { type: 'string' } } },
+    { title: 'B', properties: { y: { type: 'string' } } },
+  ];
+  const thing: RJSFSchema = { type: 'object', oneOf: options };
+  const schema: RJSFSchema = { type: 'object', properties: { thing } };
+  const own: RJSFSchema = { title: 'X', properties: { e: { type: 'string' } } };
+
+  it.each([
+    ['before any pick', false],
+    ['once an edit stored it', true],
+  ])('walks the fields of the option of its own %s, not the hidden option’s', (_when, isStored) => {
+    const schemaUtils = createSchemaUtils({ validator }, schema);
+    const uiState = createUiState();
+    const at = fieldPathFromList(['thing']);
+    const list = optionListKey(options, schema);
+    uiState.show(at, list, () => ({ index: 0, option: own, hidden: [] }));
+    if (isStored) {
+      uiState.keep(at, list, 0, {}, undefined, Infinity, undefined, own, []);
+    }
+
+    const rendered = fieldsRendered(uiState, schemaUtils, schema, { thing: {} });
+
+    expect(rendered(['thing', 'e'])).toBe(true);
+    expect(rendered(['thing', 'x'])).toBe(false);
   });
 });

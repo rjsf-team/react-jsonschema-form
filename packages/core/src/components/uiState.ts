@@ -3,11 +3,13 @@ import {
   constrainsValue,
   deepEquals,
   DEFAULT_KEY,
+  fieldPathFromList,
   fieldPathToList,
   getByPath,
   getDiscriminatorFieldFromSchema,
   getOptionSelectorSchema,
   getOptionSelectorValue,
+  getPrefixLength,
   getRenderedOptionSchema,
   isValidOption,
   getXxxOfOptions,
@@ -32,6 +34,7 @@ import type {
 } from '@rjsf/utils';
 
 import { isPathPrefix } from './dataPaths.ts';
+import type { ReportedOption } from './fields/ShownOptionContext.ts';
 import { movedPath, movedPaths } from './keyMove.ts';
 import type { KeyMove, MoveFate } from './keyMove.ts';
 import type { SchemaTypeName } from './schemaTypeName.ts';
@@ -583,36 +586,52 @@ export function fieldStateOf<T, S extends StrictRJSFSchema, F extends FormContex
   const rootSchema = schemaUtils.getRootSchema();
   const holds = (fieldPath: FieldPath) =>
     editedPath !== undefined && isPathPrefix(fieldPathToList(fieldPath), editedPath);
+  /** The option of its own a custom field shows in place of the listed one at `index`, where it shows it: the stored
+   * selection's, or before any pick or edit the one `UiState.shown()` records, which the data is matched preferring
+   */
+  const showingOwn = (fieldPath: FieldPath, list: string, options: S[], formData: unknown, discriminator?: string) => {
+    const stored = uiState.selection(fieldPath, list);
+    const own = stored ? undefined : uiState.shown(fieldPath, list);
+    const selection: OptionSelection | undefined =
+      stored ?? (own && { ...own, pick: 0, holdsFor: [], madeFor: [], isReleased: false });
+    const option = selection?.option;
+    if (!selection || !isSchemaObject<S>(option)) {
+      return undefined;
+    }
+    const index = shownListedOption<T, S, F>(
+      schemaUtils,
+      selection,
+      options,
+      asFieldValue<T>(formData),
+      discriminator,
+      holds(fieldPath),
+      true,
+    );
+    return index === selection.index ? { index, option } : undefined;
+  };
   return {
     ...(drawsControlsBesideOptions && { drawsControlsBesideOptions }),
     ...(fallbackType && { fallbackType }),
     ...(rendersArrayWidget && { rendersArrayWidget }),
-    selectedOption: (fieldPath, options, formData, discriminator) =>
-      shownListedOption<T, S, F>(
-        schemaUtils,
-        uiState.selection(fieldPath, optionListKey<S>(options, rootSchema)),
-        options,
-        asFieldValue<T>(formData),
-        discriminator,
-        holds(fieldPath),
-      ),
-    customOption: (fieldPath, options, formData, discriminator) => {
-      const selection = uiState.selection(fieldPath, optionListKey<S>(options, rootSchema));
-      const option = selection?.option;
-      if (selection === undefined || !isSchemaObject<S>(option)) {
-        return undefined;
-      }
-      const shown = shownListedOption<T, S, F>(
-        schemaUtils,
-        selection,
-        options,
-        asFieldValue<T>(formData),
-        discriminator,
-        holds(fieldPath),
-        true,
-      );
-      return shown === selection.index ? option : undefined;
+    selectedOption: (fieldPath, options, formData, discriminator) => {
+      const list = optionListKey<S>(options, rootSchema);
+      const stored = uiState.selection(fieldPath, list);
+      // Before any pick or edit, an option of its own the custom field shows is read at its place among the listed
+      // options, as the field renders it
+      const own = stored ? undefined : showingOwn(fieldPath, list, options, formData, discriminator);
+      return own && own.index < options.length
+        ? own.index
+        : shownListedOption<T, S, F>(
+            schemaUtils,
+            stored,
+            options,
+            asFieldValue<T>(formData),
+            discriminator,
+            holds(fieldPath),
+          );
     },
+    customOption: (fieldPath, options, formData, discriminator) =>
+      showingOwn(fieldPath, optionListKey<S>(options, rootSchema), options, formData, discriminator)?.option,
     isExpanded: (fieldPath) => uiState.isExpanded(fieldPath),
   };
 }
@@ -637,8 +656,11 @@ function fieldWalk<T, S extends StrictRJSFSchema, F extends FormContextType>(
     const view = schemaUtils.retrieveSchema(field, fieldData);
     const xxxOf = getXxxOfOptions<S>(view);
     const options = xxxOf && retrievedOptionsOf<T, S, F>(schemaUtils, view, fieldData);
-    const shown = options ? fieldState.selectedOption(at, options, data, getDiscriminatorFieldFromSchema<S>(view)) : -1;
-    return { view, xxxOf, options, shown };
+    const discriminator = getDiscriminatorFieldFromSchema<S>(view);
+    const shown = options ? fieldState.selectedOption(at, options, data, discriminator) : -1;
+    // A custom field's option of its own is the one its fields render in, in place of the listed one at `shown`
+    const own = options && shown >= 0 ? fieldState.customOption?.(at, options, data, discriminator) : undefined;
+    return { view, xxxOf, options, shown, own };
   };
   const reach = (path: FieldPathList) => {
     let parent: S | undefined = schema;
@@ -651,14 +673,14 @@ function fieldWalk<T, S extends StrictRJSFSchema, F extends FormContextType>(
         ({ parent, data } = known);
       } else if (isSchemaObject<S>(parent)) {
         const fieldData = asFieldValue<T>(data);
-        const { view, xxxOf, options, shown } = shownBy(at, parent, data);
+        const { view, xxxOf, options, shown, own } = shownBy(at, parent, data);
+        const option = own ?? options?.[shown];
         let holder = view;
         if (xxxOf && options) {
           // The shown option alone, which `findFieldInSchema()` then can't match the data against another for
-          holder = { ...view, [xxxOf.key]: [options[shown]] };
+          holder = { ...view, [xxxOf.key]: [option] };
           Reflect.deleteProperty(holder, 'discriminator');
         }
-        const option = options?.[shown];
         const stubIn = (taker: S) => {
           const stub = taker.properties?.[key];
           return isSchemaObject<S>(stub) ? stub : undefined;
@@ -671,7 +693,7 @@ function fieldWalk<T, S extends StrictRJSFSchema, F extends FormContextType>(
         parent =
           schemaUtils.findFieldInSchema(holder, [key], fieldData).field ??
           (isSchemaObject<S>(option)
-            ? (stubIn(schemaUtils.retrieveSchema(parent, fieldData, false, shown)) ??
+            ? ((own ? undefined : stubIn(schemaUtils.retrieveSchema(parent, fieldData, false, shown))) ??
               stubIn(schemaUtils.retrieveSchema(getRenderedOptionSchema<S>(view, option), fieldData)))
             : stubIn(view));
         data = getByPath(data, [key]);
@@ -703,6 +725,36 @@ export function fieldsRendered<T, S extends StrictRJSFSchema, F extends FormCont
 ): (path: FieldPathList) => boolean {
   const { reach } = fieldWalk<T, S, F>(uiState, schemaUtils, schema, formData);
   return (path) => reach(path).parent !== undefined;
+}
+
+/** Whether the field at a path shows a tuple for `formData`, see `fieldWalk()`
+ *
+ * @param uiState - The option selections to read the data under
+ * @param schemaUtils - The schema utilities the form renders with
+ * @param schema - The root schema
+ * @param formData - The data to read
+ * @returns - Whether a tuple is shown at a given path
+ */
+export function tuplesShown<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  uiState: UiStateReader,
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  schema: S,
+  formData: T | undefined,
+): (path: FieldPathList) => boolean {
+  const { reach, shownBy } = fieldWalk<T, S, F>(uiState, schemaUtils, schema, formData);
+  // An option offering options of its own renders them at the same path
+  const showsTuple = (at: FieldPath, field: S, data: unknown): boolean => {
+    const { view, options, shown, own } = shownBy(at, field, data);
+    const option = own ?? options?.[shown];
+    return (
+      getPrefixLength<S>(view) > 0 ||
+      (isSchemaObject<S>(option) && showsTuple(at, getRenderedOptionSchema<S>(view, option), data))
+    );
+  };
+  return (path) => {
+    const { at, parent, data } = reach(path);
+    return isSchemaObject<S>(parent) && showsTuple(at, parent, data);
+  };
 }
 
 /** Which option the field at a path shows for `formData`, see `fieldWalk()`: the key of the list it offers, see
@@ -802,6 +854,27 @@ export interface UiStateSnapshot {
   selections: Map<FieldPath, Map<string, OptionSelection>>;
   fallbackTypes: Map<FieldPath, Map<string, KeptFallbackType>>;
   expanded: Set<FieldPath>;
+  shownOwn: Map<FieldPath, Map<string, () => ReportedOption>>;
+  learned: LearnedOption | undefined;
+}
+
+/** The option of its own the custom field at `path` reports showing for `list` in `shownOwn`, see `UiState.show()` */
+function shownIn(shownOwn: UiStateSnapshot['shownOwn'], path: FieldPath, list: string): ReportedOption | undefined {
+  const own = shownOwn.get(path)?.get(list)?.();
+  return isSchemaObject(own?.option) ? own : undefined;
+}
+
+/** The custom field whose option of its own in place of the listed one at `index` of `list` an edit learned, see
+ * `takeLearned()`
+ */
+export interface LearnedOption {
+  path: FieldPath;
+  list: string;
+  index: number;
+  /** The field's data before that edit, or as a later change refilled it. Other data at the path is another item's, or
+   * was set from outside the field
+   */
+  data: unknown;
 }
 
 /** `entries` under the paths they take once the keys of the array or object at `container` moved as `newKeyOf` says,
@@ -837,6 +910,11 @@ export function createUiState() {
   let fallbackTypes = new Map<FieldPath, Map<string, KeptFallbackType>>();
   let expanded = new Set<FieldPath>();
   let picks = 0;
+  // Reads the option each custom field shows, keyed as the selections are, see `show()`
+  let shownOwn = new Map<FieldPath, Map<string, () => ReportedOption>>();
+  // The field whose option of its own an edit's `keep()` just learned, see `takeLearned()`
+  let learned: LearnedOption | undefined;
+  let formDataAt: ((path: FieldPathList) => unknown) | undefined;
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((listener) => listener());
   const selectionAt = (path: FieldPath, list: string) => selections.get(path)?.get(list);
@@ -863,6 +941,12 @@ export function createUiState() {
       };
     },
     selection: selectionAt,
+    /** Has the form's own data read for a learned option's note: a field can be handed other data, by a parent that fills
+     * in its own or before an earlier change in the same event renders
+     */
+    readFormData: (dataAt: (path: FieldPathList) => unknown) => {
+      formDataAt = dataAt;
+    },
     /** Selects option `index` of `list` at `path`, holding for the data in `holdsFor`: what the form kept for the
      * switch, or nothing where the form's data is to be matched again with the selection preferred. `discriminator` is
      * the property the options are told apart by, if any, and `option` the one a custom field shows, with the `hidden`
@@ -877,6 +961,13 @@ export function createUiState() {
       option?: unknown,
       hidden?: readonly number[],
     ) => {
+      // A custom field's own option no edit learned still shows data the form filled under the listed one it replaces
+      // A selection a switch already made, which the field re-selects once the switch is answered, is not that option
+      const current = selectionAt(path, list);
+      const own = current?.option === undefined ? shownIn(shownOwn, path, list) : undefined;
+      if (own && (current === undefined || current.index === own.index)) {
+        learned = { path, list, index: own.index, data: formDataAt?.(fieldPathToList(path)) };
+      }
       picks += 1;
       setSelection(path, list, {
         index,
@@ -940,6 +1031,35 @@ export function createUiState() {
           ...(learnsOption && { option, hidden }),
         });
       }
+      // The fills before showed the listed option at the index, which the edit switches from, see `takeLearned()`
+      if (
+        isSchemaObject(option) &&
+        current?.option === undefined &&
+        (current === undefined || current.index === index)
+      ) {
+        learned = { path, list, index, data: formDataAt ? formDataAt(fieldPathToList(path)) : data };
+      }
+    },
+    /** The field whose option of its own in place of a listed one the edit being made learned, as `keep()` recorded it
+     * before the edit, once: the form filled the field under the listed option until then, so the edit is sanitized as
+     * a switch from it, whose fills it drops
+     */
+    takeLearned: () => {
+      const taken = learned;
+      learned = undefined;
+      return taken;
+    },
+    /** Puts back what `takeLearned()` took for a change that didn't reach the field or that the form refused, so the next
+     * edit inside the field takes it
+     */
+    learnAgain: (note: LearnedOption) => {
+      learned = note;
+    },
+    /** Notes the data a change that left the noted field in place left it with, as `dataAt` reads it, given the data
+     * noted before
+     */
+    refreshLearned: (dataAt: (path: FieldPathList, noted: unknown) => unknown) => {
+      learned = learned && { ...learned, data: dataAt(fieldPathToList(learned.path), learned.data) };
     },
     /** Lets the data an edit to a property of the object's own that the options can disagree about leaves be matched
      * again, as data from outside the field is: the edit may be a choice between them. The data the selection holds for
@@ -1022,20 +1142,38 @@ export function createUiState() {
       selections = copyOfLists(baseline);
       notify();
     },
+    /** The option of its own a custom field last committed showing in place of a listed one, if any, see `show()` */
+    shown: (path: FieldPath, list: string) => shownIn(shownOwn, path, list),
+    /** Registers `read`, which reads the option the custom field at `path` last committed showing, and returns its
+     * removal: `customOption()` reads it where no selection was made, so the data the field shows before any pick or
+     * edit is read under it. It is no pick, so the field's matching doesn't change
+     */
+    show: (path: FieldPath, list: string, read: () => ReportedOption) => {
+      setIn(shownOwn, path, list, read);
+      return () => {
+        if (shownOwn.get(path)?.get(list) === read) {
+          shownOwn.get(path)?.delete(list);
+        }
+      };
+    },
     isExpanded: (path: FieldPath) => expanded.has(path),
     expand: (path: FieldPath) => {
       expanded.add(path);
       notify();
     },
-    /** The selections, fallback UI types and expansions as they are, for `restore()` to put back */
+    /** The selections, fallback UI types, expansions, shown options of their own and learned option as they are, for
+     * `restore()` to put back
+     */
     save: (): UiStateSnapshot => ({
       selections: copyOfLists(selections),
       fallbackTypes: copyOfLists(fallbackTypes),
       expanded: new Set(expanded),
+      shownOwn: copyOfLists(shownOwn),
+      learned,
     }),
     /** Puts back what `save()` returned, as a change the form refused leaves it */
     restore: (snapshot: UiStateSnapshot) => {
-      ({ selections, fallbackTypes, expanded } = snapshot);
+      ({ selections, fallbackTypes, expanded, shownOwn, learned } = snapshot);
       notify();
     },
     /** Settles a move at `container` that `transformChange` rewrote, key by key, as `fateOf` says of each: one the
@@ -1048,14 +1186,39 @@ export function createUiState() {
         settledEntries(fallbackTypes, unmoved.fallbackTypes, ([path]) => path, container, fateOf),
       );
       expanded = new Set(settledEntries(expanded, unmoved.expanded, (path) => path, container, fateOf));
+      shownOwn = new Map(settledEntries(shownOwn, unmoved.shownOwn, ([path]) => path, container, fateOf));
+      [learned] = settledEntries(
+        learned ? [learned] : [],
+        unmoved.learned ? [unmoved.learned] : [],
+        ({ path }) => path,
+        container,
+        fateOf,
+      );
       notify();
     },
-    /** Moves the selections, fallback types and expansions under the array or object at `container` as its keys did */
+    /** The path of every array or object holding a field whose state is kept by path, which `move()` can move */
+    containers: (): ReadonlySet<FieldPath> => {
+      const paths = new Set<FieldPath>();
+      for (const at of [...selections.keys(), ...fallbackTypes.keys(), ...expanded, ...shownOwn.keys()]) {
+        const segments = fieldPathToList(at);
+        for (let end = segments.length - 1; end >= 0; end -= 1) {
+          paths.add(fieldPathFromList(segments.slice(0, end)));
+        }
+      }
+      return paths;
+    },
+    /** Moves the selections, fallback types, expansions, shown options of their own and learned option under the array
+     * or object at `container` as its keys did
+     */
     move: (container: FieldPath, newKeyOf: KeyMove) => {
       const containerSegments = fieldPathToList(container);
       selections = movedEntries(selections, containerSegments, newKeyOf);
       fallbackTypes = movedEntries(fallbackTypes, containerSegments, newKeyOf);
       expanded = movedPaths(expanded, containerSegments, newKeyOf);
+      // A field reports its option from its new path only once it renders there, after the change is derived
+      shownOwn = movedEntries(shownOwn, containerSegments, newKeyOf);
+      const learnedPath = learned && movedPath(learned.path, containerSegments, newKeyOf);
+      learned = learned && learnedPath !== undefined ? { ...learned, path: learnedPath } : undefined;
       notify();
     },
   };
@@ -1063,8 +1226,10 @@ export function createUiState() {
 
 export type UiState = ReturnType<typeof createUiState>;
 
-/** What deriving data reads of a `UiState`: the option selected for a list, and whether a cycle is expanded */
-export type UiStateReader = Pick<UiState, 'selection' | 'isExpanded'>;
+/** What deriving data reads of a `UiState`: the option selected for a list, the option of its own a custom field shows
+ * for it, and whether a cycle is expanded
+ */
+export type UiStateReader = Pick<UiState, 'selection' | 'isExpanded' | 'shown'>;
 
 /** The option selections a baseline was taken under, by the path of the field and its option list */
 export type BaselineSelections = ReadonlyMap<FieldPath, ReadonlyMap<string, OptionSelection>>;
@@ -1075,7 +1240,12 @@ export interface BaselineUiState extends UiStateReader {
 }
 
 function withSelections(uiState: UiState, selections: BaselineSelections): BaselineUiState {
-  return { selection: (path, list) => selections.get(path)?.get(list), isExpanded: uiState.isExpanded, selections };
+  return {
+    selection: (path, list) => selections.get(path)?.get(list),
+    isExpanded: uiState.isExpanded,
+    shown: uiState.shown,
+    selections,
+  };
 }
 
 /** `uiState` with no option selected, for the baseline the form mounted with: it was derived when the form showed the
@@ -1107,6 +1277,7 @@ export function withSelectionsHeldFor(
         : baselineUiState.selection(path, list);
     },
     isExpanded: baselineUiState.isExpanded,
+    shown: uiState.shown,
   };
 }
 
@@ -1144,6 +1315,7 @@ export function withSelectionsHeldForValidated(
         : selection;
     },
     isExpanded: uiState.isExpanded,
+    shown: uiState.shown,
   };
 }
 
@@ -1162,44 +1334,52 @@ export function withSelectionsAsOf(uiState: UiState, dataAt: (path: FieldPathLis
 }
 
 /** The selections and expansions `snapshot` saved, read with the switch at `path` undone: the latest pick there, which
- * is the selection the switching field made just before it sent the switch, shows `oldIndex` again, holding for the
- * data from before the switch. The snapshot itself is left as it is, so the one a refused change restores can serve.
- * No option list has to be named, so a list a custom field keys differently, or one with no place in the root, is
- * found all the same
+ * is the selection the switching field made just before it sent the switch, shows `oldIndex` again, or the option of
+ * its own a custom field showed, holding for the data from before the switch. The snapshot itself is left as it is,
+ * so the one a refused change restores can serve. No option list has to be named, so a list a custom field keys
+ * differently, or one with no place in the root, is found all the same
  *
- * @param snapshot - The selections and expansions saved before the switch's key move
+ * @param snapshot - The selections, expansions and shown options of their own saved before the switch's key move: a
+ *        custom field switching away from an option of its own showed the data under it
  * @param path - The switched field's path
  * @param oldIndex - The option switched away from
  * @param oldData - The switched field's data before the switch
+ * @param [learned] - The list whose option of its own a custom field's first edit learned, which that edit is a switch
+ *        from the listed option it replaces at `oldIndex` for, see `UiState.takeLearned()`: another list at `path` may
+ *        hold a later pick
  * @returns - The selections and expansions as the form showed them before the switch
  */
 export function withSwitchUndone(
-  { selections, expanded }: UiStateSnapshot,
+  { selections, expanded, shownOwn }: UiStateSnapshot,
   path: FieldPath,
   oldIndex: number,
   oldData: unknown,
+  learned?: string,
 ): UiStateReader {
+  const shown = (at: FieldPath, list: string) => shownIn(shownOwn, at, list);
   let latest: [string, OptionSelection] | undefined;
   for (const entry of selections.get(path) ?? []) {
-    if (!latest || entry[1].pick > latest[1].pick) {
+    if (learned === undefined ? !latest || entry[1].pick > latest[1].pick : entry[0] === learned) {
       latest = entry;
     }
   }
+  const own = latest && learned === undefined ? shown(path, latest[0]) : undefined;
   const undone = latest && {
     list: latest[0],
     selection: {
       ...latest[1],
-      index: oldIndex,
+      index: own?.index ?? oldIndex,
       holdsFor: [oldData],
       madeFor: [oldData],
       isReleased: false,
-      option: undefined,
-      hidden: undefined,
+      option: own?.option,
+      hidden: own?.hidden,
     },
   };
   return {
     selection: (at, list) =>
       undone && at === path && list === undone.list ? undone.selection : selections.get(at)?.get(list),
     isExpanded: (at) => expanded.has(at),
+    shown,
   };
 }

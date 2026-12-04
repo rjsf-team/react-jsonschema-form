@@ -75,7 +75,7 @@ import type {
   StrictRJSFSchema,
   UiSchema,
 } from '../types.ts';
-import fieldShownOption, { rendersOptionsAsSelect, writtenOptionIndices } from './fieldShownOption.ts';
+import fieldShownOption, { rendersOptionsAsSelect, shownIn, writtenOptionIndices } from './fieldShownOption.ts';
 import { typeAllows } from './getFirstMatchingOption.ts';
 import { AdditionalItemsHandling, getInnerSchemaForArrayItem } from './getInnerSchemaForArrayItem.ts';
 import {
@@ -2036,6 +2036,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
           },
           initialValue,
           adopted?.choice,
+          choice.customOption,
         );
         // The option of a list left unpicked gives no value, so the field starts as its own type says, at the `false` a
         // required boolean starts at or the `null` a `null` field holds. Data the defaults replace, which the option
@@ -2072,7 +2073,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
                 offering,
                 xxxOf.key,
                 choice.index,
-                xxxOf.options[choice.index],
+                choice.customOption ?? xxxOf.options[choice.index],
                 rawFormData,
               )));
         if (optionHoldsNone && shouldMergeDefaultsIntoFormData && rawFormData !== undefined) {
@@ -2295,25 +2296,26 @@ export function ownValue<V>(value: V): V {
   return asDeclared<V>(copiedValue(value, new WeakMap()));
 }
 
-/** Returns the index of the option a field offering `options` shows, as `fieldState` says, or -1 without a
- * `fieldState`, for a select, or for an index naming none of the options, see `fieldShownOption()`. A list an `allOf`
- * entry offers a field holding no list of its own is shown among the options the field renders, `renderedList()`, the
- * product its merge makes of the lists, which is the list the form stores the field's pick for; it is retrieved only
- * once a `fieldState` asks
+/** Returns the option a field offering `options` shows, as `fieldState` says: its index, -1 for an index naming none of
+ * the options, see `fieldShownOption()`, and the option of its own a custom field shows in its place, see
+ * `FormFieldState.customOption()`. Undefined without a `fieldState` or for a select. A list an `allOf` entry offers a
+ * field holding no list of its own is shown among the options the field renders, `renderedList()`, the product its merge
+ * makes of the lists, which is the list the form stores the field's pick for; it is retrieved only once a `fieldState`
+ * asks
  */
-function shownOptionIndex<T, S extends StrictRJSFSchema, F extends FormContextType>(
+function shownOptionOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
   view: OfferingSchema<S>,
   options: readonly S[],
   rawFormData: unknown,
   { fieldState, fieldPath }: FoldProps<T, S, F>,
   renderedList: () => readonly unknown[] | undefined,
-): number {
+): ReturnType<typeof shownIn<S, F>> | undefined {
   if (!fieldState || rendersOptionsAsSelect<S>(view.schema, options)) {
-    return -1;
+    return undefined;
   }
   stateAsks += 1;
-  return fieldShownOption<S, F>(
+  return shownIn<S, F>(
     context,
     fieldState,
     pathListOf(fieldPath),
@@ -2353,6 +2355,8 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
 ): {
   context: SchemaContext<S, F>;
   index: number;
+  /** The option of its own a custom field shows in place of the one at `index`, which is folded in its place */
+  customOption: S | undefined;
   /** Whether the field starts at `null` where the option is a `null` one and the field is no array item */
   startsNull: () => boolean;
   isWholeValue: boolean;
@@ -2408,10 +2412,11 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // the options the field renders, the product the merge makes of the lists
   const renderedList = (): unknown[] | undefined =>
     adoptsList && rendered ? Reflect.get(rendered(rawFormData), key) : undefined;
-  const shownIndex =
+  const shown =
     picksWholeOption || rawFormData === undefined
-      ? -1
-      : shownOptionIndex<T, S, F>(context, view, options, rawFormData, props, renderedList);
+      ? undefined
+      : shownOptionOf<T, S, F>(context, view, options, rawFormData, props, renderedList);
+  const shownIndex = shown?.index() ?? -1;
   // With no option stored, the options are scored as the field renders them for the value, so the first render picks
   // the option an edit or a reset goes on to show. With no value either, a field merging an `allOf` of its own shows
   // the first option it renders, which a list an entry narrowed can hold in another place
@@ -2469,12 +2474,13 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
     if (own.nullable !== true && !typeAllows(own.type, null)) {
       return false;
     }
-    const shown = shownOptionIndex<T, S, F>(context, view, options, rawFormData, props, renderedList);
-    return shown === -1 || shown === index;
+    const shownThere = shownOptionOf<T, S, F>(context, view, options, rawFormData, props, renderedList)?.index() ?? -1;
+    return shownThere === -1 || shownThere === index;
   };
   return {
     context: optionContext,
     index,
+    customOption: shownIndex === -1 ? undefined : shown?.custom(),
     startsNull,
     isWholeValue,
     offersConstants,
@@ -2517,7 +2523,9 @@ function withOwnPropertyEntries<T, S extends StrictRJSFSchema, F extends FormCon
  * option, as `getRenderedOptionSchema()` renders it, so its defaults are those of the option as rendered, the option's
  * children still seeded beside the field's own. The option's `uiSchema` entry is the one its fields see, with the
  * object's `initialValue` where it has none of its own. An option of a list an unmerged `allOf` offers, `allOfList`,
- * seeds the field where that `allOf` sits instead, see `adoptableList()`.
+ * seeds the field where that `allOf` sits instead, see `adoptableList()`. An option of its own a custom field shows in
+ * place of the one at `index`, `customOption`, is folded in its place, read as written, as the omit reads it, whichever
+ * list offers it.
  */
 function foldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
@@ -2527,6 +2535,7 @@ function foldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   props: ViewProps<T, S, F>,
   initialValue?: unknown,
   allOfList?: OptionChoice,
+  customOption?: S,
 ): unknown {
   const { schema, field } = view;
   const { graph } = field;
@@ -2535,7 +2544,7 @@ function foldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const chosen = new Set(view.options.chosen).add(options);
   // Which of the two the field is gets asked of it as the fields ask it
   const fieldSchema = fieldTypeSchema<S, F>(context, remaining, rootSchema, props.rawFormData);
-  const listedOption: unknown = options[index];
+  const listedOption: unknown = customOption ?? options[index];
   const rendersOwnField = rendersOwnFieldBesideOption<S>(fieldSchema, listedOption);
   // An entry of the field's uiSchema list describes the option of its list as written that the option was built from,
   // as the field reads it, see `renderedOptionsUiSchema()`
@@ -2582,7 +2591,7 @@ function foldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
           }
         : undefined,
   };
-  if (allOfList) {
+  if (allOfList && !customOption) {
     const seed: Seed = {
       node: allOfList.options[index],
       refPath: allOfList.refPath,
@@ -2595,20 +2604,22 @@ function foldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
     };
     return foldView<T, S, F>(context, { ...view, options: selected, merged: {} }, branchProps);
   }
-  const choice = view.choices.find(
-    (offered) => offered.keyword === key && offered.options.length === options.length && offered.list === options,
-  );
+  // An option of a custom field's own, which it shows in place of the one at `index`, is no option the plan met
+  const choice = customOption
+    ? undefined
+    : view.choices.find(
+        (offered) => offered.keyword === key && offered.options.length === options.length && offered.list === options,
+      );
   if (choice === undefined) {
     // The options are not a list the plan met as it stands, such as the cross product a merge makes of two lists, one
     // a `customMergeAllOf` copied or one a `dependencies` entry brings, which the plan merges without offering. So the
     // option is read as written and the field computed from it. It is still the same field, reached the same way: it
     // keeps its edge, and the longest ref path a node of its plan holding such a list was entered with, or a recursion
     // through the option would start afresh at every level
-    const listed: unknown = options[index];
-    const option = schemaFrom(rootSchema, listed);
+    const option = schemaFrom(rootSchema, listedOption);
     // The option is read where it is declared, or where the merge rebuilding its list adopted it, so that its `$ref`s
     // resolve in the resource it sits in
-    const offered = isSchemaObject<S>(listed) ? offeredOption<S>(view, key, index, listed) : undefined;
+    const offered = isSchemaObject<S>(listedOption) ? offeredOption<S>(view, key, index, listedOption) : undefined;
     const declared = offered?.graph.node(offered.node);
     const rendered = rendersOwnField
       ? (mergeSchemas(remaining, option) as S)
