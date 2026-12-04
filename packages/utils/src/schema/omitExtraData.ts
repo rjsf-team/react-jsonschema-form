@@ -450,7 +450,7 @@ export default function omitExtraData<
         ownKept = keptByEither(
           ownKept,
           keep(besideOption, data, place, shownAbove, false, {
-            isDeclared: (key) => isDeclared(key) || declaredKeys(besideOption, besideOption, undefined, data)(key),
+            isDeclared: (key) => isDeclared(key) || listsAlways(field, besideOption, data)(key),
             closed,
             allows,
             entry: true,
@@ -480,7 +480,7 @@ export default function omitExtraData<
       ? keptByEither(
           ownKept,
           keep(getRenderedOptionSchema<S>(retrieved, option), data, place, shownAbove, false, {
-            isDeclared: (key) => isDeclared(key) || declaredKeys(option, option, undefined, data)(key),
+            isDeclared: (key) => isDeclared(key) || listsAlways(field, option, data)(key),
             closed,
             allows,
             rendersBeside: (key) => Object.hasOwn(own.properties ?? {}, key),
@@ -509,7 +509,7 @@ export default function omitExtraData<
   ): unknown {
     const values = isObject(data) ? data : {};
     const declaredBeside = declaredKeys(field, retrieved, option, values, above?.isDeclared);
-    const declaredByOption = declaredKeys(option, option, undefined, values);
+    const declaredByOption = listsAlways(field, option, values);
     return keep(getRenderedOptionSchema<S>(retrieved, option), data, place, shownAbove, dropsEmpty, {
       isDeclared: (key) => declaredBeside(key) || declaredByOption(key),
       closed: closes(field, retrieved, above),
@@ -538,8 +538,8 @@ export default function omitExtraData<
     );
   }
 
-  /** Returns whether each `additionalProperties: false` that a `then`/`else`, a `dependencies` entry or an option the
-   * plan `retrieved` was merged from brings in, or one a field above brings in, takes a key: one its own `properties`
+  /** Returns whether each `additionalProperties: false` that a `then`/`else` or a `dependencies` entry the plan
+   * `retrieved` was merged from brings in, or one a field above brings in, takes a key: one its own `properties`
    * name or its own `patternProperties` match, as a validator reads it
    */
   function branchesAllow(field: S, retrieved: S, above: Above | undefined): (key: string) => boolean {
@@ -547,7 +547,11 @@ export default function omitExtraData<
     const closers: StrictRJSFSchema[] = [];
     if (plan) {
       const { graph, node } = nodeOfSchema<S>(field, rootSchema);
-      const always = new Set(scopeOf<S>(graph, node, 'unconditional').map(({ id }) => id));
+      // An option retrieval merges beside `dependencies` is one the form renders, which the data need not match
+      const always = new Set([
+        ...scopeOf<S>(graph, node, 'unconditional').map(({ id }) => id),
+        ...plan.choices.flatMap(({ dependencies, options }) => (dependencies ? options : [])),
+      ]);
       for (const id of plan.set) {
         const closer = plan.graph.node(id);
         if (closer.kind === 'schema' && !always.has(id) && closer.raw.additionalProperties === false) {
@@ -659,7 +663,26 @@ export default function omitExtraData<
                 graph.subschemas(id, keyword).some(([, listed]) => declaresUnconditionally<S>(graph, listed, key)),
               )),
         ) ||
-        Object.hasOwn(option?.properties ?? {}, key)
+        (option !== undefined && Object.hasOwn(option.properties ?? {}, key) && listsAlways(field, option, data)(key))
+      );
+    };
+  }
+
+  /** Returns whether `option`, an option of a list the object of `field` offers, declares a key that an option of a
+   * list the object offers whatever the data declares too: an option of a list only a `then` or `else` brings in
+   * declares its keys no more than the branch does, as an `additionalProperties: false` beside it reads it (#5194)
+   */
+  function listsAlways(field: S, option: S, data: GenericObjectType): (key: string) => boolean {
+    const declaredByOption = declaredKeys(option, option, undefined, data);
+    return (key) => {
+      const { graph, node } = nodeOfSchema<S>(field, rootSchema);
+      return (
+        declaredByOption(key) &&
+        scopeOf<S>(graph, node, 'unconditional').some(({ id }) =>
+          [ANY_OF_KEY, ONE_OF_KEY].some((keyword) =>
+            graph.subschemas(id, keyword).some(([, listed]) => declaresUnconditionally<S>(graph, listed, key)),
+          ),
+        )
       );
     };
   }

@@ -3057,6 +3057,15 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         };
         expect(omitted(schema, { k: 'x', a: '1', b: '2' })).toEqual({ k: 'x', b: '2' });
       });
+      it('keeps the keys of the object where the option retrieval merges beside dependencies closes it', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { m: string, p: string },
+          dependencies: { c: { properties: { b: string } } },
+          oneOf: [{ properties: {}, additionalProperties: false }, { properties: {} }],
+        };
+        expect(omitted(schema, { m: 'x', p: 'y' })).toEqual({ m: 'x', p: 'y' });
+      });
       it('drops every key where the then declares none', () => {
         const schema: RJSFSchema = {
           type: 'object',
@@ -3077,6 +3086,21 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         };
         const kept = Object.keys(pattern).length > 0 ? { k: 'x', b: '1', c: '2' } : { k: 'x', c: '2' };
         expect(omitted(schema, { k: 'x', b: '1', c: '2' })).toEqual(kept);
+      });
+    });
+    describe('the option an object shows under its own additionalProperties: false', () => {
+      const string = { type: 'string' } as const;
+      const options: RJSFSchema[] = [{ properties: { b: string } }, { properties: { c: string } }];
+      it.each<[string, RJSFSchema, object]>([
+        ['keeps the keys an option of its own list declares', { oneOf: options }, { a: 'x', b: 'y' }],
+        [
+          'drops the keys an option of a list only an else offers declares (#5194)',
+          { if: { properties: { a: { const: 'q' } }, required: ['a'] }, then: {}, else: { oneOf: options } },
+          { a: 'x' },
+        ],
+      ])('%s', (_, lists, kept) => {
+        const schema: RJSFSchema = { type: 'object', additionalProperties: false, properties: { a: string }, ...lists };
+        expect(omitExtraData({ validator: miniValidator() }, schema, schema, { a: 'x', b: 'y' })).toEqual(kept);
       });
     });
     describe('a key an object only names in required', () => {
