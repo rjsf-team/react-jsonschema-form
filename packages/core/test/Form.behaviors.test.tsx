@@ -1085,6 +1085,25 @@ describe('omitExtraData on submit', () => {
     );
   });
 
+  it("offers to add a key only where the object's own additionalProperties takes it, under a then's additionalProperties of true", () => {
+    const addButtons = (additionalProperties: false | { type: 'string' }) => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { k: text },
+          additionalProperties,
+          if: { properties: { k: { const: 'x' } } },
+          then: { additionalProperties: true },
+        },
+        initialFormData: { k: 'x' },
+      });
+      return node.querySelectorAll('.rjsf-object-property-expand').length;
+    };
+
+    expect(addButtons(false)).toBe(0);
+    expect(addButtons({ type: 'string' })).toBe(1);
+  });
+
   it('drops on submit what a dependencies entry declares where the data holds its key as undefined', async () => {
     const { node, onSubmit, onError } = createFormComponent({
       schema: {
