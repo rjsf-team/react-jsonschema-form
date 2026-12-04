@@ -3260,7 +3260,7 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         },
       );
 
-      it("merges a then's unevaluatedItems of true over the list's own false", () => {
+      it("keeps the list's own unevaluatedItems: false under a then's unevaluatedItems of true", () => {
         const schema: RJSFSchema = {
           type: 'array',
           prefixItems: [string],
@@ -3268,7 +3268,8 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           if: { minItems: 1 },
           then: { unevaluatedItems: true },
         };
-        expect(retrieveSchema({ validator: miniValidator() }, schema, schema, ['x', 1]).unevaluatedItems).toBe(true);
+        expect(retrieveSchema({ validator: miniValidator() }, schema, schema, ['x', 1]).unevaluatedItems).toBe(false);
+        expect(omitted(schema, ['x', 1])).toEqual(['x']);
       });
 
       it("keeps a property's own unevaluatedItems: false where a parent's then writes it as true", () => {

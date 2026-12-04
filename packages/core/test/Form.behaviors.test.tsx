@@ -1112,6 +1112,34 @@ describe('omitExtraData on submit', () => {
     },
   );
 
+  it("drops on submit the items past a tuple, which render no field, where a then's unevaluatedItems is true", async () => {
+    const { node, onSubmit, onError } = createFormComponent(
+      {
+        schema: {
+          type: 'object',
+          properties: {
+            l: {
+              type: 'array',
+              prefixItems: [text],
+              unevaluatedItems: false,
+              if: { minItems: 1 },
+              then: { unevaluatedItems: true },
+            },
+          },
+        },
+        initialFormData: { l: ['1', 2] },
+        omitExtraData: true,
+      },
+      validator2020,
+    );
+
+    expect(node.querySelector('#root_l_1')).toBeNull();
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { l: ['1'] } }), expect.anything());
+  });
+
   const closingOwnKeys: [string, RJSFSchema][] = [
     [
       'a then',

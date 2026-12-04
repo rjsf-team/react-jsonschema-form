@@ -778,7 +778,9 @@ function readTrueByOwnExtra(own: object, others: readonly unknown[], merged: obj
  * would render the value as no field at all. A property or pattern only `branch` writes as `true` is read as
  * `readTrueByOwnExtra()` reads it. `inPlace` says `branch` applies to the same object as `own`, as a `then` beside it
  * does, rather than being declared in a schema of its own, as a parent's `then` declaring a property is: there an
- * `unevaluatedProperties` or `unevaluatedItems` of `true` evaluates every key or item, so `own`'s no longer rejects any
+ * `unevaluatedProperties` of `true` evaluates every key, so `own`'s no longer rejects any. An `unevaluatedItems` of
+ * `true` keeps `own`'s all the same: the form renders no field for the items it would let through, and Ajv rejects
+ * them past `own`'s `false` regardless, so keeping them would block the submit on data the user can't see
  */
 function keepOwnUnderTrue(own: unknown, branch: unknown, merged: unknown, inPlace: boolean): void {
   if (!isObject(own) || !isObject(branch) || !isObject(merged)) {
@@ -805,7 +807,7 @@ function keepOwnUnderTrue(own: unknown, branch: unknown, merged: unknown, inPlac
     ADDITIONAL_ITEMS_KEY,
     UNEVALUATED_ITEMS_KEY,
   ]) {
-    const evaluatesAll = inPlace && (keyword === UNEVALUATED_PROPERTIES_KEY || keyword === UNEVALUATED_ITEMS_KEY);
+    const evaluatesAll = inPlace && keyword === UNEVALUATED_PROPERTIES_KEY;
     if (branch[keyword] === true && Object.hasOwn(own, keyword)) {
       if (!evaluatesAll) {
         Reflect.set(merged, keyword, own[keyword]);
