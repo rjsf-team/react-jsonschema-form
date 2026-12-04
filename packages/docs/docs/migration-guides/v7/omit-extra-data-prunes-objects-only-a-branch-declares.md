@@ -31,7 +31,7 @@ omitExtraData({ validator }, schema, schema, { k: 'a', c: { a: 'x', z: 1 } });
 // After: { k: 'a', c: { a: 'x' } }
 ```
 
-The same happens where the parent declares `c: {}` and takes no extra keys. A key the branch's object only lists in `required`, with no entry in its `properties`, is dropped too, so the submit then fails validation.
+The same happens where the parent declares `c: {}` and takes no extra keys. A key the branch's object lists in `required` is kept.
 
 To keep the keys, declare them in the branch's object, or give that object `additionalProperties: true`.
 

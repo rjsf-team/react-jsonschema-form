@@ -32,6 +32,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - **BREAKING CHANGE:** Change `Form` to drop, under `omitExtraData`, the keys an object property that only a `then`, `else` or `dependencies` schema declares as an object renders no field for, where its parent takes extra keys or declares the property with no type, such as `{}`, rather than submit the property's whole value. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/omit-extra-data-prunes-objects-only-a-branch-declares) ([#6059](https://github.com/rjsf-team/react-jsonschema-form/pull/6059))
 - Fix `Form` rendering none of an object property's fields where a `then`, `else` or `dependencies` schema lists the property as `true` ([#6059](https://github.com/rjsf-team/react-jsonschema-form/pull/6059))
 - Fix `Form` filling an `anyOf`/`oneOf` field's defaults from another option than the one it shows, where the options score differently as the field retrieves them for the data than as written, so its defaults were added or dropped ([#6059](https://github.com/rjsf-team/react-jsonschema-form/pull/6059))
+- Fix `Form` dropping, under `omitExtraData`, a key an object names in `required` but declares no property for, so the submit failed validation ([#6059](https://github.com/rjsf-team/react-jsonschema-form/pull/6059))
 
 ## @rjsf/utils
 
@@ -60,6 +61,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - **BREAKING CHANGE:** Change `omitExtraData()` to drop the keys an object property that only a `then`, `else` or `dependencies` schema declares as an object doesn't declare, where its parent takes extra keys or declares the property with no type, such as `{}`, rather than keep the property's whole value. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/omit-extra-data-prunes-objects-only-a-branch-declares) ([#6059](https://github.com/rjsf-team/react-jsonschema-form/pull/6059))
 - Fix `retrieveSchema()` returning `true` for an object property a `then`, `else` or `dependencies` schema lists as `true`, in place of the property's own schema ([#6059](https://github.com/rjsf-team/react-jsonschema-form/pull/6059))
 - Fix `getDefaultFormState()` filling an `anyOf`/`oneOf` field from another option than the one the field shows, where the options score differently as the field retrieves them for the data than as written, so its defaults were added or dropped ([#6059](https://github.com/rjsf-team/react-jsonschema-form/pull/6059))
+- Fix `omitExtraData()` dropping a key an object names in `required` but declares no property for, which left the data failing the `required` ([#6059](https://github.com/rjsf-team/react-jsonschema-form/pull/6059))
 
 ## @rjsf/validator-ajv8
 

@@ -2,6 +2,7 @@ import {
   absentKeywordAllows,
   additionalPropertiesKeyword,
   getMatchingPatternProperties,
+  patternRegExp,
 } from '../additionalPropertiesUtils.ts';
 import {
   ADDITIONAL_PROPERTIES_KEY,
@@ -210,6 +211,8 @@ export default function omitExtraData<
   interface Above {
     isDeclared: (key: string) => boolean;
     closed: boolean;
+    /** Whether every `additionalProperties: false` a branch or entry brings in to the object takes a key */
+    allows: (key: string) => boolean;
     /** The keys the field of the object beside an option renders, for the option's field */
     rendersBeside?: (key: string) => boolean;
     /** Whether the schema is an `allOf` entry retrieval leaves unmerged or a `dependencies` entry the walk applies, which
@@ -422,7 +425,8 @@ export default function omitExtraData<
       (option ? retrieveSchema<unknown, S, F>(context, field, rootSchema, data, false, optionIndex) : retrieved);
     const isDeclared = declaredKeys(field, retrieved, option, data, above?.isDeclared);
     const closed = closes(field, retrieved, above);
-    let ownKept: unknown = omitProperties(own, option, data, place, isDeclared, closed, above?.rendersBeside);
+    const allows = branchesAllow(field, retrieved, above);
+    let ownKept: unknown = omitProperties(own, option, data, place, isDeclared, closed, allows, above?.rendersBeside);
     // A `customMergeAllOf` can leave entries unmerged, each describing keys of the object on its own. A key only an
     // entry declares is no key of the object's `properties`, which an `additionalProperties: false` beside the entries
     // rejects, and the form renders no field for it
@@ -430,7 +434,7 @@ export default function omitExtraData<
     for (const entry of Array.isArray(retrieved.allOf) ? retrieved.allOf : []) {
       ownKept = keptByEither(
         ownKept,
-        keep(entry, data, place, shownAbove, false, { isDeclared: declaredBesideEntries, closed, entry: true }),
+        keep(entry, data, place, shownAbove, false, { isDeclared: declaredBesideEntries, closed, allows, entry: true }),
       );
     }
     // A field renders one of its lists, its `anyOf` before its `oneOf`, and retrieval merges in the option of a list
@@ -448,6 +452,7 @@ export default function omitExtraData<
           keep(besideOption, data, place, shownAbove, false, {
             isDeclared: (key) => isDeclared(key) || declaredKeys(besideOption, besideOption, undefined, data)(key),
             closed,
+            allows,
             entry: true,
           }),
         );
@@ -464,7 +469,10 @@ export default function omitExtraData<
     }
     const applying = [...shownAbove, ...entries.keys()];
     for (const entry of entries.values()) {
-      ownKept = keptByEither(ownKept, keep(entry, data, place, applying, false, { isDeclared, closed, entry: true }));
+      ownKept = keptByEither(
+        ownKept,
+        keep(entry, data, place, applying, false, { isDeclared, closed, allows, entry: true }),
+      );
     }
     // The option's field renders from a copy of the object holding what its branches add, so the keys it declares
     // are the object's and the option's
@@ -474,6 +482,7 @@ export default function omitExtraData<
           keep(getRenderedOptionSchema<S>(retrieved, option), data, place, shownAbove, false, {
             isDeclared: (key) => isDeclared(key) || declaredKeys(option, option, undefined, data)(key),
             closed,
+            allows,
             rendersBeside: (key) => Object.hasOwn(own.properties ?? {}, key),
           }),
         )
@@ -504,6 +513,7 @@ export default function omitExtraData<
     return keep(getRenderedOptionSchema<S>(retrieved, option), data, place, shownAbove, dropsEmpty, {
       isDeclared: (key) => declaredBeside(key) || declaredByOption(key),
       closed: closes(field, retrieved, above),
+      allows: branchesAllow(field, retrieved, above),
       entry: above?.entry,
       inPlace: true,
     });
@@ -526,6 +536,32 @@ export default function omitExtraData<
     return scopeOf<S>(graph, node, 'unconditional').some(
       ({ raw }) => Reflect.get(raw, ADDITIONAL_PROPERTIES_KEY) === false,
     );
+  }
+
+  /** Returns whether each `additionalProperties: false` that a `then`/`else`, a `dependencies` entry or an option the
+   * plan `retrieved` was merged from brings in, or one a field above brings in, takes a key: one its own `properties`
+   * name or its own `patternProperties` match, as a validator reads it
+   */
+  function branchesAllow(field: S, retrieved: S, above: Above | undefined): (key: string) => boolean {
+    const plan = retrieved.additionalProperties === false ? planOfView(retrieved) : undefined;
+    const closers: StrictRJSFSchema[] = [];
+    if (plan) {
+      const { graph, node } = nodeOfSchema<S>(field, rootSchema);
+      const always = new Set(scopeOf<S>(graph, node, 'unconditional').map(({ id }) => id));
+      for (const id of plan.set) {
+        const closer = plan.graph.node(id);
+        if (closer.kind === 'schema' && !always.has(id) && closer.raw.additionalProperties === false) {
+          closers.push(closer.raw);
+        }
+      }
+    }
+    return (key) =>
+      (above?.allows(key) ?? true) &&
+      closers.every(
+        (closer) =>
+          Object.hasOwn(closer.properties ?? {}, key) ||
+          Object.keys(closer.patternProperties ?? {}).some((pattern) => patternRegExp(pattern).test(key)),
+      );
   }
 
   /** Returns the lists beside `dependencies` whose option the data matches first the plan `retrieved` was merged from
@@ -641,6 +677,7 @@ export default function omitExtraData<
     place: Place,
     isDeclared: (key: string) => boolean,
     closed: boolean,
+    allows: (key: string) => boolean,
     rendersBeside?: (key: string) => boolean,
   ): GenericObjectType {
     // An option holding no extra-key keyword joins nothing to the object's
@@ -658,11 +695,14 @@ export default function omitExtraData<
     const optionCloses = option !== undefined && additionalPropertiesKeyword<S>(option) === false;
     const takes = (key: string, property: unknown) =>
       !patternForbids(key) &&
+      allows(key) &&
       !(rendersBeside?.(key) && rendersNoValueField(property)) &&
       (hasSchemaMarker(property, ADDITIONAL_PROPERTY_FLAG)
         ? byPattern(key) || (extra !== undefined && extra !== false)
         : (!closed && !optionCloses) || isDeclared(key) || byPattern(key));
-    return keptProperties(own, data, place, takes);
+    // A key the object only names in `required` is one no extra-key keyword rejects, or none of the form's fields
+    // would validate
+    return keptProperties(own, data, place, takes, (key) => takes(key, undefined) && extra !== false);
   }
 
   /** Whether `container`, which holds no keyword that merges or takes extra keys, is a container field whose contents
@@ -688,19 +728,23 @@ export default function omitExtraData<
     if (!isObject(data)) {
       return undefined;
     }
-    const kept = keptProperties(container, data, place, isNoExtraKey);
+    const kept = keptProperties(container, data, place, isNoExtraKey, () => true);
     if (dropsEmpty) {
       requiredOfKept.set(kept, container.required ?? []);
     }
     return kept;
   }
 
-  /** Keeps the keys of `data` that the `properties` of `own` name and `takes` takes, each as its property's field keeps it */
+  /** Keeps the keys of `data` that the `properties` of `own` name and `takes` takes, each as its property's field keeps
+   * it, and whole those its `required` alone names that `takesRequired` takes: the object declares them all the same,
+   * and dropping one would leave the data failing the `required`
+   */
   function keptProperties(
     own: S,
     data: GenericObjectType,
     place: Place,
     takes: (key: string, property: unknown) => boolean,
+    takesRequired: (key: string) => boolean,
   ): GenericObjectType {
     const required = own.required ?? [];
     const kept: GenericObjectType = {};
@@ -710,6 +754,11 @@ export default function omitExtraData<
         if (value !== undefined) {
           setOwn(kept, key, value);
         }
+      }
+    }
+    for (const key of required) {
+      if (Object.hasOwn(data, key) && !Object.hasOwn(own.properties ?? {}, key) && takesRequired(key)) {
+        setOwn(kept, key, data[key]);
       }
     }
     return kept;

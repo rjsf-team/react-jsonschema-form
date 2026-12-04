@@ -496,18 +496,25 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           extra: 'v',
         });
       });
-      it("still drops the keys a then declares past the object's own additionalProperties: false (#5194)", () => {
-        const schema: RJSFSchema = {
-          type: 'object',
-          properties: { kind: string },
-          additionalProperties: false,
-          if: kindIs('a'),
-          then: { properties: { extra: string }, additionalProperties: false },
-        };
-        expect(omitExtraData({ validator: miniValidator() }, schema, schema, { kind: 'a', extra: 'v' })).toEqual({
-          kind: 'a',
-        });
-      });
+      it.each<[string, RJSFSchema, object]>([
+        ['', { properties: { extra: string } }, { kind: 'a' }],
+        // The then's own `false` rejects `kind`, which its `properties` don't name, as a validator reads it
+        [' and those the then rejects', { properties: { extra: string }, additionalProperties: false }, {}],
+      ])(
+        "still drops the keys a then declares past the object's own additionalProperties: false (#5194)%s",
+        (_, then, kept) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { kind: string },
+            additionalProperties: false,
+            if: kindIs('a'),
+            then,
+          };
+          expect(omitExtraData({ validator: miniValidator() }, schema, schema, { kind: 'a', extra: 'v' })).toEqual(
+            kept,
+          );
+        },
+      );
       it('drops the keys a branch declares past the additionalProperties: false of the option the object shows', () => {
         const schema: RJSFSchema = {
           type: 'object',
@@ -3035,6 +3042,87 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           },
         };
         expect(omitted(schema, { a: 'x', b: '1' })).toEqual({ a: 'x', b: '1' });
+      });
+    });
+    describe('an additionalProperties: false a then or dependencies entry brings in', () => {
+      const string = { type: 'string' } as const;
+      const omitted = (schema: RJSFSchema, data: object) =>
+        omitExtraData({ validator: miniValidator() }, schema, schema, data);
+      it('drops the keys of the object the then does not declare', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { a: string, k: string },
+          if: { properties: { k: { const: 'x' } }, required: ['k'] },
+          then: { properties: { k: {}, b: string }, additionalProperties: false },
+        };
+        expect(omitted(schema, { k: 'x', a: '1', b: '2' })).toEqual({ k: 'x', b: '2' });
+      });
+      it('drops every key where the then declares none', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { k: string },
+          if: { properties: { k: { const: 'x' } }, required: ['k'] },
+          then: { additionalProperties: false },
+        };
+        expect(omitted(schema, { k: 'x' })).toEqual({});
+      });
+      it.each<[string, RJSFSchema]>([
+        ['', {}],
+        [' beside a pattern taking b', { patternProperties: { '^b': string } }],
+      ])('drops the keys of the object the entry does not declare%s', (_, pattern) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { k: string, b: string },
+          dependencies: { k: { properties: { k: {}, c: string }, additionalProperties: false, ...pattern } },
+        };
+        const kept = Object.keys(pattern).length > 0 ? { k: 'x', b: '1', c: '2' } : { k: 'x', c: '2' };
+        expect(omitted(schema, { k: 'x', b: '1', c: '2' })).toEqual(kept);
+      });
+    });
+    describe('a key an object only names in required', () => {
+      const string = { type: 'string' } as const;
+      const omitted = (schema: RJSFSchema, data: object) =>
+        omitExtraData({ validator: miniValidator() }, schema, schema, data);
+      it.each<[string, RJSFSchema]>([
+        ['the object', { type: 'object', properties: { a: string }, required: ['a', 'z'] }],
+        [
+          'a then',
+          {
+            type: 'object',
+            properties: { a: string },
+            if: { properties: { a: { const: 'x' } } },
+            then: { required: ['z'] },
+          },
+        ],
+        ['an object declaring no properties', { type: 'object', required: ['a', 'z'] }],
+        [
+          'an object offering options',
+          {
+            type: 'object',
+            properties: { a: string },
+            required: ['a', 'z'],
+            anyOf: [{ properties: { a: { const: 'x' } } }],
+          },
+        ],
+      ])('keeps the key whole where %s requires it', (_, schema) => {
+        expect(omitted(schema, { a: 'x', z: { q: 1 } })).toEqual({ a: 'x', z: { q: 1 } });
+      });
+      it('keeps it in a property only a then declares as an object, over a declaration with no type', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { k: string, c: {} },
+          if: { properties: { k: { const: 'x' } } },
+          then: { properties: { c: { type: 'object', properties: { a: string }, required: ['z'] } } },
+        };
+        expect(omitted(schema, { k: 'x', c: { a: '1', z: 1, q: 2 } })).toEqual({ k: 'x', c: { a: '1', z: 1 } });
+      });
+      it.each<[string, RJSFSchema]>([
+        ['an additionalProperties: false', { additionalProperties: false }],
+        ['an unevaluatedProperties: false', { unevaluatedProperties: false }],
+        ['a false pattern', { patternProperties: { '^z': false } }],
+      ])('drops it where %s rejects it', (_, rejects) => {
+        const schema: RJSFSchema = { type: 'object', properties: { a: string }, required: ['a', 'z'], ...rejects };
+        expect(omitted(schema, { a: 'x', z: 'y' })).toEqual({ a: 'x' });
       });
     });
     describe('an object property a then, else or dependencies entry lists as true', () => {

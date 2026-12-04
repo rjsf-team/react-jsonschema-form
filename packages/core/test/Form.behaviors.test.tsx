@@ -976,6 +976,21 @@ describe('omitExtraData on submit', () => {
       { a: 'x', b: '1' },
       validator2020,
     ],
+    [
+      'an object requiring a key it declares no property for',
+      { type: 'object', properties: { a: text }, required: ['a', 'z'] },
+      { a: 'x', z: 1 },
+    ],
+    [
+      'a then declaring a property the object declares with no type as an object requiring a key it declares no property for',
+      {
+        type: 'object',
+        properties: { k: text, c: {} },
+        if: { properties: { k: { const: 'x' } } },
+        then: { properties: { c: { type: 'object', properties: { a: text }, required: ['z'] } } },
+      },
+      { k: 'x', c: { a: '1', z: 1 } },
+    ],
   ])('submits the valid data it loaded under %s', async (_, schema, formData, validatorOfDraft = validator) => {
     const { node, onSubmit, onError } = createFormComponent(
       { schema, initialFormData: formData, omitExtraData: true },
@@ -986,6 +1001,24 @@ describe('omitExtraData on submit', () => {
 
     expect(onError).not.toHaveBeenCalled();
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData }), expect.anything());
+  });
+
+  it("drops on submit a default the then's own additionalProperties: false rejects", async () => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { a: { type: 'string', default: '1' }, k: text },
+        if: { properties: { k: { const: 'x' } }, required: ['k'] },
+        then: { properties: { k: {}, b: text }, additionalProperties: false },
+      },
+      initialFormData: { k: 'x', b: '2' },
+      omitExtraData: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { k: 'x', b: '2' } }), expect.anything());
   });
 
   it('renders and submits the fields of an object property a then lists as true', async () => {
