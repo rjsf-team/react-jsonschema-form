@@ -16,7 +16,7 @@ import CopyLink from './CopyLink.tsx';
 import RawValidatorTest from './RawValidatorTest.tsx';
 import ValidatorSelector from './ValidatorSelector.tsx';
 
-export const DRAWER_WIDTH = '280px';
+const DRAWER_WIDTH = '280px';
 
 function OptionsButtons({ playGroundFormRef }: { playGroundFormRef: RefObject<FormRef | null> }) {
   const submitClick = useCallback(() => {
