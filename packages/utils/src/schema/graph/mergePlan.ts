@@ -52,7 +52,15 @@ import type { KeepsOpen } from '../shallowAllOfMerge.ts';
 import KeyedMemo from './keyedMemo.ts';
 import type { NodeId, ObjectNode, SchemaGraph, SchemaNode } from './parseSchemaGraph.ts';
 import { booleanSchema, schemaFrom } from './schemaFrom.ts';
-import { declaredProperties, declaresNoKey, dependencyCondition, scopeOf, targetOf } from './validationTargets.ts';
+import {
+  declaredProperties,
+  declaresNoKey,
+  dependencyCondition,
+  mayHoldDataRef,
+  readsOnlyOwnValue,
+  scopeOf,
+  targetOf,
+} from './validationTargets.ts';
 
 /** The `$ref` targets entered on the way to a plan entry, from the nearest point the recursion rule restarts it at */
 export type RefPath = readonly NodeId[];
@@ -126,6 +134,11 @@ export interface CheckedCondition<S extends StrictRJSFSchema = RJSFSchema> {
    * `readsOnlyOwnValue()` for a dependency's `oneOf` option; none where more may
    */
   readonly reads?: readonly string[];
+  /** For the condition of a dependency's `oneOf` option, the property it is the option's declaration of: data holding
+   * an object meets it where the object holds no such key or a value the declaration accepts, as the option's
+   * `properties` reads it, no data meets it, and any other data doesn't, since only an object takes the dependency
+   */
+  readonly property?: string;
 }
 
 /** The `then` and the `else` of an `if`, each `undefined` where there is none */
@@ -406,30 +419,6 @@ const READS_ONLY_OWN_KEYS = new Set<string>([PROPERTIES_KEY, REQUIRED_KEY, 'type
 
 const conditionReadsMemo = new WeakMap<object, { readonly keys?: readonly string[] }>();
 
-/** Whether `properties` may hold Ajv's `$data`, as do those holding a reference, whose target may hold one, and those
- * `JSON.stringify()` can't write: a schema holding itself, or a BigInt
- */
-function mayHoldDataRef(properties: object): boolean {
-  try {
-    return /"\$(data|ref|dynamicRef|recursiveRef)"/.test(JSON.stringify(properties));
-  } catch {
-    return true;
-  }
-}
-
-/** Returns whether the declarations of the property `key` the option `id` holds read only the value at `key`: each
- * holds no Ajv `$data`, the one standard keyword that reads another key of the data. A declaration that is a `$ref` is
- * read where it points; one holding any other reference may reach a `$data`, so it doesn't count. A custom keyword
- * that reads another key through Ajv's `parentData` isn't seen, as it isn't for an `if` (see `conditionReads()`)
- */
-function readsOnlyOwnValue<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, id: NodeId, key: string): boolean {
-  return declaredProperties(graph, id, key).every((declaration) => {
-    const node = graph.node(declaration);
-    const target = node.kind === 'schema' && node.pureRef && node.ref !== undefined ? graph.node(node.ref) : node;
-    return target.kind !== 'schema' || !mayHoldDataRef(target.raw);
-  });
-}
-
 /** Returns the answer `condition` gives every value, where it gives all the same one: `{}`, or a `$ref` whose
  * chain of aliases reaches `true`, `false` or `{}`. Such an `if` decides an empty field's branch too, and needs no
  * validator to say, nor a precompiled one to have a function for the schema it reads as.
@@ -559,7 +548,7 @@ export function ownedDepData<S extends StrictRJSFSchema>(
 export function checkCondition<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
   graph: SchemaGraph<S>,
-  { key, site, condition, noValue, reads }: Omit<CheckedCondition<S>, 'satisfied' | 'branches'>,
+  { key, site, condition, noValue, reads, property }: Omit<CheckedCondition<S>, 'satisfied' | 'branches'>,
   depData: unknown,
 ): boolean | undefined {
   // A `NaN` holds no value, as the defaults that replace it read it, so it is checked as no data
@@ -567,9 +556,17 @@ export function checkCondition<S extends StrictRJSFSchema, F extends FormContext
   if (data === undefined && noValue === true) {
     return undefined;
   }
+  const isObjectData = typeof data === 'object' && data !== null && !Array.isArray(data);
+  if (property !== undefined && !isObjectData) {
+    return data === undefined;
+  }
   const keys = [context.validator, graph, key];
   if (typeof data === 'object' && data !== null) {
-    const isValid = () => context.validator.isValid(condition, data, graph.rawRoot);
+    const isValid = () =>
+      property === undefined
+        ? context.validator.isValid(condition, data, graph.rawRoot)
+        : !Object.hasOwn(data, property) ||
+          context.validator.isValid(condition, Reflect.get(data, property), graph.rawRoot);
     const check =
       reads && isObject(data)
         ? () =>
@@ -736,6 +733,119 @@ function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
   }
 }
 
+/** Sets on `merged`, the merge of `others` into `own`, the schema `own`'s `additionalProperties` gives each property
+ * or pattern `merged` holds as `true` that `own` doesn't declare. Such a key is still read by `own`'s
+ * `additionalProperties`, which sees only `own`'s keys, so the `true` adds nothing to it. The name is left out, and
+ * the key read as an extra key, unless one of `others` closes its own keys with an `additionalProperties` or
+ * `unevaluatedProperties` of `false`, past which the name lets the key through; where `own`'s is `false` too, no value
+ * of the key passes and the name is left out all the same. A name stays `true` where a key it holds can be one of
+ * `own`'s properties or patterns, which `own`'s `additionalProperties` doesn't read: a pattern beside `own`'s patterns,
+ * which keys they share depending on the key, so each key is read by its own seeds, see `childSeeds()`. A property
+ * `others` give a schema of their own is read by `own`'s `additionalProperties` too, so it holds the merge of both,
+ * unless a pattern of `own`'s matches its name
+ */
+function readByOwnExtra(own: object, others: readonly unknown[], merged: object): void {
+  if (!Object.hasOwn(own, ADDITIONAL_PROPERTIES_KEY)) {
+    return;
+  }
+  const ownExtra: unknown = Reflect.get(own, ADDITIONAL_PROPERTIES_KEY);
+  const closes = others.some(
+    (other) =>
+      isObject(other) && (other[ADDITIONAL_PROPERTIES_KEY] === false || other[UNEVALUATED_PROPERTIES_KEY] === false),
+  );
+  const [ownNames, ownPatterns] = [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY].map((keyword) => {
+    const holders: unknown = Reflect.get(own, keyword);
+    return isObject(holders) ? Object.keys(holders) : [];
+  });
+  const matches = (pattern: string, key: string) => patternRegExp(pattern).test(key);
+  for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY]) {
+    const mergedHolders: unknown = Reflect.get(merged, keyword);
+    const isProperty = keyword === PROPERTIES_KEY;
+    const ownReads = (name: string) =>
+      isProperty
+        ? ownPatterns.some((pattern) => matches(pattern, name))
+        : ownPatterns.length > 0 || ownNames.some((key) => matches(name, key));
+    // What `merged` holds at `name` once `own`'s `additionalProperties` reads it, undefined where the name is left out
+    const readByOwn = (name: string, value: unknown): unknown => {
+      if ((isProperty ? ownNames : ownPatterns).includes(name)) {
+        return value;
+      }
+      if (value === true) {
+        if (!closes || ownExtra === false) {
+          return undefined;
+        }
+        return ownReads(name) ? value : ownExtra;
+      }
+      if (!isProperty || !isObject(value) || !isObject(ownExtra) || ownReads(name)) {
+        return value;
+      }
+      const both = mergeSchemas(ownExtra, value);
+      joinRequired(ownExtra, value, both);
+      return both;
+    };
+    let changed = false;
+    const kept = Object.entries(isObject(mergedHolders) ? mergedHolders : {}).flatMap(([name, value]) => {
+      const read = readByOwn(name, value);
+      changed ||= read !== value;
+      return read === undefined ? [] : [[name, read]];
+    });
+    // A new object, since the merge may have handed out another schema's own where `own` holds none
+    if (changed && (kept.length > 0 || Object.hasOwn(own, keyword))) {
+      Reflect.set(merged, keyword, Object.fromEntries(kept));
+    } else if (changed) {
+      Reflect.deleteProperty(merged, keyword);
+    }
+  }
+}
+
+/** Sets back on `merged`, the `mergeSchemas()` of `branch` over `own`, each subschema of `own` that `branch` writes as
+ * `true` at the same place, at any depth: a property, a pattern, a dependency's key, the extra keys or the items. `true`
+ * adds nothing to what the value already is, where `mergeSchemas()` puts it in place of `own`'s schema, and the form
+ * would render the value as no field at all. A property or pattern only `branch` writes as `true` is read as
+ * `readByOwnExtra()` reads it. `inPlace` says `branch` applies to the same object as `own`, as a `then` beside it
+ * does, rather than being declared in a schema of its own, as a parent's `then` declaring a property is: there an
+ * `unevaluatedProperties` of `true` evaluates every key, so `own`'s `false` no longer rejects any. `own`'s schema is
+ * kept all the same, as the form renders the keys by it, so no part of them it renders no field for is kept. An
+ * `unevaluatedItems` of `true` keeps `own`'s `false` too: the form renders no field for the items it would let
+ * through, and Ajv rejects them past `own`'s `false` regardless, so keeping them would block the submit on data the
+ * user can't see
+ */
+function keepOwnUnderTrue(own: unknown, branch: unknown, merged: unknown, inPlace: boolean): void {
+  if (!isObject(own) || !isObject(branch) || !isObject(merged)) {
+    return;
+  }
+  for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, ...DEPENDENT_SCHEMA_KEYWORDS]) {
+    const [holders, others, mergedHolders] = [own, branch, merged].map((schema) => schema[keyword]);
+    if (isObject(others) && isObject(mergedHolders)) {
+      const ownHolders = isObject(holders) ? holders : {};
+      for (const [key, value] of Object.entries(others).filter(([name]) => Object.hasOwn(ownHolders, name))) {
+        if (value === true) {
+          setOwn(mergedHolders, key, ownHolders[key]);
+        } else {
+          keepOwnUnderTrue(ownHolders[key], value, mergedHolders[key], false);
+        }
+      }
+    }
+  }
+  readByOwnExtra(own, [branch], merged);
+  for (const keyword of [
+    ADDITIONAL_PROPERTIES_KEY,
+    UNEVALUATED_PROPERTIES_KEY,
+    ITEMS_KEY,
+    ADDITIONAL_ITEMS_KEY,
+    UNEVALUATED_ITEMS_KEY,
+  ]) {
+    const evaluatesAll = inPlace && keyword === UNEVALUATED_PROPERTIES_KEY && own[keyword] === false;
+    if (branch[keyword] === true && Object.hasOwn(own, keyword)) {
+      if (!evaluatesAll) {
+        Reflect.set(merged, keyword, own[keyword]);
+      }
+    } else {
+      keepOwnUnderTrue(own[keyword], branch[keyword], merged[keyword], false);
+    }
+  }
+}
+
 /** Returns a tuple position the field declares as `own` and a branch as `branch` merged by `mergeSchemas()`, with the
  * `required` of both, see `joinRequired()`, or the one declared where only one is. A `true` adds nothing, and a
  * `false` allows no item there.
@@ -756,9 +866,10 @@ function metPosition(own: unknown, branch: unknown): unknown {
  * `joinRequired()`, keeping the `RJSF_REF_KEY` of `part` when it has one, so the merged schema is still named after
  * the field's own `$ref`
  */
-function mergeOver<S extends StrictRJSFSchema>(part: Part<S>, branch: Part<S>): Part<S> {
+function mergeOver<S extends StrictRJSFSchema>(part: Part<S>, branch: Part<S>, nested = false): Part<S> {
   const merged = mergeSchemas(part.schema, branch.schema);
   joinRequired(part.schema, branch.schema, merged);
+  keepOwnUnderTrue(part.schema, branch.schema, merged, !nested);
   const schema = markedAs(schemaFrom(part.schema, merged), part.schema);
   const ownRef: unknown = Reflect.get(part.schema, RJSF_REF_KEY);
   if (ownRef !== undefined) {
@@ -1565,7 +1676,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
             [],
             true,
           )
-        : mergeOver(field, branch);
+        : mergeOver(field, branch, true);
     }
     return last && entries.length > 0 ? this.conjoin(empty, [merged, ...entries]) : merged;
   }
@@ -1737,6 +1848,9 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       },
       unmerged,
     );
+    if (merged !== unmerged && !this.context.customMergeAllOf) {
+      readByOwnExtra(part.schema, schemas.slice(1), merged);
+    }
     for (const [keyword, options] of merged === unmerged ? [] : rebuilt) {
       Reflect.set(
         merged,
@@ -1878,7 +1992,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     enclosing: readonly object[] = [],
     nested = false,
   ): Part<S> {
-    const merged = mergeOver(part, branch);
+    const merged = mergeOver(part, branch, nested);
     this.mergeListsOver(part.schema, branch.schema, merged.schema, closers, enclosing, nested);
     return merged;
   }
@@ -2018,9 +2132,10 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     site = key,
     branches?: CheckedCondition<S>['branches'],
     reads?: readonly string[],
+    property?: string,
   ): boolean | undefined {
     this.readsData = true;
-    const checked = { key, site, condition, noValue: this.noValue, branches, reads };
+    const checked = { key, site, condition, noValue: this.noValue, branches, reads, property };
     const outcome = this.read(conditionRead(this.context, this.graph, checked));
     const satisfied = typeof outcome === 'boolean' ? outcome : undefined;
     this.checked.push({ ...checked, satisfied });
@@ -2271,11 +2386,15 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       .filter((option) => {
         const condition = dependencyCondition(this.graph, option, key);
         const site = `dependency:${option}:${key}`;
-        // The condition declares the one property `key`, so it is checked by that key's value. A kept view's replay of
-        // the check (see `holdsFor()`) and the build after it then ask the validator once between them. An option whose
-        // declaration of the key may hold Ajv's `$data`, which reads another key, is checked by the whole object
-        const reads = readsOnlyOwnValue(this.graph, option, key) ? [key] : undefined;
-        return condition !== undefined && this.holds(site, condition, site, undefined, reads);
+        // Where the option's declaration of `key` reads only that key's value, the condition is the declaration,
+        // checked against that value and reused for a value it has seen: a kept view's replay of the check (see
+        // `holdsFor()`) and the build after it then ask the validator once between them. Elsewhere it is checked
+        // against the whole object, see `dependencyCondition()`
+        const ownValue = readsOnlyOwnValue(this.graph, option, key);
+        return (
+          condition !== undefined &&
+          this.holds(site, condition, site, undefined, ownValue ? [key] : undefined, ownValue ? key : undefined)
+        );
       });
     if (valid.length !== 1) {
       logOnce(`ignoring oneOf in dependencies of "${key}" because there isn't exactly one subschema that is valid`);
@@ -2582,7 +2701,7 @@ export function extraKeySeeds<S extends StrictRJSFSchema = RJSFSchema>(
  * @returns - The child's seeds, in merge order, and its edge; for a declared property, whether patterns are merged in
  */
 export function childSeeds<S extends StrictRJSFSchema = RJSFSchema>(
-  seeding: Seeding<S>,
+  seeding: Seeding<S> & { readonly seeds?: readonly Seed[] },
   key: string,
 ):
   | { seeds: readonly Seed[]; edge: 'property'; patterned: boolean }
@@ -2591,6 +2710,29 @@ export function childSeeds<S extends StrictRJSFSchema = RJSFSchema>(
   if (declared.length === 0) {
     return extraKeySeeds(seeding, key);
   }
-  const patterns = seeding.chains.flatMap((chain) => patternSeeds(seeding.graph, chain, key));
-  return { seeds: [...declared, ...patterns], edge: 'property', patterned: patterns.length > 0 };
+  // Each chain applies to the key as a schema does: through its declaration, else its patterns the key matches, else
+  // its `additionalProperties`. So a declaration of the field's own, rather than a branch's, option's or `allOf`
+  // entry's at it, applies its `additionalProperties` schema to a key only those declare, and a branch's judges only
+  // the keys it declares. A declaration of `true` adds nothing, so where all are, the key is read by the rest alone,
+  // their boolean `additionalProperties` with them: the object's own `false` rejects no key a branch describes
+  const { graph, chains } = seeding;
+  const isTrue = ({ node }: Seed) => {
+    const declaration = graph.node(node);
+    return declaration.kind === 'boolean' && declaration.value;
+  };
+  const trueOnly = declared.every(isTrue);
+  const ownSteps = new Set(seeding.seeds?.flatMap(({ scope }) => scope ?? []));
+  const patterns = chains.map((chain) => patternSeeds(graph, chain, key));
+  const extra = chains.flatMap((chain, at) => {
+    const provider = chain.get(ADDITIONAL_PROPERTIES_KEY);
+    const applies = trueOnly || (provider?.scope ?? []).every((step) => ownSteps.has(step));
+    return patterns[at].length > 0 || !applies || seedsAt({ graph, chains: [chain] }, PROPERTIES_KEY, key).length > 0
+      ? []
+      : seedsAt({ graph, chains: [chain] }, ADDITIONAL_PROPERTIES_KEY).filter(
+          (seed) => trueOnly || graph.node(seed.node).kind !== 'boolean',
+        );
+  });
+  const rest = [...patterns.flat(), ...extra];
+  const patterned = rest.length > extra.length;
+  return { seeds: trueOnly && rest.length > 0 ? rest : [...declared, ...rest], edge: 'property', patterned };
 }
