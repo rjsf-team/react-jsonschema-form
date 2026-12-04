@@ -3,6 +3,7 @@ import {
   additionalKeyId,
   buttonId,
   callWithDeferredThrow,
+  deepEquals,
   propertyToPath,
   ROOT_FIELD_PATH,
   replaceEqualDeep,
@@ -51,9 +52,9 @@ import {
 } from './formState.ts';
 import type { BlurTouch, ExtraDataOmission, FieldBlur, FieldChange } from './formState.ts';
 import type { RJSFFormStatus } from './IChangeEvent.ts';
-import { keyMoveOf, moveFateOf } from './keyMove.ts';
+import { keyMoveOf, moveFateOf, movesIn } from './keyMove.ts';
 import type { AnnouncedMove, MoveOutcome } from './keyMove.ts';
-import { asFieldValue, fieldStateOf, fieldsRendered, withSwitchUndone } from './uiState.ts';
+import { asFieldValue, fieldStateOf, fieldsRendered, tuplesShown, withSwitchUndone } from './uiState.ts';
 
 /** How an operation that calls the consumer's functions runs: a handle method runs it directly, so a throw reaches the
  * method's caller, while a field, which may report from an Effect inside React's commit phase, where a throw from the
@@ -336,6 +337,7 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
     }
     return derivedCache.state;
   };
+  uiState.readFormData((path) => getAt<unknown>(current().formData, path));
 
   /** Stores the result of an operation, shared against the current state so an unchanged member keeps the reference
    * the fields hold, and publishes it when it changed. Returns what was stored.
@@ -492,7 +494,16 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
     props: FormProps<T, S, F>,
   ): { next: FormState<T, S, F>; edited?: FormState<T, S, F> } => {
     const isValidated = isLiveValidated(props);
-    const edited = applyChangeToData(base, change, props);
+    const switched = applyChangeToData(base, change, props);
+    // Applied after the switch, to the data it left, so a parent sending the switch whole can't put the fills back
+    const { firstEdit } = change;
+    const edited = firstEdit
+      ? applyChangeToData(
+          switched,
+          { ...firstEdit, newValue: getAt<T>(switched.formData, fieldPathToList(firstEdit.fieldPath)) },
+          props,
+        )
+      : switched;
     // A key move can leave data equal to the data before it, such as two equal items swapped, which the store hands
     // back as that data itself. `transformChange` gets a copy of it as `next`, so returning `previous` still refuses it
     const next =
@@ -594,6 +605,11 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
     }
     const props = committedProps;
     const path = fieldPathToList(fieldPath);
+    const noted = uiState.takeLearned();
+    const learned =
+      noted && deepEquals(getAt<unknown>(current().formData, fieldPathToList(noted.path)), noted.data)
+        ? noted
+        : undefined;
     // A parent field that sends a switch's data at its own path while the switch is being sent, holding the value the
     // switch announced where the switch put it, sends the switch all the same, so it takes the switch as its own change
     // does and the switching field learns what became of it. Only a switch is taken this way: a key move a parent sends
@@ -637,22 +653,94 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
       isFieldEdit,
     };
     const uiMove = keyMoveOf(fieldChange);
-    const containerPath = uiMove && fieldPathToList(uiMove.container);
+    // A parent that sends a value whole announces none of the moves in it
+    let uiMoves = uiMove ? [uiMove] : [];
+    if (!uiMove && !taken && isFieldEdit) {
+      const { schemaUtils, schema, formData } = current();
+      uiMoves = movesIn(newValue, getAt<unknown>(formData, path), path, uiState.containers(), (at) =>
+        tuplesShown<T, S, F>(uiState, schemaUtils, schema, formData)(at),
+      );
+    }
+    // The first edit inside a custom field that learned it shows an option of its own is judged as a switch from the
+    // listed option there, which the form filled its data under, see `UiState.takeLearned()`. Only an edit inside the
+    // field, or a parent sending one at its own path, which changes the field's data: a parent that dropped the edit that
+    // learned the option, or a change elsewhere, leaves the note to the next edit that reaches the field, while the field
+    // still shows the option, and one the form refuses to the next edit
+    // A change that moves the keys the field sits under only moves the note with it. A note whose data was replaced is no
+    // longer of the field there
+    const learnedAt = learned && isFieldEdit ? fieldPathToList(learned.path) : undefined;
+    const movesLearned =
+      learnedAt !== undefined &&
+      uiMoves.some(({ container }) => {
+        const containerPath = fieldPathToList(container);
+        return containerPath.length < learnedAt.length && isPathPrefix(containerPath, learnedAt);
+      });
+    const editsLearned =
+      learnedAt !== undefined &&
+      !movesLearned &&
+      (isPathPrefix(learnedAt, path) ||
+        (isPathPrefix(path, learnedAt) &&
+          !deepEquals(
+            getAt<unknown>(newValue, learnedAt.slice(path.length)),
+            getAt<unknown>(current().formData, learnedAt),
+          )));
+    const relearned = editsLearned ? learned : undefined;
+    if (learned && !relearned && uiState.selection(learned.path, learned.list)?.option !== undefined) {
+      uiState.learnAgain(learned);
+    }
+    // The field the note is of may be refilled by a change that leaves it where it is, or moves the note with it
+    const staysNoted =
+      learned !== undefined && !relearned && (isFieldEdit || !isPathPrefix(path, fieldPathToList(learned.path)));
+    const switched =
+      putBack ??
+      (relearned && learnedAt ? { fieldPath: relearned.path, at: learnedAt, index: relearned.index } : undefined);
     deliver(() => {
-      const before = containerPath && getAt<unknown>(current().formData, containerPath);
-      const unmoved = uiMove && uiState.save();
+      const before = current().formData;
+      const unmoved = uiMoves.length > 0 ? uiState.save() : undefined;
       // The field tree before a switch is read under the selections from before it, which the move drops under the keys
       // the switch removes
       let applied = fieldChange;
-      if (putBack) {
-        const oldData = getAt<unknown>(current().formData, putBack.at);
-        const shownBefore = withSwitchUndone(unmoved ?? uiState.save(), putBack.fieldPath, putBack.index, oldData);
-        const heldKeys = new Set(Object.keys(putBack.held));
-        applied = { ...fieldChange, switchedFrom: { path: putBack.at, heldKeys, uiState: shownBefore } };
+      if (switched) {
+        const oldData = getAt<unknown>(current().formData, switched.at);
+        let held: object | undefined = putBack?.held;
+        if (!putBack && isPlainObject(oldData)) {
+          held = oldData;
+        }
+        if (held) {
+          const shownBefore = withSwitchUndone(
+            unmoved ?? uiState.save(),
+            switched.fieldPath,
+            switched.index,
+            oldData,
+            putBack ? undefined : relearned?.list,
+          );
+          const heldKeys = new Set(Object.keys(held));
+          applied = {
+            ...fieldChange,
+            switchedFrom: { path: switched.at, heldKeys, uiState: shownBefore, judgesOnlyFills: !putBack },
+          };
+        }
+        // A switch at or below a custom field whose own option no edit learned yet is also that first edit, which drops
+        // what the listed option the field replaces filled
+        const learnedData = learnedAt && getAt<unknown>(current().formData, learnedAt);
+        if (putBack && relearned && learnedAt && learnedAt.length <= putBack.at.length && isPlainObject(learnedData)) {
+          const firstEdit: FieldChange<T> = {
+            newValue: asFieldValue<T>(learnedData),
+            fieldPath: relearned.path,
+            // Stands for the switch's edit, so it reveals no field the user didn't touch
+            editedPath: learnedAt,
+            isFieldEdit,
+            switchedFrom: {
+              path: learnedAt,
+              heldKeys: new Set(Object.keys(learnedData)),
+              uiState: withSwitchUndone(uiState.save(), relearned.path, relearned.index, learnedData, relearned.list),
+              judgesOnlyFills: true,
+            },
+          };
+          applied = { ...applied, firstEdit };
+        }
       }
-      if (uiMove) {
-        uiState.move(uiMove.container, uiMove.newKeyOf);
-      }
+      uiMoves.forEach(({ container, newKeyOf }) => uiState.move(container, newKeyOf));
       // A change that throws, from `transformChange` or a validation callback, commits nothing, as a refused one does
       let edit: { isRefused: boolean; edited?: FormState<T, S, F> } = { isRefused: true };
       try {
@@ -683,11 +771,25 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
         }
         if (unmoved && edit.isRefused) {
           uiState.restore(unmoved);
-        } else if (uiMove && unmoved && containerPath && edit.edited) {
+        } else if (unmoved && edit.edited) {
           // A rewritten move put the items where the rewrite says, which `ArrayField` reads the same way for its rows
-          const kept = getAt<unknown>(committed.formData, containerPath);
-          const movedItems = getAt<unknown>(edit.edited.formData, containerPath);
-          uiState.settleMove(uiMove.container, unmoved, moveFateOf(kept, movedItems, before));
+          const { edited } = edit;
+          uiMoves.forEach(({ container }) => {
+            const heldIn = (data: unknown) => getAt<unknown>(data, fieldPathToList(container));
+            uiState.settleMove(
+              container,
+              unmoved,
+              moveFateOf(heldIn(committed.formData), heldIn(edited.formData), heldIn(before)),
+            );
+          });
+        }
+        // What `transformChange` rewrote at the note's path may be another item's data
+        if (staysNoted && !edit.isRefused) {
+          const { edited } = edit;
+          uiState.refreshLearned((at, notedData) => {
+            const kept = getAt<unknown>(committed.formData, at);
+            return !edited || deepEquals(kept, getAt<unknown>(edited.formData, at)) ? kept : notedData;
+          });
         }
         props.onChange?.(eventOf(committed), id);
       } catch (error) {
@@ -695,6 +797,10 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
           uiState.restore(unmoved);
         }
         throw error;
+      } finally {
+        if (relearned && edit.isRefused) {
+          uiState.learnAgain(relearned);
+        }
       }
     });
   };

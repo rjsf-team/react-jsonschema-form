@@ -704,6 +704,11 @@ export interface FieldChange<T> {
    * before the switch
    */
   switchedFrom?: SwitchedFrom;
+  /** For a switch inside a custom field's own option made as the first edit there, that first edit, applied to the data
+   * the switch leaves at the field's path so what the listed option the field replaces filled drops as well, see
+   * `UiState.takeLearned()`
+   */
+  firstEdit?: FieldChange<T>;
 }
 
 /** The keys a switch the form took put back, see `SwitchedOption`, at `path`, the switched field's, with the selections
@@ -714,6 +719,10 @@ export interface SwitchedFrom {
   path: FieldPathList;
   heldKeys: ReadonlySet<string>;
   uiState: UiStateReader;
+  /** Whether only the values the option switched away from filled are judged against it, for a first edit
+   * that learned a custom field's own option: the user switched nothing, so the data the form loaded stays
+   */
+  judgesOnlyFills?: boolean;
 }
 
 /** A change being made to the data: its path, where it moved the keys of the array or object there, if it moved any,

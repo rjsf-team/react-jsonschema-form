@@ -1,4 +1,5 @@
 import {
+  deepEquals,
   ERRORS_KEY,
   fieldPathFromList,
   fieldPathToList,
@@ -27,10 +28,75 @@ export function moveOfItems(newIndexOf: (index: number) => number | undefined): 
   return (key) => (/^(0|[1-9]\d*)$/.test(key) ? newIndexOf(Number(key))?.toString() : key);
 }
 
+/** Pairs each item of an array written whole with the item of the array before that it equals, the one at its own index
+ * first
+ *
+ * @param items - The items written
+ * @param previous - The items the array held before
+ * @returns - The index each paired item was at before, by its index now
+ */
+export function pairItems(items: readonly unknown[], previous: readonly unknown[]): Map<number, number> {
+  const oldIndexOf = new Map<number, number>();
+  const paired = new Set<number>();
+  const pair = (index: number, oldIndex: number) => {
+    paired.add(oldIndex);
+    oldIndexOf.set(index, oldIndex);
+  };
+  items.forEach((item, index) => {
+    if (index < previous.length && deepEquals(item, previous[index])) {
+      pair(index, index);
+    }
+  });
+  items.forEach((item, index) => {
+    const oldIndex = oldIndexOf.has(index)
+      ? -1
+      : previous.findIndex((old, at) => !paired.has(at) && deepEquals(item, old));
+    if (oldIndex >= 0) {
+      pair(index, oldIndex);
+    }
+  });
+  return oldIndexOf;
+}
+
 /** The array or object whose keys a change moves, and where each goes */
 export interface ContainerKeyMove {
   container: FieldPath;
   newKeyOf: KeyMove;
+}
+
+/** The arrays at or below `path` whose items `written`, sent in place of `previous` with no move announced, moved or
+ * removed, and where each item went. An item that equals none from before, where the one at its index went nowhere, is
+ * that one, edited, and is read for moves of its own. A tuple's items stay, since each index has a schema of its own.
+ * Only the `containers` some field's state is kept under are read, since pairing a long array's items is slow
+ */
+export function movesIn(
+  written: unknown,
+  previous: unknown,
+  path: FieldPathList,
+  containers: ReadonlySet<FieldPath>,
+  isTuple: (path: FieldPathList) => boolean,
+): ContainerKeyMove[] {
+  if (!containers.has(fieldPathFromList(path))) {
+    return [];
+  }
+  if (Array.isArray(written) && Array.isArray(previous)) {
+    const oldIndexOf = pairItems(written, previous);
+    const newIndexOf = new Map([...oldIndexOf].map(([index, oldIndex]) => [oldIndex, index]));
+    const movedTo = (index: number) =>
+      newIndexOf.get(index) ?? (index < written.length && !oldIndexOf.has(index) ? index : undefined);
+    const isMoved = previous.some((_item, index) => movedTo(index) !== index) && !isTuple(path);
+    return [
+      ...(isMoved ? [{ container: fieldPathFromList(path), newKeyOf: moveOfItems(movedTo) }] : []),
+      ...written.flatMap((item, index) =>
+        isMoved && movedTo(index) !== index
+          ? []
+          : movesIn(item, previous[index], [...path, index], containers, isTuple),
+      ),
+    ];
+  }
+  return isPlainObject(written) && isPlainObject(previous)
+    ? Object.keys(written).flatMap((key) => movesIn(written[key], previous[key], [...path, key], containers, isTuple))
+    : [];
 }
 
 /** What a move `transformChange` rewrote left under a key of the container it moved: what the move put there,

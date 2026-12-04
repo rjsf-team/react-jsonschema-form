@@ -256,18 +256,35 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     shown.current = { index: selectedOption, data: formData, options, pick };
   }, [selectedOption, formData, options, pick]);
   const shownBelow = useRef<() => ReportedOption>(undefined);
-  const reportShown = useCallback((read: () => ReportedOption) => {
-    shownBelow.current = read;
-    return () => {
-      if (shownBelow.current === read) {
-        shownBelow.current = undefined;
-      }
-    };
-  }, []);
-  useInsertionEffect(
-    () => reportAbove?.(() => storedOptionOf(retrieve, listed, shown.current.options, shown.current.index)),
-    [listed, reportAbove, retrieve],
+  // The form reads the option the field below reports too, for the data it shows before any pick or edit, see
+  // `UiState.show()`
+  const reportShown = useCallback(
+    (read: () => ReportedOption) => {
+      shownBelow.current = read;
+      const unshow = list === undefined ? undefined : uiState.show(fieldPath, list, read);
+      return () => {
+        unshow?.();
+        if (shownBelow.current === read) {
+          shownBelow.current = undefined;
+        }
+      };
+    },
+    [uiState, fieldPath, list],
   );
+  useInsertionEffect(() => {
+    // The form reads it on every derivation, so the answer is kept while the options and index it was read for stand
+    let last: { options: readonly S[] | undefined; index: number; reported: ReportedOption } | undefined;
+    return reportAbove?.(() => {
+      const { options: at, index } = shown.current;
+      const kept = last;
+      const reported =
+        kept && kept.options === at && kept.index === index
+          ? kept.reported
+          : storedOptionOf(retrieve, listed, at, index);
+      last = { options: at, index, reported };
+      return reported;
+    });
+  }, [listed, reportAbove, retrieve]);
   const selectOption = useCallback(
     (index: number, holdsFor?: readonly unknown[]) => {
       if (list === undefined) {
