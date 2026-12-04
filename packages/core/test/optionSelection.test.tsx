@@ -7812,6 +7812,50 @@ describe('the option of its own a custom OneOfField shows in place of one it hid
     },
   );
 
+  test.each([
+    ['an option nested in the option shown', 'root_thing_inner__oneof_select', 'D', { e: 'a', inner: { c: 'v' } }],
+    ['the option shown to a listed one', 'root_thing__oneof_select', 'B', { e: 'a' }],
+  ])(
+    'shows no errors of untouched fields under `liveErrors: field` when the first edit switches %s',
+    async (_, select, option, thing) => {
+      const nested: RJSFSchema = {
+        type: 'object',
+        oneOf: [
+          { title: 'C', properties: { c: { type: 'string' } } },
+          { title: 'D', properties: { d: { type: 'string' } } },
+        ],
+      };
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: {
+            thing: {
+              type: 'object',
+              properties: { e: { type: 'string', minLength: 3 } },
+              oneOf: [
+                { title: 'A', properties: { x: { type: 'string', default: 'dx' } } },
+                { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] },
+              ],
+            },
+          },
+        },
+        liveValidate: 'onChange',
+        liveErrors: 'field',
+        fields: {
+          OneOfField: inPlaceOf({
+            title: 'X',
+            properties: { e: { type: 'string' }, f: { type: 'string' }, inner: nested },
+          }),
+        },
+        formData: { thing },
+      });
+
+      await user.selectOptions(selectOf(node, select), option);
+
+      expect(errorListMessages(node)).toEqual([]);
+    },
+  );
+
   describe('where every option declares the object or list the hidden option fills inside', () => {
     const obj = (key: 'p' | 'q'): RJSFSchema => ({
       type: 'object',

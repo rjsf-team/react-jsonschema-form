@@ -727,6 +727,8 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
           const firstEdit: FieldChange<T> = {
             newValue: asFieldValue<T>(learnedData),
             fieldPath: relearned.path,
+            // Stands for the switch's edit, so it reveals no field the user didn't touch
+            editedPath: learnedAt,
             isFieldEdit,
             switchedFrom: {
               path: learnedAt,
