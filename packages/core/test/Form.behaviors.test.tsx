@@ -1085,6 +1085,79 @@ describe('omitExtraData on submit', () => {
     );
   });
 
+  it.each<[string, RJSFSchema]>([
+    ["a then's", { if: { properties: { a: { const: 'x' } }, required: ['a'] }, then: { unevaluatedProperties: true } }],
+    ["a dependentSchemas entry's", { dependentSchemas: { a: { unevaluatedProperties: true } } }],
+  ])(
+    "renders, offers to add and submits an extra key the object's unevaluatedProperties: false rejects where %s unevaluatedProperties is true",
+    async (_, branch) => {
+      const { node, onSubmit, onError } = createFormComponent(
+        {
+          schema: { type: 'object', properties: { a: text }, unevaluatedProperties: false, ...branch },
+          initialFormData: { a: 'x', extra: 1 },
+          omitExtraData: true,
+        },
+        validator2020,
+      );
+
+      expect(node.querySelector('#root_extra')).not.toBeNull();
+      expect(node.querySelectorAll('.rjsf-object-property-expand')).toHaveLength(1);
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', extra: 1 } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  const closingOwnKeys: [string, RJSFSchema][] = [
+    [
+      'a then',
+      {
+        if: { properties: { a: { const: 'x' } } },
+        then: { properties: { a: true, e: true }, additionalProperties: false },
+      },
+    ],
+    [
+      'a dependencies entry',
+      { dependencies: { a: { properties: { a: true, e: true }, additionalProperties: false } } },
+    ],
+    [
+      'a then naming it by a pattern',
+      {
+        if: { properties: { a: { const: 'x' } } },
+        then: { properties: { a: true }, patternProperties: { '^e': true }, additionalProperties: false },
+      },
+    ],
+    ['an allOf entry', { allOf: [{ properties: { e: true } }] }],
+  ];
+  it.each(closingOwnKeys)(
+    "renders and submits what the object's additionalProperties declares of a key %s names as true",
+    async (_, branch) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { a: text },
+          additionalProperties: { type: 'object', properties: { q: text } },
+          ...branch,
+        },
+        initialFormData: { a: 'x', e: { q: '1', z: 2 } },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_e_q')).not.toBeNull();
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', e: { q: '1' } } }),
+        expect.anything(),
+      );
+    },
+  );
+
   it("offers to add a key only where the object's own additionalProperties takes it, under a then's additionalProperties of true", () => {
     const addButtons = (additionalProperties: false | { type: 'string' }) => {
       const { node } = createFormComponent({
