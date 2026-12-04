@@ -328,12 +328,17 @@ export default function omitExtraData<
       return undefined;
     }
     // An extra key that an extra-key keyword describing nothing takes is stubbed with the type its data has, and
-    // takes that data whole
-    if (hasSchemaMarker(fieldSchema, GUESSED_TYPE_FLAG)) {
+    // takes that data whole, unless it is handed out with its own seeds, which can describe it where the merged
+    // keywords it was stubbed from don't
+    const guessed = hasSchemaMarker(fieldSchema, GUESSED_TYPE_FLAG);
+    if (guessed && !provenanceOf(fieldSchema)) {
       return data;
     }
     const field = expanded(fieldSchema);
     const retrieved = asWritten ? field : retrieveSchema<unknown, S, F>(context, field, rootSchema, data);
+    if (guessed && hasSchemaMarker(retrieved, GUESSED_TYPE_FLAG)) {
+      return data;
+    }
     const { not } = retrieved;
     if (not === true || (isObject(not) && Object.keys(not).length === 0)) {
       return undefined;

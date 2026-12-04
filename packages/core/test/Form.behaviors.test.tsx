@@ -1186,6 +1186,104 @@ describe('omitExtraData on submit', () => {
     },
   );
 
+  it.each<[string, string, object]>([
+    ["the object's own pattern", 'xyz', { r: '1', w: '2' }],
+    ["the object's additionalProperties", 'xa', { r: '1', w: '2' }],
+  ])(
+    "renders and submits a key a closing then's true pattern matches by %s, as the validator reads it",
+    async (_, key, value) => {
+      const object = { type: 'object', properties: { r: text } } as const;
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { a: text },
+          patternProperties: { '^xy': object },
+          additionalProperties: object,
+          if: { properties: { a: { const: 'x' } }, required: ['a'] },
+          then: { properties: { a: true }, patternProperties: { '^x': true }, additionalProperties: false },
+        },
+        initialFormData: { a: 'x', [key]: value },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector(`#root_${key}_r`)).not.toBeNull();
+      expect(node.querySelector(`#root_${key}_w`)).toBeNull();
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', [key]: { r: '1' } } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  const ownSchemaBesideExtra: [string, RJSFSchema][] = [
+    [
+      'a then',
+      {
+        if: { properties: { a: { const: 'x' } }, required: ['a'] },
+        then: { properties: { e: { type: 'object', properties: { r: text } } } },
+      },
+    ],
+    ['an allOf entry', { allOf: [{ properties: { e: { type: 'object', properties: { r: text } } } }] }],
+    [
+      'an allOf entry beside one naming it as true',
+      { allOf: [{ properties: { e: true } }, { properties: { e: { type: 'object', properties: { r: text } } } }] },
+    ],
+  ];
+  it.each(ownSchemaBesideExtra)(
+    "renders and submits what the object's additionalProperties declares of a key %s gives a schema of its own",
+    async (_, branch) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { a: text },
+          additionalProperties: { type: 'object', properties: { q: text } },
+          ...branch,
+        },
+        initialFormData: { a: 'x', e: { q: '1', r: '2', z: 2 } },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_e_q')).not.toBeNull();
+      expect(node.querySelector('#root_e_r')).not.toBeNull();
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', e: { q: '1', r: '2' } } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  it("renders and submits an extra key by the object's own unevaluatedProperties schema under a then's unevaluatedProperties of true", async () => {
+    const { node, onSubmit, onError } = createFormComponent(
+      {
+        schema: {
+          type: 'object',
+          properties: { a: text },
+          unevaluatedProperties: { type: 'object', properties: { q: text } },
+          if: { properties: { a: { const: 'x' } }, required: ['a'] },
+          then: { unevaluatedProperties: true },
+        },
+        initialFormData: { a: 'x', e: { q: '1', z: 2 } },
+        omitExtraData: true,
+      },
+      validator2020,
+    );
+
+    expect(node.querySelector('#root_e_q')).not.toBeNull();
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ formData: { a: 'x', e: { q: '1' } } }),
+      expect.anything(),
+    );
+  });
+
   it("offers to add a key only where the object's own additionalProperties takes it, under a then's additionalProperties of true", () => {
     const addButtons = (additionalProperties: false | { type: 'string' }) => {
       const { node } = createFormComponent({

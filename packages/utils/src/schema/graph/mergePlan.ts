@@ -738,9 +738,13 @@ function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
  * `additionalProperties`, which sees only `own`'s keys, so the `true` adds nothing to it. The name is left out, and
  * the key read as an extra key, unless one of `others` closes its own keys with an `additionalProperties` or
  * `unevaluatedProperties` of `false`, past which the name lets the key through; where `own`'s is `false` too, no value
- * of the key passes and the name is left out all the same
+ * of the key passes and the name is left out all the same. A name stays `true` where a key it holds can be one of
+ * `own`'s properties or patterns, which `own`'s `additionalProperties` doesn't read: a pattern beside `own`'s patterns,
+ * which keys they share depending on the key, so each key is read by its own seeds, see `childSeeds()`. A property
+ * `others` give a schema of their own is read by `own`'s `additionalProperties` too, so it holds the merge of both,
+ * unless a pattern of `own`'s matches its name
  */
-function readTrueByOwnExtra(own: object, others: readonly unknown[], merged: object): void {
+function readByOwnExtra(own: object, others: readonly unknown[], merged: object): void {
   if (!Object.hasOwn(own, ADDITIONAL_PROPERTIES_KEY)) {
     return;
   }
@@ -749,25 +753,47 @@ function readTrueByOwnExtra(own: object, others: readonly unknown[], merged: obj
     (other) =>
       isObject(other) && (other[ADDITIONAL_PROPERTIES_KEY] === false || other[UNEVALUATED_PROPERTIES_KEY] === false),
   );
+  const [ownNames, ownPatterns] = [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY].map((keyword) => {
+    const holders: unknown = Reflect.get(own, keyword);
+    return isObject(holders) ? Object.keys(holders) : [];
+  });
+  const matches = (pattern: string, key: string) => patternRegExp(pattern).test(key);
   for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY]) {
-    const ownHolders: unknown = Reflect.get(own, keyword);
     const mergedHolders: unknown = Reflect.get(merged, keyword);
-    const readsByOwn = (name: string, value: unknown) =>
-      value === true && !(isObject(ownHolders) && Object.hasOwn(ownHolders, name));
-    if (isObject(mergedHolders) && Object.entries(mergedHolders).some(([name, value]) => readsByOwn(name, value))) {
-      // A new object, since the merge may have handed out another schema's own where `own` holds none
-      Reflect.set(
-        merged,
-        keyword,
-        Object.fromEntries(
-          Object.entries(mergedHolders).flatMap(([name, value]) => {
-            if (!readsByOwn(name, value)) {
-              return [[name, value]];
-            }
-            return closes && ownExtra !== false ? [[name, ownExtra]] : [];
-          }),
-        ),
-      );
+    const isProperty = keyword === PROPERTIES_KEY;
+    const ownReads = (name: string) =>
+      isProperty
+        ? ownPatterns.some((pattern) => matches(pattern, name))
+        : ownPatterns.length > 0 || ownNames.some((key) => matches(name, key));
+    // What `merged` holds at `name` once `own`'s `additionalProperties` reads it, undefined where the name is left out
+    const readByOwn = (name: string, value: unknown): unknown => {
+      if ((isProperty ? ownNames : ownPatterns).includes(name)) {
+        return value;
+      }
+      if (value === true) {
+        if (!closes || ownExtra === false) {
+          return undefined;
+        }
+        return ownReads(name) ? value : ownExtra;
+      }
+      if (!isProperty || !isObject(value) || !isObject(ownExtra) || ownReads(name)) {
+        return value;
+      }
+      const both = mergeSchemas(ownExtra, value);
+      joinRequired(ownExtra, value, both);
+      return both;
+    };
+    let changed = false;
+    const kept = Object.entries(isObject(mergedHolders) ? mergedHolders : {}).flatMap(([name, value]) => {
+      const read = readByOwn(name, value);
+      changed ||= read !== value;
+      return read === undefined ? [] : [[name, read]];
+    });
+    // A new object, since the merge may have handed out another schema's own where `own` holds none
+    if (changed && (kept.length > 0 || Object.hasOwn(own, keyword))) {
+      Reflect.set(merged, keyword, Object.fromEntries(kept));
+    } else if (changed) {
+      Reflect.deleteProperty(merged, keyword);
     }
   }
 }
@@ -776,11 +802,13 @@ function readTrueByOwnExtra(own: object, others: readonly unknown[], merged: obj
  * `true` at the same place, at any depth: a property, a pattern, a dependency's key, the extra keys or the items. `true`
  * adds nothing to what the value already is, where `mergeSchemas()` puts it in place of `own`'s schema, and the form
  * would render the value as no field at all. A property or pattern only `branch` writes as `true` is read as
- * `readTrueByOwnExtra()` reads it. `inPlace` says `branch` applies to the same object as `own`, as a `then` beside it
+ * `readByOwnExtra()` reads it. `inPlace` says `branch` applies to the same object as `own`, as a `then` beside it
  * does, rather than being declared in a schema of its own, as a parent's `then` declaring a property is: there an
- * `unevaluatedProperties` of `true` evaluates every key, so `own`'s no longer rejects any. An `unevaluatedItems` of
- * `true` keeps `own`'s all the same: the form renders no field for the items it would let through, and Ajv rejects
- * them past `own`'s `false` regardless, so keeping them would block the submit on data the user can't see
+ * `unevaluatedProperties` of `true` evaluates every key, so `own`'s `false` no longer rejects any. `own`'s schema is
+ * kept all the same, as the form renders the keys by it, so no part of them it renders no field for is kept. An
+ * `unevaluatedItems` of `true` keeps `own`'s `false` too: the form renders no field for the items it would let
+ * through, and Ajv rejects them past `own`'s `false` regardless, so keeping them would block the submit on data the
+ * user can't see
  */
 function keepOwnUnderTrue(own: unknown, branch: unknown, merged: unknown, inPlace: boolean): void {
   if (!isObject(own) || !isObject(branch) || !isObject(merged)) {
@@ -799,7 +827,7 @@ function keepOwnUnderTrue(own: unknown, branch: unknown, merged: unknown, inPlac
       }
     }
   }
-  readTrueByOwnExtra(own, [branch], merged);
+  readByOwnExtra(own, [branch], merged);
   for (const keyword of [
     ADDITIONAL_PROPERTIES_KEY,
     UNEVALUATED_PROPERTIES_KEY,
@@ -807,7 +835,7 @@ function keepOwnUnderTrue(own: unknown, branch: unknown, merged: unknown, inPlac
     ADDITIONAL_ITEMS_KEY,
     UNEVALUATED_ITEMS_KEY,
   ]) {
-    const evaluatesAll = inPlace && keyword === UNEVALUATED_PROPERTIES_KEY;
+    const evaluatesAll = inPlace && keyword === UNEVALUATED_PROPERTIES_KEY && own[keyword] === false;
     if (branch[keyword] === true && Object.hasOwn(own, keyword)) {
       if (!evaluatesAll) {
         Reflect.set(merged, keyword, own[keyword]);
@@ -1821,7 +1849,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       unmerged,
     );
     if (merged !== unmerged && !this.context.customMergeAllOf) {
-      readTrueByOwnExtra(part.schema, schemas.slice(1), merged);
+      readByOwnExtra(part.schema, schemas.slice(1), merged);
     }
     for (const [keyword, options] of merged === unmerged ? [] : rebuilt) {
       Reflect.set(
@@ -2673,7 +2701,7 @@ export function extraKeySeeds<S extends StrictRJSFSchema = RJSFSchema>(
  * @returns - The child's seeds, in merge order, and its edge; for a declared property, whether patterns are merged in
  */
 export function childSeeds<S extends StrictRJSFSchema = RJSFSchema>(
-  seeding: Seeding<S>,
+  seeding: Seeding<S> & { readonly seeds?: readonly Seed[] },
   key: string,
 ):
   | { seeds: readonly Seed[]; edge: 'property'; patterned: boolean }
@@ -2682,20 +2710,29 @@ export function childSeeds<S extends StrictRJSFSchema = RJSFSchema>(
   if (declared.length === 0) {
     return extraKeySeeds(seeding, key);
   }
-  // A chain declaring the key as `true` adds nothing to it, so the key is read by the other chains' patterns and
-  // extra-key keywords, as `readTrueByOwnExtra()` merges it
+  // Each chain applies to the key as a schema does: through its declaration, else its patterns the key matches, else
+  // its `additionalProperties`. So a declaration of the field's own, rather than a branch's, option's or `allOf`
+  // entry's at it, applies its `additionalProperties` schema to a key only those declare, and a branch's judges only
+  // the keys it declares. A declaration of `true` adds nothing, so where all are, the key is read by the rest alone,
+  // their boolean `additionalProperties` with them: the object's own `false` rejects no key a branch describes
   const { graph, chains } = seeding;
-  const declares = (chain: Keywords<S>) => seedsAt({ graph, chains: [chain] }, PROPERTIES_KEY, key).length > 0;
   const isTrue = ({ node }: Seed) => {
     const declaration = graph.node(node);
     return declaration.kind === 'boolean' && declaration.value;
   };
-  if (declared.every(isTrue)) {
-    const extra = extraKeySeeds({ graph, chains: chains.filter((chain) => !declares(chain)) }, key);
-    if (extra.seeds.length > 0) {
-      return { seeds: extra.seeds, edge: 'property', patterned: extra.edge === 'patternKey' };
-    }
-  }
-  const patterns = seeding.chains.flatMap((chain) => patternSeeds(seeding.graph, chain, key));
-  return { seeds: [...declared, ...patterns], edge: 'property', patterned: patterns.length > 0 };
+  const trueOnly = declared.every(isTrue);
+  const ownSteps = new Set(seeding.seeds?.flatMap(({ scope }) => scope ?? []));
+  const patterns = chains.map((chain) => patternSeeds(graph, chain, key));
+  const extra = chains.flatMap((chain, at) => {
+    const provider = chain.get(ADDITIONAL_PROPERTIES_KEY);
+    const applies = trueOnly || (provider?.scope ?? []).every((step) => ownSteps.has(step));
+    return patterns[at].length > 0 || !applies || seedsAt({ graph, chains: [chain] }, PROPERTIES_KEY, key).length > 0
+      ? []
+      : seedsAt({ graph, chains: [chain] }, ADDITIONAL_PROPERTIES_KEY).filter(
+          (seed) => trueOnly || graph.node(seed.node).kind !== 'boolean',
+        );
+  });
+  const rest = [...patterns.flat(), ...extra];
+  const patterned = rest.length > extra.length;
+  return { seeds: trueOnly && rest.length > 0 ? rest : [...declared, ...rest], edge: 'property', patterned };
 }
