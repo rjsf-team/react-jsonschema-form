@@ -379,7 +379,6 @@ function renderedOptions<S extends StrictRJSFSchema, F extends FormContextType>(
  * @param [retrieved] - The list the field retrieved for its data renders, where the caller has it, as for a list an
  *        `allOf` entry offers a field holding no list of its own, whose product of the lists `schema` doesn't hold
  * @returns - The index of the option shown, or -1 for none
- * @testSeam Exported for utils' own tests
  */
 export default function fieldShownOption<
   S extends StrictRJSFSchema = RJSFSchema,
