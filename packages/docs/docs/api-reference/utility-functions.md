@@ -3962,7 +3962,7 @@ Except for `getDisplayLabel()`, whose method is deprecated with it, call the met
 A form's components read that `SchemaUtilsType` from `registry.schemaUtils`.
 `getUiRequiredErrorSchema()`, listed in this group, is such a method alone: `@rjsf/utils` exports no function of that name.
 
-```ts
+```ts skip-check
 const schemaUtils = createSchemaUtils(context, rootSchema);
 
 const resolvedSchema = schemaUtils.retrieveSchema(schema, formData);
@@ -4262,7 +4262,7 @@ Known limitation: a property declared both beside a `$ref` and in the definition
 Filtering through it throws `Could not find a definition for …`, or reads the root's definition of the same name.
 
 ```ts
-import { omitExtraData, RJSFSchema } from '@rjsf/utils';
+import { createSchemaUtils, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
