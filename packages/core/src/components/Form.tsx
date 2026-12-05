@@ -530,13 +530,13 @@ function Form<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends Fo
   // Each commit tells the model the props and the state it rendered, which operations start from, through the
   // `Handoff` rendered below; the attachment is the `Attachment` after it
   const handOff = () => model.committed(props, state, published);
-  const { formData: formDataProp, initialFormData } = props;
   useEffect(() => {
     if (isDevelopment) {
-      model.warnIfBothSeedsPassed(formDataProp, initialFormData);
-      model.warnIfOwnershipChanged(formDataProp);
+      model.warnIfBothSeedsPassed(props.formData, props.initialFormData);
+      model.warnIfOwnershipChanged(props.formData);
+      model.warnIfV6Props(props);
     }
-  }, [model, formDataProp, initialFormData]);
+  }, [model, props]);
   useImperativeHandle(ref, () => model.handle, [model]);
 
   const {
