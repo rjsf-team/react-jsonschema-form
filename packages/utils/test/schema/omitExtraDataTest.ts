@@ -3413,6 +3413,10 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           { dependencies: { a: { properties: { e: { type: 'object', properties: { r: string } } } } } },
         ],
         [
+          'a dependentSchemas entry',
+          { dependentSchemas: { a: { properties: { e: { type: 'object', properties: { r: string } } } } } },
+        ],
+        [
           'an allOf entry beside one naming it as true',
           {
             allOf: [{ properties: { e: true } }, { properties: { e: { type: 'object', properties: { r: string } } } }],
@@ -3467,6 +3471,7 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         ['a then', { ...when, then: { properties: { k: key } } }],
         ['an else', { if: { properties: { a: { const: 'y' } } }, else: { properties: { k: key } } }],
         ['a dependencies entry', { dependencies: { a: { properties: { k: key } } } }],
+        ['a dependentSchemas entry', { dependentSchemas: { a: { properties: { k: key } } } }],
         ['an allOf entry', { allOf: [{ properties: { k: key } }] }],
       ];
       const fieldOfK = (schema: RJSFSchema) => {
@@ -3633,6 +3638,50 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           expect(omitted(schema, data)).toEqual({ a: 'x', e: { q: '1', r: '2' } });
         },
       );
+
+      // The form renders an option's fields by the option alone, so the object's additionalProperties gives a key only
+      // options declare nothing
+      it.each<[string, RJSFSchema]>([
+        ['a schema of its own', string],
+        ['true', true],
+      ])("fills no default the object's additionalProperties declares into a key only an option gives %s", (_, key) => {
+        const options = [{ properties: { k: key } }, { properties: { m: string }, required: ['m'] }];
+        for (const keyword of ['anyOf', 'oneOf']) {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { a: string },
+            additionalProperties: extraField,
+            [keyword]: options,
+          };
+          const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+          expect(schemaUtils.getDefaultFormState(schema, { a: 'x' })).toEqual({ a: 'x' });
+        }
+      });
+
+      const branchExtra: RJSFSchema = { type: 'object', properties: { q: string }, required: ['q'] };
+      it.each<[string, RJSFSchema]>([
+        ['a then', { ...when, then: { properties: { a: {} }, additionalProperties: branchExtra } }],
+        ['a dependencies entry', { dependencies: { a: { properties: { a: {} }, additionalProperties: branchExtra } } }],
+        [
+          'a dependentSchemas entry',
+          { dependentSchemas: { a: { properties: { a: {} }, additionalProperties: branchExtra } } },
+        ],
+      ])('keeps what the additionalProperties of %s declares of a property the object declares', (_, branch) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { a: string, e: { type: 'object', properties: { r: string } } },
+          ...branch,
+        };
+        const data = { a: 'x', e: { q: '1', r: '2', z: 2 } };
+        const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+        const e = schemaUtils.retrieveSchema(
+          schemaUtils.retrieveSchema(schema, data).properties?.e as RJSFSchema,
+          data.e,
+        );
+        expect(e.properties).toEqual({ r: string, q: string });
+        expect(e.required).toEqual(['q']);
+        expect(omitted(schema, data)).toEqual({ a: 'x', e: { q: '1', r: '2' } });
+      });
 
       it.each<[string, RJSFSchema]>([
         ["a then's", { ...when, then: { unevaluatedProperties: true } }],

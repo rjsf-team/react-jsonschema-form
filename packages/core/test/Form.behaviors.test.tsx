@@ -16,6 +16,7 @@ import type {
   FieldProps,
   RJSFSchema,
   UiSchema,
+  ValidatorType,
   WidgetProps,
 } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
@@ -1358,6 +1359,71 @@ describe('omitExtraData on submit', () => {
 
     expect(screen.getByRole('textbox', { name: 'Own' })).toHaveValue('own');
   });
+
+  it("renders a key only an option declares by the option alone, filling no default of the object's additionalProperties", async () => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { a: text },
+        additionalProperties: extraField,
+        oneOf: [
+          { properties: { k: { type: 'string', title: 'K', format: 'email' } } },
+          { properties: { m: text }, required: ['m'] },
+        ],
+      },
+      initialFormData: { a: 'x' },
+      omitExtraData: true,
+      noHtml5Validate: true,
+    });
+
+    const input = screen.getByRole('textbox', { name: 'K' });
+    expect(input).toHaveValue('');
+    expect(input).not.toHaveAttribute('readonly');
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { a: 'x' } }), expect.anything());
+  });
+
+  const requiringExtra: RJSFSchema = { type: 'object', properties: { q: text }, required: ['q'] };
+  it.each<[string, RJSFSchema, ValidatorType]>([
+    ['a then', { ...branchKey({}), then: { properties: { a: {} }, additionalProperties: requiringExtra } }, validator],
+    [
+      'a dependencies entry',
+      { dependencies: { a: { properties: { a: {} }, additionalProperties: requiringExtra } } },
+      validator,
+    ],
+    [
+      'a dependentSchemas entry',
+      { dependentSchemas: { a: { properties: { a: {} }, additionalProperties: requiringExtra } } },
+      validator2020,
+    ],
+  ])(
+    'renders and submits untouched what the additionalProperties of %s declares of a property the object declares',
+    async (_, branch, formValidator) => {
+      const { node, onSubmit, onError } = createFormComponent(
+        {
+          schema: {
+            type: 'object',
+            properties: { a: text, e: { type: 'object', properties: { r: text } } },
+            ...branch,
+          },
+          initialFormData: { a: 'x', e: { q: '1', r: '2' } },
+          omitExtraData: true,
+        },
+        formValidator,
+      );
+
+      expect(node.querySelector('#root_e_q')).toHaveValue('1');
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', e: { q: '1', r: '2' } } }),
+        expect.anything(),
+      );
+    },
+  );
 
   it.each(ownSchemaBesideExtra)(
     "fills the defaults the object's additionalProperties declares below a key %s gives a schema of its own",

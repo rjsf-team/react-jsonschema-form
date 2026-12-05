@@ -50,7 +50,6 @@ import shallowAllOfMerge, {
 } from '../shallowAllOfMerge.ts';
 import type { KeepsOpen } from '../shallowAllOfMerge.ts';
 import KeyedMemo from './keyedMemo.ts';
-import { isConjunctionMember } from './parseSchemaGraph.ts';
 import type { NodeId, ObjectNode, SchemaGraph, SchemaNode } from './parseSchemaGraph.ts';
 import { booleanSchema, schemaFrom } from './schemaFrom.ts';
 import {
@@ -2721,10 +2720,12 @@ export function childSeeds<S extends StrictRJSFSchema = RJSFSchema>(
     return extraKeySeeds(seeding, key);
   }
   // Each chain applies to the key as a schema does: through its declaration, else its patterns the key matches, else
-  // its `additionalProperties`. So a declaration of the field's own, rather than a branch's, option's or `allOf`
-  // entry's at it, applies its `additionalProperties` schema to a key only those declare, and a branch's judges only
-  // the keys it declares. A declaration of `true` adds nothing, so where all are, the key is read by the rest alone,
-  // their boolean `additionalProperties` with them: the object's own `false` rejects no key a branch describes
+  // its `additionalProperties`: the object's own reads a key only a branch or an `allOf` entry declares, and a
+  // branch's or an entry's reads each key of the object it doesn't declare itself. A chosen option's
+  // `additionalProperties` reads no key the option doesn't declare, and none reads a key only options declare, as the
+  // form renders an option's fields by the option alone. A declaration of `true` adds nothing, so where all are, the key
+  // is read by the rest alone, their boolean `additionalProperties` with them: the object's own `false` rejects no key a
+  // branch describes
   const { graph, chains } = seeding;
   const isTrue = ({ node }: Seed) => {
     const declaration = graph.node(node);
@@ -2732,13 +2733,12 @@ export function childSeeds<S extends StrictRJSFSchema = RJSFSchema>(
   };
   const trueOnly = declared.every(isTrue);
   const ownSteps = new Set(seeding.seeds?.flatMap(({ scope }) => scope ?? []));
-  // A `$ref` beside other keywords is read as the `allOf` of both, whose members apply to the field itself
-  const inPlace = (step: string) =>
-    step.startsWith('a') && isConjunctionMember(graph.node(Number(step.slice(1))).pointer);
+  const isOptionStep = (step: string) => step.startsWith('o') && !ownSteps.has(step);
+  const optionsOnly = declared.every(({ scope }) => scope?.some(isOptionStep) === true);
   const patterns = chains.map((chain) => patternSeeds(graph, chain, key));
   const extra = chains.flatMap((chain, at) => {
     const provider = chain.get(ADDITIONAL_PROPERTIES_KEY);
-    const applies = trueOnly || (provider?.scope ?? []).every((step) => ownSteps.has(step) || inPlace(step));
+    const applies = !optionsOnly && !(provider?.scope ?? []).some(isOptionStep);
     return patterns[at].length > 0 || !applies || seedsAt({ graph, chains: [chain] }, PROPERTIES_KEY, key).length > 0
       ? []
       : seedsAt({ graph, chains: [chain] }, ADDITIONAL_PROPERTIES_KEY).filter(
