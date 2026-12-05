@@ -643,12 +643,16 @@ My Favorite Shape
     +--------------------------------------------------------------------------+
 ```
 
-> NOTE: The `LayoutGridField` can't place the option selector of a root-level `anyOf` or `oneOf` object since it requires
-> that everything being displayed have a field id and the selector doesn't. The options render beside the grid, so a cell
-> for an option's property renders nothing, or its `render`, since the option renders it, unless
-> [`ui:fieldReplacesAnyOrOneOf`](../api-reference/uiSchema.md#uifieldreplacesanyoroneof) replaces the options, which
-> leaves no option selector. A cell for a property that only an option's own `anyOf` or `oneOf` declares renders
-> nothing, or an extra key's field where the object takes extra keys and the option shown doesn't render it.
+:::note
+
+The `LayoutGridField` can't place the option selector of a root-level `anyOf` or `oneOf` object since it requires
+that everything being displayed have a field id and the selector doesn't. The options render beside the grid, so a cell
+for an option's property renders nothing, or its `render`, since the option renders it, unless
+[`ui:fieldReplacesAnyOrOneOf`](../api-reference/uiSchema.md#uifieldreplacesanyoroneof) replaces the options, which
+leaves no option selector. A cell for a property that only an option's own `anyOf` or `oneOf` declares renders
+nothing, or an extra key's field where the object takes extra keys and the option shown doesn't render it.
+
+:::
 
 Now let's add a `uiSchema` that will allow us to create a much more pleasing UI where the dropdown contains the actual
 `oneOf` values and the fields all show up on the side of the dropdown:
@@ -1188,5 +1192,5 @@ export default function App() {
 ## So much flexibility available
 
 These examples are just a tiny fraction of the ways the `LayoutGridField` can be used. Remember, understand the theme's
-grid system and the "syntax" described above and [here](../api-reference/LayoutGridField.md). Play around, you can build
+grid system and the "syntax" described above and in the [`LayoutGridField` reference](../api-reference/LayoutGridField.md). Play around, you can build
 just about any UI you want and still have it populate the JSON schema's `formData`!

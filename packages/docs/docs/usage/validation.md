@@ -12,7 +12,7 @@ If your validation engine fills in defaults, coerces values or removes propertie
 
 ## API documentation
 
-The documentation for the APIs associated with the AJV 8 validator package can be found [here](../api-reference/validator-ajv8.md)
+The APIs of the AJV 8 validator package are documented in the [`@rjsf/validator-ajv8` reference](../api-reference/validator-ajv8.md)
 
 ## Precompiled validators
 
@@ -88,9 +88,13 @@ It is highly recommended to create a `compileYourSchema.js` file (or what ever n
 node compileYourSchema.js
 ```
 
-> NOTE: You must have your schema provided within a file that can be parsed and turned into the set of precompiled validator functions.
+:::note
 
-> Additional Note: If you are using Webpack or NextJS and are encountering an issue resolving `fs` during development, consult this [blog post](https://bobbyhadz.com/blog/module-not-found-cant-resolve-fs) for how to solve the issue.
+You must have your schema provided within a file that can be parsed and turned into the set of precompiled validator functions.
+
+If you are using Webpack or NextJS and are encountering an issue resolving `fs` during development, consult this [blog post](https://bobbyhadz.com/blog/module-not-found-cant-resolve-fs) for how to solve the issue.
+
+:::
 
 ### Using the precompiled validator
 
@@ -411,13 +415,15 @@ export default function App() {
 }
 ```
 
-> Notes:
->
-> - The `customValidate()` function must implement the `CustomValidator` interface found in `@rjsf/utils`.
-> - The `customValidate()` function must **always** return the `errors` object received as second argument.
-> - The `customValidate()` function is called **after** the JSON schema validation.
-> - The `customValidate()` function is passed the `uiSchema` as the third argument. This allows the `customValidate()` function to be able to derive additional information from it for generating errors.
-> - The `customValidate()` function is passed the `errorSchema` as the fourth argument. This allows the `customValidate()` function to be able to access errors raised by JSON schema validation.
+:::note
+
+- The `customValidate()` function must implement the `CustomValidator` interface found in `@rjsf/utils`.
+- The `customValidate()` function must **always** return the `errors` object received as second argument.
+- The `customValidate()` function is called **after** the JSON schema validation.
+- The `customValidate()` function is passed the `uiSchema` as the third argument. This allows the `customValidate()` function to be able to derive additional information from it for generating errors.
+- The `customValidate()` function is passed the `errorSchema` as the fourth argument. This allows the `customValidate()` function to be able to access errors raised by JSON schema validation.
+
+:::
 
 ## Custom error messages
 
@@ -450,11 +456,13 @@ export default function App() {
 }
 ```
 
-> Notes:
->
-> - The `transformErrors()` function must implement the `ErrorTransformer` interface found in `@rjsf/utils`.
-> - The `transformErrors()` function must return the list of errors. Modifying the list in place without returning it will result in an error.
-> - The `transformErrors()` function is passed the `uiSchema` as the second argument. This allows the `transformErrors()` function to be able to derive additional information from it for transforming errors.
+:::note
+
+- The `transformErrors()` function must implement the `ErrorTransformer` interface found in `@rjsf/utils`.
+- The `transformErrors()` function must return the list of errors. Modifying the list in place without returning it will result in an error.
+- The `transformErrors()` function is passed the `uiSchema` as the second argument. This allows the `transformErrors()` function to be able to derive additional information from it for transforming errors.
+
+:::
 
 Each element in the `errors` list passed to `transformErrors` is a `RJSFValidationError` interface (in `@rjsf/utils`) and has the following properties:
 
@@ -511,7 +519,11 @@ export default function App() {
 }
 ```
 
-> Note: Your custom `ErrorList` template will only render when `showErrorList` is `top` or `bottom`.
+:::note
+
+Your custom `ErrorList` template will only render when `showErrorList` is `top` or `bottom`.
+
+:::
 
 The following props are passed to `ErrorList` as defined by the `ErrorListProps` interface in `@rjsf/utils`:
 
@@ -943,7 +955,11 @@ import { ErrorObject } from 'ajv';
 export type Localizer = (errors?: null | ErrorObject[]) => void;
 ```
 
-NOTE: The `ajv-i18n` validators implement the `Localizer` interface.
+:::note
+
+The `ajv-i18n` validators implement the `Localizer` interface.
+
+:::
 
 #### Some examples
 
@@ -1029,6 +1045,6 @@ export default function App() {
 NOTES:
 
 - If you provided your own function, set the `message` of each error in the list in place. The function is handed copies of the errors, and only the `message` it sets on each is kept.
-- You must process all the cases which you need by yourself. See the full list of possible cases [here](https://github.com/ajv-validator/ajv-i18n/blob/master/messages/index.js).
+- You must process all the cases which you need by yourself. See the [full list of possible cases in `ajv-i18n`'s messages](https://github.com/ajv-validator/ajv-i18n/blob/master/messages/index.js).
 - Each element in the `errors` list passed to the custom function is a copy of a raw error object returned by ajv ([see doc](https://github.com/ajv-validator/ajv/blob/master/docs/api.md#error-objects)), except that the property names in its `missingProperty`, `property` and `deps` params are quoted, such as `'foo'`, so that RJSF can replace them in your messages with the property's `title` or `ui:title`. Strip the quotes before looking a param up, such as in a map of labels. A property with no title keeps its quoted key in the message.
 - [HTML 5 Validation](#html5-validation) will cause the browser to display a "popup" message, the text of which is entirely under control of the browser. If you are seeing messages which aren't translated "popping up", then add `noHtml5Validate` to your form.

@@ -52,7 +52,11 @@ For arrays this is not the case. Defining an array, when a parent also defines a
 The `ArrayField` component provides a UI to add, copy, remove and reorder array items, and these buttons carry an inline SVG icon.
 If you want to provide your own icons or texts for these buttons, you can easily do so using CSS:
 
-> NOTE this only applies to the `@rjsf/core` theme
+:::note
+
+This only applies to the `@rjsf/core` theme.
+
+:::
 
 ```css
 .rjsf-button-icon {

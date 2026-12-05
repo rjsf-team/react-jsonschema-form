@@ -322,4 +322,8 @@ const validator = customizeValidator<MySchema, FormContext>();
 const Demo = () => <ThemedForm schema={schema} uiSchema={uiSchema} validator={validator} />;
 ```
 
-> NOTE: The same approach works for extending `widgets` and `fields` as well.
+:::note
+
+The same approach works for extending `widgets` and `fields` as well.
+
+:::

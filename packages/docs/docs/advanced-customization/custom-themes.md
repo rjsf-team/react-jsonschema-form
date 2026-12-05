@@ -28,7 +28,7 @@ you can essentially redefine the default Form by simply doing `const Form = with
 
 ### Widgets and fields
 
-**widgets** and **fields** should be in the same format as shown [here](./custom-widgets-fields.md).
+**widgets** and **fields** should be in the same format as shown in [Custom Widgets and Fields](./custom-widgets-fields.md).
 
 Example theme with custom widget:
 

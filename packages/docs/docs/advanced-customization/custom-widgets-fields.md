@@ -295,7 +295,11 @@ export default function App() {
 }
 ```
 
-> Note: This also applies to [registered custom components](#custom-component-registration).
+:::note
+
+This also applies to [registered custom components](#custom-component-registration).
+
+:::
 
 ### Customizing widgets' text input
 
@@ -394,7 +398,11 @@ export default function App() {
 `GeoPosition` copies `formData` into its state once, in its constructor, so it keeps showing the old values after a reset or when the parent sends new `formData`.
 A field that has to follow such changes syncs its state in `componentDidUpdate`.
 
-> Note: Registered fields can be reused across the entire schema.
+:::note
+
+Registered fields can be reused across the entire schema.
+
+:::
 
 A custom field draws its own label and description: the `FieldTemplate` around it draws neither, whether it is named by `ui:field` or a schema's `$id`.
 A field that wants the template to draw them, as `geo` above would to show its title, declares so under the key it is registered by, through the `Form`'s or the theme's [`presentation`](../api-reference/form-props.md#presentation).
@@ -493,7 +501,11 @@ The registry is passed down the component tree, so you can access it from your c
 
 ### Custom SchemaField
 
-**Warning:** This is a powerful feature as you can override the whole form behavior and easily mess it up. Handle with care.
+:::warning
+
+This is a powerful feature as you can override the whole form behavior and easily mess it up. Handle with care.
+
+:::
 
 You can provide your own implementation of the `SchemaField` base React component for rendering any JSONSchema field type, including objects and arrays. This is useful when you want to augment a given field type with supplementary powers.
 
@@ -568,7 +580,11 @@ export default function App() {
 
 ### Custom Field by Id
 
-**Warning:** This is a powerful feature as you can override the whole form behavior and easily mess it up. Handle with care.
+:::warning
+
+This is a powerful feature as you can override the whole form behavior and easily mess it up. Handle with care.
+
+:::
 
 You can provide your own implementation of the field component that applies to any schema or sub-schema based on the schema's `$id` value. This is useful when your custom field should be conditionally applied based on the schema rather than the property name or data type.
 

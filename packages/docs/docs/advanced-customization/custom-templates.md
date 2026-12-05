@@ -136,7 +136,11 @@ The following props are passed to each `ArrayFieldTemplate`:
 - `rawErrors`: An array of strings listing the array's own errors, which `errorSchema` doesn't hold. Unlike the `rawErrors` a `FieldTemplate` receives, it carries them whatever `hideError` says. Deprecated, and kept through v7 for a template rendered without a plan: read [`getErrorsToDraw()`](../api-reference/utility-functions.md#geterrorstodraw) for the messages this template draws itself, `presentation.errors.messages`, with `ui:hideError` applied, where `presentation.errors.by` is `'self'`, since the `FieldTemplate` draws them under `'template'`, and `hasErrors` for an error state, instead. `getErrorsToDraw()` falls back to `rawErrors` with `hideError` without a plan.
 - `registry`: The `registry` object.
 
-> Note: Array and object field templates are always rendered inside the FieldTemplate. To fully customize an array field template, you may need to specify both `ui:FieldTemplate` and `ui:ArrayFieldTemplate`.
+:::note
+
+Array and object field templates are always rendered inside the FieldTemplate. To fully customize an array field template, you may need to specify both `ui:FieldTemplate` and `ui:ArrayFieldTemplate`.
+
+:::
 
 ## ArrayFieldDescriptionTemplate
 
@@ -883,7 +887,11 @@ The following props are passed to a custom field template component:
 - `formData`: The formData for this field.
 - `registry`: The `registry` object.
 
-> Note: you can only define a single global field template for a form, but you can set individual field templates per property using `"ui:FieldTemplate"`.
+:::note
+
+You can only define a single global field template for a form, but you can set individual field templates per property using `"ui:FieldTemplate"`.
+
+:::
 
 ## GridTemplate
 
@@ -1129,7 +1137,11 @@ The following props are part of each element in `properties`:
 - `hidden`: A boolean value stating if the property should be hidden: whether its field renders hidden through `ui:widget: 'hidden'` or a `deprecatedHandling` of `'hide'`, as its `FieldTemplate` is told. It can change with the data, such as for a property that `dependencies` or `if`/`then` mark `deprecated`, and a template that renders a hidden property under another parent, or leaves it out, mounts the property's field afresh when it does. It is decided the way the default `SchemaField` and `CyclicSchemaField` resolve the property, see [Custom SchemaField](./custom-widgets-fields.md#custom-schemafield).
 - `renderedAs`: A function returning what the property's field renders as: `field`, the registry key a `ui:field` or the schema's `$id` names, if any; `widget`, the widget it renders, when that is named by a string; and `type`, the type in its `rjsf-field-<type>` class name. A field whose `anyOf`/`oneOf` option renders its control reports the widget of the option its data matches, and that option's `field` and `type` where it names none of its own, as an untyped `anyOf` does. Only that outer option is read, so an option that is itself an untyped `anyOf`/`oneOf` reports nothing of the option it shows. It resolves the property's schema again, so call it only when you need it. Like `hidden`, it is decided the way the default `SchemaField` and `CyclicSchemaField` resolve the property. A custom field that builds `properties` itself may leave it out, or set it with `createSchemaFieldRenderedAs()` from `@rjsf/core`, calling the function that returns with what it hands the property's `SchemaField`: `schema`, `uiSchema`, `formData`, `fieldPath` and `registry`. That function keeps its last result, so one kept per property across renders reuses it while the property is unchanged, where one created in `renderedAs` resolves the property on every call. `@rjsf/antd` keys a property with no `renderedAs` by nothing, so it gets the default column span.
 
-> Note: Array and object field templates are always rendered inside the FieldTemplate. To fully customize an object field template, you may need to specify both `ui:FieldTemplate` and `ui:ObjectFieldTemplate`.
+:::note
+
+Array and object field templates are always rendered inside the FieldTemplate. To fully customize an object field template, you may need to specify both `ui:FieldTemplate` and `ui:ObjectFieldTemplate`.
+
+:::
 
 ## OptionalDataControlsTemplate
 
@@ -1620,8 +1632,12 @@ export default function App() {
 
 The `SubmitButton` is already very customizable via the `UISchemaSubmitButtonOptions` capabilities in the `uiSchema` but it can also be fully customized as you see fit.
 
-> NOTE: However you choose to implement this, making it something other than a `submit` type `button` may result in the `Form` not submitting when pressed.
-> You could also choose to provide your own submit button as the [children prop](../api-reference/form-props.md#children) of the `Form` should you so choose.
+:::warning
+
+However you choose to implement this, making it something other than a `submit` type `button` may result in the `Form` not submitting when pressed.
+You could also choose to provide your own submit button as the [children prop](../api-reference/form-props.md#children) of the `Form` should you so choose.
+
+:::
 
 ```tsx
 import React from 'react';

@@ -37,7 +37,11 @@ Here's a list of supported alternative widgets for different JSON Schema data ty
 - `select`: a select box with `true` and `false` as options;
 - by default, a checkbox is used
 
-> Note: To set the labels for a boolean field, instead of using `true` and `false`, your schema can use `oneOf` with `const` values for both true and false, where you can specify the custom label in the `title` field. You will also need to specify a widget in your `uiSchema`. See the following example:
+:::note
+
+To set the labels for a boolean field, instead of using `true` and `false`, your schema can use `oneOf` with `const` values for both true and false, where you can specify the custom label in the `title` field. You will also need to specify a widget in your `uiSchema`. See the following example:
+
+:::
 
 schema:
 
@@ -86,7 +90,7 @@ The built-in string field also supports the JSON Schema `format` property, and w
 - `date-time`: By default, an `input[type=datetime-local]` element is used.
 - `time`: By default an `input[type=time]` element is used;
 
-![](https://i.imgur.com/xqu6Lcp.png)
+![A datetime field showing 11/22/2016, 01:00 AM in the browser's native date and time input, and a date field showing 08/18/2019 in its native date input](./native-date-widgets.png)
 
 `@rjsf/mantine` draws `date` with Mantine's `DateInput`, and `date-time`, `datetime` and `iso-date-time` with its `DateTimePicker`: a button with the `combobox` role that opens a calendar and a time picker, so a screen reader announces the field's label, the value it shows, and whether it is required or invalid. Down Arrow, or Alt+Down Arrow, opens it as Enter and Space do, moving focus onto its selected day, and the time segments are named by the field's label, such as `When, hour`. Both show a Clear button while they hold a value, unless the field is disabled or read-only or `ui:options.clearable` is `false`.
 
@@ -95,7 +99,7 @@ Two alternative widgets draw a date, or a date and time, from `select` elements,
 - `alt-datetime`: Six `select` elements are used to select the year, the month, the day, the hour, the minute and the second;
 - `alt-date`: Three `select` elements are used to select the year, month and the day.
 
-![](https://i.imgur.com/VF5tY60.png)
+![The alt-datetime widget as year, month, day, hour, minute and second select boxes followed by Now and Clear buttons, and the alt-date widget as year, month and day select boxes followed by Now and Clear buttons](./alt-date-widgets.png)
 
 You can customize the list of years displayed in the `year` dropdown by providing a `yearsRange` property to `ui:options` in your uiSchema.
 The range can be descending by specifying the larger value first.
@@ -152,11 +156,15 @@ A `yearsRange` mixing a negative and a positive year, or reaching a year before 
 - `radio`: a radio button group with enum values. This can only be used when `enum` values are specified for this input.
 - By default, an `input[type=text]` element with a numeric `inputmode` (`decimal` for a `number`, `numeric` for an `integer`) and a `pattern` that only accepts a number is used, so mobile browsers show a numeric keyboard without the keystroke filtering and locale decimal-separator quirks of a native number input.
 
-> Note: The `min`, `max` and `step` input attributes take the values of JSON Schema's `minimum`, `maximum` and `multipleOf` when those are defined, and a `number` with no `multipleOf` rendered as a native number input gets `step="any"` so decimals are accepted. They are dropped only for the text input a `number`/`integer` field now defaults to, where the browser ignores them: there the browser doesn't range- or step-check the value, and `minimum`, `maximum` and `multipleOf` are enforced by rjsf's validation alone. Every other input keeps them, including the native number input of the `updown` widget or `ui:options: { inputType: 'number' }`, the `range` widget's slider, which needs them to work at all, and any other `ui:options.inputType` you set.
+:::note
 
-> Note: The `decimal` and `numeric` virtual keyboards have no minus key on iOS, so a field that needs negative values typed on an iPhone or iPad should use the `updown` widget or `ui:options: { inputType: 'number' }`.
+The `min`, `max` and `step` input attributes take the values of JSON Schema's `minimum`, `maximum` and `multipleOf` when those are defined, and a `number` with no `multipleOf` rendered as a native number input gets `step="any"` so decimals are accepted. They are dropped only for the text input a `number`/`integer` field now defaults to, where the browser ignores them: there the browser doesn't range- or step-check the value, and `minimum`, `maximum` and `multipleOf` are enforced by rjsf's validation alone. Every other input keeps them, including the native number input of the `updown` widget or `ui:options: { inputType: 'number' }`, the `range` widget's slider, which needs them to work at all, and any other `ui:options.inputType` you set.
 
-> Note: A native number input is exposed to assistive technology as a spin button, and its `min` and `max` are announced as the range. The default text input is exposed as a plain text box, so a range that matters to the user should also be stated in the field's `ui:description` or `ui:help`, or the field should use the `updown` widget or `inputType: 'number'`.
+The `decimal` and `numeric` virtual keyboards have no minus key on iOS, so a field that needs negative values typed on an iPhone or iPad should use the `updown` widget or `ui:options: { inputType: 'number' }`.
+
+A native number input is exposed to assistive technology as a spin button, and its `min` and `max` are announced as the range. The default text input is exposed as a plain text box, so a range that matters to the user should also be stated in the field's `ui:description` or `ui:help`, or the field should use the `updown` widget or `inputType: 'number'`.
+
+:::
 
 ## Hidden widgets
 
@@ -241,7 +249,11 @@ const schema: RJSFSchema = {
 };
 ```
 
-> Note that storing large dataURIs into form state might slow rendering.
+:::note
+
+Storing large dataURIs in form state can slow rendering.
+
+:::
 
 ### File widget input ref
 

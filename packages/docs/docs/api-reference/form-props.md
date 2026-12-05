@@ -91,7 +91,11 @@ export default function App() {
 }
 ```
 
-> **Warning:** There needs to be a button or an input with `type="submit"` to trigger the form submission (and then the form validation).
+:::note
+
+There needs to be a button or an input with `type="submit"` to trigger the form submission (and then the form validation).
+
+:::
 
 ## customValidate
 
@@ -108,7 +112,11 @@ Keep it pure. The form calls it while React renders whenever the errors on scree
 Experimental features to specify different form state behavior.
 Currently, this only affects the handling of optional array fields where `minItems` is set and handling of setting defaults based on the value of `emptyObjectFields`.
 
-> **Warning:** This API is experimental and unstable, therefore breaking changes may be shipped in minor or patch releases. If you want to use this feature, we recommend pinning exact versions of `@rjsf/\*` packages in your package.json file or be ready to update your use of it when necessary.
+:::warning
+
+This API is experimental and unstable, therefore breaking changes may be shipped in minor or patch releases. If you want to use this feature, we recommend pinning exact versions of `@rjsf/\*` packages in your package.json file or be ready to update your use of it when necessary.
+
+:::
 
 The following subsections represent the different keys in this object, with the tables explaining the values and their meanings.
 
@@ -355,7 +363,11 @@ Only an explicit `always` picks the first constant of such a list, or lets a `co
 
 Optional enumerated flag controlling how the defaults are merged into the form data when dealing with undefined values, defaulting to `useFormDataIfPresent`.
 
-NOTE: If there is a default for a field and the `formData` is unspecified, the default ALWAYS merges.
+:::note
+
+If there is a default for a field and the `formData` is unspecified, the default ALWAYS merges.
+
+:::
 
 | Flag Value                      | Description                                                                                                                               |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -464,7 +476,11 @@ By providing your own implementation, you can potentially achieve significant pe
 
 If you're looking for alternative `allOf` merging implementations, you might consider [allof-merge](https://github.com/udamir/allof-merge).
 
-**Warning:** This is an experimental feature. Only use this if you fully understand the implications of custom `allOf` merging and are prepared to handle potential edge cases. Incorrect implementations may lead to unexpected behavior or validation errors.
+:::warning
+
+This is an experimental feature. Only use this if you fully understand the implications of custom `allOf` merging and are prepared to handle potential edge cases. Incorrect implementations may lead to unexpected behavior or validation errors.
+
+:::
 
 ```tsx
 import Form from '@rjsf/core';
@@ -836,7 +852,11 @@ export default function App() {
 }
 ```
 
-> Note: If there are fields in the `formData` that are not represented in the schema, they will be retained by default. If you would like to remove those extra values on form submission, you may need to set the `omitExtraData` and/or `liveOmit` props.
+:::note
+
+If there are fields in the `formData` that are not represented in the schema, they will be retained by default. If you would like to remove those extra values on form submission, you may need to set the `omitExtraData` and/or `liveOmit` props.
+
+:::
 
 When `onSubmit` returns a promise, the form ignores another submit until that promise settles, and meanwhile the submit button gets `pending` and `aria-disabled`.
 When the promise rejects, the form's own copy of it is reported as an unhandled rejection, even if you handle the promise you return, so catch errors inside `onSubmit` and return a promise that resolves.

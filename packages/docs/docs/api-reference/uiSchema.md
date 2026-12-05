@@ -230,7 +230,11 @@ The `ui:options` property cannot be nested inside itself and thus is the last ex
 
 All the properties that follow can be specified in the `uiSchema` in either of the two equivalent ways.
 
-> NOTE: The properties specific to array items can be found [here](../json-schema/arrays.md#array-item-uischema-options). For advanced dynamic UI schema capabilities for array items, see the [Dynamic UI Schema Examples](./dynamic-ui-schema-examples.md).
+:::note
+
+The properties specific to array items are listed under [Array item uiSchema options](../json-schema/arrays.md#array-item-uischema-options). For advanced dynamic UI schema capabilities for array items, see the [Dynamic UI Schema Examples](./dynamic-ui-schema-examples.md).
+
+:::
 
 ### widget
 
@@ -443,7 +447,11 @@ export default function App() {
 The `ui:disabled` uiSchema directive will disable all child widgets from a given field.
 On an array item, it disables the item's move, copy and remove buttons too, see [Disabling specific items](../json-schema/arrays.md#disabling-specific-items).
 
-> Note: If you're wondering about the difference between a `disabled` field and a `readonly` one: Marking a field as read-only will render it greyed out, but its text value will be selectable. Disabling it will prevent its value to be selected at all.
+:::note
+
+If you're wondering about the difference between a `disabled` field and a `readonly` one: Marking a field as read-only will render it greyed out, but its text value will be selectable. Disabling it will prevent its value to be selected at all.
+
+:::
 
 ### enableMarkdownInDescription
 
@@ -611,9 +619,13 @@ export default function App() {
 
 The `ui:emptyValue` uiSchema directive provides the value to store whenever a field is blank — whether it was emptied by typing, by clicking the `ui:allowClearTextInputs` clear button, was never filled in on initial render, or is blank again after a form reset. It defaults to `undefined`, which omits the field from the form data entirely.
 
-> Note: because it now populates untouched fields too, `ui:emptyValue` can change what validation reports for a field the user never interacted with. A non-empty `emptyValue` (e.g. `''`) can trip a schema constraint the field would otherwise never see — `minLength`, `pattern`, `format`, or an `enum` that doesn't include that value — on an optional field. On a schema-required field, it has the opposite effect: an `emptyValue` present from the first render satisfies `required` even though the user never entered anything, so pair it with a schema constraint (like `minLength`) if an effectively-empty value shouldn't be allowed to pass as complete.
->
-> Note: for array items, the plain-object and array (per-tuple-position) forms of `uiSchema.items` are both applied when computing defaults (including a `minItems` filler item or a new row added via the array's "Add" button, which uses `uiSchema.additionalItems` instead when it's added past a fixed/tuple `items` schema; an item at a `prefixItems` position uses its `uiSchema.prefixItems` entry); the dynamic `(itemData, index, formContext) => UiSchema` function form can't be resolved before there's item data to call it with, so it's ignored for that purpose (it still works normally for rendering existing items).
+:::note
+
+Because it populates untouched fields too, `ui:emptyValue` can change what validation reports for a field the user never interacted with. A non-empty `emptyValue` (e.g. `''`) can trip a schema constraint the field would otherwise never see — `minLength`, `pattern`, `format`, or an `enum` that doesn't include that value — on an optional field. On a schema-required field, it has the opposite effect: an `emptyValue` present from the first render satisfies `required` even though the user never entered anything, so pair it with a schema constraint (like `minLength`) if an effectively-empty value shouldn't be allowed to pass as complete.
+
+For array items, the plain-object and array (per-tuple-position) forms of `uiSchema.items` are both applied when computing defaults (including a `minItems` filler item or a new row added via the array's "Add" button, which uses `uiSchema.additionalItems` instead when it's added past a fixed/tuple `items` schema; an item at a `prefixItems` position uses its `uiSchema.prefixItems` entry); the dynamic `(itemData, index, formContext) => UiSchema` function form can't be resolved before there's item data to call it with, so it's ignored for that purpose (it still works normally for rendering existing items).
+
+:::
 
 ### enumDisabled
 
@@ -730,7 +742,7 @@ const uiSchema: UiSchema = {
 };
 ```
 
-![](https://i.imgur.com/scJUuZo.png)
+![A Password field with its input masked as dots and the help text "Hint: Make it strong!" below it](./password-widget-help.png)
 
 `ui:help` also accepts a `ReactElement`, which is rendered as-is; for markup in a string, use `ui:enableMarkdownInHelp`.
 
@@ -775,9 +787,13 @@ const uiSchema: UiSchema = {
 };
 ```
 
-> Note: `ui:initialValue` is applied as an ordinary default, the same way `schema.default` is, so it comes back after the field is cleared (`onChange` storing `undefined` re-triggers default computation, which reapplies it) rather than leaving the field genuinely empty. If a field needs to be clearable, pair `ui:initialValue` with a distinct [`ui:emptyValue`](#emptyvalue) rather than relying on it alone.
->
-> The same [array-items caveat as `ui:emptyValue`](#emptyvalue) applies to array items too.
+:::note
+
+`ui:initialValue` is applied as an ordinary default, the same way `schema.default` is, so it comes back after the field is cleared (`onChange` storing `undefined` re-triggers default computation, which reapplies it) rather than leaving the field genuinely empty. If a field needs to be clearable, pair `ui:initialValue` with a distinct [`ui:emptyValue`](#emptyvalue) rather than relying on it alone.
+
+The same [array-items caveat as `ui:emptyValue`](#emptyvalue) applies to array items too.
+
+:::
 
 ### inputType
 
@@ -973,7 +989,11 @@ export default function App() {
 The `ui:readonly` uiSchema directive will mark all child widgets from a given field as read-only. This is equivalent to setting the `readOnly` property in the schema.
 On an array item, either one disables the item's move, copy and remove buttons too, see [Disabling specific items](../json-schema/arrays.md#disabling-specific-items).
 
-> Note: If you're wondering about the difference between a `disabled` field and a `readonly` one: Marking a field as read-only will render it greyed out, but its text value will be selectable. Disabling it will prevent its value to be selected at all.
+:::note
+
+If you're wondering about the difference between a `disabled` field and a `readonly` one: Marking a field as read-only will render it greyed out, but its text value will be selectable. Disabling it will prevent its value to be selected at all.
+
+:::
 
 ### required
 
@@ -1155,7 +1175,11 @@ const uiSchema: UiSchema = {
 };
 ```
 
-> NOTE: Because the third element in the `schema` does not have an associated element in the `uiSchema`, it will keep its original title.
+:::note
+
+Because the third element in the `schema` does not have an associated element in the `uiSchema`, it will keep its original title.
+
+:::
 
 ### oneOf
 
@@ -1196,7 +1220,11 @@ const uiSchema: UiSchema = {
 };
 ```
 
-> NOTE: As in the [`anyOf`](#anyof) example, the third element keeps its original title.
+:::note
+
+As in the [`anyOf`](#anyof) example, the third element keeps its original title.
+
+:::
 
 ## Theme Options
 
