@@ -310,7 +310,9 @@ Canceling the click also:
 - stops Enter pressed in a field, which clicks the button;
 - keeps the browser's constraint validation from running.
 
-`FormRef.submit()` doesn't click the button, so check `getStatus().dirty` before calling it. While a save is pending, the form marks the button `aria-disabled` and cancels its click whatever you pass, and still calls your `onClick`:
+`FormRef.submit()` doesn't click the button, so check `getStatus().dirty` before calling it. While a save is pending, the form marks the button `aria-disabled` and cancels its click whatever you pass, and still calls your `onClick`.
+
+A form that does this:
 
 ```tsx
 function PersonForm({ person }: { person: Person }) {

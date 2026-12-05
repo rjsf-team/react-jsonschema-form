@@ -245,8 +245,10 @@ export default function App() {
 
 No single field can render every type, so a field whose schema allows more than one type renders the field of one of them:
 
-- the first listed type that JSON Schema defines, other than `null`;
-- or, when only one listed type has the `ui:widget` the field names, that type.
+- the first listed type that JSON Schema defines, other than `null`,
+- unless only one listed type has the `ui:widget` the field names: then that type.
+
+A select, an `enum` or constant `oneOf`/`anyOf` options, is the exception: its options fix its values, so one whose type list names several types other than `null` renders as a string select, which keeps each option's value as it is.
 
 By default the other types can't be entered.
 Turning on the [`useFallbackUiForUnsupportedType`](../api-reference/form-props.md#usefallbackuiforunsupportedtype) prop renders such a field with a selector of exactly the types the schema allows, alongside the field for the type currently selected.

@@ -782,9 +782,9 @@ A change to the status alone fires no `onChange`:
 - A blur that only touches a field fires none. The next event carries it.
 - A prop change that moves the baseline with the data fires none either, so read `getStatus()` after one.
 
-`submitCount` counts the submits that reach the form, including one the form ignores while a promise `onSubmit` returned is pending. A submit that the browser's constraint validation blocks isn't counted unless `noHtml5Validate` is set. While a promise is pending, though, a click on the form's own submit button, Enter in a field that clicks it, and `submit()` are counted even without it, since the form ignores them before that validation would run.
+`submitCount` counts the submits that reach the form, including one the form ignores while a promise `onSubmit` returned is pending. A submit that the browser's constraint validation blocks isn't counted unless `noHtml5Validate` is set. While a promise is pending, though, a click on the form's own submit button, Enter in a field that clicks it, and `submit()` are counted even without `noHtml5Validate`, since the form ignores them before that validation would run.
 
-It will also receive, as the second argument, the `id` of the field which experienced the change.
+`onChange` also receives, as the second argument, the `id` of the field which experienced the change.
 Generally, this will be the `id` of the field for which input data is modified.
 In the case of adding/removing of new fields in arrays or objects with `additionalProperties` or `patternProperties` and the rearranging of items in arrays, the `id` will be that of the array or object itself, rather than the item/field being added, removed or moved.
 
