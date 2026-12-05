@@ -1976,13 +1976,15 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     }
     // `mergeSchemas()` lets the branch's replace a boolean, and its `true` replace a schema or a tuple, where an item has
     // to meet both. An `additionalItems` beside an `items` that is no tuple describes no item, so it is left out, as is
-    // the field's beside no `items`, while the branch's beside none describes the items past the field's tuple. An
+    // the field's beside no `items`. The branch's beside none is validated apart from the field's tuple, so a boolean
+    // there is left out too, while its schema is met with the field's for the options the two offer merged. An
     // `unevaluatedItems` is met alike where `branch` is `nested`, as neither then sees what the other's schema evaluates
     for (const keyword of [ITEMS_KEY, ADDITIONAL_ITEMS_KEY, ...(nested ? [UNEVALUATED_ITEMS_KEY] : [])]) {
       const rests = [own, branch].map((schema, at): unknown => {
         const items: unknown = Reflect.get(schema, ITEMS_KEY);
-        const describesNone = !Array.isArray(items) && (at === 0 || items !== undefined);
-        return keyword === ADDITIONAL_ITEMS_KEY && describesNone ? undefined : Reflect.get(schema, keyword);
+        const rest: unknown = Reflect.get(schema, keyword);
+        const describesNone = !Array.isArray(items) && (at === 0 || items !== undefined || typeof rest === 'boolean');
+        return keyword === ADDITIONAL_ITEMS_KEY && describesNone ? undefined : rest;
       });
       if (rests.every((rest) => rest !== undefined)) {
         if (rests.some((rest) => typeof rest === 'boolean')) {

@@ -2644,10 +2644,35 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         { items: tupleString, additionalItems: false, if: true, then: { items: [{}] } },
         { items: [{}] },
       ],
+      [
+        "a then's false beside no items",
+        { items: [tupleString], if: true, then: { additionalItems: false } },
+        { items: [tupleString] },
+      ],
     ])('leaves out an additionalItems only one side declares where it is %s', (_, declared, expected) => {
       const met = retrieved({ type: 'array', ...declared }, ['x']);
       expect(met).toMatchObject(expected);
       expect(met).not.toHaveProperty('additionalItems');
+    });
+    it("keeps the field's additionalItems past its tuple where a then's false sits beside no items", () => {
+      const schema: RJSFSchema = {
+        type: 'array',
+        items: [tupleString],
+        additionalItems: tupleNumber,
+        if: true,
+        then: { additionalItems: false },
+      };
+      expect(retrieved(schema, ['x']).additionalItems).toEqual(tupleNumber);
+    });
+    it("keeps a property's additionalItems past its tuple where a parent's then's false sits beside no items", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { p: { type: 'array', items: [tupleString], additionalItems: tupleNumber } },
+        if: true,
+        then: { properties: { p: { additionalItems: false } } },
+      };
+      const p = retrieveProperty(testValidator, retrieved(schema, { p: ['x'] }), 'p', schema, ['x']);
+      expect(p).toMatchObject({ items: [tupleString], additionalItems: tupleNumber });
     });
     it("keeps only a then's additionalItems schema where the field's sits beside an items that is no tuple", () => {
       const schema: RJSFSchema = {
