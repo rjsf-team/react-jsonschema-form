@@ -1,4 +1,4 @@
-import { getByPath, retrieveSchema } from '../../../src/index.ts';
+import { getByPath } from '../../../src/index.ts';
 import type { RJSFSchema } from '../../../src/index.ts';
 import replaceEqualDeep from '../../../src/replaceEqualDeep.ts';
 import parseSchemaGraph from '../../../src/schema/graph/parseSchemaGraph.ts';
@@ -9,6 +9,7 @@ import {
   rootProvenance,
   stamp,
 } from '../../../src/schema/graph/provenance.ts';
+import { retrieveSchema } from '../../../src/schema/index.ts';
 import { retrievedRootOf } from '../../../src/schema/retrieveSchema.ts';
 import getTestValidator from '../../testUtils/getTestValidator.ts';
 

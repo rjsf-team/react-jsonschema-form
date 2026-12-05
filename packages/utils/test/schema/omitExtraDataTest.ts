@@ -1,14 +1,6 @@
-import {
-  createSchemaUtils,
-  getClosestMatchingOption,
-  isObject,
-  noop,
-  omitExtraData,
-  PATTERN_PROPERTIES_KEY,
-  PINNED_TYPE_FLAG,
-  retrieveSchema,
-} from '../../src/index.ts';
+import { createSchemaUtils, isObject, noop, PATTERN_PROPERTIES_KEY, PINNED_TYPE_FLAG } from '../../src/index.ts';
 import type { FormFieldState, RJSFMarkedSchema, RJSFSchema } from '../../src/index.ts';
+import { getClosestMatchingOption, omitExtraData, retrieveSchema } from '../../src/schema/index.ts';
 import { isValueEmpty } from '../../src/schema/omitExtraData.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
 import { DEPENDENCY_SPELLINGS } from '../testUtils/dependencySpellings.ts';

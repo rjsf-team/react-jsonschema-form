@@ -1,7 +1,12 @@
 # Quickstart
 
 Let's walk through setup of a form after installing the dependency properly.
-NOTE: The `Form` requires you to provide a `validator` implementation. We recommend the one from `@rjsf/validator-ajv8`.
+
+:::note
+
+The `Form` requires you to provide a `validator` implementation. We recommend the one from `@rjsf/validator-ajv8`.
+
+:::
 
 ## Form schema
 
@@ -142,7 +147,11 @@ export default function App() {
 }
 ```
 
-> Note: If your form has a single field, pass a single value to `initialFormData`. ex: `initialFormData="Charlie"`
+:::note
+
+If your form has a single field, pass a single value to `initialFormData`. ex: `initialFormData="Charlie"`
+
+:::
 
 The form reads `initialFormData` when it mounts, so a parent re-rendering with it leaves the user's edits in place.
 

@@ -23,6 +23,8 @@ Before, the branch's tuple replaced the field's own, so the form rendered and fi
 With this schema and the form data `{ mode: 'short' }`, `p` rendered one row, Short name, and `getDefaultFormState()` filled `p: [undefined]`. It now renders Short name and Age, and fills `p: [undefined, undefined]`:
 
 ```ts
+import { RJSFSchema } from '@rjsf/utils';
+
 const schema: RJSFSchema = {
   type: 'object',
   properties: {
@@ -44,6 +46,8 @@ To keep a shorter tuple, close the branch's tuple with `additionalItems: false`,
 A branch that also declares `additionalItems` can't be closed this way. The rows past its tuple were additional items and are now positions of the field's tuple, so they read `uiSchema.items` at their index where they read `uiSchema.additionalItems`, and they no longer offer Remove. Move the entry to each of those positions:
 
 ```ts
+import { RJSFSchema } from '@rjsf/utils';
+
 const schema: RJSFSchema = {
   type: 'array',
   items: [
@@ -64,6 +68,8 @@ const schema: RJSFSchema = {
 A branch's longer tuple changes the form too. With this schema, the branch's second position was retrieved as `{ title: 'Width' }` and `getDefaultFormState()` filled `[undefined, undefined]`. It is now retrieved as `{ type: 'number', default: 3, title: 'Width' }` and renders as a number field, and `getDefaultFormState()` fills `[undefined, 3]`. The validator already rejected anything but a number there:
 
 ```ts
+import { RJSFSchema } from '@rjsf/utils';
+
 const schema: RJSFSchema = {
   type: 'array',
   items: [{ type: 'string', title: 'Label' }],

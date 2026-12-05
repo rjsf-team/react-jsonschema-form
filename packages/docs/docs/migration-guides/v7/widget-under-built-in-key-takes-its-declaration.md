@@ -22,13 +22,13 @@ related: [label-and-title-ids-move-to-spans, widget-reads-the-presentation-plan]
 
 - One that renders a single control under its `id` and spreads neither is declared `labelledBy: 'for'` under its key, to keep the label's `for`:
 
-  ```tsx
+  ```tsx skip-check
   <Form widgets={{ CheckboxesWidget: MyCheckboxes }} presentation={{ widgets: { CheckboxesWidget: { labelledBy: 'for' } } }} />
   ```
 
 - One that draws its own label, such as a date picker registered as `AltDateWidget`, is declared `label: 'self'` under its key, so the template draws no second label:
 
-  ```tsx
+  ```tsx skip-check
   <Form widgets={{ AltDateWidget: MyDatePicker }} presentation={{ widgets: { AltDateWidget: { label: 'self' } } }} />
   ```
 
@@ -36,14 +36,14 @@ Some themes add declarations of their own:
 
 - `@rjsf/antd` declares its `RangeWidget` `labelledBy: 'aria-labelledby'`, since a `for` reaches only the slider's root and not its handle, so a widget of your own registered as `RangeWidget` under antd takes that declaration too. A wrapper of antd's slider registered under a key of your own, or the slider itself registered under one while `RangeWidget` holds another widget, takes no declaration, so declare that key `labelledBy: 'aria-labelledby'` for its handle to be named. One passed to `ui:widget` as a component has no key to declare, so register it under one.
 
-  ```tsx
+  ```tsx skip-check
   <Form widgets={{ MySlider }} presentation={{ widgets: { MySlider: { labelledBy: 'aria-labelledby' } } }} />
   ```
 
 - `@rjsf/mantine` declares `@rjsf/core`'s `RatingWidget` `label: 'template'` and `description: 'template'`, since it draws neither. A widget of your own registered as `RatingWidget` that draws its own label is declared `label: 'self'` under that key, and one that draws its own description `description: 'self'`.
 - `@rjsf/chakra-ui`, `@rjsf/fluentui-rc` and `@rjsf/mui` declare `RatingWidget`, `AltDateWidget` and `AltDateTimeWidget` `label: 'template'`, since none of them draws a label. A widget of your own registered under one of those keys that draws its own label, such as a MUI `Rating` registered as `RatingWidget` or a date picker registered as `AltDateWidget`, is declared `label: 'self'` under its key.
 
-  ```tsx
+  ```tsx skip-check
   <Form widgets={{ RatingWidget: MyRating }} presentation={{ widgets: { RatingWidget: { label: 'self', description: 'self' } } }} />
   ```
 

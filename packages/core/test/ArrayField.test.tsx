@@ -5317,6 +5317,23 @@ describe('ArrayField', () => {
       expect(highPrioritySelect).toBeInTheDocument();
     });
 
+    it('should render the default UI for an item whose dynamic uiSchema function returns null or undefined', () => {
+      const schema: RJSFSchema = {
+        type: 'array',
+        items: { type: 'object', properties: { name: { type: 'string' } } },
+      };
+      const returns = [null, undefined, { name: { 'ui:widget': 'textarea' } }];
+      const uiSchema: UiSchema = { items: (_, index) => returns[index] };
+      const formData = [{ name: 'a' }, { name: 'b' }, { name: 'c' }];
+
+      const { node } = createFormComponent({ schema, uiSchema, initialFormData: formData });
+
+      const items = node.querySelectorAll('.rjsf-array-item');
+      expect(items[0].querySelector('input[type="text"]')).toHaveValue('a');
+      expect(items[1].querySelector('input[type="text"]')).toHaveValue('b');
+      expect(items[2].querySelector('textarea')).toHaveValue('c');
+    });
+
     it('should handle errors in dynamic uiSchema function gracefully', () => {
       const schema: RJSFSchema = {
         type: 'array',

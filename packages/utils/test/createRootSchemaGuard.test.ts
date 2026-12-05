@@ -1,5 +1,6 @@
-import { createRootSchemaGuard, retrieveSchema } from '../src/index.ts';
+import { createRootSchemaGuard } from '../src/index.ts';
 import type { RJSFSchema, ValidatorType } from '../src/index.ts';
+import { retrieveSchema } from '../src/schema/index.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';
 
 describe('createRootSchemaGuard()', () => {

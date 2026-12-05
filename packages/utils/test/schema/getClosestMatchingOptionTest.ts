@@ -1,6 +1,7 @@
-import { createSchemaUtils, getByPath, getClosestMatchingOption, isSchemaObject } from '../../src/index.ts';
+import { createSchemaUtils, getByPath, isSchemaObject } from '../../src/index.ts';
 import type { CustomMergeAllOf, RJSFSchema, SchemaContext, SchemaUtilsType } from '../../src/index.ts';
 import { calculateIndexScore, closestOption } from '../../src/schema/getClosestMatchingOption.ts';
+import { getClosestMatchingOption } from '../../src/schema/index.ts';
 import { DECLARED_ABOVE_KEY } from '../../src/schemaMarkers.ts';
 import { DEPENDENCY_SPELLINGS } from '../testUtils/dependencySpellings.ts';
 import {

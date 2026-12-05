@@ -20,19 +20,19 @@ related: [keywords-beside-a-ref-merge-as-an-allof, dependency-oneof-option-match
 
 An option whose scope declares no `properties`, as in the "at least one of" pattern, is matched by its `required` as before:
 
-```ts
+```ts skip-check
 const rootSchema: RJSFSchema = {
   type: 'object',
   properties: { email: { type: 'string' }, phone: { type: 'string' } },
   oneOf: [{ title: 'By email', required: ['email'] }, { title: 'By phone', required: ['phone'] }],
 };
-getFirstMatchingOption(context, { phone: '1' }, rootSchema.oneOf, rootSchema);
+createSchemaUtils(context, rootSchema).getFirstMatchingOption({ phone: '1' }, rootSchema.oneOf);
 // before and after: 1
 ```
 
 An option written as a `$ref`, or composed with `allOf`, is now matched as one written out in place is:
 
-```ts
+```ts skip-check
 const rootSchema: RJSFSchema = {
   definitions: {
     A: { type: 'object', properties: { a: { type: 'number' } } },
@@ -40,17 +40,13 @@ const rootSchema: RJSFSchema = {
     Base: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
   },
 };
-getFirstMatchingOption(context, { b: 1 }, [{ $ref: '#/definitions/A' }, { $ref: '#/definitions/B' }], rootSchema);
+const schemaUtils = createSchemaUtils(context, rootSchema);
+schemaUtils.getFirstMatchingOption({ b: 1 }, [{ $ref: '#/definitions/A' }, { $ref: '#/definitions/B' }]);
 // before: 0, the first option matching any object; after: 1
-getFirstMatchingOption(
-  context,
-  { kind: 'x' },
-  [
-    { type: 'object', properties: { kind: { const: 'y' } } },
-    { allOf: [{ $ref: '#/definitions/Base' }], properties: { kind: { const: 'x' } } },
-  ],
-  rootSchema,
-);
+schemaUtils.getFirstMatchingOption({ kind: 'x' }, [
+  { type: 'object', properties: { kind: { const: 'y' } } },
+  { allOf: [{ $ref: '#/definitions/Base' }], properties: { kind: { const: 'x' } } },
+]);
 // before: 0, since Base's `required` failed the second option; after: 1
 ```
 

@@ -5,7 +5,7 @@ packages: ['@rjsf/utils']
 uses: [utils-api]
 schema: []
 affects: [code]
-related: [schema-functions-take-schema-context]
+related: [schema-functions-take-schema-context, standalone-schema-functions-deprecated]
 ---
 
 ## Detect

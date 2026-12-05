@@ -31,7 +31,7 @@ Any component still fits a custom entry, alone or in a group, except a class who
 
 For an entry in a group, narrow the group first, since `isComponentType()` is false for it, then name the props on the member. A `typeof` check alone isn't enough to find the group, because what `memo()`, `forwardRef()` and `lazy()` return is an object too:
 
-```tsx
+```tsx skip-check
 const { MyGroup } = registry.templates;
 if (typeof MyGroup !== 'object' || isComponentType(MyGroup)) {
   return null;

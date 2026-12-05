@@ -30,7 +30,7 @@ Each theme declares its keys as its `globalUiOptionsKeys`, a new `ThemeProps` fi
 
 A `Form` from `@rjsf/core` handed a theme's `widgets` and `templates` directly declares none of the theme's keys, so it reads the theme's option from `ui:globalOptions` only when its `globalUiOptionsKeys` name it:
 
-```tsx
+```tsx skip-check
 import { Templates, Widgets } from '@rjsf/mui';
 
 <Form widgets={Widgets} templates={Templates} globalUiOptionsKeys={['mui']} {...props} />;

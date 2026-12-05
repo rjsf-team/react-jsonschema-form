@@ -17,7 +17,7 @@ related: []
 
 `submit()` submits the form's current value, including an edit made in the same handler, and calls `onSubmit` or `onError` before it returns:
 
-```tsx
+```tsx skip-check
 formRef.current?.setFieldValue('status', 'final');
 formRef.current?.submit(); // submits { status: 'final' }
 ```

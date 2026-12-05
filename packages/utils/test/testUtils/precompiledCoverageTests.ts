@@ -1,16 +1,18 @@
 import {
   createSchemaUtils,
-  getClosestMatchingOption,
-  getDefaultFormState,
   getDiscriminatorFieldFromSchema,
-  getFirstMatchingOption,
   isObject,
   isSchemaObject,
-  omitExtraData,
-  retrieveSchema,
   schemaKey,
 } from '../../src/index.ts';
 import type { CustomValidator, RJSFSchema, SchemaContext, ValidatorType } from '../../src/index.ts';
+import {
+  getClosestMatchingOption,
+  getDefaultFormState,
+  getFirstMatchingOption,
+  omitExtraData,
+  retrieveSchema,
+} from '../../src/schema/index.ts';
 import {
   MERGED_PATTERN_KEY_FORM_DATA,
   MERGED_PATTERN_PROPERTY_FORM_DATA,

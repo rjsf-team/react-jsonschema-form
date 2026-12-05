@@ -52,7 +52,11 @@ For arrays this is not the case. Defining an array, when a parent also defines a
 The `ArrayField` component provides a UI to add, copy, remove and reorder array items, and these buttons carry an inline SVG icon.
 If you want to provide your own icons or texts for these buttons, you can easily do so using CSS:
 
-> NOTE this only applies to the `@rjsf/core` theme
+:::note
+
+This only applies to the `@rjsf/core` theme.
+
+:::
 
 ```css
 .rjsf-button-icon {
@@ -79,7 +83,10 @@ If you want to provide your own icons or texts for these buttons, you can easily
 
 Use a ref when an action needs to read, update or submit the form programmatically. Type it as `FormRef<T>`, where `T` is your form-data type:
 
-```tsx
+```tsx skip-check
+import { useRef } from 'react';
+import { FormRef } from '@rjsf/core';
+
 const formRef = useRef<FormRef<MyData>>(null);
 ```
 
@@ -159,7 +166,7 @@ function Editor() {
 
 Use `setFieldValue(path, value)` to edit a field. The path can be a dotted string or an array of path segments. Use `''` or `[]` to replace the complete value, and pass `undefined` to clear a field. Under [`mergeDefaultsIntoFormData`](../api-reference/form-props.md#mergedefaultsintoformdata) `'useDefaultIfFormDataUndefined'`, a field with a `default` gets it back instead.
 
-```tsx
+```tsx skip-check
 // Change one field.
 formRef.current?.setFieldValue('address.city', 'Paris');
 formRef.current?.setFieldValue(['address', 'city'], 'Paris');
@@ -176,7 +183,9 @@ Use event handlers for actions such as saving, resetting and validating. Other d
 
 An existing integration may need to issue a command when props change. Use a passive `useEffect` for that synchronization. For example, a descendant receiving a stable `formRef` can validate when its supplied schema changes:
 
-```tsx
+```tsx skip-check
+import { useEffect } from 'react';
+
 useEffect(() => {
   formRef.current?.validateForm();
 }, [formRef, schema]);

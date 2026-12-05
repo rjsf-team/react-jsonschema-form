@@ -18,25 +18,26 @@ related: [retrieved-schemas-carry-rjsf-provenance-key]
 
 `retrieveSchema()` merges the schema's own `$ref`, `allOf`, `if`/`then`/`else`, `dependencies` and the patterns its properties match, as before. A `$ref` nested under `properties`, `items` or an `anyOf`/`oneOf` option is no longer resolved in place. It is handed out as written:
 
-```ts
+```ts skip-check
 const rootSchema = {
   definitions: { address: { type: 'object', properties: { city: { type: 'string' } } } },
   type: 'object',
   properties: { home: { $ref: '#/definitions/address' } },
 };
-const retrieved = retrieveSchema(context, rootSchema, rootSchema);
+const schemaUtils = createSchemaUtils(context, rootSchema);
+const retrieved = schemaUtils.retrieveSchema(rootSchema);
 // Before: retrieved.properties.home is the address definition, with its `properties`
 // After: retrieved.properties.home is `{ $ref: '#/definitions/address' }`
-const home = retrieveSchema(context, retrieved.properties.home, rootSchema);
+const home = schemaUtils.retrieveSchema(retrieved.properties.home);
 // home is the address definition, with its `properties`
 ```
 
 Retrieve the nested subschema again before you read it:
 
 ```diff
- const retrieved = retrieveSchema(context, schema, rootSchema, formData);
+ const retrieved = schemaUtils.retrieveSchema(schema, formData);
 -const city = retrieved.properties.home.properties.city;
-+const home = retrieveSchema(context, retrieved.properties.home, rootSchema, formData?.home);
++const home = schemaUtils.retrieveSchema(retrieved.properties.home, formData?.home);
 +const city = home.properties.city;
 ```
 

@@ -39,6 +39,11 @@ describe('getItemUiSchemaForItem()', () => {
     });
   });
 
+  it.each([null, undefined])('returns undefined when the uiSchema.items function returns %s', (returned) => {
+    const uiSchema: UiSchema = { items: () => returned };
+    expect(getItemUiSchemaForItem(uiSchema, {}, 0)).toBeUndefined();
+  });
+
   describe('given the array schema', () => {
     const fromFunction: UiSchema = { 'ui:widget': 'textarea' };
     const firstUiSchema: UiSchema = { 'ui:initialValue': 'first' };

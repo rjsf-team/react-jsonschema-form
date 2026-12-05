@@ -1,13 +1,12 @@
+import { ADDITIONAL_PROPERTY_FLAG, getByPath } from '../src/index.ts';
+import type { FieldFill, RJSFSchema, SchemaContext } from '../src/index.ts';
 import {
-  ADDITIONAL_PROPERTY_FLAG,
   childFillOf,
-  getByPath,
   getDefaultFormState,
   getFieldDefault,
   getFilledDefault,
   retrieveSchema,
-} from '../src/index.ts';
-import type { FieldFill, RJSFSchema, SchemaContext } from '../src/index.ts';
+} from '../src/schema/index.ts';
 import { check } from './schema/graph/miniValidator.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';
 

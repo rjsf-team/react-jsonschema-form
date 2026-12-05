@@ -17,10 +17,11 @@ related: [selected-option-stays-while-you-type, custom-validator-isvalid-must-no
 
 `getClosestMatchingOption()` returns an option the data matches whenever one does, and some option whenever there are options. A tie among options the data matches goes to the one holding each key its scope requires and taking the most keys the data holds, named under its `properties` or allowed as extra keys. A tied `selectedOption` written in the list keeps the tie. One a merge of lists built, as a `then` list merged with the field's own builds its pairs or a `customMergeAllOf` merges two or more lists an `allOf` brings together, keeps it only where it ranks as well. Where no option matches the data, a tie goes to the `selectedOption` when there is one, and to the first candidate otherwise. A `selectedOption` past the options is ignored. A property holding an `anyOf`/`oneOf` of its own adds the score of the option picked among those, plus one where the data matches it, where it used to add that option's index.
 
-```ts
-getClosestMatchingOption(context, rootSchema, undefined, [{ type: 'string' }, { type: 'number' }]);
+```ts skip-check
+const schemaUtils = createSchemaUtils(context, rootSchema);
+schemaUtils.getClosestMatchingOption(undefined, [{ type: 'string' }, { type: 'number' }]);
 // Before: -1. After: 0
-getClosestMatchingOption(context, rootSchema, undefined, [{ type: 'string' }, { type: 'number' }], 2);
+schemaUtils.getClosestMatchingOption(undefined, [{ type: 'string' }, { type: 'number' }], 2);
 // Before: 2, an index past the options. After: 0
 ```
 

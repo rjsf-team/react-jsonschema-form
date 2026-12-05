@@ -5,7 +5,6 @@ import {
   noop,
   renderedOptionsUiSchema,
   resolveUiSchema,
-  retrieveSchema,
   RJSF_REF_KEY,
   UI_DEFINITION_ORIGIN_KEY,
 } from '../src/index.ts';
@@ -18,6 +17,7 @@ import type {
   UiSchemaDefinitions,
   ValidatorType,
 } from '../src/index.ts';
+import { retrieveSchema } from '../src/schema/index.ts';
 import looseSchema from './schema/graph/looseSchema.ts';
 import { DEPENDENCY_SPELLINGS } from './testUtils/dependencySpellings.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';
