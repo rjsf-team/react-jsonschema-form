@@ -105,7 +105,7 @@ const uiSchema: UiSchema = {
 
 or a string value from the `Registry` :
 
-```tsx skip-check
+```tsx
 import { UiSchema } from '@rjsf/utils';
 
 const uiSchema: UiSchema = {
@@ -189,7 +189,7 @@ const uiSchema: UiSchema = {
 
 or a string value from the `Registry` :
 
-```tsx skip-check
+```tsx
 import { UiSchema } from '@rjsf/utils';
 
 const uiSchema: UiSchema = {
@@ -357,7 +357,7 @@ const uiSchema: UiSchema = {
 
 or a string value from the `Registry` :
 
-```tsx skip-check
+```tsx
 import { UiSchema } from '@rjsf/utils';
 
 const uiSchema: UiSchema = {
@@ -859,7 +859,7 @@ const uiSchema: UiSchema = {
 
 or a string value from the `Registry` :
 
-```tsx skip-check
+```tsx
 import { UiSchema } from '@rjsf/utils';
 
 const uiSchema: UiSchema = {
@@ -1113,7 +1113,7 @@ const uiSchema: UiSchema = {
 
 or a string value from the `Registry` :
 
-```tsx skip-check
+```tsx
 import { UiSchema } from '@rjsf/utils';
 
 const uiSchema: UiSchema = {

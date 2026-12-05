@@ -1,3 +1,4 @@
+import { createElement } from 'react';
 import type { ButtonHTMLAttributes } from 'react';
 
 import type {
@@ -434,6 +435,27 @@ describe('StrictUiSchema (vocabulary narrowing)', () => {
 
     expect(viaPrefix.bio?.['ui:placeholder']).toBe('Tell us about yourself');
     expect(viaOptions.bio?.['ui:options']?.placeholder).toBe('Tell us about yourself');
+  });
+
+  it("accepts a registered template's name, null and an items function returning null or undefined in a StrictUiSchema", () => {
+    type Checked = StrictUiSchema<ExampleChecks, { bio: string; tags: string[] }>;
+
+    const ui: Checked = {
+      'ui:ObjectFieldTemplate': 'MyObjectFieldTemplate',
+      'ui:GridTemplate': null,
+      bio: { 'ui:options': { FieldTemplate: 'MyFieldTemplate' }, 'ui:FieldTemplate': null },
+      tags: { items: (_, index) => (index === 0 ? null : undefined), 'ui:CyclicSchemaExpandTemplate': 'MyCyclic' },
+    };
+
+    expect(ui['ui:ObjectFieldTemplate']).toBe('MyObjectFieldTemplate');
+  });
+
+  it('types every template getTemplate() honours, also those the open UiSchema leaves open', () => {
+    // @ts-expect-error: TS2322, an element is not a template
+    const ui: StrictUiSchema<ExampleChecks, { bio: string }> = { 'ui:MultiSchemaFieldTemplate': createElement('div') };
+    const open: UiSchema<{ bio: string }> = { 'ui:MultiSchemaFieldTemplate': createElement('div') };
+
+    expect(open['ui:MultiSchemaFieldTemplate']).toEqual(ui['ui:MultiSchemaFieldTemplate']);
   });
 
   it('still type-checks the fixed keys of a field whose shape also has an index signature (additionalProperties)', () => {

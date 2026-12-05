@@ -3619,7 +3619,7 @@ describe('SchemaField', () => {
 
     describe('template-override warnings from SchemaField', () => {
       const consoleWarnSuppression = setupConsoleWarnSuppression();
-      const typo = 'Typo' as unknown as UiSchema['ui:FieldTemplate'];
+      const typo = 'Typo';
 
       it('warns once for an invalid ui:FieldTemplate, naming the field, and renders the default', () => {
         createFormComponent({
@@ -3657,8 +3657,8 @@ describe('SchemaField', () => {
             ],
           },
           uiSchema: {
-            'ui:FieldTemplate': 'Typo' as unknown as UiSchema['ui:FieldTemplate'],
-            anyOf: [{ 'ui:FieldTemplate': 'Typo' as unknown as UiSchema['ui:FieldTemplate'] }],
+            'ui:FieldTemplate': 'Typo',
+            anyOf: [{ 'ui:FieldTemplate': 'Typo' }],
           },
           initialFormData: { b: 'x' },
         });
@@ -3687,7 +3687,7 @@ describe('SchemaField', () => {
             ],
           },
           uiSchema: {
-            anyOf: [{ 'ui:FieldTemplate': 'Typo' as unknown as UiSchema['ui:FieldTemplate'] }],
+            anyOf: [{ 'ui:FieldTemplate': 'Typo' }],
           },
           initialFormData: { b: 'x' },
         });
@@ -3711,8 +3711,8 @@ describe('SchemaField', () => {
             ],
           },
           uiSchema: {
-            'ui:FieldTemplate': 'Parent' as unknown as UiSchema['ui:FieldTemplate'],
-            anyOf: [{ 'ui:FieldTemplate': 'Option' as unknown as UiSchema['ui:FieldTemplate'] }],
+            'ui:FieldTemplate': 'Parent',
+            anyOf: [{ 'ui:FieldTemplate': 'Option' }],
           },
           initialFormData: { b: 'x' },
         });
@@ -3734,8 +3734,8 @@ describe('SchemaField', () => {
           uiSchema: {
             anyOf: [
               {
-                'ui:FieldTemplate': 'Outer' as unknown as UiSchema['ui:FieldTemplate'],
-                anyOf: [{ 'ui:FieldTemplate': 'Inner' as unknown as UiSchema['ui:FieldTemplate'] }],
+                'ui:FieldTemplate': 'Outer',
+                anyOf: [{ 'ui:FieldTemplate': 'Inner' }],
               },
             ],
           },
@@ -4014,9 +4014,9 @@ describe('SchemaField', () => {
           uiSchema: {
             'ui:definitions': {
               '#/$defs/A': { b: { 'ui:options': { FieldTemplate: typo } } },
-              '#/$defs/B': { 'ui:FieldTemplate': 'Inner' as unknown as typeof typo },
+              '#/$defs/B': { 'ui:FieldTemplate': 'Inner' },
             },
-            a: { b: { 'ui:FieldTemplate': 'AlsoBad' as unknown as typeof typo } },
+            a: { b: { 'ui:FieldTemplate': 'AlsoBad' } },
           },
         });
 
@@ -4279,7 +4279,7 @@ describe('SchemaField', () => {
           },
           uiSchema: {
             additionalProperties: {
-              anyOf: [{ 'ui:FieldTemplate': 'Typo' as unknown as UiSchema['ui:FieldTemplate'] }],
+              anyOf: [{ 'ui:FieldTemplate': 'Typo' }],
             },
           },
           initialFormData: { k1: { b: 'x' }, k2: { b: 'y' } },
