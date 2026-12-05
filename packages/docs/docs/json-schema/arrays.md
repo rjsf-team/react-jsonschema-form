@@ -7,6 +7,7 @@ Arrays are defined with a type equal to `array`, and array items' schemas are sp
 Arrays of a single field type can be specified as follows:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -27,6 +28,7 @@ export default function App() {
 Arrays of objects can be specified as follows:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -52,6 +54,7 @@ export default function App() {
 To specify a uiSchema that applies to array items, specify the uiSchema value within the `items` property:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -73,7 +76,11 @@ export default function App() {
 }
 ```
 
-> NOTE: The `items` property in `uiSchema` can also accept a function for dynamic UI schema generation based on array item data. See [Dynamic UI Schema Examples](../api-reference/dynamic-ui-schema-examples.md) for advanced use cases.
+:::note
+
+The `items` property in `uiSchema` can also accept a function for dynamic UI schema generation based on array item data. See [Dynamic UI Schema Examples](../api-reference/dynamic-ui-schema-examples.md) for advanced use cases.
+
+:::
 
 ### Disabling specific items
 
@@ -81,6 +88,8 @@ The `items` function can disable an item, or make it read-only, from the item's 
 Its move, copy and remove buttons are disabled with it:
 
 ```tsx
+import { UiSchema } from '@rjsf/utils';
+
 const uiSchema: UiSchema = {
   items: (item: { locked?: boolean } | undefined) => (item?.locked ? { 'ui:disabled': true } : {}),
 };
@@ -94,6 +103,7 @@ The other items keep their buttons, so moving one of them past a locked index, o
 The `additionalItems` keyword allows the user to add additional items of a given schema. For example:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -119,6 +129,7 @@ The form renders a field for each position, which can't be moved or removed, and
 The uiSchema mirrors the schema: `uiSchema.prefixItems` holds one entry per position, and `uiSchema.items` applies to the rows past them.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8/2020';
 
@@ -147,6 +158,7 @@ The form reads it there as it reads the keyword it stands in for: a schema rende
 Their uiSchema is the one of the items past the tuple: `uiSchema.items` beside `prefixItems`, and `uiSchema.additionalItems` beside a tuple `items`.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import { customizeValidator } from '@rjsf/validator-ajv8';
 import Ajv2020 from 'ajv/dist/2020';
@@ -190,6 +202,7 @@ They can also be overridden on a per-field basis inside a `ui:options` block as 
 Array items are orderable by default, and react-jsonschema-form renders move up/down buttons alongside them. The uiSchema `orderable` options allows you to disable ordering:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -216,6 +229,7 @@ export default function App() {
 If either `items` or `additionalItems` contains a schema object, an add button for new items is shown by default (beside `prefixItems`, only `items` counts). An [`unevaluatedItems`](#the-unevaluateditems-keyword) holding a schema object shows it too where it describes the items past a tuple. You can turn this off with the `addable` option in `uiSchema`:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -243,6 +257,7 @@ A copy button is **NOT** shown by default for an item if `items` contains a sche
 You can turn this **ON** with the `copyable` option in `uiSchema`. In an array with fixed `items`, it shows only from the last fixed item on, since a copy goes below its item and would push the fixed items after it into positions of another schema:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -269,6 +284,7 @@ export default function App() {
 A remove button is shown by default for an item if `items` contains a schema object, or the item is an `additionalItems` instance. You can turn this off with the `removable` option in `uiSchema`:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -295,6 +311,7 @@ export default function App() {
 An item's buttons are titled `Move up`, `Move down`, `Copy` and `Remove` by default, and screen readers announce those titles as the buttons' names, so every item in the list has buttons with the same names. Set `itemLabel` to the property of each item that names it, and the item's buttons are titled after it instead, such as `Remove report.pdf`:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -340,6 +357,7 @@ The default behavior for array fields is a list of text inputs with add/remove b
 Example:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -361,6 +379,7 @@ export default function App() {
 By default, this will render a multiple select box. If you prefer a list of checkboxes, just set the uiSchema `ui:widget` directive to `checkboxes` for that field:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -390,13 +409,15 @@ In addition to [ArrayFieldTemplate](../advanced-customization/custom-templates.m
 Example:
 
 ```tsx
-import { RJSFSchema, UiSchema } from '@rjsf/utils';
+import Form from '@rjsf/core';
+import { RJSFSchema, UiSchema, WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
-const CustomSelectComponent = (props) => {
+const CustomSelectComponent = (props: WidgetProps) => {
+  const items = Array.isArray(props.value) ? props.value : [];
   return (
     <select>
-      {props.value.map((item, index) => (
+      {items.map((item, index) => (
         <option key={index} id='custom-select'>
           {item}
         </option>
@@ -433,6 +454,7 @@ Note that when an array property is marked as `required`, an empty array is cons
 Example:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -459,6 +481,7 @@ You can also specify the maximum number of items in an array using the `maxItems
 By default, checkboxes are stacked. If you prefer them inline, set the `inline` property to `true`:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 

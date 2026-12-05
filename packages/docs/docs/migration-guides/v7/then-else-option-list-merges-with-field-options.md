@@ -26,7 +26,7 @@ A field a parent's `allOf` entry declares is conjoined with the branch's declara
 
 An option both lists hold, equal but for its annotations, is offered alone, so a branch narrowing the field's list to some of its options, or relabelling them, offers just those. An option that only names a definition by `$ref` is read as that definition, so one written inline beside it in the other list repeats it. See [An option both lists hold is offered alone](./option-both-lists-hold-is-offered-alone.md).
 
-```ts
+```ts skip-check
 const schema: RJSFSchema = {
   type: 'object',
   oneOf: [

@@ -29,7 +29,7 @@ A list an option of each list holds, such as an `anyOf` in each, is narrowed the
 
 A field whose lists sit only in `allOf` entries is narrowed the same way. It has no list of its own, so its `uiSchema.oneOf`/`anyOf` entries describe the options left by position and have to be rewritten for them.
 
-```ts
+```ts skip-check
 const A: RJSFSchema = { title: 'A', properties: { a: { type: 'string' } } };
 const B: RJSFSchema = { title: 'B', properties: { b: { type: 'string' } } };
 const C: RJSFSchema = { title: 'C', properties: { c: { type: 'string' } } };

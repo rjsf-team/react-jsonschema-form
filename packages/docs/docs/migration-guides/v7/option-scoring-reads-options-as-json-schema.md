@@ -20,7 +20,7 @@ related: [keywords-beside-a-ref-merge-as-an-allof, dependency-oneof-option-match
 
 An option whose scope declares no `properties`, as in the "at least one of" pattern, is matched by its `required` as before:
 
-```ts
+```ts skip-check
 const rootSchema: RJSFSchema = {
   type: 'object',
   properties: { email: { type: 'string' }, phone: { type: 'string' } },
@@ -32,7 +32,7 @@ createSchemaUtils(context, rootSchema).getFirstMatchingOption({ phone: '1' }, ro
 
 An option written as a `$ref`, or composed with `allOf`, is now matched as one written out in place is:
 
-```ts
+```ts skip-check
 const rootSchema: RJSFSchema = {
   definitions: {
     A: { type: 'object', properties: { a: { type: 'number' } } },

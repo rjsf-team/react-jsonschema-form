@@ -18,7 +18,7 @@ related: [add-buttons-titled-add-item-or-after-their-object, object-field-templa
 
 `ObjectFieldTemplateProps` has an `addButtonProps` prop, `{ title }`. It is undefined for an object with no title or name, or when `translateString` gives an empty `TranslatableString.AddNamedButton`. A custom `ObjectFieldTemplate` spreads it onto its `AddButton` to title it after the object:
 
-```tsx
+```tsx skip-check
 <AddButton id={buttonId(id, 'add')} onClick={onAddProperty} {...addButtonProps} registry={registry} />
 ```
 

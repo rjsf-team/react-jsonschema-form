@@ -18,6 +18,9 @@ related: [custom-validator-isvalid-must-not-change-data]
 `isValid()` validates a copy of the data under those options. Ajv used to write defaults and coerced values into the form's data, and delete properties from it, while the form checked a condition or an option. `validateFormData()` and `rawValidation()` still validate the data itself, so they still apply those changes.
 
 ```ts
+import { RJSFSchema } from '@rjsf/utils';
+import { customizeValidator } from '@rjsf/validator-ajv8';
+
 const validator = customizeValidator({ ajvOptionsOverrides: { useDefaults: true } });
 const schema: RJSFSchema = { type: 'object', properties: { flag: { type: 'string', default: 'on' } } };
 const formData = {};

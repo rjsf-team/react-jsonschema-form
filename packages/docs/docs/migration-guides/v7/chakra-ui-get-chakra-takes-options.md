@@ -25,7 +25,7 @@ related: [chakra-ui-applies-chakra-option, chakra-ui-chakra-option-takes-style-p
 
 A template whose props carry no `options`, such as a `FieldTemplate` or an `ObjectFieldTemplate`, merges them from its `uiSchema` first:
 
-```tsx
+```tsx skip-check
 const chakraProps = getChakra(getUiOptions(uiSchema, registry.globalUiOptions));
 ```
 

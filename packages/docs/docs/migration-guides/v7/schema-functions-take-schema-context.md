@@ -20,6 +20,15 @@ related: [get-default-form-state-takes-a-props-object, schema-utils-type-adds-co
 The `validator`, the form's `customMergeAllOf` and its `defaultFormStateBehavior` now travel together in a `SchemaContext`:
 
 ```ts
+import {
+  CustomMergeAllOf,
+  DefaultFormStateBehavior,
+  FormContextType,
+  RJSFSchema,
+  StrictRJSFSchema,
+  ValidatorType,
+} from '@rjsf/utils';
+
 interface SchemaContext<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType> {
   readonly validator: ValidatorType<S, F>;
   readonly customMergeAllOf?: CustomMergeAllOf<S>;

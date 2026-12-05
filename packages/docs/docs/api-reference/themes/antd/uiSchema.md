@@ -13,7 +13,9 @@ Note that you should have antd 4.7+ to use `'tooltip'`.
 
 The antd theme draws readOnly fields as disabled. Setting `{readonlyAsDisabled: false}` on the formContext turns that off.
 
-```tsx
+```tsx skip-check
+import Form from '@rjsf/antd';
+
 <Form
   formContext={{
     descriptionLocation: 'tooltip',
@@ -36,7 +38,7 @@ These are the `formContext` properties that you can modify to adjust the `antd` 
 - `wrapperCol`: The antd `Col` props of a field's control, defaults to `{ span: 24 }`
 - `wrapperStyle`: The style of a field's antd `Form.Item`, which holds its label and control
 
-```tsx
+```tsx skip-check
 import { generateForm, type AntdFormContext } from '@rjsf/antd';
 import type { RJSFSchema } from '@rjsf/utils';
 
@@ -53,7 +55,7 @@ You can use AntD v5 styling by wrapping your application with `StyleProvider` fr
 
 By default, `@rjsf/antd` components are using the v4 styling.
 
-```tsx
+```tsx skip-check
 import { StyleProvider } from '@ant-design/cssinjs';
 
 const Component = () => {

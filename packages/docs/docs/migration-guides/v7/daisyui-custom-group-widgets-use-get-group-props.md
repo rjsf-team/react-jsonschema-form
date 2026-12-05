@@ -22,6 +22,7 @@ The theme's built-in group widgets mark their group with `role='radiogroup'` or 
 - A group of checkboxes also hands it the `registry`, and renders the `requiredCue` it returns inside the group, so a required one is named as required.
 
 ```tsx
+import { WidgetProps } from '@rjsf/utils';
 import { getGroupAndOptionProps } from '@rjsf/daisyui';
 
 function MyRadioWidget(props: WidgetProps) {
