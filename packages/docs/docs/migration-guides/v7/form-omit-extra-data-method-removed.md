@@ -18,7 +18,7 @@ The `Form.omitExtraData()` instance method, deprecated in a prior release, has b
 
 ```diff
 -const trimmed = formRef.current.omitExtraData(formData);
-+const schemaUtils = createSchemaUtils(validator, schema);
++const schemaUtils = createSchemaUtils({ validator }, schema);
 +const trimmed = schemaUtils.omitExtraData(schema, formData);
 ```
 

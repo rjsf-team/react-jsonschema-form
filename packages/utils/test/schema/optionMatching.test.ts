@@ -1,16 +1,14 @@
+import { getValidationSchemas, ID_KEY, schemaKey } from '../../src/index.ts';
+import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
+import { calculateIndexScore } from '../../src/schema/getClosestMatchingOption.ts';
 import {
   findSelectedOptionInXxxOf,
   getClosestMatchingOption,
   getDefaultFormState,
   getFirstMatchingOption,
-  getValidationSchemas,
-  ID_KEY,
   omitExtraData,
   retrieveSchema,
-  schemaKey,
-} from '../../src/index.ts';
-import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
-import { calculateIndexScore } from '../../src/schema/getClosestMatchingOption.ts';
+} from '../../src/schema/index.ts';
 import looseSchema from './graph/looseSchema.ts';
 import { miniValidator } from './graph/miniValidator.ts';
 

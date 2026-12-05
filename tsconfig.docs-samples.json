@@ -1,0 +1,13 @@
+{
+  // The docs' ts/tsx samples, which scripts/extractDocsSamples.mts writes under the playground so every import a sample
+  // makes resolves. A program of its own, so a sample is checked the way a reader's app would compile it: without this
+  // repo's type-only import and unused-name rules, and without the tests' globals
+  "extends": "./tsconfig.typecheck-bundler.json",
+  "compilerOptions": {
+    "types": [],
+    "verbatimModuleSyntax": false,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false
+  },
+  "include": ["packages/playground/docs-samples", "packages/playground/src/vite-env.d.ts"]
+}

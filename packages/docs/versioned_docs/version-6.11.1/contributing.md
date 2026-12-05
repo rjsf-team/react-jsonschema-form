@@ -47,7 +47,7 @@ Worst case scenario when neither of those commands work, try running `pnpm run n
 
 ## Cloud builds
 
-When building in environments with limited memory, such as Netlify, it's recommended to use `pnpm run build-serial` that builds the packages serially.
+When building in environments with limited memory, it's recommended to use `pnpm run build-serial` that builds the packages serially.
 
 ## Coding style
 

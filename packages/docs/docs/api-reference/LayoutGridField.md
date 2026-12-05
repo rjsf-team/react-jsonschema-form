@@ -56,15 +56,19 @@ Complex `ui:row` definition, with additional `GridTemplate` (this example uses `
   }
 ```
 
-> NOTE: Special note about the native `className` prop values. All className values will automatically be looked up in
-> the `formContext.lookupMap` in case they have been defined using a CSS-in-JS approach. In other words, from the
-> example above, if the `Form` was constructed with a `layoutGridLookupMap` set to `{ GridRow: cssInJs.GridRowClass }`
-> then when rendered, the native `GridTemplate` will get the `className` with the value from
-> `cssInJs.GridRowClass`. This automatic lookup will happen for any of the "grid elements" when rendering with
-> `GridTemplate` props. If multiple className values are present, for example:
-> `{ className: 'GridRow GridColumn' }`, the classNames are split apart, looked up individually, and joined
-> together to form one className with the values from `cssInJs.GridRowClass` and `cssInJs.GridColumnClass`. See the
-> [example](../usage/layout-grid.md#named-lookup-support-for-classname) in the usage documentation.
+:::note
+
+All `className` values will automatically be looked up in
+the `formContext.lookupMap` in case they have been defined using a CSS-in-JS approach. In other words, from the
+example above, if the `Form` was constructed with a `layoutGridLookupMap` set to `{ GridRow: cssInJs.GridRowClass }`
+then when rendered, the native `GridTemplate` will get the `className` with the value from
+`cssInJs.GridRowClass`. This automatic lookup will happen for any of the "grid elements" when rendering with
+`GridTemplate` props. If multiple className values are present, for example:
+`{ className: 'GridRow GridColumn' }`, the classNames are split apart, looked up individually, and joined
+together to form one className with the values from `cssInJs.GridRowClass` and `cssInJs.GridColumnClass`. See the
+[example](../usage/layout-grid.md#named-lookup-support-for-classname) in the usage documentation.
+
+:::
 
 ## `ui:col`
 
@@ -131,10 +135,14 @@ uses @mui/material/Grid native props):
 }
 ```
 
-> NOTE: If a `name` prop does not exist or its value does not match any field in a schema, then it is assumed to be a
-> custom `render` component. If the `render` prop does not exist, a null render will occur. If `render` is a
-> string, its value will be looked up in the `formContext.lookupMap` first before defaulting to a null render. If the
-> resulting looked up `render` is not a function (React components are functions), then it will be a null render.
+:::note
+
+If a `name` prop does not exist or its value does not match any field in a schema, then it is assumed to be a
+custom `render` component. If the `render` prop does not exist, a null render will occur. If `render` is a
+string, its value will be looked up in the `formContext.lookupMap` first before defaulting to a null render. If the
+resulting looked up `render` is not a function (React components are functions), then it will be a null render.
+
+:::
 
 ## `ui:columns`
 
@@ -206,9 +214,13 @@ One can write this instead:
 }
 ```
 
-> NOTE: This syntax differs from `"ui:col": { "className": "col-md-6", "children": ["innerField2", "inner.grandChild3"] }` in that
-> the `ui:col` will render the two children fields inside a single `<GridTemplate "className": "col-md-6",>`
-> element.
+:::note
+
+This syntax differs from `"ui:col": { "className": "col-md-6", "children": ["innerField2", "inner.grandChild3"] }` in that
+the `ui:col` will render the two children fields inside a single `<GridTemplate "className": "col-md-6",>`
+element.
+
+:::
 
 ## `ui:condition`
 

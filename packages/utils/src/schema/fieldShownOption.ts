@@ -428,6 +428,7 @@ export function rebuiltOptionPick<S extends StrictRJSFSchema = RJSFSchema, F ext
  * @param [retrieved] - The list the field retrieved for its data renders, where the caller has it, as for a list an
  *        `allOf` entry offers a field holding no list of its own, whose product of the lists `schema` doesn't hold
  * @returns - The index of the option shown, or -1 for none
+ * @testSeam Exported for utils' own tests
  */
 export default function fieldShownOption<
   S extends StrictRJSFSchema = RJSFSchema,
@@ -478,7 +479,7 @@ export function fieldShownOptionSchema<
 /** Reads `fieldShownOption()`'s index, and the option a custom field shows in its place, of the options the field
  * renders, which are retrieved once for both
  */
-function shownIn<S extends StrictRJSFSchema, F extends FormContextType>(
+export function shownIn<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
   fieldState: FormFieldState<S>,
   path: FieldPathList,

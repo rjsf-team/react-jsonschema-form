@@ -41,7 +41,7 @@ Since the augmentation is global, code that already augments `JSONSchema7` with 
 
 OpenAPI's `discriminator` is the interface `JSONSchema7Discriminator`, which declares `propertyName` and `mapping`. A field of its own, such as `defaultMapping`, now fails with TS2353, so declare it by augmenting that interface:
 
-```ts
+```ts skip-check
 declare module 'json-schema' {
   interface JSONSchema7Discriminator {
     defaultMapping?: string;

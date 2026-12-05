@@ -19,7 +19,7 @@ related: []
 
 The schema graph is parsed once per root schema object and kept while that object lives, and the plans and resolved schemas are kept against it. A change made to the root schema in place is therefore not seen, not even by a new `createSchemaUtils()` or by `Form` rendering it again. Before, the next `retrieveSchema()` read the schema as it then stood. To change a schema, pass a new object, as you would for any other React prop:
 
-```ts
+```ts skip-check
 const schema = { type: 'object', properties: { color: { type: 'string', enum: ['red'] } } };
 createSchemaUtils({ validator }, schema).retrieveSchema(schema);
 schema.properties.color.enum = ['red', 'green'];

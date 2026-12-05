@@ -18,9 +18,9 @@ related: [get-closest-matching-option-always-returns-an-option]
 
 `getClosestMatchingOption()` now scores those keys as it scores the options a field shows. Before, it scored them as nothing, so `getDefaultFormState()`, and a `Form` filling its first render or a field from its `default`, could fill from a different option than the one the field shows. `reset()` or an edit elsewhere then added or dropped its defaults ([#5832](https://github.com/rjsf-team/react-jsonschema-form/issues/5832)).
 
-```ts
+```ts skip-check
 const options: RJSFSchema[] = [{ required: ['p'], additionalProperties: {} }, { properties: { p: { type: 'null' } } }];
-getClosestMatchingOption(context, rootSchema, { m: 'b' }, options);
+createSchemaUtils(context, rootSchema).getClosestMatchingOption({ m: 'b' }, options);
 // Before: 1. After: 0, the option a field shows for { m: 'b' }
 
 const schema: RJSFSchema = {

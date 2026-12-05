@@ -1,5 +1,6 @@
-import { createSchemaUtils, getFirstMatchingOption, isValidOption, noop } from '../../src/index.ts';
+import { createSchemaUtils, isValidOption, noop } from '../../src/index.ts';
 import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
+import { getFirstMatchingOption } from '../../src/schema/index.ts';
 import { REQUIRED_ONLY_PAIR_FORM_DATA, SCHEMA_REQUIRED_ONLY_PAIR } from '../testUtils/parsedSchemaData.ts';
 import { check } from './graph/miniValidator.ts';
 import type { TestValidatorType } from './types.ts';

@@ -198,7 +198,9 @@ export default function processRawValidationErrors<
   // Called rather than read, so defaults that come out `undefined` are not mistaken for "not supplied"
   const newFormData = getCustomValidateFormData
     ? getCustomValidateFormData()
-    : (getDefaultFormState<T, S, F>(context, {
+    : // The `SchemaUtilsType` method would bundle every schema function into a validator used without a `Form`
+      // oxlint-disable-next-line typescript/no-deprecated -- see above
+      (getDefaultFormState<T, S, F>(context, {
         schema,
         formData,
         rootSchema: schema,

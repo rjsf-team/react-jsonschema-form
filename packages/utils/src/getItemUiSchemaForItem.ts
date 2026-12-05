@@ -37,7 +37,8 @@ export default function getItemUiSchemaForItem<
 ): UiSchema<T, S, F> | undefined {
   if (typeof uiSchema?.items === 'function' && (!schema || getItemsUiSchemaKey<S>(schema, index) === ITEMS_KEY)) {
     try {
-      return uiSchema.items(item as never, index, formContext) as UiSchema<T, S, F>;
+      // Callers' `uiSchema = {}` default parameters catch `undefined` but not `null`
+      return (uiSchema.items(item as never, index, formContext) ?? undefined) as UiSchema<T, S, F>;
     } catch (e) {
       // Without an `arrayFieldPath` there is no array to name, and `toFieldPath(index)` would read as `[0]`, which is
       // a real path: the root array's own item. Naming the index alone keeps the message from claiming to be about a

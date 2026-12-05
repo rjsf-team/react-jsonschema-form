@@ -134,7 +134,7 @@ export default function createFieldTitleLookup<
               // Called as `ArrayField` calls it, but with no `formContext`, which only the form has. One that throws
               // without it gives no title, and one that throws in the form is reported by the form
               try {
-                fieldUiSchema = items(getByPath(data, [key]), index);
+                fieldUiSchema = items(getByPath(data, [key]), index) ?? undefined;
               } catch {
                 // As described above
               }

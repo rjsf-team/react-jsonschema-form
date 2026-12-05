@@ -5,19 +5,21 @@ import type { MockInstance } from 'vitest';
 import {
   RJSF_PROVENANCE_KEY,
   RJSF_REF_CYCLE_KEY,
-  findSelectedOptionInXxxOf,
-  getClosestMatchingOption,
-  getDefaultFormState,
   getPropertySchema,
   isObject,
   isPlainObject,
   isSchemaObject,
-  retrieveSchema,
   REUSES_DEFAULTS_FLAG,
 } from '../../src/index.ts';
 import type { RJSFSchema, SchemaContext } from '../../src/index.ts';
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
 import type { SchemaGraph } from '../../src/schema/graph/parseSchemaGraph.ts';
+import {
+  findSelectedOptionInXxxOf,
+  getClosestMatchingOption,
+  getDefaultFormState,
+  retrieveSchema,
+} from '../../src/schema/index.ts';
 import { fieldOf, retrieveField } from '../../src/schema/retrieveSchema.ts';
 import { miniValidator } from './graph/miniValidator.ts';
 

@@ -21,7 +21,7 @@ related: [alt-date-parts-named-by-field-label, presentation-declares-description
 A replacement `SelectWidget` must do the same, or the date parts it renders are left unnamed and undescribed. No other widget is required to honor the two props:
 
 ```tsx
-import { widgetAriaProps } from '@rjsf/utils';
+import { widgetAriaProps, WidgetProps } from '@rjsf/utils';
 
 function MySelectWidget(props: WidgetProps) {
   return <select id={props.id} {...widgetAriaProps(props)}>{/* ... */}</select>;

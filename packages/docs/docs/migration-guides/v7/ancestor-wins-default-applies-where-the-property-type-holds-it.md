@@ -18,6 +18,8 @@ related: [sanitize-keeps-or-drops-values-by-field-tree]
 `getDefaultFormState()` now lets an ancestor's default win only where the property's types can hold it, falsy or not. An ancestor's `0`, `false`, `''`, or a `null` the property's type allows now wins over the property's own `default`, where the property's `default` used to win. An ancestor's value of a type the property can't hold gives way to the property's `default`:
 
 ```tsx
+import { RJSFSchema } from '@rjsf/utils';
+
 const schema: RJSFSchema = {
   type: 'object',
   default: { v: 5 },
