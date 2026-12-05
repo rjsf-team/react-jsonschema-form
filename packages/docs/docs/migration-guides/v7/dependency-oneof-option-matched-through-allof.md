@@ -18,7 +18,7 @@ related: [option-scoring-reads-options-as-json-schema, defaults-fill-more-then-d
 
 A `dependencies` schema's `oneOf` option is applied when the property the dependency names fits what the option declares for it. That declaration is now found in the same scope option scoring reads (see [getFirstMatchingOption and getClosestMatchingOption match an option as JSON Schema reads it](./option-scoring-reads-options-as-json-schema.md)): the option's own `properties`, or those of its `$ref` target, its `allOf` entries, its `then`/`else` and its `dependencies` schemas. Before, only its own `properties` or its `$ref` target's counted, so an option declaring the property only in an `allOf` entry never applied:
 
-```ts
+```ts skip-check
 const schema: RJSFSchema = {
   type: 'object',
   properties: { k: { type: 'string', enum: ['a', 'b'] } },
@@ -38,7 +38,7 @@ createSchemaUtils(context, schema).getDefaultFormState(schema, { k: 'b' });
 
 The same reading can make a second option apply where one did, and the dependency then applies neither, since exactly one option has to match:
 
-```ts
+```ts skip-check
 const schema: RJSFSchema = {
   type: 'object',
   properties: { k: { type: 'string', enum: ['a', 'b'] } },

@@ -19,7 +19,7 @@ To understand how Fields, Templates, and Widgets work together, consider how a r
 The `templates` are described by the `TemplatesType` interface and provided as part of the `Registry`.
 They can be overridden globally on the `Form` via the `templates` prop as well as per-field through the `uiSchema`.
 Templates hold the layout that would otherwise sit inside `widgets` and `fields`, so a theme or an application can restyle it without rewriting a field.
-A special category of templates, `ButtonTemplates`, replaces the `Submit` button on the form, the `Add` and `Remove` buttons associated with `additionalProperties` and `patternProperties` on objects and elements of arrays, the `Move up` and `Move down` buttons used for reordering arrays, the `Copy` button that duplicates an array item, and the `Clear` button that empties a text input.
+A special category of templates, `ButtonTemplates`, renders the `Submit` button on the form, the `Add` and `Remove` buttons associated with `additionalProperties` and `patternProperties` on objects and elements of arrays, the `Move up` and `Move down` buttons used for reordering arrays, the `Copy` button that duplicates an array item, and the `Clear` button that empties a text input.
 This category, unlike the others, can only be overridden globally via the `templates` prop on `Form`.
 
 Below is the table that lists all the `templates`, their props interface, their `uiSchema` name and from where they originated in the previous version of RJSF:

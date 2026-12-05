@@ -19,7 +19,7 @@ related: []
 
 Make sure the override reads the value from the event and does what `onChange` used to do for that field:
 
-```tsx
+```tsx skip-check
 const onChangeOverride = (event: ChangeEvent<HTMLInputElement>) => setSomething(event.target.value);
 ```
 

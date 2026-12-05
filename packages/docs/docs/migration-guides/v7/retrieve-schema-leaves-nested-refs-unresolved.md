@@ -18,7 +18,7 @@ related: [retrieved-schemas-carry-rjsf-provenance-key]
 
 `retrieveSchema()` merges the schema's own `$ref`, `allOf`, `if`/`then`/`else`, `dependencies` and the patterns its properties match, as before. A `$ref` nested under `properties`, `items` or an `anyOf`/`oneOf` option is no longer resolved in place. It is handed out as written:
 
-```ts
+```ts skip-check
 const rootSchema = {
   definitions: { address: { type: 'object', properties: { city: { type: 'string' } } } },
   type: 'object',

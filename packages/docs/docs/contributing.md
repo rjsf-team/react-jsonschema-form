@@ -144,9 +144,9 @@ pnpm start
 
 Documentation will be served on [localhost:3000](http://localhost:3000).
 
-Write a callout as a `:::note` admonition, or `:::warning` for data loss, security or breaking behavior, give each link text that names its target and each image alt text that describes it. `pnpm run test` in `packages/docs` checks those, and the upgrade-guide entries' style rules above, through `src/docsProse.test.mts`. The docs build fails on a broken link or anchor, including a Markdown link to a missing `.md` file.
+Write a callout as a `:::note` admonition, or `:::warning` for data loss, security or breaking behavior, give each link text that names its target and each image alt text that describes it. `pnpm run test` in `packages/docs` catches the usual ways of breaking those (another admonition or a bare `Note:`/`Warning:` label, link text such as "here" or "this page", an empty alt), and the upgrade-guide entries' style rules above, through `src/docsProse.test.mts`. The docs build fails on a broken link or anchor, including a Markdown link to a missing `.md` file.
 
-`pnpm run lint` type-checks every `ts` and `tsx` code block the docs hold outside the upgrade guides, each as a module of its own that resolves `@rjsf/*` and the themes' UI libraries as the playground does. Label a TypeScript block `ts`, or `tsx` when it holds JSX: the docs tests reject `typescript`, which lint wouldn't check. Make a sample complete: import what it uses, declare the `schema` it renders and export an `App`. A block that is partial on purpose, such as one that stands for your own module, a library the repo doesn't install, or code from an earlier block, opts out with `skip-check` after its language: ` ```tsx skip-check `. A `json` block whose meta string is a file name, such as ` ```json uiSchema.json `, is written under that name beside the page's samples, so a sample can import it.
+`pnpm run lint` type-checks every `ts` and `tsx` code block the docs hold outside `migration-guides`, and in its `v7` entries, each as a module of its own that resolves `@rjsf/*` and the themes' UI libraries as the playground does. Label a TypeScript block `ts`, or `tsx` when it holds JSX: the docs tests reject `typescript`, which lint wouldn't check. Make a sample complete: import what it uses, declare the `schema` it renders and export an `App`. A block that is partial on purpose, such as one that stands for your own module, a library the repo doesn't install, or code from an earlier block, opts out with `skip-check` after its language: ` ```tsx skip-check `. A `json` block whose meta string is a file name, such as ` ```json uiSchema.json `, is written under that name beside the page's samples, so a sample can import it.
 
 ## Tests
 
@@ -170,7 +170,7 @@ import { arrayTests } from '@rjsf/snapshot-tests'; // OR
 // import { formTests } from '@rjsf/snapshot-tests';
 // import { objectTests } from '@rjsf/snapshot-tests';
 
-import Form from '../src';
+import Form from '../src/index.ts';
 
 arrayTests(Form); // OR
 // formTests(Form);
@@ -199,11 +199,11 @@ For example:
 
 ```tsx skip-check
 import { formTests } from '@rjsf/snapshot-tests';
-import { RJSFSchema, UiSchema } from '@rjsf/utils';
+import type { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { render } from '@testing-library/react';
 
-import Form from '../src';
+import Form from '../src/index.ts';
 
 formTests(Form);
 
