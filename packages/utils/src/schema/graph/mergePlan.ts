@@ -2742,11 +2742,11 @@ export function childSeeds<S extends StrictRJSFSchema = RJSFSchema>(
   const trueOnly = declared.every(isTrue);
   const ownSteps = new Set(seeding.seeds?.flatMap(({ scope }) => scope ?? []));
   const isOptionStep = (step: string) => step.startsWith('o') && !ownSteps.has(step);
-  const optionsOnly = declared.every(({ scope }) => scope?.some(isOptionStep) === true);
+  const optionsOnly = declared.every(({ scope }) => scope?.some(isOptionStep));
   const patterns = chains.map((chain) => patternSeeds(graph, chain, key));
   const extra = chains.flatMap((chain, at) => {
     const provider = chain.get(ADDITIONAL_PROPERTIES_KEY);
-    const applies = !optionsOnly && !(provider?.scope ?? []).some(isOptionStep);
+    const applies = !optionsOnly && !provider?.scope?.some(isOptionStep);
     return patterns[at].length > 0 || !applies || seedsAt({ graph, chains: [chain] }, PROPERTIES_KEY, key).length > 0
       ? []
       : seedsAt({ graph, chains: [chain] }, ADDITIONAL_PROPERTIES_KEY).filter(
