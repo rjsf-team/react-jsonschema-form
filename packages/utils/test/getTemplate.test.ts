@@ -114,7 +114,7 @@ describe('getTemplate', () => {
   });
 
   it("hands the entryLabel the template's name, the option the override is read under", () => {
-    const invalidOptions: UIOptionsType = Object.fromEntries([['FieldTemplate', 'Typo']]);
+    const invalidOptions: UIOptionsType = { FieldTemplate: 'Typo' };
     const entryLabel = vi.fn((key: string) => `"root" (${key})`);
     getTemplate('FieldTemplate', registry, invalidOptions, entryLabel);
     expect(entryLabel).toHaveBeenCalledExactlyOnceWith('FieldTemplate');
@@ -160,7 +160,7 @@ describe('getTemplate', () => {
     };
     const customTemplates: Record<string, unknown> = invalidRegistry.templates;
     customTemplates.Invalid = createElement(FakeTemplate);
-    const options: UIOptionsType = Object.fromEntries([['FieldTemplate', 'Invalid']]);
+    const options: UIOptionsType = { FieldTemplate: 'Invalid' };
     const entryLabel = () => '"root"';
     expect(getTemplate('FieldTemplate', invalidRegistry, options, entryLabel)).toBe(FakeTemplate);
     expect(warnSuppression.consoleSpy).toHaveBeenCalledExactlyOnceWith(

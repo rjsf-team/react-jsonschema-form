@@ -1531,6 +1531,7 @@ An array that is no tuple, as [`isTupleSchema()`](#istupleschemas-extends-strict
 
 Returns the `uiSchema` that applies to the array item at `index`, given that item's own form data.
 Unlike `getStaticItemsUiSchema()`, which is used where only the tuple position is known, this also resolves the function form of `uiSchema.items`, calling it with `item`, `index` and `formContext` exactly as `ArrayField` does while rendering.
+A function that returns `null` gives `undefined`, as one returning `undefined` does, so the item takes its default UI.
 If the function throws, the error is logged through [`logOnce()`](#logonce) and `undefined` is returned, so the caller proceeds without that item's uiSchema, matching what `ArrayField` renders in that case.
 
 #### Parameters
