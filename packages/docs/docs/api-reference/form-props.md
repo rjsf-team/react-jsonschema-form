@@ -94,7 +94,7 @@ export default function App() {
 }
 ```
 
-:::note
+:::warning
 
 There needs to be a button or an input with `type="submit"` to trigger the form submission (and then the form validation).
 
@@ -865,6 +865,7 @@ It will be passed a result object having a `formData` attribute, which is the va
 The original event will also be passed as a second parameter:
 
 ```tsx
+import { SubmitEvent } from 'react';
 import Form, { IChangeEvent } from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
@@ -872,7 +873,8 @@ import validator from '@rjsf/validator-ajv8';
 const schema: RJSFSchema = {
   type: 'string',
 };
-const onSubmit = ({ formData }: IChangeEvent) => console.log('Data submitted: ', formData);
+const onSubmit = ({ formData }: IChangeEvent, event: SubmitEvent<HTMLFormElement>) =>
+  console.log('Data submitted from', event.currentTarget, ':', formData);
 
 export default function App() {
   return <Form schema={schema} validator={validator} onSubmit={onSubmit} />;

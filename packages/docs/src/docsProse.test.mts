@@ -9,7 +9,7 @@ const entriesDir = path.join('migration-guides', 'v7');
 const RULES: { name: string; pattern: RegExp; only?: string }[] = [
   {
     name: 'callout outside a :::note or :::warning admonition',
-    pattern: /^(?:> *)?(?:NOTES?\b|Note:|Notes:|\*\*(?:Warning|Note):?\*\*)/,
+    pattern: /^\s*(?:> *)?(?:NOTES?\b|Notes?:|WARNING\b|Warning:|\*\*(?:Warning|Note):?\*\*)|^\s*> *Note\b/,
   },
   { name: '"here" as link text', pattern: /\[here\]\(/i },
   { name: 'image without alt text', pattern: /!\[\]\(/ },
@@ -63,6 +63,14 @@ describe('docs prose', () => {
       proseLines('> NOTE: a\n```md\n> NOTE: b\n````\n```\nc').map(({ number }) => number),
       [1],
     );
+  });
+
+  it('finds a callout quoted, indented in a list item or labelled Warning', () => {
+    const [callout] = RULES;
+    for (const line of ['> Note that a', '  NOTE: a', 'Warning: a']) {
+      assert.ok(callout.pattern.test(line), line);
+    }
+    assert.ok(!callout.pattern.test('Note that this library only supports local references.'));
   });
 
   it('keeps callouts, link text, alt text and entry style to the rules in contributing.md', () => {
