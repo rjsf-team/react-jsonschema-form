@@ -2,17 +2,12 @@ import { readFileSync } from 'node:fs';
 
 import * as rootExports from '../src/index.ts';
 import {
-  childFillOf,
-  constrainsAlike,
   findFieldInSchema,
   findSelectedOptionInXxxOf,
   getClosestMatchingOption,
   getDefaultFormState,
-  getFieldDefault,
-  getFilledDefault,
   getFirstMatchingOption,
   getFromSchema,
-  getUiRequiredErrorSchema,
   isFilesArray,
   isMultiSelect,
   isSelect,
@@ -32,17 +27,12 @@ describe('src/index.ts', () => {
   // No module in the workspace imports these names, so nothing else notices one dropped or mis-wired
   it('still exports each deprecated standalone function, as its implementation', () => {
     expect(rootExports).toMatchObject({
-      childFillOf,
-      constrainsAlike,
       findFieldInSchema,
       findSelectedOptionInXxxOf,
       getClosestMatchingOption,
       getDefaultFormState,
-      getFieldDefault,
-      getFilledDefault,
       getFirstMatchingOption,
       getFromSchema,
-      getUiRequiredErrorSchema,
       isFilesArray,
       isMultiSelect,
       isSelect,

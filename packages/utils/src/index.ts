@@ -177,17 +177,12 @@ import resolveFieldPresentation from './resolveFieldPresentation.ts';
 import type { FieldPresentationInputs } from './resolveFieldPresentation.ts';
 import resolveUiSchema, { mergeOptionDefinitions } from './resolveUiSchema.ts';
 import {
-  childFillOf as childFillOfApi,
-  constrainsAlike as constrainsAlikeApi,
   findFieldInSchema as findFieldInSchemaApi,
   findSelectedOptionInXxxOf as findSelectedOptionInXxxOfApi,
   getClosestMatchingOption as getClosestMatchingOptionApi,
   getDefaultFormState as getDefaultFormStateApi,
-  getFieldDefault as getFieldDefaultApi,
-  getFilledDefault as getFilledDefaultApi,
   getFirstMatchingOption as getFirstMatchingOptionApi,
   getFromSchema as getFromSchemaApi,
-  getUiRequiredErrorSchema as getUiRequiredErrorSchemaApi,
   isFilesArray as isFilesArrayApi,
   isMultiSelect as isMultiSelectApi,
   isSelect as isSelectApi,
@@ -312,14 +307,6 @@ export {
 // rather than on its implementation, which the methods and one another keep calling. `getDisplayLabel()` above is
 // deprecated on its implementation instead, since its method is deprecated with it
 /** @public
- * @deprecated Kept through v7: call `childFillOf()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
- */
-export const childFillOf = childFillOfApi;
-/** @public
- * @deprecated Kept through v7: call `constrainsAlike()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
- */
-export const constrainsAlike = constrainsAlikeApi;
-/** @public
  * @deprecated Kept through v7: call `findFieldInSchema()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
  */
 export const findFieldInSchema = findFieldInSchemaApi;
@@ -336,14 +323,6 @@ export const getClosestMatchingOption = getClosestMatchingOptionApi;
  */
 export const getDefaultFormState = getDefaultFormStateApi;
 /** @public
- * @deprecated Kept through v7: call `getFieldDefault()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
- */
-export const getFieldDefault = getFieldDefaultApi;
-/** @public
- * @deprecated Kept through v7: call `getFilledDefault()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
- */
-export const getFilledDefault = getFilledDefaultApi;
-/** @public
  * @deprecated Kept through v7: call `getFirstMatchingOption()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
  */
 export const getFirstMatchingOption = getFirstMatchingOptionApi;
@@ -351,10 +330,6 @@ export const getFirstMatchingOption = getFirstMatchingOptionApi;
  * @deprecated Kept through v7: call `getFromSchema()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
  */
 export const getFromSchema = getFromSchemaApi;
-/** @public
- * @deprecated Kept through v7: call `getUiRequiredErrorSchema()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
- */
-export const getUiRequiredErrorSchema = getUiRequiredErrorSchemaApi;
 /** @public
  * @deprecated Kept through v7: call `isFilesArray()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
  */

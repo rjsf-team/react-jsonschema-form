@@ -271,7 +271,7 @@ Tests that expect such a throw need to catch the timer's error themselves; this 
 ### childFillOf&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns what the defaults hand the child at `key`, a property name or an item index, of the field `schema` describes, given `fill`, what they hand that field, see `FieldFill`.
-Deprecated, and kept through v7: call `childFillOf()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
+It is a method of the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns, which supplies the `SchemaContext` and the root schema, and not a function `@rjsf/utils` exports.
 The child inherits what the field's own fill hands it there: its default at `key`, and the value its `const` gives there, each read only once something reads it, so a field whose children are never judged is never filled.
 A property is required where `schema` lists it in `required`, and an item where its array is.
 Asked twice for the same child of the same fill and schema, it returns the same fill, so the field is filled once for all its children.
@@ -279,9 +279,7 @@ A form's components ask `registry.schemaUtils.childFillOf(schema, fill, key)`, w
 
 #### Parameters
 
-- context: SchemaContext&lt;S, F> - The `SchemaContext` the defaults are computed under
 - schema: S - The field's schema, already retrieved
-- rootSchema: S - The root schema, which `schema` is resolved against
 - fill: FieldFill - What the defaults hand the field
 - key: string | number - The property name or the item index of the child
 
@@ -291,18 +289,16 @@ A form's components ask `registry.schemaUtils.childFillOf(schema, fill, key)`, w
 
 ### constrainsAlike&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
-Says whether `newSchema` declares the same type, `const`, `enum` or constant options, `maxItems` and `default` as `oldSchema`, each `default` read as the value the defaults fill the field with under the `context`, given what they hand it on each side, see [`getFilledDefault()`](#getfilleddefaults-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype).
-Deprecated, and kept through v7: call `constrainsAlike()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
+Says whether `newSchema` declares the same type, `const`, `enum` or constant options, `maxItems` and `default` as `oldSchema`, each `default` read as the value the defaults fill the field with under the `SchemaContext`'s `defaultFormStateBehavior`, given what they hand it on each side, see [`getFilledDefault()`](#getfilleddefaults-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype).
+It is a method of the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns, which supplies the `SchemaContext` and the root schema, and not a function `@rjsf/utils` exports.
 A form's components ask `registry.schemaUtils.constrainsAlike(oldSchema, newSchema, oldFill, newFill)`, which passes the form's own `context`.
 A type guessed from the data (see `GUESSED_TYPE_FLAG`) describes the data rather than the schema, so it is read as no type.
 These are the constraints that decide whether a field the data holds as `undefined`, a clear, stays one across a schema change or gives way to the new schema's defaults, as `sanitizeDataForNewSchema()` and an `anyOf`/`oneOf` switch decide it.
 
 #### Parameters
 
-- context: SchemaContext&lt;S, F> - The `SchemaContext` whose `defaultFormStateBehavior` says which default fills the field
 - oldSchema: S - The field's schema before the change
 - newSchema: S - The field's schema after the change
-- rootSchema: S - The root schema, which `getFilledDefault()` resolves properties against
 - [oldFill={}]: FieldFill - What the defaults handed the field before the change, see `FieldFill`
 - [newFill={}]: FieldFill - What the defaults hand the field after the change
 
@@ -1373,15 +1369,13 @@ Gets the type of the field `SchemaField` renders a schema with its `ui:widget` b
 ### getFieldDefault&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the default the field `schema` describes takes before the defaults fill it out, given `fill`, what they hand it: its own `default`, the one its ancestors hand it and the `const` it takes, combined as `getDefaultFormState()` combines them, with the option it shows when it holds no data merged in, but not yet padded to `minItems` or filled in below.
-Deprecated, and kept through v7: call `getFieldDefault()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
+It is a method of the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns, which supplies the `SchemaContext` and the root schema, and not a function `@rjsf/utils` exports.
 It is what the field's fill hands its children, see [`childFillOf()`](#childfillofs-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype), and what a form fills out again under its uiSchema to tell a value its old defaults filled out.
 A form's components ask `registry.schemaUtils.getFieldDefault(schema, fill)`, which passes the form's own `context`.
 
 #### Parameters
 
-- context: SchemaContext&lt;S, F> - The `SchemaContext` whose `defaultFormStateBehavior` the defaults are computed under
 - schema: S - The field's schema, already retrieved
-- rootSchema: S - The root schema, which `schema` is resolved against
 - [fill={}]: FieldFill - What the defaults hand the field, see `FieldFill`
 
 #### Returns
@@ -1391,7 +1385,7 @@ A form's components ask `registry.schemaUtils.getFieldDefault(schema, fill)`, wh
 ### getFilledDefault&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the value `getDefaultFormState()` fills the field `schema` describes with when the field holds no data, given `fill`, what the defaults hand it, see `FieldFill`.
-Deprecated, and kept through v7: call `getFilledDefault()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
+It is a method of the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns, which supplies the `SchemaContext` and the root schema, and not a function `@rjsf/utils` exports.
 It is the fill's own value, so it follows every rule of the fill: an ancestor's `const` over the field's own `default`, `nestedDefaultsPrecedence` between two `default`s, the `anyOf`/`oneOf` option the field shows when it holds no data, the defaults its own properties and items declare, a `minItems` fill, and what `allOf`, `if` and `dependencies` give it under the context's settings.
 A schema `retrieveSchema()` handed out is filled as it reads, with the conditions, `dependencies` and options it merged for the data it was retrieved for.
 A property, see `FieldFill.isProperty`, is filled only where `emptyObjectFields` lets the defaults write it there: none is under `'skipDefaults'`, and under `'populateRequiredDefaults'` only one whose object is required, or that is required itself where its object is the root, and a value other than an object only where it is required as well.
@@ -1401,9 +1395,7 @@ A form's components ask `registry.schemaUtils.getFilledDefault(schema, fill)`, w
 
 #### Parameters
 
-- context: SchemaContext&lt;S, F> - The `SchemaContext` whose `defaultFormStateBehavior` the defaults are computed under
 - schema: S - The field's schema, already retrieved
-- rootSchema: S - The root schema, which `schema` is resolved against
 - [fill={}]: FieldFill - What the defaults hand the field, see `FieldFill`
 
 #### Returns
@@ -3921,9 +3913,10 @@ const defaults = getDefaultFormState(context, { schema, formData, rootSchema });
 
 `getDefaultFormState()` takes the rest of its parameters as a props object, since so many of them are optional; the others keep theirs positional.
 
-Each function in this group that is also a method of `SchemaUtilsType` is deprecated, and kept through v7, as are `childFillOf()`, `constrainsAlike()`, `getFieldDefault()` and `getFilledDefault()`.
+Each function in this group that is also a method of `SchemaUtilsType` is deprecated, and kept through v7.
 Except for `getDisplayLabel()`, whose method is deprecated with it, call the method on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns, which holds the `SchemaContext` and the `rootSchema`, so the method takes neither.
 A form's components read that `SchemaUtilsType` from `registry.schemaUtils`.
+`getUiRequiredErrorSchema()`, listed in this group, is such a method alone: `@rjsf/utils` exports no function of that name.
 
 ```ts
 const schemaUtils = createSchemaUtils(context, rootSchema);
@@ -4098,14 +4091,12 @@ The property is read from every declaration of it that applies whatever the data
 ### getUiRequiredErrorSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Walks the `rootSchema`, resolved node by node against `formData` exactly as `SchemaField` does while rendering, and the `uiSchema`, resolved through `ui:definitions` the same way, returning an `ErrorSchema` carrying a required error for every field marked [`ui:required`](./uiSchema.md#required) whose value is missing, which for an array rendered as one widget, such as a group of checkboxes or a multiple select, includes `[]`.
-Deprecated, and kept through v7: call `getUiRequiredErrorSchema()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
+It is a method of the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns, which supplies the `SchemaContext` and the root schema, and not a function `@rjsf/utils` exports.
 The schema handed to the validator is left untouched, so this behaves identically on the submit and live-validation paths and with a precompiled validator, which cannot be given a schema the compile step never saw.
 `registry.schemaUtils.getUiRequiredErrorSchema(uiSchema, formData, uiSchemaDefinitions, globalUiOptions, formContext, fieldState)` passes the form's own `context` and `rootSchema`, and its `formData` is optional.
 
 #### Parameters
 
-- context: SchemaContext&lt;S, F> - The `SchemaContext` that will be forwarded to all the APIs
-- rootSchema: S - The root schema to walk
 - uiSchema: UiSchema&lt;T, S, F> | undefined - The uiSchema the `ui:required` flags are read from
 - formData: T | undefined - The current formData, whose missing values the errors are raised for
 - [uiSchemaDefinitions=uiSchema['ui:definitions']]: UiSchemaDefinitions&lt;S, F> - The `ui:definitions` a `$ref`'d uiSchema is resolved through

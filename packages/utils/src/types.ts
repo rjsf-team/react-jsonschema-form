@@ -104,7 +104,7 @@ export interface ArrayMinItems {
    *        `oneOf` on a field with a single primitive `type` or none, or on a select over object or array const values
    *        with a single `type` or none, its `constAsDefaults` is `'never'`
    * @param schema - The array schema whose defaults are being computed
-   * @param [rootSchema] - The root schema that will be forwarded to all the APIs
+   * @param [rootSchema] - The root schema that will be forwarded to all the APIs; the defaults always pass it
    * @returns A boolean indicating whether to skip populating the array with default values.
    */
   computeSkipPopulate?: <S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>(
