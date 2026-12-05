@@ -2,7 +2,7 @@
 title: <Form /> Props
 ---
 
-# &lt;Form /> props
+# \<Form /> props
 
 ## acceptCharset
 
@@ -131,7 +131,7 @@ Optional enumerated flag controlling how array minItems are populated, defaultin
 
 The signature and documentation for this property is as follow:
 
-##### computeSkipPopulate &lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+##### computeSkipPopulate \<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 A function that determines whether to skip populating the array with default values based on the provided `SchemaContext`, schema, and root schema.
 If the function returns `true`, the array will not be populated with default values.

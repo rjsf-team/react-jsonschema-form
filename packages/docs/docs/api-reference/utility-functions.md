@@ -56,7 +56,7 @@ These enums can be found on GitHub [here](https://github.com/rjsf-team/react-jso
 
 The components `@rjsf/utils` exports are the ones a theme renders as-is, so that behavior shared by every theme lives in one place rather than being reimplemented in each of them.
 
-### AdditionalPropertyKeySelect&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### AdditionalPropertyKeySelect\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 A component that renders the key of an `additionalProperties` property as the theme's own `SelectWidget`, limited to
 the key names the parent schema's [`propertyNames.enum`](../json-schema/objects.md#constraining-key-names-with-propertynames) allows.
@@ -83,7 +83,7 @@ that label where `hideLabel` leaves it to the select, or else names the select b
 - [readonly]: boolean - Optional flag, if true, the widget is read-only
 - [required]: boolean - Optional flag, if true, the widget is required
 
-### DateElement&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### DateElement\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Renders one of the six date element selectors an `AltDateWidget` is made of, using the `SelectWidget` from the registry.
 Each element is a control of its own, so the `SelectWidget` receives the part's id, from [partId()](#partid), as both its `id` and its `name`, the part's translated name, such as `TranslatableString.YearLabel`, as its `placeholder`, and the field's label followed by that name, as `TranslatableString.DateElementAriaLabel` joins them, as its `aria-label`.
@@ -112,7 +112,7 @@ The `useAltDateWidgetProps()` hook returns the props for each of them, so a them
 - [attributes]: Pick&lt;ControlAttributes, 'aria-describedby' | 'aria-invalid'> - Optional `aria-describedby` and `aria-invalid` for the element, such as those with the id of a message the theme renders around the field, each one left out defaulting to what the element would take without them: that of `presentation`'s control, or without a `presentation`, `getControlDescribedBy({ id: rootId })` and no `aria-invalid`
 - [elementOptions]: UIOptionsType&lt;T, S, F> - Optional further options for the `SelectWidget`, such as the props of a theme's own select, beside the element's `enumOptions`, which they can't replace; the `SelectWidget` also receives them, with those `enumOptions`, as its `uiSchema`'s `ui:options`
 
-### SelectedOptionDescription&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#selectedoptiondescription}
+### SelectedOptionDescription\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#selectedoptiondescription}
 
 Renders the description of the `oneOf`/`anyOf` option currently selected in a single-select widget, through the `DescriptionFieldTemplate` from the registry.
 A theme's `SelectWidget` renders it so that choosing an option shows what that option is for, which the widget's own description cannot say.
@@ -268,7 +268,7 @@ Tests that expect such a throw need to catch the timer's error themselves; this 
 
 - callback: () => void - The consumer's callback to call
 
-### childFillOf&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### childFillOf\<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns what the defaults hand the child at `key`, a property name or an item index, of the field `schema` describes, given `fill`, what they hand that field, see `FieldFill`.
 It is a method of the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns, which supplies the `SchemaContext` and the root schema, and not a function `@rjsf/utils` exports.
@@ -287,7 +287,7 @@ A form's components ask `registry.schemaUtils.childFillOf(schema, fill, key)`, w
 
 - FieldFill: What the defaults hand the child
 
-### constrainsAlike&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### constrainsAlike\<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Says whether `newSchema` declares the same type, `const`, `enum` or constant options, `maxItems` and `default` as `oldSchema`, each `default` read as the value the defaults fill the field with under the `SchemaContext`'s `defaultFormStateBehavior`, given what they hand it on each side, see [`getFilledDefault()`](#getfilleddefaults-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype).
 It is a method of the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns, which supplies the `SchemaContext` and the root schema, and not a function `@rjsf/utils` exports.
@@ -306,7 +306,7 @@ These are the constraints that decide whether a field the data holds as `undefin
 
 - boolean: Whether both schemas constrain the field alike
 
-### constrainsAlikeAsideDefault&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### constrainsAlikeAsideDefault\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Says whether `newSchema` declares the same type, `const`, `enum` or constant options and `maxItems` as `oldSchema`, whatever `default` either declares, an `anyOf`/`oneOf` option's included, as for whether a value is valid, which no `default` decides.
 A type guessed from the data (see `GUESSED_TYPE_FLAG`) describes the data rather than the schema, so it is read as no type.
@@ -334,7 +334,7 @@ Says whether `keyword` of a schema constrains the value the schema describes, ei
 
 - boolean: True when the keyword constrains the value
 
-### createErrorHandler&lt;T = unknown>()
+### createErrorHandler\<T = unknown>()
 
 Given a `formData` object, recursively creates a `FormValidation` error handling structure around it
 
@@ -346,7 +346,7 @@ Given a `formData` object, recursively creates a `FormValidation` error handling
 
 - FormValidation&lt;T>: A `FormValidation` object based on the `formData` structure
 
-### createFieldTitleLookup&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#createfieldtitlelookup}
+### createFieldTitleLookup\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#createfieldtitlelookup}
 
 Used by the validator packages to name the fields of the errors of one validation.
 Returns a function that returns the title the form labels the field at a data path with, as [`getFieldTitle()`](#getfieldtitle) reads it.
@@ -363,7 +363,7 @@ Each field is retrieved, and its option picked, once, so the paths of errors tha
 
 - (path: string[]) => string | undefined: A function returning the title of the field at the data `path`, such as `['arr', '0', 'name']`, or `undefined` when the form labels it with none or renders no field at the path
 
-### createRootSchemaGuard&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### createRootSchemaGuard\<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns a guard that throws when the `schema` it is given is neither the `rootSchema` a precompiled validator was compiled from nor that schema's resolution for the `formData`.
 A schema is compared once per object: one the guard accepted before is accepted again without comparing, including when it was changed since or, for a resolution, the data differs from the data it was resolved for.
@@ -486,7 +486,7 @@ When a `params` array is provided, each value in the array is used to replace an
 
 - string: The `stringToTranslate` itself with any replaceable parameter values substituted
 
-### enumOptionsDeselectValue&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### enumOptionsDeselectValue\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Removes the enum option value at the `valueIndex` from the currently `selected` (list of) value(s).
 If `selected` is a list, then that list is updated to remove the enum option value with the `valueIndex` in `allEnumOptions`.
@@ -502,7 +502,7 @@ If it is a single value, then if the enum option value with the `valueIndex` in 
 
 - unknown: The updated list, or the unchanged single selection. A matching single selection becomes `undefined`. Narrow the result before using it as a specific type.
 
-### enumOptionsDomValues&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### enumOptionsDomValues\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Encodes every option of `enumOptions` for its DOM value attribute, in a single pass over the list.
 A widget reads an option's value at its position, and `enumOptionValueDecoder()` and `enumOptionSelectedValue()` encode against the same list, so they agree with it.
@@ -524,7 +524,7 @@ An `undefined` option is encoded as the empty string.
 
 - string[]: The DOM value attribute of each option, in the order of `enumOptions`
 
-### enumOptionSelectedValue&lt;S extends StrictRJSFSchema = RJSFSchema, E = undefined>()
+### enumOptionSelectedValue\<S extends StrictRJSFSchema = RJSFSchema, E = undefined>()
 
 Computes the value to pass to a select element's `value` attribute.
 When `format` is `'realValue'`, encodes form data values as `enumOptionsDomValues()` encodes the options' values.
@@ -544,7 +544,7 @@ Returns `emptyValue` when the current value is empty.
 
 - string | string[] | E | undefined: The value to use for the select element's `value` attribute, a `string[]` when `multiple` and a `string` otherwise, or `emptyValue` (`undefined` when it is omitted)
 
-### enumOptionsIndexForValue&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### enumOptionsIndexForValue\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the index(es) of the options in `allEnumOptions` whose value(s) match the ones in `value`.
 All the `enumOptions` are filtered based on whether they are a "selected" `value` and the index of each selected one is then stored in an array.
@@ -561,7 +561,7 @@ Otherwise the index of an option whose value is the whole `value` is returned, s
 
 - string | string[] | undefined: A single string index for the first `value` in `allEnumOptions`, if not `multiple`. Otherwise, the list of indexes for (each of) the value(s) in `value`.
 
-### enumOptionsAutofocusIndex&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### enumOptionsAutofocusIndex\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Gets the index of the option a `RadioWidget` or `CheckboxesWidget` focuses under `ui:autofocus`. A radio group passes its value, so focus lands on its checked option, where Tab into the group lands, rather than on an unchecked one that Space would check. Otherwise, or where `ui:enumDisabled` disables the checked option, it is the first option that list leaves enabled, since a disabled option can't take focus.
 
@@ -590,7 +590,7 @@ Primitive values match strictly, an object or array value by deep equality, and 
 
 - boolean: true if `enumDisabled` lists the `value`, false otherwise
 
-### enumOptionsIsSelected&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### enumOptionsIsSelected\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Determines whether the given `value` is (one of) the `selected` value(s).
 An array `selected` is read as a list of selections unless `multiple` is `false`, which a single-select widget passes so that an array is compared whole, as the selection of an option whose value is an array, e.g. the `[2]` of a `{ const: [2] }` constant.
@@ -605,7 +605,7 @@ An array `selected` is read as a list of selections unless `multiple` is `false`
 
 - boolean: true if the `value` is the `selected` one, or one of them for a list of selections, false otherwise
 
-### enumOptionsSelectValue&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### enumOptionsSelectValue\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Add the `value` to the list of `selected` values in the proper order as defined by `allEnumOptions`.
 Values are compared by deep equality, so an object or array option finds its place whether or not `selected` holds the option's own instance.
@@ -621,7 +621,7 @@ A value already selected isn't added again, and a selected value that matches no
 
 - unknown[]: The updated list of selected enum values with `value` added to it in the proper location
 
-### enumOptionsValueForIndex&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### enumOptionsValueForIndex\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the value(s) from `allEnumOptions` at the index(es) provided by `valueIndex`.
 If `valueIndex` is not an array AND the index is not valid for `allEnumOptions`, `emptyValue` is returned.
@@ -637,7 +637,7 @@ If `valueIndex` is an array, AND it contains an invalid index, the returned arra
 
 - unknown: The selected option value, a list of selected values for an array of indexes, or `emptyValue` for an invalid single index. Narrow the result before using it as a specific type.
 
-### enumOptionValueDecoder&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### enumOptionValueDecoder\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Decodes a string from a DOM value attribute back to a typed enum value.
 When `format` is `'realValue'`, does a reverse lookup: finds the enum option that `enumOptionsDomValues()` encodes as the input string and returns the original typed value, including object, array and `null` values and options that share a `String()`, which are encoded as their prefixed index.
@@ -740,7 +740,7 @@ Return a consistent `id` for the expand button of a cyclic schema's expand contr
 
 - string: The consistent id for the expand button from the given `id`
 
-### expandRefCycle&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### expandRefCycle\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the expansion of a field `retrieveSchema()` collapsed as a recursive `$ref`, flagging it with `RJSF_REF_CYCLE_KEY`: the schema to retrieve the field from, one level further, with its `$ref` path and the guard its children are checked against restarted at it, so its children collapse again at their next recurrence.
 `CyclicSchemaField` expands a field the user expanded with it; a custom field rendering collapsed fields does the same.
@@ -864,7 +864,7 @@ Derives the HTML `name` for `fieldPath` using the `nameGenerator` in `globalForm
 
 - string | undefined: The name for the field, or undefined when no `nameGenerator` is configured or `fieldPath` is the root
 
-### fieldShowsOwnErrors&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#fieldshowsownerrors}
+### fieldShowsOwnErrors\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#fieldshowsownerrors}
 
 Whether the field a widget renders shows errors of its own, for the error state of the label and description the widget draws for it: its plan's `errors.own`, the field's own errors as its `ui:hideError` leaves them, whoever draws them, as `SchemaField` marks the field's wrapper.
 Unlike [hasWidgetErrors()](#haswidgeterrors), the control's state, it is off beneath an `anyOf`/`oneOf` option that hides its errors while the field above shows them.
@@ -878,7 +878,7 @@ For a widget rendered without a plan, the two agree, so it falls back to `hasWid
 
 - boolean: True when the field shows errors of its own
 
-### flattenGroupedOptions&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### flattenGroupedOptions\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Flattens the list returned by `groupEnumOptions()` back into a single list of options, in the same order they appear in that list: each group's options in place of the group, followed by any standalone options.
 This is the order a widget's UI library needs when it manages its own selection or keyboard-navigation state over a flat list of items that has to stay in sync with what is actually rendered.
@@ -891,7 +891,7 @@ This is the order a widget's UI library needs when it manages its own selection 
 
 - IndexedEnumOptionType&lt;S>[]: The options in `groupedOptions`, flattened to a single list
 
-### getAdditionalKeyAttributes&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getadditionalkeyattributes}
+### getAdditionalKeyAttributes\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getadditionalkeyattributes}
 
 Gets the attributes a `WrapIfAdditionalTemplate` gives the key input of an `additionalProperties` entry while `keyNotAllowed` says the object forbids its key and its row shows errors: `aria-invalid`, and `aria-describedby` naming the row's errors.
 The key is the one control the row of a key the object forbids has, so the message that it is not allowed describes it.
@@ -907,7 +907,7 @@ A custom `WrapIfAdditionalTemplate` spreads the result onto its free-text key in
 
 - Pick&lt;ControlAttributes, 'aria-describedby' | 'aria-invalid'>: The `aria-describedby` and `aria-invalid`, or neither when the key is allowed or the row shows no errors
 
-### getAdditionalPropertySchema&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getAdditionalPropertySchema\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the schema an object says applies to a `key` its own `properties` don't name, so that everything that renders such a property, seeds it or decides whether it is allowed at all reads one answer rather than its own.
 A key one `patternProperties` pattern matches is described by that pattern's subschema itself, and a key several match by all of them together, returned as an `allOf` for the caller to resolve into the one schema that describes it, the same object for every key the same patterns match; read either rather than change it; a `false` among them rejects the key whatever the others allow, since no value satisfies it.
@@ -926,7 +926,7 @@ Either keyword spelled `undefined`, as a schema built by spreading tends to spel
 
 - S | boolean: `false` for a key the object forbids, `true` for one it allows without describing, and otherwise the subschema describing it, whose `$ref`s are left for the caller to resolve
 
-### getAdditionalPropertyType&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getAdditionalPropertyType\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the type an additional property described by `subSchema` holds, or `undefined` for a schema that leaves the type to the value the property comes to hold.
 It is what `retrieveSchema()` stubs such a property with and what `ObjectField` seeds a new one from, so the value the add button writes is one the field it renders can show.
@@ -949,7 +949,7 @@ The schema is read as it stands: a `$ref` is not followed.
 
 - string | undefined: The type the `subSchema` says the property holds, or undefined when only its value can say
 
-### getArrayDescription&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getarraydescription}
+### getArrayDescription\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getarraydescription}
 
 Gets the description an array's template draws: the one its plan says the array draws itself, so an option repeating its field's description, which a field above draws, doesn't draw it again.
 An array rendered without a plan draws its `ui:description` or schema `description`.
@@ -962,7 +962,7 @@ An array rendered without a plan draws its `ui:description` or schema `descripti
 
 - string | undefined: The description the template draws, or undefined when it draws none
 
-### getBaseInputProps&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getbaseinputprops}
+### getBaseInputProps\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getbaseinputprops}
 
 Returns the props a `BaseInputTemplate` puts on its input: the ones derived from the schema and options, overridden by those [`callerInputProps()`](#callerinputprops) picks from the widget's props, and the translated `NumberInputTitle` or `IntegerInputTitle` `title` that names the derived numeric `pattern`, which is left out when the widget replaces that pattern. The widget's `multiple` is kept only for a `file` input and is undefined for any other, so it also overrides one spread from the template's other props: `ArrayField` passes it to whatever widget renders a multi-select, and the template can't tell that one from a `multiple` a widget means for an `email` input.
 
@@ -975,7 +975,7 @@ Returns the props a `BaseInputTemplate` puts on its input: the ones derived from
 
 - InputPropsType & \{ multiple?: boolean; title?: string }: The input props, with the `title` to put before them so a `title` the caller sets wins
 
-### getByPath&lt;R = unknown>() {#getbypath}
+### getByPath\<R = unknown>() {#getbypath}
 
 Gets the value at `path` of `obj`, returning `defaultValue` when the resolved value is `undefined`.
 A bare string `path` is a single literal key, not a dotted path; use [toPath()](#topath) to split a dotted path string into segments first.
@@ -1046,7 +1046,7 @@ console.log(getChangedFields(a, b)); // Output: ['items']
 console.log(getChangedFields(a, b, true)); // Output: ['items.0.qux']
 ```
 
-### getCheckboxRequired&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getcheckboxrequired}
+### getCheckboxRequired\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getcheckboxrequired}
 
 Gets how a checkbox is required.
 The box is natively required only where the schema demands `true`, as [schemaRequiresTrueValue()](#schemarequirestruevalue) decides, since HTML5 constraint validation fails an unchecked required box.
@@ -1081,7 +1081,7 @@ const separator = getDecimalSeparator('fr');
 console.log(separator); // Output: ','
 ```
 
-### getDeprecatedHandling&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getdeprecatedhandling}
+### getDeprecatedHandling\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getdeprecatedhandling}
 
 Resolves how a field has to render a schema marked `deprecated`: `label` appends a deprecation marker to the label it hands its `FieldTemplate`, `disable` disables the field, and `hide` tells the `FieldTemplate` the field is hidden.
 Returns `undefined` for a schema that is not deprecated, so a `ui:deprecatedHandling` on an undeprecated schema cannot hide or disable a field on its own, and a caller can treat the three modes as the only cases.
@@ -1111,7 +1111,7 @@ Gets the attributes that describe a control from the parts of its field's plan: 
 
 - Pick&lt;ControlAttributes, 'aria-describedby' | 'aria-invalid'>: The `aria-describedby` and `aria-invalid`, each left out when there is nothing to say
 
-### getDiscriminatorFieldFromSchema&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getDiscriminatorFieldFromSchema\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the `discriminator.propertyName` when defined in the `schema` if it is a string. A warning is generated when it is not a string.
 Returns `undefined` when a valid discriminator is not present.
@@ -1193,7 +1193,7 @@ A widget gives it as the control's `aria-label` where [isNamedByTemplateLabel()]
 
 - string: The name
 
-### getDateTimeLocalValue&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getDateTimeLocalValue\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Computes whether a date-time field's `schema.format` is `iso-date-time`, and the `value` to use for display accordingly. When `isIsoDateTime`, a stored value that happens to carry a timezone offset (legal, since that format's timezone is optional) is stripped, so it displays as the naive wall-clock time it represents instead of being converted to another timezone by a date/time picker that parses the offset as real. A bare `YYYY-MM-DD` day reads as the start of that day. To be used by theme specific `DateTimeWidget` implementations.
 
@@ -1208,7 +1208,7 @@ A finite epoch number or a valid `Date` is an exact instant. It is converted to 
 
 - DateTimeLocalValueResult: The `DateTimeLocalValueResult` to be used within a `DateTimeWidget` implementation
 
-### getErrorsToDraw&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#geterrorstodraw}
+### getErrorsToDraw\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#geterrorstodraw}
 
 Gets the error messages a widget, or an `ArrayFieldTemplate` or `ObjectFieldTemplate`, draws itself: the messages its field's plan shows, with `ui:hideError` applied, where the plan's `presentation.errors.by` is `'self'`, and none where they are drawn elsewhere, as by the `FieldTemplate` under `'template'`, below an `anyOf`/`oneOf` option by the field above, or by the field component handing it the plan, as the plan's `drawnByField` says.
 For a component rendered without a plan, as one rendered outside `SchemaField` is, it falls back to the deprecated `rawErrors` while `hideError` is off.
@@ -1222,7 +1222,7 @@ Read it rather than `rawErrors`, and [hasWidgetErrors()](#haswidgeterrors) or a 
 
 - readonly string[]: The messages to draw
 
-### getExampleSuggestions&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getExampleSuggestions\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the suggestions a text input offers for `schema`: its `examples` and `default`, as the strings a user could pick from a `<datalist>`.
 Examples and a default that share a `String()` are one suggestion, e.g. `["5432", 5432]` with a default of `5432` is the single suggestion `'5432'`.
@@ -1239,7 +1239,7 @@ The suggestions are read once per schema object, so `examples` or a `default` ed
 
 - readonly string[]: The distinct suggestions, in the order of `examples` followed by the `default`
 
-### getFieldClassNames&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getFieldClassNames\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Builds the `classNames` string a `FieldTemplate` receives for a field: the `rjsf-field` marker every field carries, the `rjsf-field-<type>` class naming the type of the field `SchemaField` renders, `rjsf-field-error` while the field has errors to show, and finally whatever `ui:classNames` the field declares, appended last so it can override the rest.
 The type class comes from `fieldType`, which `SchemaField` passes as the type of the field it renders, so a `textarea` on a `['null', 'number', 'string']` is `rjsf-field-string`. It defaults to [`getSchemaType()`](#getschematype), so a schema with no derivable type — a discriminated `oneOf`/`anyOf` of `$ref`s, say — is spelled `rjsf-field-undefined` rather than left without a type class, as it has been since 6.x.
@@ -1257,7 +1257,7 @@ That spelling is this function's to change, in one place for every field that ca
 
 - string: The space-separated class list for the field
 
-### getFieldLabel&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getfieldlabel}
+### getFieldLabel\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getfieldlabel}
 
 Computes the label of a field: the label its `FieldTemplate` shows, and the one its field component hands its widget, so the two can't disagree.
 The label is the first non-empty one of the `ui:title`, the unresolved schema's `title` (the one beside a `$ref`), the resolved schema's `title`, the `title` prop and the property name, so an empty `title` falls through to the name.
@@ -1276,7 +1276,7 @@ A deprecated field's label is decorated with the `DeprecatedLabel` marker under 
 
 - string: The label, or `''` when the field has none
 
-### getFieldTitle&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getfieldtitle}
+### getFieldTitle\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getfieldtitle}
 
 Returns the title the form labels the field at the data `path` with: its `ui:title`, then the `title` of its schema as its parent declares it, then the `title` of that schema retrieved for its data, as [`getFieldLabel()`](#getfieldlabel) reads them, without a deprecated field's marker.
 The schema and uiSchema are walked as the form renders the data, each level retrieved for its data, so a `$ref`, an `allOf` and the `if`/`then` the data meets are merged in, each level's uiSchema takes the `ui:definitions` entry its schema's `$ref` names, as `resolveUiSchema()` merges it, an `anyOf`/`oneOf` field's keys are read from the option shown for its data, under its `uiSchema.anyOf`/`oneOf` entry, the option's own `ui:definitions` entry merged in, and an array item's from `items`, under the option's entry when an option renders the array, a function-form `items` called with the item's data and index.
@@ -1305,7 +1305,7 @@ The validator packages name the fields of one validation's errors with [`createF
 
 - string | undefined: The field's title, or `undefined` when the form labels it with none or renders no field at the path
 
-### getFieldTypeForUiSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getfieldtypeforuischema}
+### getFieldTypeForUiSchema\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getfieldtypeforuischema}
 
 Gets the type of the field `SchemaField` renders a schema by, as [getFieldTypeForWidget()](#getfieldtypeforwidget) does for the field's own `ui:widget` in its `uiSchema`.
 
@@ -1320,7 +1320,7 @@ Gets the type of the field `SchemaField` renders a schema by, as [getFieldTypeFo
 
 - string | undefined: The type of the field that renders the field's own widget
 
-### getFieldTypeForWidget&lt;S extends StrictRJSFSchema = RJSFSchema>() {#getfieldtypeforwidget}
+### getFieldTypeForWidget\<S extends StrictRJSFSchema = RJSFSchema>() {#getfieldtypeforwidget}
 
 Gets the type of the field `SchemaField` renders a schema with its `ui:widget` by. For a `type` list naming several non-null types, that is the type [getWidgetType()](#getwidgettype) picks for a named widget, so a `textarea` on a `['null', 'boolean', 'string']` is the `string` one. A `format` picks no other type's field, as it constrains only the list's string member, so an `email` on a `['number', 'string']` stays a `number`. A select over such a list is the type [getSelectFieldType()](#getselectfieldtype) gives its `type` list, as `SchemaField` renders it through that field whatever the widget. A widget the form registers under a built-in alias is the form's own, so `widgets={{ textarea: MyWidget }}` picks no other type, though replacing `TextareaWidget` still does. A list resolving to `object` or `array` keeps that type's field while its value is an object or array, as a scalar widget would show it as `[object Object]`, and a multi-select always keeps it. Otherwise it is the type `getSchemaType()` resolves. `SchemaField` renders the field of that type, and `getDisplayLabel()`, `getDefaultFormState()` and `FallbackField`'s type selector follow it, so the label, the defaults and the selected type of a field are those of the field on screen.
 
@@ -1335,7 +1335,7 @@ Gets the type of the field `SchemaField` renders a schema with its `ui:widget` b
 
 - string | undefined: The type of the field that renders the widget
 
-### getFieldDefault&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### getFieldDefault\<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the default the field `schema` describes takes before the defaults fill it out, given `fill`, what they hand it: its own `default`, the one its ancestors hand it and the `const` it takes, combined as `getDefaultFormState()` combines them, with the option it shows when it holds no data merged in, but not yet padded to `minItems` or filled in below.
 It is a method of the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns, which supplies the `SchemaContext` and the root schema, and not a function `@rjsf/utils` exports.
@@ -1351,7 +1351,7 @@ A form's components ask `registry.schemaUtils.getFieldDefault(schema, fill)`, wh
 
 - unknown: The field's default, or `undefined` where it has none
 
-### getFilledDefault&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### getFilledDefault\<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the value `getDefaultFormState()` fills the field `schema` describes with when the field holds no data, given `fill`, what the defaults hand it, see `FieldFill`.
 It is a method of the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns, which supplies the `SchemaContext` and the root schema, and not a function `@rjsf/utils` exports.
@@ -1371,7 +1371,7 @@ A form's components ask `registry.schemaUtils.getFilledDefault(schema, fill)`, w
 
 - unknown: The value the field is filled with, or `undefined` where there is none
 
-### getFreePropertyNames&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema>()
+### getFreePropertyNames\<T = unknown, S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the names `schema.propertyNames.enum` allows that nothing has taken yet, in the order the `enum` lists them.
 A name `schema.properties` declares is taken however empty its value is, since adding under it would write into that declared property rather than create an additional one.
@@ -1391,7 +1391,7 @@ A `propertyNames` written as a `$ref` reads as the former, since resolving one n
 
 - string[] | undefined: The allowed names nothing has taken, or undefined when the schema enumerates none
 
-### getGroupAttributes&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getgroupattributes}
+### getGroupAttributes\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getgroupattributes}
 
 Gets the ARIA attributes a widget rendering a group of controls, such as radios or checkboxes, spreads onto the group's wrapper and onto each control in it.
 A label's `for` reaches a single control rather than the element wrapping a group, so the wrapper takes the `aria-labelledby` its field's plan gives the control, or the `aria-label` it gives one whose label `ui:label: false` hides, and each control the `aria-describedby` [getControlAttributes()](#getcontrolattributes) gives it.
@@ -1428,7 +1428,7 @@ return (
 
 A widget that draws its own label for the group draws it with no `for`, which can't name the group's wrapper, under the id it passes; [getGroupLabelling()](#getgrouplabelling) builds both.
 
-### getGroupLabelling&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getgrouplabelling}
+### getGroupLabelling\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getgrouplabelling}
 
 Gets what a widget rendering a group of controls, such as radios or checkboxes, needs to draw its own label for the group and to label the group by it: whether it draws one, the id of the field's label from [getLabelId()](#getlabelid), which it draws it under, and the attributes [getGroupAttributes()](#getgroupattributes) gives the group and each control in it, given that label's id where the widget draws one.
 The label is drawn with no `for`, which can't name the group's wrapper, so the group points `aria-labelledby` at it instead, where its field's plan names the group by no other label.
@@ -1459,7 +1459,7 @@ return (
 );
 ```
 
-### getInheritedOptionUiSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### getInheritedOptionUiSchema\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the uiSchema the field of an `anyOf`/`oneOf` option renders with, as far as the field's uiSchema decides it.
 An option with no entry of its own renders with the field's uiSchema, without the field's `keyword` list, as [`withoutFieldOptions()`](#withoutfieldoptionst--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) gives it.
@@ -1478,7 +1478,7 @@ An option with an entry renders with it, as [`getRenderedOptionUiSchema()`](#get
 
 - UiSchema&lt;T, S, F> | undefined: The uiSchema the option's field renders with
 
-### getItemSchema&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getItemSchema\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the schema an array schema declares for its item at `index`: the `prefixItems` or tuple `items` entry there, and past them its `items`, or the `additionalItems` beside a tuple.
 A tuple declaring neither of those leaves the items past it unevaluated, so its `unevaluatedItems` is what describes them, and is returned for them.
@@ -1494,7 +1494,7 @@ A position it declares nothing at, or something other than a schema at, constrai
 
 - S | boolean: The item's schema, as written: a schema, `true` where nothing constrains it, or `false` where no item is allowed there
 
-### getItemsUiSchemaKey&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getItemsUiSchemaKey\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the uiSchema key the array item at `index` reads its uiSchema from, mirroring the schema keyword that describes it, as `ArrayField` renders the item: `prefixItems` for a position of a `prefixItems` tuple, `items` past it, and for a tuple `items`, `items` at its positions and `additionalItems` past them.
 The items past a tuple read the same key where an `unevaluatedItems` describes them.
@@ -1509,7 +1509,7 @@ An array that is no tuple, as [`isTupleSchema()`](#istupleschemas-extends-strict
 
 - `'items'` | `'prefixItems'` | `'additionalItems'`: The uiSchema key holding the item's uiSchema
 
-### getItemUiSchemaForItem&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### getItemUiSchemaForItem\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the `uiSchema` that applies to the array item at `index`, given that item's own form data.
 Unlike `getStaticItemsUiSchema()`, which is used where only the tuple position is known, this also resolves the function form of `uiSchema.items`, calling it with `item`, `index` and `formContext` exactly as `ArrayField` does while rendering.
@@ -1528,7 +1528,7 @@ If the function throws, the error is logged through [`logOnce()`](#logonce) and 
 
 - UiSchema&lt;T, S, F> | undefined: The uiSchema for the item at `index`, or undefined
 
-### getLabelId&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getlabelid}
+### getLabelId\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getlabelid}
 
 Gets the id of a field's label, for a widget or template that draws it or names a control by it: the id the field's plan gives the label, whoever draws it, which is `${id}__optionLabel`, numbered `__optionLabel2` and so on further down, beneath a label a field above draws under `fieldLabelId(id)`, or [fieldLabelId()](#fieldlabelid) for one rendered without a plan.
 A widget that draws its own label draws it under this id, so the label and the `aria-labelledby` its plan points at the label agree.
@@ -1541,7 +1541,7 @@ A widget that draws its own label draws it under this id, so the label and the `
 
 - string: The id of the field's label
 
-### getMatchingPatternProperties&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getMatchingPatternProperties\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the subset of a schema's `patternProperties` specifications whose patterns match the given `key`.
 
@@ -1554,7 +1554,7 @@ Returns the subset of a schema's `patternProperties` specifications whose patter
 
 - Required&lt;S['patternProperties']>: The subset of `patternProperties` specifications that match the given `key`
 
-### getOptionalDataControlsType&lt;S extends StrictRJSFSchema = RJSFSchema>() {#getoptionaldatacontrolstype}
+### getOptionalDataControlsType\<S extends StrictRJSFSchema = RJSFSchema>() {#getoptionaldatacontrolstype}
 
 Returns the type of the field that the Optional Data Controls UI is rendered for. An `anyOf`/`oneOf` schema's type is read from its options as they render, from its `anyOf` when it carries both keywords, as `getXxxOfKey()` decides: an option written as a `$ref` is resolved against `rootSchema`, and an option naming or implying no type of its own takes the schema's, as `getRenderedOptionSchema()` passes it on. The type is the one the options agree on, the unique list of them when they name several, a `null` option counted among them so that such a list keeps the selector the `null` branch is reached through, and `undefined` when they name none. Otherwise, including for an empty `anyOf: []`/`oneOf: []`, it is the schema's own type.
 `shouldRenderOptionalField()` decides whether to render the controls from this type, `getUiRequiredErrorSchema()` reads it to tell which fields are hidden behind the controls, and `OptionalDataControlsField` uses it to pick the empty value it adds, so they always agree.
@@ -1568,7 +1568,7 @@ Returns the type of the field that the Optional Data Controls UI is rendered for
 
 - string | string[] | undefined: The type of the field, the list of its `anyOf`/`oneOf` options' types when they name several, or `undefined` when neither names one
 
-### getOptionSelectorSchema&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getOptionSelectorSchema\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the schema of the selector property of an `anyOf`/`oneOf` option, the one the options are told apart by, as it is read for the value, title and type that tell them apart.
 An option hands its properties out as written, so a selector written as a `$ref` is retrieved by `retrieve`; one written in place is read as it stands.
@@ -1585,7 +1585,7 @@ Only an own property counts, so a selector named `__proto__` that the option doe
 
 - S | undefined: The selector's schema, or `undefined` where the option declares no schema for it
 
-### getOptionSelectorValue&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getOptionSelectorValue\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the value an `anyOf`/`oneOf` option's selector pins the option to, which its selector widget offers it by and writes on a pick: the selector's `default`, else its `const`, else the only entry of its `enum`.
 A selector holding none of these, or an `enum` of several entries, pins no value, so the widget offers its options by index.
@@ -1598,7 +1598,7 @@ A selector holding none of these, or an `enum` of several entries, pins no value
 
 - unknown: The value the selector pins, or `undefined` where it pins none
 
-### getOptionUiSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### getOptionUiSchema\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the uiSchema for the `oneOf`/`anyOf` option at `index`, resolved the way `AnyOfField` resolves it: `uiSchema[keyword][index]` when that keyword's uiSchema is declared as an array holding an entry at `index`, falling back to `uiSchema` itself otherwise.
 Once a branch declares its own array-form uiSchema for `keyword`, a plain per-key entry on the parent uiSchema, say `uiSchema.thing.a`, is never consulted for that branch's own fields.
@@ -1628,7 +1628,7 @@ Widgets should call this helper once and pass the result to `enumOptionsDomValue
 
 - OptionValueFormat: The resolved `OptionValueFormat`, defaulting to `'indexed'` when not set
 
-### getOpenPrefixLength&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getOpenPrefixLength\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the number of positions of an array schema's tuple an item can be held at: its [`getPrefixLength()`](#getprefixlengths-extends-strictrjsfschema--rjsfschema), cut short at its first `false` position, at and past which no item is allowed.
 `ArrayField` renders a field for each of these positions, and offers Add for no item past a `false` one.
@@ -1641,7 +1641,7 @@ Returns the number of positions of an array schema's tuple an item can be held a
 
 - number: The number of positions before the first `false` one, or the length of the tuple where it has none
 
-### getPrefixLength&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getPrefixLength\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the number of items an array schema describes by position, through `prefixItems` or a tuple `items`.
 
@@ -1653,7 +1653,7 @@ Returns the number of items an array schema describes by position, through `pref
 
 - number: The length of its `prefixItems` or tuple `items`, or 0 where it declares neither
 
-### getPresentationDeclaration&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getpresentationdeclaration}
+### getPresentationDeclaration\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getpresentationdeclaration}
 
 Gets which parts of a field (its label, description, errors and help) its template draws and which the components rendering it draw themselves, from the form's merged [`ThemePresentation`](#types), by the key each component is registered under.
 It reads the field component `SchemaField` resolved and the widget its caller says that field renders, and never throws for a widget that is neither registered nor an alias.
@@ -1677,7 +1677,7 @@ A part nothing declares is drawn by the template. A widget that can't be resolve
 
 - ResolvedPresentationDeclaration: The owner, `'template'` or `'self'`, of each part, `labelledBy`, how a label the template draws reaches the control, `uncheckedIsFalse` where the control holds `false` left alone, `labelPlacement` where a label the component draws is declared to sit, and `drawnByField`, the label, description and errors the field's own declaration, rather than its widget's, has it draw itself
 
-### getPropertySchema&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getPropertySchema\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the sub-schema declared for `property` in the `properties` of `schema`, falling back to an empty schema when the schema has no such property, or declares it as `null`.
 Only an own property counts, so a property named like an `Object.prototype` member, such as `toString`, that the schema doesn't declare isn't read as the inherited function.
@@ -1692,7 +1692,7 @@ Callers treat the properties of a schema as schemas of the same type `S`, which 
 
 - S: The sub-schema for `property`, or an empty schema when it is not declared
 
-### getRenderedOptionSchema&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getRenderedOptionSchema\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the schema an `anyOf`/`oneOf` option of `parent` is rendered with. It is the one place that decides what an option inherits from the schema holding it, so `MultiSchemaField`, `getUiRequiredErrorSchema()` and the defaults `getDefaultFormState()` computes for a field that is not an object read the same option ([#5359](https://github.com/rjsf-team/react-jsonschema-form/issues/5359)).
 An object parent renders its own `ObjectField` beside the option, unless a `type` list or the fallback UI's type selector leaves it an option of another type (see [`rendersOwnFieldBesideOption()`](#rendersownfieldbesideoptions-extends-strictrjsfschema--rjsfschema)). That field shows the parent's properties and other keywords, so the option takes only the parent's `required` list and its type.
@@ -1721,7 +1721,7 @@ An option naming no `type` takes the parent's, every type of a type list include
 
 - S: The option as it is rendered, or `option` itself when the parent has nothing to pass on
 
-### getRenderedOptionUiSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getrenderedoptionuischema}
+### getRenderedOptionUiSchema\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getrenderedoptionuischema}
 
 Returns the uiSchema an `anyOf`/`oneOf` option of `parent` is rendered with, given the one [`getOptionUiSchema()`](#getoptionuischemat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) picked for it.
 An option that offers options of its own takes the extra keys of an object parent's field in that field's place (see [`getRenderedOptionSchema()`](#getrenderedoptionschemas-extends-strictrjsfschema--rjsfschema)), so where it has a uiSchema of its own, under `uiSchema.anyOf`/`uiSchema.oneOf`, it takes the parent's say over those keys too: the parent's `expandable` option and its `additionalProperties` entry, beneath the option's own.
@@ -1778,7 +1778,7 @@ If the type is not explicitly defined, then an attempt is made to infer it from 
 
 - string | undefined: The type of the schema
 
-### getScoringTarget&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getScoringTarget\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the schema [`getFirstMatchingOption()`](#getfirstmatchingoptiont--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) scores `schema` with as an `anyOf`/`oneOf` option: the `{ $ref }` naming its place in `rootSchema`, as [`getValidationTarget()`](#getvalidationtargets-extends-strictrjsfschema--rjsfschema) names it, or, where something in its scope states a `required` or lists names under `dependencies`, a copy without them, so data that has yet to fill in a key the option requires still matches it. An option declaring no `properties` keeps its `required`s, which are what it is chosen by.
 A precompiled validator holds a function for it wherever the root holds the schema as an option.
@@ -1823,7 +1823,7 @@ It is named through `aria-labelledby` by a label a `FieldTemplate` draws, since 
 
 - FieldPresentation: The selector's plan, with no control when the field has none on screen
 
-### getStaticItemsUiSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### getStaticItemsUiSchema\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the plain-object form of `uiSchema.items` that applies at tuple position `index`, or `undefined` when `uiSchema.items` cannot be resolved without more context than the caller has.
 `uiSchema.items` takes three forms: one object applying uniformly to every item, an array of per-tuple-position objects, or a `(itemData, index, formContext) => UiSchema` function.
@@ -1841,7 +1841,7 @@ Given the array's `schema` and an `index`, an item the schema describes outside 
 
 - UiSchema&lt;T, S, F> | undefined: The static `items` uiSchema for `index`, or undefined
 
-### getSubmitButtonOptions&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### getSubmitButtonOptions\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Extracts any `ui:submitButtonOptions` from the `uiSchema` and merges them onto the `DEFAULT_OPTIONS`, taking the default `props` for missing ones, or ones a JSON uiSchema sets to something other than an object
 
@@ -1853,7 +1853,7 @@ Extracts any `ui:submitButtonOptions` from the `uiSchema` and merges them onto t
 
 - SubmitButtonOptions: The merging of the `DEFAULT_OPTIONS` with any custom ones, always with `props`
 
-### getTemplates&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### getTemplates\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns every template in the `registry`, with each one that `uiOptions` overrides resolved in its place. Only templates the registry already holds are resolved: an override for a name the registry lacks is
 left out. Destructure the templates a component renders from the result, e.g.
@@ -1891,7 +1891,7 @@ This will allow you to use `TEST_IDS.examplePropertyName` within your tests, whi
 
 - TestIdShape: An object that auto-generates test ids upon request the first time and then returns the same value on subsequent calls
 
-### getUiOptions&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getuioptions}
+### getUiOptions\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#getuioptions}
 
 Get all passed options from ui:options, and ui:&lt;optionName>, returning them in an object with the `ui:` stripped off.
 Any `globalOptions` will always be returned, unless they are overridden by options in the `uiSchema`.
@@ -1923,7 +1923,7 @@ A schema allowing a single type, with or without `null`, is one that [getSchemaT
 
 - JSONSchema7TypeName[] | undefined: The types the `schema` allows, or `undefined` when it does not allow more than one
 
-### getValidationSchemas&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getValidationSchemas\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns every schema a form hands its validator for `rootSchema`, keyed by its [`schemaKey()`](#schemakeys-extends-strictrjsfschema--rjsfschema) and carrying that key as its `$id`.
 They are the root itself and, read off the schema graph, a `{ $ref: '#/<pointer>' }` naming each place each `if`, each schema `then` and `else` beside an `if`, each `anyOf`/`oneOf` option and each property an option names as its discriminator sits in the root; the copy of an option that option scoring derives where the option's scope declares `properties` and something in it states a `required` or lists names under `dependencies`, or where, relaxed, something in it sets `additionalProperties: false`; the copy of each option with its `required` left out, plain and relaxed, as option scoring derives it for an option a merged option was built from, listed for every option whether or not its list is merged, and adding a schema only where the option's scope declares no `properties` but states a `required` or lists names under `dependencies`; for each `oneOf` option of a `dependencies` or `dependentSchemas` schema, the `{ type: 'object', properties: { <key>: { $ref } } }` it is matched on; and, where an option is a boolean, `{}`, the schema `SchemaField` retrieves such an option as, with `{ not: {} }`, the schema a `false` option reads as.
@@ -1944,7 +1944,7 @@ This is what a validator package's `compileSchemaValidatorsCode()` compiles, and
 
 - Error when two different schemas share a key
 
-### getValidationTarget&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getValidationTarget\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the schema a validator checks `schema` with as the subschema it stands for: a `{ $ref }` naming where it sits in `rootSchema`, which the validator resolves against the root it is handed, or, for a schema with no place there, the schema itself, an `$id` it carries replaced by `<that $id>?rjsf=<its own hash>`.
 Where the root holds one object in several places, the `$ref` names the first place the root holds it as an `anyOf`/`oneOf` option, or else as an `if`, or else as a `then` or `else` beside an `if`, which are the places [`getValidationSchemas()`](#getvalidationschemass-extends-strictrjsfschema--rjsfschema) lists a `$ref` to, or else the first place the root holds it at.
@@ -1978,7 +1978,7 @@ Without a plan it can't tell which description the theme's `FieldTemplate` draws
 
 - \{ text: string, id: string } | undefined: The text and id of the description the widget draws, or undefined when it draws none
 
-### getWidgetType&lt;S extends StrictRJSFSchema = RJSFSchema>() {#getwidgettype}
+### getWidgetType\<S extends StrictRJSFSchema = RJSFSchema>() {#getwidgettype}
 
 Gets the type whose field renders a widget for a schema, matching the widget's alias or the registered name an alias maps to, such as `textarea` or `TextareaWidget`. That is the type the schema resolves to when it has the widget, otherwise the first `string`, `number`, `integer` or `boolean` its `type` list names that does: a `textarea` on a `['null', 'number', 'string']` or a `['array', 'string']` is the `string` one, and a `checkbox` on a `['number', 'boolean']` the `boolean` one. A string with a string `const` also has `checkbox`, so a `checkbox` on a `['number', 'string']` with a string `const` is the `string` one, while a `['boolean', 'string']` resolves to the `boolean`, which has its own. No `null`, `object` or `array` type is looked to, since the field of the type the list resolves to would be left rendering the widget: a `radio` of the `null` type would replace the list an `ArrayField` multi-select edits with one value. For the same reason a multi-select takes only its own widgets, as another type's field has none of its options to show. A select over a `type` list takes only the widgets of the field [getSelectFieldType()](#getselectfieldtype) renders it through, and only `select`, `radio` and `hidden` when that is a `string` over a list naming an `object` or `array`, so a `checkbox` on an `enum` of `['a', true]` has no type. A widget alias is looked up by the type it returns, and [getFieldTypeForWidget()](#getfieldtypeforwidget) builds on it for the field `SchemaField` renders.
 
@@ -1991,7 +1991,7 @@ Gets the type whose field renders a widget for a schema, matching the widget's a
 
 - string | undefined: The type whose field renders the widget, or `undefined` when no type the schema allows has it
 
-### getXxxOfKey&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getXxxOfKey\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the keyword whose options are rendered for the `schema`. Only a non-empty array offers options: a keyword left
 `undefined` by a schema assembled in code, or holding an empty list, describes nothing to choose between, so the schema
@@ -2007,7 +2007,7 @@ the fields in `@rjsf/core`) goes through it, so they all agree on the one list t
 
 - `'anyOf'` | `'oneOf'` | undefined: `anyOf` or `oneOf` when that keyword holds a non-empty array, otherwise `undefined`
 
-### getXxxOfOptions&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### getXxxOfOptions\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the `anyOf`/`oneOf` options that are rendered for the `schema`, along with the keyword they are read from, as [`getXxxOfKey()`](#getxxxofkeys-extends-strictrjsfschema--rjsfschema) picks it.
 An empty list offers no option to render, pick defaults from or take a type from, so a schema carrying one is handled through its own type instead, the same as one carrying neither keyword — which is what reading the two keywords through this function, rather than as `anyOf ?? oneOf`, keeps every reader of the options agreeing about.
@@ -2020,7 +2020,7 @@ An empty list offers no option to render, pick defaults from or take a type from
 
 - `{ key: 'anyOf' | 'oneOf'; options: S[] } | undefined`: The keyword and its non-empty list of options, or `undefined` when there is no such list
 
-### groupEnumOptions&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### groupEnumOptions\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Groups `enumOptions` according to the [ui:options.optgroups](./uiSchema.md#optgroups) mapping of group label to the enum values it contains, tagging every option along the way with its original array `index` (where a widget reads the option's DOM value in [enumOptionsDomValues()](#enumoptionsdomvaluess-extends-strictrjsfschema--rjsfschema)) and its `disabled` status (from `ui:enumDisabled`).
 Each theme's `SelectWidget` calls it and renders the result with whatever grouping primitive its own UI library provides.
@@ -2110,7 +2110,7 @@ Without a plan, as for a template rendered outside `SchemaField`, it follows `di
 
 - boolean: True when the key input is labelled
 
-### hasOwnContentBesideOptions&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#hasowncontentbesideoptions}
+### hasOwnContentBesideOptions\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#hasowncontentbesideoptions}
 
 Determines whether an object holding `anyOf`/`oneOf` options has anything of its own to render beside them: properties of its own or room for more keys.
 Such an object renders its own heading beside the options, which draws its Optional Data Controls, so its selected option's field draws none and renders nothing until Add.
@@ -2156,7 +2156,7 @@ Deprecated, and kept through v7 for a component rendered without a plan: read [h
 
 - boolean: True when there are errors the component should surface, otherwise false
 
-### hasWidget&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### hasWidget\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Detects whether the `widget` exists for the `schema` with the associated `registryWidgets` and returns true if it does, or false if it doesn't.
 
@@ -2170,7 +2170,7 @@ Detects whether the `widget` exists for the `schema` with the associated `regist
 
 - boolean: True if the widget exists, false otherwise
 
-### hasWidgetErrors&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#haswidgeterrors}
+### hasWidgetErrors\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#haswidgeterrors}
 
 Whether a widget's control has errors to show, for the widget's error state, such as a red outline or an invalid status: whether its field's plan marks the control `aria-invalid`, whoever draws the messages, or, for a widget rendered without a plan, as one rendered outside `SchemaField` is, the deprecated `rawErrors` while `hideError` is off.
 An `anyOf`/`oneOf` option's control is styled invalid by it while the field above draws the errors, which the option's widget isn't handed as `rawErrors`.
@@ -2239,7 +2239,7 @@ Whether a `WrapIfAdditionalTemplate` disables the remove button of an `additiona
 
 - boolean: True when the remove button is disabled
 
-### isComponentType&lt;P = never>()
+### isComponentType\<P = never>()
 
 Determines whether a `value` given in place of a component, such as a `ui:field`, a `ui:widget` or a `LayoutGridField` cell's `render`, is one React can render as a component.
 That is a function, or one of the objects `memo()`, `forwardRef()` and `lazy()` return. A React element, such as `<MyField />`, is not a component.
@@ -2253,7 +2253,7 @@ A component's props can't be checked at runtime, so `P` names the props the call
 
 - boolean: True when the value is a component, false for anything else, a React element included
 
-### isConstant&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### isConstant\<S extends StrictRJSFSchema = RJSFSchema>()
 
 This function checks if the given `schema` matches a single constant value.
 This happens when either the schema has an `enum` array with a single value or there is a `const` defined.
@@ -2266,7 +2266,7 @@ This happens when either the schema has an `enum` array with a single value or t
 
 - boolean: True if the `schema` has a single constant value, false otherwise
 
-### isConstantOptionList&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### isConstantOptionList\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Checks whether `options` is a list of constant schemas (see `isConstant()`), the shape of an `anyOf` or `oneOf` rendered
 as a select. An empty list passes, since every one of its options is vacuously a constant; a list read through
@@ -2280,7 +2280,7 @@ as a select. An empty list passes, since every one of its options is vacuously a
 
 - boolean: True if `options` is an array whose every entry is a constant schema object
 
-### isConstantSelect&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### isConstantSelect\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Checks whether the value of `schema` is picked from a list of constants, whatever its `type`: an `enum`, or an
 `anyOf`/`oneOf` of constants read from the keyword `getXxxOfKey()` picks. An `object` or `array` schema that passes is a
@@ -2299,7 +2299,7 @@ a schema, and otherwise leaves the `anyOf`/`oneOf` to decide. An empty `anyOf`/`
 - boolean: True if `schema` offers a list of constant values to choose from, which is non-empty unless `allowEmpty` is
   set and the list is an `enum`
 
-### isCustomWidget&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### isCustomWidget\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Checks to see if the `uiSchema` names a `widget` and that the widget is not `hidden`.
 
@@ -2311,7 +2311,7 @@ Checks to see if the `uiSchema` names a `widget` and that the widget is not `hid
 
 - boolean: True if the `uiSchema` describes a custom widget, false otherwise
 
-### isEnumOptionsGroup&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### isEnumOptionsGroup\<S extends StrictRJSFSchema = RJSFSchema>()
 
 A type guard that determines whether an element of the list returned by `groupEnumOptions()` is a group of options rather than a standalone option.
 It checks both that `options` is an array and that no numeric `index` is present, because `enumOptions` is caller-supplied and `groupEnumOptions()` spreads each option through untouched: an option carrying a non-array `options` value would crash the widget rendering it, and one carrying an array-valued `options` (react-select's group shape, say) would silently render as an empty group in place of the option itself.
@@ -2325,7 +2325,7 @@ It checks both that `options` is an array and that no numeric `index` is present
 
 - boolean: True if `item` is an `EnumOptionsGroupType`, false otherwise
 
-### isFixedItems&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### isFixedItems\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Detects whether the given `schema` contains fixed items.
 This is the case when `schema.items` is a non-empty array that only contains objects.
@@ -2338,7 +2338,7 @@ This is the case when `schema.items` is a non-empty array that only contains obj
 
 - boolean: True if there are fixed items in the schema, false otherwise
 
-### isFormDataAvailable&lt;T = unknown>() {#isformdataavailable}
+### isFormDataAvailable\<T = unknown>() {#isformdataavailable}
 
 Determines whether the given `formData` holds a value, which is anything but `undefined` or `null`. An empty object or array is a value: it is what an Optional Data Control's Add stores, so it reads as opted in.
 
@@ -2405,7 +2405,7 @@ Unlike [isObject()](#isobject), class instances such as `Error` are not plain ob
 
 - boolean: True if it is a plain object, otherwise false. When true, `thing` is narrowed to `Record<string, unknown>`
 
-### isSchemaObject&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### isSchemaObject\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Narrows a schema definition, which the JSON Schema types also allow to be a boolean, and which can be absent, to the schema type the callers walk.
 A boolean or missing subschema describes no value of its own, so it has nothing to walk into: `true` allows anything and `false` allows nothing.
@@ -2418,7 +2418,7 @@ A boolean or missing subschema describes no value of its own, so it has nothing 
 
 - boolean: True when the definition is a schema object rather than a boolean shorthand or absent, narrowing it to `S`
 
-### isTupleSchema&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### isTupleSchema\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Detects whether the array `schema` is a tuple, which `ArrayField` renders position by position: it declares a `prefixItems` list, whose positions may be `true` or `false` as any subschema may, or without one its `items` is a list of schema objects.
 For a schema declaring no `prefixItems` this is [`isFixedItems()`](#isfixeditemss-extends-strictrjsfschema--rjsfschema).
@@ -2431,7 +2431,7 @@ For a schema declaring no `prefixItems` this is [`isFixedItems()`](#isfixeditems
 
 - boolean: True where `schema` declares a tuple
 
-### isValidOption&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### isValidOption\<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns whether `data` meets `option`, an `anyOf`/`oneOf` option as `retrieveSchema()` hands it out, checked as [`getFirstMatchingOption()`](#getfirstmatchingoptiont--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) checks it.
 An option a merge of lists built, or a closing `unevaluatedProperties: false` closed, has no place in `rootSchema`, so a precompiled validator holds no function for it; it is checked against each written option it stands for, which the validator compiled, and a `true` or `false` one answers for itself.
@@ -2450,7 +2450,7 @@ Any other option is checked as [`getValidationTarget()`](#getvalidationtargets-e
 
 - boolean: Whether `data` meets the option
 
-### isWholeValueSelect&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### isWholeValueSelect\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Checks whether `schema` is a select over object or array constants, which holds one of them as a whole rather than
 being a container whose contents are edited, filled in with defaults, pruned or sanitized. That is a non-empty select
@@ -2577,7 +2577,7 @@ A warning given an `id` throws an `RJSFWarningError` instead when [`setWarningOp
   - [id]: WarningId - The ID of the problem the warning flags, which ends the message as `[id]` and which [`setWarningOptions()`](#setwarningoptions) can make throw
   - [dedupe=true]: boolean - Whether to skip a message already logged. A caller that limits its own warning, as `Form` does to once per form, passes `false`, so a remounted form warns again; it still throws when `setWarningOptions()` selects its `id`
 
-### logUnsupportedDefaultForEnum&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### logUnsupportedDefaultForEnum\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Logs a warning when a single-select enum widget has a schema default that is not one of its enum options.
 Multi-select widgets are ignored because they do not use the same single-value default handling.
@@ -2589,7 +2589,7 @@ Multi-select widgets are ignored because they do not use the same single-value d
 - [enumOptions]: EnumOptionsType&lt;S>[] - The enum options available to the widget
 - [multiple=false]: boolean - Whether the widget allows multiple selections
 
-### lookupFromFormContext&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType, R = unknown>()
+### lookupFromFormContext\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType, R = unknown>()
 
 Given a React JSON Schema Form registry or formContext object, return the value associated with `toLookup`.
 This might be contained within the lookup map in the formContext.
@@ -2634,7 +2634,7 @@ Recursively merge deeply nested objects.
 
 - GenericObjectType: A new object that is the merge of the two given objects
 
-### mergeOptionDefinitions&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### mergeOptionDefinitions\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Merges the `ui:definitions` entry each `anyOf`/`oneOf` option's ref names under the option's uiSchema entry, where `resolveUiSchema()` didn't merge one, and records its origin under `UI_DEFINITION_ORIGIN_KEY`, as `resolveUiSchema()` does for an option the field's schema offers.
 `resolveUiSchema()` reads the schema as it is written, so it doesn't reach the options a `then`/`else` or a `dependencies` entry offers, which `retrieveSchema()` hoists to the field only where the data selects it, nor any the field offers beside such a list or beside another list an `allOf` member offers.
@@ -2697,7 +2697,7 @@ A validator package that has to tell which resource of the root a `$ref` names u
 
 - string: The URI in the form two spellings of the same URI share
 
-### numericWidgetStoresString&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### numericWidgetStoresString\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Reports whether a widget that draws a number, such as a rating or a slider, writes its value as a string. The schema's type decides. With no type, or one that allows both, the numbers and numeric strings its `enum` or `const` lists decide, where they are all of one kind. Otherwise a type that allows both writes a number, and with no type there is only the value to go by, so it writes a number until it holds a string.
 
@@ -2817,7 +2817,7 @@ An offset is only stripped after a time or a full `YYYY-MM-DD` day, so a bare da
 
 - string: The `time` string with any trailing offset removed
 
-### omitConsumedStyling&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### omitConsumedStyling\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the `uiSchema` to hand a field's children with the class names and style the field's own `FieldTemplate` has already consumed removed from it, in all four spellings: `ui:classNames`, a bare `classNames`, `ui:style` and the `ui:options.classNames`/`ui:options.style` equivalents.
 A child reading these off the `uiSchema` it receives would apply the same classes and style a second time, inside the wrapper already carrying them ([#439](https://github.com/rjsf-team/react-jsonschema-form/issues/439)).
@@ -2853,7 +2853,7 @@ optionSelectorId('root_pet', 'anyOf'); // 'root_pet__anyof_select'
 optionSelectorId('root_pet', 'anyOf', 2); // 'root_pet__anyof_select2'
 ```
 
-### optionsList&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### optionsList\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Gets the list of options from the `schema`. If the schema has an enum list, then those enum values are returned.
 If `ui:enumOrder` is provided, the options will be reordered accordingly.
@@ -2880,7 +2880,7 @@ An option is labelled with the first of its names. One with no name is labelled 
 
 - \{ schema?: S, label: string, value: unknown }[] | undefined: The list of options from the schema, or `undefined` when it has none
 
-### optionPlace&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### optionPlace\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the place in `rootSchema` of an option [`retrieveSchema()`](#retrieveschemat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) handed out: the pointer [`getValidationTarget()`](#getvalidationtargets-extends-strictrjsfschema--rjsfschema) names it by.
 An option built by merging lists, such as a field's own option merged with one a `then` or an `allOf` entry holds, has no place of its own, so it is named by the places of the options it was built from, in the order they were merged, joined by `+`, each empty where that option has none.
@@ -3004,7 +3004,7 @@ propertyToPath(undefined); // []
 propertyToPath('.'); // []
 ```
 
-### rangeSpec&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### rangeSpec\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Extracts the range spec information `{ step?: number, min?: number, max?: number }` that can be spread onto an HTML input from the range analog in the schema `{ multipleOf?: number, minimum?: number, maximum?: number }`. A numeric string counts as its number, and anything else an input can't show, such as an Ajv `$data` reference, sets nothing.
 
@@ -3016,7 +3016,7 @@ Extracts the range spec information `{ step?: number, min?: number, max?: number
 
 - RangeSpecType: A range specification from the schema
 
-### ratingStarValues&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### ratingStarValues\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the values of the stars a rating widget draws, no more than the `stars` option, or the default 5 for a `stars` that isn't a number, and within 1-5.
 They are the numbers the schema's `enum` or `const` lists that its bounds allow, leaving out, where its `type` decides whether a star writes a string or a number, those listed as the other. Where it lists none, they are each whole step the bounds allow, starting at its `minimum`, or the first whole number above its `exclusiveMinimum`, or 1 if it has neither. With a `multipleOf`, and for an `integer`, which takes whole multiples, they start at the first multiple the lower bound allows, or the first that is no less than 1 if there is no lower bound. Where there is none and the upper bound is below that, they start at the highest whole number or multiple the upper bound allows. A step is 1, or the first multiple of `multipleOf` that is no less.
@@ -3031,7 +3031,7 @@ At least one star is drawn, so a schema no such value meets draws one it rejects
 
 - number[]: The value of each star to draw, in order
 
-### renderedOptionTitles&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### renderedOptionTitles\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns, for each option a field renders, the title of an option built by merging lists, as `MultiSchemaField` and `LayoutMultiSchemaField` label it.
 An option built by merging the field's own list with one an `allOf` entry, `then` or `else` holds is titled after each option it was built from, in the order they were merged, the names joined pairwise with `TranslatableString.MergedOptionTitle`: the field's own option by the `ui:title` of its `uiSchema.anyOf`/`uiSchema.oneOf` entry, merged with the `ui:definitions` entry its `$ref` names, or else its `title`, and each other option by its `title`, an option written as a `$ref` taking its definition's `title` where none is written beside it.
@@ -3055,7 +3055,7 @@ Known limitation: a `title` written beside a field option's `$ref`, as `{ $ref: 
 
 - (string | undefined)[] | undefined: The title of each option, or `undefined` where the field offers no options
 
-### renderedOptionsUiSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### renderedOptionsUiSchema\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the `uiSchema.anyOf`/`uiSchema.oneOf` entries of a field in the order of the options it renders, to look an option's entry up by its position among them with `selectOptionUiSchema()`.
 An entry describes the option at its index in the field's list as written.
@@ -3077,7 +3077,7 @@ Entries it returned reordered, and copies `mergeOptionDefinitions()` merged from
 
 - UiSchema&lt;T, S, F>[] | undefined: The entries in the order of the options the field renders, or `undefined` where `uiSchema` lists none
 
-### rendersOwnFieldBesideOption&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### rendersOwnFieldBesideOption\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Whether the field of `schema` renders a field of its own beside its selected `anyOf`/`oneOf` option, as an object's `ObjectField` does ([#5359](https://github.com/rjsf-team/react-jsonschema-form/issues/5359)).
 Such a field shows its own properties and other keywords, so its option is read merged with the whole field; every other field leaves the whole field to the option as [getRenderedOptionSchema()](#getrenderedoptionschemas-extends-strictrjsfschema--rjsfschema) renders it.
@@ -3094,7 +3094,7 @@ An option whose own types list `object` beside another type keeps that field bes
 
 - boolean: True when the field renders a field of its own beside the option
 
-### replaceEqualDeep&lt;T>()
+### replaceEqualDeep\<T>()
 
 Returns `next` with every subtree that is deeply equal to the corresponding subtree of `prev` replaced by the `prev` instance, so consumers comparing by reference (such as `React.memo` with shallow comparison) see unchanged data as unchanged.
 When the whole value is unchanged, `prev` itself is returned.
@@ -3118,7 +3118,7 @@ Forgets every message `logOnce()` has already logged, so each will be logged aga
 Tests need it so each one sees its own warnings.
 An app that swaps schemas at runtime needs it for the same reason the playground does: a wizard whose steps reuse the same field ids, a schema editor or a form builder would otherwise have the second schema's warnings held back by the first's.
 
-### resolveDefaultWidget&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### resolveDefaultWidget\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Computes the widget name a field falls back to when no `ui:widget` is specified, along with the `enumOptions` (if any) that back a `select`-like fallback.
 The default is `select` when `schema` has enumerable options, the schema's `format` when a widget is registered for it under that name or as an alias of the type the schema resolves to, or `text` otherwise.
@@ -3155,7 +3155,7 @@ Each part is placed `template` or `self` by its declared owner, `above` when a f
 
 - FieldPresentation: The field's plan
 
-### resolveUiSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### resolveUiSchema\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Resolves the uiSchema for a given schema, considering `ui:definitions` stored in the registry.
 Called at runtime for each field. When the schema contains a `$ref`, looks up the corresponding uiSchema definition from `registry.uiSchemaDefinitions` and merges it with local overrides.
@@ -3194,7 +3194,7 @@ It is how the schema graph reads a `$ref` or a nested `$id` against the resource
 
 - string: The resolved URI
 
-### resolveWidget&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### resolveWidget\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the component that renders `widget` for `schema`, as the `Widget` of an object, throwing for a widget that is neither registered nor an alias, or that doesn't support the schema's type. Destructure
 it in a component, e.g. `const { Widget } = resolveWidget(schema, widget, registry.widgets)`.
@@ -3213,7 +3213,7 @@ it in a component, e.g. `const { Widget } = resolveWidget(schema, widget, regist
 
 - An error if there is no `Widget` component that can be returned
 
-### rootSchemaIdOf&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### rootSchemaIdOf\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the id a validator registers the root schema under, which is the prefix [withRootIdRefPrefix()](#withrootidrefprefixs-extends-strictrjsfschema--rjsfschema) gives a local `$ref`: the root's own `$id` less any fragment, which names a place in the document rather than the document a pointer is read in, or the value of the `ROOT_SCHEMA_PREFIX` constant where that leaves nothing, as for no `$id`, an empty one, one that is only a fragment, such as `#root`, or one that is not a string, which an untyped caller may hand over.
 So `http://example.com/root.json#foo` gives `http://example.com/root.json`.
@@ -3226,7 +3226,7 @@ So `http://example.com/root.json#foo` gives `http://example.com/root.json`.
 
 - string: The id the root is registered under
 
-### schemaKey&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### schemaKey\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the key a validator caches a schema's compiled validation function under, and the key [getValidationSchemas()](#getvalidationschemass-extends-strictrjsfschema--rjsfschema) maps it into the compiled set under: its `$id` when it names something, and the hash of its content otherwise.
 An empty `$id` names nothing, so a schema carrying one is keyed by its hash rather than sharing the empty key with every other such schema.
@@ -3240,7 +3240,7 @@ Two schemas sharing a key must validate the same way, so a schema derived from a
 
 - string: The `$id` of the schema if it has a non-empty one, otherwise the hash of the schema
 
-### schemaRequiresTrueValue&lt;S extends StrictRJSFSchema = RJSFSchema>() {#schemarequirestruevalue}
+### schemaRequiresTrueValue\<S extends StrictRJSFSchema = RJSFSchema>() {#schemarequirestruevalue}
 
 Check to see if a `schema` specifies that a value must be true. This happens when:
 
@@ -3270,7 +3270,7 @@ Return a consistent `id` for the description of the option a select widget has s
 
 - string: The consistent id for the selected option's description element from the given `id`
 
-### selectOptionUiSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### selectOptionUiSchema\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the uiSchema for the option at `index` from an already-resolved array of per-option uiSchemas: `optionsUiSchema[index]` when that array holds an entry at `index`, falling back to `uiSchema` itself otherwise.
 This is the lookup half of `getOptionUiSchema()`, split out for a caller that has already derived, and memoized, its own `optionsUiSchema` array — `AnyOfField` and `MultiSchemaField` do, reusing it across a render — so it is not re-derived from `uiSchema` on every lookup.
@@ -3285,7 +3285,7 @@ This is the lookup half of `getOptionUiSchema()`, split out for a caller that ha
 
 - UiSchema&lt;T, S, F> | undefined: The uiSchema to use for the selected option's own fields
 
-### setByPath&lt;O>()
+### setByPath\<O>()
 
 Sets `value` at `path` of `obj`, mutating and returning `obj`.
 A bare string `path` is a single literal key, not a dotted path; use [toPath()](#topath) to split a dotted path string into segments first.
@@ -3396,7 +3396,7 @@ Returns the parts an option's scoring target holds once: each entry of the `defi
 
 - SharedCopyPart[]: Each part, with the `container` (`definitions` or `$defs`) holding it, the object `held` under that keyword, the `name` it is held under and its `id`, none where the schema holds none
 
-### shouldRenderOptionalField&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### shouldRenderOptionalField\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Determines whether the field information from the combination of `schema` and `required` along with the
 `enableOptionalDataFieldForType` settings from the global UI options in the `registry` all indicate that this field
@@ -3414,7 +3414,7 @@ should be rendered with the Optional Data Controls UI. The root field never is, 
 
 - boolean: True if the field should be rendered with the optional field UI, otherwise false
 
-### templateDrawsDescription&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#templatedrawsdescription}
+### templateDrawsDescription\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#templatedrawsdescription}
 
 Whether a `FieldTemplate` draws the description it is handed: where the field's plan says the template draws it, or, for a template rendered without a plan, as one rendered outside `SchemaField` is, where it draws the label, since the deprecated `displayLabel` gates both there.
 
@@ -3426,7 +3426,7 @@ Whether a `FieldTemplate` draws the description it is handed: where the field's 
 
 - boolean: True when the template draws the description
 
-### templateDrawsLabel&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#templatedrawslabel}
+### templateDrawsLabel\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#templatedrawslabel}
 
 Whether a `FieldTemplate` draws its field's label: where the field's plan says the template draws it, or, for a template rendered without a plan, as one rendered outside `SchemaField` is, where the deprecated `displayLabel` says so.
 Read it rather than `displayLabel`, which stays through v7 only for a template rendered without a plan.
@@ -3439,7 +3439,7 @@ Read it rather than `displayLabel`, which stays through v7 only for a template r
 
 - boolean: True when the template draws the label
 
-### templateDrawsPlannedLabel&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#templatedrawsplannedlabel}
+### templateDrawsPlannedLabel\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#templatedrawsplannedlabel}
 
 Whether a `FieldTemplate` in a theme whose widgets draw their own label draws the field's label: only where the field's plan gives the label to the template and there is label text to draw.
 Unlike [`templateDrawsLabel()`](#templatedrawslabel), it draws none for a template rendered without a plan: such a theme's widgets then draw their own label, which one drawn from the deprecated `displayLabel` would repeat.
@@ -3452,7 +3452,7 @@ Unlike [`templateDrawsLabel()`](#templatedrawslabel), it draws none for a templa
 
 - boolean: True when the template draws the label
 
-### templateLabelFor&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#templatelabelfor}
+### templateLabelFor\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#templatelabelfor}
 
 The `for` of the label a `FieldTemplate` draws: the field's `id`, except where the field's plan names the control through `aria-labelledby`, as for a group of radios or checkboxes, whose wrapper carries the `id` and isn't an element a `for` can label.
 That label names the control through its own `presentation.label.id` instead.
@@ -3465,7 +3465,7 @@ That label names the control through its own `presentation.label.id` instead.
 
 - string | undefined: The `for` of the template's label, or undefined when it should have none
 
-### templateMarksRequired&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#templatemarksrequired}
+### templateMarksRequired\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#templatemarksrequired}
 
 Whether a `FieldTemplate`, or a widget drawing its own label, marks that label as required: where the field's plan says so, which leaves the marker off a control declared `uncheckedIsFalse` whose schema doesn't demand `true`, unless `ui:required: true` asks for it while it holds no value ([#5388](https://github.com/rjsf-team/react-jsonschema-form/issues/5388)), and off a level whose field above already draws it, and puts it on the label an `anyOf`/`oneOf` selector draws for its field ([#5573](https://github.com/rjsf-team/react-jsonschema-form/issues/5573)), or, for one rendered without a plan, where the field is `required`. A widget keeps its control's own `required` apart from this.
 
@@ -3477,7 +3477,7 @@ Whether a `FieldTemplate`, or a widget drawing its own label, marks that label a
 
 - boolean: True when the label carries the required marker
 
-### titleDrawsOptionalDataControl&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#titledrawsoptionaldatacontrol}
+### titleDrawsOptionalDataControl\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#titledrawsoptionaldatacontrol}
 
 Whether an `ArrayFieldTemplate` or `ObjectFieldTemplate` lays out its optional data control in its heading, the one it draws for the `title` its field hands it.
 A readonly or disabled container, and one drawing no heading, as under `ui:label: false` or where a field above draws the text, lays the control out with its items or properties instead, so the control isn't dropped with the heading.
@@ -3502,7 +3502,7 @@ Return a consistent `id` for the field title element.
 
 - string: The consistent id for the field title element from the given `id`
 
-### toConstant&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### toConstant\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the constant value from the schema when it is either a single value enum or has a const key.
 Otherwise, throws an error.
@@ -3519,7 +3519,7 @@ Otherwise, throws an error.
 
 - Error when the schema does not have a constant value
 
-### toErrorList&lt;T = unknown>()
+### toErrorList\<T = unknown>()
 
 Converts an `errorSchema` into a list of `RJSFValidationErrors`.
 The errors of an array's items are listed whether the `errorSchema` keys them by index in an object, as `toErrorSchema()` does, or holds them in an array
@@ -3533,7 +3533,7 @@ The errors of an array's items are listed whether the `errorSchema` keys them by
 
 - RJSFValidationError[]: The list of `RJSFValidationError`s extracted from the `errorSchema`
 
-### toErrorSchema&lt;T = unknown>() {#toerrorschema}
+### toErrorSchema\<T = unknown>() {#toerrorschema}
 
 Transforms a RJSF validation errors list into an `ErrorSchema`
 
@@ -3682,7 +3682,7 @@ unsetByPath(obj, ['a', 'b']); // true, obj is now { a: {} }
 unsetByPath(obj, ['a', 'missing']); // true, nothing to remove
 ```
 
-### unwrapErrorHandler&lt;T = unknown>()
+### unwrapErrorHandler\<T = unknown>()
 
 Unwraps the `errorHandler` structure into the associated `ErrorSchema`, stripping the `addError()` functions from it.
 An array of the handlers of an array field's items, which a `customValidate` may return, is unwrapped into the object keyed by index that `toErrorSchema()` builds.
@@ -3697,7 +3697,7 @@ What sits under `__errors` is a leaf, as every other walk of an `ErrorSchema` re
 
 - ErrorSchema&lt;T>: The `ErrorSchema` resulting from the stripping of the `addError()` function
 
-### useAltDateWidgetProps&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### useAltDateWidgetProps\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Hook which encapsulates the logic needed to render an `AltDateWidget` with optional `time` elements. It contains
 the `state` of the current date(/time) selections in the widget. It returns a `UseAltDateWidgetResult` object
@@ -3729,7 +3729,7 @@ Hook which encapsulates the logic needed to read and convert a `value` of `File`
 
 - UseFileWidgetPropsResult: The `UseFileWidgetPropsResult` to be used within a `FileWidget` implementation, whose `handleRemove` takes the index of a file in its `filesInfo`
 
-### useOptionFocusHandlers&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### useOptionFocusHandlers\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Hook which builds the focus and blur handlers of the options of a widget that renders one focusable element per option,
 such as a `CheckboxesWidget`. Each handler reports its option's value from `enumOptions`, rather than decoding the
@@ -3745,7 +3745,7 @@ theme specific `CheckboxesWidget` implementations.
 
 - UseOptionFocusHandlersResult: The `focusHandlers` and `blurHandlers` arrays, holding the `onFocus` and `onBlur` handler of each option by its position
 
-### useSelectFocusHandlers&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### useSelectFocusHandlers\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Hook which builds the focus and blur handlers of a select widget whose focused element carries no option value of its
 own, such as a trigger button or a custom combobox. The widget's `value` is already form data rather than a DOM value,
@@ -3761,7 +3761,7 @@ decoded empty selection. To be used by theme specific `SelectWidget` implementat
 
 - UseSelectFocusHandlersResult: The `handleFocus` and `handleBlur` callbacks that report the widget's form data value
 
-### useTimeWidgetProps&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### useTimeWidgetProps\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Hook which encapsulates the logic needed to compute the local (offset-free) display value of a `time` widget, and to
 transform a newly entered value into a value compliant with the JSON Schema `time` format (RFC 3339 `full-time`,
@@ -3789,7 +3789,7 @@ Converts a UTC date string, an epoch number or a `Date` into a local Date format
 
 - string: An empty string when `jsonDate` is `undefined`, `null`, a boolean or a `Boolean` object, when `Date` can't convert it (a bigint, a symbol or an object with no primitive value), when it doesn't parse to a valid date, or when its local year is before 1. Otherwise a date string in local format
 
-### validationDataMerge&lt;T = unknown>()
+### validationDataMerge\<T = unknown>()
 
 Merges the errors in `additionalErrorSchema` into the existing `validationData` by combining the hierarchies in the two `ErrorSchema`s and then appending the error list from the `additionalErrorSchema` obtained by calling `toErrorList()` on the `errors` in the `validationData`.
 The existing `errors` are always kept, also when their `errorSchema` is empty, as it is when a `transformErrors` clears every `message`.
@@ -3836,7 +3836,7 @@ widgetAriaProps(props); // { 'aria-label': undefined, 'aria-describedby': 'root_
 widgetAriaProps(partProps); // { 'aria-label': 'When, year', 'aria-describedby': 'root_when__error root_when__description root_when__help' }
 ```
 
-### widgetDrawsLabel&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#widgetdrawslabel}
+### widgetDrawsLabel\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#widgetdrawslabel}
 
 Whether a widget draws its field's label itself: where the field's plan says the widget draws it, or, for a widget rendered without a plan, unless the deprecated `hideLabel` turns it off.
 It is false for a label the field component handing it the plan draws itself, as the plan's `drawnByField` says, so a custom field that draws its label and spreads its props into a widget shows the label once.
@@ -3851,7 +3851,7 @@ A field with no label can still leave its description to the widget, so a widget
 
 - boolean: True when the widget draws the label
 
-### widgetDrawsLabelText&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#widgetdrawslabeltext}
+### widgetDrawsLabelText\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#widgetdrawslabeltext}
 
 Whether a widget draws a label of its own with text in it: where [widgetDrawsLabel()](#widgetdrawslabel) says it draws its field's label and that label has text.
 A label holding only a required field's `*` would name the control "star", so a widget draws none in its place.
@@ -3864,7 +3864,7 @@ A label holding only a required field's `*` would name the control "star", so a 
 
 - boolean: True when the widget draws a label with text
 
-### withoutFieldOptions&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### withoutFieldOptions\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the uiSchema an `anyOf`/`oneOf` option's fields read, given the one `selectOptionUiSchema()` or `getOptionUiSchema()` picked for it.
 Where that is the field's own uiSchema, which an option with no entry of its own falls back to, it is taken without the field's `keyword` list, which describes the field's options rather than any the option offers in turn.
@@ -3880,7 +3880,7 @@ The same object is handed back where there is no list to drop.
 
 - UiSchema&lt;T, S, F> | undefined: `optionUiSchema`, without the field's `keyword` list where it is the field's uiSchema
 
-### withRootIdRefPrefix&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### withRootIdRefPrefix\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Recursively prefixes every `$ref` local to the root document, one starting with `#`, with the id a validator registers `rootSchema` under, as [rootSchemaIdOf()](#rootschemaidofs-extends-strictrjsfschema--rjsfschema) returns it: the root's own `$id` less any fragment, or the value of the `ROOT_SCHEMA_PREFIX` constant where that leaves nothing.
 So `withRootIdRefPrefix({ $ref: '#/if' }, { $id: 'http://example.com/root.json#' })` gives `{ $ref: 'http://example.com/root.json#/if' }`.
@@ -3925,7 +3925,7 @@ const resolvedSchema = schemaUtils.retrieveSchema(schema, formData);
 const defaults = schemaUtils.getDefaultFormState(schema, formData);
 ```
 
-### findFieldInSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### findFieldInSchema\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Finds the field at the given path within the root or a nested `schema` node, following `oneOf` / `anyOf` using `formData` where needed. At each key of the path, a property declared beside a `oneOf` / `anyOf` is found before its options are, and a key no property declares is found through a `patternProperties` or `additionalProperties` subschema. An index of an array finds the item the array renders there, from `items`, `prefixItems`, `additionalItems` or the `unevaluatedItems` of a tuple, which is never required. Each step is read as the form renders it, with its `$ref`, `allOf` and the `if`/`then` its data meets merged in, and an array's `items` met with those of its selected option. An `additionalProperties: true` describes no field, so it finds nothing. A list of keys can name a property keyed `''`, as `['p', '']` does, while an empty segment of a dotted path, as `'p.'` leaves, finds nothing. If nothing matches the path, `{ field: undefined, isRequired: undefined }` is returned. When a leaf is found, the result includes whether that leaf is required under its parent.
 Deprecated, and kept through v7: call `findFieldInSchema()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
@@ -3942,7 +3942,7 @@ Deprecated, and kept through v7: call `findFieldInSchema()` on the `SchemaUtilsT
 
 - FoundFieldType&lt;S>: An object that contains the field and its required state. If no field can be found then `{ field: undefined, isRequired: undefined }` is returned.
 
-### findSelectedOptionInXxxOf&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### findSelectedOptionInXxxOf\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Finds the option of `schema['any/oneOf']` a field renders for `formData`, among the options `schema` retrieved for the data hands out, so an option beside an object rendering its own field leaves the data's extra keys to that field.
 Deprecated, and kept through v7: call `findSelectedOptionInXxxOf()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
@@ -3962,7 +3962,7 @@ With no discriminator, it is the option [`getClosestMatchingOption()`](#getclose
 
 - S | undefined: The anyOf/oneOf option that matches the discriminator, or the closest to the data for options with no discriminator, or undefined if a discriminated list selects nothing
 
-### getDefaultFormState&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### getDefaultFormState\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the superset of `formData` that includes the given set updated to include any missing fields that have computed to have defaults provided in the `schema`.
 Deprecated, and kept through v7: call `getDefaultFormState()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
@@ -3986,7 +3986,7 @@ Deprecated, and kept through v7: call `getDefaultFormState()` on the `SchemaUtil
 
 Known limitation: a required field whose `oneOf`/`anyOf` lists sit only in its `allOf` entries, narrowed by a later entry to one constant, as `allOf: [{ oneOf: [{ const: 'a' }, { const: 'b' }] }, { oneOf: [{ const: 'b' }] }]`, starts empty, while a field whose own list an entry narrows the same way starts at that constant.
 
-### getClosestMatchingOption&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### getClosestMatchingOption\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Determines which of the given `options` provided most closely matches the `formData`.
 Deprecated, and kept through v7: call `getClosestMatchingOption()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
@@ -4020,7 +4020,7 @@ An object other than an array or a plain object, such as a `Date`, is kept in th
 
 - number: The index of the option that is the closest match to the `formData`, or the `selectedOption` when there are no options
 
-### getDisplayLabel&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### getDisplayLabel\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Determines whether the combination of `schema` and `uiSchema` properties indicates that the label for the `schema` should be displayed in a UI.
 Deprecated, and kept through v7 for a field rendered without a plan: a field's plan, from [resolveFieldPresentation()](#resolvefieldpresentation), says what draws its label; `SchemaField` no longer derives `displayLabel` from this.
@@ -4038,7 +4038,7 @@ An `object` or `array` schema whose `anyOf`/`oneOf` is a list of constants rende
 
 - boolean: True if the label should be displayed or false if it should not
 
-### getFromSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### getFromSchema\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Reads the value at `path` within a schema, additionally retrieving `$ref`s as needed to resolve schemas containing potentially nested `$ref`s.
 Deprecated, and kept through v7: call `getFromSchema()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
@@ -4056,7 +4056,7 @@ The `path` accepts a [`SchemaFieldPath`](#types) (dotted string or `FieldPathLis
 
 - T | S: The inner schema from the `schema` for the given `path` or the `defaultValue` if not found
 
-### getFirstMatchingOption&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### getFirstMatchingOption\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Given the `formData` and list of `options`, attempts to find the index of the first option that matches the data.
 Deprecated, and kept through v7: call `getFirstMatchingOption()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
@@ -4088,7 +4088,7 @@ The property is read from every declaration of it that applies whatever the data
 
 - number: The index of the first matched option or 0 if none is available
 
-### getUiRequiredErrorSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### getUiRequiredErrorSchema\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Walks the `rootSchema`, resolved node by node against `formData` exactly as `SchemaField` does while rendering, and the `uiSchema`, resolved through `ui:definitions` the same way, returning an `ErrorSchema` carrying a required error for every field marked [`ui:required`](./uiSchema.md#required) whose value is missing, which for an array rendered as one widget, such as a group of checkboxes or a multiple select, includes `[]`.
 It is a method of the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns, which supplies the `SchemaContext` and the root schema, and not a function `@rjsf/utils` exports.
@@ -4108,7 +4108,7 @@ The schema handed to the validator is left untouched, so this behaves identicall
 
 - ErrorSchema&lt;T>: An `ErrorSchema` holding a required error for every missing `ui:required` field
 
-### isFilesArray&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### isFilesArray\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Checks to see if the `schema` and `uiSchema` combination represents an array of files, either because the uiSchema asks for the `files` widget by name or because the schema's `items` resolve to a string of `data-url` format.
 Deprecated, and kept through v7: call `isFilesArray()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
@@ -4125,7 +4125,7 @@ The `items` beside `prefixItems` describe only the items past the tuple, so a `p
 
 - boolean: True if schema/uiSchema contains an array of files, otherwise false
 
-### isMultiSelect&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### isMultiSelect\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Checks to see if the `schema` combination represents a multi-select.
 Deprecated, and kept through v7: call `isMultiSelect()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
@@ -4142,7 +4142,7 @@ The `items` are retrieved with no form data, so where their `type` allows neithe
 
 - boolean: True if schema contains a multi-select, otherwise false
 
-### isSelect&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### isSelect\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Checks to see if the `schema` combination represents a select: an `enum`, empty or not, or a non-empty `anyOf`/`oneOf` whose options are all constants (see `isConstantOptionList()`).
 Deprecated, and kept through v7: call `isSelect()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
@@ -4159,7 +4159,7 @@ The schema is retrieved with no form data, so where its `type` allows neither an
 
 - boolean: True if schema contains a select, otherwise false
 
-### retrieveSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### retrieveSchema\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Retrieves the schema of one field: the `schema` with its own `$ref`, `allOf`, `if`/`then`/`else`, `dependencies` and the patterns its properties match merged in for the `rawFormData`, and the additional properties of that data stubbed among its `properties`.
 Deprecated, and kept through v7: call `retrieveSchema()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
@@ -4204,7 +4204,7 @@ It leaves out the subschema keywords (`allOf`, `not`, `if`, ...), since one nami
 It is additionally marked with the `GUESSED_TYPE_FLAG` symbol, recording that the type was guessed rather than declared, when that `additionalProperties` constrains the property in no way at all, i.e. it is `true` or has no keyword asserting something about the value.
 Any keyword that asserts nothing, such as an annotation, an identifier, `$defs`, `contentEncoding`, or one it does not recognize, leaves the property unconstrained.
 
-### omitExtraData&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### omitExtraData\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Takes a schema and formData and returns a copy of the formData with any fields not defined in the schema removed.
 Deprecated, and kept through v7: call `omitExtraData()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
@@ -4277,7 +4277,7 @@ An optional object whose filtered content is all empty is pruned, and an `anyOf`
 
 - T | undefined: The new form data, with any fields not defined in the schema removed
 
-### sanitizeDataForNewSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### sanitizeDataForNewSchema\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Sanitize the `data` associated with the `oldSchema` so it is considered appropriate for the `newSchema`.
 Deprecated, and kept through v7: call `sanitizeDataForNewSchema()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
@@ -4312,7 +4312,7 @@ A property cleared this way, by the new `const`, its `enum` or a `readOnly` `def
 
 ## Schema utils creation function
 
-### createSchemaUtils&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#createschemautils}
+### createSchemaUtils\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#createschemautils}
 
 Creates a `SchemaUtilsType` interface that is based around the given `context` and `rootSchema` parameters.
 The resulting interface implementation will forward the `context` and `rootSchema` to all the wrapped APIs, among them `allowsAdditionalProperties(schema)`, `canExpand(schema, uiSchema, formData)`, `constrainsAlike(oldSchema, newSchema, oldFill, newFill)`, `childFillOf(schema, fill, key)`, `getFieldDefault(schema, fill)` and `getFilledDefault(schema, fill)`.
@@ -4329,7 +4329,7 @@ The `rootSchema` is parsed once per object and treated as immutable: a change ma
 
 ## ErrorSchema builder class
 
-### ErrorSchemaBuilder&lt;T = unknown>(initialSchema?: ErrorSchema&lt;T>) constructor
+### ErrorSchemaBuilder\<T = unknown>(initialSchema?: ErrorSchema\<T>) constructor
 
 The `ErrorSchemaBuilder&lt;T>` is used to build an `ErrorSchema&lt;T>` since the definition of the `ErrorSchema` type is designed for reading information rather than writing it.
 Use this class to add, replace or clear errors in an error schema by using either dotted path or an array of path names.
