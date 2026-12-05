@@ -146,6 +146,8 @@ Documentation will be served on [localhost:3000](http://localhost:3000).
 
 Write a callout as a `:::note` admonition, or `:::warning` for data loss, security or breaking behavior, give each link text that names its target and each image alt text that describes it. `pnpm run test` in `packages/docs` checks those, and the upgrade-guide entries' style rules above, through `src/docsProse.test.mts`. The docs build fails on a broken link or anchor, including a Markdown link to a missing `.md` file.
 
+`pnpm run lint` type-checks every `ts` and `tsx` code block the docs hold outside the upgrade guides, each as a module of its own that resolves `@rjsf/*` and the themes' UI libraries as the playground does. Make a sample complete: import what it uses, declare the `schema` it renders and export an `App`. A block that is partial on purpose, such as one that stands for your own module, a library the repo doesn't install, or code from an earlier block, opts out with `skip-check` after its language: ` ```tsx skip-check `. A `json` block whose meta string is a file name, such as ` ```json uiSchema.json `, is written under that name beside the page's samples, so a sample can import it.
+
 ## Tests
 
 You can run all tests from the root directory OR from `packages` subdirectory using the following command:
@@ -163,7 +165,7 @@ The `snapshot-tests` package provides `arrayTests`, `formTests` and `objectTests
 
 Each theme will basically run these functions by creating a `Xxx.test.tsx` file (where `Xxx` is `Array`, `Form` or `Object`) that looks like the following:
 
-```tsx
+```tsx skip-check
 import { arrayTests } from '@rjsf/snapshot-tests'; // OR
 // import { formTests } from '@rjsf/snapshot-tests';
 // import { objectTests } from '@rjsf/snapshot-tests';
@@ -178,12 +180,12 @@ arrayTests(Form); // OR
 The suites expect `getTestIds` from `@rjsf/utils` to be mocked out before the theme's `Form` is imported, so each theme's `vitest.config.mts` lists a `test/snapshotSetup.ts` that loads `@rjsf/snapshot-tests/setup`. Without it the snapshots pick up numbered `data-testid` values that the other themes don't produce, and fail.
 The file imports the setup rather than `setupFiles` naming it, since Vitest resolves a `setupFiles` entry without the `@rjsf/source` condition, so naming it there would load the built `lib/setup.js` and need a build first:
 
-```ts
+```ts skip-check
 // test/snapshotSetup.ts
 import '@rjsf/snapshot-tests/setup';
 ```
 
-```ts
+```ts skip-check
 export default mergeConfig(base, {
   test: {
     setupFiles: ['./test/snapshotSetup.ts'],
@@ -195,11 +197,12 @@ Anytime you add a new feature, be sure to update the appropriate `xxxTests()` fu
 If you add a theme-only feature, it is ok to update the appropriate `Xxx.test.tsx` file to add (or update) the theme-specific `describe()` block.
 For example:
 
-```tsx
+```tsx skip-check
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import { arrayTests } from '@rjsf/snapshot-tests';
 
 import Form from '../src';
+import validator from '@rjsf/validator-ajv8';
 
 formTests(Form);
 

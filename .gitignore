@@ -150,3 +150,6 @@ out/
 !.claude/skills/
 .claude/skills/*
 !.claude/skills/rjsf-testing/
+
+# Written by scripts/extractDocsSamples.mts
+packages/playground/docs-samples
