@@ -1,0 +1,7 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "//namedInputs": "testExtras adds the v7 upgrade-guide entries, whose `warning` IDs test/logOnce.test.ts reads; without it a warm cache serves a stale pass when an entry changes",
+  "namedInputs": {
+    "testExtras": ["{workspaceRoot}/packages/docs/docs/migration-guides/v7/*.md"]
+  }
+}

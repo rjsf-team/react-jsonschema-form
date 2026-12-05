@@ -74,7 +74,11 @@ describe('renderOutputs', () => {
           '## Verify\n\nSee [the v6 guide](/docs/migration-guides/v6.x%20upgrade%20guide) and [a query](/docs/a%3Fb).',
         ),
       ),
-      'migration-guides/v7/old-prop.md': entry({ affects: '[setup]', deprecated: 'true' }),
+      'migration-guides/v7/old-prop.md': entry({
+        affects: '[setup]',
+        deprecated: 'true',
+        warning: '[form-data-both-seeds]',
+      }),
       'migration-guides/v7/mui-change.md': entry({ packages: "['@rjsf/mui']", affects: '[appearance]' }),
     };
     for (const [name, text] of Object.entries(sources)) {
@@ -142,7 +146,7 @@ describe('renderOutputs', () => {
       all,
       /\n- packages: `@rjsf\/core`\n- uses: `form`\n- schema: `any`\n- affects: `data`, `code`\n- related: \[mui-change\]\(https:\/\/example\.com\/docs\/migration-guides\/v7\/mui-change\.md\)\n- source: https:\/\/example\.com\/docs\/migration-guides\/v7\/data-change\.md\n/,
     );
-    assert.match(all, /\n- affects: `setup`\n- deprecated: `true`\n/);
+    assert.match(all, /\n- affects: `setup`\n- deprecated: `true`\n- warning: `form-data-both-seeds`\n/);
     assert.match(all, /\n#### Detect\n[\s\S]*\n##### A step\n/);
   });
 
@@ -154,7 +158,7 @@ describe('renderOutputs', () => {
     );
     assert.match(
       llms,
-      /\n## Deprecations\n\n.+\n\n- \[A change\]\([^)]+old-prop\.md\): .*deprecated: `true`\. What changed\.\n/,
+      /\n## Deprecations\n\n.+\n\n- \[A change\]\([^)]+old-prop\.md\): .*deprecated: `true`; warning: `form-data-both-seeds`\. What changed\.\n/,
     );
   });
 

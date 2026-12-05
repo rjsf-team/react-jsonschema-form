@@ -22,6 +22,7 @@ const { AFFECTS, SCHEMA, USES, packagesForVersion } = require('./vocabulary.js')
  *   affects: string[];
  *   deprecated: boolean;
  *   related: string[];
+ *   warning: string[];
  *   frontMatter: string;
  *   body: string;
  * }} Entry
@@ -53,7 +54,7 @@ const { AFFECTS, SCHEMA, USES, packagesForVersion } = require('./vocabulary.js')
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_ID_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 260;
-const FIELDS = ['title', 'description', 'packages', 'uses', 'schema', 'affects', 'deprecated', 'related'];
+const FIELDS = ['title', 'description', 'packages', 'uses', 'schema', 'affects', 'deprecated', 'related', 'warning'];
 /** Docusaurus shows a frontmatter `title` as written, so Markdown in it would show literally. `_` is let through for
  * identifiers such as `ADDITIONAL_PROPERTY_FLAG`. */
 const TITLE_MARKDOWN = /[`*[<]|(?<!\w)__\S(?:.*?\S)?__(?!\w)/;
@@ -455,6 +456,7 @@ async function loadEntry(siteDir, filePath, relativePath, parseFrontMatter, erro
     affects: strings(frontMatter.affects),
     deprecated: frontMatter.deprecated === true,
     related: strings(frontMatter.related),
+    warning: strings(frontMatter.warning),
     frontMatter: rawFrontMatter[1],
     body: fileContent.slice(rawFrontMatter[0].length),
   };
@@ -486,7 +488,7 @@ function validateFrontMatterTypes(frontMatter, at, errors) {
       errors.push(`${at}: \`${key}\` is required and must be a non-empty string.`);
     }
   }
-  for (const key of ['packages', 'uses', 'schema', 'affects', 'related']) {
+  for (const key of ['packages', 'uses', 'schema', 'affects', 'related', 'warning']) {
     const value = frontMatter[key];
     const required = key === 'packages' || key === 'uses' || key === 'affects';
     if (value === undefined && !required) {
@@ -588,6 +590,9 @@ function validateEntry(entry, packages, ids, reserved, at, errors) {
   }
   if (new Set(entry.related).size !== entry.related.length) {
     errors.push(`${at}: \`related\` lists an id twice.`);
+  }
+  if (new Set(entry.warning).size !== entry.warning.length) {
+    errors.push(`${at}: \`warning\` lists an ID twice.`);
   }
 
   validateSections(entry.body, at, errors);

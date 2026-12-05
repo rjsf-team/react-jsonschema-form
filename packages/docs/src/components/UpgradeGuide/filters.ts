@@ -29,6 +29,8 @@ export interface Entry {
   deprecated: boolean;
   /** The ids of the entries to read with this one. */
   related: string[];
+  /** The IDs of the console warnings RJSF logs for this entry's v6 code, which `setWarningOptions()` can make throw. */
+  warning: string[];
   permalink: string;
 }
 
@@ -202,7 +204,9 @@ export function matcher(guide: Guide, filters: Filters): (entry: Entry) => boole
     entry.uses.some((use) => use === guide.everyUserUse || !without.includes(use)) &&
     (entry.schema.length === 0 || entry.schema.some((feature) => !noSchema.includes(feature))) &&
     (tokens.length === 0 ||
-      tokens.every((token) => `${entry.title}\n${entry.description}\n${entry.id}`.toLowerCase().includes(token)));
+      tokens.every((token) =>
+        `${entry.title}\n${entry.description}\n${entry.id}\n${entry.warning.join('\n')}`.toLowerCase().includes(token),
+      ));
 }
 
 /**
@@ -340,6 +344,7 @@ export function toMarkdownDocument(
     const facts = [
       `- affects: ${codeList(entry.affects)}${entry.deprecated ? '; deprecated' : ''}`,
       `- packages: ${codeList(entry.packages)}`,
+      ...(entry.warning.length ? [`- warning: ${codeList(entry.warning)}`] : []),
       `- source: ${markdownUrl(entry, page.origin)}`,
     ];
     const body = texts[index].replace(FRONT_MATTER, '').trim();

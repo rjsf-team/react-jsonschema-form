@@ -106,6 +106,7 @@ describe('loadVersions', () => {
             schema: '[arrays]',
             affects: '[data, appearance]',
             deprecated: 'true',
+            warning: '[form-data-both-seeds]',
           }),
         },
         { 'intro.md': '# Intro\n\n## Top\n' },
@@ -114,13 +115,14 @@ describe('loadVersions', () => {
     assert.equal(version.name, 'v7');
     assert.equal(version.number, 7);
     assert.deepEqual(
-      version.entries.map(({ id, packages, schema, affects, deprecated, related }) => ({
+      version.entries.map(({ id, packages, schema, affects, deprecated, related, warning }) => ({
         id,
         packages,
         schema,
         affects,
         deprecated,
         related,
+        warning,
       })),
       [
         {
@@ -130,6 +132,7 @@ describe('loadVersions', () => {
           affects: ['code'],
           deprecated: false,
           related: ['second-change'],
+          warning: [],
         },
         {
           id: 'second-change',
@@ -138,6 +141,7 @@ describe('loadVersions', () => {
           affects: ['data', 'appearance'],
           deprecated: true,
           related: [],
+          warning: ['form-data-both-seeds'],
         },
       ],
     );
@@ -253,6 +257,16 @@ describe('loadVersions', () => {
         'deprecated-false.md',
         entry({ deprecated: 'false' }),
         '`deprecated` is `true` or left out',
+      ],
+      'a `warning` that is not a list': [
+        'warning-string.md',
+        entry({ warning: 'form-data-both-seeds' }),
+        '`warning` must be a list of strings',
+      ],
+      'a `warning` ID twice': [
+        'warning-twice.md',
+        entry({ warning: '[form-data-both-seeds, form-data-both-seeds]' }),
+        '`warning` lists an ID twice',
       ],
       'reserved id': ['all.md', entry(), '`all` is a reserved id: the build writes `all.md` beside the entries'],
       'the reserved id `readme`': [
