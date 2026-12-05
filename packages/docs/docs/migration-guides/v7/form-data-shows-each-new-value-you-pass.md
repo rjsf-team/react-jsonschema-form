@@ -6,6 +6,7 @@ uses: [form]
 schema: []
 affects: [data, code]
 related: [form-takes-initial-form-data-or-form-data, refuse-or-rewrite-edits-in-transform-change, reset-goes-back-to-the-seed]
+warning: [form-data-ownership-changed]
 ---
 
 ## Detect

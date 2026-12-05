@@ -14,6 +14,17 @@ The breaking changes are categorized as follows: **Installation and build**, **D
 Each item says what changed and what to do; open it for its _Detect_, _Change_ and _Verify_ steps.
 Narrow the list with the filters below by picking your theme or Core only and deselecting features you don't use.
 
+Where RJSF can recognise v6 code at run time, it logs a console warning that ends with an ID, and the entry that explains it shows that ID.
+To find those places faster, make the warnings throw while you upgrade, from a test setup file or a development entry point:
+
+```ts
+import { setWarningOptions } from '@rjsf/utils';
+
+setWarningOptions({ throwOn: ['migration'] });
+```
+
+Each one then throws an `RJSFWarningError` carrying the warning's `id`; see [`setWarningOptions()`](../api-reference/utility-functions.md#setwarningoptions).
+
 Agents can start from [llms.txt](pathname:///migration-guides/v7/llms.txt), which lists every entry with a link to its Markdown.
 
 <UpgradeGuide version="v7" />

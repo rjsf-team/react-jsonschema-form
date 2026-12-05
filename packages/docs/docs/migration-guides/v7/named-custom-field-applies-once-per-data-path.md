@@ -6,6 +6,7 @@ uses: [custom-fields]
 schema: [any-of-one-of]
 affects: [code, appearance]
 related: [custom-field-rendering-schemafield-gets-default-field]
+warning: [option-field-ignored]
 ---
 
 ## Detect

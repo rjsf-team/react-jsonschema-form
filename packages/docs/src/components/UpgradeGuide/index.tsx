@@ -32,6 +32,7 @@ import {
   type Package,
 } from './filters.ts';
 import { ReadWith } from './ReadWith.tsx';
+import { WarnsAs } from './WarnsAs.tsx';
 import styles from './styles.module.css';
 
 type HeadingProps = { children?: ReactNode };
@@ -241,6 +242,7 @@ const Row = memo(function Row({
       <p className={styles.description}>
         <InlineMarkdown text={entry.description} />
       </p>
+      <WarnsAs ids={entry.warning} className={styles.description} />
       {isOpen && (
         <EntryBody
           entry={entry}
@@ -541,7 +543,7 @@ function FilteredGuide({ version, guide }: { version: string; guide: Guide }): R
           <input
             type='search'
             className={styles.search}
-            placeholder='Title, description or id'
+            placeholder='Title, description, id or warning ID'
             value={filters.search}
             onChange={(event) => update({ ...filters, search: event.target.value })}
           />

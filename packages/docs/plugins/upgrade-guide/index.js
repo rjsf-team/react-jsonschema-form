@@ -71,7 +71,7 @@ async function upgradeGuidePlugin(context) {
             schema: SCHEMA,
             packages: version.packages,
             entries: version.entries.map(
-              ({ id, title, description, packages, uses, schema, affects, deprecated, related, permalink }) => ({
+              ({
                 id,
                 title,
                 description,
@@ -81,6 +81,19 @@ async function upgradeGuidePlugin(context) {
                 affects,
                 deprecated,
                 related,
+                warning,
+                permalink,
+              }) => ({
+                id,
+                title,
+                description,
+                packages,
+                uses,
+                schema,
+                affects,
+                deprecated,
+                related,
+                warning,
                 permalink,
               }),
             ),

@@ -74,7 +74,7 @@ function renderLlmsTxt(version, site) {
     '',
     `> Every breaking change in react-jsonschema-form ${version.name}, one Markdown entry per action to take. ${APPLIES_RULE} ${ORDER_RULE}`,
     '',
-    `Each entry's frontmatter has \`packages\`, \`uses\`, \`schema\` (left out or empty, shown as \`any\` below, when the change doesn't depend on your schema), \`affects\` (what the change touches in your app, most important first) and, for something that still works in ${version.name} and goes in a later major version, \`deprecated: true\`. Its body has a \`## Detect\` section (what to search your code for), \`## Change\` (what to do) and \`## Verify\` (what passing looks like). People filter the same entries at ${absolute(site, version.page)}.`,
+    `Each entry's frontmatter has \`packages\`, \`uses\`, \`schema\` (left out or empty, shown as \`any\` below, when the change doesn't depend on your schema), \`affects\` (what the change touches in your app, most important first) and, for something that still works in ${version.name} and goes in a later major version, \`deprecated: true\`. An entry whose v6 code RJSF can recognise at run time has \`warning\`, the IDs of the console warnings it logs; \`setWarningOptions({ throwOn: ['migration'] })\` from \`@rjsf/utils\`, called in a test setup file or a development entry point, makes each of them throw an \`RJSFWarningError\` with that \`id\`. Its body has a \`## Detect\` section (what to search your code for), \`## Change\` (what to do) and \`## Verify\` (what passing looks like). People filter the same entries at ${absolute(site, version.page)}.`,
     '',
     'The `uses` values:',
     '',
@@ -124,6 +124,7 @@ function facts(entry) {
     `schema: ${schemaList(entry.schema)}`,
     `affects: ${codeList(entry.affects)}`,
     ...(entry.deprecated ? ['deprecated: `true`'] : []),
+    ...(entry.warning.length ? [`warning: ${codeList(entry.warning)}`] : []),
   ];
 }
 

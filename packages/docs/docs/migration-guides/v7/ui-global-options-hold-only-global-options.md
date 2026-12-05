@@ -6,6 +6,7 @@ uses: [ui-schema]
 schema: []
 affects: [code, appearance, experience]
 related: [custom-global-options-declare-global-ui-options-keys, layout-grid-cells-read-globals-from-registry, theme-global-options-use-theme-types, get-ui-options-returns-field-options-alone]
+warning: [global-option-not-read]
 ---
 
 ## Detect

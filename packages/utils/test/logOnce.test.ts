@@ -1,7 +1,8 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import type { MockInstance } from 'vitest';
 
 import { logOnce, noop, resetLogOnce, RJSFWarningError, setWarningOptions } from '../src/index.ts';
-import { LOG_ONCE_MAX_MESSAGES } from '../src/logOnce.ts';
+import { LOG_ONCE_MAX_MESSAGES, WARNING_CATEGORIES } from '../src/logOnce.ts';
 
 describe('logOnce()', () => {
   let consoleWarnSpy: MockInstance;
@@ -238,5 +239,33 @@ describe('logOnce()', () => {
       resetLogOnce();
       expect(() => logOnce('a message', { level: 'error', id: 'ui-widget-element' })).toThrow(RJSFWarningError);
     });
+  });
+});
+
+describe('the v7 upgrade guide', () => {
+  const entriesDir = new URL('../../docs/docs/migration-guides/v7/', import.meta.url);
+  const named = readdirSync(entriesDir)
+    .filter((file) => file.endsWith('.md'))
+    .flatMap((file) => {
+      const frontMatter = readFileSync(new URL(file, entriesDir), 'utf8').split('\n---\n')[0];
+      // oxfmt breaks a long list over several lines. A list this can't read, such as one item per `-` line, is named
+      // whole, so it fails as an unknown ID rather than going unchecked
+      const list = /^warning:\s*\[([^\]]*)\]/m.exec(frontMatter)?.[1] ?? /^warning:.*$/m.exec(frontMatter)?.[0] ?? '';
+      return list
+        .split(',')
+        .map((id) => id.trim())
+        .filter(Boolean)
+        .map((id) => ({ file, id }));
+    });
+  const migrationIds = Object.entries(WARNING_CATEGORIES)
+    .filter(([, category]) => category === 'migration')
+    .map(([id]) => id);
+
+  it("names only migration warnings in an entry's `warning`", () => {
+    expect(named.filter(({ id }) => !migrationIds.includes(id))).toEqual([]);
+  });
+  it("names every migration warning in some entry's `warning`", () => {
+    const namedIds = named.map(({ id }) => id);
+    expect(migrationIds.filter((id) => !namedIds.includes(id))).toEqual([]);
   });
 });
