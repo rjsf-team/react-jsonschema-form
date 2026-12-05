@@ -3910,10 +3910,11 @@ function arrayDefaults<T, S extends StrictRJSFSchema, F extends FormContextType>
   } else {
     const defaultEntries: unknown[] = Array.isArray(defaults) ? defaults : [];
     const isTuple = isTupleSchema<S>(schema);
-    // A `false` tuple position allows no item, so no filler goes at or past it
+    // A `false` tuple position allows no item, nor does a `false` for the items past the tuple or for a list's `items`,
+    // so no filler goes at or past it
     const openLength = getOpenPrefixLength<S>(schema);
     const fillLength =
-      openLength < getPrefixLength<S>(schema) ? Math.min(schema.minItems, openLength) : schema.minItems;
+      getItemSchema<S>(schema, openLength) === false ? Math.min(schema.minItems, openLength) : schema.minItems;
 
     // Calculate filler entries for remaining items (minItems - existing raw data/defaults), each resolving the
     // schema and uiSchema for its own final position (`defaultsLength + i`) the same way `ArrayField` resolves it once

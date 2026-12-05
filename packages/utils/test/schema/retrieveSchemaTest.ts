@@ -2623,6 +2623,16 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         expect(retrieved(schema, ['x']).additionalItems).toEqual(rest);
       },
     );
+    it("keeps the field's additionalItems past its tuple where a then's false sits beside an items that is no tuple", () => {
+      const schema: RJSFSchema = {
+        type: 'array',
+        items: [tupleString],
+        additionalItems: tupleNumber,
+        if: true,
+        then: { items: true, additionalItems: false },
+      };
+      expect(retrieved(schema, ['x'])).toMatchObject({ items: [tupleString], additionalItems: tupleNumber });
+    });
     it("leaves a then's additionalItems: true past its tuple open where the field's schema sits beside no tuple", () => {
       const schema: RJSFSchema = {
         type: 'array',
