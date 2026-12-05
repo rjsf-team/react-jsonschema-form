@@ -17133,6 +17133,25 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
         expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual(expected);
       });
 
+      it.each<[string, RJSFSchema, unknown[]]>([
+        [
+          "a then's",
+          { items: [{ type: 'string', default: 'd' }], if: true, then: { items: true, additionalItems: false } },
+          ['d', undefined, undefined],
+        ],
+        [
+          "the field's",
+          { items: { type: 'string' }, additionalItems: false, if: true, then: { items: [{}] } },
+          [undefined, undefined, undefined],
+        ],
+      ])(
+        'pads minItems past a met tuple %s additionalItems: false beside an items that is no tuple leaves open',
+        (_, declared, expected) => {
+          const schema: RJSFSchema = { type: 'array', minItems: 3, ...declared };
+          expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual(expected);
+        },
+      );
+
       it('pads minItems with the items default beside an empty prefixItems', () => {
         const schema: RJSFSchema = {
           type: 'array',
