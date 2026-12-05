@@ -112,7 +112,7 @@ const uiSchema: UiSchema<any, any, MyFormContext> = {
 };
 ```
 
-### Example 4: Falsy Return Values
+### Example 4: Returning null or undefined
 
 ```ts
 import { UiSchema, FormContextType } from '@rjsf/utils';
@@ -214,7 +214,7 @@ const schema: RJSFSchema = {
 
 ## Key Behaviors
 
-- **Falsy Returns**: If your function returns `null` or `undefined`, the UI for that specific item will fall back to its default rendering. This allows you to conditionally apply custom UI only when needed.
+- **Returning `null` or `undefined`**: If your function returns `null` or `undefined`, the UI for that specific item will fall back to its default rendering. This allows you to conditionally apply custom UI only when needed.
 - **Error Handling**: If your function throws an error, it will be caught and logged to the console. The form will continue to work, using default UI for the affected item.
 - **New Items**: When a new item is added to the array, `itemData` will be `undefined` or contain default values from the schema. Always use optional chaining (`?.`) to safely access properties.
 

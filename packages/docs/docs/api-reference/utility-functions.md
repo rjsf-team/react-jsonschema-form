@@ -1845,7 +1845,7 @@ It is named through `aria-labelledby` by a label a `FieldTemplate` draws, since 
 ### getStaticItemsUiSchema\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the plain-object form of `uiSchema.items` that applies at tuple position `index`, or `undefined` when `uiSchema.items` cannot be resolved without more context than the caller has.
-`uiSchema.items` takes three forms: one object applying uniformly to every item, an array of per-tuple-position objects, or a `(itemData, index, formContext) => UiSchema` function.
+`uiSchema.items` takes three forms: one object applying uniformly to every item, an array of per-tuple-position objects, or a `(itemData, index, formContext) => UiSchema | null | undefined` function.
 The function form needs an item's data, index and form context, none of which is available where this is used — there is no item yet for a `minItems` filler or a newly added row — so it always resolves to `undefined`; use `getItemUiSchemaForItem()` instead once the item's data is in hand.
 The array (tuple) form resolves to the entry at `index`, or to `undefined` when no `index` is given, there being no single position to take a uniform value from in that case.
 Given the array's `schema` and an `index`, an item the schema describes outside its `items` reads the uiSchema key mirroring that keyword instead, as [`getItemsUiSchemaKey()`](#getitemsuischemakeys-extends-strictrjsfschema--rjsfschema) names it: the `uiSchema.prefixItems` entry at a `prefixItems` position, and `uiSchema.additionalItems` past a tuple `items`.
