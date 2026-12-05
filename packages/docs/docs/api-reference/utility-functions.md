@@ -785,7 +785,9 @@ Note that this cannot be [titleId()](#titleid), which `TitleFieldTemplate` alrea
 
 #### Example
 
-```typescript
+```ts
+import { fieldLabelId } from '@rjsf/utils';
+
 fieldLabelId('root_birthday'); // 'root_birthday__label'
 ```
 
@@ -832,7 +834,9 @@ A property name holding the `idSeparator` still writes the id a path of several 
 
 #### Example
 
-```typescript
+```ts
+import { fieldPathToId, toFieldPath } from '@rjsf/utils';
+
 fieldPathToId(toFieldPath('Do you have any pets?'), { idPrefix: 'root', idSeparator: '_' }); // 'root_Do-_20you-_20have-_20any-_20pets-_3F'
 fieldPathToId(toFieldPath('_id'), { idPrefix: 'root', idSeparator: '_' }); // 'root_-_5Fid'
 fieldPathToId(toFieldPath('snake_case-name'), { idPrefix: 'root', idSeparator: '_' }); // 'root_snake_case-name'
@@ -998,7 +1002,9 @@ The value at a runtime-computed path cannot be known statically, so `R` is the c
 
 #### Example
 
-```typescript
+```ts
+import { getByPath, toPath } from '@rjsf/utils';
+
 getByPath({ a: { b: 1 } }, ['a', 'b']); // 1
 getByPath({ 'a.b': 1 }, 'a.b'); // 1, a bare string is one literal key
 getByPath({ a: { b: 1 } }, toPath('a.b')); // 1
@@ -1030,7 +1036,9 @@ A key in the path that is empty or holds a `.`, `[` or `]` is written in bracket
 
 #### Example
 
-```typescript
+```ts
+import { getChangedFields } from '@rjsf/utils';
+
 const a = { name: 'John', age: 30 };
 const b = { name: 'John', age: 31 };
 const changedFields = getChangedFields(a, b);
@@ -1039,7 +1047,9 @@ console.log(changedFields); // Output: ['age']
 
 #### Example (deep)
 
-```typescript
+```ts
+import { getChangedFields } from '@rjsf/utils';
+
 const a = { items: [{ qux: '', corge: '' }] };
 const b = { items: [{ qux: 'a', corge: '' }] };
 console.log(getChangedFields(a, b)); // Output: ['items']
@@ -1076,7 +1086,9 @@ It uses the provided locale or the first locale in navigator.languages (if avail
 
 #### Example
 
-```typescript
+```ts
+import { getDecimalSeparator } from '@rjsf/utils';
+
 const separator = getDecimalSeparator('fr');
 console.log(separator); // Output: ','
 ```
@@ -2071,7 +2083,9 @@ Every segment is checked with `Object.hasOwn()`, so inherited properties report 
 
 #### Example
 
-```typescript
+```ts
+import { hasByPath } from '@rjsf/utils';
+
 hasByPath({ a: { b: undefined } }, ['a', 'b']); // true, the key exists
 hasByPath({ a: { b: 1 } }, 'a.b'); // false, there is no key named 'a.b'
 hasByPath({}, 'toString'); // false, inherited properties are not own properties
@@ -2216,7 +2230,9 @@ Writes one property name as it appears in an id, as [fieldPathToId()](#fieldpath
 
 #### Example
 
-```typescript
+```ts
+import { idSegment } from '@rjsf/utils';
+
 idSegment('first name'); // 'first-_20name'
 idSegment('snake_case'); // 'snake_case'
 ```
@@ -2854,7 +2870,9 @@ Return a consistent `id` for the selector a field renders to pick its `anyOf`/`o
 
 #### Example
 
-```typescript
+```ts
+import { optionSelectorId } from '@rjsf/utils';
+
 optionSelectorId('root_pet', 'anyOf'); // 'root_pet__anyof_select'
 optionSelectorId('root_pet', 'anyOf', 2); // 'root_pet__anyof_select2'
 ```
@@ -2945,7 +2963,9 @@ Generates the `id` of an element that is part of a field, such as its descriptio
 
 #### Example
 
-```typescript
+```ts
+import { partId } from '@rjsf/utils';
+
 partId('root_when', 'time'); // 'root_when__time'
 ```
 
@@ -2964,7 +2984,9 @@ Each key is written as `.key`, or in brackets and single quotes when it is empty
 
 #### Example
 
-```typescript
+```ts
+import { pathToProperty } from '@rjsf/utils';
+
 pathToProperty(['list', '0', 'name']); // '.list.0.name'
 pathToProperty(['a.b', 'name']); // "['a.b'].name"
 pathToProperty([]); // ''
@@ -3003,7 +3025,9 @@ A missing `property`, or one naming the root element (`''` or `'.'`), gives an e
 
 #### Example
 
-```typescript
+```ts
+import { propertyToPath } from '@rjsf/utils';
+
 propertyToPath('.level1.level2[2].level3'); // ['level1', 'level2', '2', 'level3']
 propertyToPath("['a.b'].name"); // ['a.b', 'name']
 propertyToPath(undefined); // []
@@ -3311,7 +3335,9 @@ Every key of a plain object is written as an own property, a `__proto__` segment
 
 #### Example
 
-```typescript
+```ts
+import { setByPath } from '@rjsf/utils';
+
 setByPath({}, ['a', 'b'], 1); // { a: { b: 1 } }
 setByPath({}, ['a', 0], 1); // { a: [1] }, a numeric next segment creates an array
 setByPath({}, ['a', 0], 1, true); // { a: { 0: 1 } }, createIntermediateObjects forces an object
@@ -3331,7 +3357,9 @@ A plain assignment to a `__proto__` key, which JSON-sourced data can hold, would
 
 #### Example
 
-```typescript
+```ts
+import { setOwn } from '@rjsf/utils';
+
 const data = {};
 setOwn(data, '__proto__', { x: 1 }); // data has an own __proto__ key, and its prototype is still Object.prototype
 ```
@@ -3621,7 +3649,9 @@ Dots and brackets are always separators, so quoted keys are not recognized and k
 
 #### Example
 
-```typescript
+```ts
+import { toPath } from '@rjsf/utils';
+
 toPath('.level1.level2[2].level3'); // ['level1', 'level2', '2', 'level3']
 toPath('a.0.b'); // ['a', '0', 'b']
 ```
@@ -3660,7 +3690,9 @@ uiSchemas are often untyped JSON, so an option typed `boolean` may hold `0`, `1`
 
 #### Example
 
-```typescript
+```ts skip-check
+import { getUiOptions, uiBooleanOption } from '@rjsf/utils';
+
 uiBooleanOption(getUiOptions(uiSchema).required) ?? schemaRequired; // schemaRequired when unset
 uiBooleanOption(0); // false
 uiBooleanOption('false'); // true, a non-empty string is truthy
@@ -3682,7 +3714,9 @@ A bare string `path` is a single literal key, not a dotted path; use [toPath()](
 
 #### Example
 
-```typescript
+```ts
+import { unsetByPath } from '@rjsf/utils';
+
 const obj = { a: { b: 1 } };
 unsetByPath(obj, ['a', 'b']); // true, obj is now { a: {} }
 unsetByPath(obj, ['a', 'missing']); // true, nothing to remove
@@ -3835,7 +3869,9 @@ Every theme's `SelectWidget` gives the result to its control, and a replacement 
 
 #### Example
 
-```typescript
+```ts skip-check
+import { widgetAriaProps } from '@rjsf/utils';
+
 // `props` are the `WidgetProps` of a `SelectWidget` with the id `root`, rendered by a field
 widgetAriaProps(props); // { 'aria-label': undefined, 'aria-describedby': 'root__error root__description root__help' }
 // `partProps` are those of the year select of an `AltDateWidget`, which its `DateElement` names and describes

@@ -32,9 +32,23 @@ function proseLines(text: string): { line: string; number: number }[] {
 
 function violations(file: string): string[] {
   const rules = RULES.filter(({ only }) => !only || file.startsWith(only + path.sep));
-  return proseLines(readFileSync(path.join(docsDir, file), 'utf8')).flatMap(({ line, number }) =>
-    rules.filter(({ pattern }) => pattern.test(line)).map(({ name }) => `${file}:${number}: ${name}`),
-  );
+  const text = readFileSync(path.join(docsDir, file), 'utf8');
+  // `pnpm run lint` type-checks only `ts` and `tsx` blocks outside the upgrade guides, so a `typescript` one goes unchecked
+  const typescriptBlocks = file.startsWith('migration-guides')
+    ? []
+    : text
+        .split('\n')
+        .flatMap((line, index) =>
+          /^\s*(?:`{3,}|~{3,})typescript\b/.test(line)
+            ? [`${file}:${index + 1}: typescript block, write ts or tsx`]
+            : [],
+        );
+  return [
+    ...proseLines(text).flatMap(({ line, number }) =>
+      rules.filter(({ pattern }) => pattern.test(line)).map(({ name }) => `${file}:${number}: ${name}`),
+    ),
+    ...typescriptBlocks,
+  ];
 }
 
 const files = readdirSync(docsDir, { recursive: true, encoding: 'utf8' }).filter((file) => /\.mdx?$/.test(file));

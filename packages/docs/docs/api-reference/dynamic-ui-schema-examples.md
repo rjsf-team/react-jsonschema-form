@@ -4,7 +4,7 @@
 
 ### Example 1: Traditional Static uiSchema (No Changes Required)
 
-```typescript
+```ts
 import { UiSchema } from '@rjsf/utils';
 
 // This continues to work exactly as before
@@ -21,7 +21,7 @@ const uiSchema: UiSchema = {
 
 ### Example 2: Dynamic uiSchema with Function
 
-```typescript
+```ts
 import { UiSchema, FormContextType } from '@rjsf/utils';
 
 interface GuestData {
@@ -82,7 +82,7 @@ const uiSchema: UiSchema = {
 
 ### Example 3: Using Form Context
 
-```typescript
+```ts
 import { UiSchema, FormContextType } from '@rjsf/utils';
 
 interface ParticipantData {
@@ -114,7 +114,7 @@ const uiSchema: UiSchema<any, any, MyFormContext> = {
 
 ### Example 4: Falsy Return Values
 
-```typescript
+```ts skip-check
 import { UiSchema, FormContextType } from '@rjsf/utils';
 
 interface ItemData {
@@ -142,17 +142,12 @@ const uiSchema: UiSchema = {
 };
 ```
 
-### Example 5: Dynamic UI for Fixed Arrays
+### Example 5: Fixed Arrays
 
-For fixed/tuple arrays (where schema.items is an array), the dynamic function can be applied to each position:
+For fixed/tuple arrays (where schema.items is an array), `uiSchema.items` takes an array of uiSchemas, one per position. Each one is static: a function in that array isn't called, so a position's UI can't depend on its item's data.
 
-```typescript
+```ts
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
-
-interface DetailsData {
-  age?: number;
-  role?: string;
-}
 
 const schema: RJSFSchema = {
   type: 'array',
@@ -167,26 +162,17 @@ const uiSchema: UiSchema = {
   items: [
     { 'ui:placeholder': 'Enter first name' }, // Static UI for first item
     { 'ui:placeholder': 'Enter last name' }, // Static UI for second item
-    // Dynamic UI for third item based on its data
-    (itemData: DetailsData | undefined, index: number): UiSchema => {
-      if (itemData?.role === 'admin') {
-        return {
-          age: { 'ui:widget': 'hidden' },
-          role: { 'ui:help': 'Admin role selected' },
-        };
-      }
-      return {
-        age: { 'ui:widget': 'updown' },
-        role: { 'ui:widget': 'select' },
-      };
-    },
+    {
+      age: { 'ui:widget': 'updown' },
+      role: { 'ui:help': 'The role this person holds' },
+    }, // Static UI for third item
   ],
 };
 ```
 
 ## Schema Example
 
-```typescript
+```ts
 import { RJSFSchema } from '@rjsf/utils';
 
 const schema: RJSFSchema = {
