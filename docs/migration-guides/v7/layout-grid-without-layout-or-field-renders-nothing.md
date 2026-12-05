@@ -6,6 +6,7 @@ uses: [ui-schema]
 schema: []
 affects: [appearance, code]
 related: []
+warning: [layout-grid-renders-nothing]
 ---
 
 ## Detect

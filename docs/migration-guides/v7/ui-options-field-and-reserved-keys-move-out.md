@@ -6,6 +6,7 @@ uses: [ui-schema]
 schema: []
 affects: [code, appearance]
 related: [typed-ui-options-rejects-field-keys, get-ui-options-returns-field-options-alone, custom-field-draws-own-label-and-description]
+warning: [ui-options-key-ignored]
 ---
 
 ## Detect

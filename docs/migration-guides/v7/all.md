@@ -2180,6 +2180,7 @@ One that renders `SchemaField` under its own `id` leaves the label and descripti
 - uses: `custom-fields`
 - schema: `any`
 - affects: `code`
+- warning: `form-data-not-passed-through`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-field-passes-form-data-to-array-object-field.md
 
 `ArrayField` and `ObjectField` now add, remove, rename and reorder by reading the form value at their `fieldPath`, so a transformed `formData` breaks them. Pass `formData` through unchanged, or render a part at its own `fieldPath` or through `SchemaField`.
@@ -4046,6 +4047,7 @@ To hand `customValidate` the same defaults the form would, pass the trailing `ge
 - uses: `form`
 - schema: `any`
 - affects: `code`
+- warning: `form-data-both-seeds`
 - related: [form-data-shows-each-new-value-you-pass](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-data-shows-each-new-value-you-pass.md), [refuse-or-rewrite-edits-in-transform-change](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md), [defaults-are-filled-in-without-onchange](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/defaults-are-filled-in-without-onchange.md), [reset-goes-back-to-the-seed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/reset-goes-back-to-the-seed.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-takes-initial-form-data-or-form-data.md
 
@@ -5277,6 +5279,7 @@ An `inputProps` inside the `input` slot still replaces the whole `htmlInput` slo
 - uses: `custom-fields`
 - schema: `any-of-one-of`
 - affects: `code`, `appearance`
+- warning: `option-field-ignored`
 - related: [custom-field-rendering-schemafield-gets-default-field](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-field-rendering-schemafield-gets-default-field.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/named-custom-field-applies-once-per-data-path.md
 
@@ -6470,6 +6473,7 @@ The template renders without the `SchemaExamples is not a function` error, and a
 - uses: `utils-api`, `form-props`
 - schema: `any`
 - affects: `code`
+- warning: `create-schema-utils-validator-arg`
 - related: [get-default-form-state-takes-a-props-object](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-default-form-state-takes-a-props-object.md), [schema-utils-type-adds-constrains-alike-and-get-filled-default](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-utils-type-adds-constrains-alike-and-get-filled-default.md), [custom-merge-all-of-applies-in-every-schema-function](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-merge-all-of-applies-in-every-schema-function.md), [utils-default-state-internals-not-exported](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/utils-default-state-internals-not-exported.md), [standalone-schema-functions-deprecated](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/standalone-schema-functions-deprecated.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-functions-take-schema-context.md
 
@@ -7213,6 +7217,7 @@ The field renders with the entry's settings; in the example `root_a` is a `<text
 - uses: `ui-schema`
 - schema: `any`
 - affects: `code`, `appearance`, `experience`
+- warning: `global-option-not-read`
 - related: [custom-global-options-declare-global-ui-options-keys](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-global-options-declare-global-ui-options-keys.md), [layout-grid-cells-read-globals-from-registry](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/layout-grid-cells-read-globals-from-registry.md), [theme-global-options-use-theme-types](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/theme-global-options-use-theme-types.md), [get-ui-options-returns-field-options-alone](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-ui-options-returns-field-options-alone.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-global-options-hold-only-global-options.md
 
@@ -7258,6 +7263,7 @@ Keys your own components read need declaring; see [Custom keys in ui:globalOptio
 - uses: `ui-schema`
 - schema: `any`
 - affects: `code`, `appearance`
+- warning: `ui-options-key-ignored`
 - related: [typed-ui-options-rejects-field-keys](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/typed-ui-options-rejects-field-keys.md), [get-ui-options-returns-field-options-alone](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-ui-options-returns-field-options-alone.md), [custom-field-draws-own-label-and-description](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-field-draws-own-label-and-description.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-options-field-and-reserved-keys-move-out.md
 
@@ -9674,6 +9680,7 @@ See [`allOf`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-referen
 - uses: `form`
 - schema: `any`
 - affects: `data`, `code`
+- warning: `form-data-ownership-changed`
 - related: [form-takes-initial-form-data-or-form-data](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-takes-initial-form-data-or-form-data.md), [refuse-or-rewrite-edits-in-transform-change](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md), [reset-goes-back-to-the-seed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/reset-goes-back-to-the-seed.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-data-shows-each-new-value-you-pass.md
 
@@ -12025,6 +12032,7 @@ Check each widget entry in the record, and change or remove it where it now span
 - uses: `ui-schema`
 - schema: `any`
 - affects: `appearance`
+- warning: `antd-span-own-width`
 - related: [antd-grid-span-counts-twelfths](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/antd-grid-span-counts-twelfths.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/antd-grid-column-own-width-drops-span.md
 
@@ -12059,6 +12067,7 @@ To size the column by `span` instead, remove the `flex` prop or style, and halve
 - uses: `ui-schema`
 - schema: `any`
 - affects: `appearance`
+- warning: `antd-span-twelfths`
 - related: [antd-grid-column-own-width-drops-span](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/antd-grid-column-own-width-drops-span.md), [layout-grid-row-without-template-uses-12-tracks](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/layout-grid-row-without-template-uses-12-tracks.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/antd-grid-span-counts-twelfths.md
 
@@ -13065,6 +13074,7 @@ So that a column's `span` lays out the same in every theme, such a row now lays 
 - uses: `ui-schema`
 - schema: `any`
 - affects: `appearance`, `code`
+- warning: `layout-grid-renders-nothing`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/layout-grid-without-layout-or-field-renders-nothing.md
 
 A `LayoutGridField` without a valid `ui:layoutGrid`, a cell naming no field, or a `ui:condition` with no `field` used to render every field or its children. Each now renders nothing and logs a warning; fix the layout.

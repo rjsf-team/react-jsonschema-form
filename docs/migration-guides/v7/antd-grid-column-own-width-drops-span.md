@@ -6,6 +6,7 @@ uses: [ui-schema]
 schema: []
 affects: [appearance]
 related: [antd-grid-span-counts-twelfths]
+warning: [antd-span-own-width]
 ---
 
 ## Detect

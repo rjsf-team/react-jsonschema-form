@@ -6,6 +6,7 @@ uses: [ui-schema]
 schema: []
 affects: [appearance]
 related: [antd-grid-column-own-width-drops-span, layout-grid-row-without-template-uses-12-tracks]
+warning: [antd-span-twelfths]
 ---
 
 ## Detect
