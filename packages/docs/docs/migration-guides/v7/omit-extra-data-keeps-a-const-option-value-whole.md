@@ -25,7 +25,7 @@ import validator from '@rjsf/validator-ajv8';
 const schema: RJSFSchema = {
   type: 'object',
   properties: { k: { type: 'string' } },
-  oneOf: [{ const: { k: 'a', x: 1 } }, { properties: { b: { type: 'string' } } }],
+  oneOf: [{ const: { k: 'a', x: 1 } }, { properties: { b: { type: 'string' } }, required: ['b'] }],
 };
 createSchemaUtils({ validator }, schema).omitExtraData(schema, { k: 'a', x: 1 });
 // Before: { k: 'a' }

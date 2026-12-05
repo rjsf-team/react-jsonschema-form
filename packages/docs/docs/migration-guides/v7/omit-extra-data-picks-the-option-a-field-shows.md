@@ -26,12 +26,12 @@ const schema: RJSFSchema = {
   type: 'object',
   oneOf: [
     { properties: { a: { type: 'string' }, b: { type: 'string' } }, additionalProperties: false },
-    { properties: { a: { type: 'string' }, d: { type: 'string' } } },
+    { properties: { a: { type: 'string' }, d: { type: 'string' } }, required: ['d'] },
   ],
 };
-createSchemaUtils({ validator }, schema).omitExtraData(schema, { a: 'x', b: 'y', z: 1 });
+createSchemaUtils({ validator }, schema).omitExtraData(schema, { a: 'x', b: 'y', d: 'w', z: 1 });
 // Before: { a: 'x', b: 'y' }, the first option's keys
-// After: { a: 'x' }, the keys of the second option, which the data matches and a field shows
+// After: { a: 'x', d: 'w' }, the keys of the second option, which the data matches and a field shows
 ```
 
 Update tests that expect the old data. To omit by the option the user picked, pass the form's `fieldState`, as `Form` does.
