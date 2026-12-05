@@ -2501,10 +2501,8 @@ export function seedsAt<S extends StrictRJSFSchema = RJSFSchema>(
 
 /** Returns the seeds of a tuple's item at `index`: under `prefixItems`, or under `items` in a chain that holds a list
  * there, and past a chain's tuple what it declares for the items past it, as `mergeListsOver()` fills that position:
- * the `unevaluatedItems` of a branch or an `allOf` entry where it declares neither, and the field's own where only a
- * parent's branch, one the field's seeds are scoped by, reaches the position and no `items` inside the field evaluates
- * it, those beside a `$ref` to the tuple being the tuple's own. Beside a `prefixItems` tuple, an `allOf` entry holding
- * no tuple seeds every position from its `items` schema
+ * a branch's `unevaluatedItems` where it declares neither, and the field's own where only a parent's branch, one the
+ * field's seeds are scoped by, reaches the position
  *
  * @param seeding - The array field's graph, chains and seeds
  * @param index - The item's index
@@ -2516,17 +2514,6 @@ export function tupleSeeds<S extends StrictRJSFSchema = RJSFSchema>(
   index: number,
   chains = seeding.chains,
 ): Seed[] {
-  // A `$ref` beside other keywords plans as the `allOf` of the two, see `conjunctionOf()`, though they are one schema: the
-  // step of each `$ref`, by the step of the keywords beside it
-  const refSteps = new Map<string, string>(
-    seeding.chains.flatMap((chain) => {
-      const node = chain.get(ALL_OF_KEY)?.node;
-      const [beside, ref] = node?.conjunctionOf === undefined ? [] : seeding.graph.subschemas(node.id, ALL_OF_KEY);
-      return ref === undefined ? [] : [[`a${ref[1]}`, `a${beside[1]}`] as const];
-    }),
-  );
-  const joined = new Set([...refSteps.keys(), ...refSteps.values()]);
-  const writtenAs = (provider: Provider<S>) => (provider.scope ?? []).filter((step) => !joined.has(step));
   const tupleOf = (chain: Keywords<S>) => {
     for (const [keyword, restKey] of [
       [PREFIX_ITEMS_KEY, ITEMS_KEY],
@@ -2534,8 +2521,8 @@ export function tupleSeeds<S extends StrictRJSFSchema = RJSFSchema>(
     ]) {
       const provider = chain.get(keyword);
       const tuple: unknown = provider && Reflect.get(provider.node.raw, keyword);
-      if (provider && Array.isArray(tuple)) {
-        return { keyword, restKey, length: tuple.length, scope: writtenAs(provider), written: provider.scope ?? [] };
+      if (Array.isArray(tuple)) {
+        return { keyword, restKey, length: tuple.length, scope: provider?.scope ?? [] };
       }
     }
     return undefined;
@@ -2562,59 +2549,20 @@ export function tupleSeeds<S extends StrictRJSFSchema = RJSFSchema>(
         scope.every((step, at) => other.scope[at] === step) &&
         !outside(scope, other.scope),
     );
-  // What a chain declares for every item past its tuple, or for every item where it has none: a list there describes none
-  const restOf = (chain: Keywords<S>) => {
-    const key = tupleOf(chain)?.restKey ?? ITEMS_KEY;
-    const provider = chain.get(key);
-    const rest: unknown = provider && Reflect.get(provider.node.raw, key);
-    return provider === undefined || Array.isArray(rest) ? undefined : { rest, scope: writtenAs(provider) };
-  };
-  // Such a rest in a schema inside a chain's own, as its `allOf` entry, evaluates the items its `unevaluatedItems` would
-  // shortcut: defaults that skip a nested `allOf` hold no chain for its entries, so those are read as written, and a
-  // `$ref` among them isn't followed; upgrade if such an entry's rest has to keep an `unevaluatedItems` default out
-  const restInside = (chain: Keywords<S>, scope: Scope) =>
-    seeding.chains.some((other) => {
-      const inside = other === chain ? undefined : restOf(other)?.scope;
-      return inside !== undefined && scope.every((step, at) => inside[at] === step) && !outside(scope, inside);
-    }) ||
-    ownAllOf([chain.get(ALL_OF_KEY)?.node.raw ?? {}]).some((entry) => {
-      const items: unknown = Reflect.get(Object(entry), ITEMS_KEY);
-      return items !== undefined && !Array.isArray(items);
-    });
   return chains.flatMap((chain) => {
     const tuple = tupleOf(chain);
-    const own = { graph: seeding.graph, chains: [chain] };
     if (tuple === undefined) {
-      // Beside a `prefixItems` tuple, the `items` schema of an `allOf` entry with no tuple of its own describes every
-      // item, as the merged array shows each position; a branch's is merged into the items past the tuple alone, and so
-      // is that of an `allOf` entry inside a branch
-      const rest = restOf(chain);
-      return tuples.some(({ keyword }) => keyword === PREFIX_ITEMS_KEY) &&
-        isObject(rest?.rest) &&
-        rest?.scope.at(-1)?.startsWith('a') &&
-        !isBranch(rest.scope)
-        ? seedsAt(own, ITEMS_KEY)
-        : [];
+      return [];
     }
+    const own = { graph: seeding.graph, chains: [chain] };
     if (index < tuple.length) {
       return seedsAt(own, tuple.keyword, String(index));
     }
-    // An `allOf` entry's `unevaluatedItems` sees only what the entry itself evaluates, as a branch's does
     const unevaluated =
       chain.get(tuple.restKey) === undefined &&
       !evaluatedInside(tuple.scope) &&
-      // Only beside a `prefixItems` tuple does such an `items` seed the position in its place, see above
-      !(tuple.keyword === PREFIX_ITEMS_KEY && restInside(chain, tuple.scope)) &&
-      (isBranch(tuple.scope) || tuple.scope.at(-1)?.startsWith('a') || reachedFromParent(tuple.scope));
-    if (!unevaluated) {
-      return seedsAt(own, tuple.restKey);
-    }
-    // The `unevaluatedItems` beside a `$ref` to the tuple sees the tuple as one written beside it
-    // shortcut: only the `$ref` naming the tuple's own schema is read, so the keywords beside a `$ref` to that `$ref` are
-    // missed; upgrade if a tuple reached through two such `$ref`s has to take the outer one's `unevaluatedItems`
-    const beside = [...tuple.written.slice(0, -1), refSteps.get(tuple.written.at(-1) ?? '')].join();
-    const besideRef = seeding.chains.filter((other) => other.get(UNEVALUATED_ITEMS_KEY)?.scope?.join() === beside);
-    return seedsAt({ graph: seeding.graph, chains: [chain, ...besideRef] }, UNEVALUATED_ITEMS_KEY);
+      (isBranch(tuple.scope) || reachedFromParent(tuple.scope));
+    return seedsAt(own, unevaluated ? UNEVALUATED_ITEMS_KEY : tuple.restKey);
   });
 }
 
