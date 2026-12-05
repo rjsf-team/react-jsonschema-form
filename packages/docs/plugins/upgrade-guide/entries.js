@@ -656,9 +656,9 @@ function validateSections(body, at, errors) {
 
 /**
  * A link to `<id>.md` in the entry's directory must name an entry; a link to any other `.md`/`.mdx` must name a file
- * under the docs directory that the docs plugin publishes: no `_` or `.` file or directory, no draft. Docusaurus only warns
- * about a broken one (`onBrokenMarkdownLinks`), and postBuild needs every one to have a page. No link may go to the
- * version's filtered page: a link names the entry that covers the change.
+ * under the docs directory that the docs plugin publishes: no `_` or `.` file or directory, no draft. Docusaurus only
+ * warns about a broken one (`onBrokenMarkdownLinks`), and postBuild needs every one to have a page. No link may go to
+ * the version's filtered page: a link names the entry that covers the change.
  *
  * @param {Entry} entry
  * @param {VersionContext} version

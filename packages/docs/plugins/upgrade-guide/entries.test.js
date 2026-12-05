@@ -109,6 +109,7 @@ describe('loadVersions', () => {
             deprecated: 'true',
           }),
           '.DS_Store': '',
+          '_partials/note.md': 'A partial.\n',
         },
         { 'intro.md': '# Intro\n\n## Top\n' },
       ),
@@ -506,6 +507,11 @@ describe('loadVersions', () => {
         assert.ok(line, `no problem for ${name} says ${JSON.stringify(expected)} in:\n${message}`);
       });
     }
+  });
+
+  it('fails on a directory named like an entry', async () => {
+    const message = await failure(load(await site({ 'first-change.md': entry(), 'moved.md/notes.md': entry() })));
+    assert.match(message, /migration-guides\/v7\/moved\.md: an upgrade guide directory holds only/);
   });
 
   it('fails on a version directory with no entries', async () => {
