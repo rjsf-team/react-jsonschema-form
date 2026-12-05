@@ -57,7 +57,10 @@ See [Custom Themes](../advanced-customization/custom-themes.md#class-map) for mo
 
 ```tsx
 import Form from '@rjsf/core';
+import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = { type: 'string' };
 
 export default function App() {
   return <Form schema={schema} validator={validator} classMap={{ input: 'my-input', submitButton: 'my-button' }} />;
@@ -161,7 +164,8 @@ Define the behavior the callback needs from its `schema` and `rootSchema` argume
 ##### Example
 
 ```tsx
-import { RJSFSchema } from '@rjsf/utils';
+import Form from '@rjsf/core';
+import { RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
@@ -181,7 +185,7 @@ const schema: RJSFSchema = {
   required: ['stringArray', 'numberArray'],
 };
 
-const computeSkipPopulateNumberArrays = (context, schema, rootSchema) =>
+const computeSkipPopulateNumberArrays = (context: unknown, schema: StrictRJSFSchema, rootSchema?: StrictRJSFSchema) =>
   // These conditions are needed to narrow down the type of the schema.items
   !Array.isArray(schema?.items) &&
   typeof schema?.items !== 'boolean' &&
@@ -484,10 +488,16 @@ This is an experimental feature. Only use this if you fully understand the impli
 
 ```tsx
 import Form from '@rjsf/core';
+import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = {
+  allOf: [{ type: 'string' }, { minLength: 2 }],
+};
 
 const customMergeAllOf = (schema: RJSFSchema): RJSFSchema => {
   // Your custom implementation here
+  return schema;
 };
 
 export default function App() {
@@ -588,8 +598,15 @@ See [AntD Customization](themes/antd/uiSchema.md#formcontext) for formContext cu
 The form's data. The form shows what you pass when it mounts, filled in with the schema's defaults, and again whenever you pass another value. An edit is shown as it is made and reported through [`onChange`](#onchange).
 
 ```tsx
-const [data, setData] = useState(record);
-<Form schema={schema} validator={validator} formData={data} onChange={(event) => setData(event.formData)} />;
+import { useState } from 'react';
+import Form from '@rjsf/core';
+import { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+function RecordForm({ schema, record }: { schema: RJSFSchema; record: unknown }) {
+  const [data, setData] = useState(record);
+  return <Form schema={schema} validator={validator} formData={data} onChange={(event) => setData(event.formData)} />;
+}
 ```
 
 What you pass after an edit decides what the form shows:
@@ -613,9 +630,11 @@ They are added to the ones the theme declares, and the registry's `globalUiOptio
 A key that is an option name RJSF reads per field, such as `widget` or `placeholder`, or `definitions` or `globalOptions`, which only the root uiSchema's `ui:` keys set, is not read from `ui:globalOptions`, and a warning says so.
 
 ```tsx
-import { Form } from '@rjsf/core';
-import { GlobalUISchemaOptions, UiSchema } from '@rjsf/utils';
+import Form from '@rjsf/core';
+import { GlobalUISchemaOptions, RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = { type: 'string' };
 
 const globalOptions: GlobalUISchemaOptions<{ density?: 'compact' | 'comfortable' }> = { density: 'compact' };
 const uiSchema: UiSchema = { 'ui:globalOptions': globalOptions };
@@ -738,7 +757,15 @@ With `liveErrors="field"`:
 - The error list, each field's errors and the `errors` and `errorSchema` of the [`onChange`](#onchange) event hold only the errors shown. [`onError`](#onerror) still sees every error, so an error that isn't shown still blocks the submit.
 
 ```tsx
-<Form schema={schema} validator={validator} liveValidate='onChange' liveErrors='field' />
+import Form from '@rjsf/core';
+import { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = { type: 'string', minLength: 3 };
+
+export default function App() {
+  return <Form schema={schema} validator={validator} liveValidate='onChange' liveErrors='field' />;
+}
 ```
 
 ## liveOmit
@@ -814,13 +841,13 @@ To react when submitted form data are invalid, pass an `onError` handler. It wil
 
 ```tsx
 import Form from '@rjsf/core';
-import { RJSFSchema } from '@rjsf/utils';
+import { RJSFSchema, RJSFValidationError } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
   type: 'string',
 };
-const onError = (errors) => console.log('I have', errors.length, 'errors to fix');
+const onError = (errors: RJSFValidationError[]) => console.log('I have', errors.length, 'errors to fix');
 
 export default function App() {
   return <Form schema={schema} validator={validator} onError={onError} />;
@@ -838,14 +865,14 @@ It will be passed a result object having a `formData` attribute, which is the va
 The original event will also be passed as a second parameter:
 
 ```tsx
-import Form from '@rjsf/core';
+import Form, { IChangeEvent } from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
   type: 'string',
 };
-const onSubmit = ({ formData }, e) => console.log('Data submitted: ', formData);
+const onSubmit = ({ formData }: IChangeEvent) => console.log('Data submitted: ', formData);
 
 export default function App() {
   return <Form schema={schema} validator={validator} onSubmit={onSubmit} />;
@@ -870,14 +897,34 @@ See [Custom Themes](../advanced-customization/custom-themes.md#presentation) for
 
 ```tsx
 import Form from '@rjsf/core';
-import { ThemePresentation } from '@rjsf/utils';
+import { RJSFSchema, ThemePresentation, UiSchema, WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = { type: 'string', title: 'Name' };
+const uiSchema: UiSchema = { 'ui:widget': 'MyLabelledWidget' };
+
+function MyLabelledWidget({ id, label, value, onChange }: WidgetProps) {
+  return (
+    <label htmlFor={id}>
+      {label}
+      <input id={id} value={String(value ?? '')} onChange={(event) => onChange(event.target.value)} />
+    </label>
+  );
+}
 
 // MyLabelledWidget draws its own label, so the FieldTemplate draws none for it
 const presentation: ThemePresentation = { widgets: { MyLabelledWidget: { label: 'self' } } };
 
 export default function App() {
-  return <Form schema={schema} validator={validator} widgets={{ MyLabelledWidget }} presentation={presentation} />;
+  return (
+    <Form
+      schema={schema}
+      uiSchema={uiSchema}
+      validator={validator}
+      widgets={{ MyLabelledWidget }}
+      presentation={presentation}
+    />
+  );
 }
 ```
 
@@ -895,7 +942,7 @@ When this prop is set to `top` or `bottom`, a list of errors (or the custom erro
 
 It's possible to change the default `form` tag name to a different HTML tag, which can be helpful if you are nesting forms. However, native browser form behaviour, such as submitting when the `Enter` key is pressed, may no longer work.
 
-```tsx
+```tsx skip-check
 <Form
   tagName="div"
   ...
@@ -904,7 +951,7 @@ It's possible to change the default `form` tag name to a different HTML tag, whi
 
 You can also provide a class/function component.
 
-```tsx
+```tsx skip-check
 const CustomForm = props => <form {...props} style={...} className={...} />
 // ...
 <Form
@@ -932,16 +979,34 @@ Pass a stable reference and keep it pure, as for [`customValidate`](#customvalid
 A pure function that decides what an edit leaves the form with. The form calls it with the data the edit produced and the data before it, for a field's change and for `setFieldValue()`, before it stores the result, validates it and reports it through [`onChange`](#onchange). Return `next` to take the edit, `previous` to refuse it, or another value, such as `next` with a field upper-cased:
 
 ```tsx
-<Form
-  schema={schema}
-  validator={validator}
-  transformChange={(next, previous) => {
-    if ((next?.title ?? '').length > 80) {
-      return previous;
-    }
-    return next?.code === undefined ? next : { ...next, code: next.code.toUpperCase() };
-  }}
-/>
+import Form from '@rjsf/core';
+import { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+interface Product {
+  title?: string;
+  code?: string;
+}
+
+const schema: RJSFSchema = {
+  type: 'object',
+  properties: { title: { type: 'string' }, code: { type: 'string' } },
+};
+
+export default function App() {
+  return (
+    <Form<Product>
+      schema={schema}
+      validator={validator}
+      transformChange={(next, previous) => {
+        if ((next?.title ?? '').length > 80) {
+          return previous;
+        }
+        return next?.code === undefined ? next : { ...next, code: next.code.toUpperCase() };
+      }}
+    />
+  );
+}
 ```
 
 It runs for every keystroke, so a rewrite has to hold for a value the user is still typing, and for a field they cleared, which is `undefined`. Upper-casing does; trimming would remove a space as soon as it is typed, so `hello world` would come out as `helloworld`. Trim on submit instead. Leave out a key `next` doesn't hold, as the example does for an empty `code`: `{ ...next, code: undefined }` adds one, so every edit while `code` is empty would come back rewritten.
@@ -1006,9 +1071,11 @@ Before you write a stored record with `setFieldValue('', record)`, drop its `mod
 
 The form fills `initialFormData` in with the schema's defaults and any [`ui:initialValue`](uiSchema.md#initialvalue) without calling `transformChange`, so compute the field into `initialFormData` yourself, from an `initialData` that already holds any `default` or `ui:initialValue` of `country`; otherwise `mode` is computed before `country` has its value. The defaults the form fills in again when the `schema`, a `ui:emptyValue`, `defaultFormStateBehavior` or `additionalPropertiesWhenAbsent` changes skip `transformChange` too, so when such a change can give `country` a value, such as a new `schema` with a `default` for it, [remount the form under a new `key`](../advanced-customization/internals.md#change-form-data-programmatically) as it arrives, with `initialFormData` computed from data that holds that default. The remount starts the form over from `initialFormData`, so read the form's current data with [`getFormData()`](../advanced-customization/internals.md#read-form-data-programmatically) in the event handler that swaps the `schema`, and keep the seed in state with the new `key`. Continuing the example above:
 
-```tsx
+```tsx skip-check
 import { useRef, useState } from 'react';
-import type { FormRef } from '@rjsf/core';
+import Form, { type FormRef } from '@rjsf/core';
+import { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
 
 const swedishDefault = 'SE';
 

@@ -1159,7 +1159,9 @@ A control whose label the field handing the widget its plan draws itself, as the
 
 #### Example
 
-```tsx
+```tsx skip-check
+import { examplesId, getControlAttributes } from '@rjsf/utils';
+
 // In a widget that renders an examples list
 <input id={id} {...getControlAttributes({ id, presentation }, hasExamples ? [examplesId(id)] : [])} />
 ```
@@ -1415,7 +1417,9 @@ A required `group` whose widget passes the `registry`, as a group of checkboxes 
 
 #### Example
 
-```tsx
+```tsx skip-check
+import { getGroupAttributes } from '@rjsf/utils';
+
 const { group, option } = getGroupAttributes({ id, presentation, label, placeholder, registry }, 'radiogroup');
 return (
   <div id={id} {...group}>
@@ -1445,7 +1449,9 @@ A widget draws the label where [widgetDrawsLabel()](#widgetdrawslabel) says it d
 
 #### Example
 
-```tsx
+```tsx skip-check
+import { getGroupLabelling } from '@rjsf/utils';
+
 const { drawsLabel, labelId, group, option } = getGroupLabelling(props, 'radiogroup');
 return (
   <>
@@ -3904,7 +3910,9 @@ A `$ref` that a subschema of `rootSchema` holds below an `$id` of its own, the s
 Every function in this group takes a [`SchemaContext`](#types) as its first parameter, holding the `validator` along with the `customMergeAllOf`, `defaultFormStateBehavior` and `additionalPropertiesWhenAbsent` settings of the form.
 The function passes that `SchemaContext` along whole to every other schema function it calls, so those settings reach every schema it resolves.
 
-```ts
+```ts skip-check
+import { getDefaultFormState, retrieveSchema } from '@rjsf/utils';
+
 const context: SchemaContext = { validator, customMergeAllOf, defaultFormStateBehavior };
 
 const resolvedSchema = retrieveSchema(context, schema, rootSchema, formData);
@@ -4218,7 +4226,10 @@ Known limitation: a property declared both beside a `$ref` and in the definition
 Filtering through it throws `Could not find a definition for …`, or reads the root's definition of the same name.
 
 ```ts
-const schema = {
+import { omitExtraData, RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = {
   type: 'object',
   properties: {
     child1: {
@@ -4355,7 +4366,7 @@ import { ErrorSchemaBuilder, ErrorSchema } from "@rjsf/utils";
 const builder = new ErrorSchemaBuilder();
 
 // Do some work using the builder
-...
+builder.addErrors('is required', 'name');
 
 const errorSchema: ErrorSchema = builder.ErrorSchema;
 ```

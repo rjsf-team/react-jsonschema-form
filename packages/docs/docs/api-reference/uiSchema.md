@@ -71,19 +71,31 @@ The `GlobalUISchemaOptions` type takes a `UserExtensions` parameter for options 
 Declare the options against it, then hand them to the uiSchema, and name their keys in the `Form`'s [`globalUiOptionsKeys`](form-props.md#globaluioptionskeys) prop, so every field hands them to its widget in its `options`, beneath the field's own, and a template reads them with `getUiOptions(uiSchema, registry.globalUiOptions)`:
 
 ```tsx
-import { Form } from '@rjsf/core';
-import { GlobalUISchemaOptions, UiSchema, WidgetProps } from '@rjsf/utils';
+import Form from '@rjsf/core';
+import { GlobalUISchemaOptions, RJSFSchema, UiSchema, WidgetProps } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
 
+const schema: RJSFSchema = { type: 'string' };
 const globalOptions: GlobalUISchemaOptions<{ density?: 'compact' | 'comfortable' }> = { density: 'compact' };
 const uiSchema: UiSchema = { 'ui:globalOptions': globalOptions };
 
 function DensityWidget({ options }: WidgetProps) {
   // `options` doesn't carry the extension's types, so check the option's value before use
   const density = options.density === 'compact' ? 'compact' : 'comfortable';
-  // ...
+  return <div className={density} />;
 }
 
-<Form schema={schema} uiSchema={uiSchema} validator={validator} globalUiOptionsKeys={['density']} />;
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      uiSchema={uiSchema}
+      validator={validator}
+      widgets={{ TextWidget: DensityWidget }}
+      globalUiOptionsKeys={['density']}
+    />
+  );
+}
 ```
 
 A component reads them from `registry.globalUiOptions`, which doesn't carry the extension's types, so check each option's value before use, as `DensityWidget` does with `options`.
@@ -163,6 +175,8 @@ You can override specific properties from `ui:definitions` by providing values a
 When using `oneOf` or `anyOf` with branches that have properties with the same name, each branch's `$ref` maps to its own entry in `ui:definitions`, ensuring correct UI is applied:
 
 ```tsx
+import { RJSFSchema, UiSchema } from '@rjsf/utils';
+
 const schema: RJSFSchema = {
   definitions: {
     person: { type: 'object', properties: { name: { type: 'string' } } },
@@ -565,6 +579,10 @@ An `additionalProperties` entry never shows the controls, whatever this directiv
 Here is an example of what the UI will look like when enabled using the following `Form` configuration:
 
 ```tsx
+import Form from '@rjsf/core';
+import { DefaultFormStateBehavior, RJSFSchema, UiSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
 const schema: RJSFSchema = {
   title: 'test',
   properties: {
@@ -584,12 +602,12 @@ const schema: RJSFSchema = {
     },
   },
 };
-const uiSchema = {
+const uiSchema: UiSchema = {
   'ui:globalOptions': {
     enableOptionalDataFieldForType: ['object', 'array'],
   },
 };
-const defaultFormStateBehavior = {
+const defaultFormStateBehavior: DefaultFormStateBehavior = {
   // Set the emptyObjectFields to only populate required defaults to highlight the code working
   emptyObjectFields: 'populateRequiredDefaults',
 };
@@ -601,7 +619,6 @@ export default function App() {
       validator={validator}
       uiSchema={uiSchema}
       defaultFormStateBehavior={defaultFormStateBehavior}
-      templates={{ OptionalDataControlsTemplate }}
     />
   );
 }
@@ -696,6 +713,8 @@ Options keep their schema order when any of them is read through a discriminator
 A `ui:title` in `uiSchema.anyOf`/`uiSchema.oneOf` still names the option at its position in the schema, wherever the order shows it.
 
 ```tsx
+import { RJSFSchema, UiSchema } from '@rjsf/utils';
+
 const schema: RJSFSchema = {
   type: 'string',
   anyOf: [
@@ -1299,14 +1318,28 @@ const uiSchema: Wrap<UiOptionsCheck<boolean, ToggleThen>> = { active: { 'ui:widg
 `FormProps['uiSchema']` is typed as the open `UiSchema<T, S, F>`, so an inline `uiSchema` object literal passed directly as a JSX prop gets no narrowing at all. A variable declared as `const uiSchema: StrictUiSchema<CoreUiOptionsChecks, FormData> = {...}` doesn't help either: its closed `ui:options` has no index signature, so that declared type isn't assignable to the open `UiSchema` the prop expects. Check the object literal against the closed form with TypeScript's `satisfies` operator instead. `satisfies` validates the expression while leaving the expression's own type in place, so the value still fits the prop, inline or through a `const uiSchema = {...} satisfies StrictUiSchema<CoreUiOptionsChecks, FormData>`, with no cast:
 
 ```tsx
-<Form
-  schema={schema}
-  uiSchema={
-    {
-      // Compile error: RangeWidget is not valid for `bio`, a string field.
-      bio: { 'ui:widget': 'RangeWidget' },
-    } satisfies StrictUiSchema<CoreUiOptionsChecks, FormData>
-  }
-  validator={validator}
-/>
+import Form, { CoreUiOptionsChecks } from '@rjsf/core';
+import { RJSFSchema, StrictUiSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+interface FormData {
+  bio?: string;
+}
+
+const schema: RJSFSchema = { type: 'object', properties: { bio: { type: 'string' } } };
+
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      uiSchema={
+        {
+          // @ts-expect-error: RangeWidget is not valid for `bio`, a string field
+          bio: { 'ui:widget': 'RangeWidget' },
+        } satisfies StrictUiSchema<CoreUiOptionsChecks, FormData>
+      }
+      validator={validator}
+    />
+  );
+}
 ```

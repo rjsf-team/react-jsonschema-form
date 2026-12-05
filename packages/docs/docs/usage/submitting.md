@@ -56,7 +56,7 @@ An `onSubmit` that returns nothing works as before, and the form is never pendin
 React's `useActionState` gives you an action whose result and pending state the component keeps.
 Dispatch it from `onSubmit`, inside a transition, with the validated data:
 
-```tsx
+```tsx skip-check
 import { startTransition, useActionState, useRef } from 'react';
 import Form, { type FormRef } from '@rjsf/core';
 import { ErrorSchema, RJSFSchema } from '@rjsf/utils';
@@ -119,8 +119,10 @@ The action's state is a good place for errors the server reports. Return them as
 - **A custom `SubmitButton` template** gets `pending` as a prop. See [SubmitButton](../advanced-customization/custom-templates.md#submitbutton).
 - **Buttons you pass to `Form` as `children`** replace the submit button, so the form doesn't render one to give `pending` to. The form still ignores a second submit while a promise `onSubmit` returned is pending. Your code owns that promise, so keep the pending state yourself around it:
 
-  ```tsx
+  ```tsx skip-check
   import { useState } from 'react';
+  import Form, { IChangeEvent } from '@rjsf/core';
+  import validator from '@rjsf/validator-ajv8';
 
   function PersonForm() {
     const [saving, setSaving] = useState(false);
@@ -158,9 +160,11 @@ The action's state is a good place for errors the server reports. Return them as
 
   Canceling the click while saving keeps the browser's constraint validation from running for a submit the form ignores. Or call `useFormStatus()` in them, and start the submission in a transition, by dispatching a `useActionState` action as above or with `startTransition`. While an async transition runs, React holds every other transition in your app until it settles. `onSubmit` returns no promise then, so the form doesn't ignore a second submit, and the button below cancels its click while pending to stop one, as the one above does. Catch the error inside the transition too: one thrown in a transition the standalone `startTransition` started reaches no Error Boundary and is reported as an uncaught error, and one thrown in a transition `useTransition` started reaches the nearest Error Boundary of the component that called `useTransition`.
 
-  ```tsx
+  ```tsx skip-check
   import { startTransition } from 'react';
   import { useFormStatus } from 'react-dom';
+  import Form from '@rjsf/core';
+  import validator from '@rjsf/validator-ajv8';
 
   function SaveButton() {
     const { pending } = useFormStatus();
@@ -237,6 +241,8 @@ The option an [`anyOf`/`oneOf` field](../json-schema/oneof.md) shows goes back w
 The fields stay editable while a save is pending, so the user may change the data after submitting it. `reset(saved)` alone would replace those edits with the saved data. `getFormData()` returns the very object `onSubmit` was given until an edit replaces it, so compare the two by reference, and apply the newer data again as an edit on top of the saved baseline:
 
 ```tsx
+import { FormRef } from '@rjsf/core';
+
 function markSaved<T>(form: FormRef<T> | null, saved: T) {
   if (!form) {
     return;
@@ -259,9 +265,10 @@ Call it in the handler or action that saves, once the save succeeds, as the [`us
 
 Check `getStatus().dirty` when the user asks to leave, for example in a dialog's close handler:
 
-```tsx
+```tsx skip-check
 import { useRef } from 'react';
 import Form, { type FormRef } from '@rjsf/core';
+import validator from '@rjsf/validator-ajv8';
 
 function EditPersonDialog({ person, onClose }: { person: Person; onClose: () => void }) {
   const formRef = useRef<FormRef<Person>>(null);
@@ -314,7 +321,12 @@ Canceling the click also:
 
 A form that does this:
 
-```tsx
+```tsx skip-check
+import { useMemo, useRef, useState } from 'react';
+import Form, { FormRef } from '@rjsf/core';
+import { UiSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
 function PersonForm({ person }: { person: Person }) {
   const formRef = useRef<FormRef<Person>>(null);
   const [isDirty, setIsDirty] = useState(false);

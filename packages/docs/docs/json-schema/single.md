@@ -15,6 +15,7 @@ The base field types in JSON Schema include:
 Here is an example of a string field:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -34,6 +35,7 @@ Fields can have titles and descriptions specified by the `title` keyword in the 
 Descriptions render as markdown once a markdown-capable `MarkdownTemplate` is registered; see [MarkdownTemplate](../advanced-customization/custom-templates.md#markdowntemplate). The default renders them as plain text.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -55,6 +57,7 @@ The JSON Schema `deprecated` keyword can be used to indicate that a field is no 
 The `deprecated` keyword comes from JSON Schema 2019-09. It describes the field and checks nothing, so the form reads it whichever validator it is given, the default draft-07 `@rjsf/validator-ajv8` included. See [JSON Schema versions](./versions.md) for the other keywords of the newer drafts.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -75,6 +78,7 @@ By default, RJSF will append ` (deprecated)` to the field label. You can customi
 All base schema types support the `enum` attribute, which restricts the user to select among a list of options. For example:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -93,6 +97,7 @@ export default function App() {
 JSON Schema supports the following approaches to enumerations using `oneOf`/`anyOf`; react-jsonschema-form supports it as well.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -123,7 +128,9 @@ export default function App() {
 ```
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
   type: 'number',
@@ -142,6 +149,7 @@ export default function App() {
 If you use `enum` in your JSON Schema, you may instead specify `ui:enumNames` in your `uiSchema`, which RJSF can use to label an enumeration. `ui:enumNames` can be an array, matched by index:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -162,6 +170,7 @@ export default function App() {
 Or a map, matched by value:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -184,6 +193,7 @@ export default function App() {
 To control the display order of enum options, use `ui:enumOrder`. Use `'*'` to represent all remaining values in their original schema order. Unlisted values not covered by `'*'` are dropped. It orders the options of an `anyOf`/`oneOf` made of constants by their constants in the same way.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -206,6 +216,7 @@ export default function App() {
 To disable an option, use the `ui:enumDisabled` property in the uiSchema.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -229,6 +240,7 @@ JSON Schema supports specifying multiple types in an array.
 A nullable type, in which an element is either a given type or equal to `null`, renders as a field for that type.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -254,6 +266,7 @@ By default the other types can't be entered.
 Turning on the [`useFallbackUiForUnsupportedType`](../api-reference/form-props.md#usefallbackuiforunsupportedtype) prop renders such a field with a selector of exactly the types the schema allows, alongside the field for the type currently selected.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -269,6 +282,7 @@ export default function App() {
 The same selector, offering every JSON Schema type, is rendered for a property the schema puts no constraint on at all — an `additionalProperties: true` entry, or one whose schema is empty:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 

@@ -56,7 +56,7 @@ const schema: RJSFSchema = {
   },
 };
 
-const log = (type) => console.log.bind(console, type);
+const log = (type: string) => console.log.bind(console, type);
 
 export default function App() {
   return (

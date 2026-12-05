@@ -79,8 +79,10 @@ This map is the Tailwind equivalent of every rule in `rjsf.css` whose element ha
 
 ```tsx
 import Form from '@rjsf/core';
-import type { ClassMap } from '@rjsf/utils';
+import type { ClassMap, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = { type: 'string', title: 'Name' };
 
 const layout: ClassMap = {
   fieldLabel: 'block mb-1',

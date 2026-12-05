@@ -7,14 +7,17 @@ This theme-defining object is passed as the only parameter to the HOC (`withThem
 
 ```tsx
 import React, { Component } from 'react';
+import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { withTheme, type ThemeProps } from '@rjsf/core';
+
+const schema: RJSFSchema = { type: 'string' };
 
 const theme: ThemeProps = { widgets: { test: () => <div>test</div> } };
 
 const ThemedForm = withTheme(theme);
 
-const Demo = () => <ThemedForm schema={schema} uiSchema={uiSchema} validator={validator} />;
+const Demo = () => <ThemedForm schema={schema} validator={validator} />;
 ```
 
 ## Theme object properties
@@ -95,7 +98,6 @@ const ThemeObject: ThemeProps = {
     ArrayFieldTemplate: MyArrayFieldTemplate,
     ErrorListTemplate: MyErrorListTemplate,
   },
-  widgets: myWidgets,
 };
 
 export default ThemeObject;
@@ -112,7 +114,9 @@ An array `ArrayField` renders as one widget, a group of checkboxes, a multiple s
 
 The `BooleanField` entry can name a `widget`, an alias or a registry key, which `@rjsf/core`'s `BooleanField` renders in place of its checkbox when the `uiSchema` names none; it is ignored under any other key, which `Form` warns about in development. A replacement registered as `BooleanField` that renders another widget declares the one it renders, so it is labelled and marked required as that widget is ([#5591](https://github.com/rjsf-team/react-jsonschema-form/issues/5591)):
 
-```tsx
+```tsx skip-check
+import Form from '@rjsf/core';
+
 <Form fields={{ BooleanField: RadioBooleanField }} presentation={{ fields: { BooleanField: { widget: 'radio' } } }} />
 ```
 
@@ -122,7 +126,7 @@ A theme whose `FieldTemplate` draws the description and help in another order ar
 
 A theme whose `SelectWidget` draws the field's description itself, and the selected option's description before it, declares `selectedOptionDescription: 'beforeDescription'`; the default, `'afterDescription'`, lists the option's description after it ([#5367](https://github.com/rjsf-team/react-jsonschema-form/issues/5367)). A form that replaces its theme's `SelectWidget` with one drawing them in another order declares its own through its `presentation` prop.
 
-```tsx
+```tsx skip-check
 import type { ThemeProps } from '@rjsf/core';
 
 const ThemeObject: ThemeProps = {
@@ -175,7 +179,7 @@ A key may not be one `ReservedUiOptionName` lists: an option name RJSF reads per
 Every field hands a user's declared keys to its widget too, so a theme whose widgets read an option `ReservedUiOptionName` doesn't list, as `@rjsf/mantine`'s `RangeWidget` reads `thumbLabel`, adds it to the names its type rejects as a user's key, through the second parameter of `GlobalUISchemaOptionsExtensions`, as `@rjsf/daisyui` and `@rjsf/mantine` do.
 Type the keys with `ThemeGlobalUISchemaOptions`, which takes the user's own extensions too:
 
-```tsx
+```tsx skip-check
 import { ThemeProps } from '@rjsf/core';
 import { ThemeGlobalUISchemaOptions } from '@rjsf/utils';
 
@@ -192,9 +196,9 @@ const ThemeObject: ThemeProps = {
 
 ## Overriding other Form props
 
-Just as the theme can override **widgets**, **fields**, any of the **templates**, and set default values to properties like **showErrorList**, you can do the same with the instance of the withTheme() Form component.
+A theme sets only the `fields`, `widgets`, `templates`, `presentation`, `classMap` and `globalUiOptionsKeys` of the `Form`; pass any other prop, such as `showErrorList`, to the form `withTheme()` returns. Just as the theme can override **widgets**, **fields** and any of the **templates**, you can do the same with that form.
 
-```tsx
+```tsx skip-check
 import type { ThemeProps } from '@rjsf/core';
 
 const ThemeObject: ThemeProps = {
@@ -202,7 +206,6 @@ const ThemeObject: ThemeProps = {
     ArrayFieldTemplate: MyArrayFieldTemplate,
   },
   fields: myFields,
-  showErrorList: false,
   widgets: myWidgets,
 };
 ```

@@ -10,7 +10,10 @@ The [types and functions](../api-reference/utility-functions.md) exported by `@r
 Every other library in the `@rjsf/*` ecosystem use these same generics in their functions and React component definitions.
 For instance, in the `@rjsf/core` library the definitions of the `Form` component and the `withTheme()` and `generateTheme()` functions are as follows:
 
-```ts
+```ts skip-check
+import { FormProps, ThemeProps } from '@rjsf/core';
+import { FormContextType, RJSFSchema, Registry, StrictRJSFSchema, ThemePresentation } from '@rjsf/utils';
+
 export default function Form<
   T = unknown,
   S extends StrictRJSFSchema = RJSFSchema,
@@ -120,7 +123,7 @@ Type the schema as `RJSFSchema` and the data with `T` instead.
 `RJSFSchema` is an interface extending the `JSONSchema7` of `@types/json-schema`, which `@rjsf/utils` augments with the later-draft, OpenAPI and Ajv keywords RJSF or its validators read.
 Declare a keyword RJSF doesn't read the same way, so that it type-checks at every depth of a schema:
 
-```ts
+```ts skip-check
 import type { RJSFSchema } from '@rjsf/utils';
 
 declare module 'json-schema' {
@@ -224,7 +227,7 @@ const ThemedForm = withTheme<FormData, MySchema, FormContext>(theme);
 
 const validator = customizeValidator<MySchema, FormContext>();
 
-const Demo = () => <ThemedForm schema={schema} uiSchema={uiSchema} validator={validator} />;
+const Demo = () => <ThemedForm schema={schema} validator={validator} />;
 ```
 
 ## Overriding generics in other themes
@@ -239,10 +242,12 @@ If you are doing something like the following to create a new theme based on `@r
 
 ```tsx
 import React from 'react';
-import type { SlotComponent, WidgetProps } from '@rjsf/utils';
+import type { RJSFSchema, SlotComponent, WidgetProps } from '@rjsf/utils';
 import { type ThemeProps, withTheme } from '@rjsf/core';
 import validator from '@rjsf/validator-ajv8';
 import { type MuiBaseInputTemplateProps, Templates, Theme } from '@rjsf/mui';
+
+const schema: RJSFSchema = { type: 'string' };
 
 // `BaseInputTemplateProps` doesn't declare `TextField`'s `size`, which `MuiBaseInputTemplateProps` does
 const OldBaseInputTemplate: SlotComponent<MuiBaseInputTemplateProps> = Templates.BaseInputTemplate;
@@ -262,7 +267,7 @@ const myTheme: ThemeProps = {
 
 const ThemedForm = withTheme(myTheme);
 
-const Demo = () => <ThemedForm schema={schema} uiSchema={uiSchema} validator={validator} />;
+const Demo = () => <ThemedForm schema={schema} validator={validator} />;
 ```
 
 Then you would use the new `generateTheme()` and `generateForm()` functions as follows:
@@ -319,7 +324,7 @@ const validator = customizeValidator<MySchema, FormContext>();
 // You could also do since they are effectively the same:
 // const ThemedForm = generateForm<FormData, MySchema, FormContext>(myTheme);
 
-const Demo = () => <ThemedForm schema={schema} uiSchema={uiSchema} validator={validator} />;
+const Demo = () => <ThemedForm schema={schema} validator={validator} />;
 ```
 
 :::note

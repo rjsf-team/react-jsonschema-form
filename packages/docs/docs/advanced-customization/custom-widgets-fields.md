@@ -12,6 +12,7 @@ renders for boolean values. You can override any field and widget just by provid
 `fields` and `widgets` props:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema, WidgetProps, RegistryWidgetsType } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -43,7 +44,7 @@ export default function App() {
 
 This allows you to create a reusable customized form class with your custom fields and widgets:
 
-```tsx
+```tsx skip-check
 import { RegistryFieldsType, RegistryWidgetsType } from '@rjsf/utils';
 import Form, { type FormProps } from '@rjsf/core';
 
@@ -123,6 +124,7 @@ import {
   type UiSchema,
   type WidgetProps,
 } from '@rjsf/utils';
+import Form from '@rjsf/core';
 import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
@@ -171,6 +173,7 @@ You can provide your own custom widgets to a uiSchema for the following json dat
 - `array`
 
 ```tsx
+import Form from '@rjsf/core';
 import { type RJSFSchema, toInputValue, type UiSchema, type WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -227,6 +230,7 @@ The following props are passed to custom widget components:
 Alternatively, you can register them all at once by passing the `widgets` prop to the `Form` component, and reference their identifier from the `uiSchema`:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RegistryWidgetsType, RJSFSchema, toInputValue, UiSchema, WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -267,6 +271,7 @@ If you need to pass options to your custom widget, you can add a `ui:options` ob
 To provide defaults for options that aren't set via `ui:options`, apply them inside the widget itself:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema, WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -312,7 +317,7 @@ The way to do this varies based upon whether you are using core or some other th
 
 Here is an example of modifying the `SelectWidget` to change the ordering of `enumOptions`:
 
-```tsx
+```tsx skip-check
 import { WidgetProps } from '@rjsf/utils';
 import { SelectWidget } from '@rjsf/core'; // or from a theme: `const { SelectWidget } = Widgets` with `import { Widgets } from '@rjsf/mui'`
 
@@ -335,6 +340,7 @@ For example, let's create and register a dumb `geo` component handling a _latitu
 
 ```tsx
 import { type ChangeEvent, Component } from 'react';
+import Form from '@rjsf/core';
 import type { RJSFSchema, UiSchema, FieldProps, RegistryFieldsType } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -408,7 +414,10 @@ A custom field draws its own label and description: the `FieldTemplate` around i
 A field that wants the template to draw them, as `geo` above would to show its title, declares so under the key it is registered by, through the `Form`'s or the theme's [`presentation`](../api-reference/form-props.md#presentation).
 Declare a template label under the field's own key rather than through `fieldDefault`: that also reaches objects and arrays, which have no control for the template's label to name, so they would draw no heading at all:
 
-```tsx
+```tsx skip-check
+import Form from '@rjsf/core';
+import validator from '@rjsf/validator-ajv8';
+
 <Form
   schema={schema}
   uiSchema={uiSchema}
@@ -447,7 +456,7 @@ A field component will always be passed the following props:
 
 - `options`: The option schemas, each already retrieved for the field's `formData` by `SchemaField`. A custom field that renders `AnyOfField` or `OneOfField` itself retrieves them the same way, reading a boolean option as an empty schema:
 
-  ```tsx
+  ```tsx skip-check
   const options = (schema.anyOf ?? []).map((option) =>
     registry.schemaUtils.retrieveSchema(typeof option === 'object' ? option : {}, formData),
   );
@@ -512,6 +521,7 @@ You can provide your own implementation of the `SchemaField` base React componen
 To proceed so, pass a `fields` object having a `SchemaField` property to your `Form` component; here's an example:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, FieldProps, RegistryFieldsType } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -554,6 +564,7 @@ If you want to customize how the individual items for an array are rendered, pro
 An item's move, copy and remove buttons follow how `SchemaField` reads `ui:disabled`, `ui:readonly` and `readOnly`, so a field that treats them differently leaves its inputs and those buttons out of step.
 
 ```tsx
+import Form from '@rjsf/core';
 import type { RJSFSchema, FieldProps, RegistryFieldsType } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -591,6 +602,7 @@ You can provide your own implementation of the field component that applies to a
 To provide a custom field in this way, the `fields` prop should be an object which contains a key that matches the `$id` value of the schema which should have a custom field; here's an example:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, FieldProps, RegistryFieldsType } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -626,7 +638,7 @@ Sometimes you just need to customize the properties that are passed to an existi
 
 Here is an example of wrapping the `ObjectField` to tweak the `onChange` handler to look for a specific kind of bad data:
 
-```tsx
+```tsx skip-check
 import { useCallback } from 'react';
 import type { ErrorSchema, FieldPath, FieldProps } from '@rjsf/utils';
 import { ObjectField } from '@rjsf/core';

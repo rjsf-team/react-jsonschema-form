@@ -102,7 +102,7 @@ After you have completed step 1 having generated your precompiled schema functio
 The `@rjsf/validator-ajv8` package exports the `createPrecompiledValidator()` function for this.
 Here is an example of how to use your precompiled validator with your `Form`:
 
-```tsx
+```tsx skip-check
 import { createPrecompiledValidator } from '@rjsf/validator-ajv8';
 import Form, { type FormProps } from '@rjsf/core'; // Or whatever theme you use
 
@@ -130,7 +130,7 @@ Things to know about the generated file:
 
 For more advanced cases when schema needs to be precompiled on request - `compileSchemaValidatorsCode` can be used.
 
-```ts
+```ts skip-check
 import { compileSchemaValidatorsCode } from '@rjsf/validator-ajv8/compileSchemaValidators';
 
 const code = compileSchemaValidatorsCode(schema, options);
@@ -143,7 +143,7 @@ To use it on browser side - some modifications are needed to provide runtime dep
 
 Example implementation of it:
 
-```tsx
+```tsx skip-check
 import type { ValidatorFunctions } from '@rjsf/validator-ajv8';
 
 import ajvRuntimeEqual from 'ajv/dist/runtime/equal';
@@ -240,7 +240,9 @@ export function evaluateValidator(id: string, code: string, nonce: string): Prom
 
 From React component this can be used as following:
 
-```tsx
+```tsx skip-check
+import { createPrecompiledValidator } from '@rjsf/validator-ajv8';
+
 let [precompiledValidator, setPrecompiledValidator] = React.useState<ValidatorFunctions>();
 React.useEffect(() => {
   evaluateValidator(
@@ -272,7 +274,7 @@ compileSchemaValidators(yourSchema, 'path_to/yourCompiledSchema.cjs', {
 
 Then use it in the app:
 
-```tsx
+```tsx skip-check
 import { createPrecompiledValidator, type ValidatorFunctions } from '@rjsf/validator-ata';
 import yourSchema from 'path_to/yourSchema.json' with { type: 'json' }; // The same schema that was precompiled
 import precompiledValidatorFns from 'path_to/yourCompiledSchema.cjs';
@@ -370,10 +372,10 @@ import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
   type: 'object',
+  required: ['name'],
   properties: {
     name: {
       type: 'string',
-      required: true,
     },
   },
 };
@@ -392,15 +394,20 @@ This is especially useful when the validation depends on several interdependent 
 
 ```tsx
 import Form from '@rjsf/core';
-import { RJSFSchema } from '@rjsf/utils';
+import { CustomValidator, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
-function customValidate(formData, errors, uiSchema, errorSchema) {
-  if (formData.pass1 !== formData.pass2) {
-    errors.pass2.addError("Passwords don't match");
+interface Passwords {
+  pass1?: string;
+  pass2?: string;
+}
+
+const customValidate: CustomValidator<Passwords> = (formData, errors, uiSchema, errorSchema) => {
+  if (formData?.pass1 !== formData?.pass2) {
+    errors.pass2?.addError("Passwords don't match");
   }
   return errors;
-}
+};
 
 const schema: RJSFSchema = {
   type: 'object',
@@ -432,17 +439,17 @@ If you need to change these messages or make any other modifications to the erro
 
 ```tsx
 import Form from '@rjsf/core';
-import { RJSFSchema } from '@rjsf/utils';
+import { ErrorTransformer, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
-function transformErrors(errors, uiSchema) {
+const transformErrors: ErrorTransformer = (errors, uiSchema) => {
   return errors.map((error) => {
     if (error.name === 'pattern') {
       error.message = 'Only digits are allowed';
     }
     return error;
   });
-}
+};
 
 const schema: RJSFSchema = {
   type: 'object',
@@ -588,7 +595,7 @@ export default function App() {
 
 Ajv 8 doesn't ship a draft-04 meta schema to pass this way. For draft-04, build the validator with the Ajv class of `ajv-draft-04` instead:
 
-```tsx
+```tsx skip-check
 import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import { customizeValidator } from '@rjsf/validator-ajv8';
@@ -601,7 +608,9 @@ const schema: RJSFSchema = {
   type: 'string',
 };
 
-return <Form schema={schema} validator={validator} />;
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 A draft-04 keyword that `RJSFSchema` doesn't declare, such as `id`, needs declaring before a schema typed `RJSFSchema` can hold it; see [Keywords of your own](../advanced-customization/typescript.md#keywords-of-your-own).
@@ -723,7 +732,7 @@ Such a keyword needs `useDefaults`, `coerceTypes` or `removeAdditional` set, so 
 The `customizeValidator()` function returns the `AJV8Validator` implementation class, which has an internal raw `ajv` instance within it.
 If you need to do some deep customization of the instance using any of the `ajv` libraries (like `ajv-keywords`), you can do so using this raw instance as follows:
 
-```ts
+```ts skip-check
 import { customizeValidator } from '@rjsf/validator-ajv8';
 import ajvKeywords from 'ajv-keywords';
 
@@ -851,7 +860,7 @@ That script imports from `ajv` itself, so the app needs `ajv` among its own depe
 
 If you need to use an additional library, such as `ajv-errors`, with our validators you can do so by creating a custom validator and pass it the `ajv` library "extender" via the `extenderFn` prop on the `options` parameter.
 
-```tsx
+```tsx skip-check
 import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import { customizeValidator } from '@rjsf/validator-ajv8';
@@ -935,7 +944,7 @@ export default function App() {
 
 For a precompiled validator, pass the value in the options object `createPrecompiledValidator()` takes after the schema:
 
-```tsx
+```tsx skip-check
 import { createPrecompiledValidator } from '@rjsf/validator-ajv8';
 import * as precompiledValidatorFns from 'path_to/yourCompiledSchema.cjs';
 import yourSchema from 'path_to/yourSchema.json' with { type: 'json' };
@@ -1024,7 +1033,7 @@ function localize_ru(errors: null | ErrorObject[] = []) {
         break;
       }
       default:
-        outMessage = error.message;
+        outMessage = error.message ?? '';
     }
 
     error.message = outMessage;

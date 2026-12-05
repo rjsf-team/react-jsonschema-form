@@ -29,7 +29,7 @@ The `LayoutGridField` is designed to be used within the `uiSchema` via the `ui:f
 the definition of the grid within the new `ui:layoutGrid` syntax. First let's start with a fairly simple `schema` that
 looks like:
 
-```json
+```json personSchema.json
 {
   "type": "object",
   "properties": {
@@ -485,7 +485,7 @@ another field within the `formData`. Because the layout grid works on a field-by
 For the purposes of demonstrating the feature, let's work with a `schema` containing a fairly simple `oneOf` field with
 nested objects:
 
-```json
+```json shapeSchema.json
 {
   "type": "object",
   "properties": {
@@ -821,11 +821,11 @@ you are using a theme like `mui` and you need to style a `Grid` using CSS-in-JS 
 ```tsx
 import { styled, Grid } from '@mui/material';
 import Form from '@rjsf/core';
-import { LOOKUP_MAP_NAME, FormContextType } from '@rjsf/utils';
+import { LOOKUP_MAP_NAME, FormContextType, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
-// Import the Person Info schema from above
-import schema from './personSchema.json';
+// Import the Person Info schema from above. A JSON import types `"type": "object"` as a `string`, so cast it
+import personSchema from './personSchema.json';
 // Import the UI Schema from the file above
 import uiSchema from './uiSchema.json';
 
@@ -850,6 +850,8 @@ const formContext: FormContextType = {
     GridStyle: css.STYLED_GRID,
   },
 };
+
+const schema = personSchema as RJSFSchema;
 
 export default function App() {
   return <Form schema={schema} uiSchema={uiSchema} validator={validator} formContext={formContext} />;
@@ -978,7 +980,7 @@ really easy using a variant of the "syntax" for a `children` node in the `uiSche
 }
 ```
 
-```tsx
+```tsx skip-check
 import Form from '@rjsf/core';
 import { LOOKUP_MAP_NAME, FormContextType } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
@@ -1027,7 +1029,7 @@ it will render the `PolygonShape` component with `size: 'small-size'` in the sec
 The `render` "syntax" also works if you have an object-based `uiSchema` and pass the component function directly rather
 than use a named lookup. For example:
 
-```tsx
+```tsx skip-check
 import Form from '@rjsf/core';
 import { LOOKUP_MAP_NAME, FormContextType, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
@@ -1160,7 +1162,7 @@ are upgraded to change the input of the `size` prop to have newer values, one co
 if you wanted to programmatically control which size to use outside of the `Form` you could update the example as
 follows:
 
-```tsx
+```tsx skip-check
 import Form from '@rjsf/core';
 import { LOOKUP_MAP_NAME, FormContextType } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
