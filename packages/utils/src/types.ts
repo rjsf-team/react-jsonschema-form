@@ -2081,12 +2081,26 @@ type MakeUIType<Type> = {
   [Property in keyof Type as `ui:${string & Property}`]: Type[Property];
 };
 
-/** The per-field template overrides `ui:options` supports, i.e. all the properties of `TemplatesType` except
- * "ButtonTemplates". Shared by `UIOptionsType` (the open, unnarrowed vocabulary) and `CommonUiOptions` (the
- * closed vocabulary's always-available common options), so the two lists can't drift apart.
+/** The per-field template overrides named by `Names`: each takes the component itself, the name of a template
+ * registered in `templates`, which `getTemplate()` looks up, or `null` for the registry's own template
  */
-type UIOptionsTemplateOverrides<T, S extends StrictRJSFSchema, F extends FormContextType> = Pick<
-  TemplatesType<T, S, F>,
+type TemplateOverrides<
+  T,
+  S extends StrictRJSFSchema,
+  F extends FormContextType,
+  Names extends OverridableTemplateName,
+> = {
+  [K in Names]?: DeclaredTemplatesType<T, S, F>[K] | string | null;
+};
+
+/** The per-field template overrides the open vocabulary, `UIOptionsType`, declares. `getTemplate()` honours every
+ * `OverridableTemplateName`, but the rest already take any value through the open `ui:` namespace, and declaring them
+ * here would narrow that; the closed vocabulary's `CommonUiOptions` declares them all
+ */
+type UIOptionsTemplateOverrides<T, S extends StrictRJSFSchema, F extends FormContextType> = TemplateOverrides<
+  T,
+  S,
+  F,
   | 'ArrayFieldDescriptionTemplate'
   | 'ArrayFieldItemTemplate'
   | 'ArrayFieldTemplate'
@@ -2104,14 +2118,14 @@ type UIOptionsTemplateOverrides<T, S extends StrictRJSFSchema, F extends FormCon
 >;
 
 /** This type represents all the known supported options in the `ui:options` property, without the open vocabulary
- * `UIOptionsType` adds, so that their names can be listed as `ReservedUiOptionName`. It also contains all the
- * properties, optionally, of `TemplatesType` except "ButtonTemplates"
+ * `UIOptionsType` adds, so that their names can be listed as `ReservedUiOptionName`. It also contains,
+ * optionally, the template overrides of `UIOptionsTemplateOverrides`
  */
 type UIOptionsDeclaredType<
   T = unknown,
   S extends StrictRJSFSchema = RJSFSchema,
   F extends FormContextType = FormContextType,
-> = Partial<UIOptionsTemplateOverrides<T, S, F>> &
+> = UIOptionsTemplateOverrides<T, S, F> &
   GlobalUISchemaOptionsKeys & {
     /** Allows RJSF to override the default field implementation by specifying either the name of a field that is used
      * to look up an implementation from the `fields` list or an actual one-off `Field` component implementation itself
@@ -2345,12 +2359,15 @@ interface UiOptionsComponentPart<T, S extends StrictRJSFSchema, F extends FormCo
 
 /** @internal Common `ui:*` options valid on any field regardless of its type, kept separate from a `Checks` union
  * since they aren't type-specific vocabulary - available whenever `Checks` narrows the vocabulary, same as they
- * always are through `UIOptionsType` when it doesn't. Includes the same per-field template overrides and
- * `GlobalUISchemaOptions` keys the open vocabulary carries, since those are also type-agnostic and unrecoverable
- * through `Checks` otherwise.
+ * always are through `UIOptionsType` when it doesn't. Includes every per-field template override `getTemplate()`
+ * honours and the `GlobalUISchemaOptions` keys the open vocabulary carries, since those are also type-agnostic and
+ * unrecoverable through `Checks` otherwise.
  */
-type CommonUiOptions<T, S extends StrictRJSFSchema, F extends FormContextType> = Partial<
-  UIOptionsTemplateOverrides<T, S, F>
+type CommonUiOptions<T, S extends StrictRJSFSchema, F extends FormContextType> = TemplateOverrides<
+  T,
+  S,
+  F,
+  OverridableTemplateName
 > &
   GlobalUISchemaOptionsKeys & {
     help?: string | ReactElement;
@@ -2474,11 +2491,15 @@ export type UiSchema<
      * based on the item's data and index. Beside a `prefixItems` schema it applies to the items past the tuple, as the
      * schema's `items` does.
      * When using a function, it receives the item data, index, and optionally the form context as parameters.
+     * A function that returns `null` or `undefined` leaves that item its default UI.
      */
     items?:
       | UiSchema<ArrayElement<T>, S, F>
       | UiSchema<ArrayElement<T>, S, F>[]
-      | Bivariant<[itemData: ArrayElement<T>, index: number, formContext?: F], UiSchema<ArrayElement<T>, S, F>>;
+      | Bivariant<
+          [itemData: ArrayElement<T>, index: number, formContext?: F],
+          UiSchema<ArrayElement<T>, S, F> | null | undefined
+        >;
     /** The uiSchema for each position of a `prefixItems` tuple, positionally */
     prefixItems?: UiSchema<ArrayElement<T>, S, F>[];
     /** The uiSchema applied to properties added through the schema's `additionalProperties`, typed by the data those
@@ -2532,7 +2553,7 @@ export type StrictUiSchema<
       | StrictUiSchema<Checks, ArrayElement<T>, S, F>[]
       | Bivariant<
           [itemData: ArrayElement<T>, index: number, formContext?: F],
-          StrictUiSchema<Checks, ArrayElement<T>, S, F>
+          StrictUiSchema<Checks, ArrayElement<T>, S, F> | null | undefined
         >;
     /** As `UiSchema`'s `prefixItems` */
     prefixItems?: StrictUiSchema<Checks, ArrayElement<T>, S, F>[];
