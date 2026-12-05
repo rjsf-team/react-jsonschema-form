@@ -191,10 +191,12 @@ export default function App() {
 }
 ```
 
-Notes:
+:::note
 
 - Hiding widgets is only supported for `boolean`, `string`, `number` and `integer` schema types;
 - A hidden widget takes its value from the `formData` prop.
+
+:::
 
 ## File widgets
 

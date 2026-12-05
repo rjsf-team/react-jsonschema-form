@@ -144,6 +144,8 @@ pnpm start
 
 Documentation will be served on [localhost:3000](http://localhost:3000).
 
+Write a callout as a `:::note` admonition, or `:::warning` for data loss, security or breaking behavior, give each link text that names its target and each image alt text that describes it. `pnpm run test` in `packages/docs` checks those, and the upgrade-guide entries' style rules above, through `src/docsProse.test.mts`. The docs build fails on a broken link or anchor, including a Markdown link to a missing `.md` file.
+
 ## Tests
 
 You can run all tests from the root directory OR from `packages` subdirectory using the following command:
