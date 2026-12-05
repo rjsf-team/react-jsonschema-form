@@ -16,7 +16,9 @@ related: [translate-string-table-needs-new-keys]
 
 `TranslatableString` from `@rjsf/utils` is an `as const` object with a union type of the same name. Its values and member access, such as `TranslatableString.ArrayItemTitle`, are unchanged, so code that only reads them keeps working. Code that uses a member as a type names its type with `typeof`:
 
-```diff
+```diff codemod
+ import { TranslatableString } from '@rjsf/utils';
+
 -const key: TranslatableString.ArrayItemTitle = TranslatableString.ArrayItemTitle;
 +const key: typeof TranslatableString.ArrayItemTitle = TranslatableString.ArrayItemTitle;
 ```
