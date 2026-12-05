@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/primereact
 
-> Every v7 breaking change that applies to a user of `@rjsf/primereact`: the entries for `@rjsf/primereact` and for `*`, `@rjsf/core` and `@rjsf/utils`. 297 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/primereact`: the entries for `@rjsf/primereact` and for `*`, `@rjsf/core` and `@rjsf/utils`. 298 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -443,10 +443,10 @@ Or install the packages and build your page with a bundler.
 - uses: `utils-api`
 - schema: `any`
 - affects: `setup`, `code`
-- related: [deep-imports-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/deep-imports-removed.md)
+- related: [deep-imports-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/deep-imports-removed.md), [standalone-schema-functions-deprecated](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/standalone-schema-functions-deprecated.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/utils-default-state-internals-not-exported.md
 
-The `getDefaultFormState()` internals and `calculateIndexScore()` under `@rjsf/utils/lib` can no longer be imported. Call `getDefaultFormState()` or `schemaUtils.getDefaultFormState()`, and `getClosestMatchingOption()` in place of `calculateIndexScore()`.
+The `getDefaultFormState()` internals and `calculateIndexScore()` under `@rjsf/utils/lib` can no longer be imported. Call `schemaUtils.getDefaultFormState()`, and `schemaUtils.getClosestMatchingOption()` in place of `calculateIndexScore()`.
 
 #### Detect
 
@@ -455,9 +455,9 @@ The `getDefaultFormState()` internals and `calculateIndexScore()` under `@rjsf/u
 
 #### Change
 
-Call the public function that wraps them. For defaults, use `getDefaultFormState()` from `@rjsf/utils`, or `schemaUtils.getDefaultFormState()` from the registry. Both return the full default form state that the internals used to build piece by piece.
+Call the public method that wraps them, on `registry.schemaUtils` in a field, widget or template, or on the `SchemaUtilsType` that `createSchemaUtils()` returns elsewhere. For defaults, use `schemaUtils.getDefaultFormState()`. It returns the full default form state that the internals used to build piece by piece.
 
-In place of `calculateIndexScore()`, call `getClosestMatchingOption()` from `@rjsf/utils`, which scores each option and returns the index of the best match. For the other paths that went away, see [imports from a package's lib folder no longer resolve](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/deep-imports-removed.md).
+In place of `calculateIndexScore()`, call `schemaUtils.getClosestMatchingOption()`, which scores each option and returns the index of the best match. For the other paths that went away, see [imports from a package's lib folder no longer resolve](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/deep-imports-removed.md).
 
 #### Verify
 
@@ -549,6 +549,76 @@ How a widget or template takes its error state from the plan is in [A custom wid
 
 - Your editor shows no `@deprecated` strikethrough on those names.
 - Your templates and widgets draw the same label and errors as before, and an error hidden by `ui:hideError` stays hidden.
+
+### Standalone schema functions with a SchemaUtilsType method are deprecated
+
+- packages: `@rjsf/utils`
+- uses: `utils-api`
+- schema: `any`
+- affects: `code`
+- deprecated: `true`
+- related: [schema-functions-take-schema-context](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-functions-take-schema-context.md), [get-default-form-state-takes-a-props-object](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-default-form-state-takes-a-props-object.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/standalone-schema-functions-deprecated.md
+
+`retrieveSchema()`, `getDefaultFormState()` and the other `@rjsf/utils` functions that take a `SchemaContext` and are also `SchemaUtilsType` methods still work and are now deprecated. Call the method on the `SchemaUtilsType` from `createSchemaUtils()` instead.
+
+#### Detect
+
+- An import from `@rjsf/utils` of any of these functions: `findFieldInSchema`, `findSelectedOptionInXxxOf`, `getClosestMatchingOption`, `getDefaultFormState`, `getFirstMatchingOption`, `getFromSchema`, `isFilesArray`, `isMultiSelect`, `isSelect`, `omitExtraData`, `retrieveSchema`, `sanitizeDataForNewSchema`.
+- Your editor strikes the name through, and a lint rule such as `@typescript-eslint/no-deprecated` reports it, as in `` `retrieveSchema` is deprecated. Kept through v7: call `retrieveSchema()` on the `SchemaUtilsType` that `createSchemaUtils()` returns ``.
+
+#### Change
+
+Each function is a method of the same name on `SchemaUtilsType`. The `SchemaUtilsType` holds the `SchemaContext` and the root schema, so the method takes neither.
+
+In a custom field, widget or template, call the method on `registry.schemaUtils`.
+
+```diff
+-import { retrieveSchema } from '@rjsf/utils';
+-
+ function MyField(props: FieldProps) {
+   const { schema, formData, registry } = props;
+-  const retrieved = retrieveSchema({ validator }, schema, registry.rootSchema, formData);
++  const retrieved = registry.schemaUtils.retrieveSchema(schema, formData);
+```
+
+Outside a form, create the `SchemaUtilsType` with `createSchemaUtils()`, once for each `SchemaContext` and root schema, and call its methods.
+
+```diff
+-import { getDefaultFormState, retrieveSchema } from '@rjsf/utils';
++import { createSchemaUtils } from '@rjsf/utils';
+
+ const context = { validator, customMergeAllOf, defaultFormStateBehavior };
+-const retrieved = retrieveSchema(context, schema, rootSchema, formData);
+-const defaults = getDefaultFormState(context, { schema, formData, rootSchema, uiSchema });
++const schemaUtils = createSchemaUtils(context, rootSchema);
++const retrieved = schemaUtils.retrieveSchema(schema, formData);
++const defaults = schemaUtils.getDefaultFormState(schema, formData, false, undefined, uiSchema);
+```
+
+Every method keeps the function's other parameters in the function's order. `getDefaultFormState()` is the exception: the function takes them as one props object, and the method takes them one by one, as `schema`, `formData`, `includeUndefinedValues`, `initialDefaultsGenerated`, `uiSchema`, `uiSchemaDefinitions` and `fieldState`.
+
+A `computeSkipPopulate()` callback of `defaultFormStateBehavior.arrayMinItems` receives the `SchemaContext` in effect and no `SchemaUtilsType`. Create one from that context inside the callback.
+
+```diff
+-computeSkipPopulate: (context, schema, rootSchema) => !isSelect(context, schema.items, rootSchema),
++computeSkipPopulate: (context, schema, rootSchema) => !createSchemaUtils(context, rootSchema ?? schema).isSelect(schema.items),
+```
+
+The defaults always pass the callback its `rootSchema`, so the `?? schema` only satisfies the optional parameter's type.
+
+Where a call left the root schema out, pass the schema itself to `createSchemaUtils()` as the root. `getDefaultFormState()` already read the schema as its root, so its result is unchanged. `retrieveSchema()`, `isSelect()`, `isMultiSelect()`, `isFilesArray()` and `omitExtraData()` read a missing root as `{}` and threw on a `$ref` into the schema, such as `#/definitions/a`, which the method now resolves against the schema.
+
+A `SchemaUtilsType` takes the type arguments `T`, `S` and `F` once, and its `T` is never inferred from the data a method is passed. Pass a call's type arguments to `createSchemaUtils()`, as in `createSchemaUtils<MyData>(context, rootSchema)`. Without them a method that returns `T`, such as `getDefaultFormState()`, `omitExtraData()` or `sanitizeDataForNewSchema()`, returns `unknown`.
+
+The [utility functions reference](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#createschemautils) describes `createSchemaUtils()`.
+
+#### Verify
+
+- No import of the listed functions from `@rjsf/utils` is left.
+- Each converted call returns what the function returned, except one that left the root schema out and threw on a `$ref` into the schema, which now resolves it.
+- A call moved to `registry.schemaUtils` runs under the form's `SchemaContext`. Where it passed a context without the form's `customMergeAllOf` or `defaultFormStateBehavior`, such as `{ validator }`, its result now follows them.
+- A `SchemaUtilsType` is created where its `SchemaContext` or root schema changes, and reused in between.
 
 ## Code and APIs
 
@@ -3444,9 +3514,10 @@ Split a deep path with [`propertyToPath()`](https://rjsf-team.github.io/react-js
 `getClosestMatchingOption()` returns an option the data matches whenever one does, and some option whenever there are options. A tie among options the data matches goes to the one holding each key its scope requires and taking the most keys the data holds, named under its `properties` or allowed as extra keys. A tied `selectedOption` written in the list keeps the tie. One a merge of lists built, as a `then` list merged with the field's own builds its pairs or a `customMergeAllOf` merges two or more lists an `allOf` brings together, keeps it only where it ranks as well. Where no option matches the data, a tie goes to the `selectedOption` when there is one, and to the first candidate otherwise. A `selectedOption` past the options is ignored. A property holding an `anyOf`/`oneOf` of its own adds the score of the option picked among those, plus one where the data matches it, where it used to add that option's index.
 
 ```ts
-getClosestMatchingOption(context, rootSchema, undefined, [{ type: 'string' }, { type: 'number' }]);
+const schemaUtils = createSchemaUtils(context, rootSchema);
+schemaUtils.getClosestMatchingOption(undefined, [{ type: 'string' }, { type: 'number' }]);
 // Before: -1. After: 0
-getClosestMatchingOption(context, rootSchema, undefined, [{ type: 'string' }, { type: 'number' }], 2);
+schemaUtils.getClosestMatchingOption(undefined, [{ type: 'string' }, { type: 'number' }], 2);
 // Before: 2, an index past the options. After: 0
 ```
 
@@ -3465,7 +3536,7 @@ Within one call, a pick is reused without looking at the data again, so a valida
 - uses: `utils-api`
 - schema: `any`
 - affects: `code`
-- related: [schema-functions-take-schema-context](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-functions-take-schema-context.md)
+- related: [schema-functions-take-schema-context](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-functions-take-schema-context.md), [standalone-schema-functions-deprecated](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/standalone-schema-functions-deprecated.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-default-form-state-takes-a-props-object.md
 
 `getDefaultFormState()` took a validator and a long list of positional parameters. It now takes a `SchemaContext` and a `GetDefaultFormStateProps` object; move each argument into the matching prop.
@@ -4805,19 +4876,20 @@ const rootSchema = {
   type: 'object',
   properties: { home: { $ref: '#/definitions/address' } },
 };
-const retrieved = retrieveSchema(context, rootSchema, rootSchema);
+const schemaUtils = createSchemaUtils(context, rootSchema);
+const retrieved = schemaUtils.retrieveSchema(rootSchema);
 // Before: retrieved.properties.home is the address definition, with its `properties`
 // After: retrieved.properties.home is `{ $ref: '#/definitions/address' }`
-const home = retrieveSchema(context, retrieved.properties.home, rootSchema);
+const home = schemaUtils.retrieveSchema(retrieved.properties.home);
 // home is the address definition, with its `properties`
 ```
 
 Retrieve the nested subschema again before you read it:
 
 ```diff
- const retrieved = retrieveSchema(context, schema, rootSchema, formData);
+ const retrieved = schemaUtils.retrieveSchema(schema, formData);
 -const city = retrieved.properties.home.properties.city;
-+const home = retrieveSchema(context, retrieved.properties.home, rootSchema, formData?.home);
++const home = schemaUtils.retrieveSchema(retrieved.properties.home, formData?.home);
 +const city = home.properties.city;
 ```
 
@@ -4852,8 +4924,8 @@ Every subschema `retrieveSchema()` hands out carries a Symbol-keyed property, `R
 ```diff
 +import { RJSF_PROVENANCE_KEY } from '@rjsf/utils';
 +
--expect(retrieveSchema(context, schema, rootSchema)).toEqual(expected);
-+const retrieved = { ...retrieveSchema(context, schema, rootSchema) };
+-expect(createSchemaUtils(context, rootSchema).retrieveSchema(schema)).toEqual(expected);
++const retrieved = { ...createSchemaUtils(context, rootSchema).retrieveSchema(schema) };
 +Reflect.deleteProperty(retrieved, RJSF_PROVENANCE_KEY);
 +expect(retrieved).toEqual(expected);
 ```
@@ -4884,8 +4956,9 @@ expect.addEqualityTesters([
 Retrieving such a subschema resolves it as the field it is. A recursive `$ref` is therefore flagged with `RJSF_REF_CYCLE_KEY` at the same place however many times a schema is retrieved, and retrieving a schema that `retrieveSchema()` returned gives it back unchanged:
 
 ```ts
-const once = retrieveSchema(context, rootSchema, rootSchema, formData);
-retrieveSchema(context, once, rootSchema, formData);
+const schemaUtils = createSchemaUtils(context, rootSchema);
+const once = schemaUtils.retrieveSchema(rootSchema, formData);
+schemaUtils.retrieveSchema(once, formData);
 // Before: one more level of every recursive `$ref` is unrolled, still flagged as a cycle
 // After: equal to `once`
 ```
@@ -5200,7 +5273,7 @@ The template renders without the `SchemaExamples is not a function` error, and a
 - uses: `utils-api`, `form-props`
 - schema: `any`
 - affects: `code`
-- related: [get-default-form-state-takes-a-props-object](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-default-form-state-takes-a-props-object.md), [schema-utils-type-adds-constrains-alike-and-get-filled-default](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-utils-type-adds-constrains-alike-and-get-filled-default.md), [custom-merge-all-of-applies-in-every-schema-function](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-merge-all-of-applies-in-every-schema-function.md), [utils-default-state-internals-not-exported](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/utils-default-state-internals-not-exported.md)
+- related: [get-default-form-state-takes-a-props-object](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-default-form-state-takes-a-props-object.md), [schema-utils-type-adds-constrains-alike-and-get-filled-default](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-utils-type-adds-constrains-alike-and-get-filled-default.md), [custom-merge-all-of-applies-in-every-schema-function](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-merge-all-of-applies-in-every-schema-function.md), [utils-default-state-internals-not-exported](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/utils-default-state-internals-not-exported.md), [standalone-schema-functions-deprecated](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/standalone-schema-functions-deprecated.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-functions-take-schema-context.md
 
 Schema functions such as `retrieveSchema()` and `createSchemaUtils()` took a `validator` plus separate `customMergeAllOf` and `defaultFormStateBehavior`. They now take one `SchemaContext` holding all three; build it and drop the separate arguments.
@@ -5234,21 +5307,20 @@ Every function that took a `validator` takes a `SchemaContext` in its place, and
 +const isSelectField = isSelect(context, schema, rootSchema);
 ```
 
-| Function                      | v6 parameters                                                                                       | v7 parameters                                                                                                |
-| ----------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `findFieldInSchema()`         | `validator, rootSchema, schema, path, formData?, customMergeAllOf?`                                 | `context, rootSchema, schema, path, formData?`                                                               |
-| `findSelectedOptionInXxxOf()` | `validator, rootSchema, schema, fallbackField, xxx, formData?, customMergeAllOf?`                   | `context, rootSchema, schema, fallbackField, xxx, formData?`                                                 |
-| `getClosestMatchingOption()`  | `validator, rootSchema, formData, options, selectedOption?, discriminatorField?, customMergeAllOf?` | `context, rootSchema, formData, options, selectedOption?, discriminatorField?, offeredBy?`                   |
-| `getDisplayLabel()`           | `validator, schema, uiSchema?, rootSchema?, globalOptions?, customMergeAllOf?`                      | `context, schema, uiSchema?, rootSchema?, globalOptions?`                                                    |
-| `getFirstMatchingOption()`    | `validator, formData, options, rootSchema, discriminatorField?`                                     | `context, formData, options, rootSchema, discriminatorField?`                                                |
-| `getFromSchema()`             | `validator, rootSchema, schema, path, defaultValue, customMergeAllOf?`                              | `context, rootSchema, schema, path, defaultValue`                                                            |
-| `getUiRequiredErrorSchema()`  | _new in v7_                                                                                         | `context, rootSchema, uiSchema, formData, uiSchemaDefinitions?, globalUiOptions?, formContext?, fieldState?` |
-| `isFilesArray()`              | `validator, schema, uiSchema?, rootSchema?, customMergeAllOf?`                                      | `context, schema, uiSchema?, rootSchema?`                                                                    |
-| `isMultiSelect()`             | `validator, schema, rootSchema?, customMergeAllOf?`                                                 | `context, schema, rootSchema?`                                                                               |
-| `isSelect()`                  | `validator, theSchema, rootSchema?, customMergeAllOf?`                                              | `context, theSchema, rootSchema?`                                                                            |
-| `omitExtraData()`             | `validator, schema, rootSchema?, formData?, customMergeAllOf?`                                      | `context, schema, rootSchema?, formData?, fieldState?`                                                       |
-| `retrieveSchema()`            | `validator, schema, rootSchema?, rawFormData?, customMergeAllOf?, resolveAnyOfOrOneOfRefs?`         | `context, schema, rootSchema?, rawFormData?, resolveAnyOfOrOneOfRefs?, selectedOption?`                      |
-| `sanitizeDataForNewSchema()`  | `validator, rootSchema, newSchema?, oldSchema?, data?, customMergeAllOf?`                           | `context, rootSchema, newSchema?, oldSchema?, data?`                                                         |
+| Function                      | v6 parameters                                                                                       | v7 parameters                                                                              |
+| ----------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `findFieldInSchema()`         | `validator, rootSchema, schema, path, formData?, customMergeAllOf?`                                 | `context, rootSchema, schema, path, formData?`                                             |
+| `findSelectedOptionInXxxOf()` | `validator, rootSchema, schema, fallbackField, xxx, formData?, customMergeAllOf?`                   | `context, rootSchema, schema, fallbackField, xxx, formData?`                               |
+| `getClosestMatchingOption()`  | `validator, rootSchema, formData, options, selectedOption?, discriminatorField?, customMergeAllOf?` | `context, rootSchema, formData, options, selectedOption?, discriminatorField?, offeredBy?` |
+| `getDisplayLabel()`           | `validator, schema, uiSchema?, rootSchema?, globalOptions?, customMergeAllOf?`                      | `context, schema, uiSchema?, rootSchema?, globalOptions?`                                  |
+| `getFirstMatchingOption()`    | `validator, formData, options, rootSchema, discriminatorField?`                                     | `context, formData, options, rootSchema, discriminatorField?`                              |
+| `getFromSchema()`             | `validator, rootSchema, schema, path, defaultValue, customMergeAllOf?`                              | `context, rootSchema, schema, path, defaultValue`                                          |
+| `isFilesArray()`              | `validator, schema, uiSchema?, rootSchema?, customMergeAllOf?`                                      | `context, schema, uiSchema?, rootSchema?`                                                  |
+| `isMultiSelect()`             | `validator, schema, rootSchema?, customMergeAllOf?`                                                 | `context, schema, rootSchema?`                                                             |
+| `isSelect()`                  | `validator, theSchema, rootSchema?, customMergeAllOf?`                                              | `context, theSchema, rootSchema?`                                                          |
+| `omitExtraData()`             | `validator, schema, rootSchema?, formData?, customMergeAllOf?`                                      | `context, schema, rootSchema?, formData?, fieldState?`                                     |
+| `retrieveSchema()`            | `validator, schema, rootSchema?, rawFormData?, customMergeAllOf?, resolveAnyOfOrOneOfRefs?`         | `context, schema, rootSchema?, rawFormData?, resolveAnyOfOrOneOfRefs?, selectedOption?`    |
+| `sanitizeDataForNewSchema()`  | `validator, rootSchema, newSchema?, oldSchema?, data?, customMergeAllOf?`                           | `context, rootSchema, newSchema?, oldSchema?, data?`                                       |
 
 Double-check `retrieveSchema()`: a v6 call passing `resolveAnyOfOrOneOfRefs` passed `customMergeAllOf` (or `undefined`) before it, so drop that argument instead of only replacing the `validator`.
 
@@ -5267,7 +5339,7 @@ The `computeSkipPopulate()` callback of [`defaultFormStateBehavior.arrayMinItems
 
 ```diff
 -computeSkipPopulate: (validator, schema, rootSchema) => !isSelect(validator, schema.items, rootSchema),
-+computeSkipPopulate: (context, schema, rootSchema) => !isSelect(context, schema.items, rootSchema),
++computeSkipPopulate: (context, schema, rootSchema) => !createSchemaUtils(context, rootSchema ?? schema).isSelect(schema.items),
 ```
 
 `getDefaultFormState()` takes a props object after the context; see [getDefaultFormState() takes a SchemaContext and a props object](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-default-form-state-takes-a-props-object.md). The `lib/schema/*` helpers such as `computeDefaults()` can no longer be imported; see [the entry on default-state internals](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/utils-default-state-internals-not-exported.md).
@@ -6420,7 +6492,7 @@ The type checker reports `Module '"@rjsf/utils"' has no exported member 'canExpa
 | `ariaDescribedByIds()`                                                                                 | `getControlDescribedBy({ id, presentation })`, or `widgetAriaProps()` for a widget; for `ariaDescribedByIds(id, true)`, which also named the examples list, pass `[examplesId(id)]` as `getControlDescribedBy()`'s second argument                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `dataURItoBlob()`                                                                                      | `useFileWidgetProps()` in a file widget, which gives each file's `name`, `size` and `type`; elsewhere, split the URL at `;base64,`: the part before holds the type up to its first `;` and the file name in a URI-encoded `name=` parameter, and `new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type })` builds the blob. `fetch(dataURL)` keeps the `name=` parameter in the blob's `type` and is blocked by a `connect-src` policy that doesn't allow `data:`                                                                                                                                                                                                                          |
 | `dateRangeOptions()`, `getDateElementProps()`, `parseDateString()`, `toDateString()`, `pad()`          | `useAltDateWidgetProps()` and `DateElement`, which build the date parts; outside a widget, the UTC getters of `new Date(value)` for `parseDateString()`, adding 1 to `getUTCMonth()` for its 1-based month (it gave `-1` for every part of an empty value, threw `Unable to parse date <value>` for a string `new Date()` can't parse, where the getters give `NaN`, and gave `0` for the hour, minute and second when `includeTime` was `false`, where the getters give the parsed ones), `new Date(Date.UTC(year, month - 1, day, hour, minute, second)).toJSON()` for `toDateString()`, followed by `.slice(0, 10)` for `toDateString(date, false)`, and `String(value).padStart(width, '0')` for `pad()`   |
-| `findSchemaDefinition()`                                                                               | `registry.schemaUtils.retrieveSchema({ $ref })` in a field or widget. Without a `registry`, or for a `$ref` into another root, `retrieveSchema({ validator }, { $ref }, rootSchema)`. Both need a validator, and both resolve more than the definition: an `allOf` in it is merged and its `if`/`then`/`else` and `dependencies` are resolved against no data, and the result carries RJSF's `Symbol` markers. A `$ref` inside the definition is left as it is, and a `$ref` the root doesn't define throws, as before.                                                                                                                                                                                        |
+| `findSchemaDefinition()`                                                                               | `registry.schemaUtils.retrieveSchema({ $ref })` in a field or widget. Without a `registry`, or for a `$ref` into another root, `createSchemaUtils({ validator }, rootSchema).retrieveSchema({ $ref })`. Both need a validator, and both resolve more than the definition: an `allOf` in it is merged and its `if`/`then`/`else` and `dependencies` are resolved against no data, and the result carries RJSF's `Symbol` markers. A `$ref` inside the definition is left as it is, and a `$ref` the root doesn't define throws, as before.                                                                                                                                                                      |
 | `getInputProps()`                                                                                      | `getBaseInputProps()`, which takes a `BaseInputTemplate`'s props: outside a template, pass it `{ schema, type, options, registry }`, where `registry` needs only `translateString`, and pass `getInputProps()`'s fourth argument as its second, `plainNativeInput`, which also decides whether a `number`/`integer` field gets a text input with a numeric `inputMode` and `pattern`. It returns more than `getInputProps()` did: a `title` naming that numeric `pattern`, an `accept`, `inputMode` or `pattern` passed in its props in place of the derived one, and `multiple` set to `undefined` for any input but a file input, so it overrides a `multiple` spread before it, such as on an `email` input |
 | `getTemplate()`                                                                                        | `getTemplates(registry, uiOptions)`, destructuring the template you need. It resolves only the names the registry holds: an override in `ui:options` under a name the registry has no template for, which `getTemplate()` returned, is left out, so read such a template from `uiOptions` yourself and name its props with `isComponentType<P>()`                                                                                                                                                                                                                                                                                                                                                              |
 | `getWidget()`                                                                                          | `resolveWidget(schema, widget, registry.widgets)`, destructuring its `Widget`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -7271,7 +7343,7 @@ Neither case has an option to turn it off. The only way back to the old result i
 
 ```ts
 const options: RJSFSchema[] = [{ required: ['p'], additionalProperties: {} }, { properties: { p: { type: 'null' } } }];
-getClosestMatchingOption(context, rootSchema, { m: 'b' }, options);
+createSchemaUtils(context, rootSchema).getClosestMatchingOption({ m: 'b' }, options);
 // Before: 1. After: 0, the option a field shows for { m: 'b' }
 
 const schema: RJSFSchema = {
@@ -7797,7 +7869,7 @@ const schema: RJSFSchema = {
     },
   },
 };
-getDefaultFormState(context, { schema, rootSchema: schema, formData: { k: 'b' } });
+createSchemaUtils(context, schema).getDefaultFormState(schema, { k: 'b' });
 // before: { k: 'b' }, the form shows `k` alone and warns "ignoring oneOf in dependencies"
 // after:  { k: 'b', kb: 'B' }, the form shows `k` and `kb`
 ```
@@ -7817,7 +7889,7 @@ const schema: RJSFSchema = {
     },
   },
 };
-getDefaultFormState(context, { schema, rootSchema: schema, formData: { k: 'b' } });
+createSchemaUtils(context, schema).getDefaultFormState(schema, { k: 'b' });
 // before: { k: 'b', kb: 'B' }, the form shows `k` and `kb`
 // after:  { k: 'b' }, the form shows `k` alone and warns "ignoring oneOf in dependencies"
 ```
@@ -8245,8 +8317,8 @@ Without a `rootSchema`, the schema is its own root whatever the data. Before, a 
 A definition that merges a schema which merges it back in, taken as the root schema with no data, gives `{}` where it gave `undefined`. With `Pet = { type: 'object', properties: { petType: { type: 'string' } }, if: { properties: { petType: { const: 'cat' } } }, then: { $ref: Cat } }`, `Cat = { allOf: [{ $ref: Pet }, { type: 'object', properties: { hunts: { type: 'boolean' } } }] }` and a root `$ref` to `Cat`: before `undefined`, after `{}`. Update a check or test that expects `undefined`:
 
 ```diff
--expect(getDefaultFormState(context, { schema, rootSchema: schema })).toBeUndefined();
-+expect(getDefaultFormState(context, { schema, rootSchema: schema })).toEqual({});
+-expect(createSchemaUtils(context, schema).getDefaultFormState(schema)).toBeUndefined();
++expect(createSchemaUtils(context, schema).getDefaultFormState(schema)).toEqual({});
 ```
 
 #### Verify
@@ -8713,7 +8785,7 @@ const A: RJSFSchema = { title: 'A', properties: { a: { type: 'string' } } };
 const B: RJSFSchema = { title: 'B', properties: { b: { type: 'string' } } };
 const C: RJSFSchema = { title: 'C', properties: { c: { type: 'string' } } };
 const schema: RJSFSchema = { type: 'object', anyOf: [A, B], allOf: [{ anyOf: [A, C] }] };
-retrieveSchema(context, schema, schema).anyOf.map((option) => Object.keys(option.properties));
+createSchemaUtils(context, schema).retrieveSchema(schema).anyOf.map((option) => Object.keys(option.properties));
 // Before: [['a'], ['a', 'c'], ['b', 'a'], ['b', 'c']]. After: [['a'], ['b', 'c']]
 ```
 
@@ -8760,7 +8832,7 @@ const rootSchema: RJSFSchema = {
   properties: { email: { type: 'string' }, phone: { type: 'string' } },
   oneOf: [{ title: 'By email', required: ['email'] }, { title: 'By phone', required: ['phone'] }],
 };
-getFirstMatchingOption(context, { phone: '1' }, rootSchema.oneOf, rootSchema);
+createSchemaUtils(context, rootSchema).getFirstMatchingOption({ phone: '1' }, rootSchema.oneOf);
 // before and after: 1
 ```
 
@@ -8774,17 +8846,13 @@ const rootSchema: RJSFSchema = {
     Base: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
   },
 };
-getFirstMatchingOption(context, { b: 1 }, [{ $ref: '#/definitions/A' }, { $ref: '#/definitions/B' }], rootSchema);
+const schemaUtils = createSchemaUtils(context, rootSchema);
+schemaUtils.getFirstMatchingOption({ b: 1 }, [{ $ref: '#/definitions/A' }, { $ref: '#/definitions/B' }]);
 // before: 0, the first option matching any object; after: 1
-getFirstMatchingOption(
-  context,
-  { kind: 'x' },
-  [
-    { type: 'object', properties: { kind: { const: 'y' } } },
-    { allOf: [{ $ref: '#/definitions/Base' }], properties: { kind: { const: 'x' } } },
-  ],
-  rootSchema,
-);
+schemaUtils.getFirstMatchingOption({ kind: 'x' }, [
+  { type: 'object', properties: { kind: { const: 'y' } } },
+  { allOf: [{ $ref: '#/definitions/Base' }], properties: { kind: { const: 'x' } } },
+]);
 // before: 0, since Base's `required` failed the second option; after: 1
 ```
 
@@ -9525,7 +9593,7 @@ const schema: RJSFSchema = {
     ],
   },
 };
-retrieveSchema(context, schema, schema, { x: 1 }).oneOf.map((option) => option.title);
+createSchemaUtils(context, schema).retrieveSchema(schema, { x: 1 }).oneOf.map((option) => option.title);
 // Before: ['C', 'D']. After: ['C', 'D', 'C', 'D'], A×C, A×D, B×C and B×D, which Form labels 'A, C', 'A, D', 'B, C' and 'B, D'
 ```
 
