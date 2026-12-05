@@ -9,7 +9,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 ## @rjsf/core
 
-- **BREAKING CHANGE:** Fix `Form` rendering the items past an array field's tuple from what a `then`, `else` or `dependencies` schema declares for them alone, where they now take what both declare for them, so a branch no longer reopens a tuple the field closes. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-tuple-meets-field-tuple-by-position) ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022), [#6023](https://github.com/rjsf-team/react-jsonschema-form/issues/6023))
+- **BREAKING CHANGE:** Fix `Form` rendering the items past an array field's tuple from what a `then`, `else` or `dependencies` schema declares for them alone, where they now take what both declare for them, so a branch's `additionalItems`, or `items` beside `prefixItems`, no longer reopens a tuple the field closes. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-tuple-meets-field-tuple-by-position) ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022), [#6023](https://github.com/rjsf-team/react-jsonschema-form/issues/6023))
 - Fix `ArrayField` offering an Add button for an array whose `items` is `false`, which allows no item ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022))
 
 ## @rjsf/utils
