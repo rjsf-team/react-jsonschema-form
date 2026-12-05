@@ -19,7 +19,10 @@ related: [ui-definitions-keyed-by-ref-as-written, make-all-references-absolute-r
 `createSchemaUtils()` used to rewrite every `$ref` of a draft 2020-12 root against the root's `$id` and keep that copy as its root schema. It now keeps the root schema it is given, and each `$ref` is resolved once, against the `$id`s around it, where it is looked up ([#5529](https://github.com/rjsf-team/react-jsonschema-form/issues/5529)). `getRootSchema()`, and with it a form's `registry.rootSchema`, is the schema you passed:
 
 ```ts
-const schema = {
+import { createSchemaUtils, RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   $id: 'https://example.com/root.json',
   $defs: { s: { type: 'string' } },
@@ -27,7 +30,7 @@ const schema = {
   properties: { a: { $ref: '#/$defs/s' } },
 };
 const schemaUtils = createSchemaUtils({ validator }, schema);
-schemaUtils.getRootSchema().properties.a;
+schemaUtils.getRootSchema().properties?.a;
 // Before: { $ref: 'https://example.com/root.json#/$defs/s' }
 // After: { $ref: '#/$defs/s' }, since getRootSchema() returns `schema` itself
 ```

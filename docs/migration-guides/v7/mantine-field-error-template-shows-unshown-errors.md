@@ -32,7 +32,7 @@ A custom `ui:field` that hands one of this theme's widgets `rawErrors` but not i
 
 Or declare `WIDGET_FIELD_PRESENTATION` for the field and hand the widget its `presentation`, as [A custom field draws its own label and description](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-field-draws-own-label-and-description.md) describes:
 
-```tsx
+```tsx skip-check
 <Form fields={{ MyField }} presentation={{ fields: { MyField: WIDGET_FIELD_PRESENTATION } }} />
 ```
 

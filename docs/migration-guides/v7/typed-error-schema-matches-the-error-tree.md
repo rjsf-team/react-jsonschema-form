@@ -36,6 +36,8 @@ At runtime RJSF also handles an array of item errors as the index-keyed object; 
 This is the shape a typed error schema accepts, with a node per field, keyed by index for arrays, and no children below a leaf:
 
 ```ts
+import { ErrorSchema } from '@rjsf/utils';
+
 type FormData = { name: string; address?: { city: string }; tags: string[] };
 
 const errors: ErrorSchema<FormData> = {
@@ -49,6 +51,8 @@ const errors: ErrorSchema<FormData> = {
 A field whose type is a union, which a `oneOf`/`anyOf` property gives you, accepts the children of every member it can hold, since which one is present depends on the current value:
 
 ```ts
+import { ErrorSchema } from '@rjsf/utils';
+
 type FormData = { thing: string | { city: string } };
 
 const errors: ErrorSchema<FormData> = { thing: { city: { __errors: ['unknown city'] } } };

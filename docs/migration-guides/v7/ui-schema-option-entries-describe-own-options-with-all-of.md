@@ -23,6 +23,8 @@ Now `uiSchema.oneOf[i]` describes the field's own option at `i`, which each opti
 A field whose lists sit only in `allOf` entries has no list of its own, so each entry describes the merged option at its position, and entries written for the options before narrowing have to be rewritten for the options left (see [An option both lists hold is offered alone](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/option-both-lists-hold-is-offered-alone.md)).
 
 ```ts
+import { RJSFSchema, UiSchema } from '@rjsf/utils';
+
 const schema: RJSFSchema = {
   type: 'object',
   oneOf: [

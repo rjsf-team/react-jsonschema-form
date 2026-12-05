@@ -53,7 +53,7 @@ related:
 - An `anyOf`/`oneOf` field's label has no `for` while the option it shows renders no control at the field's id, such as an object, an array of items or a `null`, renders a group such as `AltDateWidget`'s, or renders options of its own, whose option shown may be an object. The field is then named by the label through `aria-labelledby`, as the option selector is whatever option is shown, so a selector aimed at `label[for="root_pet"]` aims at `#root_pet__label`. While it shows an option rendering a single control, such as a string's input or an array's multi-select or file input, the label keeps the `for`. While it shows no option, as after its selector's empty choice is picked, the label has no `for` whatever its options are, since nothing renders at the field's id.
 - Where `AnyOfField` or `OneOfField` is declared `labelledBy: 'aria-labelledby'`, the label has no `for` whatever option shows, and a single control is named by it through `aria-labelledby`. An option given a `ui:field` counts as rendering a single control, so one wrapping an object keeps the `for`; to draw none, register the field under a key and declare `labelledBy: 'aria-labelledby'` for that key.
 
-  ```tsx
+  ```tsx skip-check
   <Form presentation={{ fields: { OneOfField: { labelledBy: 'aria-labelledby' } } }} />
   ```
 

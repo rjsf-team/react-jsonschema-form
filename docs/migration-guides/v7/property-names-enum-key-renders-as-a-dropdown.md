@@ -13,6 +13,8 @@ related: [custom-field-template-forwards-property-names-enum, object-field-templ
 - In your schema, an object with `additionalProperties` or `patternProperties` whose `propertyNames` has an `enum` of key names:
 
 ```tsx
+import { RJSFSchema } from '@rjsf/utils';
+
 const schema: RJSFSchema = {
   type: 'object',
   additionalProperties: { type: 'boolean' },

@@ -14,6 +14,10 @@ related: [type-list-starting-with-null-renders-its-first-other-type, untyped-add
 - In your schema, a `type` list with more than one type other than `null`, or an object with `additionalProperties: true`:
 
 ```tsx
+import Form from '@rjsf/core';
+import { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
 const schema: RJSFSchema = {
   type: 'object',
   properties: {

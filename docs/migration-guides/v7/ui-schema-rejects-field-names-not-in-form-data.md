@@ -20,12 +20,15 @@ related: [ui-schema-record-data-rejects-ui-keys, ui-schema-field-named-classname
 `UiSchema<T>` used to intersect `GenericObjectType` (`Record<string, any>`). Its per-field entries are now a mapped type over `T`:
 
 ```ts
+import { UiSchema } from '@rjsf/utils';
+
 type FormData = { firstName: string; address: { city: string } };
 
 const uiSchema: UiSchema<FormData> = {
   firstName: { 'ui:widget': 'textarea' },
   address: { city: { 'ui:placeholder': 'City' } },
-  lastName: { 'ui:widget': 'text' }, // error: `lastName` is not a field of FormData
+  // @ts-expect-error `lastName` is not a field of FormData
+  lastName: { 'ui:widget': 'text' },
 };
 ```
 

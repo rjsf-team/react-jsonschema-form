@@ -22,7 +22,7 @@ related: [theme-global-options-use-theme-types, ui-global-options-hold-only-glob
 +uiSchema = { agree: { 'ui:options': { radius: 'xl' } } };
 ```
 
-```tsx
+```tsx skip-check
 import { Checkbox, createTheme, MantineProvider } from '@mantine/core';
 
 const theme = createTheme({ components: { Checkbox: Checkbox.extend({ defaultProps: { radius: 'xl' } }) } });

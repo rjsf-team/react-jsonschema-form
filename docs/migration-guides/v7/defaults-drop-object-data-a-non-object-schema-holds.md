@@ -21,6 +21,8 @@ related: []
 Inside object data, a select whose data is none of its constants takes its `default`, and with no `default` its key is left out:
 
 ```tsx
+import { RJSFSchema } from '@rjsf/utils';
+
 const schema: RJSFSchema = {
   type: 'object',
   properties: { p: { type: 'object', enum: [{ a: 1 }, { a: 2 }] } },

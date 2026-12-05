@@ -28,7 +28,7 @@ Every subschema `retrieveSchema()` hands out carries a Symbol-keyed property, `R
 
 Or register an equality tester that compares a stamped schema as the schema without the key, as RJSF's own test setup does:
 
-```ts
+```ts skip-check
 import { RJSF_PROVENANCE_KEY } from '@rjsf/utils';
 
 function withoutProvenance(value: unknown): unknown {
@@ -51,7 +51,7 @@ expect.addEqualityTesters([
 
 Retrieving such a subschema resolves it as the field it is. A recursive `$ref` is therefore flagged with `RJSF_REF_CYCLE_KEY` at the same place however many times a schema is retrieved, and retrieving a schema that `retrieveSchema()` returned gives it back unchanged:
 
-```ts
+```ts skip-check
 const schemaUtils = createSchemaUtils(context, rootSchema);
 const once = schemaUtils.retrieveSchema(rootSchema, formData);
 schemaUtils.retrieveSchema(once, formData);

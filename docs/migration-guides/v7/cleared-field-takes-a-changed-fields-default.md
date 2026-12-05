@@ -23,7 +23,7 @@ Two cases of a field the user cleared behave differently now, and neither can be
 
 If your form relied on the old result, restore it from [`transformChange`](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md), which gets the data an edit settled on. Write `undefined` back for a field that has to stay empty, or the `default` for one that has to take it again:
 
-```tsx
+```tsx skip-check
 const transformChange = (next) => (next?.kind === 'other' ? { ...next, detail: undefined } : next);
 ```
 

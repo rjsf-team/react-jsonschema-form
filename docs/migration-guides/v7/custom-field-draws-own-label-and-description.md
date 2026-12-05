@@ -27,7 +27,7 @@ Each field is now handed a `presentation` plan; see [displayLabel, rawErrors, hi
 
 A field given as `ui:field` or a `$id` draws its own label and description, as one given as `ui:field` already did; one chosen by a `$id` used to get the template's label. Declare the parts the template should draw for it under its registry key in the [`presentation`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#presentation) prop:
 
-```tsx
+```tsx skip-check
 <Form presentation={{ fields: { MyField: { label: 'template', description: 'template' } } }} />
 ```
 
@@ -35,7 +35,7 @@ Declare it per key. A template `label` declared through `fieldDefault` would als
 
 A widget the field renders with its props, plan included, draws none of the label, description and errors the field draws itself ([#5591](https://github.com/rjsf-team/react-jsonschema-form/issues/5591)). A field that left its label, description or errors to a widget such as `CheckboxWidget` declares `WIDGET_FIELD_PRESENTATION` under its key, or draws them itself:
 
-```tsx
+```tsx skip-check
 import { WIDGET_FIELD_PRESENTATION } from '@rjsf/utils';
 
 <Form fields={{ MyField }} presentation={{ fields: { MyField: WIDGET_FIELD_PRESENTATION } }} />;

@@ -35,7 +35,7 @@ A custom `FieldTemplate` that lists its props adds `propertyNamesEnum` to the li
 
 A custom `WrapIfAdditionalTemplate` hands the prop to the new `AdditionalPropertyKeySelect` component from `@rjsf/utils`, which renders the theme's own `SelectWidget`:
 
-```tsx
+```tsx skip-check
 {propertyNamesEnum ? (
   <AdditionalPropertyKeySelect
     id={additionalKeyId(id)}

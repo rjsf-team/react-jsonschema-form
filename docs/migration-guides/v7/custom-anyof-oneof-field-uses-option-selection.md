@@ -17,7 +17,7 @@ related: [selected-option-stays-while-you-type, anyof-oneof-field-options-are-al
 
 `AnyOfField` and `OneOfField` read and write the selection with `useOptionSelection()`, which `@rjsf/core` exports, and `SchemaField` reads it to stub an object's extra keys with the selected option. A custom replacement that keeps the selection in its own state shows one option while the object beside it is stubbed for another. Read and write it through the hook; the `options` prop stays:
 
-```tsx
+```tsx skip-check
 import { useOptionSelection } from '@rjsf/core';
 
 const { selectedOption, selectOption } = useOptionSelection(registry, fieldPath, options, formData, discriminator);
