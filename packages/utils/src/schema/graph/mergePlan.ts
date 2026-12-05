@@ -91,19 +91,19 @@ export interface Seed {
    * of a field are merged as those schemas were, see `Scope`
    */
   readonly scope?: Scope;
-  /** The seed is the object's `additionalProperties` read at a key a branch, option or `allOf` entry gives a schema of
-   * its own, so its own annotations are left out, see `withoutAnnotations()`
-   */
-  readonly unannotated?: true;
 }
 
 /** A path of steps from a field's own seeds to a seed declared inside a branch or an `allOf` entry. A `then`/`else` or
  * `dependencies` entry or the option of one the data picks (`b<node>`) is merged over the schema declaring it and an
  * `allOf` entry (`a<node>`) is conjoined with it, so the seeds of each step are merged first and then into the seeds
  * around them the same way. A chosen option (`o<node>`) is merged over the whole field wherever it sits, as the form
- * merges the option it renders.
+ * merges the option it renders. The patterns and `additionalProperties` reading a declared property (`u`) are
+ * conjoined after the seeds outside a step and the `allOf` entries, and a branch is merged over them, so each
+ * declaration of the property keeps its own title and default.
  */
 type Scope = readonly string[];
+
+const UNDER_STEP = 'u';
 
 /** How a plan entry joined the plan */
 type PlanEdge = 'seed' | 'ref' | 'allOf' | 'then' | 'else' | 'dependency' | 'option';
@@ -644,12 +644,7 @@ const seedKeys = new WeakMap<readonly Seed[], string>();
 export function seedsKey(seeds: readonly Seed[]): string {
   let key = seedKeys.get(seeds);
   if (key === undefined) {
-    key = seeds
-      .map(
-        ({ node, refPath, scope, unannotated }) =>
-          `${node}:${refPath.join('.')}@${scope?.join('.') ?? ''}${unannotated ? '-' : ''}`,
-      )
-      .join(';');
+    key = seeds.map(({ node, refPath, scope }) => `${node}:${refPath.join('.')}@${scope?.join('.') ?? ''}`).join(';');
     seedKeys.set(seeds, key);
   }
   return key;
@@ -743,18 +738,6 @@ function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
   }
 }
 
-/** Returns `schema` without its own annotations: what the object's `additionalProperties` adds to a key a branch, option
- * or `allOf` entry gives a schema of its own is what the validator checks of it. Its title, description, default and
- * read-only flag describe the field of an extra key, which the key isn't, and filled into it, a default the key's own
- * schema rejects would block a submit nobody edited. What it declares below, nested defaults with it, describes the
- * value the key holds, and stays
- */
-function withoutAnnotations<T extends object>(schema: T): T {
-  const kept = { ...schema };
-  ANNOTATION_KEYS.forEach((key) => Reflect.deleteProperty(kept, key));
-  return kept;
-}
-
 /** Sets on `merged`, the merge of `others` into `own`, the schema `own`'s `additionalProperties` gives each property
  * or pattern `merged` holds as `true` that `own` doesn't declare. Such a key is still read by `own`'s
  * `additionalProperties`, which sees only `own`'s keys, so the `true` adds nothing to it. The name is left out, and
@@ -801,9 +784,8 @@ function readByOwnExtra(own: object, others: readonly unknown[], merged: object)
       if (!isProperty || !isObject(value) || !isObject(ownExtra) || ownReads(name)) {
         return value;
       }
-      const checks = withoutAnnotations(ownExtra);
-      const both = mergeSchemas(checks, value);
-      joinRequired(checks, value, both);
+      const both = mergeSchemas(ownExtra, value);
+      joinRequired(ownExtra, value, both);
       return both;
     };
     let changed = false;
@@ -1597,17 +1579,16 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       this.noValue = holdsNoValue(this.declared);
       const scope = seed.scope ?? [];
       const closers = this.closers.length;
-      let part = this.expand(seed.node, seed.refPath, 'seed');
-      if (seed.unannotated && part) {
-        part = { ...part, schema: withoutAnnotations(part.schema) };
-      }
+      const part = this.expand(seed.node, seed.refPath, 'seed');
+      // Conjoined last, a pattern or `additionalProperties` closes as it would where it was declared
+      const declaredIn = scope[0] === UNDER_STEP ? scope.slice(1) : scope;
       if (scope.some((step) => step.startsWith('o'))) {
         this.dropClosers(closers);
-      } else if (part !== undefined && scope.length > 0) {
+      } else if (part !== undefined && declaredIn.length > 0) {
         const written = this.writtenAt(seed.node);
-        if (scope.some((step) => step.startsWith('b'))) {
+        if (declaredIn.some((step) => step.startsWith('b'))) {
           // The closers the seed's own expansion pushed, as its `allOf` members, apply only where the branch does too
-          this.pushClosers(written, this.parentConditionNames(seed.node, scope), closers);
+          this.pushClosers(written, this.parentConditionNames(seed.node, declaredIn), closers);
         } else {
           this.pushClosers(written);
         }
@@ -1668,8 +1649,11 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     }
     const over: [string, Part<S>, string[]][] = [];
     const entries: Part<S>[] = [];
+    const under: Part<S>[] = [];
     for (const [step, items] of steps) {
-      if (step.startsWith('a')) {
+      if (step === UNDER_STEP) {
+        under.push(this.mergeSeeds(items, depth + 1));
+      } else if (step.startsWith('a')) {
         entries.push(this.mergeSeeds(items, depth + 1));
       } else {
         const keys = items.flatMap(({ node }) => this.parentConditionNames(node, [step]));
@@ -1678,7 +1662,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     }
     const empty = { schema: schemaFrom(this.graph.rawRoot, {}), chains: [] };
     const last = over.length > 0;
-    const [first = over.pop()?.[1], ...rest] = last ? own : [...own, ...entries];
+    const [first = over.pop()?.[1], ...rest] = last ? [...own, ...under] : [...own, ...entries, ...under];
     if (first === undefined) {
       return this.conjoin(empty, []);
     }
@@ -2738,10 +2722,9 @@ export function childSeeds<S extends StrictRJSFSchema = RJSFSchema>(
   }
   // Each chain applies to the key as a schema does: through its declaration, else its patterns the key matches, else
   // its `additionalProperties`. So a declaration of the field's own, rather than a branch's, option's or `allOf`
-  // entry's at it, applies its `additionalProperties` schema, less its annotations, to a key only those declare, and a
-  // branch's judges only the keys it declares. A declaration of `true` adds nothing, so where all are, the key is read
-  // by the rest alone, their boolean `additionalProperties` with them, annotations included: the object's own `false`
-  // rejects no key a branch describes
+  // entry's at it, applies its `additionalProperties` schema to a key only those declare, and a branch's judges only
+  // the keys it declares. A declaration of `true` adds nothing, so where all are, the key is read by the rest alone,
+  // their boolean `additionalProperties` with them: the object's own `false` rejects no key a branch describes
   const { graph, chains } = seeding;
   const isTrue = ({ node }: Seed) => {
     const declaration = graph.node(node);
@@ -2758,11 +2741,18 @@ export function childSeeds<S extends StrictRJSFSchema = RJSFSchema>(
     const applies = trueOnly || (provider?.scope ?? []).every((step) => ownSteps.has(step) || inPlace(step));
     return patterns[at].length > 0 || !applies || seedsAt({ graph, chains: [chain] }, PROPERTIES_KEY, key).length > 0
       ? []
-      : seedsAt({ graph, chains: [chain] }, ADDITIONAL_PROPERTIES_KEY)
-          .filter((seed) => trueOnly || graph.node(seed.node).kind !== 'boolean')
-          .map((seed): Seed => (trueOnly ? seed : { ...seed, unannotated: true }));
+      : seedsAt({ graph, chains: [chain] }, ADDITIONAL_PROPERTIES_KEY).filter(
+          (seed) => trueOnly || graph.node(seed.node).kind !== 'boolean',
+        );
   });
   const rest = [...patterns.flat(), ...extra];
   const patterned = rest.length > extra.length;
-  return { seeds: trueOnly && rest.length > 0 ? rest : [...declared, ...rest], edge: 'property', patterned };
+  if (trueOnly && rest.length > 0) {
+    return { seeds: rest, edge: 'property', patterned };
+  }
+  // A branch's pattern is merged over the declarations, as the branch is
+  const under = rest.map((seed): Seed =>
+    seed.scope?.some((step) => step.startsWith('b')) ? seed : { ...seed, scope: [UNDER_STEP, ...(seed.scope ?? [])] },
+  );
+  return { seeds: [...declared, ...under], edge: 'property', patterned };
 }

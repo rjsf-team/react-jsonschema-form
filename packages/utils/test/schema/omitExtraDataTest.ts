@@ -3470,37 +3470,137 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         expect(omitted(schema, data)).toEqual({ a: 'x', c: { e: { q: '1', r: '2' } } });
       });
 
+      const extraField: RJSFSchema = { type: 'string', title: 'Extra', default: 'dd', readOnly: true };
       const keySpellings = (key: RJSFSchema): [string, RJSFSchema][] => [
         ['a then', { ...when, then: { properties: { k: key } } }],
         ['an else', { if: { properties: { a: { const: 'y' } } }, else: { properties: { k: key } } }],
         ['a dependencies entry', { dependencies: { a: { properties: { k: key } } } }],
+        ['an allOf entry', { allOf: [{ properties: { k: key } }] }],
       ];
-      it.each(keySpellings({ enum: ['m', 'n'] }))(
-        "leaves out the annotations of the object's additionalProperties from a key %s gives a schema of its own",
+      const fieldOfK = (schema: RJSFSchema) => {
+        const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+        return {
+          k: schemaUtils.retrieveSchema(schema, { a: 'x' }).properties?.k,
+          defaults: schemaUtils.getDefaultFormState(schema, { a: 'x' }),
+        };
+      };
+      it.each(keySpellings(string))(
+        "gives a key %s declares the title, default and readOnly of the object's additionalProperties",
         (_, branch) => {
           const schema: RJSFSchema = {
             type: 'object',
             properties: { a: string },
-            additionalProperties: { type: 'string', title: 'Extra', description: 'D', default: 'dd', readOnly: true },
+            additionalProperties: extraField,
             ...branch,
           };
-          const retrieved = retrieveSchema({ validator: miniValidator() }, schema, schema, { a: 'x' });
-          expect(retrieved.properties?.k).toEqual({ type: 'string', enum: ['m', 'n'] });
-          const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
-          expect(schemaUtils.getDefaultFormState(schema, { a: 'x' })).toEqual({ a: 'x' });
+          expect(fieldOfK(schema)).toEqual({ k: extraField, defaults: { a: 'x', k: 'dd' } });
         },
       );
 
-      it("fills no default the object's additionalProperties declares for a key an allOf entry gives a schema of its own", () => {
-        const schema: RJSFSchema = {
-          type: 'object',
-          properties: { a: string },
-          additionalProperties: { type: 'string', default: 'dd' },
-          allOf: [{ properties: { k: { enum: ['m', 'n'] } } }],
-        };
-        const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
-        expect(schemaUtils.getDefaultFormState(schema, { a: 'x' })).toEqual({ a: 'x' });
-      });
+      // A branch is merged over what the object's additionalProperties gives the key, its readOnly with it, as a
+      // conjunction is not: an allOf entry's own false loses to a true beside it, as the validator reads either
+      it.each<[string, RJSFSchema, boolean]>(
+        keySpellings({ type: 'string', title: 'Own', default: 'own', readOnly: false }).map(([name, branch]) => [
+          name,
+          branch,
+          name === 'an allOf entry',
+        ]),
+      )(
+        "keeps the title and default a key %s declares over the object's additionalProperties'",
+        (_, branch, readOnly) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { a: string },
+            additionalProperties: extraField,
+            ...branch,
+          };
+          expect(fieldOfK(schema)).toEqual({
+            k: { type: 'string', title: 'Own', default: 'own', readOnly },
+            defaults: { a: 'x', k: 'own' },
+          });
+        },
+      );
+
+      it.each([
+        ...keySpellings({ type: 'object', properties: { q: { type: 'string', title: 'Own', default: 'own' } } }),
+        [
+          'an allOf entry beside one naming it as true',
+          {
+            allOf: [
+              { properties: { k: true } },
+              {
+                properties: {
+                  k: { type: 'object', properties: { q: { type: 'string', title: 'Own', default: 'own' } } },
+                },
+              },
+            ],
+          },
+        ] satisfies [string, RJSFSchema],
+      ])(
+        "keeps the default a key %s declares below it over the one the object's additionalProperties declares there",
+        (_, branch) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { a: string },
+            additionalProperties: {
+              type: 'object',
+              properties: { q: { type: 'string', title: 'Extra', default: 'dd' } },
+            },
+            ...branch,
+          };
+          expect(fieldOfK(schema).defaults).toEqual({ a: 'x', k: { q: 'own' } });
+        },
+      );
+
+      it.each<[string, RJSFSchema, unknown]>([
+        ['its own', { ...when, then: { properties: { c: { properties: { k: string } } } } }, 'dd'],
+        [
+          'a title and default of its own',
+          {
+            ...when,
+            then: { properties: { c: { properties: { k: { type: 'string', title: 'Own', default: 'own' } } } } },
+          },
+          'own',
+        ],
+      ])(
+        "fills a property's key a parent's then gives %s by the property's additionalProperties",
+        (_, branch, filled) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { a: string, c: { type: 'object', additionalProperties: { type: 'string', default: 'dd' } } },
+            ...branch,
+          };
+          const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+          expect(schemaUtils.getDefaultFormState(schema, { a: 'x' })).toEqual({ a: 'x', c: { k: filled } });
+        },
+      );
+
+      it.each<[string, RJSFSchema, boolean]>([
+        [
+          'an allOf entry',
+          { allOf: [{ properties: { k: { type: 'string', title: 'Own', default: 'own', readOnly: false } } }] },
+          true,
+        ],
+        [
+          'a then',
+          { ...when, then: { properties: { k: { type: 'string', title: 'Own', default: 'own', readOnly: false } } } },
+          false,
+        ],
+      ])(
+        "keeps the title and default a key %s declares over the object's pattern it matches",
+        (_, branch, readOnly) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { a: string },
+            patternProperties: { '^k': extraField },
+            ...branch,
+          };
+          expect(fieldOfK(schema)).toEqual({
+            k: { type: 'string', title: 'Own', default: 'own', readOnly },
+            defaults: { a: 'x', k: 'own' },
+          });
+        },
+      );
 
       it.each(ownSchemaSpellings)(
         "fills the defaults the object's additionalProperties declares below a key %s gives a schema of its own",
