@@ -2090,7 +2090,7 @@ type TemplateOverrides<
   F extends FormContextType,
   Names extends OverridableTemplateName,
 > = {
-  [K in Names]: TemplatesType<T, S, F>[K] | string | null;
+  [K in Names]?: DeclaredTemplatesType<T, S, F>[K] | string | null;
 };
 
 /** The per-field template overrides the open vocabulary, `UIOptionsType`, declares. `getTemplate()` honours every
@@ -2125,7 +2125,7 @@ type UIOptionsDeclaredType<
   T = unknown,
   S extends StrictRJSFSchema = RJSFSchema,
   F extends FormContextType = FormContextType,
-> = Partial<UIOptionsTemplateOverrides<T, S, F>> &
+> = UIOptionsTemplateOverrides<T, S, F> &
   GlobalUISchemaOptionsKeys & {
     /** Allows RJSF to override the default field implementation by specifying either the name of a field that is used
      * to look up an implementation from the `fields` list or an actual one-off `Field` component implementation itself
@@ -2363,8 +2363,11 @@ interface UiOptionsComponentPart<T, S extends StrictRJSFSchema, F extends FormCo
  * honours and the `GlobalUISchemaOptions` keys the open vocabulary carries, since those are also type-agnostic and
  * unrecoverable through `Checks` otherwise.
  */
-type CommonUiOptions<T, S extends StrictRJSFSchema, F extends FormContextType> = Partial<
-  TemplateOverrides<T, S, F, OverridableTemplateName>
+type CommonUiOptions<T, S extends StrictRJSFSchema, F extends FormContextType> = TemplateOverrides<
+  T,
+  S,
+  F,
+  OverridableTemplateName
 > &
   GlobalUISchemaOptionsKeys & {
     help?: string | ReactElement;

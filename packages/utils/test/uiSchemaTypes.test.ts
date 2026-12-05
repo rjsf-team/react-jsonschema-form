@@ -451,8 +451,10 @@ describe('StrictUiSchema (vocabulary narrowing)', () => {
   });
 
   it('types every template getTemplate() honours, also those the open UiSchema leaves open', () => {
-    // @ts-expect-error: TS2322, an element is not a template
-    const ui: StrictUiSchema<ExampleChecks, { bio: string }> = { 'ui:MultiSchemaFieldTemplate': createElement('div') };
+    const ui: StrictUiSchema<ExampleChecks, { bio: string }> = {
+      // @ts-expect-error: TS2322, an element is not a template
+      'ui:MultiSchemaFieldTemplate': createElement('div'),
+    };
     const open: UiSchema<{ bio: string }> = { 'ui:MultiSchemaFieldTemplate': createElement('div') };
 
     expect(open['ui:MultiSchemaFieldTemplate']).toEqual(ui['ui:MultiSchemaFieldTemplate']);
