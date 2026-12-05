@@ -5,8 +5,9 @@
 // vocabulary to `v<N>.json` in its generated data directory for the filtered page (`v<N>.x upgrade guide.mdx`, which
 // renders src/components/UpgradeGuide), and writes agent-readable copies beside the entries after the build. The page
 // imports that file lazily, so it ships only with the page; global data would put it in every page's bundle. An
-// entry's body loads only when its row opens. An entry's own page lists its `related` entries through the swizzled
-// src/theme/DocItem/Footer, which takes their titles from the docs plugin's version metadata.
+// entry's body loads only when its row opens. An entry's own page names its `warning` IDs and lists its `related`
+// entries through the swizzled src/theme/DocItem/Footer, which takes their titles from the docs plugin's version
+// metadata.
 
 const path = require('node:path');
 

@@ -17,11 +17,9 @@ export default function FooterWrapper(): ReactNode {
   const { related, warning } = frontMatter as { related?: string[]; warning?: string[] };
   return (
     <>
-      {isUpgradeGuideDir(metadata.sourceDirName) && (
-        <>
-          {warning !== undefined && <WarnsAs ids={warning} />}
-          {related !== undefined && <ReadWith entries={relatedLinks(metadata, related, docs)} />}
-        </>
+      {isUpgradeGuideDir(metadata.sourceDirName) && <WarnsAs ids={warning ?? []} />}
+      {isUpgradeGuideDir(metadata.sourceDirName) && related !== undefined && (
+        <ReadWith entries={relatedLinks(metadata, related, docs)} />
       )}
       <Footer />
     </>

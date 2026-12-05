@@ -247,13 +247,14 @@ describe('the v7 upgrade guide', () => {
   const named = readdirSync(entriesDir)
     .filter((file) => file.endsWith('.md'))
     .flatMap((file) => {
-      const frontMatter = readFileSync(new URL(file, entriesDir), 'utf8').split('\n---\n')[0];
-      // oxfmt breaks a long list over several lines. A list this can't read, such as one item per `-` line, is named
-      // whole, so it fails as an unknown ID rather than going unchecked
-      const list = /^warning:\s*\[([^\]]*)\]/m.exec(frontMatter)?.[1] ?? /^warning:.*$/m.exec(frontMatter)?.[0] ?? '';
+      const frontMatter =
+        /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(new URL(file, entriesDir), 'utf8'))?.[1] ?? '';
+      // A list written one item per `-` line is read as one ID, so it fails as unknown rather than going unchecked
+      const list = /^warning:\s*(\[[^\]]*\]|.*?)[ \t]*(?:#.*)?$/m.exec(frontMatter)?.[1] ?? '';
       return list
+        .replace(/^\[|\]$/g, '')
         .split(',')
-        .map((id) => id.trim())
+        .map((id) => id.trim().replace(/^(['"])(.*)\1$/, '$2'))
         .filter(Boolean)
         .map((id) => ({ file, id }));
     });
