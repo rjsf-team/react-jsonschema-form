@@ -1,6 +1,6 @@
 ---
 title: A key a branch declares takes the object's additionalProperties
-description: "A key a `then`, `else` or `dependencies` schema declared ignored the object's `additionalProperties`, and now takes its title, default, readOnly and nested fields, the key's own title and default winning. Declare what the key should show on the key itself."
+description: "A key a `then`, `else`, `dependencies` or `dependentSchemas` schema declared, with a schema or as `true`, ignored the object's `additionalProperties`, and now takes its title, default, readOnly and nested fields, the key's own title and default winning. Declare what the key should show on the key itself."
 packages: ['@rjsf/core', '@rjsf/utils']
 uses: [form-props, utils-api]
 schema: [defaults, additional-properties]
@@ -9,12 +9,12 @@ affects: [data, experience]
 
 ## Detect
 
-- An object with an `additionalProperties` schema, and a `then`, `else` or `dependencies` schema of that object declaring a key under `properties` that the object doesn't declare itself.
+- An object with an `additionalProperties` schema, and a `then`, `else`, `dependencies` or `dependentSchemas` schema of that object declaring a key under `properties`, with a schema of its own or as `true`, that the object doesn't declare itself.
 - The `additionalProperties` schema holds a `default`, a `title`, `readOnly: true`, or `properties` with defaults of their own.
 
 ## Change
 
-The validator checks such a key against both the branch's schema for it and the object's `additionalProperties`. The form now reads it the same way, as it already did where an `allOf` entry declares the key or a `patternProperties` entry matches it. The key's field takes the `additionalProperties` schema's `title`, `default` and `readOnly`, and the fields and defaults it declares. Where the branch gives the key its own `title` or `default`, that one wins. A `readOnly: true` on the `additionalProperties` schema makes the field read-only unless the branch declares `readOnly: false` for the key.
+The validator checks such a key against both the branch's schema for it and the object's `additionalProperties`. The form now reads it the same way, as it already did where an `allOf` entry declares the key or a `patternProperties` entry matches it. A key the branch names as `true` takes the `additionalProperties` schema whole, as `true` adds nothing to it. A key only an `anyOf`/`oneOf` option declares is still read by the option alone. The key's field takes the `additionalProperties` schema's `title`, `default` and `readOnly`, and the fields and defaults it declares. Where the branch gives the key its own `title` or `default`, that one wins. A `readOnly: true` on the `additionalProperties` schema makes the field read-only unless the branch declares `readOnly: false` for the key.
 
 ```ts
 import type { RJSFSchema } from '@rjsf/utils';

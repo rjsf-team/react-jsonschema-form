@@ -3639,6 +3639,34 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         },
       );
 
+      it.each(keySpellings(true))(
+        "gives a key %s names as true the object's additionalProperties whole: its title, default and readOnly",
+        (_, branch) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { a: string },
+            additionalProperties: extraField,
+            ...branch,
+          };
+          expect(fieldOfK(schema)).toEqual({ k: extraField, defaults: { a: 'x', k: 'dd' } });
+        },
+      );
+
+      it.each(keySpellings(true))(
+        "fills the defaults the object's additionalProperties declares below a key %s names as true",
+        (_, branch) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { a: string },
+            additionalProperties: { type: 'object', properties: { q: { type: 'string', default: 'd' } } },
+            ...branch,
+          };
+          const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+          expect(schemaUtils.getDefaultFormState(schema, { a: 'x' })).toEqual({ a: 'x', k: { q: 'd' } });
+          expect(omitted(schema, { a: 'x', k: { q: '1', z: 2 } })).toEqual({ a: 'x', k: { q: '1' } });
+        },
+      );
+
       // The form renders an option's fields by the option alone, so the object's additionalProperties gives a key only
       // options declare nothing
       it.each<[string, RJSFSchema]>([

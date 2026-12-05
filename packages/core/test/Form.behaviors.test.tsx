@@ -1360,6 +1360,35 @@ describe('omitExtraData on submit', () => {
     expect(screen.getByRole('textbox', { name: 'Own' })).toHaveValue('own');
   });
 
+  it.each<[string, RJSFSchema, ValidatorType]>([
+    ['a then', branchKey(true), validator],
+    ['an else', { if: { properties: { a: { const: 'y' } } }, else: { properties: { k: true } } }, validator],
+    ['a dependencies entry', { dependencies: { a: { properties: { k: true } } } }, validator],
+    ['a dependentSchemas entry', { dependentSchemas: { a: { properties: { k: true } } } }, validator2020],
+    ['an allOf entry', { allOf: [{ properties: { k: true } }] }, validator],
+  ])(
+    "renders a key %s names as true by the object's additionalProperties: its title, its default and read-only",
+    async (_, branch, formValidator) => {
+      const { node, onSubmit } = createFormComponent(
+        {
+          schema: { type: 'object', properties: { a: text }, additionalProperties: extraField, ...branch },
+          initialFormData: { a: 'x' },
+        },
+        formValidator,
+      );
+
+      const input = screen.getByRole('textbox', { name: 'Extra' });
+      expect(input).toHaveValue('dd');
+      expect(input).toHaveAttribute('readonly');
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', k: 'dd' } }),
+        expect.anything(),
+      );
+    },
+  );
+
   it("renders a key only an option declares by the option alone, filling no default of the object's additionalProperties", async () => {
     const { node, onSubmit, onError } = createFormComponent({
       schema: {

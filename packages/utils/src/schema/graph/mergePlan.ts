@@ -739,14 +739,14 @@ function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
 
 /** Sets on `merged`, the merge of `others` into `own`, the schema `own`'s `additionalProperties` gives each property
  * or pattern `merged` holds as `true` that `own` doesn't declare. Such a key is still read by `own`'s
- * `additionalProperties`, which sees only `own`'s keys, so the `true` adds nothing to it. The name is left out, and
- * the key read as an extra key, unless one of `others` closes its own keys with an `additionalProperties` or
- * `unevaluatedProperties` of `false`, past which the name lets the key through; where `own`'s is `false` too, no value
+ * `additionalProperties`, which sees only `own`'s keys, so the `true` adds nothing to it: a property's field is the
+ * `additionalProperties` schema, as it is for a property the others give a schema of their own. A pattern is left out,
+ * and its keys read as extra keys, unless one of `others` closes its own keys with an `additionalProperties` or
+ * `unevaluatedProperties` of `false`, past which the pattern lets its keys through. Where `own`'s is `false`, no value
  * of the key passes and the name is left out all the same. A name stays `true` where a key it holds can be one of
  * `own`'s properties or patterns, which `own`'s `additionalProperties` doesn't read: a pattern beside `own`'s patterns,
  * which keys they share depending on the key, so each key is read by its own seeds, see `childSeeds()`. A property
- * `others` give a schema of their own is read by `own`'s `additionalProperties` too, so it holds the merge of both,
- * unless a pattern of `own`'s matches its name
+ * holding a schema is merged with `own`'s `additionalProperties`, unless a pattern of `own`'s matches its name
  */
 function readByOwnExtra(own: object, others: readonly unknown[], merged: object): void {
   if (!Object.hasOwn(own, ADDITIONAL_PROPERTIES_KEY)) {
@@ -775,7 +775,7 @@ function readByOwnExtra(own: object, others: readonly unknown[], merged: object)
         return value;
       }
       if (value === true) {
-        if (!closes || ownExtra === false) {
+        if (ownExtra === false || (!isProperty && !closes)) {
           return undefined;
         }
         return ownReads(name) ? value : ownExtra;
@@ -805,8 +805,9 @@ function readByOwnExtra(own: object, others: readonly unknown[], merged: object)
 /** Sets back on `merged`, the `mergeSchemas()` of `branch` over `own`, each subschema of `own` that `branch` writes as
  * `true` at the same place, at any depth: a property, a pattern, a dependency's key, the extra keys or the items. `true`
  * adds nothing to what the value already is, where `mergeSchemas()` puts it in place of `own`'s schema, and the form
- * would render the value as no field at all. A property or pattern only `branch` writes as `true` is read as
- * `readByOwnExtra()` reads it. `inPlace` says `branch` applies to the same object as `own`, as a `then` beside it
+ * would render the value as no field at all. A property or pattern only `branch` writes is read as `readByOwnExtra()`
+ * reads it, unless `isOption` says `branch` is a chosen `anyOf`/`oneOf` option, whose fields the form renders by the
+ * option alone. `inPlace` says `branch` applies to the same object as `own`, as a `then` beside it
  * does, rather than being declared in a schema of its own, as a parent's `then` declaring a property is: there an
  * `unevaluatedProperties` of `true` evaluates every key, so `own`'s `false` no longer rejects any. `own`'s schema is
  * kept all the same, as the form renders the keys by it, so no part of them it renders no field for is kept. An
@@ -814,7 +815,7 @@ function readByOwnExtra(own: object, others: readonly unknown[], merged: object)
  * through, and Ajv rejects them past `own`'s `false` regardless, so keeping them would block the submit on data the
  * user can't see
  */
-function keepOwnUnderTrue(own: unknown, branch: unknown, merged: unknown, inPlace: boolean): void {
+function keepOwnUnderTrue(own: unknown, branch: unknown, merged: unknown, inPlace: boolean, isOption: boolean): void {
   if (!isObject(own) || !isObject(branch) || !isObject(merged)) {
     return;
   }
@@ -826,12 +827,14 @@ function keepOwnUnderTrue(own: unknown, branch: unknown, merged: unknown, inPlac
         if (value === true) {
           setOwn(mergedHolders, key, ownHolders[key]);
         } else {
-          keepOwnUnderTrue(ownHolders[key], value, mergedHolders[key], false);
+          keepOwnUnderTrue(ownHolders[key], value, mergedHolders[key], false, isOption);
         }
       }
     }
   }
-  readByOwnExtra(own, [branch], merged);
+  if (!isOption) {
+    readByOwnExtra(own, [branch], merged);
+  }
   for (const keyword of [
     ADDITIONAL_PROPERTIES_KEY,
     UNEVALUATED_PROPERTIES_KEY,
@@ -845,7 +848,7 @@ function keepOwnUnderTrue(own: unknown, branch: unknown, merged: unknown, inPlac
         Reflect.set(merged, keyword, own[keyword]);
       }
     } else {
-      keepOwnUnderTrue(own[keyword], branch[keyword], merged[keyword], false);
+      keepOwnUnderTrue(own[keyword], branch[keyword], merged[keyword], false, isOption);
     }
   }
 }
@@ -870,10 +873,15 @@ function metPosition(own: unknown, branch: unknown): unknown {
  * `joinRequired()`, keeping the `RJSF_REF_KEY` of `part` when it has one, so the merged schema is still named after
  * the field's own `$ref`
  */
-function mergeOver<S extends StrictRJSFSchema>(part: Part<S>, branch: Part<S>, nested = false): Part<S> {
+function mergeOver<S extends StrictRJSFSchema>(
+  part: Part<S>,
+  branch: Part<S>,
+  nested = false,
+  isOption = false,
+): Part<S> {
   const merged = mergeSchemas(part.schema, branch.schema);
   joinRequired(part.schema, branch.schema, merged);
-  keepOwnUnderTrue(part.schema, branch.schema, merged, !nested);
+  keepOwnUnderTrue(part.schema, branch.schema, merged, !nested, isOption);
   const schema = markedAs(schemaFrom(part.schema, merged), part.schema);
   const ownRef: unknown = Reflect.get(part.schema, RJSF_REF_KEY);
   if (ownRef !== undefined) {
@@ -892,7 +900,7 @@ function mergeBranch<S extends StrictRJSFSchema>(
   kind: 'b' | 'o',
   node: NodeId,
 ): Part<S> {
-  return mergeOver(part, scopedPart(branch, `${kind}${node}`));
+  return mergeOver(part, scopedPart(branch, `${kind}${node}`), false, kind === 'o');
 }
 
 /** Returns the chosen branch of a dependency less its `properties[key]`, the property it was chosen by */
@@ -1685,7 +1693,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
             [],
             true,
           )
-        : mergeOver(field, branch, true);
+        : mergeOver(field, branch, true, true);
     }
     return last && entries.length > 0 ? this.conjoin(empty, [merged, ...entries]) : merged;
   }
