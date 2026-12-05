@@ -1258,6 +1258,104 @@ describe('omitExtraData on submit', () => {
     },
   );
 
+  const branchKey = (key: RJSFSchema): RJSFSchema => ({
+    if: { properties: { a: { const: 'x' } }, required: ['a'] },
+    then: { properties: { k: key } },
+  });
+  it.each<[string, RJSFSchema, RJSFSchema]>([
+    ['a then', { type: 'string', default: '' }, branchKey({ type: 'string', format: 'email' })],
+    ['a then', { type: 'string', default: 'dd' }, branchKey({ enum: ['m', 'n'] })],
+    ['an allOf entry', { type: 'string', default: 'dd' }, { allOf: [{ properties: { k: { enum: ['m', 'n'] } } }] }],
+  ])(
+    "submits untouched, filling no default the object's additionalProperties declares into a key %s gives a schema of its own",
+    async (_, additionalProperties, branch) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: { type: 'object', properties: { a: text }, additionalProperties, ...branch },
+        initialFormData: { a: 'x' },
+        omitExtraData: true,
+      });
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { a: 'x' } }), expect.anything());
+    },
+  );
+
+  it("renders a key a then gives a schema of its own editable and labelled by its name, whatever the object's additionalProperties says of its field", async () => {
+    const { node, onSubmit } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { a: text },
+        additionalProperties: { type: 'string', title: 'Extra', readOnly: true },
+        ...branchKey(text),
+      },
+      initialFormData: { a: 'x' },
+    });
+
+    const input = screen.getByRole('textbox', { name: 'k' });
+    expect(input).not.toHaveAttribute('readonly');
+    await user.type(input, 'v');
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { a: 'x', k: 'v' } }), expect.anything());
+  });
+
+  it.each(ownSchemaBesideExtra)(
+    "fills the defaults the object's additionalProperties declares below a key %s gives a schema of its own",
+    async (_, branch) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { a: text },
+          additionalProperties: { type: 'object', properties: { q: { type: 'string', default: 'd' } } },
+          ...branch,
+        },
+        initialFormData: { a: 'x' },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_e_q')).toHaveValue('d');
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', e: { q: 'd' } } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  it.each<[string, RJSFSchema]>([
+    ['alone', {}],
+    ['beside a type', { type: 'object' }],
+  ])(
+    "renders and submits what the object's additionalProperties declares of a key a then gives a schema of its own, the object a $ref %s",
+    async (_, beside) => {
+      const object: RJSFSchema = {
+        type: 'object',
+        properties: { a: text },
+        additionalProperties: { type: 'object', properties: { q: text } },
+        if: { properties: { a: { const: 'x' } }, required: ['a'] },
+        then: { properties: { e: { type: 'object', properties: { r: text } } } },
+      };
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: { ...beside, $defs: { object }, $ref: '#/$defs/object' },
+        initialFormData: { a: 'x', e: { q: '1', r: '2', z: 2 } },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_e_q')).not.toBeNull();
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', e: { q: '1', r: '2' } } }),
+        expect.anything(),
+      );
+    },
+  );
+
   it("renders and submits an extra key by the object's own unevaluatedProperties schema under a then's unevaluatedProperties of true", async () => {
     const { node, onSubmit, onError } = createFormComponent(
       {

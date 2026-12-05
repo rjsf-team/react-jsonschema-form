@@ -3470,6 +3470,78 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         expect(omitted(schema, data)).toEqual({ a: 'x', c: { e: { q: '1', r: '2' } } });
       });
 
+      const keySpellings = (key: RJSFSchema): [string, RJSFSchema][] => [
+        ['a then', { ...when, then: { properties: { k: key } } }],
+        ['an else', { if: { properties: { a: { const: 'y' } } }, else: { properties: { k: key } } }],
+        ['a dependencies entry', { dependencies: { a: { properties: { k: key } } } }],
+      ];
+      it.each(keySpellings({ enum: ['m', 'n'] }))(
+        "leaves out the annotations of the object's additionalProperties from a key %s gives a schema of its own",
+        (_, branch) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { a: string },
+            additionalProperties: { type: 'string', title: 'Extra', description: 'D', default: 'dd', readOnly: true },
+            ...branch,
+          };
+          const retrieved = retrieveSchema({ validator: miniValidator() }, schema, schema, { a: 'x' });
+          expect(retrieved.properties?.k).toEqual({ type: 'string', enum: ['m', 'n'] });
+          const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+          expect(schemaUtils.getDefaultFormState(schema, { a: 'x' })).toEqual({ a: 'x' });
+        },
+      );
+
+      it("fills no default the object's additionalProperties declares for a key an allOf entry gives a schema of its own", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { a: string },
+          additionalProperties: { type: 'string', default: 'dd' },
+          allOf: [{ properties: { k: { enum: ['m', 'n'] } } }],
+        };
+        const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+        expect(schemaUtils.getDefaultFormState(schema, { a: 'x' })).toEqual({ a: 'x' });
+      });
+
+      it.each(ownSchemaSpellings)(
+        "fills the defaults the object's additionalProperties declares below a key %s gives a schema of its own",
+        (_, branch) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { a: string },
+            additionalProperties: { type: 'object', properties: { q: { type: 'string', default: 'd' } } },
+            ...branch,
+          };
+          const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+          expect(schemaUtils.getDefaultFormState(schema, { a: 'x' })).toEqual({ a: 'x', e: { q: 'd' } });
+        },
+      );
+
+      it.each<[string, RJSFSchema]>([
+        ['alone', {}],
+        ['beside a type', { type: 'object' }],
+      ])(
+        "reads by the object's additionalProperties a key a then gives a schema of its own, the object a $ref %s",
+        (_, beside) => {
+          const object: RJSFSchema = {
+            type: 'object',
+            properties: { a: string },
+            additionalProperties: { type: 'object', properties: { q: { type: 'string', default: 'd' } } },
+            ...when,
+            then: { properties: { e: { type: 'object', properties: { r: string } } } },
+          };
+          const schema: RJSFSchema = { ...beside, $defs: { object }, $ref: '#/$defs/object' };
+          const data = { a: 'x', e: { q: '1', r: '2', z: 2 } };
+          const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+          const e = schemaUtils.retrieveSchema(
+            schemaUtils.retrieveSchema(schema, data).properties?.e as RJSFSchema,
+            data.e,
+          );
+          expect(e.properties).toEqual({ r: string, q: { type: 'string', default: 'd' } });
+          expect(schemaUtils.getDefaultFormState(schema, { a: 'x' })).toEqual({ a: 'x', e: { q: 'd' } });
+          expect(omitted(schema, data)).toEqual({ a: 'x', e: { q: '1', r: '2' } });
+        },
+      );
+
       it.each<[string, RJSFSchema]>([
         ["a then's", { ...when, then: { unevaluatedProperties: true } }],
         ["a dependentSchemas entry's", { dependentSchemas: { a: { unevaluatedProperties: true } } }],

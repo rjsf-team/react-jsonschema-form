@@ -163,6 +163,17 @@ export function isRootPointer(pointer: string): boolean {
   return !pointer.startsWith(EXTERNAL_POINTER) && !pointer.includes(`/${CONJUNCTION_TOKEN}`);
 }
 
+/** Returns whether the node `pointer` names is one of the two members of the `allOf` a `$ref` with keywords beside it is
+ * read as, see `ObjectNode.conjunction`: the keywords beside the `$ref`, or the `$ref` alone. Both apply in place, to
+ * the value the `$ref`'s own schema describes, as an `allOf` entry a schema declares doesn't
+ *
+ * @param pointer - The pointer of a node
+ * @returns - Whether the node is a member of a `$ref`'s conjunction
+ */
+export function isConjunctionMember(pointer: string): boolean {
+  return pointer.slice(0, -2).endsWith(`/${CONJUNCTION_TOKEN}`);
+}
+
 /** The keywords that say nothing a value has to meet: those that identify a schema or hold definitions for others, and
  * the annotations, which beside a `$ref` override the target's rather than combining with them. A `$ref` beside
  * nothing else has nothing to be the `allOf` of.

@@ -50,6 +50,7 @@ import shallowAllOfMerge, {
 } from '../shallowAllOfMerge.ts';
 import type { KeepsOpen } from '../shallowAllOfMerge.ts';
 import KeyedMemo from './keyedMemo.ts';
+import { isConjunctionMember } from './parseSchemaGraph.ts';
 import type { NodeId, ObjectNode, SchemaGraph, SchemaNode } from './parseSchemaGraph.ts';
 import { booleanSchema, schemaFrom } from './schemaFrom.ts';
 import {
@@ -90,6 +91,10 @@ export interface Seed {
    * of a field are merged as those schemas were, see `Scope`
    */
   readonly scope?: Scope;
+  /** The seed is the object's `additionalProperties` read at a key a branch, option or `allOf` entry gives a schema of
+   * its own, so its own annotations are left out, see `withoutAnnotations()`
+   */
+  readonly unannotated?: true;
 }
 
 /** A path of steps from a field's own seeds to a seed declared inside a branch or an `allOf` entry. A `then`/`else` or
@@ -639,7 +644,12 @@ const seedKeys = new WeakMap<readonly Seed[], string>();
 export function seedsKey(seeds: readonly Seed[]): string {
   let key = seedKeys.get(seeds);
   if (key === undefined) {
-    key = seeds.map(({ node, refPath, scope }) => `${node}:${refPath.join('.')}@${scope?.join('.') ?? ''}`).join(';');
+    key = seeds
+      .map(
+        ({ node, refPath, scope, unannotated }) =>
+          `${node}:${refPath.join('.')}@${scope?.join('.') ?? ''}${unannotated ? '-' : ''}`,
+      )
+      .join(';');
     seedKeys.set(seeds, key);
   }
   return key;
@@ -733,6 +743,18 @@ function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
   }
 }
 
+/** Returns `schema` without its own annotations: what the object's `additionalProperties` adds to a key a branch, option
+ * or `allOf` entry gives a schema of its own is what the validator checks of it. Its title, description, default and
+ * read-only flag describe the field of an extra key, which the key isn't, and filled into it, a default the key's own
+ * schema rejects would block a submit nobody edited. What it declares below, nested defaults with it, describes the
+ * value the key holds, and stays
+ */
+function withoutAnnotations<T extends object>(schema: T): T {
+  const kept = { ...schema };
+  ANNOTATION_KEYS.forEach((key) => Reflect.deleteProperty(kept, key));
+  return kept;
+}
+
 /** Sets on `merged`, the merge of `others` into `own`, the schema `own`'s `additionalProperties` gives each property
  * or pattern `merged` holds as `true` that `own` doesn't declare. Such a key is still read by `own`'s
  * `additionalProperties`, which sees only `own`'s keys, so the `true` adds nothing to it. The name is left out, and
@@ -779,8 +801,9 @@ function readByOwnExtra(own: object, others: readonly unknown[], merged: object)
       if (!isProperty || !isObject(value) || !isObject(ownExtra) || ownReads(name)) {
         return value;
       }
-      const both = mergeSchemas(ownExtra, value);
-      joinRequired(ownExtra, value, both);
+      const checks = withoutAnnotations(ownExtra);
+      const both = mergeSchemas(checks, value);
+      joinRequired(checks, value, both);
       return both;
     };
     let changed = false;
@@ -1574,7 +1597,10 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       this.noValue = holdsNoValue(this.declared);
       const scope = seed.scope ?? [];
       const closers = this.closers.length;
-      const part = this.expand(seed.node, seed.refPath, 'seed');
+      let part = this.expand(seed.node, seed.refPath, 'seed');
+      if (seed.unannotated && part) {
+        part = { ...part, schema: withoutAnnotations(part.schema) };
+      }
       if (scope.some((step) => step.startsWith('o'))) {
         this.dropClosers(closers);
       } else if (part !== undefined && scope.length > 0) {
@@ -2712,9 +2738,10 @@ export function childSeeds<S extends StrictRJSFSchema = RJSFSchema>(
   }
   // Each chain applies to the key as a schema does: through its declaration, else its patterns the key matches, else
   // its `additionalProperties`. So a declaration of the field's own, rather than a branch's, option's or `allOf`
-  // entry's at it, applies its `additionalProperties` schema to a key only those declare, and a branch's judges only
-  // the keys it declares. A declaration of `true` adds nothing, so where all are, the key is read by the rest alone,
-  // their boolean `additionalProperties` with them: the object's own `false` rejects no key a branch describes
+  // entry's at it, applies its `additionalProperties` schema, less its annotations, to a key only those declare, and a
+  // branch's judges only the keys it declares. A declaration of `true` adds nothing, so where all are, the key is read
+  // by the rest alone, their boolean `additionalProperties` with them, annotations included: the object's own `false`
+  // rejects no key a branch describes
   const { graph, chains } = seeding;
   const isTrue = ({ node }: Seed) => {
     const declaration = graph.node(node);
@@ -2722,15 +2749,18 @@ export function childSeeds<S extends StrictRJSFSchema = RJSFSchema>(
   };
   const trueOnly = declared.every(isTrue);
   const ownSteps = new Set(seeding.seeds?.flatMap(({ scope }) => scope ?? []));
+  // A `$ref` beside other keywords is read as the `allOf` of both, whose members apply to the field itself
+  const inPlace = (step: string) =>
+    step.startsWith('a') && isConjunctionMember(graph.node(Number(step.slice(1))).pointer);
   const patterns = chains.map((chain) => patternSeeds(graph, chain, key));
   const extra = chains.flatMap((chain, at) => {
     const provider = chain.get(ADDITIONAL_PROPERTIES_KEY);
-    const applies = trueOnly || (provider?.scope ?? []).every((step) => ownSteps.has(step));
+    const applies = trueOnly || (provider?.scope ?? []).every((step) => ownSteps.has(step) || inPlace(step));
     return patterns[at].length > 0 || !applies || seedsAt({ graph, chains: [chain] }, PROPERTIES_KEY, key).length > 0
       ? []
-      : seedsAt({ graph, chains: [chain] }, ADDITIONAL_PROPERTIES_KEY).filter(
-          (seed) => trueOnly || graph.node(seed.node).kind !== 'boolean',
-        );
+      : seedsAt({ graph, chains: [chain] }, ADDITIONAL_PROPERTIES_KEY)
+          .filter((seed) => trueOnly || graph.node(seed.node).kind !== 'boolean')
+          .map((seed): Seed => (trueOnly ? seed : { ...seed, unannotated: true }));
   });
   const rest = [...patterns.flat(), ...extra];
   const patterned = rest.length > extra.length;
