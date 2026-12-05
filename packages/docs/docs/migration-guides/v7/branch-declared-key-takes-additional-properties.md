@@ -17,6 +17,8 @@ affects: [data, experience]
 The validator checks such a key against both the branch's schema for it and the object's `additionalProperties`. The form now reads it the same way, as it already did where an `allOf` entry declares the key or a `patternProperties` entry matches it. The key's field takes the `additionalProperties` schema's `title`, `default` and `readOnly`, and the fields and defaults it declares. Where the branch gives the key its own `title` or `default`, that one wins. A `readOnly: true` on the `additionalProperties` schema makes the field read-only unless the branch declares `readOnly: false` for the key.
 
 ```ts
+import type { RJSFSchema } from '@rjsf/utils';
+
 const schema: RJSFSchema = {
   type: 'object',
   properties: { a: { type: 'string' } },

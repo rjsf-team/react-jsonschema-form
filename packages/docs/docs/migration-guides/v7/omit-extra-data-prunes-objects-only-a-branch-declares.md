@@ -19,6 +19,10 @@ affects: [data]
 The form renders such a property through the object the branch declares, with a field for each key its `properties` name and none for the others. `omitExtraData()` now keeps what those fields render, as it does for a property the parent declares itself. Before, it kept the property's whole value, as an extra key of the parent.
 
 ```ts
+import { createSchemaUtils } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
 const schema: RJSFSchema = {
   type: 'object',
   additionalProperties: true,
@@ -26,7 +30,7 @@ const schema: RJSFSchema = {
   if: { properties: { k: { const: 'a' } } },
   then: { properties: { c: { type: 'object', properties: { a: { type: 'string' } } } } },
 };
-omitExtraData({ validator }, schema, schema, { k: 'a', c: { a: 'x', z: 1 } });
+createSchemaUtils({ validator }, schema).omitExtraData(schema, { k: 'a', c: { a: 'x', z: 1 } });
 // Before: { k: 'a', c: { a: 'x', z: 1 } }
 // After: { k: 'a', c: { a: 'x' } }
 ```

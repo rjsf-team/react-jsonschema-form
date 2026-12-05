@@ -18,12 +18,16 @@ affects: [data]
 The form renders the property through the object's own field, and renders nothing, or an unsupported field, for the option's schema of it. `omitExtraData()` now keeps what the object's field keeps of it, as it already did for a list property. Before, the option's schema kept the whole value, so the keys no field renders were kept.
 
 ```ts
+import { createSchemaUtils } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
 const schema: RJSFSchema = {
   type: 'object',
   properties: { o: { type: 'object', properties: { a: { type: 'number' } } } },
   oneOf: [{ properties: { o: {}, tag: { type: 'string' } } }],
 };
-omitExtraData({ validator }, schema, schema, { o: { a: 1, b: 2 }, tag: 't' });
+createSchemaUtils({ validator }, schema).omitExtraData(schema, { o: { a: 1, b: 2 }, tag: 't' });
 // Before: { o: { a: 1, b: 2 }, tag: 't' }
 // After: { o: { a: 1 }, tag: 't' }
 ```

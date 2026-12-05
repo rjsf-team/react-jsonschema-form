@@ -18,12 +18,16 @@ affects: [data]
 An option holding an object `const` accepts that value whole, so `omitExtraData()` keeps the value whole where the field shows the option. Before, it dropped the keys the object beside the options doesn't declare, which left a value the `const` rejects.
 
 ```ts
+import { createSchemaUtils } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
 const schema: RJSFSchema = {
   type: 'object',
   properties: { k: { type: 'string' } },
   oneOf: [{ const: { k: 'a', x: 1 } }, { properties: { b: { type: 'string' } } }],
 };
-omitExtraData({ validator }, schema, schema, { k: 'a', x: 1 });
+createSchemaUtils({ validator }, schema).omitExtraData(schema, { k: 'a', x: 1 });
 // Before: { k: 'a' }
 // After: { k: 'a', x: 1 }
 ```

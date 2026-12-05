@@ -18,13 +18,17 @@ affects: [data]
 `omitExtraData()` reads the `required` of an object as the field renders it, with its `allOf` entries and shown option merged in. An optional object holding only empty values is kept when that `required` names one of them, as it already was when the object's own `required` or a `then`/`else`'s did. Before, a `required` from an `allOf` entry or an option was not read, so the object was dropped.
 
 ```ts
+import { createSchemaUtils } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
 const schema: RJSFSchema = {
   type: 'object',
   properties: {
     inner: { type: 'object', properties: { c: { type: 'string' } }, allOf: [{ required: ['c'] }] },
   },
 };
-omitExtraData({ validator }, schema, schema, { inner: { c: '' } });
+createSchemaUtils({ validator }, schema).omitExtraData(schema, { inner: { c: '' } });
 // Before: {}
 // After: { inner: { c: '' } }
 ```

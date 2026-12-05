@@ -17,12 +17,16 @@ affects: [data]
 A key that a `false` pattern matches fails validation whatever its value, even where `properties` declares it, as both keywords apply to the key. `retrieveSchema()` already reads such a key as one no value meets, and `omitExtraData()` now drops its data, as it drops a property declared `false` or `{ not: {} }`. Before, it kept the data.
 
 ```ts
+import { createSchemaUtils } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
 const schema: RJSFSchema = {
   type: 'object',
   properties: { a: { type: 'string' }, x_1: { type: 'string' } },
   patternProperties: { '^x_': false },
 };
-omitExtraData({ validator }, schema, schema, { a: 'k', x_1: 'v' });
+createSchemaUtils({ validator }, schema).omitExtraData(schema, { a: 'k', x_1: 'v' });
 // Before: { a: 'k', x_1: 'v' }
 // After: { a: 'k' }
 ```

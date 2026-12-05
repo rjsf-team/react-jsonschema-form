@@ -18,6 +18,10 @@ related: [ui-required-and-omit-extra-data-read-option-on-screen]
 Without a `fieldState`, `omitExtraData()` picks each option as `getClosestMatchingOption()` picks it, which is the option a field mounting on the data shows. Before, it scored the options with their `additionalProperties: false` relaxed, so a key the option forbids didn't count against it, and it could keep the data of an option the form wouldn't show.
 
 ```ts
+import { createSchemaUtils } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
 const schema: RJSFSchema = {
   type: 'object',
   oneOf: [
@@ -25,7 +29,7 @@ const schema: RJSFSchema = {
     { properties: { a: { type: 'string' }, d: { type: 'string' } } },
   ],
 };
-omitExtraData({ validator }, schema, schema, { a: 'x', b: 'y', z: 1 });
+createSchemaUtils({ validator }, schema).omitExtraData(schema, { a: 'x', b: 'y', z: 1 });
 // Before: { a: 'x', b: 'y' }, the first option's keys
 // After: { a: 'x' }, the keys of the second option, which the data matches and a field shows
 ```
