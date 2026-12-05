@@ -246,10 +246,11 @@ When using dynamic `uiSchema.items` functions, keep in mind:
 
 Example of a performance-optimized approach:
 
-```typescript
+```tsx
 import React, { PropsWithChildren, useMemo } from 'react';
 import Form from '@rjsf/core';
-import { RJSFSchema, UiSchema, FormContextType, IChangeEvent } from '@rjsf/utils';
+import { RJSFSchema, UiSchema, FormContextType } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
 
 interface ItemData {
   type?: string;
@@ -286,7 +287,7 @@ function MyFormComponent({ schema, formData }: PropsWithChildren<MyFormProps>) {
     }
   };
 
-  return <Form schema={schema} uiSchema={uiSchema} initialFormData={formData} />;
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} initialFormData={formData} />;
 }
 
 // Placeholder for the expensive computation function

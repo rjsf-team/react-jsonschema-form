@@ -39,9 +39,11 @@ Here's a list of supported alternative widgets for different JSON Schema data ty
 
 :::note
 
-To set the labels for a boolean field, instead of using `true` and `false`, your schema can use `oneOf` with `const` values for both true and false, where you can specify the custom label in the `title` field. You will also need to specify a widget in your `uiSchema`. See the following example:
+To set the labels for a boolean field, instead of using `true` and `false`, your schema can use `oneOf` with `const` values for both true and false, where you can specify the custom label in the `title` field. You will also need to specify a widget in your `uiSchema`.
 
 :::
+
+See the following example.
 
 schema:
 

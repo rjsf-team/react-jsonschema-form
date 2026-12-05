@@ -9,7 +9,7 @@ const entriesDir = path.join('migration-guides', 'v7');
 const RULES: { name: string; pattern: RegExp; only?: string }[] = [
   {
     name: 'callout outside a :::note or :::warning admonition',
-    pattern: /^(?:> *)?(?:NOTE\b|Note:|Notes:|\*\*(?:Warning|Note):?\*\*)/,
+    pattern: /^(?:> *)?(?:NOTES?\b|Note:|Notes:|\*\*(?:Warning|Note):?\*\*)/,
   },
   { name: '"here" as link text', pattern: /\[here\]\(/i },
   { name: 'image without alt text', pattern: /!\[\]\(/ },

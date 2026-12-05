@@ -21,7 +21,7 @@ function writeSamples(page: string): number {
     const { indent = '', fence = '', lang = '', meta = '' } = OPEN.exec(lines[start])?.groups ?? {};
     let end = start + 1;
     if (fence) {
-      while (end < lines.length && !lines[end].startsWith(indent + fence)) {
+      while (end < lines.length && !lines[end].trimStart().startsWith(fence)) {
         end += 1;
       }
       const fileName = /^\s*([\w-]+\.\w+)\s*$/.exec(meta)?.[1];

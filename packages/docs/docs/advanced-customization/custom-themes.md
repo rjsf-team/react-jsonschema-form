@@ -199,7 +199,7 @@ const ThemeObject: ThemeProps = {
 A theme sets only the `fields`, `widgets`, `templates`, `presentation`, `classMap` and `globalUiOptionsKeys` of the `Form`; pass any other prop, such as `showErrorList`, to the form `withTheme()` returns. Just as the theme can override **widgets**, **fields** and any of the **templates**, you can do the same with that form.
 
 ```tsx skip-check
-import type { ThemeProps } from '@rjsf/core';
+import { type ThemeProps, withTheme } from '@rjsf/core';
 
 const ThemeObject: ThemeProps = {
   templates: {
@@ -208,6 +208,11 @@ const ThemeObject: ThemeProps = {
   fields: myFields,
   widgets: myWidgets,
 };
+
+const ThemedForm = withTheme(ThemeObject);
+
+// `showErrorList` isn't a theme prop, and a widget in `myOtherWidgets` replaces the theme's widget of the same name
+<ThemedForm schema={schema} validator={validator} showErrorList={false} widgets={myOtherWidgets} />;
 ```
 
 Thus, the user has higher priority than the withTheme HOC, and the theme has higher priority than the default values of the rjsf Form component (**User** > **Theme** > **Defaults**).

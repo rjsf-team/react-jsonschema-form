@@ -475,7 +475,7 @@ Each element in the `errors` list passed to `transformErrors` is a `RJSFValidati
 
 - `name`: optional name of the error, for example, "required" or "minLength"
 - `message`: optional message, for example, "is a required property" or "should NOT be shorter than 3 characters"
-- `params`: optional object with the error params returned by ajv ([see doc](https://github.com/ajv-validator/ajv/tree/6a671057ea6aae690b5967ee26a0ddf8452c6297#error-parameters) for more info).
+- `params`: optional object with the error params returned by ajv (see [Ajv's error parameters](https://github.com/ajv-validator/ajv/tree/6a671057ea6aae690b5967ee26a0ddf8452c6297#error-parameters)).
 - `property`: optional string in Javascript property accessor notation to the data path of the field with the error. For example, `.name`, `.first-name` or, for a key that is empty or holds a `.`, `[` or `]`, `['a.b']`, as [`pathToProperty()`](../api-reference/utility-functions.md#pathtoproperty) writes it. Split it with [`propertyToPath()`](../api-reference/utility-functions.md#propertytopath).
 - `schemaPath`: optional JSON pointer to the schema of the keyword that failed validation. For example, `#/fields/firstName/required`. (Note: this may sometimes be wrong due to a [bug in ajv](https://github.com/ajv-validator/ajv/issues/512)).
 - `stack`: full error name, for example ".name is a required property".
@@ -1051,9 +1051,11 @@ export default function App() {
 }
 ```
 
-NOTES:
+:::note
 
 - If you provided your own function, set the `message` of each error in the list in place. The function is handed copies of the errors, and only the `message` it sets on each is kept.
 - You must process all the cases which you need by yourself. See the [full list of possible cases in `ajv-i18n`'s messages](https://github.com/ajv-validator/ajv-i18n/blob/master/messages/index.js).
-- Each element in the `errors` list passed to the custom function is a copy of a raw error object returned by ajv ([see doc](https://github.com/ajv-validator/ajv/blob/master/docs/api.md#error-objects)), except that the property names in its `missingProperty`, `property` and `deps` params are quoted, such as `'foo'`, so that RJSF can replace them in your messages with the property's `title` or `ui:title`. Strip the quotes before looking a param up, such as in a map of labels. A property with no title keeps its quoted key in the message.
+- Each element in the `errors` list passed to the custom function is a copy of a raw error object returned by ajv (see [Ajv's error objects](https://github.com/ajv-validator/ajv/blob/master/docs/api.md#error-objects)), except that the property names in its `missingProperty`, `property` and `deps` params are quoted, such as `'foo'`, so that RJSF can replace them in your messages with the property's `title` or `ui:title`. Strip the quotes before looking a param up, such as in a map of labels. A property with no title keeps its quoted key in the message.
 - [HTML 5 Validation](#html5-validation) will cause the browser to display a "popup" message, the text of which is entirely under control of the browser. If you are seeing messages which aren't translated "popping up", then add `noHtml5Validate` to your form.
+
+:::

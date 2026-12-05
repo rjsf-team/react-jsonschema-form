@@ -198,11 +198,12 @@ If you add a theme-only feature, it is ok to update the appropriate `Xxx.test.ts
 For example:
 
 ```tsx skip-check
+import { formTests } from '@rjsf/snapshot-tests';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
-import { arrayTests } from '@rjsf/snapshot-tests';
+import validator from '@rjsf/validator-ajv8';
+import { render } from '@testing-library/react';
 
 import Form from '../src';
-import validator from '@rjsf/validator-ajv8';
 
 formTests(Form);
 
@@ -219,8 +220,8 @@ describe('Theme specific tests', () => {
     const uiSchema: UiSchema = {
       // Enable the theme specific feature
     };
-    const tree = renderer.create(<Form schema={schema} uiSchema={uiSchema} validator={validator} />).toJSON();
-    expect(tree).toMatchSnapshot();
+    const { asFragment } = render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />);
+    expect(asFragment()).toMatchSnapshot();
   });
 });
 ```
