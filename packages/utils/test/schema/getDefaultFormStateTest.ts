@@ -17111,6 +17111,28 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
         expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual(['a']);
       });
 
+      it.each<[string, RJSFSchema, unknown[]]>([
+        [
+          'a tuple a then closes at a false position',
+          {
+            prefixItems: [{ type: 'string', default: 'a' }, { type: 'string' }],
+            items: { type: 'string', default: 'z' },
+            if: true,
+            then: { prefixItems: [true, false] },
+          },
+          ['a'],
+        ],
+        [
+          'a tuple closed with additionalItems: false',
+          { items: [{ type: 'string' }], additionalItems: false },
+          [undefined],
+        ],
+        ['a list whose items is false', { items: false }, []],
+      ])('pads minItems with no filler past %s', (_, declared, expected) => {
+        const schema: RJSFSchema = { type: 'array', minItems: 3, ...declared };
+        expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual(expected);
+      });
+
       it('pads minItems with the items default beside an empty prefixItems', () => {
         const schema: RJSFSchema = {
           type: 'array',

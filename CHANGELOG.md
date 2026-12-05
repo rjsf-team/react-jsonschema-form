@@ -15,6 +15,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 ## @rjsf/utils
 
 - **BREAKING CHANGE:** Fix `retrieveSchema()` and `getDefaultFormState()` letting the `additionalItems` a `then`, `else` or `dependencies` schema declares, or its `items` beside `prefixItems`, replace a field's own where either is `true` or `false`, where the two are now met, and a met tuple ends at a `false` position. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-tuple-meets-field-tuple-by-position) ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022), [#6023](https://github.com/rjsf-team/react-jsonschema-form/issues/6023))
+- Fix `getDefaultFormState()` filling `minItems` rows an array allows no item at: past a tuple closed with a `false` `additionalItems`, `items` or `unevaluatedItems`, or in a list whose `items` is `false` ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022))
 
 # 7.0.0-beta.3 (2026-12-06)
 
