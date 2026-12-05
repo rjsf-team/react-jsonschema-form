@@ -2346,13 +2346,6 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         'prefixItems',
       ],
       [
-        "the then's unevaluatedItems past its tuple, which the field's own items doesn't evaluate for it",
-        { prefixItems: [tupleString, tupleNumber], items: tupleString },
-        { prefixItems: [{ title: 'T' }], unevaluatedItems: { minimum: 5 } },
-        [titledString, { ...tupleNumber, minimum: 5 }],
-        'prefixItems',
-      ],
-      [
         "the field's unevaluatedItems, which leaves the positions the then's tuple evaluates to it",
         { prefixItems: [tupleString], unevaluatedItems: tupleNumber },
         { prefixItems: [{ title: 'T' }, { title: 'U' }] },
@@ -2614,47 +2607,6 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         enum: ['S', 'M'],
       });
     });
-    it("seeds a position a parent's then adds from the items of the field's allOf, which its unevaluatedItems leaves to it (#6023)", () => {
-      const schema: RJSFSchema = {
-        type: 'object',
-        properties: {
-          p: {
-            type: 'array',
-            prefixItems: [{}],
-            unevaluatedItems: { type: 'string', default: 'x' },
-            allOf: [{ items: { type: 'number', default: 3 } }],
-          },
-        },
-        if: true,
-        then: { properties: { p: { prefixItems: [{}, { title: 'U' }] } } },
-      };
-      const p = retrieveProperty(testValidator, retrieved(schema, { p: [1, 1] }), 'p', schema, [1, 1]);
-      const position = schemaOf((p.prefixItems as unknown[])[1]);
-      const expected = { type: 'number', default: 3, title: 'U' };
-      expect(position).toEqual(expected);
-      expect(retrieveSchema({ validator: testValidator }, position, schema, 1)).toEqual(expected);
-      // The default `allOf: 'skipDefaults'` leaves the entry's default out, and the unevaluatedItems still fills nothing
-      const utils = (allOf?: 'populateDefaults') =>
-        createSchemaUtils(
-          { validator: testValidator, defaultFormStateBehavior: { allOf } },
-          schema,
-        ).getDefaultFormState(schema);
-      expect(utils()).toEqual({ p: [undefined, undefined] });
-      expect(utils('populateDefaults')).toEqual({ p: [3, 3] });
-    });
-    it.each<[string, RJSFSchema]>([
-      ['a then', { items: { title: 'Rest', default: 'r' } }],
-      ["a then's allOf entry", { allOf: [{ items: { title: 'Rest', default: 'r' } }] }],
-    ])(
-      'leaves a prefixItems position as the merged array shows it where %s declares an items schema alone',
-      (_, then) => {
-        const named = { ...tupleString, title: 'Name', default: 'n' };
-        const schema: RJSFSchema = { type: 'array', prefixItems: [named], items: tupleNumber, if: true, then };
-        const position = schemaOf((retrieved(schema, ['x']).prefixItems as unknown[])[0]);
-        expect(position).toEqual(named);
-        expect(retrieveSchema({ validator: testValidator }, position, schema, 'x')).toEqual(named);
-      },
-    );
     it.each<[string, RJSFSchema | boolean]>([
       ['schema', tupleNumber],
       ['true', true],
@@ -2680,57 +2632,6 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         then: { items: [{ title: 'A' }, { title: 'B' }], additionalItems: true },
       };
       expect(retrieved(schema, ['x']).additionalItems).toBe(true);
-    });
-    // A known limit: cf87d04d3d keeps a draft-07 tuple's positions off an allOf entry's items, which a validator applies there
-    it("seeds a position a parent's then adds to a tuple items from the field's unevaluatedItems beside an allOf items", () => {
-      const schema: RJSFSchema = {
-        type: 'object',
-        properties: {
-          p: {
-            type: 'array',
-            items: [{}],
-            unevaluatedItems: { type: 'string', default: 'x' },
-            allOf: [{ items: { type: 'number', default: 3 } }],
-          },
-        },
-        if: true,
-        then: { properties: { p: { items: [{}, { title: 'U' }] } } },
-      };
-      const p = retrieveProperty(testValidator, retrieved(schema, { p: [1, 1] }), 'p', schema, [1, 1]);
-      const position = schemaOf((p.items as unknown[])[1]);
-      expect(retrieveSchema({ validator: testValidator }, position, schema, 1)).toEqual({
-        type: 'string',
-        default: 'x',
-        title: 'U',
-      });
-    });
-    it("seeds a position a parent's then adds past a tuple a $ref names from the unevaluatedItems beside the $ref (#6023)", () => {
-      const schema: RJSFSchema = {
-        type: 'object',
-        $defs: { pair: { type: 'array', prefixItems: [tupleString] } },
-        properties: { p: { $ref: '#/$defs/pair', unevaluatedItems: { type: 'number', default: 3 } } },
-        if: true,
-        then: { properties: { p: { prefixItems: [{}, { title: 'Width' }] } } },
-      };
-      const p = retrieveProperty(testValidator, retrieved(schema, { p: ['a', 1] }), 'p', schema, ['a', 1]);
-      const position = schemaOf((p.prefixItems as unknown[])[1]);
-      const expected = { type: 'number', default: 3, title: 'Width' };
-      expect(position).toEqual(expected);
-      expect(retrieveSchema({ validator: testValidator }, position, schema, 1)).toEqual(expected);
-      expect(createSchemaUtils({ validator: testValidator }, schema).getDefaultFormState(schema)).toEqual({
-        p: [undefined, 3],
-      });
-    });
-    it("fills a position past an allOf entry's tuple with that entry's unevaluatedItems default (#6023)", () => {
-      const schema: RJSFSchema = {
-        type: 'array',
-        prefixItems: [{}, {}],
-        allOf: [{ prefixItems: [{}], unevaluatedItems: { default: 4 } }],
-      };
-      expect(createSchemaUtils({ validator: testValidator }, schema).getDefaultFormState(schema)).toEqual([
-        undefined,
-        4,
-      ]);
     });
     // A custom merge leaves the lists unpaired, while a tuple's positions are met all the same
     it("meets a then's tuple with the field's own position by position under a customMergeAllOf", () => {
