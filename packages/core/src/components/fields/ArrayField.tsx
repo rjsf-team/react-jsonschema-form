@@ -150,7 +150,8 @@ function isItemRequired<S extends StrictRJSFSchema = RJSFSchema>(itemSchema: S) 
 
 /** Whether the array's options let it add an item at all, whatever its number of items. A tuple can only add an item
  * that a schema describes past its positions: the `items` beside `prefixItems`, or the `additionalItems` beside a tuple
- * `items`, or the `unevaluatedItems` of a tuple declaring neither, and none past a `false` position, which ends it
+ * `items`, or the `unevaluatedItems` of a tuple declaring neither, and none past a `false` position, which ends it. A list whose
+ * `items` is `false` allows no item
  */
 function isAddable<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schema: S,
@@ -158,7 +159,8 @@ function isAddable<T, S extends StrictRJSFSchema, F extends FormContextType>(
   isTuple: boolean,
 ) {
   return (
-    uiOptions.addable !== false && (!isTuple || isObject(getItemSchema<S>(schema, getOpenPrefixLength<S>(schema))))
+    uiOptions.addable !== false &&
+    (isTuple ? isObject(getItemSchema<S>(schema, getOpenPrefixLength<S>(schema))) : schema.items !== false)
   );
 }
 
