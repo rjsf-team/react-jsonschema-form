@@ -102,7 +102,7 @@ describe('loadVersions', () => {
             ),
           ),
           'second-change.md': entry({
-            title: "'Moves __errors and foo__bar__baz into the error schema'",
+            title: "'Moves foo__bar__, __errors and foo__bar__baz into the error schema'",
             packages: "['*']",
             schema: '[arrays]',
             affects: '[data, appearance]',
@@ -325,6 +325,11 @@ describe('loadVersions', () => {
         linking('../../.notes/page.md'),
         `\`${path.join('docs', '.notes', 'page.md')}\`, which the docs plugin skips as a \`_\` or \`.\` file or directory`,
       ],
+      'a stray non-`.md` file': [
+        'notes.txt',
+        'Notes\n',
+        'an upgrade guide directory holds only `<id>.md` entries and `_` or `.` files and directories',
+      ],
       'an extensionless relative link': [
         'links-extensionless.md',
         linking('../../api-reference/form-props#onchange'),
@@ -334,6 +339,11 @@ describe('loadVersions', () => {
         'links-fragment.md',
         linking('#detect'),
         'the link `#detect` goes elsewhere from a row of the v7 guide page',
+      ],
+      'a relative image': [
+        'links-image.md',
+        entry({}, BODY.replace('## Verify\n\nSomething.', '## Verify\n\n![flow](img/flow.png)')),
+        'the link `img/flow.png` goes elsewhere from a row of the v7 guide page',
       ],
       'a link to a draft': ['links-draft.md', linking('../../draft.md'), 'which is a draft'],
       'a link to a missing doc': ['links-missing.md', linking('../../missing.md'), "which doesn't exist"],
