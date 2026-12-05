@@ -1975,18 +1975,27 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       meet(own, branch, merged, keyword);
     }
     // `mergeSchemas()` lets the branch's replace a boolean, and its `true` replace a schema or a tuple, where an item has
-    // to meet both. An `additionalItems` beside an `items` that is no tuple describes no item, so it is read as `true`,
-    // as is the field's beside no `items`, while the branch's beside none describes the items past the field's tuple. An
+    // to meet both. An `additionalItems` beside an `items` that is no tuple describes no item, so it is left out, as is
+    // the field's beside no `items`, while the branch's beside none describes the items past the field's tuple. An
     // `unevaluatedItems` is met alike where `branch` is `nested`, as neither then sees what the other's schema evaluates
     for (const keyword of [ITEMS_KEY, ADDITIONAL_ITEMS_KEY, ...(nested ? [UNEVALUATED_ITEMS_KEY] : [])]) {
-      const rests = [own, branch].map((schema): unknown => Reflect.get(schema, keyword));
-      if (rests.every((rest) => rest !== undefined) && rests.some((rest) => typeof rest === 'boolean')) {
-        const [ownRest, branchRest] = [own, branch].map((schema, at): unknown => {
-          const items: unknown = Reflect.get(schema, ITEMS_KEY);
-          const describesNone = !Array.isArray(items) && (at === 0 || items !== undefined);
-          return keyword === ADDITIONAL_ITEMS_KEY && describesNone ? true : rests[at];
-        });
-        Reflect.set(merged, keyword, metPosition(ownRest, branchRest));
+      const rests = [own, branch].map((schema, at): unknown => {
+        const items: unknown = Reflect.get(schema, ITEMS_KEY);
+        const describesNone = !Array.isArray(items) && (at === 0 || items !== undefined);
+        return keyword === ADDITIONAL_ITEMS_KEY && describesNone ? undefined : Reflect.get(schema, keyword);
+      });
+      if (rests.every((rest) => rest !== undefined)) {
+        if (rests.some((rest) => typeof rest === 'boolean')) {
+          Reflect.set(merged, keyword, metPosition(rests[0], rests[1]));
+        }
+      } else if (keyword === ADDITIONAL_ITEMS_KEY) {
+        // `mergeSchemas()` kept, or merged in, one that describes no item
+        const described = rests.find((rest) => rest !== undefined);
+        if (described === undefined) {
+          Reflect.deleteProperty(merged, keyword);
+        } else {
+          Reflect.set(merged, keyword, described);
+        }
       }
     }
     // `mergeSchemas()` replaces arrays, so each tuple position is met as an `items` describing every item is
