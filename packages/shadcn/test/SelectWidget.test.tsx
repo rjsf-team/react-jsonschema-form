@@ -623,6 +623,63 @@ describe('SelectWidget', () => {
     );
     expect(screen.getByRole('listbox')).toHaveAttribute('aria-label', '');
   });
+
+  // jsdom lays nothing out, so these check the classes that keep a long label inside the select's boxes
+  describe('holding a label with nowhere to break, longer than the select is wide', () => {
+    const label = `com.example.${'VeryLongEnumerationValueWithoutAnySpace'.repeat(3)}`;
+    const schema: RJSFSchema = { type: 'string', enum: [label, 'short'] };
+
+    test('cuts the label short with an ellipsis, in a trigger column that can shrink to nothing', () => {
+      render(<Form schema={schema} formData={label} validator={validator} />);
+
+      const trigger = screen.getByRole('combobox');
+      expect(trigger).toHaveClass('grid', 'grid-cols-[minmax(0,1fr)_auto]');
+      expect(within(trigger).getByText(label)).toHaveClass('truncate');
+    });
+
+    test('wraps the label inside the open list', async () => {
+      const user = userEvent.setup();
+      render(<Form schema={schema} formData={label} validator={validator} />);
+
+      await user.click(screen.getByRole('combobox'));
+
+      expect(within(screen.getByRole('option', { name: label })).getByText(label)).toHaveClass(
+        '[overflow-wrap:anywhere]',
+      );
+    });
+  });
+
+  // jsdom lays nothing out, so these check the classes that keep the trigger's layout under its caller's classes
+  describe('restyled by a className its caller passes', () => {
+    const renderTrigger = (className: string) => {
+      render(
+        <SelectWidget
+          {...makeWidgetMockProps({
+            className,
+            readonly: false,
+            value: 'a',
+            options: { enumOptions: [{ label: 'a', value: 'a' }] },
+          })}
+        />,
+      );
+      return screen.getByRole('combobox');
+    };
+
+    test('keeps the chevron at the far end when `flex` puts the trigger back on a flex row', () => {
+      const trigger = renderTrigger('flex');
+
+      expect(trigger).toHaveClass('flex');
+      expect(trigger).not.toHaveClass('grid');
+      expect(within(trigger).getByText('a')).toHaveClass('flex-1');
+    });
+
+    test('keeps the label and chevron centered when a taller padding leaves the trigger less height', () => {
+      const trigger = renderTrigger('py-3');
+
+      expect(trigger).toHaveClass('py-3', 'grid-rows-1');
+      expect(trigger).not.toHaveClass('py-2');
+    });
+  });
 });
 
 describe('multiple SelectWidget options', () => {

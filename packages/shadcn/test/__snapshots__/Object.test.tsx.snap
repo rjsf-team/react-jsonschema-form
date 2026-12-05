@@ -1863,13 +1863,13 @@ exports[`object fields > additionalProperties with a description, propertyNames 
                     aria-controls="_r_5_"
                     aria-expanded="false"
                     aria-haspopup="listbox"
-                    class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                     id="root_foo__key"
                     role="combobox"
                     type="button"
                   >
                     <span
-                      class="flex-1 line-clamp-1"
+                      class="flex-1 truncate"
                     >
                       foo
                     </span>
@@ -2805,13 +2805,13 @@ exports[`object fields > additionalProperties, propertyNames enum 1`] = `
                     aria-controls="_r_1_"
                     aria-expanded="false"
                     aria-haspopup="listbox"
-                    class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                     id="root_foo__key"
                     role="combobox"
                     type="button"
                   >
                     <span
-                      class="flex-1 line-clamp-1"
+                      class="flex-1 truncate"
                     >
                       foo
                     </span>
@@ -3010,13 +3010,13 @@ exports[`object fields > deprecated additionalProperties, propertyNames enum 1`]
                     aria-controls="_r_9_"
                     aria-expanded="false"
                     aria-haspopup="listbox"
-                    class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                     id="root_foo__key"
                     role="combobox"
                     type="button"
                   >
                     <span
-                      class="flex-1 line-clamp-1"
+                      class="flex-1 truncate"
                     >
                       foo
                     </span>
@@ -3582,13 +3582,13 @@ exports[`object fields > pure anyOf union, with no frame of its own beside the o
                 aria-expanded="false"
                 aria-haspopup="listbox"
                 aria-labelledby="root__label"
-                class="flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                class="grid h-9 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                 id="root__anyof_select"
                 role="combobox"
                 type="button"
               >
                 <span
-                  class="flex-1 line-clamp-1"
+                  class="flex-1 truncate"
                 >
                   Dog
                 </span>
