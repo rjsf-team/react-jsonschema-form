@@ -10,6 +10,7 @@ import {
   fieldPathFromList,
   fieldPathToId,
   fieldPathToList,
+  isObject,
   isPlainObject,
   logOnce,
   partId,
@@ -23,6 +24,7 @@ import type {
   GenericObjectType,
   StrictRJSFSchema,
   RJSFValidationError,
+  WarningId,
 } from '@rjsf/utils';
 
 import isDevelopment from '../isDevelopment.ts';
@@ -215,6 +217,16 @@ function focusForId(
   );
 }
 
+/** The props v6's `Form` read and v7's doesn't */
+const REMOVED_FORM_PROPS = [
+  'extraErrorsBlockSubmit',
+  'experimental_defaultFormStateBehavior',
+  'experimental_customMergeAllOf',
+  'experimental_componentUpdateStrategy',
+  'removeEmptyOptionalObjects',
+  '_internalFormWrapper',
+];
+
 /** Whether `value` is a native promise, from this realm or another, such as an iframe's `fetch()`. Only a promise keeps
  * the form pending: another thenable, such as a query builder, may run its request again on each `then()` call
  */
@@ -264,6 +276,8 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
   // attachment, since a form first rendered inside a hidden `<Activity>` runs no layout Effect until it is shown
   let isDetached = true;
   let isBothSeedsWarned = false;
+  // Development only: the v6 props and calls the form has warned of, by message
+  const warned = new Set<string>();
   // Development only: whether the last commit passed `formData`, and whether the form has warned of a change in that
   let wasFormDataPassed = initialProps.formData !== undefined;
   let isOwnershipWarned = false;
@@ -300,9 +314,16 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
     pendingSubmit = undefined;
     onPendingChange(false);
   };
-  // Each warning is limited to once per form by its own flag rather than by `logOnce()`'s page-wide dedupe, so a form
+  // Each warning is limited to once per form rather than by `logOnce()`'s page-wide dedupe, so a form
   // remounted with a `key`, or the next one with the same name, warns again
   const formLabel = () => `Form "${committedProps.id ?? rendered.registry.globalFormOptions.idPrefix}"`;
+  const warnOnce = (message: string, id: WarningId) => {
+    if (warned.has(message)) {
+      return;
+    }
+    logOnce(`${formLabel()}: ${message}`, { id, dedupe: false });
+    warned.add(message);
+  };
   const warnDroppedCall = (method: string) => {
     if (!isDevelopment || isDroppedCallWarned) {
       return;
@@ -1011,6 +1032,10 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
         warnDroppedCall('reset');
         return;
       }
+      // Shape alone can't prove an event, which is enough for a warning that changes nothing
+      if (isDevelopment && isObject(seed) && typeof seed.preventDefault === 'function') {
+        warnOnce('`reset()` was passed an event.', 'reset-seeded-with-event');
+      }
       const props = committedProps;
       const nextReset = seed !== undefined ? { seed } : resetSeed;
       const nextSeed = nextReset ? nextReset.seed : seedOf(props);
@@ -1180,6 +1205,26 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
         { id: 'form-data-both-seeds', dedupe: false },
       );
       isBothSeedsWarned = true;
+    },
+    /** Warns, once each, of props written for v6 that the form now reads as off or not at all. Called after each
+     * commit, in development only
+     */
+    warnIfV6Props: (props: FormProps<T, S, F>) => {
+      // Widened, since the props' type has none of these
+      const passed: Readonly<Record<string, unknown>> = { ...props };
+      for (const name of ['liveValidate', 'liveOmit']) {
+        if (typeof passed[name] === 'boolean') {
+          warnOnce(`boolean \`${name}\` is read as off.`, 'live-validate-boolean');
+        }
+      }
+      for (const name of REMOVED_FORM_PROPS) {
+        if (passed[name] !== undefined) {
+          warnOnce(`\`${name}\` is no longer read.`, 'removed-form-prop');
+        }
+      }
+      if (props.uiSchema?.['ui:rootFieldId'] !== undefined) {
+        warnOnce('`ui:rootFieldId` is no longer read.', 'ui-root-field-id-removed');
+      }
     },
     /** Warns, once, that the form went from being passed `formData` to being passed none, or the reverse, as React
      * warns of an input that changes between controlled and uncontrolled. Called after each commit, in development only
