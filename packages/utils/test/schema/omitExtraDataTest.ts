@@ -3467,7 +3467,7 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
       });
 
       const extraField: RJSFSchema = { type: 'string', title: 'Extra', default: 'dd', readOnly: true };
-      const keySpellings = (key: RJSFSchema): [string, RJSFSchema][] => [
+      const keySpellings = (key: RJSFSchema | boolean): [string, RJSFSchema][] => [
         ['a then', { ...when, then: { properties: { k: key } } }],
         ['an else', { if: { properties: { a: { const: 'y' } } }, else: { properties: { k: key } } }],
         ['a dependencies entry', { dependencies: { a: { properties: { k: key } } } }],
@@ -3669,7 +3669,7 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
 
       // The form renders an option's fields by the option alone, so the object's additionalProperties gives a key only
       // options declare nothing
-      it.each<[string, RJSFSchema]>([
+      it.each<[string, RJSFSchema | boolean]>([
         ['a schema of its own', string],
         ['true', true],
       ])("fills no default the object's additionalProperties declares into a key only an option gives %s", (_, key) => {

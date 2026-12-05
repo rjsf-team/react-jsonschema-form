@@ -1259,7 +1259,7 @@ describe('omitExtraData on submit', () => {
     },
   );
 
-  const branchKey = (key: RJSFSchema): RJSFSchema => ({
+  const branchKey = (key: RJSFSchema | boolean): RJSFSchema => ({
     if: { properties: { a: { const: 'x' } }, required: ['a'] },
     then: { properties: { k: key } },
   });
