@@ -34,7 +34,7 @@ const A: RJSFSchema = { title: 'A', properties: { a: { type: 'string' } } };
 const B: RJSFSchema = { title: 'B', properties: { b: { type: 'string' } } };
 const C: RJSFSchema = { title: 'C', properties: { c: { type: 'string' } } };
 const schema: RJSFSchema = { type: 'object', anyOf: [A, B], allOf: [{ anyOf: [A, C] }] };
-retrieveSchema(context, schema, schema).anyOf.map((option) => Object.keys(option.properties));
+createSchemaUtils(context, schema).retrieveSchema(schema).anyOf.map((option) => Object.keys(option.properties));
 // Before: [['a'], ['a', 'c'], ['b', 'a'], ['b', 'c']]. After: [['a'], ['b', 'c']]
 ```
 

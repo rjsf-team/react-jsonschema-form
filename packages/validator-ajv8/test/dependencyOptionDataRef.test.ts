@@ -4,7 +4,7 @@
  * another key of the data too, and then the check has to be made again for each row.
  */
 
-import { retrieveSchema } from '@rjsf/utils';
+import { createSchemaUtils } from '@rjsf/utils';
 import type { RJSFSchema } from '@rjsf/utils';
 
 import { customizeValidator } from '../src/index.ts';
@@ -25,7 +25,8 @@ describe('a dependency oneOf option whose declaration of the property reads anot
 
   it('is picked by that other key where the property holds the same value', () => {
     const validator = customizeValidator({ ajvOptionsOverrides: { $data: true } });
-    const keysOf = (data: object) => Object.keys(retrieveSchema({ validator }, schema, schema, data).properties ?? {});
+    const keysOf = (data: object) =>
+      Object.keys(createSchemaUtils({ validator }, schema).retrieveSchema(schema, data).properties ?? {});
 
     expect(keysOf({ kind: 'x', a: 'x' })).toContain('same');
     const other = keysOf({ kind: 'x', a: 'y' });

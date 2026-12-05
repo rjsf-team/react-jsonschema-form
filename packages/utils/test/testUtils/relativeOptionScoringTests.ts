@@ -1,5 +1,5 @@
-import { getFirstMatchingOption } from '../../src/index.ts';
 import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
+import { getFirstMatchingOption } from '../../src/schema/index.ts';
 
 export default function relativeOptionScoringTests(createValidator: () => ValidatorType): void {
   describe('scoring options with relative references', () => {

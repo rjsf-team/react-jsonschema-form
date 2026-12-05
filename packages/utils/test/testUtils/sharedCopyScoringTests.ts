@@ -1,5 +1,5 @@
-import { getFirstMatchingOption } from '../../src/index.ts';
 import type { GenericObjectType, RJSFSchema, ValidatorType } from '../../src/index.ts';
+import { getFirstMatchingOption } from '../../src/schema/index.ts';
 
 /** The levels of definitions `chainedDefinitions()` builds at which #5771 measured running out of memory */
 export const DEEP_CHAIN = 18;

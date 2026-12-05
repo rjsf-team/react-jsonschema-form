@@ -22,8 +22,8 @@ Without a `rootSchema`, the schema is its own root whatever the data. Before, a 
 A definition that merges a schema which merges it back in, taken as the root schema with no data, gives `{}` where it gave `undefined`. With `Pet = { type: 'object', properties: { petType: { type: 'string' } }, if: { properties: { petType: { const: 'cat' } } }, then: { $ref: Cat } }`, `Cat = { allOf: [{ $ref: Pet }, { type: 'object', properties: { hunts: { type: 'boolean' } } }] }` and a root `$ref` to `Cat`: before `undefined`, after `{}`. Update a check or test that expects `undefined`:
 
 ```diff
--expect(getDefaultFormState(context, { schema, rootSchema: schema })).toBeUndefined();
-+expect(getDefaultFormState(context, { schema, rootSchema: schema })).toEqual({});
+-expect(createSchemaUtils(context, schema).getDefaultFormState(schema)).toBeUndefined();
++expect(createSchemaUtils(context, schema).getDefaultFormState(schema)).toEqual({});
 ```
 
 ## Verify

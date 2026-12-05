@@ -271,6 +271,7 @@ Tests that expect such a throw need to catch the timer's error themselves; this 
 ### childFillOf&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns what the defaults hand the child at `key`, a property name or an item index, of the field `schema` describes, given `fill`, what they hand that field, see `FieldFill`.
+It is a method of the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns, which supplies the `SchemaContext` and the root schema, and not a function `@rjsf/utils` exports.
 The child inherits what the field's own fill hands it there: its default at `key`, and the value its `const` gives there, each read only once something reads it, so a field whose children are never judged is never filled.
 A property is required where `schema` lists it in `required`, and an item where its array is.
 Asked twice for the same child of the same fill and schema, it returns the same fill, so the field is filled once for all its children.
@@ -278,9 +279,7 @@ A form's components ask `registry.schemaUtils.childFillOf(schema, fill, key)`, w
 
 #### Parameters
 
-- context: SchemaContext&lt;S, F> - The `SchemaContext` the defaults are computed under
 - schema: S - The field's schema, already retrieved
-- rootSchema: S - The root schema, which `schema` is resolved against
 - fill: FieldFill - What the defaults hand the field
 - key: string | number - The property name or the item index of the child
 
@@ -290,17 +289,16 @@ A form's components ask `registry.schemaUtils.childFillOf(schema, fill, key)`, w
 
 ### constrainsAlike&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
-Says whether `newSchema` declares the same type, `const`, `enum` or constant options, `maxItems` and `default` as `oldSchema`, each `default` read as the value the defaults fill the field with under the `context`, given what they hand it on each side, see [`getFilledDefault()`](#getfilleddefaults-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype).
+Says whether `newSchema` declares the same type, `const`, `enum` or constant options, `maxItems` and `default` as `oldSchema`, each `default` read as the value the defaults fill the field with under the `SchemaContext`'s `defaultFormStateBehavior`, given what they hand it on each side, see [`getFilledDefault()`](#getfilleddefaults-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype).
+It is a method of the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns, which supplies the `SchemaContext` and the root schema, and not a function `@rjsf/utils` exports.
 A form's components ask `registry.schemaUtils.constrainsAlike(oldSchema, newSchema, oldFill, newFill)`, which passes the form's own `context`.
 A type guessed from the data (see `GUESSED_TYPE_FLAG`) describes the data rather than the schema, so it is read as no type.
 These are the constraints that decide whether a field the data holds as `undefined`, a clear, stays one across a schema change or gives way to the new schema's defaults, as `sanitizeDataForNewSchema()` and an `anyOf`/`oneOf` switch decide it.
 
 #### Parameters
 
-- context: SchemaContext&lt;S, F> - The `SchemaContext` whose `defaultFormStateBehavior` says which default fills the field
 - oldSchema: S - The field's schema before the change
 - newSchema: S - The field's schema after the change
-- rootSchema: S - The root schema, which `getFilledDefault()` resolves properties against
 - [oldFill={}]: FieldFill - What the defaults handed the field before the change, see `FieldFill`
 - [newFill={}]: FieldFill - What the defaults hand the field after the change
 
@@ -1371,14 +1369,13 @@ Gets the type of the field `SchemaField` renders a schema with its `ui:widget` b
 ### getFieldDefault&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the default the field `schema` describes takes before the defaults fill it out, given `fill`, what they hand it: its own `default`, the one its ancestors hand it and the `const` it takes, combined as `getDefaultFormState()` combines them, with the option it shows when it holds no data merged in, but not yet padded to `minItems` or filled in below.
+It is a method of the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns, which supplies the `SchemaContext` and the root schema, and not a function `@rjsf/utils` exports.
 It is what the field's fill hands its children, see [`childFillOf()`](#childfillofs-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype), and what a form fills out again under its uiSchema to tell a value its old defaults filled out.
 A form's components ask `registry.schemaUtils.getFieldDefault(schema, fill)`, which passes the form's own `context`.
 
 #### Parameters
 
-- context: SchemaContext&lt;S, F> - The `SchemaContext` whose `defaultFormStateBehavior` the defaults are computed under
 - schema: S - The field's schema, already retrieved
-- rootSchema: S - The root schema, which `schema` is resolved against
 - [fill={}]: FieldFill - What the defaults hand the field, see `FieldFill`
 
 #### Returns
@@ -1388,6 +1385,7 @@ A form's components ask `registry.schemaUtils.getFieldDefault(schema, fill)`, wh
 ### getFilledDefault&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the value `getDefaultFormState()` fills the field `schema` describes with when the field holds no data, given `fill`, what the defaults hand it, see `FieldFill`.
+It is a method of the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns, which supplies the `SchemaContext` and the root schema, and not a function `@rjsf/utils` exports.
 It is the fill's own value, so it follows every rule of the fill: an ancestor's `const` over the field's own `default`, `nestedDefaultsPrecedence` between two `default`s, the `anyOf`/`oneOf` option the field shows when it holds no data, the defaults its own properties and items declare, a `minItems` fill, and what `allOf`, `if` and `dependencies` give it under the context's settings.
 A schema `retrieveSchema()` handed out is filled as it reads, with the conditions, `dependencies` and options it merged for the data it was retrieved for.
 A property, see `FieldFill.isProperty`, is filled only where `emptyObjectFields` lets the defaults write it there: none is under `'skipDefaults'`, and under `'populateRequiredDefaults'` only one whose object is required, or that is required itself where its object is the root, and a value other than an object only where it is required as well.
@@ -1397,9 +1395,7 @@ A form's components ask `registry.schemaUtils.getFilledDefault(schema, fill)`, w
 
 #### Parameters
 
-- context: SchemaContext&lt;S, F> - The `SchemaContext` whose `defaultFormStateBehavior` the defaults are computed under
 - schema: S - The field's schema, already retrieved
-- rootSchema: S - The root schema, which `schema` is resolved against
 - [fill={}]: FieldFill - What the defaults hand the field, see `FieldFill`
 
 #### Returns
@@ -3917,9 +3913,22 @@ const defaults = getDefaultFormState(context, { schema, formData, rootSchema });
 
 `getDefaultFormState()` takes the rest of its parameters as a props object, since so many of them are optional; the others keep theirs positional.
 
+Each function in this group that is also a method of `SchemaUtilsType` is deprecated, and kept through v7.
+Except for `getDisplayLabel()`, whose method is deprecated with it, call the method on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns, which holds the `SchemaContext` and the `rootSchema`, so the method takes neither.
+A form's components read that `SchemaUtilsType` from `registry.schemaUtils`.
+`getUiRequiredErrorSchema()`, listed in this group, is such a method alone: `@rjsf/utils` exports no function of that name.
+
+```ts
+const schemaUtils = createSchemaUtils(context, rootSchema);
+
+const resolvedSchema = schemaUtils.retrieveSchema(schema, formData);
+const defaults = schemaUtils.getDefaultFormState(schema, formData);
+```
+
 ### findFieldInSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Finds the field at the given path within the root or a nested `schema` node, following `oneOf` / `anyOf` using `formData` where needed. At each key of the path, a property declared beside a `oneOf` / `anyOf` is found before its options are, and a key no property declares is found through a `patternProperties` or `additionalProperties` subschema. An index of an array finds the item the array renders there, from `items`, `prefixItems`, `additionalItems` or the `unevaluatedItems` of a tuple, which is never required. Each step is read as the form renders it, with its `$ref`, `allOf` and the `if`/`then` its data meets merged in, and an array's `items` met with those of its selected option. An `additionalProperties: true` describes no field, so it finds nothing. A list of keys can name a property keyed `''`, as `['p', '']` does, while an empty segment of a dotted path, as `'p.'` leaves, finds nothing. If nothing matches the path, `{ field: undefined, isRequired: undefined }` is returned. When a leaf is found, the result includes whether that leaf is required under its parent.
+Deprecated, and kept through v7: call `findFieldInSchema()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
 
 #### Parameters
 
@@ -3936,6 +3945,7 @@ Finds the field at the given path within the root or a nested `schema` node, fol
 ### findSelectedOptionInXxxOf&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Finds the option of `schema['any/oneOf']` a field renders for `formData`, among the options `schema` retrieved for the data hands out, so an option beside an object rendering its own field leaves the data's extra keys to that field.
+Deprecated, and kept through v7: call `findSelectedOptionInXxxOf()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
 With a discriminator, it is the option whose `properties[discriminator].default` or `.const` matches the `formData[discriminator]` value, or whose `.enum` holds it, as `getClosestMatchingOption()` reads it, and no matching value has nothing selected. Among several options holding that value, it is the one `getClosestMatchingOption()` picks for the data.
 With no discriminator, it is the option [`getClosestMatchingOption()`](#getclosestmatchingoptiont--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) picks for the data, as `MultiSchemaField` picks it, since no one property's value can tell the options apart. A tie goes to the first option the data matches, or to the first option when the data matches none, since the one a user picked isn't visible from the schema.
 
@@ -3955,6 +3965,7 @@ With no discriminator, it is the option [`getClosestMatchingOption()`](#getclose
 ### getDefaultFormState&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the superset of `formData` that includes the given set updated to include any missing fields that have computed to have defaults provided in the `schema`.
+Deprecated, and kept through v7: call `getDefaultFormState()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
 
 #### Parameters
 
@@ -3978,6 +3989,7 @@ Known limitation: a required field whose `oneOf`/`anyOf` lists sit only in its `
 ### getClosestMatchingOption&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Determines which of the given `options` provided most closely matches the `formData`.
+Deprecated, and kept through v7: call `getClosestMatchingOption()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
 An option whose discriminator property's `const` or `enum` holds the data's value wins outright where no later option's holds it too; where several do, such as the options a merge of lists builds from one option, only those are matched, each as a whole. Otherwise the one option the data matches is returned when exactly one does.
 Otherwise the options the data matches, or all of them (all those holding the discriminator value, where several do) when it matches none, are the candidates, and the one scoring best is returned.
 A tie among options the data matches goes to the one holding each key its scope requires and taking the most keys the data holds, whether its `properties` name them or its `patternProperties`, `additionalProperties` or `unevaluatedProperties` allow them. Only the option's unconditional `properties` name a key: one that only an applying `then`, `else` or `dependencies` schema's `properties` declare counts for nothing, while the extra keys such a schema's `patternProperties`, `additionalProperties` or `unevaluatedProperties` take count. A tied `selectedOption` written in the list keeps the tie, and one a merge of lists built, as a `then` list merged with the field's own builds its pairs or a `customMergeAllOf` merges two or more lists an `allOf` brings together, keeps it only where it ranks as well. Any other tie goes to the `selectedOption` when it is a candidate and to the first candidate otherwise, so an option the data does not match is never returned while another matches it.
@@ -4029,6 +4041,7 @@ An `object` or `array` schema whose `anyOf`/`oneOf` is a list of constants rende
 ### getFromSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Reads the value at `path` within a schema, additionally retrieving `$ref`s as needed to resolve schemas containing potentially nested `$ref`s.
+Deprecated, and kept through v7: call `getFromSchema()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
 The `path` accepts a [`SchemaFieldPath`](#types) (dotted string or `FieldPathList`-style segment array).
 
 #### Parameters
@@ -4046,6 +4059,7 @@ The `path` accepts a [`SchemaFieldPath`](#types) (dotted string or `FieldPathLis
 ### getFirstMatchingOption&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Given the `formData` and list of `options`, attempts to find the index of the first option that matches the data.
+Deprecated, and kept through v7: call `getFirstMatchingOption()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
 Always returns the first option if there is nothing that matches.
 Each option is matched as the subschema of the root it stands for — the option itself, or the one [`retrieveSchema()`](#retrieveschemat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) handed it out for — and as JSON Schema reads it, so the validator is handed a `{ $ref }` naming where the option sits in the root.
 An object option is matched more strictly than it describes itself: the data has to hold a key the option declares, a key named by the `properties` or `patternProperties` of the option, of its `$ref` target, its `allOf` entries, its `then`/`else` or its `dependencies` or `dependentSchemas` schemas, which is checked without the validator.
@@ -4077,13 +4091,12 @@ The property is read from every declaration of it that applies whatever the data
 ### getUiRequiredErrorSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Walks the `rootSchema`, resolved node by node against `formData` exactly as `SchemaField` does while rendering, and the `uiSchema`, resolved through `ui:definitions` the same way, returning an `ErrorSchema` carrying a required error for every field marked [`ui:required`](./uiSchema.md#required) whose value is missing, which for an array rendered as one widget, such as a group of checkboxes or a multiple select, includes `[]`.
+It is a method of the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns, which supplies the `SchemaContext` and the root schema, and not a function `@rjsf/utils` exports.
 The schema handed to the validator is left untouched, so this behaves identically on the submit and live-validation paths and with a precompiled validator, which cannot be given a schema the compile step never saw.
 `registry.schemaUtils.getUiRequiredErrorSchema(uiSchema, formData, uiSchemaDefinitions, globalUiOptions, formContext, fieldState)` passes the form's own `context` and `rootSchema`, and its `formData` is optional.
 
 #### Parameters
 
-- context: SchemaContext&lt;S, F> - The `SchemaContext` that will be forwarded to all the APIs
-- rootSchema: S - The root schema to walk
 - uiSchema: UiSchema&lt;T, S, F> | undefined - The uiSchema the `ui:required` flags are read from
 - formData: T | undefined - The current formData, whose missing values the errors are raised for
 - [uiSchemaDefinitions=uiSchema['ui:definitions']]: UiSchemaDefinitions&lt;S, F> - The `ui:definitions` a `$ref`'d uiSchema is resolved through
@@ -4098,6 +4111,7 @@ The schema handed to the validator is left untouched, so this behaves identicall
 ### isFilesArray&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Checks to see if the `schema` and `uiSchema` combination represents an array of files, either because the uiSchema asks for the `files` widget by name or because the schema's `items` resolve to a string of `data-url` format.
+Deprecated, and kept through v7: call `isFilesArray()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
 The `items` beside `prefixItems` describe only the items past the tuple, so a `prefixItems` tuple is an array of files only where the uiSchema asks for the `files` widget.
 
 #### Parameters
@@ -4114,6 +4128,7 @@ The `items` beside `prefixItems` describe only the items past the tuple, so a `p
 ### isMultiSelect&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Checks to see if the `schema` combination represents a multi-select.
+Deprecated, and kept through v7: call `isMultiSelect()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
 A `prefixItems` tuple never does, since the `items` beside it describe only the items past the tuple.
 The `items` are retrieved with no form data, so where their `type` allows neither an object nor an array, an `enum` a `then` or `else` gives them counts only under an `if` of `true`, `false`, `{}` or a `$ref` to one, which every value gives the same answer; an `if` a value decides picks neither branch, so the array's widget does not change as its items do.
 
@@ -4130,6 +4145,7 @@ The `items` are retrieved with no form data, so where their `type` allows neithe
 ### isSelect&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Checks to see if the `schema` combination represents a select: an `enum`, empty or not, or a non-empty `anyOf`/`oneOf` whose options are all constants (see `isConstantOptionList()`).
+Deprecated, and kept through v7: call `isSelect()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
 When the schema has both keywords, `anyOf` is the one checked (see `getXxxOfKey()`), as it is in `optionsList()`.
 The schema is retrieved with no form data, so where its `type` allows neither an object nor an array, an `enum` or options a `then` or `else` gives it count only under an `if` of `true`, `false`, `{}` or a `$ref` to one.
 
@@ -4146,6 +4162,7 @@ The schema is retrieved with no form data, so where its `type` allows neither an
 ### retrieveSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Retrieves the schema of one field: the `schema` with its own `$ref`, `allOf`, `if`/`then`/`else`, `dependencies` and the patterns its properties match merged in for the `rawFormData`, and the additional properties of that data stubbed among its `properties`.
+Deprecated, and kept through v7: call `retrieveSchema()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
 A `dependentRequired` is read as the `dependencies` entries that list keys and a `dependentSchemas` as those that hold schemas, here and wherever a utility reads `dependencies`.
 An entry that is applied is merged in and left out of its keyword, and no `dependencies` is left on the schema returned.
 An entry of `dependentRequired` or `dependentSchemas` keyed by a property that the schema holding the entry doesn't declare is not applied, as under `dependencies`, and stays under its keyword while the data holds that key, so a validator that knows the keyword still applies it when it validates that data against the schema returned.
@@ -4190,6 +4207,7 @@ Any keyword that asserts nothing, such as an annotation, an identifier, `$defs`,
 ### omitExtraData&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Takes a schema and formData and returns a copy of the formData with any fields not defined in the schema removed.
+Deprecated, and kept through v7: call `omitExtraData()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
 This is useful for ensuring that only data that is relevant to the schema is preserved.
 Objects with `additionalProperties` keyword set to `true` will not have their extra fields removed.
 An object's shown `anyOf`/`oneOf` option is read as its field renders it, retrieved for the data with its `allOf`, `if`/`then` and `dependencies` merged in, and the object's extra keys are judged once, as the one field taking them renders them: by the object's and the option's extra-key keywords joined, or, where the option offers options of its own, by that option's field, which takes them in the object's place.
@@ -4230,7 +4248,7 @@ const formData = {
   },
 };
 
-const filteredFormData = omitExtraData({ validator }, schema, schema, formData);
+const filteredFormData = createSchemaUtils({ validator }, schema).omitExtraData(schema, formData);
 console.log(filteredFormData);
 /*
 {
@@ -4262,6 +4280,7 @@ An optional object whose filtered content is all empty is pruned, and an `anyOf`
 ### sanitizeDataForNewSchema&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Sanitize the `data` associated with the `oldSchema` so it is considered appropriate for the `newSchema`.
+Deprecated, and kept through v7: call `sanitizeDataForNewSchema()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
 If the new schema does not contain any properties, then `undefined` is returned to clear an object.
 Scalar `data` is returned as it is where the new schema declares a type that allows it, or none beside constant options, and its `const`, `enum` or constant options, if it declares any, list it, and, for a string, a new date or time `format` can show it (see [`formatChangeClears()`](#formatchangeclears)).
 Due to the nature of schemas, this sanitization happens recursively for nested objects of data.
@@ -4293,7 +4312,7 @@ A property cleared this way, by the new `const`, its `enum` or a `readOnly` `def
 
 ## Schema utils creation function
 
-### createSchemaUtils&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### createSchemaUtils&lt;T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#createschemautils}
 
 Creates a `SchemaUtilsType` interface that is based around the given `context` and `rootSchema` parameters.
 The resulting interface implementation will forward the `context` and `rootSchema` to all the wrapped APIs, among them `allowsAdditionalProperties(schema)`, `canExpand(schema, uiSchema, formData)`, `constrainsAlike(oldSchema, newSchema, oldFill, newFill)`, `childFillOf(schema, fill, key)`, `getFieldDefault(schema, fill)` and `getFilledDefault(schema, fill)`.

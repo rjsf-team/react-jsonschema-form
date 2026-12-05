@@ -1,4 +1,4 @@
-import { createSchemaUtils, retrieveSchema } from '@rjsf/utils';
+import { createSchemaUtils } from '@rjsf/utils';
 import type { RJSFSchema } from '@rjsf/utils';
 
 import { compileSchemaValidatorsCode } from '../src/compileSchemaValidators.ts';
@@ -103,7 +103,10 @@ describe('the errors of a precompiled validator handed its root resolved for the
     };
     const validator = createPrecompiledValidator(loadModule(compileSchemaValidatorsCode(schema)), schema);
     const formData = { q: { x: 'x' } };
-    const { errors } = validator.validateFormData(formData, retrieveSchema({ validator }, schema, schema, formData));
+    const { errors } = validator.validateFormData(
+      formData,
+      createSchemaUtils({ validator }, schema).retrieveSchema(schema, formData),
+    );
     expect(errors).toContainEqual(expect.objectContaining({ property: '.q.x', title: 'X' }));
   });
 });

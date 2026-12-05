@@ -1,10 +1,10 @@
+import { createSchemaUtils, getDisplayLabel } from '../src/index.ts';
+import type { DefaultFormStateBehavior, RJSFSchema, SchemaContext, SchemaUtilsType } from '../src/index.ts';
 import {
-  createSchemaUtils,
   findFieldInSchema,
   findSelectedOptionInXxxOf,
   getClosestMatchingOption,
   getDefaultFormState,
-  getDisplayLabel,
   getFromSchema,
   getUiRequiredErrorSchema,
   isFilesArray,
@@ -13,8 +13,7 @@ import {
   omitExtraData,
   retrieveSchema,
   sanitizeDataForNewSchema,
-} from '../src/index.ts';
-import type { DefaultFormStateBehavior, RJSFSchema, SchemaContext, SchemaUtilsType } from '../src/index.ts';
+} from '../src/schema/index.ts';
 import shallowAllOfMerge from '../src/schema/shallowAllOfMerge.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';
 

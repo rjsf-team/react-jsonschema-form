@@ -1,14 +1,9 @@
 import {
   createSchemaUtils,
   ErrorSchemaBuilder,
-  getDefaultFormState,
-  getFirstMatchingOption,
   getValidationTarget,
-  isMultiSelect,
   isSchemaObject,
-  isSelect,
   noop,
-  retrieveSchema,
   ROOT_SCHEMA_PREFIX,
   SHARED_COPY_ID,
 } from '@rjsf/utils';
@@ -508,9 +503,9 @@ describe('AJV8Validator', () => {
           then: { properties: { t: { type: 'string', default: 't' } } },
           else: { properties: { e: { type: 'string', default: 'e' } } },
         };
-        const defaults = getDefaultFormState(
-          { validator: new AJV8Validator({}) },
-          { schema: rootSchema, rootSchema, formData: { k: 'x' } },
+        const defaults = createSchemaUtils({ validator: new AJV8Validator({}) }, rootSchema).getDefaultFormState(
+          rootSchema,
+          { k: 'x' },
         );
         expect(defaults).toEqual({ k: 'x', t: 't' });
       });
@@ -545,9 +540,10 @@ describe('AJV8Validator', () => {
       };
 
       it('resolves the $ref against the option it augments, which the derived $id keeps as its base', () => {
-        const retrieved = pickOptions.map((option) => retrieveSchema({ validator }, option, rootSchema, {}));
+        const schemaUtils = createSchemaUtils({ validator }, rootSchema);
+        const retrieved = pickOptions.map((option) => schemaUtils.retrieveSchema(option, {}));
 
-        expect(getFirstMatchingOption({ validator }, { x: 'ab' }, retrieved, rootSchema)).toBe(1);
+        expect(schemaUtils.getFirstMatchingOption({ x: 'ab' }, retrieved)).toBe(1);
       });
     });
     describe('scoring an option whose $id is the base of a relative $ref to a schema beside the root', () => {
@@ -570,7 +566,9 @@ describe('AJV8Validator', () => {
             return ajv;
           },
         });
-        expect(getFirstMatchingOption({ validator: withExt }, { s: 'abcd' }, options, rootSchema)).toBe(1);
+        expect(
+          createSchemaUtils({ validator: withExt }, rootSchema).getFirstMatchingOption({ s: 'abcd' }, options),
+        ).toBe(1);
         expect(withExt.isValid(options[1], { s: 'ab' }, rootSchema)).toBe(false);
       });
     });
@@ -4284,7 +4282,7 @@ describe('the parts an option scoring copy holds once', () => {
     const copyRefs = () => Object.keys(validator.ajv.refs).filter((ref) => ref.includes(SHARED_COPY_ID));
     const match = (levels: number) => {
       const { root, options } = chainedDefinitions(levels);
-      getFirstMatchingOption({ validator }, { v: {} }, options, root);
+      createSchemaUtils({ validator }, root).getFirstMatchingOption({ v: {} }, options);
     };
 
     match(2);
@@ -4397,8 +4395,9 @@ describe('an if a custom keyword decides', () => {
 
   it('merges the branch the validator picks for the data', () => {
     const schema: RJSFSchema = { type: 'number', if: isEven, then: { title: 'Even' }, else: { title: 'Odd' } };
-    expect(retrieveSchema({ validator }, schema, schema, 3).title).toBe('Odd');
-    expect(retrieveSchema({ validator }, schema, schema, 4).title).toBe('Even');
+    const schemaUtils = createSchemaUtils({ validator }, schema);
+    expect(schemaUtils.retrieveSchema(schema, 3).title).toBe('Odd');
+    expect(schemaUtils.retrieveSchema(schema, 4).title).toBe('Even');
   });
 
   it('fills the branch the validator picks for the default', () => {
@@ -4406,7 +4405,7 @@ describe('an if a custom keyword decides', () => {
       type: 'object',
       properties: { n: { type: 'number', default: 3, if: isEven, then: { const: 100 } } },
     };
-    expect(getDefaultFormState({ validator }, { schema })).toEqual({ n: 3 });
+    expect(createSchemaUtils({ validator }, schema).getDefaultFormState(schema)).toEqual({ n: 3 });
   });
 });
 
@@ -4419,7 +4418,7 @@ describe('an if a number format decides', () => {
     ['an inherited default', { type: 'object', default: { x: 1e12 }, properties: { x } }],
     ['the default of the option it shows', { type: 'object', properties: { x: { ...x, anyOf: [{ default: 1e12 }] } } }],
   ])('checks it against %s', (_name, schema) => {
-    expect(getDefaultFormState({ validator }, { schema })).toEqual({ x: 1e12 });
+    expect(createSchemaUtils({ validator }, schema).getDefaultFormState(schema)).toEqual({ x: 1e12 });
   });
 });
 
@@ -4434,15 +4433,16 @@ describe('a constant if of a field holding no value (#5916)', () => {
   ])('decides %s by its constant, so the branch its enum is in makes a select', (_name, conditional) => {
     const items: RJSFSchema = { type: 'string', ...conditional };
     const array: RJSFSchema = { type: 'array', uniqueItems: true, items };
-    expect(isMultiSelect({ validator }, array)).toBe(true);
-    expect(isSelect({ validator }, items)).toBe(true);
-    expect(retrieveSchema({ validator }, items, items).enum).toEqual(['a', 'b']);
+    expect(createSchemaUtils({ validator }, array).isMultiSelect(array)).toBe(true);
+    expect(createSchemaUtils({ validator }, items).isSelect(items)).toBe(true);
+    expect(createSchemaUtils({ validator }, items).retrieveSchema(items).enum).toEqual(['a', 'b']);
   });
 
   it("leaves out the enum a then gives an array's items under an if a value decides, as the items are retrieved with no data", () => {
     const items: RJSFSchema = { type: 'string', if: { minLength: 1 }, ...enumThen };
-    expect(isMultiSelect({ validator }, { type: 'array', uniqueItems: true, items })).toBe(false);
-    expect(retrieveSchema({ validator }, items, items, 'a').enum).toEqual(['a', 'b']);
+    const unique: RJSFSchema = { type: 'array', uniqueItems: true, items };
+    expect(createSchemaUtils({ validator }, unique).isMultiSelect(unique)).toBe(false);
+    expect(createSchemaUtils({ validator }, items).retrieveSchema(items, 'a').enum).toEqual(['a', 'b']);
   });
 
   it.each<[string, RJSFSchema]>([
@@ -4452,8 +4452,9 @@ describe('a constant if of a field holding no value (#5916)', () => {
   ])("renders and fills the branch %s picks for an empty field, the branch's default", (_name, conditional) => {
     const field: RJSFSchema = { type: 'string', ...conditional };
     const schema: RJSFSchema = { type: 'object', properties: { s: field } };
-    expect(retrieveSchema({ validator }, field, schema).title).toBe('T');
-    expect(getDefaultFormState({ validator }, { schema })).toEqual({ s: 'x' });
+    const schemaUtils = createSchemaUtils({ validator }, schema);
+    expect(schemaUtils.retrieveSchema(field).title).toBe('T');
+    expect(schemaUtils.getDefaultFormState(schema)).toEqual({ s: 'x' });
   });
 });
 
@@ -4467,11 +4468,12 @@ describe('an if of a field holding NaN (#5916)', () => {
   };
 
   it('reads the NaN as an empty field on the render and the defaults paths alike', () => {
-    const retrieved = retrieveSchema({ validator }, n, n, Number.NaN);
+    const retrieved = createSchemaUtils({ validator }, n).retrieveSchema(n, Number.NaN);
     expect(retrieved.title).toBeUndefined();
     expect(retrieved.default).toBeUndefined();
-    expect(getDefaultFormState({ validator }, { schema: n, formData: Number.NaN })).toBeNaN();
-    expect(getDefaultFormState({ validator }, { schema: { type: 'object', properties: { n } } })).toEqual({});
+    expect(createSchemaUtils({ validator }, n).getDefaultFormState(n, Number.NaN)).toBeNaN();
+    const parent: RJSFSchema = { type: 'object', properties: { n } };
+    expect(createSchemaUtils({ validator }, parent).getDefaultFormState(parent)).toEqual({});
   });
 });
 
@@ -4498,7 +4500,10 @@ describe('AJV8Validator naming the errors of a form root resolved for the data, 
     for (const x of ['x', 'xx', 'x', 'xx']) {
       const formData = { a: 'a', p: { x } };
       validator.isValid(option, formData.p, root);
-      const { errors } = validator.validateFormData(formData, retrieveSchema({ validator }, root, root, formData));
+      const { errors } = validator.validateFormData(
+        formData,
+        createSchemaUtils({ validator }, root).retrieveSchema(root, formData),
+      );
       expect(errors).toContainEqual(expect.objectContaining({ property: '.p.x', title: 'X' }));
     }
     expect(removeSchema).not.toHaveBeenCalled();
@@ -4520,7 +4525,10 @@ describe('AJV8Validator naming the errors of a form root resolved for the data, 
       const formData = { a, p: { x: 'x' } };
       validator.isValid(option, formData.p, root);
       validator.isValid(other, formData.p, root);
-      const { errors } = validator.validateFormData(formData, retrieveSchema({ validator }, root, root, formData));
+      const { errors } = validator.validateFormData(
+        formData,
+        createSchemaUtils({ validator }, root).retrieveSchema(root, formData),
+      );
       expect(errors).toContainEqual(expect.objectContaining({ property: '.p.x', title: 'X' }));
     };
     round('x');
