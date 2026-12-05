@@ -17135,22 +17135,24 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
 
       it.each<[string, RJSFSchema, unknown[]]>([
         [
-          "a then's",
+          "a then's additionalItems: false beside an items that is no tuple",
           { items: [{ type: 'string', default: 'd' }], if: true, then: { items: true, additionalItems: false } },
           ['d', undefined, undefined],
         ],
         [
-          "the field's",
+          "the field's additionalItems: false beside an items that is no tuple",
           { items: { type: 'string' }, additionalItems: false, if: true, then: { items: [{}] } },
           [undefined, undefined, undefined],
         ],
-      ])(
-        'pads minItems past a met tuple %s additionalItems: false beside an items that is no tuple leaves open',
-        (_, declared, expected) => {
-          const schema: RJSFSchema = { type: 'array', minItems: 3, ...declared };
-          expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual(expected);
-        },
-      );
+        [
+          "a then's additionalItems: false beside no items",
+          { items: [{ type: 'string', default: 'd' }], if: true, then: { additionalItems: false } },
+          ['d', undefined, undefined],
+        ],
+      ])('pads minItems past a met tuple %s leaves open', (_, declared, expected) => {
+        const schema: RJSFSchema = { type: 'array', minItems: 3, ...declared };
+        expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual(expected);
+      });
 
       it('pads minItems with the items default beside an empty prefixItems', () => {
         const schema: RJSFSchema = {
