@@ -410,7 +410,7 @@ Declare a template label under the field's own key rather than through `fieldDef
 />
 ```
 
-A replacement `FallbackField` is planned as `@rjsf/core`'s, so without the fallback UI it draws the field's title and description itself, as `@rjsf/core`'s does above the unsupported-field template: neither the template nor a `presentation` declaration draws them for it.
+A replacement `FallbackField` is presented as `@rjsf/core`'s is: without the fallback UI it draws the field's title and description itself, as `@rjsf/core`'s does above the unsupported-field template, since neither the template nor a `presentation` declaration draws them for it.
 
 ### Field props
 

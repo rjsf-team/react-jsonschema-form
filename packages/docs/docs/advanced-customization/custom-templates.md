@@ -16,12 +16,10 @@ To understand how Fields, Templates, and Widgets work together, consider how a r
 - 📐 **Custom Template (Framing & Layout):** The structural scaffolding. Determines _where_ elements sit relative to each other—arranging titles, descriptions, error banners, and the input slot. It doesn't care what the input control looks like.
 - 🎛️ **Custom Widget (Fixture / Appliance):** The interactive leaf control the user actually touches—the light switch, faucet, text input, toggle, or date picker. It only takes a value and fires change, focus and blur events.
 
-In version 5, all existing `templates` were consolidated into a new `TemplatesType` interface that is provided as part of the `Registry`.
-They can also be overloaded globally on the `Form` via the `templates` prop as well as per-field through the `uiSchema`.
-Further, many new templates were added or repurposed from existing `widgets` and `fields` in an effort to simplify the effort needed by theme authors to build new and/or maintain current themes.
-These new templates can also be overridden by individual users to customize the specific needs of their application.
-A special category of templates, `ButtonTemplates`, were also added to support the easy replacement of the `Submit` button on the form, the `Add` and `Remove` buttons associated with `additionalProperties` and `patternProperties` on objects and elements of arrays, the `Move up` and `Move down` buttons used for reordering arrays, and the `Copy` button that duplicates an array item.
-Version 6 added the `Clear` button that empties a text input.
+The `templates` are described by the `TemplatesType` interface and provided as part of the `Registry`.
+They can be overridden globally on the `Form` via the `templates` prop as well as per-field through the `uiSchema`.
+Templates hold the layout that would otherwise sit inside `widgets` and `fields`, so a theme or an application can restyle it without rewriting a field.
+A special category of templates, `ButtonTemplates`, replaces the `Submit` button on the form, the `Add` and `Remove` buttons associated with `additionalProperties` and `patternProperties` on objects and elements of arrays, the `Move up` and `Move down` buttons used for reordering arrays, the `Copy` button that duplicates an array item, and the `Clear` button that empties a text input.
 This category, unlike the others, can only be overridden globally via the `templates` prop on `Form`.
 
 Below is the table that lists all the `templates`, their props interface, their `uiSchema` name and from where they originated in the previous version of RJSF:
