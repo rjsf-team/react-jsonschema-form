@@ -1,6 +1,6 @@
 {
   "name": "@rjsf/chakra-ui",
-  "version": "7.0.0-beta.2",
+  "version": "7.0.0-beta.3",
   "description": "Chakra UI theme, fields, and widgets for react-jsonschema-form",
   "main": "lib/index.js",
   "typings": "lib/index.d.ts",
@@ -63,7 +63,7 @@
   "dependencies": {
     "@emotion/cache": "^11.14.0",
     "@emotion/weak-memoize": "^0.4.0",
-    "lucide-react": "^1.85.0",
+    "lucide-react": "^1.87.0",
     "react-icons": "^5.7.0"
   }
 }

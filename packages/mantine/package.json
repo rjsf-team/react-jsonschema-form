@@ -1,6 +1,6 @@
 {
   "name": "@rjsf/mantine",
-  "version": "7.0.0-beta.2",
+  "version": "7.0.0-beta.3",
   "main": "lib/index.js",
   "typings": "lib/index.d.ts",
   "type": "module",
@@ -34,9 +34,9 @@
     "react": ">=19.2"
   },
   "devDependencies": {
-    "@mantine/core": "^9.8.3",
-    "@mantine/dates": "^9.8.3",
-    "@mantine/hooks": "^9.8.3",
+    "@mantine/core": "^9.9.0",
+    "@mantine/dates": "^9.9.0",
+    "@mantine/hooks": "^9.9.0",
     "@rjsf/core": "workspace:^",
     "@rjsf/snapshot-tests": "workspace:^",
     "@rjsf/utils": "workspace:^",

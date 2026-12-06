@@ -1,6 +1,6 @@
 {
   "name": "@rjsf/docs",
-  "version": "7.0.0-beta.2",
+  "version": "7.0.0-beta.3",
   "private": true,
   "scripts": {
     "docusaurus": "docusaurus",
