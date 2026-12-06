@@ -2914,7 +2914,7 @@ An option is labelled with the first of its names. One with no name is labelled 
 
 - schema: S - The schema from which to extract the options list
 - [uiSchema]: UiSchema&lt;T, S, F> - The optional uiSchema from which to get alternate labels for the options
-- [fallbackLabel]: (value: unknown) => string | undefined - Labels an option that has no name. It is called once for each such option, before `ui:enumOrder` drops any, and for no other option. An option it returns `undefined` for is labelled with its value
+- [fallbackLabel]: (value: unknown) => string | undefined - Labels an option that has no name. It is called once for each such option, before `ui:enumOrder` drops any, and for no other option, with the value that labels the option, as above, when it returns `undefined`
 
 #### Returns
 

@@ -53,8 +53,8 @@ function applyEnumOrder<S extends StrictRJSFSchema = RJSFSchema>(
  * @param schema - The schema from which to extract the options list
  * @param [uiSchema] - The optional uiSchema from which to get alternate labels for the options
  * @param [fallbackLabel] - Labels an option that has no name. It is called once for each such option, before
- *        `ui:enumOrder` drops any, and for no other option. An option it returns `undefined` for is labelled with its
- *        value
+ *        `ui:enumOrder` drops any, and for no other option, with the value that labels the option, as above, when it
+ *        returns `undefined`
  * @returns - The list of options from the schema, or `undefined` when it has none, including when its `anyOf`/`oneOf`
  *        options are not all constants and no selector field names where their values are
  */
