@@ -9677,6 +9677,7 @@ A tuple a `then`, `else` or `dependencies` schema declares replaced the array's 
 
 - In your schema: an array field with a tuple, `items` as a list or `prefixItems`, and a `then`, `else` or `dependencies` schema declaring a shorter tuple for it under the same keyword, on the field or on a parent object, as `then: { properties: { p: { items: [{ title: 'Short name' }] } } }`.
 - In your schema: such a field with `additionalItems`, or `items` beside `prefixItems`, whose branch declares a longer tuple than the field's own, on the field or on a parent object, as `then: { items: [{}, { title: 'Width' }] }` for a field with one position.
+- In your schema: an array field with a tuple whose `additionalItems`, or `items` beside `prefixItems`, a branch declares too, with a `true` or `false` on either side, as `then: { additionalItems: { minimum: 5 } }` for a field declaring `additionalItems: false`; the same with `unevaluatedItems` where the branch is on a parent object; a branch declaring `additionalItems: false` with no `items` beside it; a branch tuple with a `false` position; a field whose `items`, one schema or a list, a branch declares as `true`; or a field declaring `items: false` whose branch declares `items` too.
 - In your code or tests: `retrieveSchema()` results for any array field whose branch declares a tuple under the same keyword, whatever its length, since each position now keeps the field's own constraints; `getDefaultFormState()` results holding the default of a field the bullets above describe; or assertions on the rows such a field renders.
 - In your uiSchema: a `uiSchema.additionalItems` entry on such a field whose branch also declares `additionalItems`.
 - On the rendered page: the field renders its own positions past a shorter branch tuple, where it rendered only the branch's, and renders a position only a longer branch tuple declares with the type of the field's `additionalItems`.
@@ -9698,6 +9699,20 @@ const schema: RJSFSchema = {
   },
   if: { properties: { mode: { const: 'short' } }, required: ['mode'] },
   then: { properties: { p: { items: [{ type: 'string', title: 'Short name' }] } } },
+};
+```
+
+The items past the tuple are met the same way. Before, where either side declared `true` or `false` for them under `additionalItems`, or `items` beside `prefixItems`, what the branch declared replaced what the field declared. Now they take both. A `false` on either side allows no item past the tuple, so a branch's `additionalItems`, or `items` beside `prefixItems`, can't reopen a tuple the field closes with the same keyword, and a `true` leaves the other side's schema in place. A branch's `additionalItems: false` with no `items` beside it is the exception: a validator ignores it there, so it no longer closes the field's tuple, and the form offers to add the items the field's own `additionalItems` describes. A field's `items` and a branch's are met alike where either is `true` or `false`, so a branch's `items: true` leaves the field's item schema or tuple in place. The same holds for `unevaluatedItems` where the branch is on a parent object, as `then: { properties: { p: … } }`. A `false` at a position of the met tuple ends the tuple there, and the field is closed past it. With this schema the form offered to add items, which the validator rejected. It now offers none:
+
+```ts
+import { RJSFSchema } from '@rjsf/utils';
+
+const schema: RJSFSchema = {
+  type: 'array',
+  items: [{ type: 'string' }],
+  additionalItems: false,
+  if: true,
+  then: { additionalItems: { minimum: 5 } },
 };
 ```
 
@@ -9749,6 +9764,7 @@ const schema: RJSFSchema = {
 - The field renders the rows you expect under each branch, and `getDefaultFormState()` fills that many items.
 - Each row keeps the constraints the field declares for its position beside those the branch adds.
 - A row only a longer branch tuple declares renders with the type of the field's `additionalItems`, and a form with no data for it fills that schema's `default`.
+- A field whose tuple either side closes offers no Add button, and an added item keeps the constraints the field declares for the items past its tuple.
 - The rows past the branch's tuple take the uiSchema you set for their positions, and offer no Remove button.
 
 ### TimeWidget appends the local UTC offset to a time value
