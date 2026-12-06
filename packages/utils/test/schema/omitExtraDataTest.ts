@@ -447,6 +447,19 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
       expect(omitExtraData({ validator: testValidator }, schema, schema, formData)).toEqual(formData);
     });
 
+    it('keeps a key that distinguishes the oneOf option the data matches', () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { a: { type: 'string' } },
+        oneOf: [{ properties: { a: {} }, required: ['a'], additionalProperties: false }, {}],
+      };
+      const formData = { a: 'x', z: 1 };
+      const schemaUtils = createSchemaUtils({ validator: testValidator }, schema);
+
+      expect(testValidator.isValid(schema, formData, schema)).toBe(true);
+      expect(schemaUtils.omitExtraData(schema, formData)).toEqual(formData);
+    });
+
     it('should strip extras from within additional property values with strict schemas', () => {
       const schema: RJSFSchema = {
         oneOf: [

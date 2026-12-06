@@ -521,10 +521,10 @@ export default function omitExtraData<
       winning =
         oneOf[fieldShownOption<S, F>(context, fieldState, path, childSchema, oneOf, rootSchema, source, retrieved)];
     } else {
-      // `additionalProperties: false` is relaxed for matching only, so the data's extra keys don't rule out the option
-      // that is then applied with it, to omit them
+      // Prefer an option the data matches as written. If extra keys rule every option out, scoring still considers
+      // every option so the best one can omit those keys.
       const discriminator = getDiscriminatorFieldFromSchema<S>(childSchema);
-      winning = oneOf[closestOption<S, F>(context, rootSchema, source, oneOf, -1, true, discriminator)];
+      winning = oneOf[closestOption<S, F>(context, rootSchema, source, oneOf, -1, false, discriminator)];
     }
     // An index naming no option, as -1 does for none shown, keeps nothing the options describe, as a `false` option does.
     // The field renders the option retrieved for its data, its `allOf`, `if`/`then` and `dependencies` merged in, so
