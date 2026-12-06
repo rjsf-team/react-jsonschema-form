@@ -16,14 +16,6 @@ export function importsRjsf(j: JSCodeshift, root: Collection): boolean {
 export const isCallOf = (j: JSCodeshift, node: unknown, callees: ReadonlySet<string>) =>
   j.CallExpression.check(node) && j.Identifier.check(node.callee) && callees.has(node.callee.name);
 
-/** The name a call's callee goes by: an identifier's, or a member's property, as in `React.useState` */
-export function calleeName(j: JSCodeshift, callee: unknown): string | undefined {
-  if (j.MemberExpression.check(callee) && !callee.computed) {
-    return nameOf(callee.property as { name?: unknown });
-  }
-  return j.Identifier.check(callee) ? callee.name : undefined;
-}
-
 /** The local names of the functions that return a `Form`: core's `withTheme` and a theme's `generateForm` */
 export function formFactoryNames(j: JSCodeshift, root: Collection): Set<string> {
   const names = new Set<string>();

@@ -68,6 +68,7 @@ function liveProp(context: TransformContext, opening: JSXOpeningElement, isForm:
     !attribute ||
     value?.type === 'StringLiteral' ||
     expression?.type === 'StringLiteral' ||
+    expression?.type === 'TemplateLiteral' ||
     (expression?.type === 'Identifier' && expression.name === 'undefined')
   ) {
     return;

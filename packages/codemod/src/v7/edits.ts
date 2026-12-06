@@ -26,9 +26,36 @@ export function rangeOf(node: unknown): [number, number] {
  */
 export function createEdits(source: string) {
   const edits: Edit[] = [];
+  const removed: [start: number, end: number][] = [];
   const spaceBefore = (offset: number) => /\s*$/.exec(source.slice(0, offset))?.[0] ?? '';
+  /**
+   * Nodes removed with only whitespace between them go as one run, with the space before it, except that a run starting
+   * its line with more after it takes the space after it instead: that keeps the line's indentation, and a line break
+   * that may end a `//` comment above it.
+   */
+  const removals = () => {
+    const runs: [number, number][] = [];
+    for (const [start, end] of removed.toSorted(([a], [b]) => a - b)) {
+      const last = runs.at(-1);
+      if (last && /^\s*$/.test(source.slice(last[1], Math.max(last[1], start)))) {
+        last[1] = Math.max(last[1], end);
+      } else {
+        runs.push([start, end]);
+      }
+    }
+    return runs.map(([start, end]): Edit => {
+      const before = spaceBefore(start);
+      const after = /^[^\S\r\n]*/.exec(source.slice(end))?.[0] ?? '';
+      if (before.includes('\n') && !/^(\r?\n|$)/.test(source.slice(end + after.length))) {
+        return { start, end: end + after.length, text: '' };
+      }
+      return { start: start - before.length, end, text: '' };
+    });
+  };
   return {
-    edits,
+    get edits(): Edit[] {
+      return [...edits, ...removals()];
+    },
     /** The source text of a node */
     text: (node: unknown) => source.slice(...rangeOf(node)),
     replace(node: unknown, text: string) {
@@ -49,19 +76,9 @@ export function createEdits(source: string) {
       const [, end] = rangeOf(node);
       edits.push({ start: end, end, text });
     },
-    /**
-     * Removes a node and the space after it where more follows on its line, which keeps the line's indentation and a
-     * line break that may end a `//` comment above it. Otherwise it takes the whitespace before the node, which leaves a
-     * comment above it in place.
-     */
+    /** Removes a node and the space on one side of it, as `removals` describes */
     remove(node: unknown) {
-      const [start, end] = rangeOf(node);
-      const after = /^[^\S\r\n]*/.exec(source.slice(end))?.[0] ?? '';
-      if (/^(\r?\n|$)/.test(source.slice(end + after.length))) {
-        edits.push({ start: start - spaceBefore(start).length, end, text: '' });
-      } else {
-        edits.push({ start, end: end + after.length, text: '' });
-      }
+      removed.push(rangeOf(node));
     },
     /**
      * Adds a sibling after a node, separated from it as the node is from what comes before it, so a new attribute or

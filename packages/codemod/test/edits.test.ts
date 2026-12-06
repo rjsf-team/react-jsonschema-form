@@ -60,11 +60,15 @@ describe('createEdits()', () => {
     ['a={1} X Y b={2} />', 'a={1} b={2} />'],
     ['<F\n  X Y b={2}\n/>', '<F\n  b={2}\n/>'],
     ['<F a={1}\n  X b={2} />', '<F a={1}\n  b={2} />'],
+    ['<F a X Y />', '<F a />'],
+    ['<F a X>', '<F a>'],
+    ['<F a X Y\n/>', '<F a\n/>'],
+    ['<F\n  X Y\n/>', '<F\n/>'],
   ])('removes neighbouring nodes from %j, keeping the spacing around them', (source, expected) => {
     const edits = createEdits(source);
     for (const name of ['X', 'Y']) {
-      const start = source.indexOf(` ${name} `) + 1;
-      if (start > 0) {
+      const start = source.search(new RegExp(`(?<=\\s)${name}(?=[\\s/>])`));
+      if (start >= 0) {
         edits.remove({ start, end: start + 1 });
       }
     }
