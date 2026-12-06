@@ -69,11 +69,11 @@ function isListed(listed: readonly unknown[], option: unknown): boolean {
     const { title: _title, description: _description, ...rest } = schema;
     return rest;
   };
+  if (listed.includes(option)) {
+    return true;
+  }
   const given = unlabelled(option);
   return listed.some((other) => {
-    if (other === option) {
-      return true;
-    }
     const written = unlabelled(other);
     return replaceEqualDeep(written, given) === written;
   });
@@ -267,7 +267,10 @@ export default function useOptionSelection<
   // The form fills, omits and requires by the schema's options alone, so an option the field adds to them, which it
   // still renders and selects, is one the developer has to hear about
   const listed = above ? undefined : beside?.options;
-  const unlisted = isDevelopment && listed && options ? options.findIndex((option) => !isListed(listed, option)) : -1;
+  const unlisted = useMemo(
+    () => (isDevelopment && listed && options ? options.findIndex((option) => !isListed(listed, option)) : -1),
+    [listed, options],
+  );
   useEffect(() => {
     if (unlisted >= 0) {
       logOnce(
