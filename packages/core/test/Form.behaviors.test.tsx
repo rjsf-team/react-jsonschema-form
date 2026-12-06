@@ -1421,6 +1421,31 @@ describe('omitExtraData on submit', () => {
     },
   );
 
+  const nestedQ = (title: string, fill: string): RJSFSchema => ({
+    type: 'object',
+    properties: { q: { type: 'string', title, default: fill } },
+  });
+  it.each<[string, RJSFSchema]>([
+    ["a then's pattern", { ...branchKey(text), then: { patternProperties: { '^k': nestedQ('Pattern q', 'pd') } } }],
+    [
+      "a then's additionalProperties",
+      { ...branchKey(text), then: { properties: { a: {} }, additionalProperties: nestedQ('Extra q', 'ed') } },
+    ],
+  ])('renders and fills a key below one the object declares by the object, over %s', async (_, branch) => {
+    const { node, onSubmit } = createFormComponent({
+      schema: { type: 'object', properties: { a: text, k: nestedQ('Own q', 'od') }, ...branch },
+      initialFormData: { a: 'x' },
+    });
+
+    expect(screen.getByRole('textbox', { name: 'Own q' })).toHaveValue('od');
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ formData: { a: 'x', k: { q: 'od' } } }),
+      expect.anything(),
+    );
+  });
+
   it("renders a key an allOf entry declares by its own title and default over the object's pattern it matches", () => {
     createFormComponent({
       schema: {

@@ -1,4 +1,11 @@
-import { createSchemaUtils, isObject, noop, PATTERN_PROPERTIES_KEY, PINNED_TYPE_FLAG } from '../../src/index.ts';
+import {
+  createSchemaUtils,
+  isObject,
+  isSchemaObject,
+  noop,
+  PATTERN_PROPERTIES_KEY,
+  PINNED_TYPE_FLAG,
+} from '../../src/index.ts';
 import type { FormFieldState, RJSFMarkedSchema, RJSFSchema } from '../../src/index.ts';
 import { getClosestMatchingOption, omitExtraData, retrieveSchema } from '../../src/schema/index.ts';
 import { isValueEmpty } from '../../src/schema/omitExtraData.ts';
@@ -3703,6 +3710,26 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           });
         },
       );
+
+      const nestedQ = (title: string, fill: string): RJSFSchema => ({
+        type: 'object',
+        properties: { q: { type: 'string', title, default: fill } },
+      });
+      it.each(
+        branchSpellings({ properties: { a: {} }, patternProperties: { '^k': nestedQ('Pattern q', 'pd') } }).concat(
+          branchSpellings({ properties: { a: {} }, additionalProperties: nestedQ('Extra q', 'ed') }).map(
+            ([name, branch]): [string, RJSFSchema] => [`${name}'s additionalProperties`, branch],
+          ),
+        ),
+      )('keeps the title and default the object declares below a key over those %s declares below it', (_, branch) => {
+        const schema: RJSFSchema = { type: 'object', properties: { a: string, k: nestedQ('Own q', 'od') }, ...branch };
+        const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+        const k = schemaUtils.retrieveSchema(schema, { a: 'x' }).properties?.k;
+        const ownQ = { type: 'string', title: 'Own q', default: 'od' };
+        expect(isSchemaObject(k) && k.properties?.q).toEqual(ownQ);
+        expect(isSchemaObject(k) && schemaUtils.retrieveSchema(k, {}).properties?.q).toEqual(ownQ);
+        expect(schemaUtils.getDefaultFormState(schema, { a: 'x' })).toEqual({ a: 'x', k: { q: 'od' } });
+      });
 
       it.each(ownSchemaSpellings)(
         "fills the defaults the object's additionalProperties declares below a key %s gives a schema of its own",

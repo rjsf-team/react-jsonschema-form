@@ -2771,7 +2771,7 @@ export function extraKeySeeds<S extends StrictRJSFSchema = RJSFSchema>(
  * @param seeding - The object field's graph and chains
  * @param key - The child's key
  * @returns - The child's seeds, in merge order, and its edge; for a declared property, whether patterns are merged
- *            in, and whether patterns or an `additionalProperties` are
+ *            in, and whether patterns or an `additionalProperties` read it or a key above it
  */
 export function childSeeds<S extends StrictRJSFSchema = RJSFSchema>(
   seeding: Seeding<S> & { readonly seeds?: readonly Seed[] },
@@ -2811,10 +2811,12 @@ export function childSeeds<S extends StrictRJSFSchema = RJSFSchema>(
   });
   const rest = [...patterns.flat(), ...extra];
   const patterned = rest.length > extra.length;
-  const readBy = rest.length > 0;
-  if (trueOnly && readBy) {
-    return { seeds: rest, edge: 'property', patterned, readBy };
+  if (trueOnly && rest.length > 0) {
+    return { seeds: rest, edge: 'property', patterned, readBy: true };
   }
+  // The order is decided where a pattern or `additionalProperties` reads a key, and its seeds carry their tier down, so
+  // a key below it is read by that order too
+  const readBy = rest.length > 0 || declared.some(({ scope }) => scope?.some((step) => READ_BY_STEPS.includes(step)));
   // A declaration by name decides the key's annotations over a pattern, and a pattern over an `additionalProperties`,
   // a branch's as well as the field's own, see `Scope`
   const tier =

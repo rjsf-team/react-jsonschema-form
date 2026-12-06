@@ -1007,8 +1007,8 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
       }
       // A property its patterns are merged into is not the subschema it was declared as, so it is handed out merged
       const { seeds: propertySeeds, edge, patterned } = found;
-      // One an `additionalProperties` reads holds the annotations of its own merge, where a declaration of the key
-      // decides them over that schema
+      // One an `additionalProperties` reads, or one below a key a pattern or `additionalProperties` reads, holds the
+      // annotations of its own merge, where a declaration of the key decides them over those schemas
       const annotated = !patterned && found.readBy && isSchemaObject<S>(value);
       if (!patterned && !annotated) {
         if (!isSchemaObject<S>(value)) {
