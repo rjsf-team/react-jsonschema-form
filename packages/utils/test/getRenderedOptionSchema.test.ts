@@ -1,6 +1,7 @@
 import { EXTRA_KEYS_ELSEWHERE_FLAG } from '../src/constants.ts';
 import {
   ADDITIONAL_PROPERTY_FLAG,
+  createSchemaUtils,
   getRenderedOptionSchema,
   PINNED_TYPE_FLAG,
   rendersOwnFieldBesideOption,
@@ -9,6 +10,7 @@ import {
 import type { RJSFMarkedSchema, RJSFSchema } from '../src/index.ts';
 import { rendersOwnFieldBesideOwnOptions } from '../src/rendersOwnFieldBesideOption.ts';
 import { DECLARED_ABOVE_KEY } from '../src/schemaMarkers.ts';
+import { miniValidator } from './schema/graph/miniValidator.ts';
 
 describe('getRenderedOptionSchema()', () => {
   describe('a non-object parent', () => {
@@ -72,13 +74,13 @@ describe('getRenderedOptionSchema()', () => {
         items: { type: 'string', minLength: 1 },
       });
     });
-    test("lets the option's own keyword win where the two cannot be combined into one value", () => {
+    test("takes the option's format, and keeps the pattern and the multipleOf a value has to meet of both", () => {
       const parent: RJSFSchema = { type: 'string', format: 'date', pattern: '^a', multipleOf: 2 };
       expect(getRenderedOptionSchema(parent, { format: 'email', pattern: '^b', multipleOf: 3 })).toEqual({
         type: 'string',
         format: 'email',
-        pattern: '^b',
-        multipleOf: 3,
+        pattern: '(?=[\\s\\S]*(?:^a))(?=[\\s\\S]*(?:^b))',
+        multipleOf: 6,
       });
     });
     test.each<[string, RJSFSchema, RJSFSchema, number]>([
@@ -130,8 +132,9 @@ describe('getRenderedOptionSchema()', () => {
     });
     test("keeps the parent's false subschema where the option's is true", () => {
       const parent: RJSFSchema = { type: 'array', items: false, additionalItems: false };
-      expect(getRenderedOptionSchema(parent, { items: true, additionalItems: true })).toEqual(parent);
-      expect(getRenderedOptionSchema(parent, { items: [{ type: 'string' }] })).toEqual(parent);
+      const closed = { type: 'array', items: false };
+      expect(getRenderedOptionSchema(parent, { items: true, additionalItems: true })).toEqual(closed);
+      expect(getRenderedOptionSchema(parent, { items: [{ type: 'string' }] })).toEqual(closed);
     });
     test("keeps the parent's tuple where the option's items is true", () => {
       const parent: RJSFSchema = { type: 'array', items: [{ type: 'string' }, { type: 'number' }] };
@@ -145,6 +148,7 @@ describe('getRenderedOptionSchema()', () => {
           { type: 'string', maxLength: 5, minLength: 1 },
           { maxLength: 9, minLength: 1 },
         ],
+        additionalItems: { maxLength: 9, minLength: 1 },
       });
       const open: RJSFSchema = { ...parent, additionalItems: { type: 'string', maxLength: 5 } };
       expect(getRenderedOptionSchema(open, { items: { maxLength: 9, minLength: 1 } })).toEqual({
@@ -184,13 +188,11 @@ describe('getRenderedOptionSchema()', () => {
       const list: RJSFSchema = { type: 'array', items: false };
       expect(getRenderedOptionSchema(list, { prefixItems: [{ type: 'string' }] })).toEqual({
         type: 'array',
-        prefixItems: [false],
         items: false,
       });
       const tuple: RJSFSchema = { type: 'array', prefixItems: [{ type: 'string' }] };
       expect(getRenderedOptionSchema(tuple, { items: false })).toEqual({
         type: 'array',
-        prefixItems: [false],
         items: false,
       });
     });
@@ -249,13 +251,12 @@ describe('getRenderedOptionSchema()', () => {
         additionalItems: false,
       });
     });
-    test('meets a position past one side with nothing where that side declares an items list beside prefixItems', () => {
+    test('reads no list beside a prefixItems as the schema of the items past it', () => {
       const parent = { type: 'array', prefixItems: [{ type: 'string' }, { type: 'number' }] };
       const option = { prefixItems: [{}], items: [{ type: 'boolean' }] };
       expect(getRenderedOptionSchema(parent as RJSFSchema, option as RJSFSchema)).toEqual({
         type: 'array',
         prefixItems: [{ type: 'string' }, { type: 'number' }],
-        items: [{ type: 'boolean' }],
       });
     });
     test.each<[string, RJSFSchema, RJSFSchema, RJSFSchema]>([
@@ -281,15 +282,20 @@ describe('getRenderedOptionSchema()', () => {
     test.each<[string, RJSFSchema, RJSFSchema]>([
       ["the parent's", { type: 'array', items: [{ type: 'string' }, { type: 'string' }] }, { items: { maxLength: 3 } }],
       ["the option's", { type: 'array', items: { type: 'string' } }, { items: [{ maxLength: 3 }, { maxLength: 3 }] }],
-    ])('keeps %s tuple declaring no additionalItems at its length, as ArrayField renders it', (_, parent, option) => {
-      expect(getRenderedOptionSchema(parent, option)).toEqual({
-        type: 'array',
-        items: [
-          { type: 'string', maxLength: 3 },
-          { type: 'string', maxLength: 3 },
-        ],
-      });
-    });
+    ])(
+      "keeps the other's single items for the items past %s tuple, as it describes every item",
+      (_, parent, option) => {
+        const { additionalItems, ...rendered } = getRenderedOptionSchema(parent, option);
+        expect(rendered).toEqual({
+          type: 'array',
+          items: [
+            { type: 'string', maxLength: 3 },
+            { type: 'string', maxLength: 3 },
+          ],
+        });
+        expect([{ maxLength: 3 }, { type: 'string' }]).toContainEqual(additionalItems);
+      },
+    );
     test('meets two tuples position by position, keeping the positions only one of them describes', () => {
       const parent = { type: 'array', prefixItems: [{ type: 'string', maxLength: 5 }, { type: 'number' }] };
       const option = { prefixItems: [{ maxLength: 9 }] };
@@ -302,11 +308,11 @@ describe('getRenderedOptionSchema()', () => {
         prefixItems: [{ maxLength: 5, type: 'string' }, { type: 'number' }],
       });
     });
-    test('takes a list of schemas to combine, such as an allOf, as the option has it rather than by position', () => {
+    test('keeps the entries of a list of schemas to combine, such as an allOf, of both rather than by position', () => {
       const parent: RJSFSchema = { type: 'array', items: { allOf: [{ maxLength: 5 }] } };
       expect(getRenderedOptionSchema(parent, { items: { allOf: [{ minLength: 1 }] } })).toEqual({
         type: 'array',
-        items: { allOf: [{ minLength: 1 }] },
+        items: { allOf: [{ maxLength: 5 }, { minLength: 1 }] },
       });
     });
     test("meets an option's property only with a property the parent declares itself", () => {
@@ -330,24 +336,27 @@ describe('getRenderedOptionSchema()', () => {
       ['option', { title: 'Item', maxLength: 10 }, { $ref: '#/definitions/short' }],
       ['parent', { $ref: '#/definitions/short' }, { maxLength: 10 }],
     ])(
-      "leaves a subschema the %s's $ref names to the field's allOf merge, where the root schema resolves it",
+      "keeps the %s's $ref beside the other's keywords, which the field meets with the ones it names",
       (_, parentItems, optionItems) => {
-        expect(getRenderedOptionSchema({ type: 'array', items: parentItems }, { items: optionItems })).toEqual({
-          type: 'array',
-          items: { allOf: [parentItems, optionItems] },
-        });
+        const rendered = getRenderedOptionSchema({ type: 'array', items: parentItems }, { items: optionItems });
+        expect(rendered).toEqual({ type: 'array', items: { ...parentItems, ...optionItems } });
+        const rootSchema: RJSFSchema = { definitions: { short: { type: 'string', maxLength: 5 } } };
+        const { items } = rendered;
+        const item = typeof items === 'object' && !Array.isArray(items) ? items : {};
+        const schemaUtils = createSchemaUtils({ validator: miniValidator() }, rootSchema);
+        expect(schemaUtils.retrieveSchema(item, 'x')).toMatchObject({ type: 'string', maxLength: 5 });
       },
     );
     test('asks for every name either required list asks for, whatever type the two name', () => {
       expect(getRenderedOptionSchema({ required: ['a'] }, { required: ['b', 'a'] })).toEqual({ required: ['a', 'b'] });
     });
-    test('takes a not both declare as the option has it, rather than merging the two into one neither declared', () => {
+    test('keeps the not of both, rather than merging the two into one neither declared', () => {
       expect(getRenderedOptionSchema({ type: 'string', not: { maxLength: 3 } }, { not: { minLength: 5 } })).toEqual({
         type: 'string',
-        not: { minLength: 5 },
+        not: { anyOf: [{ maxLength: 3 }, { minLength: 5 }] },
       });
     });
-    test("replaces the parent's conditional with the one the option declares, keyword by keyword as a whole", () => {
+    test("keeps the parent's conditional beside the one the option declares, each as a whole", () => {
       const parent: RJSFSchema = {
         type: 'string',
         if: { minLength: 1 },
@@ -355,23 +364,27 @@ describe('getRenderedOptionSchema()', () => {
         else: { maxLength: 9 },
       };
       expect(getRenderedOptionSchema(parent, { if: { minLength: 2 }, then: { pattern: '^a' } })).toEqual({
-        type: 'string',
-        if: { minLength: 2 },
-        then: { pattern: '^a' },
+        ...parent,
+        allOf: [{ if: { minLength: 2 }, then: { pattern: '^a' } }],
       });
       expect(getRenderedOptionSchema(parent, { minLength: 1 })).toEqual({ ...parent, minLength: 1 });
     });
-    test('takes a const or default object both declare as the option has it, rather than merging the two values', () => {
+    test("lays a const or default object of the option's over the parent's key by key, as a then's is", () => {
       const parent: RJSFSchema = { type: 'array', items: { type: 'object', default: { a: 1 }, const: { a: 1 } } };
       const option: RJSFSchema = { items: { default: { b: 2 }, const: { b: 2 } } };
       expect(getRenderedOptionSchema(parent, option)).toEqual({
         type: 'array',
-        items: { type: 'object', default: { b: 2 }, const: { b: 2 } },
+        items: { type: 'object', default: { a: 1, b: 2 }, const: { a: 1, b: 2 } },
       });
     });
-    test("leaves an option's true within not or if as the option's, where true constrains the value", () => {
+    test("keeps an option's true within not or if, where true constrains the value", () => {
       const parent: RJSFSchema = { type: 'string', not: { maxLength: 3 }, if: { minLength: 1 } };
-      expect(getRenderedOptionSchema(parent, { not: true, if: true })).toEqual({ type: 'string', not: true, if: true });
+      expect(getRenderedOptionSchema(parent, { not: true, if: true })).toEqual({
+        type: 'string',
+        not: { anyOf: [{ maxLength: 3 }, true] },
+        if: { minLength: 1 },
+        allOf: [{ if: true }],
+      });
     });
     test('keeps uniqueItems when either asks for it', () => {
       expect(getRenderedOptionSchema({ type: 'array', uniqueItems: true }, { uniqueItems: false })).toEqual({
@@ -404,7 +417,7 @@ describe('getRenderedOptionSchema()', () => {
     test('does not search a not for bounds, where the looser of the two is what a value has to clear', () => {
       expect(getRenderedOptionSchema({ type: 'string', not: { maxLength: 3 } }, { not: { maxLength: 5 } })).toEqual({
         type: 'string',
-        not: { maxLength: 5 },
+        not: { anyOf: [{ maxLength: 3 }, { maxLength: 5 }] },
       });
     });
     test('reads the entries of a properties map as schemas rather than as keywords', () => {
