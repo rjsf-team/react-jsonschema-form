@@ -1,0 +1,75 @@
+import jscodeshift from 'jscodeshift';
+
+import type { ReportEntry } from '../report.ts';
+import { applyEdits, createEdits } from './edits.ts';
+import { formProps } from './formProps.ts';
+import { exportedFormNames, formNames, importsRjsf } from './forms.ts';
+import { parse } from './parse.ts';
+import type { Transform } from './types.ts';
+
+/** Every v7 transform, in the order they run */
+export const TRANSFORMS: readonly Transform[] = [formProps];
+
+export interface TransformOptions {
+  /** The file's path as the report gives it; its extension picks the parser */
+  file: string;
+  only?: readonly string[];
+  forms?: readonly string[];
+  theme?: string | null;
+}
+
+export interface TransformResult {
+  /** The file's new source, which is the source it was given when nothing was rewritten */
+  output: string;
+  entries: ReportEntry[];
+  /** The names the file exports a `Form` under */
+  exportedForms: string[];
+}
+
+/**
+ * Runs the v7 transforms over one file's source. It throws what the parser throws on a file it can't parse, and throws
+ * when a transform's edits leave the file unparseable, so that file is reported and not written.
+ */
+export function transformSource(
+  source: string,
+  { file, only, forms = [], theme = null }: TransformOptions,
+): TransformResult {
+  // Nothing here can match a file that names neither an @rjsf package nor a `--form` component, so it isn't parsed
+  if (!source.includes('@rjsf/') && !forms.some((name) => source.includes(name))) {
+    return { output: source, entries: [], exportedForms: [] };
+  }
+  const j = jscodeshift;
+  let output = source;
+  let root = parse(output, file);
+  // Counted on the file's own string literals, since an apostrophe in JSX text or a comment says nothing about them
+  const literals = root.find(j.StringLiteral).nodes();
+  const singles = literals.filter(({ extra }) => String(extra?.raw).startsWith("'")).length;
+  const quote = singles > literals.length - singles ? "'" : '"';
+  const quoted = (value: string) => `${quote}${value}${quote}`;
+  const entries: ReportEntry[] = [];
+  for (const { name, run } of TRANSFORMS.filter((transform) => !only || only.includes(transform.name))) {
+    const edits = createEdits(output);
+    run({
+      j,
+      root,
+      edits,
+      quoted,
+      forms: formNames(j, root, forms),
+      importsRjsf: importsRjsf(j, root),
+      theme,
+      report: ({ line = 0, ...entry }) => entries.push({ transform: name, file, line, ...entry }),
+    });
+    if (edits.edits.length > 0) {
+      // Each transform finds its nodes in the source the one before it wrote
+      output = applyEdits(output, edits.edits);
+      try {
+        root = parse(output, file);
+      } catch (error) {
+        throw new Error(`${name} wrote code that doesn't parse, so the file was left as it was: ${String(error)}`, {
+          cause: error,
+        });
+      }
+    }
+  }
+  return { output, entries, exportedForms: exportedFormNames(j, root, formNames(j, root, forms)) };
+}
