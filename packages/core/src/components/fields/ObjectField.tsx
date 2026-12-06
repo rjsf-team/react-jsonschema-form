@@ -65,6 +65,7 @@ import { additionalPropertyRemoval, EMPTY_UI_SCHEMA } from '../constants.ts';
 import FormDataContext from '../FormDataContext.ts';
 import AdditionalEntryContext from './AdditionalEntryContext.ts';
 import {
+  constantValued,
   declaresProperty,
   getContainerErrorProps,
   getContainerHeading,
@@ -751,9 +752,9 @@ export default function ObjectField<
       // `'New Value'` nor a number's `0` need be, so otherwise it starts on the first one it shows enabled
       let firstOption: EnumOptionsType<S> | undefined;
       if (isConstantSelect<S>(resolvedKeySchema)) {
-        const enabledOptions = (optionsList<T, S, F>(resolvedKeySchema, resolvedKeyUiSchema) ?? []).filter(
-          (option) => !enumOptionsIsDisabled(option.value, enumDisabled),
-        );
+        const enabledOptions = (
+          constantValued<S>(optionsList<T, S, F>(resolvedKeySchema, resolvedKeyUiSchema)) ?? []
+        ).filter((option) => !enumOptionsIsDisabled(option.value, enumDisabled));
         const zeroValue = getDefaultValue<T, S, F>(translateString, type);
         firstOption = enabledOptions.some((option) => deepEquals(option.value, zeroValue))
           ? undefined
