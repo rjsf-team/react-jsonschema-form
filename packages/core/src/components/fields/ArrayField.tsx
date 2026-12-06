@@ -4,6 +4,7 @@ import {
   toPath,
   deepEquals,
   enumOptionsIsSelected,
+  getDiscriminatorFieldFromSchema,
   getItemSchema,
   getItemUiSchemaForItem,
   getOpenPrefixLength,
@@ -346,24 +347,65 @@ function ArrayAsMultiSelect<
   );
   // Memoized apart from the selection, which only adds back the options it holds or held
   const listedOptions = useMemo(() => {
-    // Constants taking the same branch share their resolved schema, whose list is read once for all of them
-    const valuesListed = new Map<S, Set<unknown> | undefined>();
+    // Constants taking the same branch share their resolved schema, whose lists are read once for all of them
+    const valuesListed = new Map<S, Set<unknown>[]>();
+    const { optionsSchemaSelector } = getUiOptions<T[], S, F>(orderedItemsUiSchema);
     return optionsList<T[], S, F>(itemsSchema, orderedItemsUiSchema)?.map((option) => {
       const { value } = option;
+      const holds = (values: Iterable<unknown>) => [...values].some((each) => deepEquals(each, value));
       // `schemaUtils` is typed for the array's data; the items schema is resolved for one item's value
       const resolved = schemaUtils.retrieveSchema(schema.items as S, value as T[]);
-      if (!valuesListed.has(resolved)) {
-        const list = optionsList<T[], S, F>(resolved, orderedItemsUiSchema);
-        const values = list?.map((each) => each.value);
-        valuesListed.set(resolved, values && !values.includes(undefined) ? new Set(values) : undefined);
+      const selects = !resolved.enum && (optionsSchemaSelector ?? getDiscriminatorFieldFromSchema<S>(resolved));
+      let lists = valuesListed.get(resolved);
+      if (!lists) {
+        // A branch can narrow an `anyOf` with a `oneOf`, which `optionsList()` reads only the first of, so each is read
+        // without the other. An `enum` is read alone, and so is the list `optionsList()` picks under a selector, since
+        // that list holds the items' values themselves, where a selector reads its own from a list beside it. A branch
+        // that leaves no list to read, such as one adding an `anyOf` that isn't of constants, or one a selector reads
+        // no value from, rules no option out
+        // shortcut: one list under a selector, whose values aren't the items' (#6086), so no `const` or `not` rules one
+        // out either; split the list and read those too once they are
+        const read: S[] =
+          resolved.enum || selects
+            ? [resolved]
+            : [
+                { ...resolved, oneOf: undefined },
+                { ...resolved, anyOf: undefined },
+              ];
+        lists = read.flatMap((only) => {
+          const values = optionsList<T[], S, F>(only, orderedItemsUiSchema)?.map((each) => each.value);
+          return values && !values.includes(undefined) ? [new Set(values)] : [];
+        });
+        valuesListed.set(resolved, lists);
       }
-      const values = valuesListed.get(resolved);
-      // A branch that leaves no list to read, such as one adding an `anyOf` that isn't of constants, or one a selector
-      // reads no value from, rules no option out
+      // Whether the schema a `not` holds accepts the value, read where it only names values: by `const`, by `enum`,
+      // or by an `anyOf` of such, which is what two `not`s join as. A `$ref` is read as what it names
+      const names = (held: unknown): boolean => {
+        if (!isObject(held)) {
+          return held === true;
+        }
+        const refers = '$ref' in held;
+        const inner = refers ? schemaUtils.retrieveSchema(held as S, value as T[]) : (held as S);
+        const keys = Object.keys(inner);
+        // A `$ref` to `false` resolves to `{}` as one to `true` does, so a `$ref` resolving to it rules nothing out
+        return (
+          (!refers || keys.length > 0) &&
+          keys.every((key) => {
+            if (key === 'const') {
+              return deepEquals(inner.const, value);
+            }
+            const list = inner[key as 'enum' | 'anyOf'];
+            return Array.isArray(list) && (key === 'enum' ? holds(list) : key === 'anyOf' && list.some(names));
+          })
+        );
+      };
+      // A branch also rules a value out without a list: `false`, which resolves to a `not` of `{}`, another `const`,
+      // or a `not` naming the value. One rejecting it by any other keyword, such as `minLength`, still offers it, and
+      // so does a `not` holding any other keyword, which the value has to meet as well to be rejected
+      const rejected =
+        !selects && ((resolved.const !== undefined && !deepEquals(resolved.const, value)) || names(resolved.not));
       const listed =
-        !values ||
-        values.has(value) ||
-        (typeof value === 'object' && [...values].some((each) => deepEquals(each, value)));
+        !rejected && lists.every((values) => values.has(value) || (typeof value === 'object' && holds(values)));
       return { option, listed };
     });
   }, [schema.items, itemsSchema, orderedItemsUiSchema, schemaUtils]);
