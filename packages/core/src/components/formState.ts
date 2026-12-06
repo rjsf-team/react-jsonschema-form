@@ -955,8 +955,9 @@ export function validateFormData<T, S extends StrictRJSFSchema, F extends FormCo
     uiSchema,
     getCustomValidateFormData,
     // The titles the errors name their fields by follow this form's settings and the option each field shows, which
-    // a validator has no way to know. Nothing is read until an error asks for a title
-    schemaUtils.getFieldTitleLookup(validationFormData, uiSchema, formContext ?? ({} as F), fieldState),
+    // a validator has no way to know. They are read off `formData` rather than the copy a validator set to coerce
+    // types changes, so a title taken from a value is the one the form shows. Nothing is read until an error asks
+    schemaUtils.getFieldTitleLookup(formData, uiSchema, formContext ?? ({} as F), fieldState),
   );
   // ui:required only exists in the uiSchema, so it is enforced here rather than by rewriting the schema the
   // validator sees: that keeps the submit and live paths, precompiled validators and AJV error paths unchanged.

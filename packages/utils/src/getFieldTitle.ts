@@ -19,8 +19,9 @@ import type { FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema, UiSc
  * its data matches best, the first of two it matches equally, and calls a function-form `items` with no `formContext`,
  * so one that throws without it gives no title, and logs nothing, since the form reports one that throws in it. A
  * validator called outside a form names its errors' fields this way with a `context` holding none of the form's
- * settings, while a `Form` hands its validator the titles read with its own settings, its `formContext` and the option
- * each field shows, see `SchemaUtilsType.getFieldTitleLookup()`. Both read the fields of one validation's errors with
+ * settings, but for the `customMergeAllOf` a precompiled validator was created with, while a `Form` hands its
+ * validator the titles read with its own settings, its `formContext` and the option each field shows, see
+ * `SchemaUtilsType.getFieldTitleLookup()`. Both read the fields of one validation's errors with
  * `createFieldTitleLookup()`, which reads them as this does.
  *
  * @param context - The `SchemaContext` of the form

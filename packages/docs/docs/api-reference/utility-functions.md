@@ -1317,7 +1317,7 @@ An item with no title of its own takes the one `ArrayField` hands it, the array'
 An extra key the form renders through `additionalProperties` or `patternProperties` is labelled by its key, so it has no title, nor has an item of an array labelled by its key alone, nor a root the form renders as an object or an array, whose title heads the form's fields rather than labelling one, nor a field behind a `$ref` `retrieveSchema()` can't resolve.
 A root the form renders as one field, such as a string, a number, a boolean, a multi-select or one select of whole objects, is labelled with its title like any other field.
 The title follows the `customMergeAllOf`, `additionalPropertiesWhenAbsent` and `widgets` of the `context`, reads an `anyOf`/`oneOf` field under the option its data matches best, the first of two it matches equally, and calls a function-form `items` with no `formContext`, so one that throws without it gives no title, and logs nothing, since the form reports one that throws in it.
-A validator called outside a form names its errors' fields this way with a `context` holding none of the form's settings.
+A validator called outside a form names its errors' fields this way with a `context` holding none of the form's settings, but for the `customMergeAllOf` a precompiled validator was created with.
 A `Form` hands its validator the titles read with its own settings, its `formContext` and the option each field shows, so an error's title is the label the form shows.
 Both read the fields of one validation's errors with [`createFieldTitleLookup()`](#createfieldtitlelookup), which reads them as this does.
 

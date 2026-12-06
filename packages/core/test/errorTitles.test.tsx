@@ -1,4 +1,5 @@
 import type { RJSFSchema, RJSFValidationError, UiSchema } from '@rjsf/utils';
+import { customizeValidator } from '@rjsf/validator-ajv8';
 import { userEvent } from '@testing-library/user-event';
 
 import { createFormComponent, elementOf, submitForm } from './testUtils.tsx';
@@ -395,5 +396,32 @@ describe('an error is titled by what only the form knows of its field', () => {
     expect(named).not.toEqual([]);
     const label = renderedLabel(node, 'root_o_n');
     expect(named.map((error) => error.title)).toEqual(named.map(() => label));
+  });
+
+  it('takes the ui:title a function items uiSchema reads off the data the form shows, not a copy the validator coerced', async () => {
+    const { node, errors } = await submittedErrors({
+      schema: {
+        type: 'object',
+        properties: {
+          arr: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { count: { type: 'number' }, name: { type: 'string', minLength: 3 } },
+            },
+          },
+        },
+      },
+      initialFormData: { arr: [{ count: '1', name: 'x' }] },
+      validator: customizeValidator({ ajvOptionsOverrides: { coerceTypes: true } }),
+      uiSchema: {
+        arr: { items: (item: { count?: unknown }) => ({ name: { 'ui:title': `Name of a ${typeof item.count}` } }) },
+      },
+      noHtml5Validate: true,
+    });
+    const named = errors.filter((error) => error.property === '.arr.0.name');
+    expect(named).not.toEqual([]);
+    expect(renderedLabel(node, 'root_arr_0_name')).toBe('Name of a string');
+    expect(named.map((error) => error.title)).toEqual(named.map(() => 'Name of a string'));
   });
 });

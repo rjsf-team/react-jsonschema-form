@@ -2633,7 +2633,7 @@ export interface ValidatorType<S extends StrictRJSFSchema = RJSFSchema, F extend
    *        `message`, `title` and `stack`. `Form` supplies it, from `SchemaUtilsType.getFieldTitleLookup()`, so the
    *        titles follow the `customMergeAllOf`, `additionalPropertiesWhenAbsent`, `widgets` and `formContext` it was
    *        given and the option each field shows. Left out, the validator reads them with `createFieldTitleLookup()`,
-   *        knowing none of those
+   *        knowing none of those but the `customMergeAllOf` a precompiled validator was created with
    */
   validateFormData<T = unknown>(
     formData: T | undefined,

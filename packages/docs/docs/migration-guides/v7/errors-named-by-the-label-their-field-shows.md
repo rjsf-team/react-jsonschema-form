@@ -24,7 +24,7 @@ Each validator now names an error, and a property its message names, by the labe
 - An array item with no title of its own is named by the title its array hands it, the array's `title` and the item's position, such as `'Tags-1'`, where it was untitled.
 
 The three validators name the same error alike, and as the form labels it: `Form` hands its validator the titles it reads with its own `customMergeAllOf`, `additionalPropertiesWhenAbsent`, `widgets` and `formContext`, under the `anyOf`/`oneOf` option each field shows.
-A validator you call yourself knows none of those, so it reads the default `allOf` merge, the option the data matches best and a function-form `uiSchema.items` called without a `formContext`, unless you pass `validateFormData()` the titles as its last argument, as [`createFieldTitleLookup()`](../../api-reference/utility-functions.md#createfieldtitlelookup) says.
+A validator you call yourself knows none of those, so it reads the default `allOf` merge, or the `customMergeAllOf` a precompiled validator was created with, the option the data matches best and a function-form `uiSchema.items` called without a `formContext`, unless you pass `validateFormData()` the titles as its last argument, as [`createFieldTitleLookup()`](../../api-reference/utility-functions.md#createfieldtitlelookup) says.
 
 Update the snapshots and assertions that hold the old titles.
 
