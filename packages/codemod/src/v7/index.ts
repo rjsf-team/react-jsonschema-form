@@ -3,6 +3,7 @@ import jscodeshift from 'jscodeshift';
 import type { ReportEntry } from '../report.ts';
 import { applyEdits, createEdits, offsetBefore, rangeOf } from './edits.ts';
 import type { Edit } from './edits.ts';
+import { fieldPath } from './fieldPath.ts';
 import { formProps } from './formProps.ts';
 import { exportedFormNames, formNames, importsRjsf } from './forms.ts';
 import { parse } from './parse.ts';
@@ -10,7 +11,7 @@ import { signatures } from './signatures.ts';
 import type { Transform } from './types.ts';
 
 /** Every v7 transform, in the order they run */
-export const TRANSFORMS: readonly Transform[] = [formProps, signatures];
+export const TRANSFORMS: readonly Transform[] = [formProps, signatures, fieldPath];
 
 export interface TransformOptions {
   /** The file's path as the report gives it; its extension picks the parser */

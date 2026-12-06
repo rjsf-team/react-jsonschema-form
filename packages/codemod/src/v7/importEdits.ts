@@ -1,8 +1,27 @@
 import type { Collection, ImportDeclaration, JSCodeshift } from 'jscodeshift';
 
+import { nameOf } from './ast.ts';
 import { rangeOf } from './edits.ts';
 import type { Edits } from './edits.ts';
-import { nameOf } from './forms.ts';
+
+/** The names a file imports from the packages `source` matches, by local name */
+// shortcut: named imports only, so `Utils.retrieveSchema()` through `import * as Utils` is skipped; follow namespaces if apps use them
+export function namedImports(
+  j: JSCodeshift,
+  root: Collection,
+  source: (value: string) => boolean,
+): Map<string, string> {
+  const names = new Map<string, string>();
+  root.find(j.ImportDeclaration).forEach(({ node }) => {
+    for (const specifier of source(String(node.source.value)) ? (node.specifiers ?? []) : []) {
+      const local = nameOf(specifier.local);
+      if (local && specifier.type === 'ImportSpecifier') {
+        names.set(local, nameOf(specifier.imported) ?? local);
+      }
+    }
+  });
+  return names;
+}
 
 /** The local name a named export of a module is imported under in a file, if it is */
 export function importedAs(j: JSCodeshift, root: Collection, source: string, name: string): string | undefined {

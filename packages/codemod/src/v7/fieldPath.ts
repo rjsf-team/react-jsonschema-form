@@ -1,0 +1,468 @@
+import type { ASTNode, ASTPath } from 'jscodeshift';
+
+import { bindingOf, isBound, isCallOf, isFunction, isMember, nameOf, propertyOf } from './ast.ts';
+import { rangeOf } from './edits.ts';
+import { isRefCurrent } from './formRefs.ts';
+import { isFormElement } from './forms.ts';
+import { namedImports } from './importEdits.ts';
+import type { Transform } from './types.ts';
+
+const SLUG = 'fieldpathid-prop-is-fieldpath-and-id';
+
+/** Whether v7 gives a component `fieldPath` beside `id`, which only fields and `FieldTemplate` get */
+type Kind = 'field' | 'template';
+
+/** v6's types of a component that received `fieldPathId`, from `@rjsf/utils` */
+const PROPS_TYPES = new Map<string, Kind>([
+  ['Field', 'field'],
+  ['FieldProps', 'field'],
+  ['FieldTemplateProps', 'field'],
+  ...[
+    'ArrayFieldTemplateProps',
+    'ArrayFieldTitleProps',
+    'ArrayFieldDescriptionProps',
+    'ArrayFieldItemButtonsTemplateProps',
+    'ContainerFieldTemplateProps',
+    'ObjectFieldTemplateProps',
+    'CyclicSchemaExpandProps',
+    'FieldErrorProps',
+    'FieldHelpProps',
+    'UnsupportedFieldProps',
+  ].map((name) => [name, 'template'] as const),
+]);
+
+/** The keys of `templates` whose components received `fieldPathId` */
+const TEMPLATE_KEYS = new Map<string, Kind>([
+  ['FieldTemplate', 'field'],
+  ...[
+    'ArrayFieldTemplate',
+    'ArrayFieldTitleTemplate',
+    'ArrayFieldDescriptionTemplate',
+    'ArrayFieldItemButtonsTemplate',
+    'CyclicSchemaExpandTemplate',
+    'FieldErrorTemplate',
+    'FieldHelpTemplate',
+    'ObjectFieldTemplate',
+    'UnsupportedFieldTemplate',
+  ].map((name) => [name, 'template'] as const),
+]);
+
+/** `@rjsf/utils`' id helpers, which took a `fieldPathId` or a string and now take only the string */
+const ID_HELPERS = new Set([
+  'titleId',
+  'descriptionId',
+  'helpId',
+  'errorId',
+  'examplesId',
+  'buttonId',
+  'optionalControlsId',
+]);
+
+const REMOVED_EXPORTS = new Set(['toFieldPathId', 'FieldPathId', 'useDeepCompareMemo']);
+
+/** What a read of `fieldPathId` becomes: the node to replace and the name it becomes, or the reason it can't */
+type Use = { target: unknown; to: 'id' | 'fieldPath' } | { note: string };
+
+export const fieldPath: Transform = {
+  name: 'field-path',
+  guideFixtures: [SLUG],
+  run({ j, root, edits, forms, importsRjsf, report }) {
+    if (!importsRjsf) {
+      return;
+    }
+    const utils = namedImports(j, root, (source) => source === '@rjsf/utils');
+    const line = (node: unknown) => (node as { loc?: { start: { line: number } } | null }).loc?.start.line;
+    const idHelpers = new Set([...utils].filter(([, imported]) => ID_HELPERS.has(imported)).map(([local]) => local));
+
+    /** The names of the types referred to inside a type annotation */
+    const typeNames = (node: unknown) =>
+      node
+        ? j(node as ASTNode)
+            .find(j.TSTypeReference)
+            .nodes()
+            .map(({ typeName }) => nameOf(j.Identifier.check(typeName) ? typeName : undefined))
+        : [];
+    /** The kind a props type gives, where one of v6's types appears in it */
+    const kindOfType = (node: unknown): Kind | undefined =>
+      typeNames(node)
+        .map((name) => PROPS_TYPES.get(utils.get(name ?? '') ?? ''))
+        .find(Boolean);
+    const isEventType = (node: unknown) =>
+      typeNames(node).some((name) => name === 'IChangeEvent' || name === 'FormState');
+
+    // Components registered in this file under `fields` or `templates`, by the function or class that renders them
+    const registered = new Map<unknown, Kind>();
+    root.find(j.ObjectExpression).forEach((path) => {
+      const holder: unknown = path.parent?.node;
+      const owner: unknown = j.JSXExpressionContainer.check(holder) ? path.parent?.parent?.node : holder;
+      let label: unknown;
+      if (j.ObjectProperty.check(owner)) {
+        label = owner.key;
+      } else if (j.VariableDeclarator.check(owner)) {
+        label = owner.id;
+      } else if (j.JSXAttribute.check(owner)) {
+        label = owner.name;
+      }
+      const group = nameOf(label as { name?: unknown } | undefined);
+      if (group !== 'fields' && group !== 'templates') {
+        return;
+      }
+      for (const property of path.node.properties) {
+        if ((j.ObjectProperty.check(property) || j.ObjectMethod.check(property)) && j.Identifier.check(property.key)) {
+          const kind = group === 'fields' ? 'field' : TEMPLATE_KEYS.get(property.key.name);
+          const value: unknown = j.ObjectMethod.check(property) ? property : property.value;
+          const declaration: unknown = j.Identifier.check(value) ? bindingOf(j, path, value.name)?.parent?.node : value;
+          if (kind) {
+            registered.set(j.VariableDeclarator.check(declaration) ? declaration.init : declaration, kind);
+          }
+        }
+      }
+    });
+
+    /** The kind a function's or class's annotation or registration in this file gives it */
+    const ownKind = (at: ASTPath): Kind | undefined => {
+      const { node } = at;
+      const declarator: unknown = at.parent?.node;
+      if (registered.has(node)) {
+        return registered.get(node);
+      }
+      if (j.ClassDeclaration.check(node) || j.ClassExpression.check(node)) {
+        return kindOfType(node.superTypeParameters);
+      }
+      if (!isFunction(j, node)) {
+        return undefined;
+      }
+      const fromParams = node.params.map((param) => kindOfType(param)).find(Boolean);
+      return fromParams ?? (j.VariableDeclarator.check(declarator) ? kindOfType(declarator.id) : undefined);
+    };
+    const kinds = new Map<unknown, Kind | undefined>();
+    /** The kind of the nearest component around `path` whose kind its annotation or registration tells */
+    const kindAt = (path: ASTPath): Kind | undefined => {
+      for (let at: ASTPath | null = path; at; at = at.parent as ASTPath | null) {
+        if (!kinds.has(at.node)) {
+          kinds.set(at.node, ownKind(at));
+        }
+        const kind = kinds.get(at.node);
+        if (kind) {
+          return kind;
+        }
+      }
+      return undefined;
+    };
+
+    /** The function a handler expression gives: itself, the one a name holds, or a call's first argument, as `useCallback()`'s */
+    const handlerOf = (at: ASTPath, node: unknown, depth = 0): unknown => {
+      if (depth > 3) {
+        return undefined;
+      }
+      if (j.Identifier.check(node)) {
+        const binding = bindingOf(j, at, node.name);
+        const declaration: unknown = binding?.parent?.node;
+        return binding && j.VariableDeclarator.check(declaration)
+          ? handlerOf(binding, declaration.init, depth + 1)
+          : declaration;
+      }
+      // `this.handleSubmit`: the class's method or property of that name
+      if (isMember(j, node) && j.ThisExpression.check(node.object)) {
+        const name = propertyOf(j, node);
+        const body = j(at).closest(j.ClassBody).nodes()[0];
+        const member: unknown = body?.body.find((item) => nameOf((item as { key?: { name?: unknown } }).key) === name);
+        return j.ClassProperty.check(member) || j.ClassPropertyDefinition.check(member)
+          ? handlerOf(at, (member as { value: unknown }).value, depth + 1)
+          : member;
+      }
+      if (!j.CallExpression.check(node)) {
+        return node;
+      }
+      // `fn.bind(this)` is `fn`; another call, such as `useCallback(fn, [])`, is taken as wrapping its first argument
+      const { callee } = node;
+      return handlerOf(
+        at,
+        propertyOf(j, callee) === 'bind' ? (callee as { object: unknown }).object : node.arguments[0],
+        depth + 1,
+      );
+    };
+    // The functions passed to a `Form`'s `onChange`, `onSubmit` or `onError`, whose argument is the event
+    const formHandlers = new Set<unknown>();
+    root.find(j.JSXAttribute).forEach((path) => {
+      const { node } = path;
+      const opening: unknown = path.parent?.node;
+      if (
+        /^on(?:Change|Submit|Error)$/.test(nameOf(node.name) ?? '') &&
+        j.JSXExpressionContainer.check(node.value) &&
+        j.JSXOpeningElement.check(opening) &&
+        isFormElement(opening, forms)
+      ) {
+        formHandlers.add(handlerOf(path, node.value.expression));
+      }
+    });
+    const isFormHandler = (fn: ASTPath | null | undefined) => formHandlers.has(fn?.node);
+    /**
+     * Whether a declared name or pattern holds a `Form` event or state, which v7 dropped `fieldPathId` from: typed as
+     * one, a `Form` handler's parameter, or a variable set from one
+     */
+    const declaresEvent = (declared: ASTPath, depth = 0): boolean => {
+      const { node } = declared;
+      const parent: unknown = declared.parent?.node;
+      if (isEventType((node as { typeAnnotation?: unknown }).typeAnnotation)) {
+        return true;
+      }
+      if (isFunction(j, parent)) {
+        return isFormHandler(declared.parent as ASTPath);
+      }
+      return j.VariableDeclarator.check(parent) && parent.id === node && j.Identifier.check(parent.init)
+        ? holdsEvent((declared.parent as ASTPath).get('init') as ASTPath, depth + 1)
+        : false;
+    };
+    /**
+     * Whether an expression `fieldPathId` is read from is a `Form` event or state: a name holding one, or a `Form` ref's
+     * `.current.state`
+     */
+    const holdsEvent = (holder: ASTPath, depth = 0): boolean => {
+      const { node } = holder;
+      if (isMember(j, node) && propertyOf(j, node) === 'state' && isRefCurrent(j, node.object)) {
+        return true;
+      }
+      // The depth stops a cycle such as `var a = a`
+      const binding = j.Identifier.check(node) && depth < 4 ? bindingOf(j, holder, node.name) : undefined;
+      return binding !== undefined && declaresEvent(binding, depth);
+    };
+
+    /** Whether a parameter is a component's first, its props, a component being capitalised by React's naming rule */
+    const isPropsParam = (declared: ASTPath) => {
+      const fn = declared.parent as ASTPath | null;
+      if (!fn || !isFunction(j, fn.node) || fn.node.params[0] !== declared.node) {
+        return false;
+      }
+      const declarator: unknown = fn.parent?.node;
+      let name: string | undefined;
+      if (j.FunctionDeclaration.check(fn.node)) {
+        name = nameOf(fn.node.id);
+      } else if (j.VariableDeclarator.check(declarator) && j.Identifier.check(declarator.id)) {
+        name = declarator.id.name;
+      }
+      return /^[A-Z]/.test(name ?? '');
+    };
+    /** Whether an expression is `props`, `this.props` or a component's first parameter */
+    const isPropsObject = (holder: ASTPath): boolean => {
+      const { node } = holder;
+      if (isMember(j, node)) {
+        return j.ThisExpression.check(node.object) && propertyOf(j, node) === 'props';
+      }
+      if (!j.Identifier.check(node)) {
+        return false;
+      }
+      if (node.name === 'props') {
+        return true;
+      }
+      const binding = bindingOf(j, holder, node.name);
+      return binding !== undefined && isPropsParam(binding);
+    };
+    /**
+     * Whether `fieldPathId` is read from a component's props, so `id` can stand in for it: in a component whose kind is
+     * known, or from `props`, `this.props` or a component's first parameter; anything else may be a `Form` event
+     * forwarded to a helper, where `id` would be undefined
+     */
+    const isProps = (holder: ASTPath) => {
+      const { node } = holder;
+      // A class's `this.state` or other field isn't its props, whatever the class renders
+      if (isMember(j, node) && j.ThisExpression.check(node.object)) {
+        return propertyOf(j, node) === 'props';
+      }
+      return Boolean(kindAt(holder)) || isPropsObject(holder);
+    };
+    /** Whether a pattern destructures a component's props: a component's first parameter, or a variable set from props */
+    const isPropsPattern = (pattern: ASTPath) => {
+      const declarator: unknown = pattern.parent?.node;
+      if (kindAt(pattern) || isPropsParam(pattern)) {
+        return true;
+      }
+      return (
+        j.VariableDeclarator.check(declarator) &&
+        declarator.id === pattern.node &&
+        Boolean(declarator.init) &&
+        isProps((pattern.parent as ASTPath).get('init') as ASTPath)
+      );
+    };
+    const NOT_PROPS =
+      "not known to be read from a component's props; from props, use `id` (or `fieldPath` in a field), and from a `Form` event, see change-event-has-no-fieldpathid";
+
+    /** What a read of `fieldPathId` at `ref` becomes, from how it is used */
+    const useOf = (ref: ASTPath): Use => {
+      const parent: unknown = ref.parent?.node;
+      if (isMember(j, parent) && parent.object === ref.node) {
+        const property = propertyOf(j, parent);
+        if (property === '$id') {
+          return { target: parent, to: 'id' };
+        }
+        if (property === 'path') {
+          return kindAt(ref) === 'field'
+            ? { target: parent, to: 'fieldPath' }
+            : {
+                note: '`.path` is the `fieldPath` prop only in a field or `FieldTemplate`; use `fieldPathToList(fieldPath)`',
+              };
+        }
+        return property === 'name'
+          ? { note: 'use `fieldPathToName(fieldPath, options, isMulti)`' }
+          : { note: `\`.${property ?? '[…]'}\` of \`fieldPathId\`` };
+      }
+      if (j.CallExpression.check(parent) && parent.arguments[0] === ref.node && isCallOf(j, parent, idHelpers)) {
+        return { target: ref.node, to: 'id' };
+      }
+      return { note: '`fieldPathId` passed on whole; pass `id`, or `fieldPath` where a path is wanted' };
+    };
+    const flag = (node: unknown, note: string) => report({ slug: SLUG, status: 'flagged', line: line(node), note });
+    const eventFlag = (node: unknown) =>
+      report({
+        slug: 'change-event-has-no-fieldpathid',
+        status: 'flagged',
+        line: line(node),
+        note: 'the event has no `fieldPathId`; the root id is the `idPrefix` you pass to `Form`',
+      });
+
+    /** Whether an identifier is a member's or an object key's name, rather than a read of a variable */
+    const isKey = (ref: ASTPath) => {
+      const parent: unknown = ref.parent?.node;
+      return (
+        (isMember(j, parent) && parent.property === ref.node && !parent.computed) ||
+        (j.ObjectProperty.check(parent) && parent.key === ref.node)
+      );
+    };
+    // ast-types counts a JSX name as an `Identifier`, so the type is matched exactly to leave those out
+    const readsOf = (scope: ASTNode | ASTPath, name: string) =>
+      j(scope)
+        .find(j.Identifier, { type: 'Identifier', name })
+        .filter((ref) => !isKey(ref));
+    // A read inside a `childFieldPathId` goes with the attribute, which is removed below
+    const inChildFieldPathId = (path: ASTPath) =>
+      j(path)
+        .closest(j.JSXAttribute, { name: { name: 'childFieldPathId' } })
+        .size() > 0;
+
+    // `props.fieldPathId`, `this.props.fieldPathId`: the property becomes `id` or `fieldPath`, keeping what holds it
+    // `find(j.MemberExpression)` includes optional members, which ast-types makes a kind of member
+    root
+      .find(j.MemberExpression)
+      .filter((path) => propertyOf(j, path.node) === 'fieldPathId' && !inChildFieldPathId(path))
+      .forEach((path) => {
+        const { node } = path;
+        const object = path.get('object') as ASTPath;
+        if (holdsEvent(object)) {
+          eventFlag(node);
+          return;
+        }
+        const use = isProps(object) ? useOf(path) : { note: NOT_PROPS };
+        if ('note' in use) {
+          flag(node, use.note);
+        } else {
+          edits.replace({ start: rangeOf(node.property)[0], end: rangeOf(use.target)[1] }, use.to);
+          report({ slug: SLUG, status: 'fixed', line: line(node) });
+        }
+      });
+
+    // `const { fieldPathId } = props`, or the same in a parameter: rewritten where every read of it can be
+    root.find(j.ObjectProperty, { key: { name: 'fieldPathId' } }).forEach((path) => {
+      const { node } = path;
+      const pattern = path.parent as ASTPath;
+      const { node: patternNode } = pattern;
+      if (!j.ObjectPattern.check(patternNode)) {
+        return;
+      }
+      if (declaresEvent(pattern)) {
+        eventFlag(node);
+        return;
+      }
+      if (!isPropsPattern(pattern)) {
+        flag(node, NOT_PROPS);
+        return;
+      }
+      const { value } = node;
+      if (!node.shorthand || !j.Identifier.check(value)) {
+        flag(node, 'rename or nested destructuring of `fieldPathId`; destructure `id` and `fieldPath` instead');
+        return;
+      }
+      // ast-types can't tell which of two block-scoped `fieldPathId`s in one function a read refers to
+      if (bindingOf(j, path.get('value') as ASTPath, value.name)?.node !== value) {
+        flag(node, '`fieldPathId` is declared more than once in this function');
+        return;
+      }
+      // Every read that resolves to this declaration is inside the scope that declares it
+      const refs = readsOf((pattern.scope as { path: ASTPath }).path, value.name)
+        .filter(
+          (ref) => ref.node !== value && !inChildFieldPathId(ref) && bindingOf(j, ref, value.name)?.node === value,
+        )
+        .paths();
+      const uses = refs.map((ref) => ({ ref, use: useOf(ref) }));
+      const names = new Set(uses.flatMap(({ use }) => ('to' in use ? [use.to] : [])));
+      // A rest element would otherwise collect the props v7 adds
+      const hasRest = patternNode.properties.some((item) => j.RestElement.check(item));
+      if (uses.length === 0 || hasRest) {
+        names.add('id');
+      }
+      if (hasRest && kindAt(pattern) === 'field') {
+        names.add('fieldPath');
+      }
+      const blocked = [...names].filter((name) => isBound(pattern, name) || refs.some((ref) => isBound(ref, name)));
+      const unplaced = uses.flatMap(({ ref, use }) => ('note' in use ? [{ ref, note: use.note }] : []));
+      for (const { ref, note } of unplaced) {
+        flag(ref.node, note);
+      }
+      if (blocked.length > 0) {
+        flag(node, `\`${blocked.join('`, `')}\` is already a name here`);
+      }
+      if (blocked.length > 0 || unplaced.length > 0) {
+        return;
+      }
+      const kept = (['id', 'fieldPath'] as const).filter((name) => names.has(name));
+      edits.replace(node, kept.join(', '));
+      if (uses.length === 0) {
+        report({ slug: SLUG, status: 'fixed', line: line(node) });
+      }
+      for (const { use } of uses) {
+        if ('to' in use) {
+          edits.replace(use.target, use.to);
+          report({ slug: SLUG, status: 'fixed', line: line(use.target) });
+        }
+      }
+    });
+
+    // The child's `fieldPath` already addresses its data
+    root.find(j.JSXAttribute, { name: { name: 'childFieldPathId' } }).forEach(({ node }) => {
+      edits.remove(node);
+      report({ slug: SLUG, status: 'fixed', line: line(node) });
+    });
+
+    root.find(j.ImportSpecifier).forEach(({ node }) => {
+      if (REMOVED_EXPORTS.has(utils.get(nameOf(node.local) ?? '') ?? '')) {
+        const note = `\`${nameOf(node.imported) ?? ''}\` is removed; see the entry for what replaces it`;
+        report({ slug: 'tofieldpathid-and-usedeepcomparememo-removed', status: 'flagged', line: line(node), note });
+      }
+    });
+
+    // A field that hands its `errorSchema` prop back to `onChange` now claims every error in it as its own; only in a
+    // known field, since an `onChange` elsewhere, such as a `Form`'s, isn't a field's
+    root.find(j.CallExpression).forEach((path) => {
+      const { node } = path;
+      const callee = j.Identifier.check(node.callee) ? node.callee.name : propertyOf(j, node.callee);
+      if (callee !== 'onChange' || node.arguments.length < 3) {
+        return;
+      }
+      const errors = path.get('arguments', 2) as ASTPath;
+      // `errorSchema`, `props.errorSchema` or `this.props.errorSchema`, but not a key or another object's member
+      const mentions = [
+        errors,
+        ...j(errors).find(j.Identifier, { type: 'Identifier', name: 'errorSchema' }).paths(),
+      ].some(
+        (ref) =>
+          j.Identifier.check(ref.node) &&
+          ref.node.name === 'errorSchema' &&
+          (!isKey(ref) ||
+            (isMember(j, ref.parent?.node) && isPropsObject((ref.parent as ASTPath).get('object') as ASTPath))),
+      );
+      if (mentions && kindAt(path) === 'field') {
+        const note = 'pass only the errors this field raises, not its `errorSchema` prop';
+        report({ slug: 'onchange-error-schema-is-the-field-own-errors', status: 'flagged', line: line(node), note });
+      }
+    });
+  },
+};

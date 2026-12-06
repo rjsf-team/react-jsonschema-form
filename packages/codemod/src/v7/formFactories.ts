@@ -1,6 +1,7 @@
 import type { ASTNode, ASTPath, CallExpression, ObjectExpression, ObjectProperty } from 'jscodeshift';
 
-import { formFactoryNames, isCallOf, nameOf } from './forms.ts';
+import { isCallOf, nameOf } from './ast.ts';
+import { formFactoryNames } from './forms.ts';
 import { addNamedImport, importedAs } from './importEdits.ts';
 import type { TransformContext } from './types.ts';
 

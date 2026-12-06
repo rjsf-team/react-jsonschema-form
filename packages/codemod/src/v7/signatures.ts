@@ -1,7 +1,8 @@
 import type { ASTNode, ASTPath, CallExpression, Collection, JSCodeshift } from 'jscodeshift';
 
+import { bindingOf, isCallOf, isFunction, nameOf } from './ast.ts';
 import { rangeOf } from './edits.ts';
-import { isCallOf, nameOf } from './forms.ts';
+import { namedImports } from './importEdits.ts';
 import type { Transform } from './types.ts';
 
 const SCHEMA_CONTEXT = 'schema-functions-take-schema-context';
@@ -117,27 +118,6 @@ const DATA_TYPE_ARGUMENTS: Record<string, string> = {
   createPrecompiledValidator: PRECOMPILED,
 };
 
-/** The names a file imports from the packages `source` matches, by local name */
-// shortcut: named imports only, so `Utils.retrieveSchema()` through `import * as Utils` is skipped; follow namespaces if apps use them
-function namedImports(j: JSCodeshift, root: Collection, source: (value: string) => boolean): Map<string, string> {
-  const names = new Map<string, string>();
-  root.find(j.ImportDeclaration).forEach(({ node }) => {
-    for (const specifier of source(String(node.source.value)) ? (node.specifiers ?? []) : []) {
-      const local = nameOf(specifier.local);
-      if (local && specifier.type === 'ImportSpecifier') {
-        names.set(local, nameOf(specifier.imported) ?? local);
-      }
-    }
-  });
-  return names;
-}
-
-/** The part of ast-types' scope, which jscodeshift types as `any`, that finds where a name is declared */
-interface Scope {
-  lookup: (name: string) => Scope | null;
-  getBindings: () => Record<string, ASTPath[] | undefined>;
-}
-
 const isUndefined = (j: JSCodeshift, node: unknown) => j.Identifier.check(node) && node.name === 'undefined';
 
 /** A node's offsets leave out the parentheses around it, so an edit at its edge would split them */
@@ -248,41 +228,16 @@ export const signatures: Transform = {
       }
     };
     /**
-     * The declaration `name` refers to where `path` is, as its identifier's path, or none where its scope declares it
-     * more than once, since ast-types puts a block's `const` in the function's scope and can't tell which one applies,
-     * or where that is a block's `const` or `let` and `path` is outside the block
-     */
-    const bindingOf = (path: ASTPath, name: string): ASTPath | undefined => {
-      const bindings = (path.scope as Scope | null)?.lookup(name)?.getBindings()[name];
-      const binding = bindings?.length === 1 ? bindings[0] : undefined;
-      const declaration: unknown = binding?.parent?.parent?.node;
-      const block: unknown = binding?.parent?.parent?.parent?.node;
-      if (
-        j.VariableDeclaration.check(declaration) &&
-        declaration.kind !== 'var' &&
-        (j.BlockStatement.check(block) ||
-          j.ForStatement.check(block) ||
-          j.ForInStatement.check(block) ||
-          j.ForOfStatement.check(block) ||
-          j.SwitchCase.check(block))
-      ) {
-        const [start, end] = rangeOf(block);
-        const [at] = rangeOf(path.node);
-        return start <= at && at < end ? binding : undefined;
-      }
-      return binding;
-    };
-    /**
      * Whether `name` where `path` is is a traced validator, and not a parameter or variable that shadows one, such as a
      * `computeSkipPopulate` callback's first parameter, which v7 hands the `SchemaContext`
      */
-    const isValidator = (path: ASTPath, name: string) => validators.has(bindingOf(path, name)?.parent?.node);
+    const isValidator = (path: ASTPath, name: string) => validators.has(bindingOf(j, path, name)?.parent?.node);
     /**
      * Whether `name` where `path` is is a v7 `SchemaContext`: a variable holding an object literal with a `validator` key,
      * which tells it from a validator written as one, or a name typed `SchemaContext`
      */
     const isContext = (path: ASTPath, name: string) => {
-      const binding = bindingOf(path, name);
+      const binding = bindingOf(j, path, name);
       const id: unknown = binding?.node;
       const declaration: unknown = binding?.parent?.node;
       const annotation =
@@ -305,7 +260,7 @@ export const signatures: Transform = {
      * v7 hands the `SchemaContext`, so a call passing it on can't be told either way
      */
     const isSkipPopulateParameter = (path: ASTPath, name: string) => {
-      const binding = bindingOf(path, name);
+      const binding = bindingOf(j, path, name);
       // A parameter with a default sits in an assignment pattern
       const parameter = j.AssignmentPattern.check(binding?.parent?.node) ? binding?.parent : binding;
       const callback: unknown = parameter?.parent?.node;
@@ -675,7 +630,9 @@ export const signatures: Transform = {
       if (j.CallExpression.check(node)) {
         return createSchemaUtils !== undefined && isCallOf(j, node, new Set([createSchemaUtils]));
       }
-      const declared = (j.Identifier.check(node) ? bindingOf(at, node.name)?.parent : undefined) as ASTPath | undefined;
+      const declared = (j.Identifier.check(node) ? bindingOf(j, at, node.name)?.parent : undefined) as
+        | ASTPath
+        | undefined;
       return (
         j.VariableDeclarator.check(declared?.node) &&
         Boolean(declared.node.init) &&
@@ -903,7 +860,7 @@ export const signatures: Transform = {
       }
       // A parameter or variable that shadows the import, such as one destructured from `schemaUtils`, is another function
       const local =
-        j.Identifier.check(callee) && j.ImportSpecifier.check(bindingOf(path, callee.name)?.parent?.node)
+        j.Identifier.check(callee) && j.ImportSpecifier.check(bindingOf(j, path, callee.name)?.parent?.node)
           ? callee.name
           : '';
       const fromUtils = utils.get(local);
@@ -1018,9 +975,7 @@ export const signatures: Transform = {
               (argument) => j.ArrowFunctionExpression.check(argument) || j.FunctionExpression.check(argument),
             )
           : held;
-        const isFunction =
-          j.ArrowFunctionExpression.check(value) || j.FunctionExpression.check(value) || j.ObjectMethod.check(value);
-        if (isFunction && value.params.length > 0) {
+        if (isFunction(j, value) && value.params.length > 0) {
           const note = 'its first parameter is now the `SchemaContext`; check what this callback does with it';
           report({ slug: SCHEMA_CONTEXT, status: 'possible', node, note });
         }

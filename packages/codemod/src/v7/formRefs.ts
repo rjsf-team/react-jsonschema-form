@@ -1,7 +1,8 @@
 import type { ASTNode, ClassBody, JSCodeshift, TSTypeQuery } from 'jscodeshift';
 
+import { isMember, nameOf, propertyOf } from './ast.ts';
 import { rangeOf } from './edits.ts';
-import { isFormElement, nameOf } from './forms.ts';
+import { isFormElement } from './forms.ts';
 import { addNamedImport, importedAs } from './importEdits.ts';
 import type { TransformContext } from './types.ts';
 
@@ -41,21 +42,8 @@ const MUTATORS = new Set([
   'clear',
 ]);
 
-interface Member {
-  object: ASTNode;
-  property: ASTNode;
-  computed?: boolean;
-}
-
-const isMember = (j: JSCodeshift, node: unknown): node is Member =>
-  j.MemberExpression.check(node) || j.OptionalMemberExpression.check(node);
-
-/** A member access's property name, for a non-computed one */
-const propertyOf = (j: JSCodeshift, node: unknown) =>
-  isMember(j, node) && !node.computed && j.Identifier.check(node.property) ? node.property.name : undefined;
-
 /** Whether a node reads `.current` off something, as a ref does, looking through a `!` or an `as` */
-const isRefCurrent = (j: JSCodeshift, node: unknown): boolean =>
+export const isRefCurrent = (j: JSCodeshift, node: unknown): boolean =>
   j.TSNonNullExpression.check(node) || j.TSAsExpression.check(node)
     ? isRefCurrent(j, node.expression)
     : propertyOf(j, node) === 'current';
