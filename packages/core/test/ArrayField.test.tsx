@@ -1999,10 +1999,17 @@ describe('ArrayField', () => {
         ['its constant beside a keyword it does not read', { const: 'b', minLength: 2 }, ['a', 'b']],
         ['an enum holding the value beside another constant', { const: 'b', enum: ['a', 'b'] }, ['a']],
         ['a $ref to false, which accepts every value', { $ref: '#/$defs/Never' }, ['a', 'b']],
+        ['a $ref beside a constant it does not name', { $ref: '#/$defs/A', const: 'b' }, ['a', 'b']],
+        ['a $ref naming no definition', { $ref: '#/$defs/Missing' }, ['a', 'b']],
       ])('offers what the validator does under a not of %s', (_, not, offered) => {
         createFormComponent({ schema: langsOf({ type: 'string', enum: ['a', 'b'], not }) });
 
         expect(optionLabels()).toEqual(offered);
+      });
+      it('offers no object option a not of an enum names by an equal object', () => {
+        createFormComponent({ schema: langsOf({ enum: [{ k: 'a' }, { k: 'b' }], not: { enum: [{ k: 'b' }] } }) });
+
+        expect(optionLabels()).toEqual(['{"k":"a"}']);
       });
       it.each<[string, RJSFSchema]>([
         ['enum', { enum: [{ k: 'x' }, { k: 'y' }] }],

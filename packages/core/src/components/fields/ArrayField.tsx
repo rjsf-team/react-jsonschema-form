@@ -352,7 +352,9 @@ function ArrayAsMultiSelect<
     const { optionsSchemaSelector } = getUiOptions<T[], S, F>(orderedItemsUiSchema);
     return optionsList<T[], S, F>(itemsSchema, orderedItemsUiSchema)?.map((option) => {
       const { value } = option;
-      const holds = (values: Iterable<unknown>) => [...values].some((each) => deepEquals(each, value));
+      // A value that isn't an object is found by `has()` or `includes()`, so only an object is compared deeply
+      const holds = (values: Iterable<unknown>) =>
+        typeof value === 'object' && [...values].some((each) => deepEquals(each, value));
       // `schemaUtils` is typed for the array's data; the items schema is resolved for one item's value
       const resolved = schemaUtils.retrieveSchema(schema.items as S, value as T[]);
       const selects = !resolved.enum && (optionsSchemaSelector ?? getDiscriminatorFieldFromSchema<S>(resolved));
@@ -379,13 +381,22 @@ function ArrayAsMultiSelect<
         valuesListed.set(resolved, lists);
       }
       // Whether the schema a `not` holds accepts the value, read where it only names values: by `const`, by `enum`,
-      // or by an `anyOf` of such, which is what two `not`s join as. A `$ref` is read as what it names
+      // or by an `anyOf` of such, which is what two `not`s join as. A `$ref` alone is read as what it names
       const names = (held: unknown): boolean => {
         if (!isObject(held)) {
           return held === true;
         }
         const refers = '$ref' in held;
-        const inner = refers ? schemaUtils.retrieveSchema(held as S, value as T[]) : (held as S);
+        let inner = held as S;
+        // `retrieveSchema()` lets a `$ref`'s siblings override what it names, where the validator applies both, so a
+        // `$ref` is read only alone. One left unread, or naming no definition, keeps its `$ref`, which names no value
+        if (refers && Object.keys(held).length === 1) {
+          try {
+            inner = schemaUtils.retrieveSchema(held as S, value as T[]);
+          } catch {
+            // Left as the `$ref`, so the field renders as every other field does
+          }
+        }
         const keys = Object.keys(inner);
         // A `$ref` to `false` resolves to `{}` as one to `true` does, so a `$ref` resolving to it rules nothing out
         return (
@@ -395,7 +406,12 @@ function ArrayAsMultiSelect<
               return deepEquals(inner.const, value);
             }
             const list = inner[key as 'enum' | 'anyOf'];
-            return Array.isArray(list) && (key === 'enum' ? holds(list) : key === 'anyOf' && list.some(names));
+            return (
+              Array.isArray(list) &&
+              (key === 'enum'
+                ? (list as unknown[]).includes(value) || holds(list)
+                : key === 'anyOf' && list.some(names))
+            );
           })
         );
       };
@@ -404,8 +420,7 @@ function ArrayAsMultiSelect<
       // so does a `not` holding any other keyword, which the value has to meet as well to be rejected
       const rejected =
         !selects && ((resolved.const !== undefined && !deepEquals(resolved.const, value)) || names(resolved.not));
-      const listed =
-        !rejected && lists.every((values) => values.has(value) || (typeof value === 'object' && holds(values)));
+      const listed = !rejected && lists.every((values) => values.has(value) || holds(values));
       return { option, listed };
     });
   }, [schema.items, itemsSchema, orderedItemsUiSchema, schemaUtils]);
