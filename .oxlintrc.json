@@ -789,8 +789,8 @@
     {
       // The typecheck program gives package sources the tests' Node and Vitest globals and modules, so this keeps
       // published code off them. snapshot-tests' sources are Vitest suites and the playground isn't published, so
-      // they're left out. An override replaces the rule's options, so the root entries are repeated here; a new
-      // published package goes in `files`
+      // they're left out, as is codemod, a command-line tool that runs in Node. An override replaces the rule's
+      // options, so the root entries are repeated here; a new published package goes in `files`
       "files": [
         "packages/{antd,bootstrap3,chakra-ui,core,daisyui,fluentui-rc,mantine,mui,react-bootstrap,shadcn,utils,validator-ajv8,validator-ata,validator-cfworker}/src/**"
       ],
