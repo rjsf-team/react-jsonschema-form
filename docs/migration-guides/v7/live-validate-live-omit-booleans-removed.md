@@ -6,11 +6,13 @@ uses: [form-props]
 schema: []
 affects: [code]
 related: []
+warning: [live-validate-boolean]
 ---
 
 ## Detect
 
 - Your `Form` passes `liveValidate` or `liveOmit` as a boolean, including the bare `liveValidate` shorthand; the type checker reports `error TS2322: Type 'true' is not assignable to type '"onBlur" | "onChange" | undefined'.`, or the same with `'false'`.
+- In development, the console shows a warning ending in `[live-validate-boolean]` for a form passed `liveValidate` or `liveOmit` as a boolean. [`setWarningOptions()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#setwarningoptions) can make it throw.
 
 ## Change
 
@@ -24,3 +26,4 @@ The `boolean` options for `FormProps.liveValidate` and `FormProps.liveOmit`, dep
 ## Verify
 
 - The form still validates on each change where you used `true`.
+- The `live-validate-boolean` warning no longer appears.

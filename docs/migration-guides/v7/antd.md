@@ -2661,6 +2661,7 @@ A typed error schema has to key the items by index too; see [A typed ErrorSchema
 - uses: `form-props`, `utils-api`, `typescript`
 - schema: `any`
 - affects: `code`
+- warning: `removed-form-prop`
 - related: [form-props-need-stable-references](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-props-need-stable-references.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/experimental-component-update-strategy-removed.md
 
@@ -2671,6 +2672,7 @@ A typed error schema has to key the items by index too; see [A typed ErrorSchema
 - In your code: `experimental_componentUpdateStrategy` passed to `<Form>` or read from `globalFormOptions`.
 - In your imports from `@rjsf/utils`: `shouldRender`, `shallowEquals` or the `ComponentUpdateStrategy` type.
 - In the type checker: `TS2305: Module '"@rjsf/utils"' has no exported member 'shouldRender'.`, and the same for `shallowEquals` and `ComponentUpdateStrategy`.
+- In development, the console shows a warning ending in `[removed-form-prop]` for a form passed `experimental_componentUpdateStrategy`. [`setWarningOptions()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#setwarningoptions) can make it throw.
 
 #### Change
 
@@ -2693,6 +2695,7 @@ A typed error schema has to key the items by index too; see [A typed ErrorSchema
 
 - Your code compiles with none of the removed names.
 - The form still re-renders when your props change. Props that hold functions need stable references; see [Form props that hold functions need stable references](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-props-need-stable-references.md).
+- The `removed-form-prop` warning no longer names `experimental_componentUpdateStrategy`.
 
 ### The experimental_ and Experimental_ prefixes are dropped
 
@@ -2700,6 +2703,7 @@ A typed error schema has to key the items by index too; see [A typed ErrorSchema
 - uses: `form-props`, `typescript`, `utils-api`
 - schema: `any`
 - affects: `code`
+- warning: `removed-form-prop`
 - related: [schema-functions-take-schema-context](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-functions-take-schema-context.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/experimental-prefix-dropped.md
 
@@ -2710,6 +2714,7 @@ The `experimental_defaultFormStateBehavior` and `experimental_customMergeAllOf` 
 - In your code: `experimental_defaultFormStateBehavior` or `experimental_customMergeAllOf` passed to a `Form`. The type checker reports `TS2322` with `Property 'experimental_defaultFormStateBehavior' does not exist on type 'IntrinsicAttributes & FormProps<…>'`.
 - In your imports: `Experimental_DefaultFormStateBehavior`, `Experimental_ArrayMinItems` or `Experimental_CustomMergeAllOf` from `@rjsf/utils`. The type checker reports `TS2305: Module '"@rjsf/utils"' has no exported member 'Experimental_DefaultFormStateBehavior'`.
 - In your calls to `@rjsf/utils` schema functions such as `getDefaultFormState`, `retrieveSchema` or `createSchemaUtils`: an `experimental_defaultFormStateBehavior` or `experimental_customMergeAllOf` argument.
+- In development, the console shows a warning ending in `[removed-form-prop]` for a form passed `experimental_defaultFormStateBehavior` or `experimental_customMergeAllOf`. [`setWarningOptions()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#setwarningoptions) can make it throw.
 
 #### Change
 
@@ -2742,6 +2747,8 @@ The matching parameters of the `@rjsf/utils` schema functions were renamed the s
 #### Verify
 
 Your code type-checks with no `experimental_` or `Experimental_` names left, and the form fills defaults and merges `allOf` as it did before.
+
+The `removed-form-prop` warning no longer names `experimental_defaultFormStateBehavior` or `experimental_customMergeAllOf`.
 
 ### FieldProps and WidgetProps reject props they do not declare
 
@@ -3869,6 +3876,7 @@ A custom `GridTemplate` is also handed a `fieldId` it must take off before sprea
 - uses: `custom-theme`, `form-props`
 - schema: `any`
 - affects: `code`
+- warning: `removed-form-prop`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/internal-form-wrapper-removed.md
 
 The private `_internalFormWrapper` prop of `Form` and its `ThemeProps` entry are removed. Use the public `tagName` prop to render another element in place of the form element.
@@ -3877,6 +3885,7 @@ The private `_internalFormWrapper` prop of `Form` and its `ThemeProps` entry are
 
 - `_internalFormWrapper` passed to `Form`, or set in the `ThemeProps` you pass to `withTheme()`, in your code.
 - Type checker: `Object literal may only specify known properties, and '_internalFormWrapper' does not exist in type 'ThemeProps<…>'.` (TS2353) in `withTheme()`, or `Type '{ …; _internalFormWrapper: …; }' is not assignable to type 'IntrinsicAttributes & FormProps<…>'.` (TS2322) on `Form`.
+- In development, the console shows a warning ending in `[removed-form-prop]` for a form passed `_internalFormWrapper` as a prop. [`setWarningOptions()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#setwarningoptions) can make it throw. One set in the `ThemeProps` you pass to `withTheme()` gives no warning.
 
 #### Change
 
@@ -3896,6 +3905,7 @@ The prop existed so `@rjsf/semantic-ui` could wrap the `<form>` element in its o
 
 - The type checker no longer reports `_internalFormWrapper`.
 - The rendered page shows your element in place of `<form>`, and submitting still calls `onSubmit`.
+- The `removed-form-prop` warning no longer names `_internalFormWrapper`.
 
 ### isFormDataAvailable returns true for an empty object
 
@@ -4172,6 +4182,7 @@ See [`oneOf`, `anyOf`, and `allOf`](https://rjsf-team.github.io/react-jsonschema
 - uses: `form-props`
 - schema: `any`
 - affects: `code`
+- warning: `live-validate-boolean`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/live-validate-live-omit-booleans-removed.md
 
 The deprecated boolean values for the `liveValidate` and `liveOmit` Form props have been removed. Use `'onChange'` in place of `true`, and omit the prop or pass `undefined` in place of `false`.
@@ -4179,6 +4190,7 @@ The deprecated boolean values for the `liveValidate` and `liveOmit` Form props h
 #### Detect
 
 - Your `Form` passes `liveValidate` or `liveOmit` as a boolean, including the bare `liveValidate` shorthand; the type checker reports `error TS2322: Type 'true' is not assignable to type '"onBlur" | "onChange" | undefined'.`, or the same with `'false'`.
+- In development, the console shows a warning ending in `[live-validate-boolean]` for a form passed `liveValidate` or `liveOmit` as a boolean. [`setWarningOptions()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#setwarningoptions) can make it throw.
 
 #### Change
 
@@ -4192,6 +4204,7 @@ The `boolean` options for `FormProps.liveValidate` and `FormProps.liveOmit`, dep
 #### Verify
 
 - The form still validates on each change where you used `true`.
+- The `live-validate-boolean` warning no longer appears.
 
 ### localToUTC can return null
 
@@ -4895,6 +4908,7 @@ The type checker accepts your registry literal. With every `classMap` key filled
 - uses: `form-props`, `utils-api`
 - schema: `any`
 - affects: `code`, `data`
+- warning: `removed-form-prop`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/remove-empty-optional-objects-removed.md
 
 The no-op `removeEmptyOptionalObjects` Form prop and the `removeOptionalEmptyObjects()` export of `@rjsf/utils` are removed. Use `omitExtraData` instead, which now prunes empty optional objects.
@@ -4904,6 +4918,7 @@ The no-op `removeEmptyOptionalObjects` Form prop and the `removeOptionalEmptyObj
 - Your `Form` passes the `removeEmptyOptionalObjects` prop.
 - Your code imports `removeOptionalEmptyObjects` from `@rjsf/utils`.
 - The type checker reports the import as `error TS2305: Module '"@rjsf/utils"' has no exported member 'removeOptionalEmptyObjects'.` and the prop as `error TS2322: Type '{ removeEmptyOptionalObjects: true; … }' is not assignable to type 'IntrinsicAttributes & FormProps<…>'.` with `Property 'removeEmptyOptionalObjects' does not exist on type 'IntrinsicAttributes & FormProps<…>'.`
+- In development, the console shows a warning ending in `[removed-form-prop]` for a form passed `removeEmptyOptionalObjects`. [`setWarningOptions()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#setwarningoptions) can make it throw.
 
 #### Change
 
@@ -4920,6 +4935,7 @@ These APIs, deprecated in prior releases, have been removed:
 #### Verify
 
 - Submitted data drops empty optional objects.
+- The `removed-form-prop` warning no longer names `removeEmptyOptionalObjects`.
 
 ### getOptionMatchingSimpleDiscriminator, isRootSchema, relaxOptionsForScoring and schemaHasNestedConditional are removed
 
@@ -6196,6 +6212,7 @@ Rename your option, in the uiSchema and in the widget that reads it:
 - uses: `ui-schema`
 - schema: `any`
 - affects: `code`, `experience`
+- warning: `ui-root-field-id-removed`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-root-field-id-removed.md
 
 The deprecated `ui:rootFieldId` uiSchema key has been removed. Pass the `idPrefix` prop to `Form` instead.
@@ -6203,6 +6220,7 @@ The deprecated `ui:rootFieldId` uiSchema key has been removed. Pass the `idPrefi
 #### Detect
 
 - Your uiSchema sets `ui:rootFieldId`. The type checker accepts the key, even on a typed `UiSchema`, but the rendered ids no longer use it.
+- In development, the console shows a warning ending in `[ui-root-field-id-removed]` for a form whose uiSchema sets `ui:rootFieldId`. [`setWarningOptions()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#setwarningoptions) can make it throw.
 
 #### Change
 
@@ -6216,6 +6234,7 @@ The deprecated `ui:rootFieldId` uiSchema key has been removed. Pass the `idPrefi
 #### Verify
 
 - The rendered field ids start with your prefix.
+- The `ui-root-field-id-removed` warning no longer appears.
 
 ### UiSchemaDefinitions drops its form data type parameter
 
@@ -8234,6 +8253,7 @@ Compare against the new spelling, and split a `property` with [`propertyToPath()
 - uses: `form-props`
 - schema: `any`
 - affects: `data`, `code`
+- warning: `removed-form-prop`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/extra-errors-block-submit-by-default.md
 
 `extraErrorsBlockSubmit` is replaced by `extraErrorsAreWarnings`, and `extraErrors` now block submit by default like validation errors. Set `extraErrorsAreWarnings` for the old non-blocking behaviour, and drop `extraErrorsBlockSubmit`.
@@ -8243,6 +8263,7 @@ Compare against the new spelling, and split a `property` with [`propertyToPath()
 - In your code: `extraErrorsBlockSubmit` on a `Form`. The type checker reports `TS2322` with `Property 'extraErrorsBlockSubmit' does not exist on type 'IntrinsicAttributes & FormProps<…>'`.
 - In your code: `extraErrors` on a `Form` without `extraErrorsBlockSubmit`, which used to show the errors without blocking submit.
 - In your code: `extraErrors` set from a failed server response and left in place afterward.
+- In development, the console shows a warning ending in `[removed-form-prop]` for a form passed `extraErrorsBlockSubmit`. [`setWarningOptions()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#setwarningoptions) can make it throw.
 
 #### Change
 
@@ -8269,6 +8290,7 @@ Every submit re-merges whatever `extraErrors` currently holds. If you set it fro
 - With `extraErrorsAreWarnings`, the form submits while showing `extraErrors`.
 - Without it, `extraErrors` block submit and `onError` receives them.
 - After a server error, editing the form and resubmitting reaches `onSubmit` once the server accepts the data.
+- The `removed-form-prop` warning no longer names `extraErrorsBlockSubmit`.
 
 ### A field holding no value shows neither branch of its if
 
@@ -8422,6 +8444,7 @@ Make ref calls while the form is shown. A value that arrives while it is hidden,
 - uses: `form-ref`
 - schema: `any`
 - affects: `data`, `code`
+- warning: `reset-seeded-with-event`
 - related: [reset-goes-back-to-the-seed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/reset-goes-back-to-the-seed.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-ref-reset-as-event-handler-seeds-event.md
 
@@ -8431,6 +8454,7 @@ Make ref calls while the form is shown. A value that arrives while it is hidden,
 
 - Your code passes `formRef.current?.reset`, or another `FormRef`'s `reset`, directly as an `onClick` or other event handler.
 - After a click, the form shows an event object's fields or empty values instead of its data.
+- In development, the console shows a warning ending in `[reset-seeded-with-event]` for a `reset()` that was passed an event. [`setWarningOptions()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#setwarningoptions) can make it throw.
 
 #### Change
 
@@ -8448,6 +8472,7 @@ Wrap it, so it is called with no argument:
 #### Verify
 
 - Clicking the button returns the form to its seed data.
+- The `reset-seeded-with-event` warning no longer appears.
 
 ### getDefaultFormState fills a missing null-typed value as null
 

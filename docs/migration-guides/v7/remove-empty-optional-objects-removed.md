@@ -6,6 +6,7 @@ uses: [form-props, utils-api]
 schema: []
 affects: [code, data]
 related: []
+warning: [removed-form-prop]
 ---
 
 ## Detect
@@ -13,6 +14,7 @@ related: []
 - Your `Form` passes the `removeEmptyOptionalObjects` prop.
 - Your code imports `removeOptionalEmptyObjects` from `@rjsf/utils`.
 - The type checker reports the import as `error TS2305: Module '"@rjsf/utils"' has no exported member 'removeOptionalEmptyObjects'.` and the prop as `error TS2322: Type '{ removeEmptyOptionalObjects: true; … }' is not assignable to type 'IntrinsicAttributes & FormProps<…>'.` with `Property 'removeEmptyOptionalObjects' does not exist on type 'IntrinsicAttributes & FormProps<…>'.`
+- In development, the console shows a warning ending in `[removed-form-prop]` for a form passed `removeEmptyOptionalObjects`. [`setWarningOptions()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#setwarningoptions) can make it throw.
 
 ## Change
 
@@ -29,3 +31,4 @@ These APIs, deprecated in prior releases, have been removed:
 ## Verify
 
 - Submitted data drops empty optional objects.
+- The `removed-form-prop` warning no longer names `removeEmptyOptionalObjects`.

@@ -6,6 +6,7 @@ uses: [form-props]
 schema: []
 affects: [data, code]
 related: []
+warning: [removed-form-prop]
 ---
 
 ## Detect
@@ -13,6 +14,7 @@ related: []
 - In your code: `extraErrorsBlockSubmit` on a `Form`. The type checker reports `TS2322` with `Property 'extraErrorsBlockSubmit' does not exist on type 'IntrinsicAttributes & FormProps<…>'`.
 - In your code: `extraErrors` on a `Form` without `extraErrorsBlockSubmit`, which used to show the errors without blocking submit.
 - In your code: `extraErrors` set from a failed server response and left in place afterward.
+- In development, the console shows a warning ending in `[removed-form-prop]` for a form passed `extraErrorsBlockSubmit`. [`setWarningOptions()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#setwarningoptions) can make it throw.
 
 ## Change
 
@@ -39,3 +41,4 @@ Every submit re-merges whatever `extraErrors` currently holds. If you set it fro
 - With `extraErrorsAreWarnings`, the form submits while showing `extraErrors`.
 - Without it, `extraErrors` block submit and `onError` receives them.
 - After a server error, editing the form and resubmitting reaches `onSubmit` once the server accepts the data.
+- The `removed-form-prop` warning no longer names `extraErrorsBlockSubmit`.

@@ -6,12 +6,14 @@ uses: [form-ref]
 schema: []
 affects: [data, code]
 related: [reset-goes-back-to-the-seed]
+warning: [reset-seeded-with-event]
 ---
 
 ## Detect
 
 - Your code passes `formRef.current?.reset`, or another `FormRef`'s `reset`, directly as an `onClick` or other event handler.
 - After a click, the form shows an event object's fields or empty values instead of its data.
+- In development, the console shows a warning ending in `[reset-seeded-with-event]` for a `reset()` that was passed an event. [`setWarningOptions()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#setwarningoptions) can make it throw.
 
 ## Change
 
@@ -29,3 +31,4 @@ Wrap it, so it is called with no argument:
 ## Verify
 
 - Clicking the button returns the form to its seed data.
+- The `reset-seeded-with-event` warning no longer appears.

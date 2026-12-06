@@ -6,6 +6,7 @@ uses: [form-props, utils-api, typescript]
 schema: []
 affects: [code]
 related: [form-props-need-stable-references]
+warning: [removed-form-prop]
 ---
 
 ## Detect
@@ -13,6 +14,7 @@ related: [form-props-need-stable-references]
 - In your code: `experimental_componentUpdateStrategy` passed to `<Form>` or read from `globalFormOptions`.
 - In your imports from `@rjsf/utils`: `shouldRender`, `shallowEquals` or the `ComponentUpdateStrategy` type.
 - In the type checker: `TS2305: Module '"@rjsf/utils"' has no exported member 'shouldRender'.`, and the same for `shallowEquals` and `ComponentUpdateStrategy`.
+- In development, the console shows a warning ending in `[removed-form-prop]` for a form passed `experimental_componentUpdateStrategy`. [`setWarningOptions()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#setwarningoptions) can make it throw.
 
 ## Change
 
@@ -35,3 +37,4 @@ related: [form-props-need-stable-references]
 
 - Your code compiles with none of the removed names.
 - The form still re-renders when your props change. Props that hold functions need stable references; see [Form props that hold functions need stable references](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-props-need-stable-references.md).
+- The `removed-form-prop` warning no longer names `experimental_componentUpdateStrategy`.
