@@ -227,6 +227,187 @@ function swapTupleKeys(schema: JSONSchema7Definition, toPrefixItems = false): JS
   return { ...others, [newTupleKey]: tuple, ...(rest !== undefined && { [newRestKey]: rest }) };
 }
 
+/** Returns the branch's value of a keyword both declare that the two can't be combined into, such as a `default` or a
+ * list of `examples`, laid over the field's key by key where both are objects, as a `default` of `{ y: 2 }` adds to one
+ * of `{ x: 1 }`
+ */
+const valueOver = (own: unknown, branch: unknown): unknown =>
+  isObject(own) && isObject(branch) ? mergeObjects(own, branch) : branch;
+
+/** Returns the branch's value of a keyword both declare whose values are no objects to lay over one another */
+const branchWins = <V>(_own: V, branch: V): V => branch;
+
+/** Whether the branch of the pair being merged is declared in a schema of its own, as every subschema of one is */
+let nestedBranch = false;
+
+/** Returns the two met, or the one declared where only one is, which is unconstrained by the other */
+function metWhereDeclared(
+  own: JSONSchema7Definition | undefined,
+  branch: JSONSchema7Definition | undefined,
+): JSONSchema7Definition | undefined {
+  return own === undefined || branch === undefined ? (branch ?? own) : mergeBranchPair(own, branch, true);
+}
+
+/** What `side` says of its items, in draft-07 keywords: the schema at each position, and the two it has for the items
+ * past its tuple, the one it declares as its `additionalItems` and the one its positions are lined up by. A single
+ * `items` describes every item, and an `additionalItems` beside one, or beside none, describes no item. An
+ * `unevaluatedItems` describes the items past the tuple of a schema nothing beside it evaluates, which a branch's
+ * always is and the field's is only where the branch is declared in a schema of its own
+ */
+function itemsOf(side: JSONSchema7, seesNoOther: boolean) {
+  const { items } = side;
+  const [tuple, single] = Array.isArray(items) ? [items, undefined] : [undefined, items];
+  // One allowing any item declares nothing of the items past the other's tuple, which stay as that tuple leaves them
+  const all = single !== undefined && isAllowAnySchema(single) ? undefined : single;
+  const rest = tuple ? side.additionalItems : all;
+  const unevaluated: JSONSchema7Definition | undefined = Reflect.get(side, 'unevaluatedItems');
+  const aligned = rest === undefined && tuple && seesNoOther ? unevaluated : rest;
+  return {
+    tuple,
+    single,
+    rest,
+    aligned,
+    at: (index: number) => (tuple && index < tuple.length ? tuple[index] : aligned),
+  };
+}
+
+const branchMerger = createMerger({
+  intersectJson: createIntersector(compareSchemaValues),
+  deduplicateJsonSchemaDef: createDeduplicator(compareSchemaDefinitions),
+  // The annotations, and the keywords naming one value such as a `const` or a `format`, are the branch's
+  defaultMerger: valueOver,
+  unknownMerger: (own: unknown, branch: unknown, key) => {
+    // The library, written for draft-07, hands over the keywords of the later drafts unread, so each is cast to what
+    // its keyword holds: the two forms of `dependencies` here, and a schema below
+    if ((key === 'dependentSchemas' || key === 'dependentRequired') && isObject(own) && isObject(branch)) {
+      type Dependencies = Record<string, JSONSchema7Definition | string[]>;
+      return branchMerger.mergeDependencies(own as Dependencies, branch as Dependencies);
+    }
+    // An `unevaluatedItems` sees what the schema beside it evaluates, so a branch on the field itself replaces the
+    // field's, while one declared in a schema of its own, which sees none of the field's items, is met with it
+    const meets =
+      key === 'unevaluatedItems' ? nestedBranch : key === 'unevaluatedProperties' && isObject(own) && isObject(branch);
+    return meets
+      ? mergeBranchPair(own as JSONSchema7Definition, branch as JSONSchema7Definition, true)
+      : valueOver(own, branch);
+  },
+  // Bounds that leave no value between them are the schema's to declare, as they are without a branch
+  checks: [],
+  mergers: {
+    // Types sharing none, and an `enum` sharing no value, describe no value at all, so the branch's stands, as a branch
+    // retyping a field does. The values both allow keep the branch's order, which its `ui:enumNames` are listed by
+    type: (own, branch) => {
+      const types = [own].flat();
+      const shared = [branch].flat().flatMap((type) => {
+        if (types.includes(type)) {
+          return [type];
+        }
+        // An integer is a number, so the two share the integers
+        const other = type === 'number' ? 'integer' : type === 'integer' && 'number';
+        return other && types.includes(other) ? (['integer'] as const) : [];
+      });
+      if (shared.length === 0) {
+        return branch;
+      }
+      return shared.length === 1 ? shared[0] : shared;
+    },
+    enum: (own, branch) => {
+      const shared = branch.filter((value) => own.some((other) => compareSchemaValues(value, other) === 0));
+      return shared.length > 0 ? shared : branch;
+    },
+    // The lists both hold are merged by the plan, which knows what closes a pair, see `mergeOptionLists()`
+    anyOf: branchWins,
+    oneOf: branchWins,
+    examples: branchWins,
+    readOnly: branchWins,
+    writeOnly: branchWins,
+  },
+  assigners: [
+    [
+      PROPERTIES_ASSIGNER_KEYS,
+      (target, own, branch) => {
+        for (const key of ['properties', 'patternProperties'] as const) {
+          const [records, others] = [own[key], branch[key]];
+          if (records && others) {
+            // oxlint-disable-next-line no-param-reassign -- the library's assigner sets the keyword on the schema it builds
+            target[key] = branchMerger.mergeRecordsOfSchemaDefinitions(records, others);
+          } else if (others) {
+            // oxlint-disable-next-line no-param-reassign -- as above
+            target[key] = others;
+          }
+        }
+        const additionalProperties = metWhereDeclared(own.additionalProperties, branch.additionalProperties);
+        return additionalProperties === undefined ? target : Object.assign(target, { additionalProperties });
+      },
+    ],
+    [
+      ITEMS_ASSIGNER_KEYS,
+      (target, own, branch) => {
+        const [field, other] = [itemsOf(own, nestedBranch), itemsOf(branch, true)];
+        const length = Math.max(field.tuple?.length ?? 0, other.tuple?.length ?? 0);
+        const rest = metWhereDeclared(field.rest, other.rest);
+        const closes = field.aligned === false || other.aligned === false;
+        Reflect.deleteProperty(target, 'additionalItems');
+        if (length === 0) {
+          return Object.assign(target, { items: metWhereDeclared(field.single, other.single) });
+        }
+        const items = Array.from({ length }, (_, index) => metWhereDeclared(field.at(index), other.at(index)));
+        const additionalItems = closes ? false : rest;
+        return Object.assign(target, { items }, additionalItems !== undefined && { additionalItems });
+      },
+    ],
+  ],
+  schemaDefinitionMerger: (own, branch) => mergeBranchPair(own, branch, true),
+});
+
+/** Returns the schema a value meets where it meets `own`, a field's schema, and `branch`, one a `then`, an `else`, a
+ * `dependencies` entry or a chosen `anyOf`/`oneOf` option declares for the same field. The two are merged keyword by
+ * keyword as the entries of an `allOf` are, so a bound keeps the stricter, the `required` of both hold, a tuple is met
+ * position by position, and a `not`, an `allOf` and the dependencies of both are kept. What tells the two apart from
+ * `allOf` entries is that a branch is declared to change the field: its annotations win, as does a keyword of its the
+ * field's can't be combined with, such as a `const`, a `format` or a `type` sharing none with the field's. A key one
+ * declares stays where the other's `additionalProperties` rejects it, since the form renders what a branch adds.
+ * An `anyOf` or `oneOf` both hold is the branch's, see `mergeOptionLists()` for the merge of the two.
+ *
+ * @param own - The field's schema
+ * @param branch - The schema the branch declares for it
+ * @param [nested] - Whether the branch is declared in a schema of its own, as a parent's `then` declaring a property
+ *        is, rather than on the field itself
+ * @returns - The schema meeting both
+ */
+export function mergeBranchPair(
+  own: JSONSchema7Definition,
+  branch: JSONSchema7Definition,
+  nested = false,
+): JSONSchema7Definition {
+  if (!isSchemaObject(own) || !isSchemaObject(branch)) {
+    return branchMerger.mergeSchemaDefinitions(own, branch);
+  }
+  const outer = nestedBranch;
+  nestedBranch = nested;
+  try {
+    const prefixed = Array.isArray(own.prefixItems) || Array.isArray(branch.prefixItems);
+    const merged = branchMerger.mergeSchemaDefinitions(swapTupleKeys(own), swapTupleKeys(branch));
+    if (typeof merged === 'boolean' || !Array.isArray(merged.items)) {
+      return merged;
+    }
+    // A `false` position allows no item from there on, and an empty tuple is no valid schema, where `items: false`
+    // allows no item alike
+    const end = merged.items.indexOf(false);
+    if (end === 0) {
+      const { additionalItems: _, ...rest } = merged;
+      return { ...rest, items: false };
+    }
+    // A tuple `items` holding a boolean isn't read as a tuple, see `isFixedItems()`, so a `true` is the `{}` it means
+    const items = (end < 0 ? merged.items : merged.items.slice(0, end)).map((position) =>
+      position === true && !prefixed ? {} : position,
+    );
+    return swapTupleKeys({ ...merged, items, ...(end > 0 && { additionalItems: false }) }, prefixed);
+  } finally {
+    nestedBranch = outer;
+  }
+}
+
 /** Whether an `unevaluatedProperties` of `entry` closes the object to keys an `additionalProperties` of another schema
  * merged with it takes: one other than `true` or `{}`, beside no `additionalProperties` of the entry's own, since an
  * entry's `unevaluatedProperties` sees only the annotations of the entry itself
