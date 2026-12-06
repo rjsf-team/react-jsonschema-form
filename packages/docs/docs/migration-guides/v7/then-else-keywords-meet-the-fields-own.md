@@ -1,6 +1,6 @@
 ---
 title: A keyword in a then or else is met with the field's own
-description: "A keyword a `then`, `else`, `dependencies` schema or merged option declared for a field replaced the field's own. Now a constraint of both holds, as in an `allOf`, while the branch's annotations, `type`, `enum`, `const` and `format` still win. Move a bound a branch is meant to loosen off the field and into each branch."
+description: "A constraint in a `then`, `else`, `dependencies` schema or merged option replaced the field's own. Now both hold, as in an `allOf`; the branch's annotations, `type`, `enum`, `const` and `format` still win. Move a bound a branch loosens into each branch."
 packages: ['@rjsf/core', '@rjsf/utils']
 uses: [form, utils-api]
 schema: [enums, arrays, any-of-one-of]
