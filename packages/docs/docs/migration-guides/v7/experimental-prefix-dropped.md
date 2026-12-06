@@ -28,7 +28,7 @@ These features are no longer experimental, and the prefix has been dropped from 
 | `Experimental_ArrayMinItems` (type, `@rjsf/utils`)            | `ArrayMinItems`                      |
 | `Experimental_CustomMergeAllOf` (type, `@rjsf/utils`)         | `CustomMergeAllOf`                   |
 
-```diff
+```diff codemod
 -import type { Experimental_DefaultFormStateBehavior } from '@rjsf/utils';
 +import type { DefaultFormStateBehavior } from '@rjsf/utils';
 

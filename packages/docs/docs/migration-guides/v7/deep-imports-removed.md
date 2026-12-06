@@ -27,9 +27,9 @@ These still resolve:
 
 Most deep imports name something the package root exports too, so import it from there:
 
-```diff
+```diff codemod
 -import SchemaField from '@rjsf/core/lib/components/fields/SchemaField.js';
--import { getUiOptions } from '@rjsf/utils/lib/getUiOptions.js';
+-import getUiOptions from '@rjsf/utils/lib/getUiOptions.js';
 +import { SchemaField } from '@rjsf/core';
 +import { getUiOptions } from '@rjsf/utils';
 ```
