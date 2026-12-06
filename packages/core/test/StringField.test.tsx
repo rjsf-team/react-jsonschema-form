@@ -1022,6 +1022,36 @@ describe('StringField', () => {
 
       expectToHaveBeenCalledWithFormData(onChange, ['a', 'c'], 'root');
     });
+    describe('of object constants declaring the property a selector names (#6086)', () => {
+      const option = (k: string): RJSFSchema => ({ const: { k }, title: k, properties: { k: { const: k } } });
+      const oneOf = [option('a'), option('b')];
+      const cases: [string, RJSFSchema, UiSchema][] = [
+        ['a ui:optionsSchemaSelector', { oneOf }, { 'ui:optionsSchemaSelector': 'k' }],
+        ['a discriminator', { discriminator: { propertyName: 'k' }, oneOf }, {}],
+      ];
+
+      it.each(cases)(
+        'stores the constant of the option picked under %s, which is valid',
+        async (_, schema, uiSchema) => {
+          const { node, onChange, onSubmit, onError } = createFormComponent({ schema, uiSchema });
+          const select = screen.getByRole('combobox');
+
+          await user.selectOptions(select, 'a');
+          expectToHaveBeenCalledWithFormData(onChange, { k: 'a' }, 'root');
+          expect(getSelectedOptionValue(select as HTMLSelectElement)).toEqual('a');
+
+          await submitForm(node, user);
+          expect(onError).not.toHaveBeenCalled();
+          expectToHaveBeenCalledWithFormData(onSubmit, { k: 'a' }, true);
+        },
+      );
+      it.each(cases)('disables the option a ui:enumDisabled names by its constant under %s', (_, schema, uiSchema) => {
+        createFormComponent({ schema, uiSchema: { ...uiSchema, 'ui:enumDisabled': [{ k: 'a' }] } });
+
+        expect(screen.getByRole('option', { name: 'a' })).toBeDisabled();
+        expect(screen.getByRole('option', { name: 'b' })).toBeEnabled();
+      });
+    });
   });
 
   describe('CheckboxWidget confirming a const', () => {

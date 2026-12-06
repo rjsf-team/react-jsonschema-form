@@ -3960,6 +3960,21 @@ describe('ObjectField', () => {
         expectToHaveBeenCalledWithFormData(onChange, { newKey: expected }, 'root');
       },
     );
+    it('should add the constant of the first enabled option of a select of object constants under a discriminator (#6086)', async () => {
+      const option = (k: string): RJSFSchema => ({ const: { k }, title: k, properties: { k: { const: k } } });
+      const { onChange } = createFormComponent({
+        schema: {
+          ...schema,
+          additionalProperties: { discriminator: { propertyName: 'k' }, oneOf: [option('a'), option('b')] },
+        },
+        uiSchema: { additionalProperties: { 'ui:enumDisabled': [{ k: 'a' }] } },
+        initialFormData: {},
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Add Item' }));
+
+      expectToHaveBeenCalledWithFormData(onChange, { newKey: { k: 'b' } }, 'root');
+    });
 
     // The select widgets read a `ui:enumDisabled` that isn't a list as disabling nothing, so the seed does too
     it('should add the first option of a select whose ui:enumDisabled is not a list', async () => {
