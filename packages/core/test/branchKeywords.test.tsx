@@ -20,7 +20,7 @@ describe('a field under a then that declares a keyword of its own again', () => 
     expect(errorListMessages(node)).toEqual(['.seats must be <= 10']);
   });
 
-  it('keeps the multipleOf of both, so live validation reports what a submit would', async () => {
+  it('keeps the multipleOf of both, so live validation rejects a value a submit would', async () => {
     const schema: RJSFSchema = {
       type: 'object',
       properties: { kind: { type: 'string' }, seats: { type: 'integer', multipleOf: 2 } },

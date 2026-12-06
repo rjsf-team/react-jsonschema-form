@@ -226,8 +226,10 @@ function swapTupleKeys(schema: JSONSchema7Definition, toPrefixItems = false): JS
     return schema;
   }
   const { [tupleKey]: tuple, [restKey]: rest, ...others }: JSONSchema7 = schema;
-  // A list beside a `prefixItems` is no schema for the items past it
-  return { ...others, [newTupleKey]: tuple, ...(rest !== undefined && !Array.isArray(rest) && { [newRestKey]: rest }) };
+  const swapped: JSONSchema7 = { ...others, [newTupleKey]: tuple };
+  // An `additionalItems` beside a `prefixItems` describes no item, and a list there is no schema for the items past it
+  Reflect.deleteProperty(swapped, newRestKey);
+  return rest === undefined || Array.isArray(rest) ? swapped : { ...swapped, [newRestKey]: rest };
 }
 
 /** Returns the branch's value of a keyword both declare that the two can't be combined into, such as a `default` or a
@@ -240,21 +242,20 @@ const valueOver = (own: unknown, branch: unknown): unknown =>
 /** Returns the branch's value of a keyword both declare whose values are no objects to lay over one another */
 const branchWins = <V>(_own: V, branch: V): V => branch;
 
-/** Returns the least number that is a multiple of both, or the branch's where one is no positive decimal. The two are
- * scaled to whole numbers by their decimal places, since scaling by tens until both are whole, as the library does,
- * never ends for a value such as `0.07`
+/** Returns the least number that is a multiple of both, or the branch's where the two are no whole numbers to find one
+ * of exactly: a validator divides by a `multipleOf`, and `4.2 / 0.7` is no whole number, so the least multiple of two
+ * decimals would reject a value that is a multiple of each
  */
 function commonMultiple(own: number, branch: number): number {
-  const scale = 10 ** Math.max(...[own, branch].map((value) => String(value).split('.')[1]?.length ?? 0));
-  const [a, b] = [Math.round(own * scale), Math.round(branch * scale)];
-  if (!(a > 0 && b > 0 && Number.isSafeInteger(a * b))) {
+  if (![own, branch].every((value) => Number.isSafeInteger(value) && value > 0)) {
     return branch;
   }
-  let [divisor, remainder] = [a, b];
+  let [divisor, remainder] = [own, branch];
   while (remainder > 0) {
     [divisor, remainder] = [remainder, divisor % remainder];
   }
-  return ((a / divisor) * b) / scale;
+  const multiple = (own / divisor) * branch;
+  return Number.isSafeInteger(multiple) ? multiple : branch;
 }
 
 /** Whether the branch of the pair being merged is declared in a schema of its own, as every subschema of one is */
@@ -323,10 +324,13 @@ const branchMerger = createMerger({
     oneOf: branchWins,
     multipleOf: commonMultiple,
     // A draft-04 schema holds a boolean here, which is the branch's to say
-    exclusiveMaximum: (own, branch) => (typeof own === typeof branch ? Math.min(own, branch) : branch),
-    exclusiveMinimum: (own, branch) => (typeof own === typeof branch ? Math.max(own, branch) : branch),
+    exclusiveMaximum: (own, branch) =>
+      typeof own === 'number' && typeof branch === 'number' ? Math.min(own, branch) : branch,
+    exclusiveMinimum: (own, branch) =>
+      typeof own === 'number' && typeof branch === 'number' ? Math.max(own, branch) : branch,
     // The field's names first, as it lists them
-    required: (own, branch) => [...new Set([...own, ...branch])],
+    required: (own, branch) =>
+      Array.isArray(own) && Array.isArray(branch) ? [...new Set([...own, ...branch])] : branch,
     examples: branchWins,
     readOnly: branchWins,
     writeOnly: branchWins,
@@ -339,12 +343,17 @@ const branchMerger = createMerger({
           const [records, others] = [own[key], branch[key]];
           if (records && others) {
             // An entry holding `undefined`, as one built in code can, declares nothing
-            const met = Object.keys(others).map((name) => [
-              name,
-              metWhereDeclared(Object.hasOwn(records, name) ? records[name] : undefined, others[name]),
-            ]);
+            const entries = [
+              ...Object.entries(records),
+              ...Object.keys(others).map((name): [string, JSONSchema7Definition | undefined] => [
+                name,
+                metWhereDeclared(Object.hasOwn(records, name) ? records[name] : undefined, others[name]),
+              ]),
+            ];
             // oxlint-disable-next-line no-param-reassign -- the library's assigner sets the keyword on the schema it builds
-            target[key] = { ...records, ...Object.fromEntries(met.filter(([, entry]) => entry !== undefined)) };
+            target[key] = Object.fromEntries(
+              entries.filter((entry): entry is [string, JSONSchema7Definition] => entry[1] !== undefined),
+            );
           } else if (others) {
             // oxlint-disable-next-line no-param-reassign -- as above
             target[key] = others;
@@ -406,12 +415,16 @@ function mergeReadable(own: JSONSchema7, branch: JSONSchema7): JSONSchema7Defini
     });
     // Keywords unreadable only beside one another, such as an `if` of both beside an `allOf` that is no list
     if (unreadable.length === 0) {
-      return mergeObjects(own, branch);
+      return { ...mergeObjects(own, branch), ...only(branch, () => false) };
     }
     const readable = (key: string) => !unreadable.includes(key);
     const merged = mergeReadable(only(own, readable), only(branch, readable));
     // The rest of the two is `true`, no schema to lay a keyword over, where neither declares another keyword
-    return { ...(isSchemaObject(merged) && merged), ...only(branch, (key) => !readable(key)) };
+    return {
+      ...only(own, () => false),
+      ...(isSchemaObject(merged) && merged),
+      ...only(branch, (key) => !readable(key)),
+    };
   }
 }
 

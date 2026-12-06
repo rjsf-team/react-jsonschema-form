@@ -2002,11 +2002,13 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     pair(ownRest, branchRest, rest);
     // The tuple of each, under either keyword, as one declaring `items` meets one declaring `prefixItems`
     const [ownTuple, branchTuple, tuple] = [own, branch, merged].map((schema) =>
-      [ITEMS_KEY, PREFIX_ITEMS_KEY].map((keyword): unknown => Reflect.get(schema, keyword)).find(Array.isArray),
+      [PREFIX_ITEMS_KEY, ITEMS_KEY].map((keyword): unknown => Reflect.get(schema, keyword)).find(Array.isArray),
     );
-    // A position one side's tuple doesn't reach is met with what that side has for the items past it, or for every item
+    // A position one side's tuple doesn't reach is met with what that side has for the items past it, or for every item,
+    // its `unevaluatedItems` where it declares no other. A position the merge left one side's own is paired with nothing
+    const past = (schema: object, declared: unknown): unknown => declared ?? Reflect.get(schema, UNEVALUATED_ITEMS_KEY);
     tuple?.forEach((position: unknown, at) =>
-      pair(ownTuple?.[at] ?? ownRest, branchTuple?.[at] ?? branchRest, position),
+      pair(ownTuple?.[at] ?? past(own, ownRest), branchTuple?.[at] ?? past(branch, branchRest), position),
     );
   }
 

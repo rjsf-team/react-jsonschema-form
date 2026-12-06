@@ -224,14 +224,28 @@ describe('a branch met with its field', () => {
     });
   });
 
-  it('keeps the markers of both beside a keyword no schema holds', () => {
-    const mark = Symbol('mark');
-    const marked = (schema: object, value: string) => loose(Object.assign(schema, { [mark]: value }));
-    const met = mergeBranchPair(
-      marked({ enum: 'a', maxLength: 1 }, 'own'),
-      marked({ enum: ['b'], maxLength: 2 }, 'branch'),
-    );
-    expect(met).toStrictEqual(marked({ enum: ['b'], maxLength: 1 }, 'branch'));
+  describe('the markers of both beside a keyword no schema holds', () => {
+    const [ownMark, branchMark] = [Symbol('own'), Symbol('branch')];
+    const marked = (schema: object, mark: symbol) => loose(Object.assign(schema, { [mark]: true }));
+
+    it.each<[string, object, object, object]>([
+      [
+        'beside another keyword',
+        { enum: 'a', maxLength: 1 },
+        { enum: ['b'], maxLength: 2 },
+        { enum: ['b'], maxLength: 1 },
+      ],
+      ['beside no other keyword', { enum: 'a' }, { enum: ['b'] }, { enum: ['b'] }],
+      [
+        'where two keywords are unreadable only beside one another',
+        { allOf: 5, if: { type: 'string' } },
+        { if: { minLength: 1 } },
+        { allOf: 5, if: { type: 'string', minLength: 1 } },
+      ],
+    ])('are kept %s', (_, own, branch, expected) => {
+      const met = mergeBranchPair(marked(own, ownMark), marked(branch, branchMark));
+      expect(met).toStrictEqual(marked(marked(expected, ownMark), branchMark));
+    });
   });
 
   it("lays the branch's keywords over the field's where two are unreadable only beside one another", () => {
@@ -300,6 +314,34 @@ describe('a branch met with its field', () => {
     };
     expect(plain(retrieved(schema, ['x', 'y']))).toMatchObject({ items: [paired, { title: 'second' }] });
     expect(schema).toStrictEqual(written());
+  });
+
+  it("pairs the list at a position with that of a then's unevaluatedItems, which describes the position there", () => {
+    const schema: RJSFSchema = {
+      type: 'array',
+      items: [
+        {},
+        {
+          anyOf: [
+            { type: 'string', title: 'a' },
+            { type: 'number', title: 'b' },
+          ],
+        },
+      ],
+      if: true,
+      then: { items: [{}], unevaluatedItems: { anyOf: [{ minLength: 1 }] } },
+    };
+    expect(plain(retrieved(schema, ['x', 'y']))).toMatchObject({
+      items: [
+        {},
+        {
+          anyOf: [
+            { type: 'string', title: 'a', minLength: 1 },
+            { type: 'number', title: 'b', minLength: 1 },
+          ],
+        },
+      ],
+    });
   });
 
   it("pairs the lists at a position a tuple items and a then's prefixItems both declare", () => {
@@ -376,7 +418,30 @@ describe('mergeBranchPair()', () => {
       { required: ['a', 'b', 'c', 'd'] },
     ],
     ['keeps the least multiple of both multipleOf', { multipleOf: 2 }, { multipleOf: 3 }, { multipleOf: 6 }],
-    ['keeps the least multiple of two decimals', { multipleOf: 0.07 }, { multipleOf: 0.2 }, { multipleOf: 1.4 }],
+    [
+      "takes the branch's multipleOf beside a decimal, whose least multiple a validator's division would misread",
+      { multipleOf: 0.07 },
+      { multipleOf: 0.2 },
+      { multipleOf: 0.2 },
+    ],
+    [
+      "takes the branch's multipleOf where the least multiple is no number a division is exact for",
+      { multipleOf: 9007199254740881 },
+      { multipleOf: 9007199254740847 },
+      { multipleOf: 9007199254740847 },
+    ],
+    [
+      "takes the branch's exclusive bounds where both hold a draft-04 boolean",
+      loose({ exclusiveMaximum: true, exclusiveMinimum: true }),
+      loose({ exclusiveMaximum: true, exclusiveMinimum: false }),
+      loose({ exclusiveMaximum: true, exclusiveMinimum: false }),
+    ],
+    [
+      "takes the branch's required where one is no list",
+      loose({ required: 'ab' }),
+      { required: ['c'] },
+      { required: ['c'] },
+    ],
     [
       "takes the branch's multipleOf beside one that is no positive number",
       { multipleOf: 0 },
@@ -478,7 +543,8 @@ describe('mergeBranchPair()', () => {
 
   it('reads a property holding undefined, as one built in code can, as declaring nothing', () => {
     const branch = loose({ properties: { a: undefined, b: undefined, toString: { title: 'C' } } });
-    expect(mergeBranchPair({ properties: { a: { type: 'string' } } }, branch)).toStrictEqual({
+    const own = loose({ properties: { a: { type: 'string' }, d: undefined } });
+    expect(mergeBranchPair(own, branch)).toStrictEqual({
       properties: { a: { type: 'string' }, toString: { title: 'C' } },
     });
   });
@@ -518,6 +584,18 @@ describe('mergeBranchPair()', () => {
         {},
         { items: [true, false] },
         { items: [{}], additionalItems: false },
+      ],
+      [
+        'reads an additionalItems beside a prefixItems as describing no item',
+        { items: true },
+        loose({ prefixItems: [{}], additionalItems: false }),
+        { prefixItems: [{}] },
+      ],
+      [
+        'reads an additionalItems beside a prefixItems as describing no item, beside a field declaring nothing',
+        {},
+        loose({ prefixItems: [{}], additionalItems: { type: 'string' } }),
+        { prefixItems: [{}] },
       ],
       [
         'keeps the rest of an empty tuple',

@@ -21,7 +21,7 @@ related: [then-else-tuple-meets-field-tuple-by-position, then-else-option-list-m
 
 Before, a keyword the branch declared replaced the one the field declared, so the form rendered and validated live against the branch's alone, though a validator given the schema applies both. Now the two are met keyword by keyword, as two entries of an `allOf` are:
 
-- A bound keeps the stricter value. Two `pattern`s both hold, a `multipleOf` is a multiple of both, and `uniqueItems` holds where either asks for it.
+- A bound keeps the stricter value. Two `pattern`s both hold, a whole-number `multipleOf` is a multiple of both, and `uniqueItems` holds where either asks for it. A decimal `multipleOf` is the branch's, since the least multiple of two decimals rejects values a validator's division accepts.
 - A `not`, the entries of an `allOf` and the entries of `dependencies` and `dependentRequired` of both are kept.
 - One `items` schema is met with each position of the other side's tuple and describes the items past it. A tuple under `items` and one under `prefixItems` are met into one `prefixItems` tuple.
 - A tuple an option merged beside `dependencies` declares is met with the field's own position by position, as [a `then`'s is](./then-else-tuple-meets-field-tuple-by-position.md).
