@@ -1,5 +1,6 @@
 import type { ASTNode, JSCodeshift } from 'jscodeshift';
 
+import { rangeOf } from './edits.ts';
 import { nameOf } from './forms.ts';
 import { addNamedImport, importedAs } from './importEdits.ts';
 import type { TransformContext } from './types.ts';
@@ -13,11 +14,27 @@ const INSTANCE_MEMBERS: Record<string, [slug: string, note: string]> = {
   omitExtraData: ['form-omit-extra-data-method-removed', 'use `SchemaUtils.omitExtraData(schema, formData)`'],
 };
 
+/** Array, Map and Set methods that change what they are called on, so a call of one under `formData` is a write */
+const MUTATORS = new Set([
+  'push',
+  'pop',
+  'shift',
+  'unshift',
+  'splice',
+  'sort',
+  'reverse',
+  'fill',
+  'copyWithin',
+  'set',
+  'add',
+  'delete',
+  'clear',
+]);
+
 interface Member {
   object: ASTNode;
   property: ASTNode;
   computed?: boolean;
-  optional?: boolean | null;
 }
 
 const isMember = (j: JSCodeshift, node: unknown): node is Member =>
@@ -27,9 +44,11 @@ const isMember = (j: JSCodeshift, node: unknown): node is Member =>
 const propertyOf = (j: JSCodeshift, node: unknown) =>
   isMember(j, node) && !node.computed && j.Identifier.check(node.property) ? node.property.name : undefined;
 
-/** Whether a node reads `.current` off something, as a ref does, looking through a `!` */
+/** Whether a node reads `.current` off something, as a ref does, looking through a `!` or an `as` */
 const isRefCurrent = (j: JSCodeshift, node: unknown): boolean =>
-  j.TSNonNullExpression.check(node) ? isRefCurrent(j, node.expression) : propertyOf(j, node) === 'current';
+  j.TSNonNullExpression.check(node) || j.TSAsExpression.check(node)
+    ? isRefCurrent(j, node.expression)
+    : propertyOf(j, node) === 'current';
 
 /** `Form` from `@rjsf/core` written as a type is v6's instance type, which v7 calls `FormRef`, wherever it appears */
 function refTypes({ j, root, edits, report }: TransformContext) {
@@ -132,10 +151,20 @@ export function formRefs(context: TransformContext) {
           parent.value === target.node &&
           j.ObjectPattern.check(target.parent.parent?.node)) ||
         j.UpdateExpression.check(parent) ||
-        (j.UnaryExpression.check(parent) && parent.operator === 'delete');
+        (j.UnaryExpression.check(parent) && parent.operator === 'delete') ||
+        (j.CallExpression.check(parent) &&
+          parent.callee === target.node &&
+          MUTATORS.has(propertyOf(j, target.node) ?? '')) ||
+        (j.CallExpression.check(parent) &&
+          parent.arguments[0] === target.node &&
+          edits.text(parent.callee) === 'Object.assign');
       if (property === 'formData' && !written) {
-        // Everything after `ref.current`, which keeps any edit inside it from overlapping this one
-        edits.replaceAfter(state.object, node, `${state.optional ? '?.' : '.'}getFormData()`);
+        // From `state` on, which keeps the `.` or `?.` before it, any parentheses closing after `ref.current`, and any
+        // edit inside `ref.current` from overlapping this one; parentheses closing after `state` are kept too
+        const closing = edits
+          .text({ start: rangeOf(state)[1], end: rangeOf(node)[1] })
+          .replace(/\??\.\s*formData$/, '');
+        edits.replace({ start: rangeOf(state.property)[0], end: rangeOf(node)[1] }, `getFormData()${closing}`);
         report({ slug: HANDLE, status: 'fixed', line });
       } else {
         report({ slug: HANDLE, status: 'flagged', line, note: `\`.state.${property}\` through a ref` });

@@ -190,6 +190,11 @@ describe('form-props', () => {
       ['ref.current.state.formData', 'ref.current.getFormData()'],
       ['ref.current?.state.formData', 'ref.current?.getFormData()'],
       ['ref.current!.state.formData', 'ref.current!.getFormData()'],
+      ['(ref.current).state.formData', '(ref.current).getFormData()'],
+      ['(ref.current!).state.formData', '(ref.current!).getFormData()'],
+      ['(ref.current as any).state.formData', '(ref.current as any).getFormData()'],
+      ['(ref.current.state).formData', '(ref.current.getFormData())'],
+      ['(ref.current?.state)?.formData', '(ref.current?.getFormData())'],
     ])('reads %s as %s', (before, after) => {
       expect(fix(`${CORE}const d = ${before};\n`).output).toBe(`${CORE}const d = ${after};\n`);
     });
@@ -219,11 +224,22 @@ describe('form-props', () => {
       ['ref.current.state.formData! = a;'],
       ['ref.current.state.formData!.name = a;'],
       ['(ref.current.state.formData as D).name = a;'],
+      ['Object.assign(ref.current.state.formData.items, a);'],
     ])('flags formData written by %s', (statement) => {
       const source = `${CORE}${statement}\n`;
       const { output, entries } = fix(source);
       expect(output).toBe(source);
       expect(entries.map(({ status }) => status)).toEqual(['flagged']);
+    });
+
+    it('flags a mutating call under formData as a write, and rewrites a read-only one', () => {
+      const { output, entries } = fix(
+        `${CORE}ref.current.state.formData.items.push(x);\nref.current.state.formData.items.map(f);\n`,
+      );
+      expect(output).toBe(
+        `${CORE}ref.current.state.formData.items.push(x);\nref.current.getFormData().items.map(f);\n`,
+      );
+      expect(entries.map(({ status }) => status)).toEqual(['flagged', 'fixed']);
     });
 
     it('flags what else v6’s Form instance had', () => {
@@ -255,10 +271,10 @@ describe('form-props', () => {
   describe('a themed form held in state', () => {
     it('wraps withTheme() for useState and its setter', () => {
       const { output } = fix(
-        "import { withTheme } from '@rjsf/core';\nconst [F, setF] = React.useState(withTheme(a));\nsetF(withTheme(b));\nother(withTheme(c));\n",
+        "import * as React from 'react';\nimport { withTheme } from '@rjsf/core';\nconst [F, setF] = React.useState(withTheme(a));\nsetF(withTheme(b));\nother(withTheme(c));\n",
       );
       expect(output).toBe(
-        "import { withTheme } from '@rjsf/core';\nconst [F, setF] = React.useState(() => withTheme(a));\nsetF(() => withTheme(b));\nother(withTheme(c));\n",
+        "import * as React from 'react';\nimport { withTheme } from '@rjsf/core';\nconst [F, setF] = React.useState(() => withTheme(a));\nsetF(() => withTheme(b));\nother(withTheme(c));\n",
       );
     });
 
@@ -278,6 +294,86 @@ describe('form-props', () => {
         "import { generateForm } from '@rjsf/mui';\nconst [F, setF] = useState(() => generateForm());\nsetF(generateForm());\n",
       );
       expect(output).toContain('setF(() => generateForm());');
+    });
+
+    it('wraps the setter of a state set up empty, and a themed form held in a variable', () => {
+      const { output } = fix(
+        "import { withTheme } from '@rjsf/core';\nconst T = withTheme(t);\nconst [F, setF] = useState(T);\nconst [G, setG] = useState(null);\nsetG(withTheme(b));\n",
+      );
+      expect(output).toBe(
+        "import { withTheme } from '@rjsf/core';\nconst T = withTheme(t);\nconst [F, setF] = useState(() => T);\nconst [G, setG] = useState(null);\nsetG(() => withTheme(b));\n",
+      );
+    });
+
+    it('flags a themed form held in a variable inside a state argument it can’t wrap', () => {
+      const source =
+        "import { withTheme } from '@rjsf/core';\nconst T = withTheme(t);\nconst [F, setF] = useState(c ? T : null);\n";
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries).toEqual([{ slug: 'with-theme-returns-a-function-component', status: 'flagged', line: 3 }]);
+    });
+
+    it('counts a Form name only where it may be the value, and only React’s useState', () => {
+      const { output, entries } = fix(
+        "import React from 'react';\nimport { withTheme } from '@rjsf/core';\nconst T = withTheme(t);\n" +
+          'const [a] = useState(c ? T : null);\nconst [b] = useState(T.defaultProps);\nconst [d] = useState(get(T));\n' +
+          'const [e, setE] = store.useState(null);\nsetE(withTheme(t));\nconst [f, setF] = React.useState(null);\nsetF(T);\n',
+      );
+      expect(output).toContain('setE(withTheme(t));');
+      expect(output).toContain('setF(() => T);');
+      expect(entries).toEqual([
+        { slug: 'with-theme-returns-a-function-component', status: 'flagged', line: 4 },
+        { slug: 'with-theme-returns-a-function-component', status: 'fixed', line: 10 },
+      ]);
+    });
+
+    it('takes React.useState with no binding of React as the global, and leaves one bound to something else', () => {
+      const { output } = fix(
+        "import { withTheme } from '@rjsf/core';\nconst [F] = React.useState(withTheme(a));\nfunction f(React) {\n  React.useState(withTheme(b));\n}\n",
+      );
+      expect(output).toContain('React.useState(() => withTheme(a))');
+      expect(output).toContain('React.useState(withTheme(b))');
+    });
+
+    it.each([["const React = require('react');\n"], ["import { default as React } from 'react';\n"]])(
+      'takes React.useState with React bound at the top by %j',
+      (binding) => {
+        const { output } = fix(
+          `${binding}import { withTheme } from '@rjsf/core';\nconst [F] = React.useState(withTheme(a));\n`,
+        );
+        expect(output).toContain('React.useState(() => withTheme(a))');
+      },
+    );
+
+    it('leaves a useState imported from elsewhere, and React or useState bound inside a function', () => {
+      const source =
+        "import { useState } from 'store';\nimport React from 'react';\nimport { withTheme } from '@rjsf/core';\n" +
+        'const [F] = useState(withTheme(a));\nfunction f(React) {\n  React.useState(withTheme(b));\n}\n';
+      expect(fix(source).output).toBe(source);
+      const shadowed =
+        "import { withTheme } from '@rjsf/core';\nfunction f(useState) {\n  useState(withTheme(b));\n}\n";
+      expect(fix(shadowed).output).toBe(shadowed);
+    });
+
+    it('wraps a dotted --form name held in state', () => {
+      const source = `${CORE}const [F] = useState(Mui.Form);\n`;
+      const { output } = transformSource(source, { file: 'App.tsx', forms: ['Mui.Form'] });
+      expect(output).toBe(`${CORE}const [F] = useState(() => Mui.Form);\n`);
+    });
+
+    it('takes useState imported under another name', () => {
+      const { output } = fix(
+        "import { useState as useS } from 'react';\nimport { withTheme } from '@rjsf/core';\nconst [F, setF] = useS(withTheme(a));\nsetF(withTheme(b));\n",
+      );
+      expect(output).toContain('useS(() => withTheme(a))');
+      expect(output).toContain('setF(() => withTheme(b))');
+    });
+
+    it('flags a themed form held in a variable behind satisfies', () => {
+      const { entries } = fix(
+        "import { withTheme } from '@rjsf/core';\nconst T = withTheme(t);\nconst [F] = useState(T satisfies X);\n",
+      );
+      expect(entries).toEqual([{ slug: 'with-theme-returns-a-function-component', status: 'flagged', line: 3 }]);
     });
 
     it('leaves a themed form held in an object or array state alone', () => {

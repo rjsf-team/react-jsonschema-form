@@ -1,6 +1,6 @@
-import type { ObjectExpression, ObjectProperty } from 'jscodeshift';
+import type { ASTPath, CallExpression, ObjectExpression, ObjectProperty } from 'jscodeshift';
 
-import { calleeName, formFactoryNames, isCallOf } from './forms.ts';
+import { formFactoryNames, isCallOf, nameOf } from './forms.ts';
 import { addNamedImport, importedAs } from './importEdits.ts';
 import type { TransformContext } from './types.ts';
 
@@ -14,17 +14,65 @@ const CLASS_MAP_THEMES = ['@rjsf/daisyui', '@rjsf/shadcn'];
  * `useState(withTheme(theme))` and its setter: v7's `withTheme()` returns a function component, which `useState` would
  * call as an initialiser or an updater, so it is wrapped in an arrow. A theme's `generateForm()` returns one too.
  */
-export function themedFormState({ j, root, edits, report }: TransformContext) {
+export function themedFormState({ j, root, edits, forms, report }: TransformContext) {
   const factories = formFactoryNames(j, root);
-  if (factories.size === 0) {
-    return;
-  }
-  const isFactoryCall = (node: unknown) => isCallOf(j, node, factories);
+  // A Form held in a variable, such as `const ThemedForm = withTheme(theme)`, is a function component under v7 too
+  const isFactoryCall = (node: unknown) =>
+    isCallOf(j, node, factories) ||
+    ((j.Identifier.check(node) || j.MemberExpression.check(node)) && forms.has(edits.text(node)));
+  /** Whether a node may evaluate to a themed form, through a branch of `?:` or a side of `&&`, `||` or `??` */
+  const mayBeForm = (node: unknown): boolean => {
+    if (j.ConditionalExpression.check(node)) {
+      return mayBeForm(node.consequent) || mayBeForm(node.alternate);
+    }
+    if (j.LogicalExpression.check(node)) {
+      return mayBeForm(node.left) || mayBeForm(node.right);
+    }
+    if (
+      j.TSAsExpression.check(node) ||
+      j.TSSatisfiesExpression.check(node) ||
+      j.TSTypeAssertion.check(node) ||
+      j.TSNonNullExpression.check(node)
+    ) {
+      return mayBeForm(node.expression);
+    }
+    return isFactoryCall(node);
+  };
+  // A Form name counts only where it may be the value, but a factory call anywhere inside, since its result may be
   const holdsFactoryCall = (node: Parameters<typeof j>[0]) =>
-    isFactoryCall(node) ||
+    mayBeForm(node) ||
     j(node)
       .find(j.CallExpression)
-      .some(({ node: call }) => isFactoryCall(call));
+      .some(({ node: call }) => isCallOf(j, call, factories));
+  // React's own: through the file's imports of react, or a `React` the module binds or leaves global, not another library's
+  const react = new Set<string>();
+  const useStates = new Set(['useState']);
+  root.find(j.ImportDeclaration).forEach(({ node }) => {
+    for (const specifier of node.specifiers ?? []) {
+      const local = nameOf(specifier.local);
+      if (node.source.value !== 'react') {
+        if (local === 'useState') {
+          useStates.delete(local);
+        }
+      } else if (local && specifier.type !== 'ImportSpecifier') {
+        react.add(local);
+      } else if (local && specifier.type === 'ImportSpecifier' && nameOf(specifier.imported) === 'useState') {
+        useStates.add(local);
+      }
+    }
+  });
+  // A name bound inside a function is some other value; a `React` bound at the top, as by `require('react')`, is React
+  const atTop = (name: string, scope: unknown) =>
+    (scope as { lookup: (name: string) => { isGlobal: boolean } | null } | null)?.lookup(name)?.isGlobal !== false;
+  const isUseState = ({ node: { callee }, scope }: ASTPath<CallExpression>) =>
+    (j.Identifier.check(callee) && useStates.has(callee.name) && atTop(callee.name, scope)) ||
+    (j.MemberExpression.check(callee) &&
+      !callee.computed &&
+      j.Identifier.check(callee.object) &&
+      (react.has(callee.object.name) || callee.object.name === 'React') &&
+      atTop(callee.object.name, scope) &&
+      j.Identifier.check(callee.property) &&
+      callee.property.name === 'useState');
   const setters = new Set<string>();
   /**
    * Wraps a factory call passed as the state. One inside a function is already lazy, and one held in an object or array
@@ -39,16 +87,20 @@ export function themedFormState({ j, root, edits, report }: TransformContext) {
       !j.ObjectExpression.check(argument) &&
       !j.ArrayExpression.check(argument)
     ) {
-      const note = 'a themed form inside this state needs `() =>` before it, or `useState` calls it as an initialiser';
+      const note = 'a themed form inside this state needs `() =>` before it, or React calls it in place of storing it';
       report({ slug: STATE, status: 'flagged', line, note });
     }
   };
-  root.find(j.CallExpression).forEach(({ node, parent }) => {
-    const [initial] = node.arguments;
-    if (calleeName(j, node.callee) !== 'useState' || initial === undefined || !holdsFactoryCall(initial)) {
+  root.find(j.CallExpression).forEach((path) => {
+    const { node, parent } = path;
+    if (!isUseState(path)) {
       return;
     }
-    lazify(initial, node.loc?.start.line);
+    const [initial] = node.arguments;
+    if (initial !== undefined && holdsFactoryCall(initial)) {
+      lazify(initial, node.loc?.start.line);
+    }
+    // Any state's setter, since one set up empty, as in `useState(null)`, may be given a themed form later
     const declarator: unknown = parent.node;
     if (j.VariableDeclarator.check(declarator) && j.ArrayPattern.check(declarator.id)) {
       const setter = declarator.id.elements[1];

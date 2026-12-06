@@ -26,9 +26,46 @@ export function rangeOf(node: unknown): [number, number] {
  */
 export function createEdits(source: string) {
   const edits: Edit[] = [];
+  const removed: [start: number, end: number][] = [];
   const spaceBefore = (offset: number) => /\s*$/.exec(source.slice(0, offset))?.[0] ?? '';
+  /** How a run of removed text sits on its line; a comment after it counts only where it starts the line */
+  const placeOf = (start: number, end: number) => {
+    const before = spaceBefore(start);
+    const rest = source.slice(end);
+    const startsLine = before.length === start || /[\r\n]/.test(before);
+    // A comment after code before it on its line may be about that code too
+    const comment = startsLine ? (/^[ \t]*(?:\/\/[^\r\n]*|\/\*(?:(?!\*\/)[^\r\n])*\*\/)/.exec(rest)?.[0] ?? '') : '';
+    const endsLine = /^[ \t]*(?:\r?\n|$)/.test(rest.slice(comment.length));
+    return { before, startsLine, comment, endsLine, after: /^[ \t]*/.exec(rest)?.[0] ?? '' };
+  };
+  /**
+   * Nodes removed with only whitespace between them go as one run, with the space before it and, where the run starts
+   * its line, a comment after it on that line, which could only be about it. A run starting its line with more after it
+   * takes the space after it instead: that keeps the line's indentation, and a line break that may end a `//` comment
+   * above it.
+   */
+  const removals = () => {
+    const runs: [number, number][] = [];
+    for (const [start, end] of removed.toSorted(([a], [b]) => a - b)) {
+      const last = runs.at(-1);
+      if (last && /^\s*$/.test(source.slice(last[1], Math.max(last[1], start)))) {
+        last[1] = Math.max(last[1], end);
+      } else {
+        runs.push([start, end]);
+      }
+    }
+    return runs.map(([start, end]): Edit => {
+      const { before, startsLine, comment, endsLine, after } = placeOf(start, end);
+      if (startsLine && !endsLine) {
+        return { start, end: end + after.length, text: '' };
+      }
+      return { start: start - before.length, end: end + comment.length, text: '' };
+    });
+  };
   return {
-    edits,
+    get edits(): Edit[] {
+      return [...edits, ...removals()];
+    },
     /** The source text of a node */
     text: (node: unknown) => source.slice(...rangeOf(node)),
     replace(node: unknown, text: string) {
@@ -50,24 +87,14 @@ export function createEdits(source: string) {
       edits.push({ start: end, end, text });
     },
     /**
-     * Removes a node and the whitespace before it, which leaves a comment above it in place, and, where it starts its
-     * line, a comment after it on that line, which could only be about it. Where more follows on its line, it takes the
-     * space after it instead, which keeps the line's indentation and a line break that may end a `//` comment above it.
-     * Returns whether its line went with it
+     * Removes a node and the space on one side of it, as `removals` describes. Returns whether its line goes with it,
+     * which a node sharing its line with another removed one may do too
      */
     remove(node: unknown): boolean {
       const [start, end] = rangeOf(node);
-      const before = spaceBefore(start);
-      const rest = source.slice(end);
-      const startsLine = before.length === start || /[\r\n]/.test(before);
-      // A comment after code before it on its line may be about that code too
-      const comment = startsLine ? (/^[ \t]*(?:\/\/[^\r\n]*|\/\*(?:(?!\*\/)[^\r\n])*\*\/)/.exec(rest)?.[0] ?? '') : '';
-      if (/^[ \t]*(?:\r?\n|$)/.test(rest.slice(comment.length))) {
-        edits.push({ start: start - before.length, end: end + comment.length, text: '' });
-        return startsLine;
-      }
-      edits.push({ start, end: end + (/^[ \t]*/.exec(rest)?.[0].length ?? 0), text: '' });
-      return false;
+      removed.push([start, end]);
+      const { startsLine, endsLine } = placeOf(start, end);
+      return startsLine && endsLine;
     },
     /**
      * Adds a sibling after a node, separated from it as the node is from what comes before it, so a new attribute or

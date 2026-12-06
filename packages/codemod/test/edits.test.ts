@@ -56,12 +56,12 @@ describe('createEdits()', () => {
     expect(applyEdits(source, edits.edits)).toBe('a // c\n  d');
   });
 
-  it('removes two nodes on one line where the first starts it', () => {
+  it('removes two nodes that fill a line with the line', () => {
     const source = 'a\n  b c\nd';
     const edits = createEdits(source);
     edits.remove({ start: 4, end: 5 });
     edits.remove({ start: 6, end: 7 });
-    expect(applyEdits(source, edits.edits)).toBe('a\n  \nd');
+    expect(applyEdits(source, edits.edits)).toBe('a\nd');
   });
 
   it('removes a comment after a node that starts its line, and keeps one after a node that shares it', () => {
@@ -87,11 +87,15 @@ describe('createEdits()', () => {
     ['a={1} X Y b={2} />', 'a={1} b={2} />'],
     ['<F\n  X Y b={2}\n/>', '<F\n  b={2}\n/>'],
     ['<F a={1}\n  X b={2} />', '<F a={1}\n  b={2} />'],
+    ['<F a X Y />', '<F a />'],
+    ['<F a X>', '<F a>'],
+    ['<F a X Y\n/>', '<F a\n/>'],
+    ['<F\n  X Y\n/>', '<F\n/>'],
   ])('removes neighbouring nodes from %j, keeping the spacing around them', (source, expected) => {
     const edits = createEdits(source);
     for (const name of ['X', 'Y']) {
-      const start = source.indexOf(` ${name} `) + 1;
-      if (start > 0) {
+      const start = source.search(new RegExp(`(?<=\\s)${name}(?=[\\s/>])`));
+      if (start >= 0) {
         edits.remove({ start, end: start + 1 });
       }
     }
