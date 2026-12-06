@@ -14,16 +14,14 @@ import type { FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema, UiSc
  * item of an array labelled by its key alone, nor a root the form renders as an object or an array, whose title heads
  * the form's fields rather than labelling one, nor a field behind a `$ref` `retrieveSchema()` can't resolve. A root the
  * form renders as one field, such as a string, a number, a boolean, a multi-select or one select of whole objects, is
- * labelled with its title like any other field. A validator calls it with a `context` of its own, so the title can
- * differ from the label in the cases the form knows of and the validator doesn't: a form's `customMergeAllOf`, where
- * the title is read from the default `allOf` merge; the `anyOf`/`oneOf` option the user picked, since the option is
- * found from the data alone, so data that matches two options equally, as data failing both can, is read under the
- * first; a form's `additionalPropertiesWhenAbsent`, which option matching reads, so under `'allow'` data holding a key
- * no option declares can be read under another option than the form shows; the `formContext`, which a function-form
- * `items` is called without, so one that throws without it gives no title, and logs nothing, since the form reports one
- * that throws in it; and a form's `widgets`, which tell whether a root's type list is rendered by the type a `ui:widget`
- * supports, so an error on such a root can be titled where the form shows a heading. The validator packages name the
- * fields of one validation's errors with `createFieldTitleLookup()`, which reads them as this does.
+ * labelled with its title like any other field. The title follows the `customMergeAllOf`,
+ * `additionalPropertiesWhenAbsent` and `widgets` of the `context`, and reads an `anyOf`/`oneOf` field under the option
+ * its data matches best, the first of two it matches equally, and calls a function-form `items` with no `formContext`,
+ * so one that throws without it gives no title, and logs nothing, since the form reports one that throws in it. A
+ * validator called outside a form names its errors' fields this way with a `context` holding none of the form's
+ * settings, while a `Form` hands its validator the titles read with its own settings, its `formContext` and the option
+ * each field shows, see `SchemaUtilsType.getFieldTitleLookup()`. Both read the fields of one validation's errors with
+ * `createFieldTitleLookup()`, which reads them as this does.
  *
  * @param context - The `SchemaContext` of the form
  * @param rootSchema - The form's root schema

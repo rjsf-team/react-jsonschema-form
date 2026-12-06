@@ -13,11 +13,25 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix `ArrayField` offering an Add button for an array whose `items` is `false`, which allows no item ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022))
 - Fix `Form` filling `minItems` rows an array allows no item at: past a tuple closed with a `false` `additionalItems`, `items` or `unevaluatedItems`, or in a list whose `items` is `false` ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022))
 - Add four development warnings for v6 code `Form` reads as off or not at all, which [`setWarningOptions()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#setwarningoptions) can make throw: a boolean `liveValidate` or `liveOmit`, a removed prop such as `extraErrorsBlockSubmit`, `FormRef.reset()` passed as an event handler, and `ui:rootFieldId` ([#6080](https://github.com/rjsf-team/react-jsonschema-form/pull/6080), [#6067](https://github.com/rjsf-team/react-jsonschema-form/issues/6067))
+- Fix `Form` naming an error by another title than its field's label under `customMergeAllOf`, `additionalPropertiesWhenAbsent`, a registered widget or a `uiSchema.items` function reading `formContext`, or where the user picked an `anyOf`/`oneOf` option the data doesn't single out ([#5989](https://github.com/rjsf-team/react-jsonschema-form/issues/5989))
 
 ## @rjsf/utils
 
 - **BREAKING CHANGE:** Fix `retrieveSchema()` and `getDefaultFormState()` letting a branch's `additionalItems`, or `items` beside `prefixItems`, replace a field's own where either is `true` or `false`; the two are now met, and a met tuple ends at a `false` position. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-tuple-meets-field-tuple-by-position) ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022))
 - Fix `getDefaultFormState()` filling `minItems` rows an array allows no item at: past a tuple closed with a `false` `additionalItems`, `items` or `unevaluatedItems`, or in a list whose `items` is `false` ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022))
+- Add `getFieldTitleLookup()` to `SchemaUtilsType`, an optional `getFieldTitle` last parameter to `ValidatorType.validateFormData()`, and `formContext` and `fieldState` parameters to `createFieldTitleLookup()`, so a form's own titles name its validator's errors ([#5989](https://github.com/rjsf-team/react-jsonschema-form/issues/5989))
+
+## @rjsf/validator-ajv8
+
+- Add an optional `getFieldTitle` last parameter to `validateFormData()`, which names each error's field by the title it returns, as `Form` now passes it; left out, the titles are read as before ([#5989](https://github.com/rjsf-team/react-jsonschema-form/issues/5989))
+
+## @rjsf/validator-ata
+
+- Add an optional `getFieldTitle` last parameter to `validateFormData()`, which names each error's field by the title it returns, as `Form` now passes it; left out, the titles are read as before ([#5989](https://github.com/rjsf-team/react-jsonschema-form/issues/5989))
+
+## @rjsf/validator-cfworker
+
+- Add an optional `getFieldTitle` last parameter to `validateFormData()`, which names each error's field by the title it returns, as `Form` now passes it; left out, the titles are read as before ([#5989](https://github.com/rjsf-team/react-jsonschema-form/issues/5989))
 
 # 7.0.0-beta.3 (2026-12-06)
 

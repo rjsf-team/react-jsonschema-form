@@ -1,5 +1,6 @@
 import { allowsAdditionalProperties, readsAbsentAsAllowed } from './additionalPropertiesUtils.ts';
 import canExpand from './canExpand.ts';
+import createFieldTitleLookup from './createFieldTitleLookup.ts';
 import deepEquals from './deepEquals.ts';
 import logOnce from './logOnce.ts';
 import replaceEqualDeep from './replaceEqualDeep.ts';
@@ -424,6 +425,19 @@ class SchemaUtils<
       this.lastRetrievedSchemas.set(cacheKey, new Map([[slot, result]]));
     }
     return result;
+  }
+
+  /** Returns a function returning the title the form labels the field at a data path with, see
+   * `createFieldTitleLookup()`
+   *
+   * @param [formData] - The validated data, which picks the branches and options the form renders
+   * @param [uiSchema] - The form's uiSchema
+   * @param [formContext] - The form's `formContext`, passed to the function form of `uiSchema.items`
+   * @param [fieldState] - The option each field shows
+   * @returns - A function returning the title of the field at a data path
+   */
+  getFieldTitleLookup(formData?: T, uiSchema?: UiSchema<T, S, F>, formContext?: F, fieldState?: FormFieldState<S>) {
+    return createFieldTitleLookup<T, S, F>(this.context, this.rootSchema, formData, uiSchema, formContext, fieldState);
   }
 
   /** Returns an `ErrorSchema` holding a required error for every field marked `ui:required: true` (via

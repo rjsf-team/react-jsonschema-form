@@ -7,12 +7,20 @@ import { getFieldTypeForUiSchema } from './getWidget.tsx';
 import { isSchemaObject } from './isObject.ts';
 import { getByPath } from './pathUtils.ts';
 import resolveUiSchema, { definitionRef, mergeOptionDefinitions } from './resolveUiSchema.ts';
-import { renderedOptionsUiSchema } from './schema/fieldShownOption.ts';
+import fieldShownOption, { renderedOptionsUiSchema } from './schema/fieldShownOption.ts';
 import { findChildField, retrieveParent } from './schema/findFieldInSchema.ts';
 import type { RetrievedParent, SelectedOption } from './schema/findFieldInSchema.ts';
 import { rendersAsOneField } from './schema/getDisplayLabel.ts';
 import { retrievedRootOf } from './schema/retrieveSchema.ts';
-import type { FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema, UiSchema } from './types.ts';
+import type {
+  FieldPathList,
+  FormContextType,
+  FormFieldState,
+  RJSFSchema,
+  SchemaContext,
+  StrictRJSFSchema,
+  UiSchema,
+} from './types.ts';
 
 /** A field as its `SchemaField` reads it, worked out once for its title and the keys looked up in it */
 interface FieldRead<S extends StrictRJSFSchema, F extends FormContextType> {
@@ -32,6 +40,8 @@ interface FieldStep<S extends StrictRJSFSchema, F extends FormContextType> {
   uiSchema?: UiSchema<unknown, S, F>;
   /** The field's data */
   data: unknown;
+  /** The field's path, as the form's `fieldState` is asked about it, an item's index a number */
+  path: FieldPathList;
   /** The title `ArrayField` hands the field, an item's */
   handedTitle?: string;
   /** Whether the field is an extra key, which the form labels by its key */
@@ -42,15 +52,18 @@ interface FieldStep<S extends StrictRJSFSchema, F extends FormContextType> {
   title?: { value: string | undefined };
 }
 
-/** Used by the validator packages to name the fields of the errors of one validation. Returns a function that returns
- * the title the form labels the field at a data `path` with, as `getFieldTitle()` reads it. Each field is retrieved,
- * and its option picked, once, so the paths of errors that share an ancestor share its walk, and an `anyOf`/`oneOf`
- * above many errors picks its option once rather than once per error.
+/** Used by the validator packages, and by a form for them, to name the fields of the errors of one validation. Returns
+ * a function that returns the title the form labels the field at a data `path` with, as `getFieldTitle()` reads it.
+ * Each field is retrieved, and its option picked, once, so the paths of errors that share an ancestor share its walk,
+ * and an `anyOf`/`oneOf` above many errors picks its option once rather than once per error.
  *
  * @param context - The `SchemaContext` of the form
  * @param givenRootSchema - The form's root schema, or that root as `retrieveSchema()` resolved it for the data
  * @param [formData] - The form's data, which picks the branches and options the form renders
  * @param [uiSchema] - The form's uiSchema
+ * @param [formContext] - The form's `formContext`, which a function-form `uiSchema.items` is called with
+ * @param [fieldState] - The option each field of the form shows. Without it, a field is read under the option its
+ *        data matches best
  * @returns - A function returning the title of the field at the data `path`, such as `['arr', '0', 'name']`, or
  *          `undefined` when the form labels it with none or renders no field at the path
  */
@@ -63,6 +76,8 @@ export default function createFieldTitleLookup<
   givenRootSchema: S,
   formData?: T,
   uiSchema?: UiSchema<T, S, F>,
+  formContext?: F,
+  fieldState?: FormFieldState<S>,
 ): (path: string[]) => string | undefined {
   // A form's root resolved for its data is read as the root itself, which the validator checks against already: read
   // as a root of its own, it would be compiled against in turn, each time the data resolves it differently
@@ -72,6 +87,7 @@ export default function createFieldTitleLookup<
     field: rootSchema,
     uiSchema,
     data: formData,
+    path: [],
     isExtraKey: false,
     children: new Map(),
   };
@@ -85,7 +101,16 @@ export default function createFieldTitleLookup<
       read = null;
       if (isSchemaObject<S>(step.field)) {
         try {
-          const retrieved = retrieveParent<unknown, S, F>(context, rootSchema, step.field, step.data);
+          const { path, data } = step;
+          const retrieved = retrieveParent<unknown, S, F>(
+            context,
+            rootSchema,
+            step.field,
+            data,
+            fieldState &&
+              ((schema, options) =>
+                fieldShownOption<S, F>(context, fieldState, path, schema, options, rootSchema, data)),
+          );
           read = { retrieved, uiSchema: resolveUiSchema<unknown, S, F>(step.field, step.uiSchema, registry) };
         } catch {
           // Such a field is `null`, as above
@@ -131,10 +156,10 @@ export default function createFieldTitleLookup<
             const arrayUiSchema = option ? optionUiSchemaOf(read, option) : read.uiSchema;
             const items = arrayUiSchema?.items;
             if (typeof items === 'function' && getItemsUiSchemaKey<S>(array, index) === ITEMS_KEY) {
-              // Called as `ArrayField` calls it, but with no `formContext`, which only the form has. One that throws
-              // without it gives no title, and one that throws in the form is reported by the form
+              // Called as `ArrayField` calls it, with the `formContext` where the form gave it. One that throws gives
+              // no title, and one that throws in the form is reported by the form
               try {
-                fieldUiSchema = items(getByPath(data, [key]), index) ?? undefined;
+                fieldUiSchema = items(getByPath(data, [key]), index, formContext) ?? undefined;
               } catch {
                 // As described above
               }
@@ -153,6 +178,7 @@ export default function createFieldTitleLookup<
             field,
             uiSchema: fieldUiSchema,
             data: getByPath(data, [key]),
+            path: [...parent.path, origin.kind === 'item' ? index : key],
             handedTitle: arrayTitle ? `${arrayTitle}-${index + 1}` : undefined,
             isExtraKey: origin.kind === 'additional',
             children: new Map(),

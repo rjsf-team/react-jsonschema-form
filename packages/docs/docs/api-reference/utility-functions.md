@@ -348,9 +348,10 @@ Given a `formData` object, recursively creates a `FormValidation` error handling
 
 ### createFieldTitleLookup\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#createfieldtitlelookup}
 
-Used by the validator packages to name the fields of the errors of one validation.
+Used by the validator packages, and by a form for them, to name the fields of the errors of one validation.
 Returns a function that returns the title the form labels the field at a data path with, as [`getFieldTitle()`](#getfieldtitle) reads it.
 Each field is retrieved, and its option picked, once, so the paths of errors that share an ancestor share its walk, and an `anyOf`/`oneOf` above many errors picks its option once rather than once per error.
+The `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns has it as `getFieldTitleLookup(formData, uiSchema, formContext, fieldState)`, which passes its own `context` and `rootSchema`, and whose result `Form` passes its validator as the last argument of `validateFormData()`.
 
 #### Parameters
 
@@ -358,6 +359,8 @@ Each field is retrieved, and its option picked, once, so the paths of errors tha
 - rootSchema: S - The form's root schema, or that root as `retrieveSchema()` resolved it for the data, which is read as the root itself, so the validator isn't handed a root of its own to check against
 - [formData]: T - The form's data, which picks the branches and options the form renders
 - [uiSchema]: UiSchema&lt;T, S, F> - The form's uiSchema
+- [formContext]: F - The form's `formContext`, which a function-form `uiSchema.items` is called with
+- [fieldState]: FormFieldState&lt;S> - The option each field of the form shows. Without it, a field is read under the option its data matches best
 
 #### Returns
 
@@ -1313,15 +1316,10 @@ The schema and uiSchema are walked as the form renders the data, each level retr
 An item with no title of its own takes the one `ArrayField` hands it, the array's schema `title` and the item's position, as `Tags-1`.
 An extra key the form renders through `additionalProperties` or `patternProperties` is labelled by its key, so it has no title, nor has an item of an array labelled by its key alone, nor a root the form renders as an object or an array, whose title heads the form's fields rather than labelling one, nor a field behind a `$ref` `retrieveSchema()` can't resolve.
 A root the form renders as one field, such as a string, a number, a boolean, a multi-select or one select of whole objects, is labelled with its title like any other field.
-A validator calls it with a `context` of its own, so the title can differ from the label in the cases the form knows of and the validator doesn't:
-
-- a form's `customMergeAllOf`, where the title is read from the default `allOf` merge
-- the `anyOf`/`oneOf` option the user picked, since the option is found from the data alone, so data that matches two options equally, as data failing both can, is read under the first
-- a form's `additionalPropertiesWhenAbsent`, which option matching reads, so under `'allow'` data holding a key no option declares can be read under another option than the form shows
-- the `formContext`, which a function-form `items` is called without, so one that throws without it gives no title, and logs nothing, since the form reports one that throws in it
-- a form's `widgets`, which tell whether a root's type list is rendered by the type a `ui:widget` supports, so an error on such a root can be titled where the form shows a heading
-
-The validator packages name the fields of one validation's errors with [`createFieldTitleLookup()`](#createfieldtitlelookup), which reads them as this does.
+The title follows the `customMergeAllOf`, `additionalPropertiesWhenAbsent` and `widgets` of the `context`, reads an `anyOf`/`oneOf` field under the option its data matches best, the first of two it matches equally, and calls a function-form `items` with no `formContext`, so one that throws without it gives no title, and logs nothing, since the form reports one that throws in it.
+A validator called outside a form names its errors' fields this way with a `context` holding none of the form's settings.
+A `Form` hands its validator the titles read with its own settings, its `formContext` and the option each field shows, so an error's title is the label the form shows.
+Both read the fields of one validation's errors with [`createFieldTitleLookup()`](#createfieldtitlelookup), which reads them as this does.
 
 #### Parameters
 

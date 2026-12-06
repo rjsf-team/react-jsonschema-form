@@ -1,7 +1,7 @@
 import type { RJSFSchema, RJSFValidationError, UiSchema } from '@rjsf/utils';
 import { userEvent } from '@testing-library/user-event';
 
-import { createFormComponent, submitForm } from './testUtils.tsx';
+import { createFormComponent, elementOf, submitForm } from './testUtils.tsx';
 import type { NoValFormProps } from './testUtils.tsx';
 
 const user = userEvent.setup();
@@ -287,4 +287,113 @@ describe("an error on the root is titled by the root's label where the form rend
       expect(errors.map((error) => error.title)).toEqual(errors.map(() => ''));
     },
   );
+});
+
+describe('an error is titled by what only the form knows of its field', () => {
+  const option = (title: string, name: string): RJSFSchema => ({
+    title,
+    type: 'object',
+    properties: { n: { type: 'string', title: name, minLength: 5 } },
+    required: ['n'],
+  });
+
+  it('takes the label of the option the user picked where the data matches another as well', async () => {
+    const onError = vi.fn<(errors: RJSFValidationError[]) => void>();
+    const { node } = createFormComponent({
+      schema: { type: 'object', properties: { o: { oneOf: [option('A', 'Name A'), option('B', 'Name B')] } } },
+      noHtml5Validate: true,
+      onError,
+    });
+    await user.selectOptions(elementOf(node, '#root_o__oneof_select'), 'B');
+    await user.type(elementOf(node, '#root_o_n'), 'x');
+    await submitForm(node, user);
+    const errors = (onError.mock.lastCall?.[0] ?? []).filter((error) => error.property === '.o.n');
+    expect(errors).not.toEqual([]);
+    expect(renderedLabel(node, 'root_o_n')).toBe('Name B');
+    expect(errors.map((error) => error.title)).toEqual(errors.map(() => 'Name B'));
+    expect(errors.map((error) => error.stack)).toEqual(errors.map((error) => `'Name B' ${error.message}`));
+  });
+
+  it("takes the title the form's customMergeAllOf keeps", async () => {
+    const customMergeAllOf = (schema: RJSFSchema): RJSFSchema => {
+      const { allOf = [], ...rest } = schema;
+      return Object.assign({}, rest, ...allOf) as RJSFSchema;
+    };
+    const { node, errors } = await submittedErrors({
+      schema: field({ type: 'string', minLength: 5, allOf: [{ title: 'One' }, { title: 'Two' }] }),
+      initialFormData: { p: 'x' },
+      customMergeAllOf,
+      noHtml5Validate: true,
+    });
+    const named = errors.filter((error) => error.property === '.p');
+    expect(named).not.toEqual([]);
+    expect(renderedLabel(node, 'root_p')).toBe('Two');
+    expect(named.map((error) => error.title)).toEqual(named.map(() => 'Two'));
+  });
+
+  it('takes the ui:title a function items uiSchema reads off the formContext', async () => {
+    const { node, errors } = await submittedErrors({
+      schema: {
+        type: 'object',
+        properties: {
+          arr: { type: 'array', items: { type: 'object', properties: { name: { type: 'string', minLength: 3 } } } },
+        },
+      },
+      initialFormData: { arr: [{ name: 'x' }] },
+      formContext: { label: 'From context' },
+      uiSchema: {
+        arr: {
+          items: (_item: unknown, _index: number, formContext?: { label: string }) => ({
+            name: { 'ui:title': formContext?.label },
+          }),
+        },
+      },
+      noHtml5Validate: true,
+    });
+    const named = errors.filter((error) => error.property === '.arr.0.name');
+    expect(named).not.toEqual([]);
+    expect(renderedLabel(node, 'root_arr_0_name')).toBe('From context');
+    expect(named.map((error) => error.title)).toEqual(named.map(() => 'From context'));
+  });
+
+  it('takes no title for a root a widget the form registers under a built-in alias leaves an object', async () => {
+    const { node, errors } = await submittedErrors({
+      schema: { type: ['object', 'string'], title: 'Value', minLength: 3 },
+      initialFormData: 'x',
+      uiSchema: { 'ui:widget': 'textarea' },
+      widgets: { textarea: () => null },
+      noHtml5Validate: true,
+    });
+    const named = errors.filter((error) => error.property === '');
+    expect(named).not.toEqual([]);
+    expect(node.querySelector('label[for="root"]')).toBeNull();
+    expect(named.map((error) => error.title)).toEqual(named.map(() => ''));
+  });
+
+  it('takes the label of the option shown where additionalPropertiesWhenAbsent lets the options take any key', async () => {
+    const { node, errors } = await submittedErrors({
+      schema: {
+        type: 'object',
+        properties: {
+          o: {
+            oneOf: [
+              { title: 'A', type: 'object', properties: { n: { type: 'string', title: 'Name A', minLength: 5 } } },
+              {
+                title: 'B',
+                type: 'object',
+                properties: { n: { type: 'string', title: 'Name B', minLength: 5 }, z: { type: 'number' } },
+              },
+            ],
+          },
+        },
+      },
+      initialFormData: { o: { n: 'x', z: 1 } },
+      additionalPropertiesWhenAbsent: 'allow',
+      noHtml5Validate: true,
+    });
+    const named = errors.filter((error) => error.property === '.o.n');
+    expect(named).not.toEqual([]);
+    const label = renderedLabel(node, 'root_o_n');
+    expect(named.map((error) => error.title)).toEqual(named.map(() => label));
+  });
 });

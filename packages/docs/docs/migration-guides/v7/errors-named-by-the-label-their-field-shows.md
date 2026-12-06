@@ -23,13 +23,8 @@ Each validator now names an error, and a property its message names, by the labe
 - An error on a key `additionalProperties` or `patternProperties` describes is untitled, since the form labels that field by its key. A `ui:title` the uiSchema gave that key named it, and with `@rjsf/validator-ajv8` and `@rjsf/validator-ata` so did the `title` of the `additionalProperties` or `patternProperties` schema itself: given `{ type: 'object', additionalProperties: { type: 'string', title: 'Extra' } }`, an error on `foo` was titled `'Extra'`.
 - An array item with no title of its own is named by the title its array hands it, the array's `title` and the item's position, such as `'Tags-1'`, where it was untitled.
 
-The three validators name the same error alike, and as the form labels it, except in cases the validator can't see:
-
-- a form's `customMergeAllOf`, since the validator reads the default `allOf` merge;
-- an `anyOf`/`oneOf` option the user picked that the data doesn't pick, as when the data fails two options equally and the error is read under the first;
-- a form's `additionalPropertiesWhenAbsent`, which option matching reads, so under `'allow'` data holding a key no option declares can be read under another option;
-- the `formContext`, which a function-form `uiSchema.items` is called without;
-- a form's `widgets`, which tell whether a root's type list is rendered by the type a `ui:widget` supports.
+The three validators name the same error alike, and as the form labels it: `Form` hands its validator the titles it reads with its own `customMergeAllOf`, `additionalPropertiesWhenAbsent`, `widgets` and `formContext`, under the `anyOf`/`oneOf` option each field shows.
+A validator you call yourself knows none of those, so it reads the default `allOf` merge, the option the data matches best and a function-form `uiSchema.items` called without a `formContext`, unless you pass `validateFormData()` the titles as its last argument, as [`createFieldTitleLookup()`](../../api-reference/utility-functions.md#createfieldtitlelookup) says.
 
 Update the snapshots and assertions that hold the old titles.
 

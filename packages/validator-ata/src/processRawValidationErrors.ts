@@ -147,6 +147,9 @@ export function transformRJSFValidationErrors(
  * @param [titleRootSchema=schema] - The root the engine validated against, which `isValid()` resolves `$ref`s in: the
  *        root the fields of the errors are looked up in, which a precompiled validator holds whatever `schema` it is
  *        handed
+ * @param [getFieldTitle] - Returns the title the form labels the field at a data path with, which `Form` supplies so
+ *        the titles follow its settings and the option each field shows; left out, they are read here with `context`,
+ *        see `createFieldTitleLookup()`
  */
 export default function processRawValidationErrors<
   T = unknown,
@@ -163,11 +166,12 @@ export default function processRawValidationErrors<
   suppressDuplicateFiltering?: SuppressDuplicateFilteringType,
   getCustomValidateFormData?: () => T,
   titleRootSchema: S = schema,
+  getFieldTitle?: (path: string[]) => string | undefined,
 ) {
   const { validationError: invalidSchemaError } = rawErrors;
   let errors = transformRJSFValidationErrors(
     rawErrors.errors,
-    createFieldTitleLookup<T, S, F>(context, titleRootSchema, formData, uiSchema),
+    getFieldTitle ?? createFieldTitleLookup<T, S, F>(context, titleRootSchema, formData, uiSchema),
     suppressDuplicateFiltering,
   );
 

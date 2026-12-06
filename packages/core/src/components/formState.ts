@@ -947,16 +947,17 @@ export function validateFormData<T, S extends StrictRJSFSchema, F extends FormCo
           fieldState,
         ) as T
     : undefined;
-  const schemaValidation = schemaUtils
-    .getValidator()
-    .validateFormData(
-      validationFormData,
-      validationSchema,
-      customValidate,
-      transformErrors,
-      uiSchema,
-      getCustomValidateFormData,
-    );
+  const schemaValidation = schemaUtils.getValidator().validateFormData(
+    validationFormData,
+    validationSchema,
+    customValidate,
+    transformErrors,
+    uiSchema,
+    getCustomValidateFormData,
+    // The titles the errors name their fields by follow this form's settings and the option each field shows, which
+    // a validator has no way to know. Nothing is read until an error asks for a title
+    schemaUtils.getFieldTitleLookup(validationFormData, uiSchema, formContext ?? ({} as F), fieldState),
+  );
   // ui:required only exists in the uiSchema, so it is enforced here rather than by rewriting the schema the
   // validator sees: that keeps the submit and live paths, precompiled validators and AJV error paths unchanged.
   // Read off the same props as `uiSchema`, not the context's registry, which lags the props until the form commits

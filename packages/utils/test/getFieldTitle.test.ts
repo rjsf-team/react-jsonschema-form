@@ -1,5 +1,5 @@
 import { createFieldTitleLookup, getFieldTitle } from '../src/index.ts';
-import type { RJSFSchema, UiSchema } from '../src/index.ts';
+import type { FormFieldState, RJSFSchema, UiSchema } from '../src/index.ts';
 import * as SelectedOption from '../src/schema/findSelectedOptionInXxxOf.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';
 
@@ -161,7 +161,19 @@ describe('getFieldTitle()', () => {
     expect(titleOf(list, ['arr', '1', 'name'], { arr: [{}, { name: 'b' }] }, { arr: { items } })).toEqual(
       '{"name":"b"} 1',
     );
-    expect(items).toHaveBeenCalledWith({ name: 'b' }, 1);
+    expect(items).toHaveBeenCalledWith({ name: 'b' }, 1, undefined);
+  });
+
+  it("calls a function-form items with the form's formContext where the form gives it", () => {
+    const list: RJSFSchema = {
+      type: 'object',
+      properties: { arr: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' } } } } },
+    };
+    const items = (_: unknown, index: number, formContext?: { names: string[] }) => ({
+      name: { 'ui:title': formContext?.names[index] },
+    });
+    const lookup = createFieldTitleLookup(context, list, { arr: [{}, {}] }, { arr: { items } }, { names: ['a', 'b'] });
+    expect(lookup(['arr', '1', 'name'])).toEqual('b');
   });
 
   it("names no title and logs nothing for a function-form items that throws without the form's formContext", () => {
@@ -289,5 +301,25 @@ describe('createFieldTitleLookup()', () => {
     const titleAt = createFieldTitleLookup(context, options, formData, uiSchema);
     expect(keys.map((key) => titleAt(['p', key]))).toEqual(keys.map((key) => (key === 'k0' ? 'UI A k0' : `A ${key}`)));
     expect(picks).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads a field under the option the form shows, asked by the path of each field, an item by its index', () => {
+    const option = (title: string): RJSFSchema => ({
+      title,
+      type: 'object',
+      properties: { n: { type: 'string', title: `Name ${title}` } },
+    });
+    const options: RJSFSchema = {
+      type: 'object',
+      properties: { list: { type: 'array', items: { oneOf: [option('A'), option('B')] } } },
+    };
+    const formData = { list: [{ n: 'x' }, { n: 'y' }] };
+    const selectedOption = vi.fn<FormFieldState['selectedOption']>((fieldPath) => (fieldPath === 'list[1]' ? 1 : 0));
+    const fieldState: FormFieldState = { selectedOption, isExpanded: () => false };
+    const shown = createFieldTitleLookup(context, options, formData, undefined, undefined, fieldState);
+    expect([shown(['list', '0', 'n']), shown(['list', '1', 'n'])]).toEqual(['Name A', 'Name B']);
+    expect(selectedOption.mock.calls.map(([fieldPath]) => fieldPath)).toEqual(['list[0]', 'list[1]']);
+    const matched = createFieldTitleLookup(context, options, formData);
+    expect(matched(['list', '1', 'n'])).toEqual('Name A');
   });
 });
