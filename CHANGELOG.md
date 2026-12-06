@@ -9,7 +9,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 ## @rjsf/core
 
-- Fix `Form` filling defaults into, and omitting under `omitExtraData`, the data of an `anyOf`/`oneOf` option a custom `AnyOfField` or `OneOfField` shows that its schema doesn't list: the form leaves that data to the field ([#XXXX](https://github.com/rjsf-team/react-jsonschema-form/pull/XXXX), [#6001](https://github.com/rjsf-team/react-jsonschema-form/issues/6001), [#6030](https://github.com/rjsf-team/react-jsonschema-form/issues/6030))
+- Fix `Form` filling defaults into, and omitting under `omitExtraData`, the data of an `anyOf`/`oneOf` option a custom `AnyOfField` or `OneOfField` shows that its schema doesn't list: the form leaves that data to the field ([#6099](https://github.com/rjsf-team/react-jsonschema-form/pull/6099), [#6001](https://github.com/rjsf-team/react-jsonschema-form/issues/6001), [#6030](https://github.com/rjsf-team/react-jsonschema-form/issues/6030))
 
 # 7.0.0-beta.3 (2026-12-06)
 
