@@ -75,8 +75,7 @@ import type {
   StrictRJSFSchema,
   UiSchema,
 } from '../types.ts';
-import { rebuiltOptionPick, rendersOptionsAsSelect, shownIn, writtenOptionIndices } from './fieldShownOption.ts';
-import { closestOption } from './getClosestMatchingOption.ts';
+import fieldShownOption, { rendersOptionsAsSelect, shownIn, writtenOptionIndices } from './fieldShownOption.ts';
 import { typeAllows } from './getFirstMatchingOption.ts';
 import { AdditionalItemsHandling, getInnerSchemaForArrayItem } from './getInnerSchemaForArrayItem.ts';
 import {
@@ -1957,6 +1956,10 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
       const startValue = uiInitialValue !== undefined && !initialDefaultsGenerated ? uiInitialValue : defaults;
       const givenValue =
         isGiven && takesValueOf<S>(typedSchemaOf<S, F>(context, view), startValue) ? startValue : undefined;
+      const retrieveOwn = (data: unknown) => {
+        const { graph, seeds, declared } = view.field;
+        return retrieveField<S, F>(context, rootProvenance<S>(graph, seeds, declared), data);
+      };
       const choice = chooseOption<T, S, F>(
         context,
         offering,
@@ -1967,19 +1970,17 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
         givenValue,
         props,
         mergesOwnSubschemas(view.schema)
-          ? (data) => {
+          ? (data) =>
               // The field's own list is rendered for its data, or for any value it starts at, as the fold last merged
               // it, decided by the defaults of its last pass, which hold that value, so a condition reading a property
               // with a default renders the list that default leaves. A list adopted from an `allOf` entry is read in
               // the option the fold picked, whose merged schema no longer renders the others
-              if (adopted === undefined && (data === rawFormData || rawFormData === undefined)) {
-                return mergedSchemaOf<S, F>(context, view);
-              }
-              const { graph, seeds, declared } = view.field;
-              return retrieveField<S, F>(context, rootProvenance<S>(graph, seeds, declared), data);
-            }
+              adopted === undefined && (data === rawFormData || rawFormData === undefined)
+                ? mergedSchemaOf<S, F>(context, view)
+                : retrieveOwn(data)
           : undefined,
         adopted !== undefined,
+        retrieveOwn,
       );
       isWholeValue = choice.isWholeValue;
       // A list of constants holds one of them whole, as an `enum` does, so a default naming none of them is the field's
@@ -2350,6 +2351,7 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   props: FoldProps<T, S, F>,
   rendered: ((data: unknown) => S) | undefined,
   adoptsList: boolean,
+  retrieveOwn: (data: unknown) => S,
 ): {
   context: SchemaContext<S, F>;
   index: number;
@@ -2415,20 +2417,27 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
       ? undefined
       : shownOptionOf<T, S, F>(context, view, options, rawFormData, props, renderedList);
   const shownIndex = shown?.index() ?? -1;
-  // With no option stored, a list an `allOf` rebuilt is scored as the field renders it, so the first render picks the
-  // option an edit or a reset goes on to show. With no value either, a field merging an `allOf` of its own shows the
-  // first option it renders, which a list an entry narrowed can hold in another place
+  // With no option stored, the options are scored as the field renders them for the value, so the first render picks
+  // the option an edit or a reset goes on to show. With no value either, a field merging an `allOf` of its own shows
+  // the first option it renders, which a list an entry narrowed can hold in another place
+  let pick: number | undefined;
+  const renderedPick = () => {
+    pick ??= fieldShownOption<S, F>(
+      context,
+      undefined,
+      [],
+      schema,
+      options,
+      rootSchema,
+      valueToMatch,
+      Reflect.get((rendered ?? retrieveOwn)(valueToMatch), key),
+    );
+    return pick;
+  };
   const renderedIndex =
     picksWholeOption || shownIndex !== -1 || (valueToMatch === undefined && !(ALL_OF_KEY in schema)) || !rendered
       ? shownIndex
-      : (rebuiltOptionPick<S, F>(
-          context,
-          Reflect.get(rendered(valueToMatch), key),
-          options,
-          rootSchema,
-          valueToMatch,
-          getDiscriminatorFieldFromSchema<S>(schema),
-        ) ?? -1);
+      : renderedPick();
   const pickedIndex = picksWholeOption ? equalOptionIndex : renderedIndex;
   // A list of several constants is a choice the user has yet to make, as an `enum` is, so none of them is the field's
   // default unless `constAsDefaults` is explicitly `'always'`. A list of one leaves nothing to choose, so its constant
@@ -2447,19 +2456,7 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
     shownConstants.length > 1;
   const optionContext: SchemaContext<S, F> =
     skipsOneOfConstants || leavesUnpicked ? takingNoConstants(context) : context;
-  const index =
-    pickedIndex !== -1
-      ? pickedIndex
-      : closestOption<S, F>(
-          context,
-          rootSchema,
-          valueToMatch,
-          options,
-          -1,
-          false,
-          getDiscriminatorFieldFromSchema<S>(schema),
-          { seeding: view, keyword: key, offeredBy: view.schema },
-        );
+  const index = pickedIndex !== -1 ? pickedIndex : Math.max(renderedPick(), 0);
   // A required field can't be submitted without a value, and its selector offers no way to choose the option it already
   // shows, so one holding no data starts at the `null` of a `null` option it shows. One the user switched to another
   // option holds nothing yet, and no `null` fits a field whose own `type` leaves it out
@@ -4716,7 +4713,7 @@ interface AdoptableList<S extends StrictRJSFSchema> {
  * the option as it reads the rest of that `allOf`: its `const`, and that of a key only it declares, is the field's, as
  * one the `allOf` holds itself is, and so is each key it declares, which keeps that key of the field's defaults, while
  * its `default`s, its `required` and its recursion stay skipped. The option is the one the field shows, scored over the
- * list the field renders, see `rebuiltOptionPick()`. An `anyOf` is offered before a `oneOf`, as the field renders them;
+ * list the field renders, see `fieldShownOption()`. An `anyOf` is offered before a `oneOf`, as the field renders them;
  * one a `dependencies` entry offers is chosen by the plan.
  * Each list is offered by itself, so of two the `allOf` merges under one keyword each is chosen from in turn. That is
  * where it parts from `populateDefaults`: a `oneOf` the merge brings beside an `anyOf` of the field's own is chosen from

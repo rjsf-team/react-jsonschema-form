@@ -87,6 +87,7 @@ import {
   EXTRA_KEY_KEYWORDS,
   UNSTUBBABLE_KEYWORDS,
 } from './schemaKeywords.ts';
+import { ANNOTATION_KEYS } from './shallowAllOfMerge.ts';
 
 /** Retrieves the schema of one field: the `schema` with its own `$ref`, `allOf`, `if`/`then`/`else`, `dependencies`
  * and patterns merged in for the `rawFormData`, and the extra keys of that data stubbed among its `properties`. The
@@ -269,6 +270,20 @@ const KEPT_VIEWS = 8;
  */
 const views = new KeyedMemo<readonly MemoizedView[]>();
 
+/** The plan each view `buildView()` built was merged from, which says what it merged, see `planOfView()` */
+const viewPlans = new WeakMap<object, MergePlan>();
+
+/** Returns the plan `view`, a schema `retrieveSchema()` handed out, was merged from: the nodes it merged, the options it
+ * chose and the conditions it checked for the data it was retrieved for, which a walk of the data reads rather than
+ * guessing at what retrieval merged
+ *
+ * @param view - The retrieved schema
+ * @returns - Its plan, or undefined for a schema `retrieveSchema()` didn't build
+ */
+export function planOfView(view: object): MergePlan | undefined {
+  return viewPlans.get(view);
+}
+
 /** The type each additional-property subschema names, its options resolved, by validator, `customMergeAllOf`, root and
  * subschema: it is read without the data, and the keys no pattern matches are all described by the one subschema, so
  * it is the same for every key and every edit
@@ -337,7 +352,7 @@ export function retrieveFieldFor<S extends StrictRJSFSchema, F extends FormConte
  * @param depData - The data the field's conditions are checked against and its `dependencies` qualify against
  * @returns - The plan of the field
  */
-export function planFieldFor<S extends StrictRJSFSchema, F extends FormContextType>(
+function planFieldFor<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
   root: SchemaGraph<S>,
   field: Provenance<S>,
@@ -543,7 +558,7 @@ export function getValidationTarget<S extends StrictRJSFSchema = RJSFSchema>(sch
  */
 export function getScoringTarget<S extends StrictRJSFSchema = RJSFSchema>(schema: S, rootSchema: S): S {
   const { graph, node } = nodeOfSchema<S>(schema, rootSchema);
-  return scoringTarget<S>(graph, node, false);
+  return scoringTarget<S>(graph, node);
 }
 
 /** Returns whether `data` meets `option`, an `anyOf`/`oneOf` option as `retrieveSchema()` hands it out, as
@@ -579,33 +594,11 @@ export function isValidOption<S extends StrictRJSFSchema = RJSFSchema, F extends
     typeof source === 'boolean'
       ? source
       : validator.isValid(
-          scoring
-            ? scoringTarget<S>(source.graph, source.node, false, looseRequired)
-            : targetOf<S>(source.graph, source.node),
+          scoring ? scoringTarget<S>(source.graph, source.node, looseRequired) : targetOf<S>(source.graph, source.node),
           data,
           rootSchema,
         ),
   );
-}
-
-/** Returns whether `data` satisfies the `if` `condition`: a schema one is checked as `getValidationTarget()` names it,
- * and a boolean one holds whatever it says
- *
- * @param context - The `SchemaContext` whose `validator` checks the condition
- * @param condition - What the `if` holds
- * @param data - The data the condition is checked against
- * @param rootSchema - The root schema the condition belongs to
- * @returns - Whether the condition holds
- */
-export function conditionHolds<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>(
-  context: SchemaContext<S, F>,
-  condition: unknown,
-  data: unknown,
-  rootSchema: S,
-): boolean {
-  return isSchemaObject<S>(condition)
-    ? context.validator.isValid(getValidationTarget<S>(condition, rootSchema), data, rootSchema)
-    : Boolean(condition);
 }
 
 /** Returns the node of `schema` that declares its own `$ref`, and the graph it is a node of
@@ -970,6 +963,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     // An option such as a `$ref` back to the schema offering it: merged in, it would render that schema again inside
     // itself, without end. It holds for any data its plan reads alike, as a view built in full does
     const asWritten = handOut(withoutKeys(seedNode.raw, REF_KEY), field);
+    viewPlans.set(asWritten, plan);
     views.set(viewKey, [{ view: asWritten, plan, holds }, ...kept.slice(0, KEPT_VIEWS - 1)]);
     onBuilt?.(holds, true);
     return asWritten;
@@ -1013,7 +1007,10 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
       }
       // A property its patterns are merged into is not the subschema it was declared as, so it is handed out merged
       const { seeds: propertySeeds, edge, patterned } = found;
-      if (!patterned) {
+      // One an `additionalProperties` reads, or one below a key a pattern or `additionalProperties` reads, holds the
+      // annotations of its own merge, where a declaration of the key decides them over those schemas
+      const annotated = !patterned && found.readBy && isSchemaObject<S>(value);
+      if (!patterned && !annotated) {
         if (!isSchemaObject<S>(value)) {
           return [key, value];
         }
@@ -1034,7 +1031,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
         const shown = isSchemaObject<S>(value) ? value : schemaFrom(graph.rawRoot, {});
         return [key, handOut({ ...shown, [RJSF_REF_CYCLE_KEY]: true }, provenance)];
       }
-      if (!patterned && isSchemaObject<S>(value)) {
+      if (!patterned && !annotated && isSchemaObject<S>(value)) {
         return [key, stubOf(value, provenance)];
       }
       // Built for the value at its key, so the view holds where the property would be built alike for the value there
@@ -1044,6 +1041,15 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
         keepsProperties &&= keptToo;
       });
       holds.push(propertyHoldsAsBefore(childPlan, key, propertyHolds));
+      if (annotated) {
+        const declared = withoutKeys(value, ...ANNOTATION_KEYS);
+        for (const keyword of ANNOTATION_KEYS) {
+          if (Object.hasOwn(propertyView, keyword)) {
+            Reflect.set(declared, keyword, Reflect.get(propertyView, keyword));
+          }
+        }
+        return [key, stubOf(declared, provenance)];
+      }
       return [key, propertyView];
     });
     Reflect.set(merged, PROPERTIES_KEY, Object.fromEntries(entries));
@@ -1192,6 +1198,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     Reflect.set(keyView, ADDITIONAL_PROPERTY_FLAG, true);
   }
   const view = handOut(keyView, field);
+  viewPlans.set(view, plan);
   const resolvedOptions = resolveOptions && OPTION_KEYWORDS.some((keyword) => Array.isArray(merged[keyword]));
   // A view whose options or extra keys were resolved for the data, or typed by it, holds for that data alone
   const keeps = keepsProperties && keepsOption && !resolvedOptions && !stubsExtraKeys && !typedAsKey;
