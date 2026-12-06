@@ -2491,6 +2491,8 @@ export type UiSchema<
      * based on the item's data and index. Beside a `prefixItems` schema it applies to the items past the tuple, as the
      * schema's `items` does.
      * When using a function, it receives the item data, index, and optionally the form context as parameters.
+     * An array rendered as one multi-select widget has no single item, so to render it the function is called with
+     * `undefined` as the item data and `0` as the index.
      * A function that returns `null` or `undefined` leaves that item its default UI.
      */
     items?:
