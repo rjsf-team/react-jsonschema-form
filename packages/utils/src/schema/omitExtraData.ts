@@ -38,7 +38,7 @@ import type {
   SchemaContext,
   StrictRJSFSchema,
 } from '../types.ts';
-import { fieldShownOptionSchema, rendersOptionsAsSelect } from './fieldShownOption.ts';
+import fieldShownOption, { rendersOptionsAsSelect } from './fieldShownOption.ts';
 import { closestOption } from './getClosestMatchingOption.ts';
 import { getItemSchema, getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
 import { mergeAllOf } from './graph/mergePlan.ts';
@@ -518,16 +518,8 @@ export default function omitExtraData<
     let winning: unknown;
     if (fieldState) {
       const retrieved = renderedLists.has(oneOf) ? oneOf : undefined;
-      winning = fieldShownOptionSchema<S, F>(
-        context,
-        fieldState,
-        path,
-        childSchema,
-        oneOf,
-        rootSchema,
-        source,
-        retrieved,
-      );
+      winning =
+        oneOf[fieldShownOption<S, F>(context, fieldState, path, childSchema, oneOf, rootSchema, source, retrieved)];
     } else {
       // `additionalProperties: false` is relaxed for matching only, so the data's extra keys don't rule out the option
       // that is then applied with it, to omit them

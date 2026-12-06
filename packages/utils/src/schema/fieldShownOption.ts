@@ -428,7 +428,6 @@ export function rebuiltOptionPick<S extends StrictRJSFSchema = RJSFSchema, F ext
  * @param [retrieved] - The list the field retrieved for its data renders, where the caller has it, as for a list an
  *        `allOf` entry offers a field holding no list of its own, whose product of the lists `schema` doesn't hold
  * @returns - The index of the option shown, or -1 for none
- * @testSeam Exported for utils' own tests
  */
 export default function fieldShownOption<
   S extends StrictRJSFSchema = RJSFSchema,
@@ -443,52 +442,6 @@ export default function fieldShownOption<
   data: unknown,
   retrieved?: readonly unknown[],
 ): number {
-  return shownIn<S, F>(context, fieldState, path, schema, options, rootSchema, data, retrieved).index();
-}
-
-/** Returns the option the field at `path` offering `options` shows, as `fieldShownOption()` finds it, or the one a custom
- * field there shows that `options` don't hold, see `FormFieldState.customOption()`; undefined for none shown
- *
- * @param context - The `SchemaContext` the options are retrieved in
- * @param fieldState - The fields the form shows
- * @param path - The path of the field
- * @param schema - The schema offering the options, which names their discriminator
- * @param options - Its `anyOf` or `oneOf` list
- * @param rootSchema - The root schema, to resolve `$ref`s with
- * @param data - The field's data
- * @param [retrieved] - The list the field retrieved for its data renders, see `fieldShownOption()`
- * @returns - The option shown, as written in `options` or as the custom field offers it
- */
-export function fieldShownOptionSchema<
-  S extends StrictRJSFSchema = RJSFSchema,
-  F extends FormContextType = FormContextType,
->(
-  context: SchemaContext<S, F>,
-  fieldState: FormFieldState<S>,
-  path: FieldPathList,
-  schema: S,
-  options: readonly unknown[],
-  rootSchema: S,
-  data: unknown,
-  retrieved?: readonly unknown[],
-): unknown {
-  const shown = shownIn<S, F>(context, fieldState, path, schema, options, rootSchema, data, retrieved);
-  return shown.custom() ?? options[shown.index()];
-}
-
-/** Reads `fieldShownOption()`'s index, and the option a custom field shows in its place, of the options the field
- * renders, which are retrieved once for both
- */
-export function shownIn<S extends StrictRJSFSchema, F extends FormContextType>(
-  context: SchemaContext<S, F>,
-  fieldState: FormFieldState<S>,
-  path: FieldPathList,
-  schema: S,
-  options: readonly unknown[],
-  rootSchema: S,
-  data: unknown,
-  retrieved: readonly unknown[] | undefined,
-): { index: () => number; custom: () => S | undefined } {
   const keyword = OPTION_KEYWORDS.find((key) => schema[key] === options);
   const rendered = renderedOptions<S, F>(
     context,
@@ -497,11 +450,11 @@ export function shownIn<S extends StrictRJSFSchema, F extends FormContextType>(
     rootSchema,
     data,
   );
-  const fieldPath = fieldPathFromList(path);
-  const views = rendered.views();
-  const discriminator = getDiscriminatorFieldFromSchema<S>(schema);
-  return {
-    index: () => writtenIndex<S>(rendered, options, fieldState.selectedOption(fieldPath, views, data, discriminator)),
-    custom: () => fieldState.customOption?.(fieldPath, views, data, discriminator),
-  };
+  const index = fieldState.selectedOption(
+    fieldPathFromList(path),
+    rendered.views(),
+    data,
+    getDiscriminatorFieldFromSchema<S>(schema),
+  );
+  return writtenIndex<S>(rendered, options, index);
 }
