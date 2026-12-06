@@ -36,11 +36,11 @@
   },
   "homepage": "https://github.com/rjsf-team/react-jsonschema-form",
   "devDependencies": {
-    "@nx/js": "24.1.0",
+    "@nx/js": "24.1.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
-    "@testing-library/user-event": "^14.6.13",
+    "@testing-library/user-event": "^14.6.14",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -50,16 +50,16 @@
     "is-ci": "^4.1.0",
     "jsdom": "~31.0.1",
     "jsdom-testing-mocks": "^1.16.0",
-    "knip": "^6.49.0",
+    "knip": "^6.51.1",
     "lint-staged": "^17.6.3",
-    "nx": "24.1.0",
+    "nx": "24.1.1",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",
     "oxlint-tsgolint": "^7.0.2009",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "rimraf": "^6.1.4",
-    "tsdown": "0.23.7",
+    "tsdown": "0.23.8",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },
@@ -82,5 +82,5 @@
     "packages/snapshot-tests",
     "packages/shadcn"
   ],
-  "packageManager": "pnpm@12.25.1"
+  "packageManager": "pnpm@12.26.0"
 }
