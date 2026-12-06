@@ -1765,6 +1765,44 @@ describe('omitExtraData on submit', () => {
       );
     },
   );
+
+  it.each<[string, ValidatorType]>([
+    ['dependencies', validator],
+    ['dependentSchemas', validator2020],
+  ])(
+    'keeps the key a %s oneOf is keyed on under liveOmit where the object declares no properties, so the field it shows stays',
+    async (keyword, formValidator) => {
+      const { node, onSubmit, onError } = createFormComponent(
+        {
+          schema: {
+            type: 'object',
+            [keyword]: {
+              a: {
+                oneOf: [
+                  { properties: { a: { enum: ['1'] }, b: text } },
+                  { properties: { a: { enum: ['2'] }, c: text } },
+                ],
+              },
+            },
+          },
+          initialFormData: { a: '1', b: 'x' },
+          omitExtraData: true,
+          liveOmit: 'onChange',
+        },
+        formValidator,
+      );
+
+      await user.type(elementOf(node, '#root_b', HTMLInputElement), 'y');
+      expect(node.querySelector('#root_b')).toHaveValue('xy');
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: '1', b: 'xy' } }),
+        expect.anything(),
+      );
+    },
+  );
 });
 
 describe('omitExtraData prunes empty optional objects', () => {

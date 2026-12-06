@@ -2764,6 +2764,26 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           expect(result).toEqual({ name: 'Alice' });
         },
       );
+
+      it.each(DEPENDENCY_SPELLINGS)(
+        "keeps the key a oneOf is keyed on that only the chosen option declares, where the object's properties don't (%s)",
+        (_, spell) => {
+          const schema: RJSFSchema = spell({
+            type: 'object',
+            dependencies: {
+              a: {
+                oneOf: [
+                  { properties: { a: { enum: ['1'] }, b: { type: 'string' } } },
+                  { properties: { a: { enum: ['2'] }, c: { type: 'string' } } },
+                ],
+              },
+            },
+          });
+          const formData = { a: '1', b: 'x', z: 1 };
+          const result = omitExtraData({ validator: miniValidator() }, schema, schema, formData);
+          expect(result).toEqual({ a: '1', b: 'x' });
+        },
+      );
     });
 
     describe('a loaded value under a key an unevaluatedProperties: false of the branch taken hides (#6035)', () => {

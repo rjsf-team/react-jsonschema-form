@@ -621,6 +621,34 @@ export default function omitExtraData<
     return unmerged;
   }
 
+  /** Returns the keys of `data` that a `dependencies` or `dependentSchemas` entry the plan `own` was merged from is
+   * keyed on, where the keyed `oneOf` option the plan merged declares the key. Retrieval leaves such a key out of the
+   * option it merges in, since the object usually declares it, so where the object doesn't, no field renders it, but
+   * the option applying to the data declares it, and dropping it would drop the option's keys on the next change
+   */
+  function keyedOptionTriggers(own: S, data: GenericObjectType): string[] {
+    const plan = planOfView(own);
+    if (!plan?.readsData) {
+      return [];
+    }
+    const { graph, set } = plan;
+    return [...set].flatMap((id) =>
+      DEPENDENT_SCHEMA_KEYWORDS.flatMap((keyword) =>
+        graph
+          .subschemas(id, keyword)
+          .flatMap(([trigger, entry]) =>
+            Object.hasOwn(data, trigger) &&
+            data[trigger] !== undefined &&
+            graph
+              .subschemas(entry, ONE_OF_KEY)
+              .some(([, chosen]) => set.has(chosen) && declaresUnconditionally(graph, chosen, trigger))
+              ? [trigger]
+              : [],
+          ),
+      ),
+    );
+  }
+
   /** Returns whether the object of `field`, showing `option`, declares a key whatever the data: the object, what its
    * `$ref` names or its `allOf` entries, a `dependencies` or `dependentSchemas` entry the data triggers and the form
    * reads, an option of a list beside `dependencies`, which retrieval merges in as the validator reads it, the option,
@@ -766,8 +794,9 @@ export default function omitExtraData<
   }
 
   /** Keeps the keys of `data` that the `properties` of `own` name and `takes` takes, each as its property's field keeps
-   * it, and whole those its `required` alone names that `takesRequired` takes: the object declares them all the same,
-   * and dropping one would leave the data failing the `required`
+   * it, and whole those its `required` alone names, or a merged keyed option alone declares (`keyedOptionTriggers()`),
+   * that `takesRequired` takes: the object declares them all the same, and dropping one would leave the data failing
+   * the `required`, or no longer meeting the option
    */
   function keptProperties(
     own: S,
@@ -786,7 +815,7 @@ export default function omitExtraData<
         }
       }
     }
-    for (const key of required) {
+    for (const key of new Set([...required, ...keyedOptionTriggers(own, data)])) {
       if (Object.hasOwn(data, key) && !Object.hasOwn(own.properties ?? {}, key) && takesRequired(key)) {
         setOwn(kept, key, data[key]);
       }
