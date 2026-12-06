@@ -147,6 +147,92 @@ describe('createEdits()', () => {
     expect(applyEdits(source, edits.edits)).toBe(`{${eol}  a: 1,${eol}${eol}  b: 2,${eol}  c: 3,${eol}}`);
   });
 
+  it.each([
+    ['a run before one kept, up to it', [0, 1], '[c, d]'],
+    ['a run at the end, from the one before it', [2, 3], '[a, b]'],
+    ['runs on both sides of one kept', [0, 2, 3], '[b]'],
+    ['every item', [0, 1, 2, 3], '[]'],
+  ])('removes list items: %s', (_, indexes, expected) => {
+    const source = '[a, b, c, d]';
+    const items = [1, 4, 7, 10].map((start) => ({ start, end: start + 1 }));
+    const edits = createEdits(source);
+    edits.removeItems(items, new Set(indexes.map((index) => items[index])));
+    expect(applyEdits(source, edits.edits)).toBe(expected);
+  });
+
+  it('keeps a trailing comma after the last item kept', () => {
+    const source = '{\n  a: 1,\n  b: 2,\n}';
+    const items = [
+      { start: 4, end: 8 },
+      { start: 12, end: 16 },
+    ];
+    const edits = createEdits(source);
+    edits.removeItems(items, new Set([items[1]]));
+    expect(applyEdits(source, edits.edits)).toBe('{\n  a: 1,\n}');
+  });
+
+  it('keeps a comment after the last item kept, on its line', () => {
+    const source = '{\n  a: 1, // about a\n  b: 2\n}';
+    const items = [
+      { start: 4, end: 8 },
+      { start: 23, end: 27 },
+    ];
+    const edits = createEdits(source);
+    edits.removeItems(items, new Set([items[1]]));
+    expect(applyEdits(source, edits.edits)).toBe('{\n  a: 1, // about a\n}');
+  });
+
+  it('keeps every comment after the last item kept, on its line', () => {
+    const source = '{\n  a: 1, /* x */ /* y */\n  b: 2\n}';
+    const items = [
+      { start: 4, end: 8 },
+      { start: 28, end: 32 },
+    ];
+    const edits = createEdits(source);
+    edits.removeItems(items, new Set([items[1]]));
+    expect(applyEdits(source, edits.edits)).toBe('{\n  a: 1, /* x */ /* y */\n}');
+  });
+
+  it('takes a comment after the last item it removes, on its line, rather than leaving it on the one before', () => {
+    const source = '{\n  a: 1,\n  b: 2, // about b\n}';
+    const items = [
+      { start: 4, end: 8 },
+      { start: 12, end: 16 },
+    ];
+    const edits = createEdits(source);
+    edits.removeItems(items, new Set([items[1]]));
+    expect(applyEdits(source, edits.edits)).toBe('{\n  a: 1,\n}');
+  });
+
+  it('takes the comma after a block comment ending the last item it removes, rather than leaving a second comma', () => {
+    const source = '{\n  a: 1,\n  b: 2 /* x */,\n}';
+    const items = [
+      { start: 4, end: 8 },
+      { start: 12, end: 16 },
+    ];
+    const edits = createEdits(source);
+    edits.removeItems(items, new Set([items[1]]));
+    expect(applyEdits(source, edits.edits)).toBe('{\n  a: 1,\n}');
+  });
+
+  it.each([
+    ['{\n  a: 1,\n}', 4, 8],
+    ['{ a: 1 }', 2, 6],
+  ])('removes the space around an only item in %j, leaving empty braces', (source, start, end) => {
+    const items = [{ start, end }];
+    const edits = createEdits(source);
+    edits.removeItems(items, new Set(items));
+    expect(applyEdits(source, edits.edits)).toBe('{}');
+  });
+
+  it('keeps the line break ending a comment after the opening brace when removing an only item', () => {
+    const source = '{ // about it\n  a: 1,\n}';
+    const items = [{ start: 16, end: 20 }];
+    const edits = createEdits(source);
+    edits.removeItems(items, new Set(items));
+    expect(applyEdits(source, edits.edits)).toBe('{ // about it\n}');
+  });
+
   it('rejects a node with no offsets', () => {
     expect(() => createEdits('').text({})).toThrow('The parser gave a node no offsets');
   });

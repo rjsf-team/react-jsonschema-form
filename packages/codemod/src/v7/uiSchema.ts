@@ -1,0 +1,370 @@
+import type { ASTNode, ObjectExpression, ObjectProperty } from 'jscodeshift';
+
+import { isCallOf, keyOf, lineOf } from './ast.ts';
+import { rangeOf } from './edits.ts';
+import { importedAs } from './importEdits.ts';
+import type { Transform } from './types.ts';
+
+const MOVE_OUT = 'ui-options-field-and-reserved-keys-move-out';
+const TYPED = 'typed-ui-options-rejects-field-keys';
+const OWN_LABEL = 'custom-field-draws-own-label-and-description';
+const GUTTER = 'mantine-grid-gutter-is-gap';
+const SPAN = 'layout-grid-column-width-is-span';
+
+/** The keys v7 ignores in `ui:options`, which apply as `ui:` keys of the same object */
+const MOVED = new Set(['field', 'fieldReplacesAnyOrOneOf']);
+/** The keys v7 ignores in `ui:options`, which apply only as `ui:` keys of the root uiSchema */
+const ROOT_ONLY = new Set(['definitions', 'globalOptions']);
+const GRID = new Set(['ui:row', 'ui:col', 'ui:columns']);
+const CONDITION = 'ui:condition';
+
+/**
+ * Rewrites the uiSchema keys whose meaning v7 changed in object literals, in a file that imports from `@rjsf`. Which
+ * object is a uiSchema isn't traced: a `'ui:options'` or a layout grid's `'ui:row'` key is what tells one. The layout
+ * grid's keys depend on the theme, so they are flagged where the theme isn't known.
+ */
+export const uiSchema: Transform = {
+  name: 'ui-schema',
+  guideFixtures: [
+    'ui-options-field-and-reserved-keys-move-out',
+    'mantine-grid-gutter-is-gap',
+    'layout-grid-column-width-is-span',
+  ],
+  run({ j, root, edits, quoted, importsRjsf, theme, report }) {
+    if (!importsRjsf) {
+      return;
+    }
+    const getUiOptions = importedAs(j, root, '@rjsf/utils', 'getUiOptions');
+    const getUiOptionsCalls = new Set(getUiOptions ? [getUiOptions] : []);
+    const flag = (slug: string, node: unknown, note: string) =>
+      report({ slug, status: 'flagged', line: lineOf(node), note });
+    /** A key written in the style of the one it replaces, quoted where that was */
+    const keyLike = (property: ObjectProperty, name: string) =>
+      j.StringLiteral.check(property.key) ? quoted(name) : name;
+    const propertiesOf = (object: ObjectExpression) =>
+      object.properties.map((property) => ({ property, key: keyOf(j, property) }));
+    /** A spread or a computed key, whose key can't be read; `''` is a key */
+    const isUnread = (property: unknown) => keyOf(j, property) === undefined;
+    /** Whether an object is a layout grid node, whose other keys no field reads as its uiSchema */
+    const holdsGridKey = (object: ObjectExpression) =>
+      propertiesOf(object).some(({ key }) => key && (GRID.has(key) || key === CONDITION));
+    /** A value without the type assertions around it */
+    const unwrap = (node: ASTNode) => {
+      let value = node;
+      while (
+        j.TSAsExpression.check(value) ||
+        j.TSSatisfiesExpression.check(value) ||
+        j.TSTypeAssertion.check(value) ||
+        j.TSNonNullExpression.check(value)
+      ) {
+        value = value.expression;
+      }
+      return value;
+    };
+
+    /** Whether a node's text holds a comment outside the given nodes inside it, which are kept */
+    const commentOutside = (node: unknown, kept: readonly unknown[]) => {
+      const offsets = [rangeOf(node)[0], ...kept.flatMap((inner) => rangeOf(inner)), rangeOf(node)[1]];
+      return offsets.some(
+        (start, index) => index % 2 === 0 && /\/[/*]/.test(edits.text({ start, end: offsets[index + 1] })),
+      );
+    };
+    /** The text `removeItems` may take or strand with a property: from the end of the line before it to the next one */
+    const spanOf = (object: ObjectExpression, property: unknown) => {
+      const { properties } = object;
+      const at = properties.indexOf(property as ObjectExpression['properties'][number]);
+      const [open, close] = rangeOf(object);
+      const previous = at > 0 ? rangeOf(properties[at - 1])[1] : open + 1;
+      const newline = edits.text({ start: previous, end: rangeOf(property)[0] }).search(/[\r\n]/);
+      return {
+        start: newline < 0 ? previous : previous + newline,
+        end: at + 1 < properties.length ? rangeOf(properties[at + 1])[0] : close - 1,
+      };
+    };
+
+    const moveOut = (owner: ObjectExpression, options: ObjectProperty, value: ObjectExpression, inGrid: boolean) => {
+      const properties = propertiesOf(value);
+      for (const { property, key } of properties) {
+        if (key && ROOT_ONLY.has(key)) {
+          flag(MOVE_OUT, property, `\`${key}\` applies only as \`ui:${key}\` on the root uiSchema`);
+        }
+      }
+      const moved = properties.filter(({ key }) => key && MOVED.has(key));
+      if (moved.length === 0) {
+        return;
+      }
+      if (inGrid) {
+        const note = 'a layout grid cell or element doesn’t read `ui:field`; set it in the field’s own uiSchema';
+        flag(MOVE_OUT, options, note);
+        return;
+      }
+      const twice = moved.find(({ key }, index) => moved.findIndex((other) => other.key === key) !== index);
+      if (twice) {
+        flag(MOVE_OUT, options, `\`${twice.key}\` is set twice in it, and only the last one counts`);
+        return;
+      }
+      const ownerKeys = new Set(propertiesOf(owner).map(({ key }) => key));
+      const taken = moved.find(({ key }) => ownerKeys.has(`ui:${key}`));
+      if (taken) {
+        flag(MOVE_OUT, options, `\`ui:${taken.key}\` is set beside it, so one of the two has to go`);
+        return;
+      }
+      if (owner.properties.some((property) => property !== options && keyOf(j, property) === 'ui:options')) {
+        flag(MOVE_OUT, options, '`ui:options` is set twice here, and only the last one counts');
+        return;
+      }
+      if (value.properties.some(isUnread)) {
+        flag(MOVE_OUT, options, 'a spread or computed key in it may hold a key that has to move too');
+        return;
+      }
+      // One after `ui:options` may replace it along with what it held, but not the `ui:` keys the move writes
+      const at = owner.properties.indexOf(options);
+      if (owner.properties.slice(at + 1).some(isUnread)) {
+        flag(MOVE_OUT, options, 'a spread or computed key after it may hold a `ui:options` or a key the move writes');
+        return;
+      }
+      const whole = moved.length === properties.length;
+      // One before it may hold a `ui:options` that ours overrides, so a whole move leaves ours empty in place
+      const keepsEmpty = whole && owner.properties.slice(0, at).some(isUnread);
+      if (moved.some(({ property }) => !j.ObjectProperty.check(property))) {
+        flag(MOVE_OUT, options, 'a method has no value to move');
+        return;
+      }
+      const values = moved.map(({ property }) => (property as ObjectProperty).value);
+      // Its own rewrites would land inside the text the move copies or removes
+      const holdsUiKey = ({ node }: { node: ObjectProperty }) => keyOf(j, node)?.startsWith('ui:');
+      if (values.some((moving) => j(moving).find(j.ObjectProperty).paths().some(holdsUiKey))) {
+        flag(MOVE_OUT, options, 'it holds a uiSchema of its own, which this rewrite would overlap');
+        return;
+      }
+      // Only the moved values are copied; a whole move replaces `ui:options`, a partial one removes the moved properties
+      if (
+        whole
+          ? commentOutside(options, values)
+          : moved.some(({ property }, index) => commentOutside(spanOf(value, property), [values[index]]))
+      ) {
+        flag(MOVE_OUT, options, 'a comment in it would be lost');
+        return;
+      }
+      const siblings = moved.map(({ key }, index) => `${quoted(`ui:${key}`)}: ${edits.text(values[index])}`);
+      if (keepsEmpty) {
+        edits.replace(value, '{}');
+        edits.insertSiblingAfter(options, siblings, ',');
+      } else if (whole) {
+        edits.replace(options, siblings[0]);
+        if (siblings.length > 1) {
+          edits.insertSiblingAfter(options, siblings.slice(1), ',');
+        }
+      } else {
+        edits.removeItems(value.properties, new Set(moved.map(({ property }) => property)));
+        edits.insertSiblingAfter(options, siblings, ',');
+      }
+      report({ slug: MOVE_OUT, status: 'fixed', line: lineOf(options) });
+      if (moved.some(({ key }) => key === 'field')) {
+        flag(
+          OWN_LABEL,
+          options,
+          'a field named by `ui:field` draws its own label and description, which the template drew for one named by `ui:options.field`',
+        );
+      }
+    };
+
+    const gutter = (element: ObjectExpression) => {
+      const properties = propertiesOf(element);
+      const found = properties.findLast(({ key }) => key === 'gutter');
+      if (!found || (theme !== 'mantine' && theme !== null)) {
+        return;
+      }
+      const { property } = found;
+      if (theme === null) {
+        flag(GUTTER, property, 'the theme isn’t known; under `@rjsf/mantine` this is `gap`');
+        return;
+      }
+      if (properties.some(({ key }) => key === 'gap')) {
+        flag(GUTTER, property, '`gap` is set beside it, and wins');
+        return;
+      }
+      if (properties.filter(({ key }) => key === 'gutter').length > 1) {
+        flag(GUTTER, property, '`gutter` is set twice here, and only the last one counts');
+        return;
+      }
+      if (element.properties.some(isUnread)) {
+        flag(
+          GUTTER,
+          property,
+          'a spread or computed key in it may hold a `gap`, which wins, or a `gutter`, which a `gap` would override',
+        );
+        return;
+      }
+      if (!j.ObjectProperty.check(property)) {
+        flag(GUTTER, property, 'a method has no value to move');
+        return;
+      }
+      if (property.shorthand) {
+        edits.replace(property, `gap: ${edits.text(property.value)}`);
+      } else {
+        edits.replace(property.key, keyLike(property, 'gap'));
+      }
+      report({ slug: GUTTER, status: 'fixed', line: lineOf(property) });
+    };
+
+    /**
+     * Core's grid takes a column's width as `span` and adds its own row class, where v6's took Bootstrap 3 classes.
+     * `ui:columns` hands its properties to each of its columns, so it is sized as a `ui:col` is.
+     */
+    const bootstrapClasses = (element: ObjectExpression, grid: string) => {
+      if (theme !== 'core' && theme !== null) {
+        return;
+      }
+      const isColumn = grid !== 'ui:row';
+      const properties = propertiesOf(element);
+      const found = properties.findLast(({ key }) => key === 'className');
+      if (!found) {
+        return;
+      }
+      const { property } = found;
+      const value = j.ObjectProperty.check(property) ? unwrap(property.value) : undefined;
+      if (!j.ObjectProperty.check(property) || !j.StringLiteral.check(value)) {
+        // Under core or a theme that isn't known, since it is a lead and not a flag
+        if (isColumn) {
+          const note =
+            'a `col-xs-N` class here no longer sizes the column under `@rjsf/core`, which takes its width as `span: N`';
+          report({ slug: SPAN, status: 'possible', line: lineOf(property), note });
+        }
+        return;
+      }
+      const text = value.value.trim();
+      const classes = text.split(/\s+/);
+      const column = isColumn && /^col-xs-([1-9]\d*)$/.exec(text);
+      const width = column ? Number(column[1]) : 0;
+      const isBootstrap = isColumn ? classes.some((name) => name.startsWith('col-')) : classes.includes('row');
+      if (!isBootstrap) {
+        return;
+      }
+      if (theme === null) {
+        const note =
+          'the theme isn’t known; under `@rjsf/core` a column takes its width as `span` and the row class goes';
+        flag(SPAN, property, note);
+        return;
+      }
+      if (isColumn && !(width >= 1 && width <= 12)) {
+        flag(SPAN, property, 'only a lone `col-xs-N` class is rewritten as `span: N`');
+        return;
+      }
+      if (!isColumn && classes.length > 1) {
+        flag(SPAN, property, 'only a lone `row` class is dropped');
+        return;
+      }
+      if (isColumn && properties.some(({ key }) => key === 'span')) {
+        flag(SPAN, property, '`span` is set beside it');
+        return;
+      }
+      if (properties.filter(({ key }) => key === 'className').length > 1) {
+        flag(SPAN, property, '`className` is set twice here, and only the last one counts');
+        return;
+      }
+      if (element.properties.some(isUnread)) {
+        const note =
+          'a spread or computed key in it may hold a `className` or `span` of its own, which one wins changes';
+        flag(SPAN, property, note);
+        return;
+      }
+      // Only `as const` still holds for a number; `as string` or `satisfies string` would not, so it goes
+      const { value: written } = property;
+      const asConst =
+        j.TSAsExpression.check(written) &&
+        written.expression === value &&
+        j.TSTypeReference.check(written.typeAnnotation) &&
+        j.Identifier.check(written.typeAnnotation.typeName) &&
+        written.typeAnnotation.typeName.name === 'const';
+      if (
+        isColumn ? !asConst && commentOutside(written, [value]) : commentOutside(spanOf(element, property), [value])
+      ) {
+        flag(SPAN, property, 'a comment beside it would be lost');
+        return;
+      }
+      if (isColumn) {
+        // Key and value apart, so a comment between them stays
+        edits.replace(property.key, keyLike(property, 'span'));
+        edits.replace(asConst ? value : written, String(width));
+      } else {
+        edits.removeItems(element.properties, new Set([property]));
+      }
+      // shortcut: a class mapped through `formContext` loses its mapping, which the codemod can't see; read the Form's formContext if apps map these
+      const note = 'a class core looked up in `formContext` loses its mapping there';
+      report({ slug: SPAN, status: 'fixed', line: lineOf(property), note });
+    };
+
+    /** The grid elements and cells found so far, which a `ui:options` inside is found after, since the walk is top-down */
+    const gridObjects = new Set<unknown>();
+    /** A grid cell's other properties become its field's `ui:options`, so a `field` there is ignored too */
+    const cells = (node: ASTNode) => {
+      const list = unwrap(node);
+      for (const cell of j.ArrayExpression.check(list) ? list.elements : []) {
+        const properties = j.ObjectExpression.check(cell) ? propertiesOf(cell) : [];
+        // A cell holding a grid key is a nested grid, not a field
+        const isGrid = j.ObjectExpression.check(cell) && holdsGridKey(cell);
+        // A cell with no `name`, which a spread or computed key may still hold, renders no field
+        const named = properties.some(({ key }) => key === 'name' || key === undefined);
+        // A `render` cell whose `name` isn't a schema field hands its other keys to the component as props
+        const renders = properties.some(({ key }) => key === 'render');
+        // A nested grid's cell doesn't read `ui:field` either
+        gridObjects.add(cell);
+        for (const { property, key } of isGrid || !named ? [] : properties) {
+          if (key && (MOVED.has(key) || ROOT_ONLY.has(key))) {
+            const where = MOVED.has(key) ? 'the field’s own uiSchema' : 'the root uiSchema';
+            const note = `a grid cell passes \`${key}\` as its field’s \`ui:options\`; it applies only as \`ui:${key}\` on ${where}`;
+            if (renders) {
+              const lead = `${note}, where the cell’s \`name\` is a schema field; otherwise its \`render\` component gets it as a prop`;
+              report({ slug: MOVE_OUT, status: 'possible', line: lineOf(property), note: lead });
+            } else {
+              flag(MOVE_OUT, property, note);
+            }
+          }
+        }
+      }
+    };
+
+    root.find(j.ObjectProperty).forEach(({ node, parent }) => {
+      const key = keyOf(j, node);
+      const owner: unknown = parent?.node;
+      if (!key || !j.ObjectExpression.check(owner)) {
+        return;
+      }
+      const value = unwrap(node.value);
+      if (key === 'ui:options') {
+        if (j.ObjectExpression.check(value)) {
+          const spread = value.properties.find(
+            (property) => j.SpreadElement.check(property) && isCallOf(j, property.argument, getUiOptionsCalls),
+          );
+          if (spread) {
+            const note =
+              'the spread result may hold `field` and `fieldReplacesAnyOrOneOf`, which a typed `ui:options` rejects';
+            flag(TYPED, spread, note);
+          }
+          moveOut(owner, node, value, gridObjects.has(owner) || holdsGridKey(owner));
+        } else if (isCallOf(j, value, getUiOptionsCalls)) {
+          flag(
+            TYPED,
+            node,
+            'the result may hold `field` and `fieldReplacesAnyOrOneOf`, which a typed `ui:options` rejects',
+          );
+        }
+      } else if (GRID.has(key) || key === CONDITION) {
+        cells(value);
+        if (j.ObjectExpression.check(value)) {
+          gridObjects.add(value);
+          // A condition's own `field` names the field it tests, so only its children are cells
+          if (key !== CONDITION) {
+            gutter(value);
+            bootstrapClasses(value, key);
+          }
+          const children = propertiesOf(value).find(({ key: inner }) => inner === 'children');
+          if (j.ObjectProperty.check(children?.property)) {
+            cells(children.property.value);
+          }
+        }
+      }
+    });
+  },
+};

@@ -1044,12 +1044,20 @@ const h = ref.current && ok;
       },
     );
 
-    it('flags a theme it can’t complete', () => {
-      expect(
-        statuses(
-          "import { generateTemplates, generateWidgets } from '@rjsf/daisyui';\nconst t = { ...base, templates: generateTemplates(), widgets: generateWidgets() };\n",
-        ),
-      ).toEqual(['flagged themes-from-generators-need-generate-class-map']);
+    it.each([['...base'], ['[key]: mine'], ['[key]() { return mine; }']])(
+      'flags a theme it can’t complete beside %s, which may carry a classMap',
+      (property) => {
+        expect(
+          statuses(
+            `import { generateTemplates, generateWidgets } from '@rjsf/daisyui';\nconst t = { ${property}, templates: generateTemplates(), widgets: generateWidgets() };\n`,
+          ),
+        ).toEqual(['flagged themes-from-generators-need-generate-class-map']);
+      },
+    );
+
+    it('completes a theme beside a computed key it can read', () => {
+      const source = `import { generateTemplates, generateWidgets } from '@rjsf/daisyui';\nconst t = { ['other']: 1, templates: generateTemplates(), widgets: generateWidgets() };\n`;
+      expect(statuses(source)).toEqual(['fixed themes-from-generators-need-generate-class-map']);
     });
 
     it('flags a theme it can’t complete beside one it completes', () => {

@@ -1,0 +1,343 @@
+import { transformSource } from '../src/v7/index.ts';
+
+const UTILS = "import type { UiSchema } from '@rjsf/utils';\n";
+
+/** Runs ui-schema on a file under a theme, and checks that a second run changes nothing and fixes nothing */
+function fix(source: string, theme: string | null = 'core') {
+  const options = { file: 'uiSchema.tsx', only: ['ui-schema'], theme };
+  const result = transformSource(source, options);
+  const again = transformSource(result.output, options);
+  expect(again.output).toBe(result.output);
+  expect(again.entries.filter(({ status }) => status === 'fixed')).toEqual([]);
+  return {
+    output: result.output,
+    entries: result.entries.map(({ slug, status, line }) => `${status} ${slug} ${line}`),
+  };
+}
+
+const MOVE_OUT = 'ui-options-field-and-reserved-keys-move-out';
+const OWN_LABEL = 'custom-field-draws-own-label-and-description';
+const GUTTER = 'mantine-grid-gutter-is-gap';
+const SPAN = 'layout-grid-column-width-is-span';
+
+describe('ui-schema', () => {
+  describe('field and fieldReplacesAnyOrOneOf in ui:options', () => {
+    it('moves them out as ui: keys, as the guide shows, and flags the label the field now draws', () => {
+      const { output, entries } = fix(
+        `${UTILS}const uiSchema: UiSchema = {\n  'ui:options': { field: 'MyField', fieldReplacesAnyOrOneOf: true },\n  'ui:title': 'A',\n};\n`,
+      );
+      expect(output).toBe(
+        `${UTILS}const uiSchema: UiSchema = {\n  'ui:field': 'MyField',\n  'ui:fieldReplacesAnyOrOneOf': true,\n  'ui:title': 'A',\n};\n`,
+      );
+      expect(entries).toEqual([`fixed ${MOVE_OUT} 3`, `flagged ${OWN_LABEL} 3`]);
+    });
+
+    it('keeps the other options, and moves a shorthand key with its value', () => {
+      const { output, entries } = fix(
+        `${UTILS}const field = 'MyField';\nconst uiSchema = { 'ui:options': { label: false, field }, 'ui:title': 'A' };\n`,
+      );
+      expect(output).toBe(
+        `${UTILS}const field = 'MyField';\nconst uiSchema = { 'ui:options': { label: false }, 'ui:field': field, 'ui:title': 'A' };\n`,
+      );
+      expect(entries).toEqual([`fixed ${MOVE_OUT} 3`, `flagged ${OWN_LABEL} 3`]);
+    });
+
+    it('keeps the options after the moved key, on their own lines, and writes in the file’s quote style', () => {
+      const { output } = fix(
+        `import Form from "@rjsf/core";\nconst uiSchema = {\n  "ui:options": {\n    fieldReplacesAnyOrOneOf: true,\n    label: false,\n  },\n};\n`,
+      );
+      expect(output).toBe(
+        `import Form from "@rjsf/core";\nconst uiSchema = {\n  "ui:options": {\n    label: false,\n  },\n  "ui:fieldReplacesAnyOrOneOf": true,\n};\n`,
+      );
+    });
+
+    it('moves them in a nested uiSchema and a JSX attribute', () => {
+      const { output } = fix(
+        `import Form from '@rjsf/core';\n<Form uiSchema={{ name: { 'ui:options': { field: 'F' } } }} />;\n`,
+      );
+      expect(output).toBe(`import Form from '@rjsf/core';\n<Form uiSchema={{ name: { 'ui:field': 'F' } }} />;\n`);
+    });
+
+    it('keeps an emptied ui:options after a spread, which may hold a ui:options it overrides', () => {
+      const { output, entries } = fix(
+        `${UTILS}const uiSchema = {\n  ...base,\n  'ui:options': { field: 'F', fieldReplacesAnyOrOneOf: true },\n};\n`,
+      );
+      expect(output).toBe(
+        `${UTILS}const uiSchema = {\n  ...base,\n  'ui:options': {},\n  'ui:field': 'F',\n  'ui:fieldReplacesAnyOrOneOf': true,\n};\n`,
+      );
+      expect(entries).toEqual([`fixed ${MOVE_OUT} 4`, `flagged ${OWN_LABEL} 4`]);
+    });
+
+    it.each([
+      ['a ui: key it would move to is set', `{ 'ui:field': 'A', 'ui:options': { field: 'B' } }`],
+      ['a spread may hold one too', `{ 'ui:options': { ...base, field: 'B' } }`],
+      ['a computed key may be one too', `{ 'ui:options': { [key]: 'A', field: 'B' } }`],
+      ['a spread after it may replace ui:options', `{ 'ui:options': { label: false, field: 'B' }, ...base }`],
+      ['the key is a method', `{ 'ui:options': { field() {} } }`],
+      ['ui:options is set twice', `{ 'ui:options': { field: 'B' }, 'ui:options': { label: false } }`],
+      ['a key it moves is set twice in it', `{ 'ui:options': { label: false, field: 'A', field: 'B' } }`],
+    ])('flags them where %s', (_, object) => {
+      const source = `${UTILS}const uiSchema = ${object};\n`;
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries).toEqual([`flagged ${MOVE_OUT} 2`]);
+    });
+
+    it('flags definitions and globalOptions, which belong on the root uiSchema', () => {
+      const source = `${UTILS}const uiSchema = {\n  'ui:options': { definitions: {}, globalOptions: {} },\n};\n`;
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries).toEqual([`flagged ${MOVE_OUT} 3`, `flagged ${MOVE_OUT} 3`]);
+    });
+
+    it('moves them out of a ui:options written with as or satisfies', () => {
+      expect(fix(`${UTILS}const uiSchema = { 'ui:options': { field: 'F' } as const };\n`).output).toBe(
+        `${UTILS}const uiSchema = { 'ui:field': 'F' };\n`,
+      );
+      expect(fix(`${UTILS}const uiSchema = { 'ui:options': { field: 'F' } as const satisfies X };\n`).output).toBe(
+        `${UTILS}const uiSchema = { 'ui:field': 'F' };\n`,
+      );
+    });
+
+    it('keeps a block comment before the comma of the option it keeps before a moved one', () => {
+      expect(
+        fix(`${UTILS}const uiSchema = {\n  'ui:options': {\n    label: false /* ours */,\n    field: 'F',\n  },\n};\n`)
+          .output,
+      ).toBe(
+        `${UTILS}const uiSchema = {\n  'ui:options': {\n    label: false /* ours */,\n  },\n  'ui:field': 'F',\n};\n`,
+      );
+    });
+
+    it.each([['0'], ["''"]])('reads a %s key as a key, not as a spread or computed one', (key) => {
+      expect(fix(`${UTILS}const uiSchema = { 'ui:options': { ${key}: 'a', field: 'F' } };\n`).output).toBe(
+        `${UTILS}const uiSchema = { 'ui:options': { ${key}: 'a' }, 'ui:field': 'F' };\n`,
+      );
+    });
+
+    it('flags a moved value holding a uiSchema of its own, and rewrites that one', () => {
+      const { output, entries } = fix(
+        `${UTILS}const uiSchema = {\n  'ui:options': { field: () => <F uiSchema={{ 'ui:options': { field: 'G' } }} /> },\n};\n`,
+      );
+      expect(output).toBe(
+        `${UTILS}const uiSchema = {\n  'ui:options': { field: () => <F uiSchema={{ 'ui:field': 'G' }} /> },\n};\n`,
+      );
+      expect(entries).toEqual([`flagged ${MOVE_OUT} 3`, `fixed ${MOVE_OUT} 3`, `flagged ${OWN_LABEL} 3`]);
+    });
+
+    it('moves a first option out from under a comment on the brace’s line', () => {
+      expect(
+        fix(`${UTILS}const uiSchema = {\n  'ui:options': { // ours\n    field: 'F',\n    label: false,\n  },\n};\n`)
+          .output,
+      ).toBe(
+        `${UTILS}const uiSchema = {\n  'ui:options': { // ours\n    label: false,\n  },\n  'ui:field': 'F',\n};\n`,
+      );
+    });
+
+    it('keeps a comment on the line of an option it keeps, and flags one the rewrite would drop', () => {
+      expect(
+        fix(`${UTILS}const uiSchema = {\n  'ui:options': {\n    label: false, // no label\n    field: 'F',\n  },\n};\n`)
+          .output,
+      ).toBe(
+        `${UTILS}const uiSchema = {\n  'ui:options': {\n    label: false, // no label\n  },\n  'ui:field': 'F',\n};\n`,
+      );
+      const source = `${UTILS}const uiSchema = {\n  'ui:options': {\n    // ours\n    field: 'F',\n  },\n};\n`;
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries).toEqual([`flagged ${MOVE_OUT} 3`]);
+      for (const kept of [
+        `${UTILS}const uiSchema = { 'ui:options': /* ours */ { field: 'F' } };\n`,
+        `${UTILS}const uiSchema = { 'ui:options': { field: /* ours */ 'F' } };\n`,
+        `${UTILS}const uiSchema = { 'ui:options': { field: 'F' } /* ours */ as const };\n`,
+        `${UTILS}const uiSchema = { 'ui:options': { label: false, field: /* ours */ 'F' } };\n`,
+        `${UTILS}const uiSchema = {\n  'ui:options': {\n    label: false,\n    field: 'F', // ours\n  },\n};\n`,
+        `${UTILS}const uiSchema = {\n  'ui:options': {\n    label: false,\n    // ours\n    field: 'F',\n  },\n};\n`,
+      ]) {
+        expect(fix(kept).output).toBe(kept);
+      }
+    });
+
+    it('flags a getUiOptions() result spread into ui:options', () => {
+      const source = `import { getUiOptions } from '@rjsf/utils';\nconst a = { 'ui:options': { ...getUiOptions(uiSchema), label: false } };\n`;
+      expect(fix(source).entries).toEqual(['flagged typed-ui-options-rejects-field-keys 2']);
+    });
+
+    it('flags a getUiOptions() result handed to ui:options, and leaves other values alone', () => {
+      const source = `import { getUiOptions } from '@rjsf/utils';\nconst a = { 'ui:options': getUiOptions(uiSchema) };\nconst b = { 'ui:options': options };\n`;
+      expect(fix(source).entries).toEqual(['flagged typed-ui-options-rejects-field-keys 2']);
+    });
+
+    it('flags each ignored key in a layout grid cell, whose other properties are its field’s ui:options', () => {
+      const source = `${UTILS}const uiSchema = {\n  'ui:layoutGrid': {\n    'ui:row': [\n      { 'ui:col': { children: [{ name: 'a', field: 'F', fieldReplacesAnyOrOneOf: true }] } },\n      { 'ui:col': [{ name: 'b', definitions: {} }] },\n    ],\n  },\n};\n`;
+      expect(fix(source).entries).toEqual([`flagged ${MOVE_OUT} 5`, `flagged ${MOVE_OUT} 5`, `flagged ${MOVE_OUT} 6`]);
+    });
+
+    it('flags ui:options in a grid cell or element, which pass it on unread', () => {
+      const source = `${UTILS}const uiSchema = {\n  'ui:row': {\n    'ui:options': { field: 'F' },\n    children: [{ name: 'a', 'ui:options': { field: 'G' } }],\n  },\n};\n`;
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries).toEqual([`flagged ${MOVE_OUT} 4`, `flagged ${MOVE_OUT} 5`]);
+    });
+
+    it('flags ui:options in a nested grid’s cell, which doesn’t read it either', () => {
+      const source = `${UTILS}const uiSchema = { 'ui:row': [{ 'ui:col': ['a'], 'ui:options': { field: 'F' } }] };\n`;
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries).toEqual([`flagged ${MOVE_OUT} 2`]);
+    });
+
+    it('reports a key in a render cell as possible, since it reaches the component where the name isn’t a field', () => {
+      const source = `${UTILS}const uiSchema = { 'ui:row': [{ 'ui:col': [{ name: 'a', render: 'X', field: 'f' }] }] };\n`;
+      expect(fix(source).entries).toEqual([`possible ${MOVE_OUT} 2`]);
+    });
+
+    it('leaves a cell with no name, which renders no field', () => {
+      const source = `${UTILS}const uiSchema = { 'ui:row': [{ render: 'X', field: 'f' }, { ...cell, field: 'g' }] };\n`;
+      expect(fix(source).entries).toEqual([`flagged ${MOVE_OUT} 2`]);
+    });
+
+    it('flags ui:options beside a grid key, which the grid doesn’t read', () => {
+      const source = `${UTILS}const uiSchema = { 'ui:layoutGrid': { 'ui:row': ['a'], 'ui:options': { field: 'F' } } };\n`;
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries).toEqual([`flagged ${MOVE_OUT} 2`]);
+    });
+
+    it('flags a cell under ui:condition or in children written with as const, but not the condition’s own field or a nested grid', () => {
+      const source = `${UTILS}const uiSchema = {\n  'ui:row': [\n    { 'ui:condition': { field: 'x', operator: 'all', value: 1, children: [{ name: 'a', field: 'F' }] } },\n    { 'ui:col': { children: [{ name: 'b', field: 'F' }] as const } },\n    { 'ui:col': ['c'], field: 'F' },\n  ],\n};\n`;
+      expect(fix(source).entries).toEqual([`flagged ${MOVE_OUT} 4`, `flagged ${MOVE_OUT} 5`]);
+    });
+
+    it('leaves a file that imports nothing from @rjsf, and a destructure', () => {
+      expect(fix(`const uiSchema = { 'ui:options': { field: 'F' } };\n`).entries).toEqual([]);
+      expect(fix(`${UTILS}const { 'ui:options': { field } } = uiSchema;\n`).entries).toEqual([]);
+    });
+  });
+
+  describe('gutter in a Mantine layout grid', () => {
+    it('renames it gap in ui:row and ui:col, keeping a quoted key quoted', () => {
+      const { output, entries } = fix(
+        `${UTILS}const uiSchema = {\n  'ui:row': { gutter: 'md', children: [{ 'ui:col': { 'gutter': 'xs', children: ['a'] } }] },\n};\n`,
+        'mantine',
+      );
+      expect(output).toBe(
+        `${UTILS}const uiSchema = {\n  'ui:row': { gap: 'md', children: [{ 'ui:col': { 'gap': 'xs', children: ['a'] } }] },\n};\n`,
+      );
+      expect(entries).toEqual([`fixed ${GUTTER} 3`, `fixed ${GUTTER} 3`]);
+    });
+
+    it('rewrites a shorthand gutter with its value', () => {
+      expect(fix(`${UTILS}const uiSchema = { 'ui:row': { gutter } };\n`, 'mantine').output).toBe(
+        `${UTILS}const uiSchema = { 'ui:row': { gap: gutter } };\n`,
+      );
+    });
+
+    it('flags it beside a gap or a spread, and where the theme isn’t known', () => {
+      expect(fix(`${UTILS}const uiSchema = { 'ui:row': { gap: 'md', gutter: 'xs' } };\n`, 'mantine').entries).toEqual([
+        `flagged ${GUTTER} 2`,
+      ]);
+      expect(fix(`${UTILS}const uiSchema = { 'ui:row': { ...base, gutter: 'xs' } };\n`, 'mantine').entries).toEqual([
+        `flagged ${GUTTER} 2`,
+      ]);
+      expect(fix(`${UTILS}const uiSchema = { 'ui:row': { [key]: 'md', gutter: 'xs' } };\n`, 'mantine').entries).toEqual(
+        [`flagged ${GUTTER} 2`],
+      );
+      expect(
+        fix(`${UTILS}const uiSchema = { 'ui:row': { gutter: 'md', gutter: 'xs' } };\n`, 'mantine').entries,
+      ).toEqual([`flagged ${GUTTER} 2`]);
+      expect(fix(`${UTILS}const uiSchema = { 'ui:row': { gutter: 'xs' } };\n`, null).entries).toEqual([
+        `flagged ${GUTTER} 2`,
+      ]);
+    });
+
+    it('leaves it under another theme, such as antd, whose row takes a gutter', () => {
+      expect(fix(`${UTILS}const uiSchema = { 'ui:row': { gutter: 8 } };\n`, 'antd').entries).toEqual([]);
+    });
+  });
+
+  describe('Bootstrap 3 classes in a core layout grid', () => {
+    it('rewrites a column’s col-xs-N as span and drops the row class, as the guide shows', () => {
+      const { output, entries } = fix(
+        `${UTILS}const uiSchema = {\n  'ui:row': {\n    className: 'row',\n    children: [\n      { 'ui:col': { className: 'col-xs-4', children: ['first'] } },\n    ],\n  },\n};\n`,
+      );
+      expect(output).toBe(
+        `${UTILS}const uiSchema = {\n  'ui:row': {\n    children: [\n      { 'ui:col': { span: 4, children: ['first'] } },\n    ],\n  },\n};\n`,
+      );
+      expect(entries).toEqual([`fixed ${SPAN} 4`, `fixed ${SPAN} 6`]);
+    });
+
+    it('rewrites col-xs-N as span in ui:columns, whose properties reach each column', () => {
+      expect(
+        fix(`${UTILS}const uiSchema = { 'ui:columns': { className: 'col-xs-6', children: ['a', 'b'] } };\n`).output,
+      ).toBe(`${UTILS}const uiSchema = { 'ui:columns': { span: 6, children: ['a', 'b'] } };\n`);
+    });
+
+    it('rewrites a column class written with as const', () => {
+      expect(fix(`${UTILS}const uiSchema = { 'ui:col': { className: 'col-xs-4' as const } };\n`).output).toBe(
+        `${UTILS}const uiSchema = { 'ui:col': { span: 4 as const } };\n`,
+      );
+    });
+
+    it.each([['as string'], ['satisfies string']])('drops a %s a number wouldn’t pass', (assertion) => {
+      expect(fix(`${UTILS}const uiSchema = { 'ui:col': { className: 'col-xs-4' ${assertion} } };\n`).output).toBe(
+        `${UTILS}const uiSchema = { 'ui:col': { span: 4 } };\n`,
+      );
+    });
+
+    it('keeps a comment between a column’s className and its value', () => {
+      expect(fix(`${UTILS}const uiSchema = { 'ui:col': { className: /* w */ 'col-xs-4' } };\n`).output).toBe(
+        `${UTILS}const uiSchema = { 'ui:col': { span: /* w */ 4 } };\n`,
+      );
+    });
+
+    it('drops a row class that is the last property', () => {
+      expect(fix(`${UTILS}const uiSchema = { 'ui:row': { children: ['a'], className: 'row' } };\n`).output).toBe(
+        `${UTILS}const uiSchema = { 'ui:row': { children: ['a'] } };\n`,
+      );
+    });
+
+    it('drops a row class that is the only property, leaving empty braces', () => {
+      expect(fix(`${UTILS}const uiSchema = {\n  'ui:row': {\n    className: 'row',\n  },\n};\n`).output).toBe(
+        `${UTILS}const uiSchema = {\n  'ui:row': {},\n};\n`,
+      );
+      expect(
+        fix(`${UTILS}const uiSchema = {\n  'ui:row': { // the row\n    className: 'row',\n  },\n};\n`).output,
+      ).toBe(`${UTILS}const uiSchema = {\n  'ui:row': { // the row\n  },\n};\n`);
+    });
+
+    it.each([
+      ['several classes', `'ui:col': { className: 'col-xs-4 wide' }`],
+      ['another breakpoint', `'ui:col': { className: 'col-md-4' }`],
+      ['a width over 12', `'ui:col': { className: 'col-xs-13' }`],
+      ['a span beside it', `'ui:col': { span: 4, className: 'col-xs-4' }`],
+      ['a span beside it in ui:columns', `'ui:columns': { span: 4, className: 'col-xs-4' }`],
+      ['a spread beside it', `'ui:col': { className: 'col-xs-4', ...cell }`],
+      ['a computed key beside it', `'ui:col': { className: 'col-xs-4', [key]: 6 }`],
+      ['a row beside a spread', `'ui:row': { ...row, className: 'row' }`],
+      ['a row with another class', `'ui:row': { className: 'row wide' }`],
+      ['a width with a leading zero', `'ui:col': { className: 'col-xs-04' }`],
+      ['a column class set twice', `'ui:col': { className: 'wide', className: 'col-xs-4' }`],
+      ['a row with a comment beside it', `'ui:row': { className: 'row', /* the cells */ children: ['a'] }`],
+      ['a column with a comment in its assertion', `'ui:col': { className: 'col-xs-4' /* w */ as string }`],
+    ])('flags %s', (_, property) => {
+      const source = `${UTILS}const uiSchema = { ${property} };\n`;
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries).toEqual([`flagged ${SPAN} 2`]);
+    });
+
+    it.each([['core'], [null]])(
+      'reports a column class it can’t read as possible under %s, and leaves other classes alone',
+      (theme) => {
+        const source = `${UTILS}const a = { 'ui:col': { className: width } };\nconst b = { 'ui:col': { className: 'wide' } };\n`;
+        expect(fix(source, theme).entries).toEqual([`possible ${SPAN} 2`]);
+        expect(fix(source, 'bootstrap3').entries).toEqual([]);
+      },
+    );
+
+    it('flags the classes where the theme isn’t known, and leaves them under bootstrap3', () => {
+      const source = `${UTILS}const uiSchema = { 'ui:row': { className: 'row', children: [{ 'ui:col': { className: 'col-xs-4' } }] } };\n`;
+      expect(fix(source, null).entries).toEqual([`flagged ${SPAN} 2`, `flagged ${SPAN} 2`]);
+      expect(fix(source, 'bootstrap3').entries).toEqual([]);
+    });
+  });
+});

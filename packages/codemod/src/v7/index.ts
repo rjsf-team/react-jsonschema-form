@@ -9,9 +9,10 @@ import { exportedFormNames, formNames, importsRjsf } from './forms.ts';
 import { parse } from './parse.ts';
 import { signatures } from './signatures.ts';
 import type { Transform } from './types.ts';
+import { uiSchema } from './uiSchema.ts';
 
 /** Every v7 transform, in the order they run */
-export const TRANSFORMS: readonly Transform[] = [formProps, signatures, fieldPath];
+export const TRANSFORMS: readonly Transform[] = [formProps, signatures, fieldPath, uiSchema];
 
 export interface TransformOptions {
   /** The file's path as the report gives it; its extension picks the parser */

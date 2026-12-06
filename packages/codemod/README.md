@@ -29,9 +29,12 @@ dot-directories and symlinked directories are skipped; pass a symlink's target t
 - A transform only rewrites what it can trace to an `@rjsf/*` import in the same file, or to a component named with
   `--form`. What it recognises and can't rewrite safely it reports as `flagged`, and leaves alone. It reports as `possible`, and leaves alone, code that may be what the entry describes where this file can't tell: it matched a name only, it can't read a value, or the schema or another file decides. Its own output is left alone too, so a second run changes
   nothing.
+- A uiSchema is told by its `ui:` keys, in a file that imports from `@rjsf`, so a uiSchema in a file that imports
+  nothing from `@rjsf`, such as an untyped `uiSchema.js`, is left alone.
 
 ## Tests come from the upgrade guide
 
 A transform names the guide entries it covers in `guideFixtures`. `test/guide.test.ts` takes each of those entries'
 ` ```diff codemod ` blocks and checks that the transform turns the `-` side into the `+` side and leaves the `+` side
-unchanged. The guide's blocks mostly leave out imports, so the test adds the ones in its `IMPLIED_IMPORTS` table.
+unchanged. The guide's blocks mostly leave out imports, so the test adds the ones in its `IMPLIED_IMPORTS` table. It
+runs each block under the theme the entry's `packages` name, for the rewrites that depend on it.
