@@ -3603,7 +3603,7 @@ describe('option selection as form state', () => {
       return <MultiSchemaField {...props} options={options} />;
     }
     const unlistedWarning = (key: string, index: number) =>
-      `field at "${key}" renders an option at index ${index} that its schema doesn't list`;
+      `field "root_${key}" (${key}) renders an option at index ${index} that its schema doesn't list`;
 
     it('warns, naming the field and the option', () => {
       createFormComponent({
@@ -3613,6 +3613,32 @@ describe('option selection as form state', () => {
       });
 
       expect(warnings.consoleSpy).toHaveBeenCalledWith(expect.stringContaining(unlistedWarning('inPlace', 0)));
+    });
+
+    it('warns once for the rows of a list, and names the root as the root', () => {
+      const row: RJSFSchema = {
+        type: 'object',
+        oneOf: [
+          { title: 'A', properties: { x: { type: 'string' } } },
+          { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] },
+        ],
+      };
+      createFormComponent({
+        schema: { type: 'object', properties: { rows: { type: 'array', items: row } } },
+        fields: { OneOfField: InPlace },
+        initialFormData: { rows: [{}, {}, {}] },
+      });
+      createFormComponent({
+        schema: row,
+        fields: { OneOfField: InPlace },
+        initialFormData: {},
+      });
+
+      const logged = warnings.consoleSpy.mock.calls.map(([message]) => String(message));
+      expect(
+        logged.filter((message) => message.includes('field "root_rows_[]" (rows[]) renders an option')),
+      ).toHaveLength(1);
+      expect(logged.filter((message) => message.includes('field "root" renders an option'))).toHaveLength(1);
     });
 
     it('warns for an option offered beyond the list', () => {
@@ -3651,6 +3677,66 @@ describe('option selection as form state', () => {
       });
 
       expect(warnings.consoleSpy).not.toHaveBeenCalledWith(expect.stringContaining("that its schema doesn't list"));
+    });
+
+    const three: RJSFSchema = {
+      type: 'object',
+      oneOf: [
+        { title: 'A', properties: { x: { type: 'string', default: 'dx' } }, required: ['x'] },
+        { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] },
+        { title: 'C', properties: { z: { type: 'string', default: 'dz' } }, required: ['z'] },
+      ],
+    };
+
+    it.each<[string, (options: RJSFSchema[]) => RJSFSchema[]]>([
+      ['structuredClone()', (options) => structuredClone(options)],
+      ['JSON', (options) => JSON.parse(JSON.stringify(options)) as RJSFSchema[]],
+    ])('submits what the user types into a deep copy of a listed option made with %s', async (_how, copy) => {
+      function Copying(props: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(() => copy(props.options), [props.options]);
+        return <MultiSchemaField {...props} options={options} />;
+      }
+      const { node, onChange, onSubmit } = createFormComponent({
+        schema: { type: 'object', properties: { copied: three } },
+        fields: { OneOfField: Copying },
+        initialFormData: { copied: {} },
+        omitExtraData: true,
+      });
+
+      await user.selectOptions(selectOf(node, 'root_copied__oneof_select'), 'B');
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ copied: {} });
+      await user.type(elementOf(node, '#root_copied_y'), 'abc');
+      await submitForm(node, user);
+
+      expect(onSubmit.mock.lastCall?.[0].formData).toEqual({ copied: { y: 'abc' } });
+      expect(warnings.consoleSpy).not.toHaveBeenCalledWith(expect.stringContaining("that its schema doesn't list"));
+    });
+
+    it.each<[string, (options: RJSFSchema[]) => RJSFSchema[]]>([
+      ['reorders them', (options) => [...options].reverse()],
+      [
+        'reorders and relabels them',
+        (options) => options.map((option) => ({ ...option, title: `${option.title}!` })).reverse(),
+      ],
+    ])('drops the data of the option switched away from where the field %s', async (_what, change) => {
+      function Changed(props: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(() => change(props.options), [props.options]);
+        return <MultiSchemaField {...props} options={options} />;
+      }
+      const { node, onChange } = createFormComponent({
+        schema: { type: 'object', properties: { moved: three } },
+        fields: { OneOfField: Changed },
+        initialFormData: { moved: {} },
+      });
+      const select = selectOf(node, 'root_moved__oneof_select');
+      const titled = (title: string) => [...select.options].find((option) => option.text.startsWith(title))?.text ?? '';
+      await user.selectOptions(select, titled('A'));
+
+      await user.selectOptions(select, titled('B'));
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ moved: {} });
+      await user.type(elementOf(node, '#root_moved_y'), 'abc');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ moved: { y: 'abc' } });
     });
 
     it('omits what the user types into it under liveOmit', async () => {

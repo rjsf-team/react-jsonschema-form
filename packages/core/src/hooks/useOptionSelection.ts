@@ -1,10 +1,11 @@
 import { use, useCallback, useEffect, useInsertionEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { isObject, logOnce, replaceEqualDeep } from '@rjsf/utils';
+import { deepEquals, isObject, logOnce } from '@rjsf/utils';
 import type { FieldPath, FormContextType, Registry, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import ShownOptionContext from '../components/fields/ShownOptionContext.ts';
 import { heldOption, optionListKey, optionsMayDisagreeAbout, shownOption } from '../components/uiState.ts';
 import type { UiState } from '../components/uiState.ts';
+import { entryLabelForLog } from '../fieldLabelForLog.ts';
 import isDevelopment from '../isDevelopment.ts';
 import useUiState from './useUiState.ts';
 
@@ -53,7 +54,8 @@ function listedIndexOf(listed: readonly unknown[], option: unknown, index: numbe
   if (same >= 0) {
     return same;
   }
-  const copied = listed.findIndex((other) => replaceEqualDeep(other, option) === other);
+  // Compared by value alone: a deep copy drops the markers retrieval puts on a schema, and is the option all the same
+  const copied = listed.findIndex((other) => deepEquals(other, option));
   if (copied >= 0) {
     return copied;
   }
@@ -65,10 +67,7 @@ function listedIndexOf(listed: readonly unknown[], option: unknown, index: numbe
     return rest;
   };
   const given = unlabelled(option);
-  const relabels = (other: unknown) => {
-    const written = unlabelled(other);
-    return replaceEqualDeep(written, given) === written;
-  };
+  const relabels = (other: unknown) => deepEquals(unlabelled(other), given);
   return index < listed.length && relabels(listed[index]) ? index : listed.findIndex(relabels);
 }
 
@@ -76,12 +75,16 @@ function listedIndexOf(listed: readonly unknown[], option: unknown, index: numbe
  * one it is, see `listedIndexOf()`, else past them, for one the field adds to them. A cleared selection, -1, is stored
  * as it is
  */
-function storedIndexOf(listed: readonly unknown[] | undefined, options: readonly unknown[] | undefined, index: number) {
+export function storedIndexOfOption(listed: readonly unknown[] | undefined, option: unknown, index: number): number {
   if (!listed || index < 0) {
     return index;
   }
-  const at = listedIndexOf(listed, options?.[index], index);
+  const at = listedIndexOf(listed, option, index);
   return at >= 0 ? at : listed.length + index;
+}
+
+function storedIndexOf(listed: readonly unknown[] | undefined, options: readonly unknown[] | undefined, index: number) {
+  return storedIndexOfOption(listed, options?.[index], index);
 }
 
 /** `useOptionSelection()` with `keepSelection()` and `editOwnProperty()`, which `SchemaField` calls from the
@@ -282,10 +285,10 @@ export default function useOptionSelection<
   useEffect(() => {
     if (unlisted >= 0) {
       logOnce(
-        `Form: the \`anyOf\`/\`oneOf\` field at "${fieldPath}" renders an option at index ${unlisted} that its schema doesn't list. Defaults, \`ui:required\` and \`omitExtraData\` follow the schema's options, so list the option in the schema.`,
+        `Form: the \`anyOf\`/\`oneOf\` field ${entryLabelForLog(fieldPath, registry.globalFormOptions)} renders an option at index ${unlisted} that its schema doesn't list. Defaults, \`ui:required\` and \`omitExtraData\` follow the schema's options, so list the option in the schema.`,
       );
     }
-  }, [unlisted, fieldPath]);
+  }, [unlisted, fieldPath, registry.globalFormOptions]);
   const { selectedOption, selectOption } = above ?? own;
   return useMemo(() => ({ selectedOption, selectOption }), [selectedOption, selectOption]);
 }
