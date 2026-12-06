@@ -8,6 +8,7 @@ const GUIDE = join(import.meta.dirname, '../../docs/docs/migration-guides/v7');
 /** The imports a block leaves out, by the identifier that needs each one */
 const IMPLIED_IMPORTS: Record<string, string> = {
   Form: "import Form from '@rjsf/core';",
+  withTheme: "import { withTheme } from '@rjsf/core';",
 };
 
 /** Entries with a marked block that no transform lists in `guideFixtures` yet, until the transform that rewrites them lands */
@@ -16,10 +17,7 @@ const PENDING = new Set([
   'deep-imports-removed',
   'esm-only-packages',
   'experimental-prefix-dropped',
-  'extra-errors-block-submit-by-default',
   'form-get-registry-is-build-registry',
-  'form-ref-is-a-formref-handle',
-  'form-ref-reset-as-event-handler-seeds-event',
   'generic-symbol-object-type-removed',
   'get-default-form-state-takes-a-props-object',
   'get-default-registry-removed',
@@ -29,9 +27,7 @@ const PENDING = new Set([
   'rich-description-test-ids-removed',
   'schema-functions-take-schema-context',
   'theme-components-have-no-import-path',
-  'themes-from-generators-need-generate-class-map',
   'translatable-string-is-a-const-object',
-  'with-theme-returns-a-function-component',
 ]);
 
 interface Block {
@@ -61,8 +57,11 @@ const blocks: Block[] = readdirSync(GUIDE)
 /** Adds the imports a block's identifiers imply and it doesn't write, which the transforms are scoped by */
 function withImpliedImports({ before, after }: Block) {
   const prefix = Object.entries(IMPLIED_IMPORTS)
+    // Not for a name the block imports or declares itself
     .filter(
-      ([name]) => new RegExp(`\\b${name}\\b`).test(before) && !new RegExp(`import[^;]*\\b${name}\\b`).test(before),
+      ([name]) =>
+        new RegExp(`\\b${name}\\b`).test(before) &&
+        !new RegExp(`(?:import[^;]*|\\b(?:const|let|var|function|class)\\s+)\\b${name}\\b`).test(before),
     )
     .map(([, line]) => `${line}\n`)
     .join('');

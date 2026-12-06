@@ -1,0 +1,369 @@
+import { transformSource } from '../src/v7/index.ts';
+
+const CORE = "import Form from '@rjsf/core';\n";
+
+/** Runs form-props on a file, and checks that a second run changes nothing and fixes nothing */
+function fix(source: string, file = 'App.tsx') {
+  const result = transformSource(source, { file, only: ['form-props'] });
+  const again = transformSource(result.output, { file, only: ['form-props'] });
+  expect(again.output).toBe(result.output);
+  expect(again.entries.filter(({ status }) => status === 'fixed')).toEqual([]);
+  return { output: result.output, entries: result.entries.map(({ slug, status, line }) => ({ slug, status, line })) };
+}
+
+const statuses = (source: string) => fix(source).entries.map(({ slug, status }) => `${status} ${slug}`);
+
+describe('form-props', () => {
+  describe('extraErrorsBlockSubmit', () => {
+    it.each([
+      ['extraErrorsBlockSubmit', 'extraErrorsAreWarnings={false}'],
+      ['extraErrorsBlockSubmit={true}', 'extraErrorsAreWarnings={false}'],
+      ['extraErrorsBlockSubmit={false}', 'extraErrorsAreWarnings'],
+      ['extraErrorsBlockSubmit={strict}', 'extraErrorsAreWarnings={!strict}'],
+      ['extraErrorsBlockSubmit={props.strict}', 'extraErrorsAreWarnings={!props.strict}'],
+      ['extraErrorsBlockSubmit={a || b}', 'extraErrorsAreWarnings={!(a || b)}'],
+    ])('rewrites %s as %s', (before, after) => {
+      const { output, entries } = fix(`${CORE}<Form extraErrors={e} ${before} />;\n`);
+      expect(output).toBe(`${CORE}<Form extraErrors={e} ${after} />;\n`);
+      expect(entries).toEqual([{ slug: 'extra-errors-block-submit-by-default', status: 'fixed', line: 2 }]);
+    });
+
+    it('adds extraErrorsAreWarnings on its own line in an element laid out one prop per line', () => {
+      const { output } = fix(`${CORE}<Form\n  extraErrors={e}\n  schema={s}\n/>;\n`);
+      expect(output).toBe(`${CORE}<Form\n  extraErrors={e}\n  extraErrorsAreWarnings\n  schema={s}\n/>;\n`);
+    });
+
+    it('flags extraErrors beside a spread, which may set either prop', () => {
+      expect(statuses(`${CORE}<Form {...props} extraErrors={e} />;\n`)).toEqual([
+        'flagged extra-errors-block-submit-by-default',
+      ]);
+    });
+
+    it('adds extraErrorsAreWarnings where the prop after extraErrors is removed', () => {
+      const { output } = fix(`${CORE}<Form extraErrors={e} liveValidate={false} />;\n`);
+      expect(output).toBe(`${CORE}<Form extraErrors={e} extraErrorsAreWarnings />;\n`);
+    });
+
+    it('wraps the value, so a ref read inside it is still rewritten', () => {
+      const { output } = fix(`${CORE}<Form extraErrorsBlockSubmit={a || ref.current.state.formData.strict} />;\n`);
+      expect(output).toBe(`${CORE}<Form extraErrorsAreWarnings={!(a || ref.current.getFormData().strict)} />;\n`);
+    });
+
+    it('keeps a comment in the braces of a true value', () => {
+      const { output } = fix(`${CORE}<Form extraErrorsBlockSubmit={/* c */ true} />;\n`);
+      expect(output).toBe(`${CORE}<Form extraErrorsAreWarnings={/* c */ false} />;\n`);
+    });
+
+    it('flags both props set', () => {
+      expect(statuses(`${CORE}<Form extraErrorsBlockSubmit extraErrorsAreWarnings />;\n`)).toEqual([
+        'flagged extra-errors-block-submit-by-default',
+      ]);
+    });
+  });
+
+  it('removes experimental_componentUpdateStrategy and removeEmptyOptionalObjects', () => {
+    const { output, entries } = fix(
+      `${CORE}<Form\n  schema={s}\n  experimental_componentUpdateStrategy='never'\n  removeEmptyOptionalObjects\n/>;\n`,
+    );
+    expect(output).toBe(`${CORE}<Form\n  schema={s}\n/>;\n`);
+    expect(entries.map(({ slug }) => slug)).toEqual([
+      'experimental-component-update-strategy-removed',
+      'remove-empty-optional-objects-removed',
+    ]);
+  });
+
+  it('removes a dropped prop whose value another rule rewrites', () => {
+    const { output } = fix(`${CORE}<Form removeEmptyOptionalObjects={ref.current.state.formData.p} />;\n`);
+    expect(output).toBe(`${CORE}<Form />;\n`);
+  });
+
+  it('flags what a Form is passed that v7 reads differently', () => {
+    expect(
+      statuses(
+        `${CORE}<Form formData={d} initialFormData={i} _internalFormWrapper={W} omitExtraData translateString={t} useFallbackUiForUnsupportedType />;\n`,
+      ),
+    ).toEqual([
+      'flagged internal-form-wrapper-removed',
+      'flagged form-takes-initial-form-data-or-form-data',
+      'flagged omit-extra-data-submit-keeps-the-omitted-data',
+      'flagged translate-string-table-needs-new-keys',
+      'flagged fallback-ui-renders-type-lists-with-a-type-selector',
+    ]);
+  });
+
+  it('flags removed props on a component not traced to Form', () => {
+    expect(statuses(`${CORE}<AppForm extraErrorsBlockSubmit removeEmptyOptionalObjects />;\n`)).toEqual([
+      'flagged extra-errors-block-submit-by-default',
+      'flagged remove-empty-optional-objects-removed',
+    ]);
+  });
+
+  it('flags a removed export re-exported, under any name', () => {
+    expect(
+      statuses("export { shouldRender as sr } from '@rjsf/utils';\nexport type { FormState } from '@rjsf/core';\n"),
+    ).toEqual(['flagged experimental-component-update-strategy-removed', 'flagged form-ref-is-a-formref-handle']);
+  });
+
+  it('flags a removed export used through a namespace import', () => {
+    expect(
+      statuses(
+        "import * as utils from '@rjsf/utils';\nutils.shouldRender(a);\nlet s: utils.ComponentUpdateStrategy;\n",
+      ),
+    ).toEqual([
+      'flagged experimental-component-update-strategy-removed',
+      'flagged experimental-component-update-strategy-removed',
+    ]);
+  });
+
+  it('flags removed utils exports, FormState, skipOneOf and _internalFormWrapper in ThemeProps', () => {
+    expect(
+      statuses(
+        "import { withTheme, type FormState } from '@rjsf/core';\nimport { shouldRender, removeOptionalEmptyObjects } from '@rjsf/utils';\n" +
+          "const T = withTheme({ _internalFormWrapper: W });\nconst b = { constAsDefaults: 'skipOneOf' };\n",
+      ),
+    ).toEqual([
+      'flagged form-ref-is-a-formref-handle',
+      'flagged experimental-component-update-strategy-removed',
+      'flagged remove-empty-optional-objects-removed',
+      'flagged internal-form-wrapper-removed',
+      'flagged const-as-defaults-skip-one-of-deprecated',
+    ]);
+  });
+
+  describe('refs', () => {
+    it('types useRef and createRef as FormRef, adding it to the import once', () => {
+      const { output } = fix(
+        `import Form, { withTheme } from '@rjsf/core';\nconst a = useRef<Form>(null);\nconst b = React.createRef<Form<D>>();\n<Form ref={a} />;\n`,
+      );
+      expect(output).toBe(
+        `import Form, { type FormRef, withTheme } from '@rjsf/core';\nconst a = useRef<FormRef>(null);\nconst b = React.createRef<FormRef<D>>();\n<Form ref={a} />;\n`,
+      );
+    });
+
+    it('uses the FormRef already imported, under its local name', () => {
+      const { output } = fix(
+        `import Form, { type FormRef as Handle } from '@rjsf/core';\nconst a = useRef<Form>(null);\n<Form ref={a} />;\n`,
+      );
+      expect(output).toContain('useRef<Handle>(null)');
+    });
+
+    it('types a ref that may be null as FormRef', () => {
+      expect(fix(`${CORE}const a = useRef<Form | null>(null);\n`).output).toContain('useRef<FormRef | null>(null)');
+    });
+
+    it('types Form as FormRef wherever it is a type, and leaves typeof Form alone', () => {
+      const { output } = fix(
+        `${CORE}type P = { r: RefObject<Form<D>>; on: (f: Form) => void; c: ComponentProps<typeof Form> };\n`,
+      );
+      expect(output).toBe(
+        "import Form, { type FormRef } from '@rjsf/core';\ntype P = { r: RefObject<FormRef<D>>; on: (f: FormRef) => void; c: ComponentProps<typeof Form> };\n",
+      );
+    });
+
+    it('drops the schema and context type arguments v6’s Form took, which FormRef doesn’t', () => {
+      expect(fix(`${CORE}const a = useRef<Form<D, RJSFSchema, any>>(null);\n`).output).toContain(
+        'useRef<FormRef<D>>(null)',
+      );
+    });
+
+    it('flags the type where Form is a type-only default import, which can’t take named imports', () => {
+      const source = "import type Form from '@rjsf/core';\nconst a = useRef<Form>(null);\n";
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries.map(({ status }) => status)).toEqual(['flagged']);
+    });
+
+    it('flags the type where FormRef is already another name', () => {
+      expect(statuses(`${CORE}import { FormRef } from './types';\nconst a = useRef<Form>(null);\n`)).toEqual([
+        'flagged form-ref-is-a-formref-handle',
+      ]);
+    });
+
+    it('flags the type where FormRef can’t be added to the import', () => {
+      const source = "import Form, * as Core from '@rjsf/core';\nconst a = useRef<Form>(null);\n";
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries.map(({ status }) => status)).toEqual(['flagged']);
+    });
+
+    it.each([
+      ['ref.current.state.formData', 'ref.current.getFormData()'],
+      ['ref.current?.state.formData', 'ref.current?.getFormData()'],
+      ['ref.current!.state.formData', 'ref.current!.getFormData()'],
+    ])('reads %s as %s', (before, after) => {
+      expect(fix(`${CORE}const d = ${before};\n`).output).toBe(`${CORE}const d = ${after};\n`);
+    });
+
+    it('rewrites a formData read inside another one, and inside a reset handler', () => {
+      const { output } = fix(
+        `${CORE}refs[r.current.state.formData.i].current.state.formData;\n<b onClick={refs[r.current.state.formData.i].current.reset} />;\n`,
+      );
+      expect(output).toBe(
+        `${CORE}refs[r.current.getFormData().i].current.getFormData();\n<b onClick={() => refs[r.current.getFormData().i].current.reset()} />;\n`,
+      );
+    });
+
+    it('flags a write to something under formData', () => {
+      const source = `${CORE}ref.current.state.formData.name = n;\ndelete ref.current.state.formData;\n`;
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries.map(({ status }) => status)).toEqual(['flagged', 'flagged']);
+    });
+
+    it.each([
+      ['[ref.current.state.formData] = a;'],
+      ['[...ref.current.state.formData] = a;'],
+      ['({ d: ref.current.state.formData } = a);'],
+      ['[ref.current.state.formData = {}] = a;'],
+      ['for (ref.current.state.formData of a);'],
+      ['ref.current.state.formData! = a;'],
+      ['ref.current.state.formData!.name = a;'],
+      ['(ref.current.state.formData as D).name = a;'],
+    ])('flags formData written by %s', (statement) => {
+      const source = `${CORE}${statement}\n`;
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries.map(({ status }) => status)).toEqual(['flagged']);
+    });
+
+    it('flags what else v6’s Form instance had', () => {
+      expect(
+        statuses(
+          `${CORE}ref.current.state.errors;\nref.current.state.formData = d;\nref.current.setState({});\nref.current.formElement;\nref.current.omitExtraData(d);\nref.current.validate(d, s);\nref.current.validate(d);\nconst { formData } = ref.current.state;\nref.current.toString();\n`,
+        ),
+      ).toEqual([
+        'flagged form-ref-is-a-formref-handle',
+        'flagged form-ref-is-a-formref-handle',
+        'flagged form-ref-is-a-formref-handle',
+        'flagged form-ref-is-a-formref-handle',
+        'flagged form-omit-extra-data-method-removed',
+        'flagged form-ref-validate-takes-only-the-data',
+        'flagged form-ref-is-a-formref-handle',
+      ]);
+    });
+
+    it('wraps a ref’s reset passed straight as a handler, and leaves other attributes alone', () => {
+      const { output } = fix(
+        `${CORE}<><button onClick={ref.current.reset} /><Reset action={ref.current.reset} /></>;\n`,
+      );
+      expect(output).toBe(
+        `${CORE}<><button onClick={() => ref.current.reset()} /><Reset action={ref.current.reset} /></>;\n`,
+      );
+    });
+  });
+
+  describe('a themed form held in state', () => {
+    it('wraps withTheme() for useState and its setter', () => {
+      const { output } = fix(
+        "import { withTheme } from '@rjsf/core';\nconst [F, setF] = React.useState(withTheme(a));\nsetF(withTheme(b));\nother(withTheme(c));\n",
+      );
+      expect(output).toBe(
+        "import { withTheme } from '@rjsf/core';\nconst [F, setF] = React.useState(() => withTheme(a));\nsetF(() => withTheme(b));\nother(withTheme(c));\n",
+      );
+    });
+
+    it('flags a themed form inside a state or setter argument it can’t wrap, and leaves a function alone', () => {
+      const { output, entries } = fix(
+        "import { withTheme } from '@rjsf/core';\nconst [F, setF] = useState(c ? withTheme(a) : withTheme(b));\nsetF(c ? withTheme(a) : null);\nsetF(() => withTheme(b));\n",
+      );
+      expect(output).toContain('useState(c ? withTheme(a)');
+      expect(entries).toEqual([
+        { slug: 'with-theme-returns-a-function-component', status: 'flagged', line: 2 },
+        { slug: 'with-theme-returns-a-function-component', status: 'flagged', line: 3 },
+      ]);
+    });
+
+    it('wraps the setter of a state whose initialiser is already lazy, and a theme’s generateForm()', () => {
+      const { output } = fix(
+        "import { generateForm } from '@rjsf/mui';\nconst [F, setF] = useState(() => generateForm());\nsetF(generateForm());\n",
+      );
+      expect(output).toContain('setF(() => generateForm());');
+    });
+
+    it('leaves a themed form held in an object or array state alone', () => {
+      const source =
+        "import { withTheme } from '@rjsf/core';\nconst [s, setS] = useState({ F: withTheme(a) });\nsetS([withTheme(b)]);\n";
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries).toEqual([]);
+    });
+  });
+
+  describe('classMap', () => {
+    it('adds classMap on its own line to a theme laid out one property per line, keeping a trailing comma', () => {
+      const { output } = fix(
+        "import { generateTemplates, generateWidgets } from '@rjsf/shadcn';\nconst theme = {\n  templates: generateTemplates(),\n  widgets: generateWidgets(),\n};\n",
+      );
+      expect(output).toBe(
+        "import { generateClassMap, generateTemplates, generateWidgets } from '@rjsf/shadcn';\nconst theme = {\n  templates: generateTemplates(),\n  widgets: generateWidgets(),\n  classMap: generateClassMap(),\n};\n",
+      );
+    });
+
+    it('uses generateClassMap where it is already imported', () => {
+      const { output } = fix(
+        "import { generateClassMap as cm, generateTemplates, generateWidgets } from '@rjsf/daisyui';\nconst t = { templates: generateTemplates(), widgets: generateWidgets() };\n",
+      );
+      expect(output).toContain('widgets: generateWidgets(), classMap: cm() }');
+    });
+
+    it.each([["'classMap': mine"], ['classMap() { return mine; }'], ['get classMap() { return mine; }']])(
+      'leaves a theme alone that already has %s',
+      (classMapProperty) => {
+        const source = `import { generateTemplates, generateWidgets } from '@rjsf/daisyui';\nconst t = { templates: generateTemplates(), widgets: generateWidgets(), ${classMapProperty} };\n`;
+        expect(fix(source).output).toBe(source);
+      },
+    );
+
+    it('flags a theme it can’t complete', () => {
+      expect(
+        statuses(
+          "import { generateTemplates, generateWidgets } from '@rjsf/daisyui';\nconst t = { ...base, templates: generateTemplates(), widgets: generateWidgets() };\n",
+        ),
+      ).toEqual(['flagged themes-from-generators-need-generate-class-map']);
+    });
+
+    it('flags a theme it can’t complete beside one it completes', () => {
+      expect(
+        statuses(
+          "import { generateTemplates, generateWidgets } from '@rjsf/daisyui';\nconst a = { templates: generateTemplates(), widgets: generateWidgets() };\nconst b = { ...base, templates: generateTemplates(), widgets: generateWidgets() };\n",
+        ),
+      ).toEqual([
+        'fixed themes-from-generators-need-generate-class-map',
+        'flagged themes-from-generators-need-generate-class-map',
+      ]);
+    });
+
+    it('still flags the theme it can’t complete on a second run, at the object', () => {
+      const first = fix(
+        "import { generateTemplates, generateWidgets } from '@rjsf/daisyui';\nconst a = { templates: generateTemplates(), widgets: generateWidgets() };\nconst b = { ...base, templates: generateTemplates(), widgets: generateWidgets() };\n",
+      );
+      expect(fix(first.output).entries).toEqual([
+        { slug: 'themes-from-generators-need-generate-class-map', status: 'flagged', line: 3 },
+      ]);
+    });
+
+    it('flags a theme where generateClassMap is already another name', () => {
+      const source =
+        "import { generateTemplates, generateWidgets } from '@rjsf/daisyui';\nconst generateClassMap = () => ({});\nconst t = { templates: generateTemplates(), widgets: generateWidgets() };\n";
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries.map(({ status }) => status)).toEqual(['flagged']);
+    });
+
+    it('imports generateClassMap for one theme only where a file completes both', () => {
+      const { output, entries } = fix(
+        "import { generateTemplates, generateWidgets } from '@rjsf/daisyui';\nimport { generateTemplates as st, generateWidgets as sw } from '@rjsf/shadcn';\nconst a = { templates: generateTemplates(), widgets: generateWidgets() };\nconst b = { templates: st(), widgets: sw() };\n",
+      );
+      expect(output.match(/generateClassMap,/g)).toHaveLength(1);
+      expect(entries.map(({ status }) => status)).toEqual(['fixed', 'flagged']);
+    });
+
+    it('flags a theme it can’t complete where generateClassMap is imported but not called', () => {
+      expect(
+        statuses(
+          "import { generateClassMap, generateTemplates, generateWidgets } from '@rjsf/daisyui';\nconst t = make(generateTemplates(), generateWidgets());\n",
+        ),
+      ).toEqual(['flagged themes-from-generators-need-generate-class-map']);
+    });
+  });
+});

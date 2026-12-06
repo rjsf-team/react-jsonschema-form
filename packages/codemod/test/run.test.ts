@@ -159,7 +159,7 @@ describe('run()', () => {
     expect(read('App.tsx')).toBe(
       "import Form from '@rjsf/core';\nexport const App = () => (\n  <Form\n    // eslint-disable-next-line no-deprecated\n    schema={{}}\n  />\n);\n",
     );
-    expect(entries.map(({ status, line }) => `${status} ${line}`)).toEqual(['fixed 4', 'fixed 6', 'flagged 6']);
+    expect(entries.map(({ status, line }) => `${status} ${line}`)).toEqual(['fixed 6', 'flagged 6', 'fixed 4']);
   });
 
   it.each([
