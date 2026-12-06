@@ -2518,7 +2518,10 @@ describe("the form's own development warnings", () => {
   });
 
   it('warn of a ui:rootFieldId in the uiSchema, which v6 read', () => {
-    render(<Form<Data> schema={schema} validator={validator} uiSchema={{ 'ui:rootFieldId': 'mine' }} />);
+    const { rerender } = render(
+      <Form<Data> schema={schema} validator={validator} uiSchema={{ 'ui:rootFieldId': 'mine' }} />,
+    );
+    rerender(<Form<Data> schema={schema} validator={validator} uiSchema={{ 'ui:rootFieldId': 'mine' }} />);
 
     expect(warnings.consoleSpy.mock.calls).toEqual([
       ['Form "root": `ui:rootFieldId` is no longer read. [ui-root-field-id-removed]'],
