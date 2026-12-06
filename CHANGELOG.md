@@ -7,6 +7,17 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 # 7.0.0-beta.4
 
+## @rjsf/core
+
+- **BREAKING CHANGE:** Fix `Form` rendering the items past an array field's tuple from what a `then`, `else` or `dependencies` schema declares for them alone, so a branch reopened a tuple the field closes; they now take what both declare. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-tuple-meets-field-tuple-by-position) ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022))
+- Fix `ArrayField` offering an Add button for an array whose `items` is `false`, which allows no item ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022))
+- Fix `Form` filling `minItems` rows an array allows no item at: past a tuple closed with a `false` `additionalItems`, `items` or `unevaluatedItems`, or in a list whose `items` is `false` ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022))
+
+## @rjsf/utils
+
+- **BREAKING CHANGE:** Fix `retrieveSchema()` and `getDefaultFormState()` letting a branch's `additionalItems`, or `items` beside `prefixItems`, replace a field's own where either is `true` or `false`; the two are now met, and a met tuple ends at a `false` position. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-tuple-meets-field-tuple-by-position) ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022))
+- Fix `getDefaultFormState()` filling `minItems` rows an array allows no item at: past a tuple closed with a `false` `additionalItems`, `items` or `unevaluatedItems`, or in a list whose `items` is `false` ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022))
+
 # 7.0.0-beta.3 (2026-12-06)
 
 - **Newer JSON Schema drafts:** the `@rjsf/validator-ajv8/2019` and `@rjsf/validator-ajv8/2020` entry points validate 2019-09 and 2020-12, and a schema declaring a draft its validator doesn't support fails every validation instead of being checked as the validator's own draft, so it has to import the matching entry point; the form reads `dependentRequired` and `dependentSchemas` as it reads `dependencies`

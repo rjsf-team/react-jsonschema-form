@@ -1974,6 +1974,32 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     ]) {
       meet(own, branch, merged, keyword);
     }
+    // `mergeSchemas()` lets the branch's replace a boolean, and its `true` replace a schema or a tuple, where an item has
+    // to meet both. An `additionalItems` beside an `items` that is no tuple describes no item, so it is left out, as is
+    // the field's beside no `items`. The branch's beside none is validated apart from the field's tuple, so a boolean
+    // there is left out too, while its schema is met with the field's for the options the two offer merged. An
+    // `unevaluatedItems` is met alike where `branch` is `nested`, as neither then sees what the other's schema evaluates
+    for (const keyword of [ITEMS_KEY, ADDITIONAL_ITEMS_KEY, ...(nested ? [UNEVALUATED_ITEMS_KEY] : [])]) {
+      const rests = [own, branch].map((schema, at): unknown => {
+        const items: unknown = Reflect.get(schema, ITEMS_KEY);
+        const rest: unknown = Reflect.get(schema, keyword);
+        const describesNone = !Array.isArray(items) && (at === 0 || items !== undefined || typeof rest === 'boolean');
+        return keyword === ADDITIONAL_ITEMS_KEY && describesNone ? undefined : rest;
+      });
+      if (rests.every((rest) => rest !== undefined)) {
+        if (rests.some((rest) => typeof rest === 'boolean')) {
+          Reflect.set(merged, keyword, metPosition(rests[0], rests[1]));
+        }
+      } else if (keyword === ADDITIONAL_ITEMS_KEY) {
+        // `mergeSchemas()` kept, or merged in, one that describes no item
+        const described = rests.find((rest) => rest !== undefined);
+        if (described === undefined) {
+          Reflect.deleteProperty(merged, keyword);
+        } else {
+          Reflect.set(merged, keyword, described);
+        }
+      }
+    }
     // `mergeSchemas()` replaces arrays, so each tuple position is met as an `items` describing every item is
     for (const [keyword, restKey] of [
       [ITEMS_KEY, ADDITIONAL_ITEMS_KEY],
@@ -1986,11 +2012,25 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
           return rest === undefined && (nested || at === 1) ? Reflect.get(schema, UNEVALUATED_ITEMS_KEY) : rest;
         });
         const [ownAt, branchAt] = alignTuples(ownTuple, branchTuple, ownRest, branchRest);
-        const tuple = ownAt.map((position, at) => metPosition(position, branchAt[at]));
-        Reflect.set(merged, keyword, tuple);
-        // `alignTuples()` ends the tuple at a `false` rest, which `mergeSchemas()` lets a branch's schema replace
-        if (ownRest === false || branchRest === false) {
-          Reflect.set(merged, restKey, false);
+        // A tuple `items` holding a boolean isn't read as a tuple, see `isFixedItems()`, so a `true` is the `{}` it means
+        const met = ownAt.map((position, at) => {
+          const both = metPosition(position, branchAt[at]);
+          return both === true && keyword === ITEMS_KEY ? {} : both;
+        });
+        // A `false` position allows no item from there on
+        const end = met.indexOf(false);
+        const tuple = end < 0 ? met : met.slice(0, end);
+        if (end === 0) {
+          // An empty tuple is no valid schema, where `items: false` allows no item alike
+          Reflect.deleteProperty(merged, keyword);
+          Reflect.deleteProperty(merged, restKey);
+          Reflect.set(merged, ITEMS_KEY, false);
+        } else {
+          Reflect.set(merged, keyword, tuple);
+          // `alignTuples()` ends the tuple at a `false` rest, which `mergeSchemas()` lets a branch's schema replace
+          if (end > 0 || ownRest === false || branchRest === false) {
+            Reflect.set(merged, restKey, false);
+          }
         }
         tuple.forEach((_, at) => meet(ownAt, branchAt, tuple, String(at)));
       }
