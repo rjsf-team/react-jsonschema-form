@@ -4815,7 +4815,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
             (branch) => ({ dependentSchemas: { k: { properties: { p: branch } } } }),
             undefined,
           ],
-          ['a then', (branch) => ({ if: { required: ['q'] }, then: { properties: { p: branch } } }), true],
+          ['a then', (branch) => ({ if: { required: ['k'] }, then: { properties: { p: branch } } }), true],
           ['an else', (branch) => ({ if: { required: ['q'] }, else: { properties: { p: branch } } }), false],
         ];
         const propertyOf = (
@@ -4844,7 +4844,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         const fieldBranchCases: [string, ApplyBranch, boolean | undefined][] = [
           ['a dependencies entry', (branch) => ({ dependencies: { k: branch } }), undefined],
           ['a dependentSchemas entry', (branch) => ({ dependentSchemas: { k: branch } }), undefined],
-          ['a then', (branch) => ({ if: { required: ['q'] }, then: branch }), true],
+          ['a then', (branch) => ({ if: { required: ['k'] }, then: branch }), true],
         ];
         const retrievedField = (apply: ApplyBranch, conditionAnswer: boolean | undefined) => {
           if (conditionAnswer !== undefined) {
