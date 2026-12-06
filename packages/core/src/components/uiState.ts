@@ -58,6 +58,11 @@ export interface OptionSelection {
    * last rendered: the data it leaves is matched again
    */
   readonly isReleased: boolean;
+  /** Whether the option is one a custom field shows that the schema's list doesn't hold, stored at an index past the
+   * list. The form can't describe the field's data under it, so while the selection holds, it leaves that data to the
+   * field. Said by the field, since an index past a list a new schema made shorter names no such option
+   */
+  readonly isOutside?: boolean;
 }
 
 /** The key a field's option list is stored under: the list's place in the root schema, which each option's place
@@ -104,11 +109,7 @@ export function heldOption<T, S extends StrictRJSFSchema, F extends FormContextT
   discriminator?: string,
   holds = false,
 ): number | undefined {
-  if (
-    selection === undefined ||
-    selection.index >= options.length ||
-    !((holds && !selection.isReleased && selection.holdsFor.length > 0) || isHeldFor(selection, formData))
-  ) {
+  if (selection === undefined || selection.index >= options.length || !holdsData(selection, formData, holds)) {
     return undefined;
   }
   if (discriminator === undefined) {
@@ -487,6 +488,13 @@ function isHeldFor(selection: OptionSelection, data: unknown): boolean {
   return selection.holdsFor.some((held) => deepEquals(held, data));
 }
 
+/** Whether `selection` holds for `data`: it is data the selection holds for, or `holds` says an edit is being made
+ * below the field, which keeps a selection it did not release whatever the data
+ */
+function holdsData(selection: OptionSelection, data: unknown, holds: boolean): boolean {
+  return (holds && !selection.isReleased && selection.holdsFor.length > 0) || isHeldFor(selection, data);
+}
+
 /** A value of the form's data, which a run-time path keeps `unknown`, in the type a field's `onChange` hands over and
  * the schema utilities take it as. The overload is the one trust point that the caller passes what the field at that
  * path holds, the promise a field's own `onChange` makes.
@@ -522,15 +530,16 @@ export function fieldStateOf<T, S extends StrictRJSFSchema, F extends FormContex
     ...(drawsControlsBesideOptions && { drawsControlsBesideOptions }),
     ...(fallbackType && { fallbackType }),
     ...(rendersArrayWidget && { rendersArrayWidget }),
-    selectedOption: (fieldPath, options, formData, discriminator) =>
-      shownOption<T, S, F>(
-        schemaUtils,
-        uiState.selection(fieldPath, optionListKey<S>(options, rootSchema)),
-        options,
-        asFieldValue<T>(formData),
-        discriminator,
-        editedPath !== undefined && isPathPrefix(fieldPathToList(fieldPath), editedPath),
-      ),
+    selectedOption: (fieldPath, options, formData, discriminator) => {
+      const selection = uiState.selection(fieldPath, optionListKey<S>(options, rootSchema));
+      const holds = editedPath !== undefined && isPathPrefix(fieldPathToList(fieldPath), editedPath);
+      // While a selection of an option a custom field shows that the list doesn't hold holds for the data, an index past
+      // the list tells a reader the field shows an option the form can't describe
+      if (selection?.isOutside && holdsData(selection, formData, holds)) {
+        return options.length;
+      }
+      return shownOption<T, S, F>(schemaUtils, selection, options, asFieldValue<T>(formData), discriminator, holds);
+    },
     isExpanded: (fieldPath) => uiState.isExpanded(fieldPath),
   };
 }
@@ -785,9 +794,24 @@ export function createUiState() {
      * switch, or nothing where the form's data is to be matched again with the selection preferred. `discriminator` is
      * the property the options are told apart by, if any
      */
-    select: (path: FieldPath, list: string, index: number, holdsFor: readonly unknown[], discriminator?: string) => {
+    select: (
+      path: FieldPath,
+      list: string,
+      index: number,
+      holdsFor: readonly unknown[],
+      discriminator?: string,
+      isOutside = false,
+    ) => {
       picks += 1;
-      setSelection(path, list, { index, pick: picks, holdsFor, madeFor: holdsFor, discriminator, isReleased: false });
+      setSelection(path, list, {
+        index,
+        pick: picks,
+        holdsFor,
+        madeFor: holdsFor,
+        discriminator,
+        isReleased: false,
+        ...(isOutside && { isOutside }),
+      });
       notify();
     },
     /** Records the option shown for `data` before an edit inside the field, unless the selection already holds for that
@@ -806,6 +830,7 @@ export function createUiState() {
       pick?: number,
       count = Infinity,
       discriminator?: string,
+      isOutside = false,
     ) => {
       const current = selectionAt(path, list);
       if (
@@ -820,6 +845,7 @@ export function createUiState() {
           madeFor: [data],
           discriminator,
           isReleased: false,
+          ...(isOutside && { isOutside }),
         });
       } else if (current.discriminator === undefined && discriminator !== undefined) {
         // A custom field's pick made without naming the discriminator learns it here, before the edit

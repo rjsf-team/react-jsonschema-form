@@ -38,7 +38,7 @@ import type {
   SchemaContext,
   StrictRJSFSchema,
 } from '../types.ts';
-import fieldShownOption, { rendersOptionsAsSelect } from './fieldShownOption.ts';
+import { rendersOptionsAsSelect, shownOrOutside } from './fieldShownOption.ts';
 import { closestOption } from './getClosestMatchingOption.ts';
 import { getItemSchema, getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
 import { mergeAllOf } from './graph/mergePlan.ts';
@@ -64,6 +64,10 @@ interface ShownOption<S extends StrictRJSFSchema> {
    * `getRenderedOptionSchema()`)
    */
   takesExtraKeys?: boolean;
+  /** Whether the field shows an option outside its list, as a custom field's own, whose data the schema doesn't
+   * describe, so the field's value is kept as it is
+   */
+  isOutside?: boolean;
 }
 
 /** The extra keys of an object, as the one field taking them judges them: the keys none of `declared` names, which the
@@ -518,8 +522,13 @@ export default function omitExtraData<
     let winning: unknown;
     if (fieldState) {
       const retrieved = renderedLists.has(oneOf) ? oneOf : undefined;
-      winning =
-        oneOf[fieldShownOption<S, F>(context, fieldState, path, childSchema, oneOf, rootSchema, source, retrieved)];
+      const stated = shownOrOutside<S, F>(context, fieldState, path, childSchema, oneOf, rootSchema, source, retrieved);
+      if (stated.isOutside) {
+        // oxlint-disable-next-line no-param-reassign
+        shown.isOutside = true;
+        return target;
+      }
+      winning = oneOf[stated.index];
     } else {
       // `additionalProperties: false` is relaxed for matching only, so the data's extra keys don't rule out the option
       // that is then applied with it, to omit them
@@ -862,6 +871,9 @@ export default function omitExtraData<
       path,
       shown,
     );
+    if (shown.isOutside) {
+      return source;
+    }
     // The one field taking the object's extra keys judges them once, by the keywords of the object and the option it
     // shows joined, as `retrieveSchema()` stubs them, rather than each keeping the keys its own keywords allow
     const judge = judgesExtraKeys && !shown.takesExtraKeys ? extraKeyJudgeOf<S>(localSchema, shown.option) : undefined;

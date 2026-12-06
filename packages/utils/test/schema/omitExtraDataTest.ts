@@ -1911,6 +1911,31 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         expect(result).not.toHaveProperty('extra');
       });
 
+      it.each(['anyOf', 'oneOf'] as const)(
+        'keeps the data of a field whole where the form state names an index past its %s options, as for an option a custom field shows',
+        (keyword) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: {
+              thing: {
+                type: 'object',
+                [keyword]: [{ properties: { a: { type: 'string' } } }, { properties: { b: { type: 'string' } } }],
+              },
+              other: { type: 'string' },
+            },
+          };
+          const fieldState: FormFieldState = {
+            selectedOption: (_fieldPath, options) => options.length,
+            isExpanded: () => false,
+          };
+          const formData = { thing: { a: 'x', own: { deep: 1 } }, other: 'o', extra: 'e' };
+          expect(omitExtraData({ validator: testValidator }, schema, schema, formData, fieldState)).toEqual({
+            thing: { a: 'x', own: { deep: 1 } },
+            other: 'o',
+          });
+        },
+      );
+
       it('keeps the data of the option the form state says a field shows', () => {
         const schema: RJSFSchema = {
           type: 'object',

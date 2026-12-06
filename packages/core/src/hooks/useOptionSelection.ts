@@ -138,9 +138,18 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     if (switched && list !== undefined && (!listed || (from !== undefined && from >= listed.length))) {
       const count = (listed?.length ?? 0) + (options?.length ?? 0);
       const at = storedIndexOf(listed, options, selectedOption);
-      uiState.keep(fieldPath, list, at, formData, pick, count, discriminatorField);
+      uiState.keep(fieldPath, list, at, formData, pick, count, discriminatorField, !!listed && at >= listed.length);
     }
   }, [switched, list, listed, uiState, fieldPath, selectedOption, formData, pick, options, discriminatorField]);
+  // An option the field shows that `SchemaField`'s list doesn't hold is recorded as the render commits too, so the
+  // form leaves its data to the field before any pick or edit names it, as for data the form loaded
+  const outside = listed && selectedOption >= 0 ? storedIndexOf(listed, options, selectedOption) : -1;
+  const isOutside = listed !== undefined && outside >= listed.length;
+  useEffect(() => {
+    if (isOutside && list !== undefined) {
+      uiState.keep(fieldPath, list, outside, formData, pick, undefined, discriminatorField, true);
+    }
+  }, [isOutside, outside, list, uiState, fieldPath, formData, pick, discriminatorField]);
   // What the last committed render showed, which the handlers record: they run after it, and read it rather than close
   // over it so that a field's children keep the handlers they were given while the data changes
   const shown = useRef({ index: selectedOption, data: formData, options, pick });
@@ -166,7 +175,8 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
         return;
       }
       const at = storedIndexOf(listed, shown.current.options, index);
-      uiState.select(fieldPath, list, at, holdsFor ?? [shown.current.data], discriminatorField);
+      const picksOutside = !!listed && at >= listed.length;
+      uiState.select(fieldPath, list, at, holdsFor ?? [shown.current.data], discriminatorField, picksOutside);
     },
     [list, listed, uiState, fieldPath, discriminatorField],
   );
@@ -183,6 +193,7 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
         current.pick,
         below === undefined ? current.options?.length : undefined,
         discriminatorField,
+        below !== undefined && current.options !== undefined && below >= current.options.length,
       );
     }
   }, [list, uiState, fieldPath, discriminatorField]);
@@ -269,8 +280,8 @@ export default function useOptionSelection<
     // A field showing none of the options has none to report, which `SchemaField` would record as a cleared selection
     above || !options?.length ? undefined : beside?.reportShown,
   );
-  // The form fills, omits and requires by the schema's options alone, so an option the field adds to them, which it
-  // still renders and selects, is one the developer has to hear about
+  // The form can't describe an option the field adds to the schema's, so it leaves the field's data alone while the
+  // field shows it, which is something the developer has to hear about
   const listed = above ? undefined : beside?.options;
   const unlisted = useMemo(
     () =>
@@ -282,7 +293,7 @@ export default function useOptionSelection<
   useEffect(() => {
     if (unlisted >= 0) {
       logOnce(
-        `Form: the \`anyOf\`/\`oneOf\` field at "${fieldPath}" renders an option at index ${unlisted} that its schema doesn't list. Defaults, \`ui:required\` and \`omitExtraData\` follow the schema's options, so list the option in the schema.`,
+        `Form: the \`anyOf\`/\`oneOf\` field at "${fieldPath}" renders an option at index ${unlisted} that its schema doesn't list. While the field shows it, the form fills and omits nothing inside the field, and the schema can't validate it, so list the option in the schema.`,
       );
     }
   }, [unlisted, fieldPath]);

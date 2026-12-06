@@ -3653,7 +3653,7 @@ describe('option selection as form state', () => {
       expect(warnings.consoleSpy).not.toHaveBeenCalledWith(expect.stringContaining("that its schema doesn't list"));
     });
 
-    it('omits what the user types into it under liveOmit', async () => {
+    it('keeps what the user types into it under liveOmit (#6001)', async () => {
       const { node, onChange } = createFormComponent({
         schema: listOf('typed'),
         fields: { OneOfField: InPlace },
@@ -3664,7 +3664,67 @@ describe('option selection as form state', () => {
 
       await user.type(elementOf(node, '#root_typed_e'), 'abc');
 
-      expect(onChange.mock.lastCall?.[0].formData).toEqual({ typed: { x: 'dx' } });
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ typed: { x: 'dx', e: 'abc' } });
+    });
+
+    it('submits the data the form loaded under it, untouched, under omitExtraData (#6030)', async () => {
+      const { node, onSubmit } = createFormComponent({
+        schema: listOf('loaded'),
+        fields: { OneOfField: InPlace },
+        initialFormData: { loaded: { e: 'q' } },
+        omitExtraData: true,
+      });
+
+      await submitForm(node, user);
+
+      expect(onSubmit.mock.lastCall?.[0].formData).toEqual({ loaded: { x: 'dx', e: 'q' } });
+    });
+
+    // The data of the listed option switched away from stays too: the form can't tell it from the added option's
+    it('keeps what the user types into one picked beyond the list, and fills no listed option again', async () => {
+      function Beyond(props: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(() => [...props.options, own], [props.options]);
+        return <MultiSchemaField {...props} options={options} />;
+      }
+      const { node, onChange } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: {
+            picked: {
+              type: 'object',
+              oneOf: [
+                { title: 'A', properties: { x: { type: 'string', default: 'dx' } } },
+                { title: 'B', properties: { y: { type: 'string', default: 'dy' } }, required: ['y'] },
+              ],
+            },
+          },
+        },
+        fields: { OneOfField: Beyond },
+        initialFormData: { picked: { y: 'q' } },
+        omitExtraData: true,
+        liveOmit: 'onChange',
+      });
+      await user.selectOptions(selectOf(node, 'root_picked__oneof_select'), 'X');
+
+      await user.type(elementOf(node, '#root_picked_e'), 'abc');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ picked: { y: 'q', e: 'abc' } });
+    });
+
+    it('goes back to the listed option the user switches to, dropping its data', async () => {
+      const { node, onChange } = createFormComponent({
+        schema: listOf('back'),
+        fields: { OneOfField: InPlace },
+        initialFormData: { back: {} },
+        omitExtraData: true,
+        liveOmit: 'onChange',
+      });
+      await user.type(elementOf(node, '#root_back_e'), 'abc');
+
+      await user.selectOptions(selectOf(node, 'root_back__oneof_select'), 'B');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({});
+      expect(node.querySelector('#root_back_y')).toBeInTheDocument();
     });
 
     it('shares the selection of relabelled copies where only titles tell the options apart', async () => {
@@ -3695,21 +3755,6 @@ describe('option selection as form state', () => {
 
       expect(node.querySelector('#beside')).toHaveTextContent('2');
       expect(warnings.consoleSpy).not.toHaveBeenCalledWith(expect.stringContaining("that its schema doesn't list"));
-    });
-
-    it('fills and omits by the option the schema lists in its place', async () => {
-      const { node, onChange, onSubmit } = createFormComponent({
-        schema: listOf('filled'),
-        fields: { OneOfField: InPlace },
-        initialFormData: { filled: {} },
-        omitExtraData: true,
-      });
-
-      await user.type(elementOf(node, '#root_filled_e'), 'abc');
-
-      expect(onChange.mock.lastCall?.[0].formData).toEqual({ filled: { x: 'dx', e: 'abc' } });
-      await submitForm(node, user);
-      expect(onSubmit.mock.lastCall?.[0].formData).toEqual({ filled: { x: 'dx' } });
     });
   });
 
