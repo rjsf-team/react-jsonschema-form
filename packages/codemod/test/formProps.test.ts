@@ -1,6 +1,8 @@
 import { transformSource } from '../src/v7/index.ts';
 
 const CORE = "import Form from '@rjsf/core';\n";
+/** Core's import with `ref` passed to a Form, which traces it to one */
+const REF = `${CORE}<Form ref={ref} />;\n`;
 
 /** Runs form-props on a file, and checks that a second run changes nothing and fixes nothing */
 function fix(source: string, file = 'App.tsx') {
@@ -39,14 +41,27 @@ describe('form-props', () => {
       ]);
     });
 
+    it('reports a Form given only a spread as possible, since the spread may carry extraErrors', () => {
+      expect(statuses(`${CORE}<Form {...props} />;\n<Form {...props} extraErrorsAreWarnings />;\n`)).toEqual([
+        'possible extra-errors-block-submit-by-default',
+      ]);
+    });
+
+    it('adds extraErrorsAreWarnings after a comment on the line of extraErrors', () => {
+      const { output } = fix(`${CORE}<Form\n  extraErrors={e} // server errors\n  schema={s}\n/>;\n`);
+      expect(output).toBe(
+        `${CORE}<Form\n  extraErrors={e} // server errors\n  extraErrorsAreWarnings\n  schema={s}\n/>;\n`,
+      );
+    });
+
     it('adds extraErrorsAreWarnings where the prop after extraErrors is removed', () => {
       const { output } = fix(`${CORE}<Form extraErrors={e} liveValidate={false} />;\n`);
       expect(output).toBe(`${CORE}<Form extraErrors={e} extraErrorsAreWarnings />;\n`);
     });
 
     it('wraps the value, so a ref read inside it is still rewritten', () => {
-      const { output } = fix(`${CORE}<Form extraErrorsBlockSubmit={a || ref.current.state.formData.strict} />;\n`);
-      expect(output).toBe(`${CORE}<Form extraErrorsAreWarnings={!(a || ref.current.getFormData().strict)} />;\n`);
+      const { output } = fix(`${REF}<Form extraErrorsBlockSubmit={a || ref.current.state.formData.strict} />;\n`);
+      expect(output).toBe(`${REF}<Form extraErrorsAreWarnings={!(a || ref.current.getFormData().strict)} />;\n`);
     });
 
     it('keeps a comment in the braces of a true value', () => {
@@ -196,15 +211,15 @@ describe('form-props', () => {
       ['(ref.current.state).formData', '(ref.current.getFormData())'],
       ['(ref.current?.state)?.formData', '(ref.current?.getFormData())'],
     ])('reads %s as %s', (before, after) => {
-      expect(fix(`${CORE}const d = ${before};\n`).output).toBe(`${CORE}const d = ${after};\n`);
+      expect(fix(`${REF}const d = ${before};\n`).output).toBe(`${REF}const d = ${after};\n`);
     });
 
     it('rewrites a formData read inside another one, and inside a reset handler', () => {
       const { output } = fix(
-        `${CORE}refs[r.current.state.formData.i].current.state.formData;\n<b onClick={refs[r.current.state.formData.i].current.reset} />;\n`,
+        `${CORE}<Form ref={r} />;\n<Form ref={refs.form} />;\nrefs.form.current.state.formData[r.current.state.formData.i];\n<b onClick={refs[r.current.state.formData.i].current.reset} />;\n<b onClick={refs.form.current?.reset} />;\n`,
       );
       expect(output).toBe(
-        `${CORE}refs[r.current.getFormData().i].current.getFormData();\n<b onClick={() => refs[r.current.getFormData().i].current.reset()} />;\n`,
+        `${CORE}<Form ref={r} />;\n<Form ref={refs.form} />;\nrefs.form.current.getFormData()[r.current.getFormData().i];\n<b onClick={refs[r.current.getFormData().i].current.reset} />;\n<b onClick={() => refs.form.current?.reset()} />;\n`,
       );
     });
 
@@ -234,11 +249,9 @@ describe('form-props', () => {
 
     it('flags a mutating call under formData as a write, and rewrites a read-only one', () => {
       const { output, entries } = fix(
-        `${CORE}ref.current.state.formData.items.push(x);\nref.current.state.formData.items.map(f);\n`,
+        `${REF}ref.current.state.formData.items.push(x);\nref.current.state.formData.items.map(f);\n`,
       );
-      expect(output).toBe(
-        `${CORE}ref.current.state.formData.items.push(x);\nref.current.getFormData().items.map(f);\n`,
-      );
+      expect(output).toBe(`${REF}ref.current.state.formData.items.push(x);\nref.current.getFormData().items.map(f);\n`);
       expect(entries.map(({ status }) => status)).toEqual(['flagged', 'fixed']);
     });
 
@@ -260,10 +273,85 @@ describe('form-props', () => {
 
     it('wraps a ref’s reset passed straight as a handler, and leaves other attributes alone', () => {
       const { output } = fix(
-        `${CORE}<><button onClick={ref.current.reset} /><Reset action={ref.current.reset} /></>;\n`,
+        `${REF}<><button onClick={ref.current.reset} /><Reset action={ref.current.reset} /></>;\n`,
       );
       expect(output).toBe(
-        `${CORE}<><button onClick={() => ref.current.reset()} /><Reset action={ref.current.reset} /></>;\n`,
+        `${REF}<><button onClick={() => ref.current.reset()} /><Reset action={ref.current.reset} /></>;\n`,
+      );
+    });
+
+    it('flags a reset passed as a value anywhere but straight to an on* prop, and leaves a call alone', () => {
+      expect(
+        statuses(
+          `${REF}const r = useCallback(ref.current.reset, []);\nwindow.addEventListener('keydown', ref.current.reset);\nref.current.reset();\nref.current?.reset?.();\n`,
+        ),
+      ).toEqual([
+        'flagged form-ref-reset-as-event-handler-seeds-event',
+        'flagged form-ref-reset-as-event-handler-seeds-event',
+      ]);
+    });
+
+    it.each([
+      ['useRef<Form>(null)', 'const ref = useRef<Form>(null);\n'],
+      ['createRef<FormRef>()', "import type { FormRef } from '@rjsf/core';\nconst ref = createRef<FormRef>();\n"],
+      ['a RefObject<Form> parameter', 'function f(ref: RefObject<Form>) {}\n'],
+      ['a class field', 'class A { ref = createRef<Form>(); }\n'],
+      ['useRef<Form | null>(null)', 'const ref = useRef<Form | null>(null);\n'],
+      ['a RefObject<Form | null> parameter', 'function f(ref: RefObject<Form | null>) {}\n'],
+    ])('traces a ref to a Form through %s', (_, declared) => {
+      const reads = declared.includes('class') ? 'this.ref.current.state.formData;\n' : 'ref.current.state.formData;\n';
+      expect(fix(`${CORE}${declared}${reads}`).output).toContain(reads.replace('state.formData', 'getFormData()'));
+    });
+
+    it('traces a ref read through a non-null assertion', () => {
+      expect(fix(`${REF}ref!.current.state.formData;\n`).output).toBe(`${REF}ref!.current.getFormData();\n`);
+    });
+
+    it('leaves alone a reset that is only tested', () => {
+      expect(
+        statuses(
+          `${REF}if (ref.current.reset) {}\nref.current.reset && ref.current.reset();\ntypeof ref.current.reset;\n`,
+        ),
+      ).toEqual([]);
+    });
+
+    it('flags a ref passed to a component not traced to Form, which may pass it on to one', () => {
+      const source = `${CORE}import MyForm from './MyForm';\nconst ref = useRef();\n<MyForm ref={ref} />;\nref.current.state.formData;\n`;
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries.map(({ status }) => status)).toEqual(['flagged']);
+    });
+
+    it('flags a formData read and a reset handler on a ref it can’t trace', () => {
+      const source = `${CORE}props.formRef.current.state.formData;\n<b onClick={props.formRef.current.reset} />;\n`;
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries.map(({ status }) => status)).toEqual(['flagged', 'flagged']);
+    });
+
+    it('leaves alone a ref traced to another component', () => {
+      const source = `${CORE}class Editor extends React.Component {}\nfunction Page() {\n  const editor = useRef<Editor>(null);\n  const other = useRef<HTMLDivElement>(null);\n  post(editor.current.state.formData, other.current.state.formData);\n  editor.current.setState({});\n  return <><Editor ref={editor} /><div ref={other} onClick={other.current.reset} /></>;\n}\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [] });
+    });
+
+    it('flags formData written through a call that gives back something it holds', () => {
+      expect(
+        statuses(
+          `${REF}ref.current.state.formData.items.find(f).name = x;\nref.current.state.formData.items.at(0).x = y;\nref.current.state.formData.items.filter(f)[0].x = y;\n`,
+        ),
+      ).toEqual([
+        'flagged form-ref-is-a-formref-handle',
+        'flagged form-ref-is-a-formref-handle',
+        'flagged form-ref-is-a-formref-handle',
+      ]);
+    });
+
+    it('types a Form imported as `{ default as Form }`, and adds FormRef inside empty braces', () => {
+      expect(fix("import { default as Form } from '@rjsf/core';\nconst a = useRef<Form>(null);\n").output).toBe(
+        "import { default as Form, type FormRef } from '@rjsf/core';\nconst a = useRef<FormRef>(null);\n",
+      );
+      expect(fix("import Form, {} from '@rjsf/core';\nconst a = useRef<Form>(null);\n").output).toBe(
+        "import Form, { type FormRef } from '@rjsf/core';\nconst a = useRef<FormRef>(null);\n",
       );
     });
   });
@@ -393,6 +481,40 @@ describe('form-props', () => {
       expect(output).toBe(
         "import { generateClassMap, generateTemplates, generateWidgets } from '@rjsf/shadcn';\nconst theme = {\n  templates: generateTemplates(),\n  widgets: generateWidgets(),\n  classMap: generateClassMap(),\n};\n",
       );
+    });
+
+    it.each([
+      [
+        'a trailing comma',
+        'widgets: generateWidgets(), // w\n',
+        'widgets: generateWidgets(), // w\n  classMap: generateClassMap(),\n',
+      ],
+      [
+        'no trailing comma',
+        'widgets: generateWidgets() // w\n',
+        'widgets: generateWidgets(), // w\n  classMap: generateClassMap()\n',
+      ],
+      [
+        'a block comment before the comma',
+        'widgets: generateWidgets() /* w */, // x\n',
+        'widgets: generateWidgets() /* w */, // x\n  classMap: generateClassMap(),\n',
+      ],
+    ])('adds classMap after a comment on the last property’s line, with %s', (_, before, after) => {
+      const { output } = fix(
+        `import { generateTemplates, generateWidgets } from '@rjsf/shadcn';\nconst theme = {\n  templates: generateTemplates(),\n  ${before}};\n`,
+      );
+      expect(output).toContain(`  ${after}};\n`);
+    });
+
+    it.each([
+      [
+        "import { generateTheme, generateTemplates } from '@rjsf/daisyui';\nconst base = generateTheme();\nexport const t = { ...base, templates: { ...generateTemplates(), Foo } };\n",
+      ],
+      [
+        "import { Theme, generateWidgets } from '@rjsf/shadcn';\nexport const t = { ...Theme, widgets: { ...generateWidgets(), Foo } };\n",
+      ],
+    ])('doesn’t flag a theme built on the package’s own generateTheme() or Theme: %j', (source) => {
+      expect(fix(source)).toEqual({ output: source, entries: [] });
     });
 
     it('uses generateClassMap where it is already imported', () => {

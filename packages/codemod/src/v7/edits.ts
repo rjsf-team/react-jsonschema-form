@@ -102,7 +102,25 @@ export function createEdits(source: string) {
      */
     insertSiblingAfter(node: unknown, text: string, separator = '') {
       const [start, end] = rangeOf(node);
-      edits.push({ start: end, end, text: `${separator}${spaceBefore(start) || ' '}${text}` });
+      const space = spaceBefore(start) || ' ';
+      // On its own line, the sibling goes after the rest of the node's line, so a comment there stays with the node
+      const rest =
+        /^((?:[ \t]*\/\*(?:(?!\*\/)[^\r\n])*\*\/)*[ \t]*,)?(?:[ \t]*\/\*(?:(?!\*\/)[^\r\n])*\*\/)*[ \t]*(?:\/\/[^\r\n]*)?(?=\r?\n)/.exec(
+          source.slice(end),
+        );
+      if (!/[\r\n]/.test(space) || !rest) {
+        edits.push({ start: end, end, text: `${separator}${space}${text}` });
+        return;
+      }
+      if (!rest[1]) {
+        edits.push({ start: end, end, text: separator });
+      }
+      const lineEnd = end + rest[0].length;
+      edits.push({
+        start: lineEnd,
+        end: lineEnd,
+        text: `${space.replace(/^[ \t]+/, '')}${text}${rest[1] ? separator : ''}`,
+      });
     },
   };
 }

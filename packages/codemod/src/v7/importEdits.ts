@@ -1,5 +1,6 @@
 import type { Collection, ImportDeclaration, JSCodeshift } from 'jscodeshift';
 
+import { rangeOf } from './edits.ts';
 import type { Edits } from './edits.ts';
 import { nameOf } from './forms.ts';
 
@@ -24,11 +25,16 @@ export function addNamedImport(edits: Edits, declaration: ImportDeclaration, nam
   const specifiers = declaration.specifiers ?? [];
   const text = typeOnly && declaration.importKind !== 'type' ? `type ${name}` : name;
   const named = specifiers.filter((specifier) => specifier.type === 'ImportSpecifier');
+  const braces = /\{\s*\}/.exec(edits.text(declaration));
   const after = named.find((specifier) => (nameOf(specifier.imported) ?? '').localeCompare(name) > 0);
   if (after) {
     edits.insertBefore(after, `${text}, `);
   } else if (named.length > 0) {
     edits.insertAfter(named.at(-1), `, ${text}`);
+  } else if (braces) {
+    // Empty braces hold no specifier, so they are found in the text
+    const start = rangeOf(declaration)[0] + braces.index;
+    edits.replace({ start, end: start + braces[0].length }, `{ ${text} }`);
   } else if (
     specifiers.length === 1 &&
     specifiers[0].type === 'ImportDefaultSpecifier' &&

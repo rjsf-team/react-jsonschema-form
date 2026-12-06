@@ -99,7 +99,10 @@ describe('run()', () => {
     run({ paths: ['.'], cwd });
     expect(read('App.tsx')).toContain("liveValidate={/* on */ 'onChange'}");
     expect(read('App.tsx')).toContain('liveOmit={/* off */ undefined}');
-    expect(run({ paths: ['.'], cwd }).entries).toEqual([]);
+    // The spread may carry `extraErrors`, which is reported on every run
+    expect(run({ paths: ['.'], cwd }).entries.map(({ status, slug }) => `${status} ${slug}`)).toEqual([
+      'possible extra-errors-block-submit-by-default',
+    ]);
   });
 
   it('keeps a comment on the prop it rewrites', () => {
@@ -210,7 +213,10 @@ describe('run()', () => {
     );
     run({ paths: ['.'], cwd });
     expect(read('App.tsx')).toContain('<Form {...props} liveOmit={undefined} />');
-    expect(run({ paths: ['.'], cwd }).entries).toEqual([]);
+    // The spread may carry `extraErrors`, which is reported on every run
+    expect(run({ paths: ['.'], cwd }).entries.map(({ status, slug }) => `${status} ${slug}`)).toEqual([
+      'possible extra-errors-block-submit-by-default',
+    ]);
   });
 
   describe('which components are a Form', () => {

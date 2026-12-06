@@ -159,6 +159,9 @@ function extraErrors({ edits, report }: TransformContext, opening: JSXOpeningEle
       return;
     }
     report({ slug: EXTRA_ERRORS, status: 'fixed', line });
+  } else if (!passed && !areWarnings && hasSpread(opening)) {
+    const note = 'a spread may carry `extraErrors`, which now block submit unless `extraErrorsAreWarnings`';
+    report({ slug: EXTRA_ERRORS, status: 'possible', line: opening.loc?.start.line, note });
   } else if (passed && !areWarnings) {
     const line = passed.loc?.start.line;
     if (hasSpread(opening)) {

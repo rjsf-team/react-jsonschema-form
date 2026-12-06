@@ -190,12 +190,14 @@ function themeClassMap({ j, root, edits, report }: TransformContext, source: str
     report({ slug: CLASS_MAP, status: 'fixed', line });
   });
   // An unaliased import specifier holds two identifiers of the name, so the import itself isn't counted
-  const usesGenerator =
-    generator !== undefined &&
-    root.find(j.Identifier, { name: generator }).filter(({ parent }) => !j.ImportSpecifier.check(parent.node)).length >
-      0;
+  const isUsed = (local: string | undefined) =>
+    local !== undefined &&
+    root.find(j.Identifier, { name: local }).filter(({ parent }) => !j.ImportSpecifier.check(parent.node)).length > 0;
+  const usesGenerator = isUsed(generator);
+  // A theme built on the package's own `generateTheme()` or `Theme` already has the class map
+  const usesBase = ['generateTheme', 'Theme'].some((name) => isUsed(importedAs(j, root, source, name)));
   // A theme put together some other way than an object literal, such as across several statements
-  if (!found && !usesGenerator) {
+  if (!found && !usesGenerator && !usesBase) {
     const note = `pass \`classMap: generateClassMap()\` from ${source} with the generated templates and widgets`;
     flag(declaration?.loc?.start.line, note);
   }
