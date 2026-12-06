@@ -22,7 +22,7 @@ warning: [removed-form-prop]
 
 If you relied on the old default, where `extraErrors` showed but didn't block, set `extraErrorsAreWarnings`:
 
-```diff
+```diff codemod
 -<Form schema={schema} validator={validator} extraErrors={extraErrors} />
 +<Form schema={schema} validator={validator} extraErrors={extraErrors} extraErrorsAreWarnings />
 ```

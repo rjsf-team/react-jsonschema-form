@@ -17,7 +17,7 @@ related: [form-get-registry-is-build-registry, test-registry-is-frozen]
 
 Update the import:
 
-```diff
+```diff codemod
 -import { getTestRegistry } from '@rjsf/core';
 +import { getTestRegistry } from '@rjsf/core/testing';
 ```

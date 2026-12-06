@@ -22,7 +22,7 @@ The new `getValidationSchemas(rootSchema)` lists what is compiled: the root, a `
 
 `schemaParser()`, its 6.x name, is gone; call `getValidationSchemas()` in its place. The other utilities `@rjsf/utils` stopped exporting are listed in [@rjsf/utils no longer exports utilities no other RJSF package uses](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/utils-exports-only-what-rjsf-packages-use.md).
 
-```diff
+```diff codemod
 -import { schemaParser } from '@rjsf/utils';
 -const schemaMap = schemaParser(rootSchema);
 +import { getValidationSchemas } from '@rjsf/utils';

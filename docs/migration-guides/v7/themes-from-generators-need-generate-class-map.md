@@ -17,7 +17,7 @@ related: [daisyui-renders-core-components, shadcn-renders-core-templates]
 
 Both themes now render core's components and style them through a `classMap` (see [The daisyUI theme renders core's templates and widgets with its classes](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-renders-core-components.md) and [The shadcn theme renders core's templates with its classes](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/shadcn-renders-core-templates.md)). `generateTheme()` includes it. A form put together from the generators passes `classMap: generateClassMap()` to `withTheme`, or `classMap={generateClassMap()}` to the `Form`, or core's components render without the theme's classes:
 
-```diff
+```diff codemod
 -import { generateTemplates, generateWidgets } from '@rjsf/daisyui';
 +import { generateClassMap, generateTemplates, generateWidgets } from '@rjsf/daisyui';
 

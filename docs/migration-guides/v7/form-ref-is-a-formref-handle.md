@@ -21,12 +21,14 @@ related: [reset-goes-back-to-the-seed, form-ref-validate-takes-only-the-data, fo
 
 First, change the ref's type. Use your form-data type in place of `MyData`:
 
-```diff
+```diff codemod
 -import Form from '@rjsf/core';
 +import Form, { type FormRef } from '@rjsf/core';
 
 -const formRef = useRef<Form<MyData>>(null);
 +const formRef = useRef<FormRef<MyData>>(null);
+
+ <Form ref={formRef} schema={schema} validator={validator} />
 ```
 
 The same change applies to `createRef`. Then replace any access to class internals:

@@ -17,12 +17,14 @@ related: [schema-functions-take-schema-context, standalone-schema-functions-depr
 
 `getDefaultFormState()` had the longest list of optional parameters, most of them easy to pass in the wrong order. It now takes a [`SchemaContext`](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-functions-take-schema-context.md) followed by a `GetDefaultFormStateProps` object:
 
-```diff
--getDefaultFormState(validator, schema, formData, rootSchema, false, defaultFormStateBehavior, customMergeAllOf, undefined, uiSchema);
-+getDefaultFormState({ validator, customMergeAllOf, defaultFormStateBehavior }, { schema, formData, rootSchema, uiSchema });
+```diff codemod
+ import { getDefaultFormState } from '@rjsf/utils';
+
+-getDefaultFormState(validator, schema, formData, rootSchema, false, defaultFormStateBehavior, customMergeAllOf);
++getDefaultFormState({ validator, customMergeAllOf, defaultFormStateBehavior }, { schema, formData, rootSchema });
 ```
 
-Its props are `schema`, `formData?`, `rootSchema?`, `includeUndefinedValues?`, `initialDefaultsGenerated?`, `uiSchema?` and `uiSchemaDefinitions?`, with the same meanings and defaults the positional parameters had.
+Its props are `schema`, `formData?`, `rootSchema?`, `includeUndefinedValues?` and `initialDefaultsGenerated?`, with the same meanings and defaults the positional parameters had, and `uiSchema?`, `uiSchemaDefinitions?` and `fieldState?`, which no positional parameter carried.
 
 `SchemaUtilsType.getDefaultFormState()` is unchanged.
 

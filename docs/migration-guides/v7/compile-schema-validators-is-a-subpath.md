@@ -17,7 +17,7 @@ related: [deep-imports-removed]
 
 Each validator exports `compileSchemaValidators` from a subpath of its own:
 
-```diff
+```diff codemod
 -import compileSchemaValidators from '@rjsf/validator-ajv8/lib/compileSchemaValidators';
 +import compileSchemaValidators from '@rjsf/validator-ajv8/compileSchemaValidators';
 ```

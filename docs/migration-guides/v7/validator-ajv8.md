@@ -76,7 +76,7 @@ The `lib/compileSchemaValidators` paths of the AJV and ata validators no longer 
 
 Each validator exports `compileSchemaValidators` from a subpath of its own:
 
-```diff
+```diff codemod
 -import compileSchemaValidators from '@rjsf/validator-ajv8/lib/compileSchemaValidators';
 +import compileSchemaValidators from '@rjsf/validator-ajv8/compileSchemaValidators';
 ```
@@ -154,9 +154,9 @@ These still resolve:
 
 Most deep imports name something the package root exports too, so import it from there:
 
-```diff
+```diff codemod
 -import SchemaField from '@rjsf/core/lib/components/fields/SchemaField.js';
--import { getUiOptions } from '@rjsf/utils/lib/getUiOptions.js';
+-import getUiOptions from '@rjsf/utils/lib/getUiOptions.js';
 +import { SchemaField } from '@rjsf/core';
 +import { getUiOptions } from '@rjsf/utils';
 ```
@@ -199,7 +199,7 @@ Each package now publishes per-file modules and declarations in `lib/` only. The
 
 Point every alias, mapping and import at the package root:
 
-```diff
+```diff codemod
 -import Form from '@rjsf/core/dist/index.cjs';
 +import Form from '@rjsf/core';
 ```
@@ -233,7 +233,7 @@ The `getTestRegistry()` helper moved from `@rjsf/core` to the `@rjsf/core/testin
 
 Update the import:
 
-```diff
+```diff codemod
 -import { getTestRegistry } from '@rjsf/core';
 +import { getTestRegistry } from '@rjsf/core/testing';
 ```
@@ -347,7 +347,7 @@ The new `getValidationSchemas(rootSchema)` lists what is compiled: the root, a `
 
 `schemaParser()`, its 6.x name, is gone; call `getValidationSchemas()` in its place. The other utilities `@rjsf/utils` stopped exporting are listed in [@rjsf/utils no longer exports utilities no other RJSF package uses](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/utils-exports-only-what-rjsf-packages-use.md).
 
-```diff
+```diff codemod
 -import { schemaParser } from '@rjsf/utils';
 -const schemaMap = schemaParser(rootSchema);
 +import { getValidationSchemas } from '@rjsf/utils';
@@ -2679,7 +2679,7 @@ These features are no longer experimental, and the prefix has been dropped from 
 | `Experimental_ArrayMinItems` (type, `@rjsf/utils`)            | `ArrayMinItems`                      |
 | `Experimental_CustomMergeAllOf` (type, `@rjsf/utils`)         | `CustomMergeAllOf`                   |
 
-```diff
+```diff codemod
 -import type { Experimental_DefaultFormStateBehavior } from '@rjsf/utils';
 +import type { DefaultFormStateBehavior } from '@rjsf/utils';
 
@@ -3142,7 +3142,7 @@ The static `Form.getRegistry()` is removed and its logic is now the standalone `
 
 `getRegistry()` was a `static` on the `Form` class. It is now `buildRegistry()`, exported from `@rjsf/core`, and it takes the same arguments:
 
-```diff
+```diff codemod
 -import Form from '@rjsf/core';
 +import { buildRegistry } from '@rjsf/core';
 
@@ -3248,12 +3248,14 @@ Form is a function component, so its ref exposes `FormRef<T>` and no longer has 
 
 First, change the ref's type. Use your form-data type in place of `MyData`:
 
-```diff
+```diff codemod
 -import Form from '@rjsf/core';
 +import Form, { type FormRef } from '@rjsf/core';
 
 -const formRef = useRef<Form<MyData>>(null);
 +const formRef = useRef<FormRef<MyData>>(null);
+
+ <Form ref={formRef} schema={schema} validator={validator} />
 ```
 
 The same change applies to `createRef`. Then replace any access to class internals:
@@ -3509,7 +3511,7 @@ A value of an `interface` type no longer fits a `GenericObjectType`, such as the
 
 `GenericSymbolObjectType` was `GenericObjectType & Record<symbol, boolean | string>` and is removed. Declare it yourself if you use it:
 
-```diff
+```diff codemod
 -import type { GenericSymbolObjectType } from '@rjsf/utils';
 +import type { GenericObjectType } from '@rjsf/utils';
 +
@@ -3618,12 +3620,14 @@ Within one call, a pick is reused without looking at the data again, so a valida
 
 `getDefaultFormState()` had the longest list of optional parameters, most of them easy to pass in the wrong order. It now takes a [`SchemaContext`](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-functions-take-schema-context.md) followed by a `GetDefaultFormStateProps` object:
 
-```diff
--getDefaultFormState(validator, schema, formData, rootSchema, false, defaultFormStateBehavior, customMergeAllOf, undefined, uiSchema);
-+getDefaultFormState({ validator, customMergeAllOf, defaultFormStateBehavior }, { schema, formData, rootSchema, uiSchema });
+```diff codemod
+ import { getDefaultFormState } from '@rjsf/utils';
+
+-getDefaultFormState(validator, schema, formData, rootSchema, false, defaultFormStateBehavior, customMergeAllOf);
++getDefaultFormState({ validator, customMergeAllOf, defaultFormStateBehavior }, { schema, formData, rootSchema });
 ```
 
-Its props are `schema`, `formData?`, `rootSchema?`, `includeUndefinedValues?`, `initialDefaultsGenerated?`, `uiSchema?` and `uiSchemaDefinitions?`, with the same meanings and defaults the positional parameters had.
+Its props are `schema`, `formData?`, `rootSchema?`, `includeUndefinedValues?` and `initialDefaultsGenerated?`, with the same meanings and defaults the positional parameters had, and `uiSchema?`, `uiSchemaDefinitions?` and `fieldState?`, which no positional parameter carried.
 
 `SchemaUtilsType.getDefaultFormState()` is unchanged.
 
@@ -3651,7 +3655,7 @@ The `getDefaultRegistry()` export of `@rjsf/core` is removed. Use `generateTheme
 
 `getDefaultRegistry()` returned the core fields, widgets and templates with placeholder `rootSchema`, `formContext`, `translateString` and `globalFormOptions` values that `Form` overwrote anyway. Use `generateTheme()` for all three dictionaries:
 
-```diff
+```diff codemod
 -import { getDefaultRegistry } from '@rjsf/core';
 +import { generateTheme } from '@rjsf/core';
 
@@ -3661,7 +3665,7 @@ The `getDefaultRegistry()` export of `@rjsf/core` is removed. Use `generateTheme
 
 Use the individual generator for the one dictionary you need:
 
-```diff
+```diff codemod
 -import { getDefaultRegistry } from '@rjsf/core';
 +import { generateFields } from '@rjsf/core';
 
@@ -3906,7 +3910,7 @@ Check the keys yourself where you need to tell an empty object from a filled one
 
 `JUNK_OPTION_ID` is removed: nothing in RJSF reads it any more. Its value was `'_$junk_option_schema_id$_'`. If your code still needs that string, write it out:
 
-```diff
+```diff codemod
 -import { JUNK_OPTION_ID } from '@rjsf/utils';
 +const JUNK_OPTION_ID = '_$junk_option_schema_id$_';
 ```
@@ -4147,7 +4151,7 @@ The deprecated boolean values for the `liveValidate` and `liveOmit` Form props h
 
 The `boolean` options for `FormProps.liveValidate` and `FormProps.liveOmit`, deprecated in a prior release, have been removed. Use `'onChange'` in place of `true`, or omit the prop (or pass `undefined`) in place of `false`:
 
-```diff
+```diff codemod
 -<Form liveValidate liveOmit={false} schema={schema} validator={validator} />
 +<Form liveValidate='onChange' schema={schema} validator={validator} />
 ```
@@ -5205,7 +5209,7 @@ Code that retrieved a result again to unroll one more level of a recursion gets 
 
 Markdown now renders through the `MarkdownTemplate`, see [Markdown renders only through a registered MarkdownTemplate](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/markdown-needs-markdown-template.md). The test id lives on that renderer:
 
-```diff
+```diff codemod
 -import { RichDescription } from '@rjsf/core';
 +import MarkdownTemplate from '@rjsf/core/markdown';
 
@@ -5551,9 +5555,11 @@ Double-check `retrieveSchema()`: a v6 call passing `resolveAnyOfOrOneOfRefs` pas
 
 `createSchemaUtils()` and `SchemaUtilsType.doesSchemaUtilsDiffer()` take a `SchemaContext` and the `rootSchema`:
 
-```diff
+```diff codemod
+ import { createSchemaUtils } from '@rjsf/utils';
+
 -const schemaUtils = createSchemaUtils(validator, rootSchema, defaultFormStateBehavior, customMergeAllOf);
-+const schemaUtils = createSchemaUtils({ validator, defaultFormStateBehavior, customMergeAllOf }, rootSchema);
++const schemaUtils = createSchemaUtils({ validator, customMergeAllOf, defaultFormStateBehavior }, rootSchema);
 ```
 
 [`setWarningOptions()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#setwarningoptions) can make the `create-schema-utils-validator-arg` warning throw.
@@ -5955,7 +5961,9 @@ An incomplete `ui:order` no longer renders an error, so no string names it. Remo
 
 `TranslatableString` from `@rjsf/utils` is an `as const` object with a union type of the same name. Its values and member access, such as `TranslatableString.ArrayItemTitle`, are unchanged, so code that only reads them keeps working. Code that uses a member as a type names its type with `typeof`:
 
-```diff
+```diff codemod
+ import { TranslatableString } from '@rjsf/utils';
+
 -const key: TranslatableString.ArrayItemTitle = TranslatableString.ArrayItemTitle;
 +const key: typeof TranslatableString.ArrayItemTitle = TranslatableString.ArrayItemTitle;
 ```
@@ -7100,7 +7108,9 @@ The `value` of `useFileWidgetProps()` was `string | string[] | undefined | null`
 
 Wrap it in a lazy initializer:
 
-```diff
+```diff codemod
+ import { withTheme } from '@rjsf/core';
+
 -const [ThemedForm, setThemedForm] = useState(withTheme(theme));
 +const [ThemedForm, setThemedForm] = useState(() => withTheme(theme));
 -setThemedForm(withTheme(otherTheme));
@@ -8388,7 +8398,7 @@ Update the snapshots and assertions that hold the old titles.
 
 If you relied on the old default, where `extraErrors` showed but didn't block, set `extraErrorsAreWarnings`:
 
-```diff
+```diff codemod
 -<Form schema={schema} validator={validator} extraErrors={extraErrors} />
 +<Form schema={schema} validator={validator} extraErrors={extraErrors} extraErrorsAreWarnings />
 ```
@@ -8579,11 +8589,14 @@ Make ref calls while the form is shown. A value that arrives while it is hidden,
 
 Wrap it, so it is called with no argument:
 
-```diff
--<button type='button' onClick={formRef.current?.reset}>
-+<button type='button' onClick={() => formRef.current?.reset()}>
-   Reset
- </button>
+```diff codemod
+ <>
+   <Form ref={formRef} schema={schema} validator={validator} />
+-  <button type='button' onClick={formRef.current?.reset}>
++  <button type='button' onClick={() => formRef.current?.reset()}>
+     Reset
+   </button>
+ </>
 ```
 
 #### Verify

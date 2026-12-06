@@ -66,9 +66,11 @@ Double-check `retrieveSchema()`: a v6 call passing `resolveAnyOfOrOneOfRefs` pas
 
 `createSchemaUtils()` and `SchemaUtilsType.doesSchemaUtilsDiffer()` take a `SchemaContext` and the `rootSchema`:
 
-```diff
+```diff codemod
+ import { createSchemaUtils } from '@rjsf/utils';
+
 -const schemaUtils = createSchemaUtils(validator, rootSchema, defaultFormStateBehavior, customMergeAllOf);
-+const schemaUtils = createSchemaUtils({ validator, defaultFormStateBehavior, customMergeAllOf }, rootSchema);
++const schemaUtils = createSchemaUtils({ validator, customMergeAllOf, defaultFormStateBehavior }, rootSchema);
 ```
 
 [`setWarningOptions()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#setwarningoptions) can make the `create-schema-utils-validator-arg` warning throw.

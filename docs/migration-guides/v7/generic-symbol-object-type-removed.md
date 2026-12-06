@@ -17,7 +17,7 @@ related: [generic-object-type-values-are-unknown]
 
 `GenericSymbolObjectType` was `GenericObjectType & Record<symbol, boolean | string>` and is removed. Declare it yourself if you use it:
 
-```diff
+```diff codemod
 -import type { GenericSymbolObjectType } from '@rjsf/utils';
 +import type { GenericObjectType } from '@rjsf/utils';
 +

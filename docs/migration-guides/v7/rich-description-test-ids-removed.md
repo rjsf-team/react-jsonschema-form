@@ -17,7 +17,7 @@ related: [markdown-needs-markdown-template]
 
 Markdown now renders through the `MarkdownTemplate`, see [Markdown renders only through a registered MarkdownTemplate](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/markdown-needs-markdown-template.md). The test id lives on that renderer:
 
-```diff
+```diff codemod
 -import { RichDescription } from '@rjsf/core';
 +import MarkdownTemplate from '@rjsf/core/markdown';
 
