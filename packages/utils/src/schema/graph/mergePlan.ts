@@ -32,7 +32,6 @@ import guessType from '../../guessType.ts';
 import isObject, { isSchemaObject } from '../../isObject.ts';
 import isPlainObject from '../../isPlainObject.ts';
 import logOnce from '../../logOnce.ts';
-import mergeSchemas from '../../mergeSchemas.ts';
 import { getByPath } from '../../pathUtils.ts';
 import setOwn from '../../setOwn.ts';
 import type { CustomMergeAllOf, FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../../types.ts';
@@ -722,14 +721,7 @@ function scopedPart<S extends StrictRJSFSchema>(part: Part<S>, step: string): Pa
  * schema of its own, such as a parent's `then`, rather than on the field itself
  */
 function mergeOver<S extends StrictRJSFSchema>(part: Part<S>, branch: Part<S>, nested = false): Part<S> {
-  let merged: object | boolean;
-  try {
-    merged = mergeBranchPair(part.schema, branch.schema, nested);
-  } catch {
-    // A keyword holding what no schema's does, such as an `enum` that is no list, can't be met with the other's, so
-    // the branch's keywords are laid over the field's as they stand
-    merged = mergeSchemas(part.schema, branch.schema);
-  }
+  const merged = mergeBranchPair(part.schema, branch.schema, nested);
   const schema = markedAs(schemaFrom(part.schema, merged), part.schema);
   const ownRef: unknown = Reflect.get(part.schema, RJSF_REF_KEY);
   if (ownRef !== undefined) {

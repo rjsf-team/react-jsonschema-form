@@ -224,7 +224,8 @@ function swapTupleKeys(schema: JSONSchema7Definition, toPrefixItems = false): JS
     return schema;
   }
   const { [tupleKey]: tuple, [restKey]: rest, ...others }: JSONSchema7 = schema;
-  return { ...others, [newTupleKey]: tuple, ...(rest !== undefined && { [newRestKey]: rest }) };
+  // A list beside a `prefixItems` is no schema for the items past it
+  return { ...others, [newTupleKey]: tuple, ...(rest !== undefined && !Array.isArray(rest) && { [newRestKey]: rest }) };
 }
 
 /** Returns the branch's value of a keyword both declare that the two can't be combined into, such as a `default` or a
@@ -384,6 +385,41 @@ const branchMerger = createMerger({
  *        is, rather than on the field itself
  * @returns - The schema meeting both
  */
+/** Merges the two as `branchMerger` does. A keyword holding what no schema's does, such as an `enum` that is no list,
+ * makes the library throw, so the branch's value of each such keyword is laid over the field's and the rest are merged
+ */
+function mergeReadable(own: JSONSchema7Definition, branch: JSONSchema7Definition): JSONSchema7Definition {
+  try {
+    return branchMerger.mergeSchemaDefinitions(own, branch);
+  } catch {
+    /* v8 ignore next 3 -- the library throws on no boolean; the guard exists only to narrow the type */
+    if (!isSchemaObject(own) || !isSchemaObject(branch)) {
+      return branch;
+    }
+    const only = (schema: JSONSchema7, keep: (key: string) => boolean): JSONSchema7 =>
+      Object.fromEntries(Object.entries(schema).filter(([key]) => keep(key)));
+    const unreadable = Object.keys(branch).filter((key) => {
+      try {
+        branchMerger.mergeSchemaDefinitions(
+          only(own, (other) => other === key),
+          only(branch, (other) => other === key),
+        );
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    /* v8 ignore next 3 -- every throw found is of one keyword; the guard is what ends the recursion were one not */
+    if (unreadable.length === 0) {
+      return { ...own, ...branch };
+    }
+    const readable = (key: string) => !unreadable.includes(key);
+    const merged = mergeReadable(only(own, readable), only(branch, readable));
+    // The rest of the two is `true`, no schema to lay a keyword over, where neither declares another keyword
+    return { ...(isSchemaObject(merged) && merged), ...only(branch, (key) => !readable(key)) };
+  }
+}
+
 export function mergeBranchPair(
   own: JSONSchema7Definition,
   branch: JSONSchema7Definition,
@@ -401,7 +437,7 @@ export function mergeBranchPair(
   nestedBranch = nested;
   try {
     const prefixed = Array.isArray(own.prefixItems) || Array.isArray(branch.prefixItems);
-    const merged = branchMerger.mergeSchemaDefinitions(swapTupleKeys(own), swapTupleKeys(branch));
+    const merged = mergeReadable(swapTupleKeys(own), swapTupleKeys(branch));
     if (typeof merged === 'boolean' || !Array.isArray(merged.items)) {
       return merged;
     }

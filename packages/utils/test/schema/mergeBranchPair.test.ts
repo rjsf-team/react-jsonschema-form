@@ -14,6 +14,8 @@ function retrievedProperty(schema: RJSFSchema, formData: Record<string, unknown>
 }
 
 const plain = (schema: unknown): unknown => JSON.parse(JSON.stringify(schema));
+/** A schema holding what the schema type rules out, as one a server sends can */
+const loose = (schema: object): RJSFSchema => schema;
 
 describe('a then, else, dependencies schema or chosen option met with the field as an allOf entry is', () => {
   describe('a tuple and a single items (#6020)', () => {
@@ -174,13 +176,69 @@ describe('a branch met with its field', () => {
     expect(schema).toStrictEqual(written);
   });
 
-  it.each<[string, object]>([
-    ['an enum that is no list', { enum: 'a', if: true, then: { enum: ['b'] } }],
-    ['a required that is no list', { required: true, if: true, then: { required: ['a'] } }],
-    ['a not that is null', { not: null, if: true, then: { not: {} } }],
-  ])("lays a then's keywords over the field's as they stand where one holds %s", (_, schema) => {
-    const loose: RJSFSchema = schema;
-    expect(plain(retrieved(loose, 'x'))).toMatchObject(plain(Reflect.get(schema, 'then')) ?? {});
+  it.each<[string, RJSFSchema, RJSFSchema]>([
+    ['an enum that is no list', loose({ enum: 'a' }), { enum: ['b'] }],
+    ['a required that is no list', loose({ required: true }), { required: ['a'] }],
+    ['a not that is null', loose({ not: null }), { not: {} }],
+  ])("takes a then's %s or the one beside it, and still meets the keywords beside them", (_, own, branch) => {
+    const schema: RJSFSchema = { ...own, maxLength: 5, if: true, then: { ...branch, maxLength: 9, title: 'T' } };
+    expect(plain(retrieved(schema, 'x'))).toEqual({ ...branch, maxLength: 5, title: 'T' });
+  });
+
+  it('meets the keywords of a property beside one of its that no schema holds', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { p: loose({ enum: 'a', maxLength: 5 }) },
+      maxProperties: 2,
+      if: true,
+      then: { properties: { p: { enum: ['b'], maxLength: 9 } }, maxProperties: 4 },
+    };
+    expect(plain(retrieved(schema, {}))).toMatchObject({
+      maxProperties: 2,
+      properties: { p: { enum: ['b'], maxLength: 5 } },
+    });
+  });
+
+  it("applies the if of a field and of a parent's then for it, both", () => {
+    const when = (key: string): RJSFSchema => ({
+      if: { required: ['a'] },
+      then: { properties: { [key]: { type: 'string' } } },
+    });
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { p: { type: 'object', properties: { a: { type: 'string' } }, ...when('b') } },
+      if: true,
+      then: { properties: { p: when('c') } },
+    };
+    const formData = { p: { a: 'x' } };
+    const shown = retrievedProperty(schema, formData, 'p');
+    expect(Object.keys(shown.properties ?? {})).toEqual(['a', 'b', 'c']);
+  });
+
+  it("keeps the contains of a field and of a then's, both", () => {
+    const schema: RJSFSchema = {
+      type: 'array',
+      contains: { type: 'string' },
+      if: true,
+      then: { contains: { minLength: 2 } },
+    };
+    expect(plain(retrieved(schema, ['x']))).toEqual({
+      type: 'array',
+      contains: { type: 'string' },
+      allOf: [{ contains: { minLength: 2 } }],
+    });
+  });
+
+  it("takes the branch's value of a keyword no schema holds where the two declare nothing else", () => {
+    expect(mergeBranchPair(loose({ enum: 'a' }), { enum: ['b'] })).toStrictEqual({ enum: ['b'] });
+  });
+
+  it('reads no list beside a prefixItems as the schema of the items past it', () => {
+    const own = loose({ prefixItems: [{ type: 'string' }], items: [{ type: 'number' }] });
+    expect(mergeBranchPair(own, { prefixItems: [{ minLength: 1 }], items: { type: 'null' } })).toStrictEqual({
+      prefixItems: [{ type: 'string', minLength: 1 }],
+      items: { type: 'null' },
+    });
   });
 
   it("pairs the lists at a position a tuple items and a then's prefixItems both declare", () => {
