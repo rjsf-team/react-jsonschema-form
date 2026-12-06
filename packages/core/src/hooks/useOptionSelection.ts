@@ -1,5 +1,5 @@
 import { use, useCallback, useEffect, useInsertionEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { deepEquals, isObject, logOnce, replaceEqualDeep } from '@rjsf/utils';
+import { isObject, logOnce, replaceEqualDeep } from '@rjsf/utils';
 import type { FieldPath, FormContextType, Registry, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import ShownOptionContext from '../components/fields/ShownOptionContext.ts';
@@ -44,24 +44,19 @@ interface ShownOptionState extends OptionSelectionState {
 
 const noSubscription = () => () => undefined;
 
-/** The index `SchemaField`'s `listed` options store a custom field's option at `index` of `options` under: the listed
- * one it equals, else the one listed at its place where the field doesn't offer that one, as a relabelled copy of it
- * is, else past them, for one the field offers beyond them. A cleared selection, -1, is stored as it is
+/** The index among `SchemaField`'s `listed` options of the one a custom field's `option`, at `index` of its own, is:
+ * that very option, else a copy of it, else a copy with another `title` or `description`, the one at `index` first
+ * where several fit, as options told apart only by their titles do. -1 for an option the field adds to them
  */
-function storedIndexOf(listed: readonly unknown[] | undefined, options: readonly unknown[] | undefined, index: number) {
-  if (!listed || index < 0) {
-    return index;
+function listedIndexOf(listed: readonly unknown[], option: unknown, index: number): number {
+  const same = listed.indexOf(option);
+  if (same >= 0) {
+    return same;
   }
-  const at = listed.findIndex((other) => deepEquals(other, options?.[index]));
-  if (at >= 0) {
-    return at;
+  const copied = listed.findIndex((other) => replaceEqualDeep(other, option) === other);
+  if (copied >= 0) {
+    return copied;
   }
-  const isCopy = index < listed.length && !(options ?? []).some((option) => deepEquals(option, listed[index]));
-  return isCopy ? index : listed.length + index;
-}
-
-/** Whether `option` is one of `listed`, or a copy of one with another `title` or `description` */
-function isListed(listed: readonly unknown[], option: unknown): boolean {
   const unlabelled = (schema: unknown) => {
     if (!isObject(schema)) {
       return schema;
@@ -69,14 +64,24 @@ function isListed(listed: readonly unknown[], option: unknown): boolean {
     const { title: _title, description: _description, ...rest } = schema;
     return rest;
   };
-  if (listed.includes(option)) {
-    return true;
-  }
   const given = unlabelled(option);
-  return listed.some((other) => {
+  const relabels = (other: unknown) => {
     const written = unlabelled(other);
     return replaceEqualDeep(written, given) === written;
-  });
+  };
+  return index < listed.length && relabels(listed[index]) ? index : listed.findIndex(relabels);
+}
+
+/** The index `SchemaField`'s `listed` options store a custom field's option at `index` of `options` under: the listed
+ * one it is, see `listedIndexOf()`, else past them, for one the field adds to them. A cleared selection, -1, is stored
+ * as it is
+ */
+function storedIndexOf(listed: readonly unknown[] | undefined, options: readonly unknown[] | undefined, index: number) {
+  if (!listed || index < 0) {
+    return index;
+  }
+  const at = listedIndexOf(listed, options?.[index], index);
+  return at >= 0 ? at : listed.length + index;
 }
 
 /** `useOptionSelection()` with `keepSelection()` and `editOwnProperty()`, which `SchemaField` calls from the
@@ -268,7 +273,10 @@ export default function useOptionSelection<
   // still renders and selects, is one the developer has to hear about
   const listed = above ? undefined : beside?.options;
   const unlisted = useMemo(
-    () => (isDevelopment && listed && options ? options.findIndex((option) => !isListed(listed, option)) : -1),
+    () =>
+      isDevelopment && listed && options
+        ? options.findIndex((option, index) => listedIndexOf(listed, option, index) < 0)
+        : -1,
     [listed, options],
   );
   useEffect(() => {

@@ -485,6 +485,7 @@ function MyAnyOfField(props: FieldProps & { options: RJSFSchema[] }) {
 Pass `useOptionSelection()` the options the component renders, not a subset of them: an edit inside the field records the option read from them.
 
 A custom `AnyOfField` or `OneOfField` can hide, reorder or relabel the options it is handed, and the selection still names the schema's option.
+An option it passes on is matched to the schema's option it is, or is a copy of. A copy with another `title` or `description` is matched to the option it otherwise equals, and by its place in the list where several do, so relabel options that differ only in their titles through `ui:title` in `uiSchema.anyOf` or `uiSchema.oneOf` if the field also reorders them.
 The form fills defaults, checks `ui:required` and omits extra data by the options the schema lists.
 An option the field adds to them is rendered and can be selected, but its data is treated as data of the schema's option the data matches, so that option's defaults are filled and `omitExtraData` drops the keys only the added option declares.
 In development the form logs a warning naming the field and the option.

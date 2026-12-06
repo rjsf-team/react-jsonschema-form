@@ -3653,6 +3653,50 @@ describe('option selection as form state', () => {
       expect(warnings.consoleSpy).not.toHaveBeenCalledWith(expect.stringContaining("that its schema doesn't list"));
     });
 
+    it('omits what the user types into it under liveOmit', async () => {
+      const { node, onChange } = createFormComponent({
+        schema: listOf('typed'),
+        fields: { OneOfField: InPlace },
+        initialFormData: { typed: {} },
+        omitExtraData: true,
+        liveOmit: 'onChange',
+      });
+
+      await user.type(elementOf(node, '#root_typed_e'), 'abc');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ typed: { x: 'dx' } });
+    });
+
+    it('shares the selection of relabelled copies where only titles tell the options apart', async () => {
+      function Relabelling(props: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(
+          () => props.options.map((option) => ({ ...option, title: `${option.title}!` })),
+          [props.options],
+        );
+        const beside = useShownOptionBeside(props.fieldPath);
+        return (
+          <>
+            <span id='beside'>{beside?.index}</span>
+            <MultiSchemaField {...props} options={options} />
+          </>
+        );
+      }
+      const alike = (title: string): RJSFSchema => ({ title, properties: { v: { type: 'string' } } });
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { alike: { type: 'object', oneOf: [alike('A'), alike('B'), alike('C')] } },
+        },
+        fields: { OneOfField: Relabelling },
+        initialFormData: { alike: {} },
+      });
+
+      await user.selectOptions(selectOf(node, 'root_alike__oneof_select'), 'C!');
+
+      expect(node.querySelector('#beside')).toHaveTextContent('2');
+      expect(warnings.consoleSpy).not.toHaveBeenCalledWith(expect.stringContaining("that its schema doesn't list"));
+    });
+
     it('fills and omits by the option the schema lists in its place', async () => {
       const { node, onChange, onSubmit } = createFormComponent({
         schema: listOf('filled'),
