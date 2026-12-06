@@ -318,6 +318,7 @@ function ArrayAsMultiSelect<
     name,
     onSelectChange,
     htmlName,
+    fieldPath,
   } = props;
   // A `null` held by a `type` list naming `array` is no selection, where the widget would read it as one and keep it
   // beside the option checked. Any other value that isn't an array is the one selection it holds
@@ -329,7 +330,13 @@ function ArrayAsMultiSelect<
   const itemsSchema = useMemo(() => schemaUtils.retrieveSchema(schema.items as S), [schema.items, schemaUtils]);
   // For computing `enumOptions`, fallback to the array property's uiSchema if there is no `items` schema
   // Avoids a breaking change reported in https://github.com/rjsf-team/react-jsonschema-form/issues/4985
-  const itemsUiSchema = (uiSchema?.items ?? uiSchema) as UiSchema<T[], S, F>;
+  // A multi-select has no one item to call an `items` function with, so it is called with none. Memoized since the
+  // function returns a new uiSchema each call, which the options below would be read again for
+  const itemsUiSchema = useMemo(
+    () =>
+      getItemUiSchemaForItem<T[], S, F>(uiSchema, undefined as never, 0, registry.formContext, fieldPath) ?? uiSchema,
+    [uiSchema, registry.formContext, fieldPath],
+  ) as UiSchema<T[], S, F>;
   // Memoized since tracing the entries compares each option with each written one. Matches `SchemaField`'s single
   // select, so the `ui:definitions` entries of the options and of an `items` `$ref` apply here too
   const orderedItemsUiSchema = useMemo(
