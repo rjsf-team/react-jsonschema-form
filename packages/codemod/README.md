@@ -1,0 +1,37 @@
+# @rjsf/codemod
+
+Codemods for upgrading an app to react-jsonschema-form v7. The plan and its progress are in
+[#6067](https://github.com/rjsf-team/react-jsonschema-form/issues/6067).
+
+This package is not published yet: it is `private` until its transforms cover enough of the
+[v7 upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide) to be worth running.
+
+```sh
+rjsf-codemod v7 src/                  # run every transform
+rjsf-codemod v7 src/ --only form-props
+rjsf-codemod v7 src/ --dry            # report only, change nothing
+rjsf-codemod v7 src/ --form AppForm   # also treat <AppForm> as a Form
+rjsf-codemod v7 src/ --theme mui      # the theme that renders the files
+rjsf-codemod v7 src/ --strict         # exit 1 when a file couldn't be read, parsed or written
+```
+
+Every fix and flag goes into `rjsf-v7-report.json` in the directory it is run from.
+
+Run your formatter over the changed files afterwards. A rewrite keeps the file's formatting where it can, but removing
+a prop reprints the element it was on, and a comment directly above a removed prop goes with it.
+
+## How it is built
+
+- `src/run.ts` walks the paths, runs the transforms over each file and builds the report. `src/cli.ts` is the command.
+- `src/v7/` holds the transforms, which run on [jscodeshift](https://github.com/facebook/jscodeshift). Each one is a
+  `Transform` listed in `TRANSFORMS` in `src/v7/index.ts`.
+- A transform only rewrites what it can trace to an `@rjsf/*` import in the same file, or to a component named with
+  `--form`. What it recognises and can't
+  rewrite safely it reports as `flagged` and leaves alone. Its own output is left alone too, so a second run changes
+  nothing.
+
+## Tests come from the upgrade guide
+
+A transform names the guide entries it covers in `guideFixtures`. `test/guide.test.ts` takes each of those entries'
+` ```diff codemod ` blocks and checks that the transform turns the `-` side into the `+` side and leaves the `+` side
+unchanged. The guide's blocks mostly leave out imports, so the test adds the ones in its `IMPLIED_IMPORTS` table.
