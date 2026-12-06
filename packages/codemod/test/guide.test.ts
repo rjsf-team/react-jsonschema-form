@@ -8,6 +8,7 @@ const GUIDE = join(import.meta.dirname, '../../docs/docs/migration-guides/v7');
 /** The imports a block leaves out, by the identifier that needs each one */
 const IMPLIED_IMPORTS: Record<string, string> = {
   Form: "import Form from '@rjsf/core';",
+  withTheme: "import { withTheme } from '@rjsf/core';",
 };
 
 interface Block {
@@ -37,8 +38,11 @@ const blocks: Block[] = readdirSync(GUIDE)
 /** Adds the imports a block's identifiers imply and it doesn't write, which the transforms are scoped by */
 function withImpliedImports({ before, after }: Block) {
   const prefix = Object.entries(IMPLIED_IMPORTS)
+    // Not for a name the block imports or declares itself
     .filter(
-      ([name]) => new RegExp(`\\b${name}\\b`).test(before) && !new RegExp(`import[^;]*\\b${name}\\b`).test(before),
+      ([name]) =>
+        new RegExp(`\\b${name}\\b`).test(before) &&
+        !new RegExp(`(?:import[^;]*|\\b(?:const|let|var|function|class)\\s+)\\b${name}\\b`).test(before),
     )
     .map(([, line]) => `${line}\n`)
     .join('');

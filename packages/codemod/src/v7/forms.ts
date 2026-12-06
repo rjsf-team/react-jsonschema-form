@@ -1,7 +1,7 @@
-import type { ASTPath, Collection, JSCodeshift, JSXAttribute, JSXOpeningElement } from 'jscodeshift';
+import type { Collection, JSCodeshift, JSXOpeningElement } from 'jscodeshift';
 
 /** The name of an identifier node, which the AST types as wider than a string */
-const nameOf = (node: { name?: unknown } | null | undefined): string | undefined =>
+export const nameOf = (node: { name?: unknown } | null | undefined): string | undefined =>
   typeof node?.name === 'string' ? node.name : undefined;
 
 /** Core and the themes, which are the packages that export a `Form` */
@@ -13,11 +13,11 @@ export function importsRjsf(j: JSCodeshift, root: Collection): boolean {
 }
 
 /** Whether a node is a call of one of the given local names */
-const isCallOf = (j: JSCodeshift, node: unknown, callees: ReadonlySet<string>) =>
+export const isCallOf = (j: JSCodeshift, node: unknown, callees: ReadonlySet<string>) =>
   j.CallExpression.check(node) && j.Identifier.check(node.callee) && callees.has(node.callee.name);
 
 /** The local names of the functions that return a `Form`: core's `withTheme` and a theme's `generateForm` */
-function formFactoryNames(j: JSCodeshift, root: Collection): Set<string> {
+export function formFactoryNames(j: JSCodeshift, root: Collection): Set<string> {
   const names = new Set<string>();
   root.find(j.ImportDeclaration).forEach(({ node }) => {
     const source = String(node.source.value);
@@ -65,12 +65,9 @@ const elementName = (name: JSXOpeningElement['name']): string | undefined => {
   return name.type === 'JSXIdentifier' ? name.name : undefined;
 };
 
-/** The opening element an attribute is on, and whether that element is a `Form` */
-export function elementOf(j: JSCodeshift, path: ASTPath<JSXAttribute>, forms: ReadonlySet<string>) {
-  const parent: unknown = path.parent.node;
-  const opening: JSXOpeningElement | undefined = j.JSXOpeningElement.check(parent) ? parent : undefined;
-  return { opening, isForm: opening !== undefined && forms.has(elementName(opening.name) ?? '') };
-}
+/** Whether a JSX element is a `Form` */
+export const isFormElement = (opening: JSXOpeningElement, forms: ReadonlySet<string>) =>
+  forms.has(elementName(opening.name) ?? '');
 
 /** The names a file exports a `Form` under, `default` included, so the report can say which `--form` values it needs */
 export function exportedFormNames(j: JSCodeshift, root: Collection, forms: ReadonlySet<string>): string[] {
