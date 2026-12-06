@@ -62,34 +62,30 @@ describe('a then, else, dependencies schema or chosen option met with the field 
   });
 
   describe('a property a branch declares again (#6046)', () => {
-    const under = (own: RJSFSchema, branch: RJSFSchema, data: unknown) =>
-      plain(
-        retrievedProperty(
-          {
-            type: 'object',
-            properties: { k: { type: 'string' }, p: own },
-            dependentSchemas: { k: { properties: { p: branch } } },
-          },
-          { k: '1', p: data },
-          'p',
-        ),
-      );
+    const under = (own: RJSFSchema, branch: RJSFSchema, data: unknown) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { k: { type: 'string' }, p: own },
+        dependentSchemas: { k: { properties: { p: branch } } },
+      };
+      return plain(retrieved(schema, { k: '1', p: data }).properties?.p);
+    };
 
     it('keeps the allOf entries of both', () => {
-      expect(under({ allOf: [{ required: ['a'] }] }, { allOf: [{ required: ['b'] }] }, {})).toMatchObject({
-        required: ['a', 'b'],
+      expect(under({ allOf: [{ required: ['a'] }] }, { allOf: [{ required: ['b'] }] }, {})).toEqual({
+        allOf: [{ required: ['a'] }, { required: ['b'] }],
       });
     });
 
     it('keeps the not of both', () => {
-      expect(under({ not: { required: ['a'] } }, { not: { required: ['b'] } }, { a: 1 })).toMatchObject({
+      expect(under({ not: { required: ['a'] } }, { not: { required: ['b'] } }, { a: 1 })).toEqual({
         not: { anyOf: [{ required: ['a'] }, { required: ['b'] }] },
       });
     });
 
     it('joins the lists of a dependentRequired key', () => {
-      expect(under({ dependentRequired: { x: ['a'] } }, { dependentRequired: { x: ['b'] } }, { x: 1 })).toMatchObject({
-        required: ['a', 'b'],
+      expect(under({ dependentRequired: { x: ['a'] } }, { dependentRequired: { x: ['b'] } }, { x: 1 })).toEqual({
+        dependentRequired: { x: ['a', 'b'] },
       });
     });
   });
@@ -132,6 +128,88 @@ describe('a then, else, dependencies schema or chosen option met with the field 
   });
 });
 
+describe('a branch met with its field', () => {
+  const lists = (...titles: string[]): RJSFSchema => ({ anyOf: titles.map((title) => ({ title })) });
+
+  it.each<[string, RJSFSchema, unknown]>([
+    [
+      "a then's additionalItems beside no items, whose list is paired with the field's",
+      {
+        type: 'array',
+        items: [{ type: 'string' }],
+        additionalItems: lists('a', 'b'),
+        if: true,
+        then: { additionalItems: lists('c', 'd') },
+      },
+      ['x', 'y'],
+    ],
+    [
+      "a field's additionalItems beside no items, which describes no item",
+      {
+        type: 'array',
+        additionalItems: lists('a', 'b'),
+        if: true,
+        then: { items: [{}], additionalItems: lists('c', 'd') },
+      },
+      ['x', 'y'],
+    ],
+    [
+      "a parent's then declaring a property's list",
+      {
+        type: 'object',
+        properties: { l: { type: 'array', items: [{}], additionalItems: lists('a', 'b') } },
+        if: true,
+        then: { properties: { l: { additionalItems: lists('c', 'd') } } },
+      },
+      { l: ['x', 'y'] },
+    ],
+    [
+      'a then declaring nothing for a property holding a list',
+      { type: 'object', properties: { p: lists('a', 'b') }, if: true, then: { properties: { p: {} } } },
+      { p: 'x' },
+    ],
+  ])('leaves the schema as written where it merges %s', (_, schema, formData) => {
+    const written = structuredClone(schema);
+    retrieved(schema, formData);
+    expect(schema).toStrictEqual(written);
+  });
+
+  it.each<[string, object]>([
+    ['an enum that is no list', { enum: 'a', if: true, then: { enum: ['b'] } }],
+    ['a required that is no list', { required: true, if: true, then: { required: ['a'] } }],
+    ['a not that is null', { not: null, if: true, then: { not: {} } }],
+  ])("lays a then's keywords over the field's as they stand where one holds %s", (_, schema) => {
+    const loose: RJSFSchema = schema;
+    expect(plain(retrieved(loose, 'x'))).toMatchObject(plain(Reflect.get(schema, 'then')) ?? {});
+  });
+
+  it("pairs the lists at a position a tuple items and a then's prefixItems both declare", () => {
+    const schema: RJSFSchema = {
+      type: 'array',
+      items: [
+        {
+          oneOf: [
+            { type: 'string', title: 'a' },
+            { type: 'number', title: 'b' },
+          ],
+        },
+      ],
+      if: true,
+      then: { prefixItems: [{ oneOf: [{ minLength: 1 }] }] },
+    };
+    expect(plain(retrieved(schema, ['x']))).toMatchObject({
+      prefixItems: [
+        {
+          oneOf: [
+            { type: 'string', title: 'a', minLength: 1 },
+            { type: 'number', title: 'b', minLength: 1 },
+          ],
+        },
+      ],
+    });
+  });
+});
+
 describe('mergeBranchPair()', () => {
   it.each<[string, RJSFSchema, RJSFSchema, RJSFSchema]>([
     [
@@ -168,6 +246,8 @@ describe('mergeBranchPair()', () => {
       { type: ['null', 'string'] },
     ],
     ['reads an integer as a number', { type: 'number' }, { type: 'integer' }, { type: 'integer' }],
+    ['names a type both name twice once', { type: 'integer' }, { type: ['integer', 'number'] }, { type: 'integer' }],
+    ["takes the branch's multipleOf", { multipleOf: 2 }, { multipleOf: 0.07 }, { multipleOf: 0.07 }],
     [
       'reads a number beside an integer as the integers',
       { type: 'integer' },
@@ -214,7 +294,7 @@ describe('mergeBranchPair()', () => {
       { unevaluatedProperties: false },
     ],
   ])('%s', (_, own, branch, expected) => {
-    expect(mergeBranchPair(own, branch)).toEqual(expected);
+    expect(mergeBranchPair(own, branch)).toStrictEqual(expected);
   });
 
   it("takes the branch's value of a keyword it doesn't know", () => {
@@ -263,10 +343,24 @@ describe('mergeBranchPair()', () => {
     });
   });
 
-  it('reads a schema that is false, true or null as the library does', () => {
+  it('reads a schema that is false or true as the library does', () => {
     expect(mergeBranchPair({ type: 'string' }, false)).toBe(false);
     expect(mergeBranchPair(true, { type: 'string' })).toEqual({ type: 'string' });
-    expect(mergeBranchPair({ type: 'string' }, {})).toEqual({ type: 'string' });
+  });
+
+  it('hands back a copy carrying the markers of both where one declares no keyword', () => {
+    const [ownMark, branchMark, shared] = [Symbol('own'), Symbol('branch'), Symbol('shared')];
+    const marked = (schema: RJSFSchema, marks: Record<symbol, string>): RJSFSchema => Object.assign(schema, marks);
+    const own = marked({ type: 'string' }, { [ownMark]: 'own', [shared]: 'own' });
+    const branch = marked({}, { [branchMark]: 'branch', [shared]: 'branch' });
+    const met = mergeBranchPair(own, branch);
+    expect(met).not.toBe(own);
+    expect(met).toStrictEqual(
+      marked({ type: 'string' }, { [ownMark]: 'own', [branchMark]: 'branch', [shared]: 'branch' }),
+    );
+    expect(mergeBranchPair(branch, own)).toStrictEqual(
+      marked({ type: 'string' }, { [ownMark]: 'own', [branchMark]: 'branch', [shared]: 'own' }),
+    );
   });
 
   describe('items', () => {
@@ -279,6 +373,24 @@ describe('mergeBranchPair()', () => {
         { items: { type: 'string', minLength: 1 } },
       ],
       ['keeps a single items beside one allowing any item', { items: {} }, { items: true }, { items: true }],
+      [
+        'keeps the rest of an empty tuple',
+        { items: [], additionalItems: string },
+        { items: [] },
+        { items: [], additionalItems: string },
+      ],
+      [
+        'keeps an empty tuple closed beside a single items',
+        { items: [], additionalItems: false },
+        { items: string },
+        { items: [], additionalItems: false },
+      ],
+      [
+        'declares no items where neither describes an item',
+        { additionalItems: string },
+        { additionalItems: false },
+        {},
+      ],
       [
         "takes a branch's items beside an additionalItems describing no item",
         { additionalItems: false },
@@ -334,7 +446,7 @@ describe('mergeBranchPair()', () => {
         { prefixItems: [{ type: 'string', minLength: 1 }], items: { minLength: 1 } },
       ],
     ])('%s', (_, own, branch, expected) => {
-      expect(mergeBranchPair(own, branch)).toEqual(expected);
+      expect(mergeBranchPair(own, branch)).toStrictEqual(expected);
     });
 
     it("reads the field's unevaluatedItems as its rest only where the branch sits in a schema of its own", () => {

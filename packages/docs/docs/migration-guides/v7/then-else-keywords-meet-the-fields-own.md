@@ -10,7 +10,7 @@ related: [then-else-tuple-meets-field-tuple-by-position, then-else-option-list-m
 
 ## Detect
 
-- In your schema: a field declaring a bound, such as `minimum`, `maximum`, `minLength`, `maxLength`, `minItems`, `maxItems`, `multipleOf` or `pattern`, that a `then`, `else` or `dependencies` schema declares again with a looser value, on the field or on a parent object, as `then: { properties: { seats: { maximum: 500 } } }` for a field declaring `maximum: 10`.
+- In your schema: a field declaring a bound, such as `minimum`, `maximum`, `minLength`, `maxLength`, `minItems`, `maxItems` or `pattern`, that a `then`, `else` or `dependencies` schema declares again with a looser value, on the field or on a parent object, as `then: { properties: { seats: { maximum: 500 } } }` for a field declaring `maximum: 10`.
 - In your schema: a field declaring an `enum` that a branch declares again with a value the field's own leaves out.
 - In your schema: a field declaring a `type` that a branch widens, as `then: { type: ['string', 'null'] }` for a field declaring `type: 'string'`.
 - In your schema: a field declaring a `not`, an `allOf`, a `dependencies` or `dependentRequired` entry or a `uniqueItems` that a branch declares again.
@@ -23,14 +23,14 @@ related: [then-else-tuple-meets-field-tuple-by-position, then-else-option-list-m
 
 Before, a keyword the branch declared replaced the one the field declared, so the form rendered and validated live against the branch's alone, though a validator given the schema applies both. Now the two are met keyword by keyword, as two entries of an `allOf` are:
 
-- A bound keeps the stricter value. Two `pattern`s both hold, a `multipleOf` is a multiple of both, and `uniqueItems` holds where either asks for it.
+- A bound keeps the stricter value. Two `pattern`s both hold, and `uniqueItems` holds where either asks for it.
 - An `enum` keeps the values both list, in the branch's order.
 - A `type` keeps the types both name.
 - A `not`, the entries of an `allOf` and the entries of `dependencies` and `dependentRequired` of both are kept.
 - One `items` schema is met with each position of the other side's tuple and describes the items past it. A tuple under `items` and one under `prefixItems` are met into one `prefixItems` tuple.
 - A tuple an option merged beside `dependencies` declares is met with the field's own position by position, as [a `then`'s is](./then-else-tuple-meets-field-tuple-by-position.md).
 
-A branch still changes what it is declared to change. Its `title`, `description`, `default`, `examples`, `readOnly` and `writeOnly` win, as do its `const` and `format`. Its `type` or `enum` stands where it shares nothing with the field's. A property it adds is rendered where the field's `additionalProperties` is `false`. Its `anyOf` or `oneOf` is [merged with the field's](./then-else-option-list-merges-with-field-options.md) as before.
+A branch still changes what it is declared to change. Its `title`, `description`, `default`, `examples`, `readOnly` and `writeOnly` win, as do its `const`, `format` and `multipleOf`. Its `type` or `enum` stands where it shares nothing with the field's. A property it adds is rendered where the field's `additionalProperties` is `false`. Its `anyOf` or `oneOf` is [merged with the field's](./then-else-option-list-merges-with-field-options.md) as before.
 
 With this schema and the form data `{ plan: 'pro' }`, `seats` took up to 500 and offered no error at 200, which the validator rejected on submit. It now keeps `maximum: 10`:
 

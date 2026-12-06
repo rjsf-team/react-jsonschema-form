@@ -32,6 +32,7 @@ import guessType from '../../guessType.ts';
 import isObject, { isSchemaObject } from '../../isObject.ts';
 import isPlainObject from '../../isPlainObject.ts';
 import logOnce from '../../logOnce.ts';
+import mergeSchemas from '../../mergeSchemas.ts';
 import { getByPath } from '../../pathUtils.ts';
 import setOwn from '../../setOwn.ts';
 import type { CustomMergeAllOf, FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../../types.ts';
@@ -721,7 +722,14 @@ function scopedPart<S extends StrictRJSFSchema>(part: Part<S>, step: string): Pa
  * schema of its own, such as a parent's `then`, rather than on the field itself
  */
 function mergeOver<S extends StrictRJSFSchema>(part: Part<S>, branch: Part<S>, nested = false): Part<S> {
-  const merged = mergeBranchPair(part.schema, branch.schema, nested);
+  let merged: object | boolean;
+  try {
+    merged = mergeBranchPair(part.schema, branch.schema, nested);
+  } catch {
+    // A keyword holding what no schema's does, such as an `enum` that is no list, can't be met with the other's, so
+    // the branch's keywords are laid over the field's as they stand
+    merged = mergeSchemas(part.schema, branch.schema);
+  }
   const schema = markedAs(schemaFrom(part.schema, merged), part.schema);
   const ownRef: unknown = Reflect.get(part.schema, RJSF_REF_KEY);
   if (ownRef !== undefined) {
@@ -1967,7 +1975,14 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       const [subschema, declared, mergedSubschema] = [holder, other, mergedHolder].map((schema): unknown =>
         Reflect.get(schema, key),
       );
-      if (isObject(subschema) && isObject(declared) && isObject(mergedSubschema)) {
+      // A subschema that is one side's own, where the other's describes nothing, was built from no pair to set a list on
+      if (
+        isObject(subschema) &&
+        isObject(declared) &&
+        isObject(mergedSubschema) &&
+        mergedSubschema !== subschema &&
+        mergedSubschema !== declared
+      ) {
         this.mergeListsOver(subschema, declared, mergedSubschema, () => [
           declared,
           ...ownAllOf([subschema, declared]).filter(isObject),
@@ -1993,13 +2008,12 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     ]) {
       meet(own, branch, merged, keyword);
     }
-    for (const keyword of [ITEMS_KEY, PREFIX_ITEMS_KEY]) {
-      const [ownTuple, branchTuple, tuple] = [own, branch, merged].map((schema): unknown =>
-        Reflect.get(schema, keyword),
-      );
-      if (Array.isArray(ownTuple) && Array.isArray(branchTuple) && Array.isArray(tuple)) {
-        tuple.forEach((_, at) => meet(ownTuple, branchTuple, tuple, String(at)));
-      }
+    // The tuple of each, under either keyword, as one declaring `items` meets one declaring `prefixItems`
+    const [ownTuple, branchTuple, tuple] = [own, branch, merged].map((schema) =>
+      [ITEMS_KEY, PREFIX_ITEMS_KEY].map((keyword): unknown => Reflect.get(schema, keyword)).find(Array.isArray),
+    );
+    if (ownTuple && branchTuple && tuple) {
+      tuple.forEach((_, at) => meet(ownTuple, branchTuple, tuple, String(at)));
     }
   }
 

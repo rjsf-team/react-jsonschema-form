@@ -283,8 +283,8 @@ const branchMerger = createMerger({
       type Dependencies = Record<string, JSONSchema7Definition | string[]>;
       return branchMerger.mergeDependencies(own as Dependencies, branch as Dependencies);
     }
-    // An `unevaluatedItems` sees what the schema beside it evaluates, so a branch on the field itself replaces the
-    // field's, while one declared in a schema of its own, which sees none of the field's items, is met with it
+    // An `unevaluatedItems` sees what the schema beside it evaluates, so that of a branch on the field itself is laid
+    // over the field's, while one declared in a schema of its own, which sees none of the field's items, is met with it
     const meets =
       key === 'unevaluatedItems' ? nestedBranch : key === 'unevaluatedProperties' && isObject(own) && isObject(branch);
     return meets
@@ -306,10 +306,11 @@ const branchMerger = createMerger({
         const other = type === 'number' ? 'integer' : type === 'integer' && 'number';
         return other && types.includes(other) ? (['integer'] as const) : [];
       });
-      if (shared.length === 0) {
+      const [first, ...others] = new Set(shared);
+      if (first === undefined) {
         return branch;
       }
-      return shared.length === 1 ? shared[0] : shared;
+      return others.length === 0 ? first : [first, ...others];
     },
     enum: (own, branch) => {
       const shared = branch.filter((value) => own.some((other) => compareSchemaValues(value, other) === 0));
@@ -318,6 +319,8 @@ const branchMerger = createMerger({
     // The lists both hold are merged by the plan, which knows what closes a pair, see `mergeOptionLists()`
     anyOf: branchWins,
     oneOf: branchWins,
+    // The library's least common multiple never ends for a value that is no finite decimal
+    multipleOf: branchWins,
     examples: branchWins,
     readOnly: branchWins,
     writeOnly: branchWins,
@@ -344,13 +347,18 @@ const branchMerger = createMerger({
       ITEMS_ASSIGNER_KEYS,
       (target, own, branch) => {
         const [field, other] = [itemsOf(own, nestedBranch), itemsOf(branch, true)];
-        const length = Math.max(field.tuple?.length ?? 0, other.tuple?.length ?? 0);
-        const rest = metWhereDeclared(field.rest, other.rest);
-        const closes = field.aligned === false || other.aligned === false;
         Reflect.deleteProperty(target, 'additionalItems');
-        if (length === 0) {
-          return Object.assign(target, { items: metWhereDeclared(field.single, other.single) });
+        if (!field.tuple && !other.tuple) {
+          const single = metWhereDeclared(field.single, other.single);
+          Reflect.deleteProperty(target, 'items');
+          return single === undefined ? target : Object.assign(target, { items: single });
         }
+        const length = Math.max(field.tuple?.length ?? 0, other.tuple?.length ?? 0);
+        // A branch's `additionalItems` schema beside no `items` describes no item of its own, and is met with the
+        // field's for the options the two offer
+        const lone = branch.items === undefined && isSchemaObject(branch.additionalItems);
+        const rest = metWhereDeclared(field.rest, lone ? branch.additionalItems : other.rest);
+        const closes = field.aligned === false || other.aligned === false;
         const items = Array.from({ length }, (_, index) => metWhereDeclared(field.at(index), other.at(index)));
         const additionalItems = closes ? false : rest;
         return Object.assign(target, { items }, additionalItems !== undefined && { additionalItems });
@@ -365,9 +373,10 @@ const branchMerger = createMerger({
  * keyword as the entries of an `allOf` are, so a bound keeps the stricter, the `required` of both hold, a tuple is met
  * position by position, and a `not`, an `allOf` and the dependencies of both are kept. What tells the two apart from
  * `allOf` entries is that a branch is declared to change the field: its annotations win, as does a keyword of its the
- * field's can't be combined with, such as a `const`, a `format` or a `type` sharing none with the field's. A key one
- * declares stays where the other's `additionalProperties` rejects it, since the form renders what a branch adds.
- * An `anyOf` or `oneOf` both hold is the branch's, see `mergeOptionLists()` for the merge of the two.
+ * field's can't be combined with, such as a `const`, a `format`, a `multipleOf` or a `type` sharing none with the
+ * field's. A key one declares stays where the other's `additionalProperties` rejects it, since the form renders what a
+ * branch adds. An `anyOf` or `oneOf` both hold is the branch's, see `mergeOptionLists()` for the merge of the two.
+ * Neither schema is changed, and where one declares no keyword the result is still a new object.
  *
  * @param own - The field's schema
  * @param branch - The schema the branch declares for it
@@ -382,6 +391,11 @@ export function mergeBranchPair(
 ): JSONSchema7Definition {
   if (!isSchemaObject(own) || !isSchemaObject(branch)) {
     return branchMerger.mergeSchemaDefinitions(own, branch);
+  }
+  // One declaring no keyword adds only the markers it carries, which the library, reading it as allowing anything,
+  // would drop by handing back the other itself
+  if (Object.keys(own).length === 0 || Object.keys(branch).length === 0) {
+    return { ...own, ...branch };
   }
   const outer = nestedBranch;
   nestedBranch = nested;
