@@ -3739,6 +3739,53 @@ describe('option selection as form state', () => {
       expect(onChange.mock.lastCall?.[0].formData).toEqual({ moved: { y: 'abc' } });
     });
 
+    it.each<[string, (options: RJSFSchema[]) => RJSFSchema[], string, number]>([
+      ['after the listed one', (options) => [...options, { ...options[0], title: 'Alias' }], 'Alias', 2],
+      ['before the listed one', (options) => [options[0], { ...options[1], title: 'Alias' }, options[1]], 'B', 1],
+    ])(
+      'selects an option offered twice under another title %s, storing the relabelled one as added',
+      async (_where, offer, pick, added) => {
+        function Twice(props: FieldProps & { options: RJSFSchema[] }) {
+          const options = useMemo(() => offer(props.options), [props.options]);
+          return <MultiSchemaField {...props} options={options} />;
+        }
+        const { node } = createFormComponent({
+          schema: listOf('twice'),
+          fields: { OneOfField: Twice },
+          initialFormData: { twice: {} },
+        });
+        const select = selectOf(node, 'root_twice__oneof_select');
+
+        await user.selectOptions(select, pick);
+
+        expect(select.selectedOptions[0]).toHaveTextContent(pick);
+        expect(warnings.consoleSpy).toHaveBeenCalledWith(expect.stringContaining(unlistedWarning('twice', added)));
+      },
+    );
+
+    it('warns once for the keys of an additionalProperties entry', () => {
+      createFormComponent({
+        schema: {
+          type: 'object',
+          additionalProperties: {
+            type: 'object',
+            oneOf: [
+              { title: 'A', properties: { x: { type: 'string' } } },
+              { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] },
+            ],
+          },
+        },
+        fields: { OneOfField: InPlace },
+        initialFormData: { k1: {}, k2: {}, k3: {} },
+      });
+
+      const logged = warnings.consoleSpy.mock.calls
+        .map(([message]) => String(message))
+        .filter((message) => message.includes("that its schema doesn't list"));
+      expect(logged).toHaveLength(1);
+      expect(logged[0]).toContain('field "root_{}" ({}) renders an option');
+    });
+
     it('keeps what the user types into it under liveOmit (#6001)', async () => {
       const { node, onChange } = createFormComponent({
         schema: listOf('typed'),
@@ -3855,6 +3902,47 @@ describe('option selection as form state', () => {
         expect(onSubmit.mock.lastCall?.[0].formData).toEqual({ annotated: { y: 'abc' } });
       },
     );
+
+    it("drops the first render's default on a switch among copies translating their properties' titles", async () => {
+      function Translating(props: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(
+          () =>
+            props.options.map((option) => ({
+              ...option,
+              properties: Object.fromEntries(
+                Object.entries(option.properties ?? {}).map(([key, property]) => [
+                  key,
+                  typeof property === 'object' ? { ...property, title: `${property.title ?? key} (fr)` } : property,
+                ]),
+              ),
+            })),
+          [props.options],
+        );
+        return <MultiSchemaField {...props} options={options} />;
+      }
+      const { node, onChange } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: {
+            translated: {
+              type: 'object',
+              oneOf: [
+                { title: 'A', properties: { x: { type: 'string', default: 'dx' } } },
+                { title: 'B', properties: { y: { type: 'string', title: 'Y' } }, required: ['y'] },
+              ],
+            },
+          },
+        },
+        fields: { OneOfField: Translating },
+        initialFormData: { translated: {} },
+      });
+
+      await user.selectOptions(selectOf(node, 'root_translated__oneof_select'), 'B');
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ translated: {} });
+      await user.type(elementOf(node, '#root_translated_y'), 'abc');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ translated: { y: 'abc' } });
+    });
 
     it('shares the selection of relabelled copies where only titles tell the options apart', async () => {
       function Relabelling(props: FieldProps & { options: RJSFSchema[] }) {
