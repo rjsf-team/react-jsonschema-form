@@ -1,4 +1,4 @@
-import type { RJSFSchema, RJSFValidationError, UiSchema } from '@rjsf/utils';
+import type { RJSFSchema, RJSFValidationError, UiSchema, ValidatorType } from '@rjsf/utils';
 import { customizeValidator } from '@rjsf/validator-ajv8';
 import { userEvent } from '@testing-library/user-event';
 
@@ -18,9 +18,9 @@ function renderedLabel(node: Element, id: string): string {
 }
 
 /** Renders the form, submits it and returns the errors it hands `onError` */
-async function submittedErrors(props: Omit<NoValFormProps, 'onError'>) {
+async function submittedErrors(props: Omit<NoValFormProps, 'onError'>, validator?: ValidatorType) {
   const onError = vi.fn<(errors: RJSFValidationError[]) => void>();
-  const { node } = createFormComponent({ ...props, onError });
+  const { node } = createFormComponent({ ...props, onError }, validator);
   await submitForm(node, user);
   expect(onError).toHaveBeenCalledTimes(1);
   return { node, errors: onError.mock.lastCall?.[0] ?? [] };
@@ -399,26 +399,28 @@ describe('an error is titled by what only the form knows of its field', () => {
   });
 
   it('takes the ui:title a function items uiSchema reads off the data the form shows, not a copy the validator coerced', async () => {
-    const { node, errors } = await submittedErrors({
-      schema: {
-        type: 'object',
-        properties: {
-          arr: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: { count: { type: 'number' }, name: { type: 'string', minLength: 3 } },
+    const { node, errors } = await submittedErrors(
+      {
+        schema: {
+          type: 'object',
+          properties: {
+            arr: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: { count: { type: 'number' }, name: { type: 'string', minLength: 3 } },
+              },
             },
           },
         },
+        initialFormData: { arr: [{ count: '1', name: 'x' }] },
+        uiSchema: {
+          arr: { items: (item: { count?: unknown }) => ({ name: { 'ui:title': `Name of a ${typeof item.count}` } }) },
+        },
+        noHtml5Validate: true,
       },
-      initialFormData: { arr: [{ count: '1', name: 'x' }] },
-      validator: customizeValidator({ ajvOptionsOverrides: { coerceTypes: true } }),
-      uiSchema: {
-        arr: { items: (item: { count?: unknown }) => ({ name: { 'ui:title': `Name of a ${typeof item.count}` } }) },
-      },
-      noHtml5Validate: true,
-    });
+      customizeValidator({ ajvOptionsOverrides: { coerceTypes: true } }),
+    );
     const named = errors.filter((error) => error.property === '.arr.0.name');
     expect(named).not.toEqual([]);
     expect(renderedLabel(node, 'root_arr_0_name')).toBe('Name of a string');
