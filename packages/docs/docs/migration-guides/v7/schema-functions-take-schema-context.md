@@ -66,9 +66,9 @@ Double-check `retrieveSchema()`: a v6 call passing `resolveAnyOfOrOneOfRefs` pas
 
 `createSchemaUtils()` and `SchemaUtilsType.doesSchemaUtilsDiffer()` take a `SchemaContext` and the `rootSchema`:
 
-```diff
+```diff codemod
 -const schemaUtils = createSchemaUtils(validator, rootSchema, defaultFormStateBehavior, customMergeAllOf);
-+const schemaUtils = createSchemaUtils({ validator, defaultFormStateBehavior, customMergeAllOf }, rootSchema);
++const schemaUtils = createSchemaUtils({ validator, customMergeAllOf, defaultFormStateBehavior }, rootSchema);
 ```
 
 [`setWarningOptions()`](../../api-reference/utility-functions.md#setwarningoptions) can make the `create-schema-utils-validator-arg` warning throw.

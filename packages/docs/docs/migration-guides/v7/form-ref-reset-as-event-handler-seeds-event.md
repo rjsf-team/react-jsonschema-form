@@ -19,11 +19,14 @@ related: [reset-goes-back-to-the-seed]
 
 Wrap it, so it is called with no argument:
 
-```diff
--<button type='button' onClick={formRef.current?.reset}>
-+<button type='button' onClick={() => formRef.current?.reset()}>
-   Reset
- </button>
+```diff codemod
+ <>
+   <Form ref={formRef} schema={schema} validator={validator} />
+-  <button type='button' onClick={formRef.current?.reset}>
++  <button type='button' onClick={() => formRef.current?.reset()}>
+     Reset
+   </button>
+ </>
 ```
 
 ## Verify
