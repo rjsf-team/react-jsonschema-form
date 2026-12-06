@@ -1076,6 +1076,27 @@ describe('BooleanField', () => {
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ formData: false }), 'root');
   });
 
+  it.each<[string, RJSFSchema, UiSchema]>([
+    ['a discriminator', { discriminator: { propertyName: 'kind' } }, {}],
+    ['a ui:optionsSchemaSelector', {}, { 'ui:optionsSchemaSelector': 'kind' }],
+  ])(
+    'should select the constant where the options declare the property %s names (#6086)',
+    async (_, selector, uiSchema) => {
+      const option = (value: boolean, kind: string): RJSFSchema => ({
+        const: value,
+        title: kind,
+        properties: { kind: { const: kind } },
+      });
+      const { node, onChange } = createFormComponent({
+        schema: { type: 'boolean', ...selector, oneOf: [option(true, 'A'), option(false, 'B')] },
+        uiSchema: { 'ui:widget': 'select', ...uiSchema },
+      });
+
+      await user.selectOptions(rootSelect(node), 'B');
+      expectToHaveBeenCalledWithFormData(onChange, false, 'root');
+    },
+  );
+
   describe('an enum beside constant options', () => {
     it('should offer every constant option, leaving one the enum excludes to validation', () => {
       const { node } = createFormComponent({

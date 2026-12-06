@@ -11,6 +11,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 - Fix a multi-select, `checkboxes` included, offering an option its items' `if`/`then`/`else` rejects for that value with `false`, another `const`, a `not` naming the value, or a `oneOf` narrowing an `anyOf` list ([#6088](https://github.com/rjsf-team/react-jsonschema-form/pull/6088), [#6054](https://github.com/rjsf-team/react-jsonschema-form/issues/6054))
 - Fix a multi-select, `checkboxes` included, ignoring `ui:enumDisabled`, `ui:optgroups` and the other options a function `items` uiSchema returns or the first entry of a list one holds; to render, the function is called with no item data ([#6090](https://github.com/rjsf-team/react-jsonschema-form/pull/6090), [#6062](https://github.com/rjsf-team/react-jsonschema-form/issues/6062))
+- **BREAKING CHANGE:** Fix a select or multi-select of constants under a `discriminator` or `ui:optionsSchemaSelector` storing that property's value, which the schema rejects; each stores the option's constant, which `ui:enumDisabled` and `ui:optgroups` now name. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/select-of-object-constants-stores-the-constant) ([#6094](https://github.com/rjsf-team/react-jsonschema-form/pull/6094), [#6086](https://github.com/rjsf-team/react-jsonschema-form/issues/6086))
 
 # 7.0.0-beta.3
 

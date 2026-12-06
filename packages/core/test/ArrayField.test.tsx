@@ -2105,12 +2105,12 @@ describe('ArrayField', () => {
 
         expect(optionLabels()).toEqual(['a', 'b']);
       });
-      it('offers an option whose branch adds an anyOf a ui:optionsSchemaSelector reads no values from', () => {
+      it('offers an option whose branch adds an anyOf of no constants under a ui:optionsSchemaSelector', () => {
         const option = (k: string): RJSFSchema => ({ const: { k }, title: k, properties: { k: { const: k } } });
         createFormComponent({
           schema: langsOf({
             oneOf: [option('a'), option('b')],
-            if: { const: 'a' },
+            if: { const: { k: 'a' } },
             then: { anyOf: [{ minLength: 1 }, { pattern: 'z' }] },
           }),
           uiSchema: { langs: { items: { 'ui:optionsSchemaSelector': 'k' } } },
@@ -2118,19 +2118,71 @@ describe('ArrayField', () => {
 
         expect(optionLabels()).toEqual(['a', 'b']);
       });
-      // The selector's value is checked in place of the item's, which no `const`, `not` or `false` of the items is about
-      it.each<[string, RJSFSchema]>([
-        ['false', { if: { properties: { k: { const: 'a' } } }, then: false }],
-        ['a not of the value the selector reads', { not: { const: 'a' } }],
-        ['a const', { if: { properties: { k: { const: 'a' } } }, then: { const: { k: 'a' } } }],
-      ])('offers the options a ui:optionsSchemaSelector reads where the items hold %s', (_, rule) => {
+      describe('of object constants declaring the property a selector names (#6086)', () => {
         const option = (k: string): RJSFSchema => ({ const: { k }, title: k, properties: { k: { const: k } } });
-        createFormComponent({
-          schema: langsOf({ oneOf: [option('a'), option('b')], ...rule }),
-          uiSchema: { langs: { items: { 'ui:optionsSchemaSelector': 'k' } } },
-        });
+        const oneOf = [option('a'), option('b')];
+        const discriminated = { discriminator: { propertyName: 'k' }, oneOf };
+        const cases: [string, RJSFSchema, UiSchema][] = [
+          ['a ui:optionsSchemaSelector', { oneOf }, { 'ui:optionsSchemaSelector': 'k' }],
+          ['a discriminator', discriminated, {}],
+        ];
 
-        expect(optionLabels()).toEqual(['a', 'b']);
+        it.each(cases)(
+          'stores the constant of the option picked under %s, which is valid',
+          async (_, items, uiSchema) => {
+            const { node, onChange, onSubmit, onError } = createFormComponent({
+              schema: langsOf(items),
+              uiSchema: { langs: { items: uiSchema } },
+            });
+
+            await user.selectOptions(screen.getByRole('listbox'), 'a');
+            expectToHaveBeenCalledWithFormData(onChange, { langs: [{ k: 'a' }] }, 'root_langs');
+            expect(screen.getByRole<HTMLOptionElement>('option', { name: 'a' }).selected).toBe(true);
+
+            await submitForm(node, user);
+            expect(onError).not.toHaveBeenCalled();
+            expectToHaveBeenCalledWithFormData(onSubmit, { langs: [{ k: 'a' }] }, true);
+          },
+        );
+        it.each(cases)('disables the option a ui:enumDisabled names by its constant under %s', (_, items, uiSchema) => {
+          createFormComponent({
+            schema: langsOf(items),
+            uiSchema: { langs: { items: { ...uiSchema, 'ui:enumDisabled': [{ k: 'a' }] } } },
+          });
+
+          expect(screen.getByRole('option', { name: 'a' })).toBeDisabled();
+          expect(screen.getByRole('option', { name: 'b' })).toBeEnabled();
+        });
+        // The option's constant is the item, so the items' `const`, `not` and `false` are checked against it, not against
+        // the value the selector reads
+        it.each<[string, RJSFSchema, string[]]>([
+          ['false', { if: { properties: { k: { const: 'a' } } }, then: false }, ['b']],
+          ['a not of the value the selector reads', { not: { const: 'a' } }, ['a', 'b']],
+          ['a const', { if: { properties: { k: { const: 'a' } } }, then: { const: { k: 'a' } } }, ['a', 'b']],
+        ])(
+          'offers the options the items accept under a ui:optionsSchemaSelector where they hold %s',
+          (_, rule, offered) => {
+            createFormComponent({
+              schema: langsOf({ oneOf, ...rule }),
+              uiSchema: { langs: { items: { 'ui:optionsSchemaSelector': 'k' } } },
+            });
+
+            expect(optionLabels()).toEqual(offered);
+          },
+        );
+        it('offers only the options the items accept under a discriminator', () => {
+          createFormComponent({ schema: langsOf({ ...discriminated, if: { const: { k: 'b' } }, then: false }) });
+
+          expect(optionLabels()).toEqual(['a']);
+        });
+        it.each(cases)('offers the anyOf options beside a oneOf holding true under %s', (_, items, uiSchema) => {
+          createFormComponent({
+            schema: langsOf({ ...items, anyOf: oneOf, oneOf: [true] }),
+            uiSchema: { langs: { items: uiSchema } },
+          });
+
+          expect(optionLabels()).toEqual(['a', 'b']);
+        });
       });
       it('offers an option whose branch adds an anyOf that lists no values', () => {
         createFormComponent({
