@@ -1,7 +1,7 @@
 import type { RJSFSchema } from '@rjsf/utils';
 import { userEvent } from '@testing-library/user-event';
 
-import { createFormComponent, elementOf, errorListMessages } from './testUtils.tsx';
+import { createFormComponent, elementOf, errorListMessages, expectToHaveBeenCalledWithFormData } from './testUtils.tsx';
 
 const user = userEvent.setup();
 
@@ -32,7 +32,7 @@ describe('a field under a then that declares a keyword of its own again', () => 
     expect(errorListMessages(node)).toEqual(['.seats must be multiple of 6']);
   });
 
-  it("offers the then's enum as it lists it, which its ui:enumNames name by position", () => {
+  it("offers the then's enum as it lists it, each value under the ui:enumNames entry at its position", async () => {
     const schema: RJSFSchema = {
       type: 'object',
       properties: { kind: { type: 'string' }, size: { type: 'string', enum: ['S', 'M', 'L'] } },
@@ -40,9 +40,27 @@ describe('a field under a then that declares a keyword of its own again', () => 
       then: { properties: { size: { enum: ['L', 'M', 'XL'] } } },
     };
     const uiSchema = { size: { 'ui:enumNames': ['Large', 'Medium', 'Extra large'] } };
-    const { node } = createFormComponent({ schema, uiSchema, formData: { kind: 'big' } });
-    const offered = [...node.querySelectorAll('#root_size option')].map((option) => option.textContent);
-    expect(offered.filter((text) => text !== '')).toEqual(['Large', 'Medium', 'Extra large']);
+    const { node, onChange } = createFormComponent({ schema, uiSchema, formData: { kind: 'big' } });
+    const select = elementOf(node, '#root_size');
+    await user.selectOptions(select, 'Large');
+    expectToHaveBeenCalledWithFormData(onChange, { kind: 'big', size: 'L' }, 'root_size');
+    await user.selectOptions(select, 'Extra large');
+    expectToHaveBeenCalledWithFormData(onChange, { kind: 'big', size: 'XL' }, 'root_size');
+  });
+
+  it("renders each row of an array from what the field's items and a then's tuple both declare for it", () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { kind: { type: 'string' }, list: { type: 'array', items: { type: 'string', enum: ['a', 'b'] } } },
+      ...whenBig,
+      then: { properties: { list: { items: [{ title: 'First' }], additionalItems: { title: 'Extra' } } } },
+    };
+    const { node } = createFormComponent({ schema, formData: { kind: 'big', list: ['a', 'b'] } });
+    const rows = ['#root_list_0', '#root_list_1'].map((id) => elementOf(node, id));
+    expect(rows.map((row) => row.tagName)).toEqual(['SELECT', 'SELECT']);
+    const labels = rows.map((row) => node.querySelector(`label[for="${row.id}"]`));
+    expect(labels[0]).toHaveTextContent(/^First/);
+    expect(labels[1]).toHaveTextContent(/^Extra/);
   });
 
   it("takes the then's title and default", () => {

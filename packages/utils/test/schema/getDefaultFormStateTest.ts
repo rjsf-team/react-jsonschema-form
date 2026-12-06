@@ -18096,7 +18096,7 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
         ).toEqual([{ a: 1 }, { a: 1 }]);
       });
 
-      it("keeps a draft-07 tuple's positions off the defaults of a single items its allOf declares", () => {
+      it("fills a draft-07 tuple's positions with the default of a single items its allOf declares, which describes every item", () => {
         const schema: RJSFSchema = {
           type: 'array',
           items: [{ type: 'string' }],
@@ -18104,10 +18104,7 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           allOf: [{ items: { type: 'string', default: 'z' } }],
           minItems: 2,
         };
-        expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual([
-          undefined,
-          'q',
-        ]);
+        expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual(['z', 'q']);
       });
 
       it('fills no prefixItems position at or past a false one, which allows no item', () => {

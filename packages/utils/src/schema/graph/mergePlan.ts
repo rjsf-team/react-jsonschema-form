@@ -2489,10 +2489,53 @@ export function seedsAt<S extends StrictRJSFSchema = RJSFSchema>(
   });
 }
 
+/** The tuple `chain` declares, under `prefixItems` or a list `items`: its keyword, the keyword of the items past it,
+ * its length and the scope it is declared in
+ */
+function tupleOf<S extends StrictRJSFSchema>(chain: Keywords<S>) {
+  for (const [keyword, restKey] of [
+    [PREFIX_ITEMS_KEY, ITEMS_KEY],
+    [ITEMS_KEY, ADDITIONAL_ITEMS_KEY],
+  ]) {
+    const provider = chain.get(keyword);
+    const tuple: unknown = provider && Reflect.get(provider.node.raw, keyword);
+    if (Array.isArray(tuple)) {
+      return { keyword, restKey, length: tuple.length, scope: provider?.scope ?? [] };
+    }
+  }
+  return undefined;
+}
+
+/** Returns the seeds of the one `items` schema of a chain declaring no tuple, which describes every item, so each
+ * position of another's tuple and the items past them, as `mergeBranchPair()` meets it there
+ */
+function singleSeeds<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, chain: Keywords<S>): Seed[] {
+  const single: unknown = Reflect.get(chain.get(ITEMS_KEY)?.node.raw ?? {}, ITEMS_KEY);
+  return isObject(single) ? seedsAt({ graph, chains: [chain] }, ITEMS_KEY) : [];
+}
+
+/** Returns the seeds of the items past a tuple: what each chain declares for the items past its own, or for every item
+ * where it declares no tuple, else its `additionalItems`, which a branch declaring no `items` is met with the field's by
+ *
+ * @param seeding - The array field's graph and chains
+ * @returns - The seeds of an item past the tuple, in merge order
+ */
+export function restSeeds<S extends StrictRJSFSchema = RJSFSchema>({ graph, chains }: Seeding<S>): Seed[] {
+  return chains.flatMap((chain) => {
+    const tuple = tupleOf(chain);
+    const own = { graph, chains: [chain] };
+    if (tuple) {
+      return seedsAt(own, tuple.restKey);
+    }
+    const single = singleSeeds(graph, chain);
+    return single.length > 0 ? single : seedsAt(own, ADDITIONAL_ITEMS_KEY);
+  });
+}
+
 /** Returns the seeds of a tuple's item at `index`: under `prefixItems`, or under `items` in a chain that holds a list
  * there, and past a chain's tuple what it declares for the items past it, as `mergeListsOver()` fills that position:
  * a branch's `unevaluatedItems` where it declares neither, and the field's own where only a parent's branch, one the
- * field's seeds are scoped by, reaches the position
+ * field's seeds are scoped by, reaches the position. A chain declaring no tuple seeds it by its one `items` schema
  *
  * @param seeding - The array field's graph, chains and seeds
  * @param index - The item's index
@@ -2504,19 +2547,6 @@ export function tupleSeeds<S extends StrictRJSFSchema = RJSFSchema>(
   index: number,
   chains = seeding.chains,
 ): Seed[] {
-  const tupleOf = (chain: Keywords<S>) => {
-    for (const [keyword, restKey] of [
-      [PREFIX_ITEMS_KEY, ITEMS_KEY],
-      [ITEMS_KEY, ADDITIONAL_ITEMS_KEY],
-    ]) {
-      const provider = chain.get(keyword);
-      const tuple: unknown = provider && Reflect.get(provider.node.raw, keyword);
-      if (Array.isArray(tuple)) {
-        return { keyword, restKey, length: tuple.length, scope: provider?.scope ?? [] };
-      }
-    }
-    return undefined;
-  };
   const parentSteps = new Set(seeding.seeds.flatMap(({ scope }) => scope ?? []).filter((step) => step.startsWith('b')));
   const tuples = seeding.chains.flatMap((chain) => tupleOf(chain) ?? []);
   // A parent's step is a branch merged over the field only beside a tuple declared outside it, as `mergeSeeds()` merges
@@ -2542,7 +2572,7 @@ export function tupleSeeds<S extends StrictRJSFSchema = RJSFSchema>(
   return chains.flatMap((chain) => {
     const tuple = tupleOf(chain);
     if (tuple === undefined) {
-      return [];
+      return singleSeeds(seeding.graph, chain);
     }
     const own = { graph: seeding.graph, chains: [chain] };
     if (index < tuple.length) {

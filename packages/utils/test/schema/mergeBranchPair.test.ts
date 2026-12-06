@@ -49,6 +49,64 @@ describe('a then, else, dependencies schema or chosen option met with the field 
     });
   });
 
+  describe('the rows of a tuple and a single items (#6020)', () => {
+    const rowsOf = (schema: RJSFSchema, formData: unknown[]) => {
+      const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+      const array = schemaUtils.retrieveSchema(schema, formData);
+      const tuple = [array.items, array.prefixItems].find(Array.isArray) ?? [];
+      const past = Array.isArray(array.prefixItems) ? array.items : array.additionalItems;
+      return formData.map((item, index) => {
+        const row = index < tuple.length ? tuple[index] : past;
+        return plain(schemaUtils.retrieveSchema(typeof row === 'object' && !Array.isArray(row) ? row : {}, item));
+      });
+    };
+    const choice: RJSFSchema = { type: 'string', enum: ['a', 'b'] };
+
+    it.each<[string, RJSFSchema, RJSFSchema]>([
+      [
+        "a field's single items under a then's tuple",
+        { items: choice },
+        { items: [{ title: 'T' }], additionalItems: { title: 'T' } },
+      ],
+      [
+        "a field's tuple under a then's single items",
+        { items: [choice], additionalItems: choice },
+        { items: { title: 'T' } },
+      ],
+      [
+        "a field's single items under a then's prefixItems",
+        { items: choice },
+        { prefixItems: [{ title: 'T' }], items: { title: 'T' } },
+      ],
+      [
+        "a field's prefixItems under a then's single items",
+        { prefixItems: [choice], items: choice },
+        { items: { title: 'T' } },
+      ],
+      [
+        "a field's tuple under a then's prefixItems",
+        { items: [choice], additionalItems: choice },
+        { prefixItems: [{ title: 'T' }], items: { title: 'T' } },
+      ],
+    ])('renders each row of %s from what both declare for it', (_, own, then) => {
+      expect(rowsOf({ type: 'array', ...own, if: true, then }, ['a', 'b'])).toEqual([
+        { ...choice, title: 'T' },
+        { ...choice, title: 'T' },
+      ]);
+    });
+
+    it("leaves a position off a then's additionalItems beside no items, which describes the items past the tuple", () => {
+      const schema: RJSFSchema = {
+        type: 'array',
+        items: [{}],
+        additionalItems: choice,
+        if: true,
+        then: { additionalItems: { title: 'T' } },
+      };
+      expect(rowsOf(schema, ['a', 'b'])).toEqual([{}, { ...choice, title: 'T' }]);
+    });
+  });
+
   describe('a tuple items and a prefixItems tuple (#6021)', () => {
     it('meets the two into one tuple, under the keyword of the later draft', () => {
       const schema: RJSFSchema = {

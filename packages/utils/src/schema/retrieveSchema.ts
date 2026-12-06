@@ -58,6 +58,7 @@ import buildPlan, {
   conjunctionOf,
   refDefinition,
   seedsAt,
+  restSeeds,
   tupleSeeds,
   withoutKeys,
 } from './graph/mergePlan.ts';
@@ -1071,11 +1072,18 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     }
   };
   const { items, additionalItems, prefixItems, unevaluatedItems } = merged;
-  setRows(ITEMS_KEY, Array.isArray(items) ? tuple(items) : item(items, seedsAt(plan, ITEMS_KEY), 'item'));
+  // Past a tuple, a row is what each declaration says of the items past its own, under whichever keyword it says it
+  const past = (value: unknown) => item(value, restSeeds(plan), 'item');
   if (Array.isArray(prefixItems)) {
     Reflect.set(merged, 'prefixItems', tuple(prefixItems));
+    setRows(ITEMS_KEY, past(items));
+  } else {
+    setRows(ITEMS_KEY, Array.isArray(items) ? tuple(items) : item(items, seedsAt(plan, ITEMS_KEY), 'item'));
   }
-  setRows('additionalItems', item(additionalItems, seedsAt(plan, 'additionalItems'), 'item'));
+  setRows(
+    'additionalItems',
+    Array.isArray(items) ? past(additionalItems) : item(additionalItems, seedsAt(plan, 'additionalItems'), 'item'),
+  );
   setRows(UNEVALUATED_ITEMS_KEY, item(unevaluatedItems, seedsAt(plan, UNEVALUATED_ITEMS_KEY), 'item'));
   for (const keyword of OPTION_KEYWORDS) {
     const options = merged[keyword];

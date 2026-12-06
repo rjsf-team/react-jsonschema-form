@@ -1,6 +1,6 @@
 ---
 title: A keyword in a then or else is met with the field's own
-description: "A keyword a `then`, `else`, `dependencies` schema or merged option declared for a field replaced the field's own, and now both hold, as in an `allOf`. Move a bound a branch is meant to loosen off the field and into each branch."
+description: "A keyword a `then`, `else`, `dependencies` schema or merged option declared for a field replaced the field's own. Now a constraint of both holds, as in an `allOf`, while the branch's annotations, `type`, `enum`, `const` and `format` still win. Move a bound a branch is meant to loosen off the field and into each branch."
 packages: ['@rjsf/core', '@rjsf/utils']
 uses: [form, utils-api]
 schema: [enums, arrays, any-of-one-of]
@@ -21,12 +21,12 @@ related: [then-else-tuple-meets-field-tuple-by-position, then-else-option-list-m
 
 Before, a keyword the branch declared replaced the one the field declared, so the form rendered and validated live against the branch's alone, though a validator given the schema applies both. Now the two are met keyword by keyword, as two entries of an `allOf` are:
 
-- A bound keeps the stricter value. Two `pattern`s both hold, a whole-number `multipleOf` is a multiple of both, and `uniqueItems` holds where either asks for it. A decimal `multipleOf` is the branch's, since the least multiple of two decimals rejects values a validator's division accepts.
+- A bound keeps the stricter value. Two `pattern`s both hold, a whole-number `multipleOf` is a multiple of both, and `uniqueItems` holds where either asks for it. A decimal `multipleOf`, or one whose least multiple with the field's is too large to divide by exactly, is the branch's, since such a multiple rejects values a validator's division accepts.
 - A `not`, the entries of an `allOf` and the entries of `dependencies` and `dependentRequired` of both are kept.
 - One `items` schema is met with each position of the other side's tuple and describes the items past it. A tuple under `items` and one under `prefixItems` are met into one `prefixItems` tuple.
 - A tuple an option merged beside `dependencies` declares is met with the field's own position by position, as [a `then`'s is](./then-else-tuple-meets-field-tuple-by-position.md).
 
-A branch still changes what it is declared to change. Its `title`, `description`, `default`, `examples`, `readOnly` and `writeOnly` win, as do the keywords naming the kind of value or the values outright: its `type`, `enum`, `const` and `format`. A property it adds is rendered where the field's `additionalProperties` is `false`. Its `anyOf` or `oneOf` is [merged with the field's](./then-else-option-list-merges-with-field-options.md) as before.
+A branch still changes what it is declared to change. Its `title`, `description`, `default`, `examples`, `readOnly` and `writeOnly` win, as do the keywords naming the kind of value or the values outright: its `type`, `enum`, `const` and `format`. An object `default` or `const` is laid over the field's key by key, so `default: { x: 1 }` on the field and `default: { y: 2 }` in the branch fill `{ x: 1, y: 2 }`, as before. A property it adds is rendered where the field's `additionalProperties` is `false`. Its `anyOf` or `oneOf` is [merged with the field's](./then-else-option-list-merges-with-field-options.md) as before.
 
 With this schema and the form data `{ plan: 'pro' }`, `seats` took up to 500 and offered no error at 200, which the validator rejected on submit. It now keeps `maximum: 10`:
 
