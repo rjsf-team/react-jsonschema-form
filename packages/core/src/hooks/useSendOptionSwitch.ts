@@ -22,7 +22,7 @@ import type { OptionSwitchData } from '../components/fields/formDataForNewOption
 import ShownOptionContext from '../components/fields/ShownOptionContext.ts';
 import { holdsClear } from '../components/keepClears.ts';
 import type { MoveOutcome } from '../components/keyMove.ts';
-import { storedIndexOfOption } from './useOptionSelection.ts';
+import { storedIndexAt, storedIndexesOf } from './useOptionSelection.ts';
 import type { OptionSelectionState } from './useOptionSelection.ts';
 import useSendMove from './useSendMove.ts';
 
@@ -38,10 +38,10 @@ interface OptionSwitch<T, S extends StrictRJSFSchema, F extends FormContextType>
   oldUiSchema: UiSchema<T, S, F> | undefined;
   /** The uiSchema the field of the option switched to renders with */
   newUiSchema: UiSchema<T, S, F> | undefined;
-  /** The index of the option switched away from, in the list the field stores its selection by, -1 where none was
-   * shown
-   */
+  /** The index of the option switched away from, among `options`, -1 where none was shown */
   oldIndex: number;
+  /** The options the field renders, which `oldIndex` indexes, where it renders any */
+  options?: readonly unknown[];
 }
 
 /** Whether the field of an option as it is rendered renders a field per item. A select over whole arrays renders one
@@ -126,7 +126,7 @@ export default function useSendOptionSwitch(fieldPath: FieldPath) {
       send: (value: V | undefined) => void,
     ) => {
       const { oldOption, newOption } = optionSwitch;
-      const oldIndex = storedIndexOfOption(listed, oldOption, optionSwitch.oldIndex);
+      const oldIndex = storedIndexAt(storedIndexesOf(listed, optionSwitch.options), optionSwitch.oldIndex);
       const kept = schema.properties ?? {};
       // An item only keeps its errors while it still holds what it held: one an option's `default` replaced is another
       // value under the same index

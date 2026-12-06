@@ -486,7 +486,10 @@ Pass `useOptionSelection()` the options the component renders, not a subset of t
 
 A custom `AnyOfField` or `OneOfField` can hide, reorder or relabel the options it is handed, and the selection still names the schema's option.
 An option it passes on is matched to the schema's option it is, or is a copy of. A copy with another `title` or `description` is matched to the option it otherwise equals, and by its place in the list where several do, so relabel options that differ only in their titles through `ui:title` in `uiSchema.anyOf` or `uiSchema.oneOf` if the field also reorders them.
+Each of the schema's options is matched once, to the option itself or an equal copy before a relabelled one, so an option offered a second time under another title counts as one the field adds.
+Only the option's own `title` and `description` may differ: a copy changed anywhere below them, such as one translating its properties' titles, counts as added too, since nothing tells a change of a label from a change of what the option accepts. Translate the titles inside an option through its entry in `uiSchema.anyOf` or `uiSchema.oneOf` instead.
 The form fills defaults, checks `ui:required` and omits extra data by the options the schema lists.
+Where the data matches none of them, it fills the defaults of the option `getClosestMatchingOption()` picks among them before the field renders, even when the field hides that option, so give a field that hides options data matching one it shows.
 An option the field adds to them is rendered and can be selected, but its data is treated as data of the schema's option the data matches, so that option's defaults are filled and `omitExtraData` drops the keys only the added option declares.
 In development the form logs a warning naming the field and the option.
 To offer another option, list it in the schema the form is given.

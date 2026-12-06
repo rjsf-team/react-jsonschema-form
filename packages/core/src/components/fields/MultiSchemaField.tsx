@@ -278,6 +278,7 @@ function AnyOfField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
           oldUiSchema: optionUiSchema,
           newUiSchema: newOptionUiSchema,
           oldIndex: selectedOption,
+          options,
         },
         formData,
         switched,
