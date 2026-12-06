@@ -7,6 +7,8 @@ import type { Edits } from './edits.ts';
 export interface TransformContext {
   j: JSCodeshift;
   root: Collection;
+  /** The file's path as the report gives it */
+  file: string;
   /** The changes to the file's source, made at the offsets of the nodes found in `root` */
   edits: Edits;
   /** A string literal holding `value`, in the quote style the file's own string literals mostly use */

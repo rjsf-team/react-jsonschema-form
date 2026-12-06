@@ -9,6 +9,9 @@ const GUIDE = join(import.meta.dirname, '../../docs/docs/migration-guides/v7');
 const IMPLIED_IMPORTS: Record<string, string> = {
   Form: "import Form from '@rjsf/core';",
   withTheme: "import { withTheme } from '@rjsf/core';",
+  validator: "import validator from '@rjsf/validator-ajv8';",
+  createSchemaUtils: "import { createSchemaUtils } from '@rjsf/utils';",
+  getDefaultFormState: "import { getDefaultFormState } from '@rjsf/utils';",
 };
 
 interface Block {
