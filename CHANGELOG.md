@@ -5,6 +5,12 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 -->
 
+# 7.0.0-beta.4
+
+## @rjsf/core
+
+- Fix a multi-select, `checkboxes` included, offering an option its items' `if`/`then`/`else` rejects for that value with `false`, another `const`, a `not` naming the value, or a `oneOf` narrowing an `anyOf` list ([#6088](https://github.com/rjsf-team/react-jsonschema-form/pull/6088), [#6054](https://github.com/rjsf-team/react-jsonschema-form/issues/6054))
+
 # 7.0.0-beta.3
 
 ## @rjsf/core
