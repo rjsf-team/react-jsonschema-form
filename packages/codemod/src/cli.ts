@@ -16,7 +16,11 @@ const USAGE = `Usage: rjsf-codemod v7 <path...> [options]
 
 const print = (line: string) => process.stdout.write(`${line}\n`);
 const printError = (line: string) => process.stderr.write(`${line}\n`);
-const list = (value: string | undefined) => value?.split(',').filter(Boolean);
+const list = (value: string | undefined) =>
+  value
+    ?.split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
 
 function main(): number {
   const { values, positionals } = parseArgs({

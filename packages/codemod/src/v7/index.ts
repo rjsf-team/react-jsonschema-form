@@ -42,10 +42,24 @@ export function transformSource(
   let output = source;
   let root = parse(output, file);
   // Counted on the file's own string literals, since an apostrophe in JSX text or a comment says nothing about them
-  const literals = root.find(j.StringLiteral).nodes();
-  const singles = literals.filter(({ extra }) => String(extra?.raw).startsWith("'")).length;
-  const quote = singles > literals.length - singles ? "'" : '"';
-  const quoted = (value: string) => `${quote}${value}${quote}`;
+  const literals = root.find(j.StringLiteral).paths();
+  const quoteOf = (counted: typeof literals, fallback: string) => {
+    const singles = counted.filter(({ node }) => String(node.extra?.raw).startsWith("'")).length;
+    const doubles = counted.length - singles;
+    if (singles === doubles) {
+      return fallback;
+    }
+    return singles > doubles ? "'" : '"';
+  };
+  const isAttributeValue = (path: (typeof literals)[number]) => j.JSXAttribute.check(path.parent?.node);
+  const quote = quoteOf(
+    literals.filter((path) => !isAttributeValue(path)),
+    '"',
+  );
+  // A formatter may quote attribute values apart from other strings, as Prettier's `jsxSingleQuote` does
+  const attributeQuote = quoteOf(literals.filter(isAttributeValue), quote);
+  const quoted = (value: string, where?: 'attribute') =>
+    where === 'attribute' ? `${attributeQuote}${value}${attributeQuote}` : `${quote}${value}${quote}`;
   const entries: ReportEntry[] = [];
   for (const { name, run } of TRANSFORMS.filter((transform) => !only || only.includes(transform.name))) {
     const edits = createEdits(output);

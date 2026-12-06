@@ -9,8 +9,11 @@ export interface TransformContext {
   root: Collection;
   /** The changes to the file's source, made at the offsets of the nodes found in `root` */
   edits: Edits;
-  /** A string literal holding `value`, in the quote style the file's own string literals mostly use */
-  quoted: (value: string) => string;
+  /**
+   * A string literal holding `value`, in the quote style the file's own string literals mostly use, or for a JSX
+   * attribute's value, its attribute values, which a formatter may quote differently
+   */
+  quoted: (value: string, where?: 'attribute') => string;
   /** The local names bound to a `Form` in this file, `--form` names included */
   forms: ReadonlySet<string>;
   /** Whether the file imports from an `@rjsf` package */

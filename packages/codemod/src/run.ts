@@ -22,16 +22,39 @@ export interface RunOptions {
 
 const SOURCE_FILE = /(?<!\.d)\.[cm]?[jt]sx?$/;
 
-function sourceFiles(path: string): string[] {
-  if (!statSync(path).isDirectory()) {
-    return [path];
+/** Whether a path leads to a directory, for a symlink, whose target may not exist */
+function isDirectory(path: string) {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
   }
-  return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {
-    if (entry.isDirectory()) {
-      return entry.name === 'node_modules' || entry.name.startsWith('.') ? [] : sourceFiles(join(path, entry.name));
+}
+
+/**
+ * The source files at a path. A directory it can't read inside the given one goes to `fail`, so the run goes on. A
+ * symlinked directory isn't followed, since it may lead out of the project or back into it
+ */
+function sourceFiles(path: string, fail: (path: string, error: unknown) => void, isGiven = true): string[] {
+  try {
+    if (!statSync(path).isDirectory()) {
+      return [path];
     }
-    return SOURCE_FILE.test(entry.name) ? [join(path, entry.name)] : [];
-  });
+    return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {
+      if (entry.isDirectory()) {
+        const skipped = entry.name === 'node_modules' || entry.name.startsWith('.');
+        return skipped ? [] : sourceFiles(join(path, entry.name), fail, false);
+      }
+      const file = join(path, entry.name);
+      return SOURCE_FILE.test(entry.name) && !(entry.isSymbolicLink() && isDirectory(file)) ? [file] : [];
+    });
+  } catch (error) {
+    if (isGiven) {
+      throw error;
+    }
+    fail(path, error);
+    return [];
+  }
 }
 
 /** Runs the v7 codemod over `paths`, rewriting files in place unless `dry`, and returns the report */
@@ -53,7 +76,9 @@ export function run({ paths, only, dry = false, forms, theme, cwd = process.cwd(
     formHints: [],
     errors: [],
   };
-  for (const path of new Set(paths.flatMap((given) => sourceFiles(resolve(cwd, given))))) {
+  const fail = (path: string, error: unknown) =>
+    report.errors.push({ file: relative(cwd, path), message: error instanceof Error ? error.message : String(error) });
+  for (const path of new Set(paths.flatMap((given) => sourceFiles(resolve(cwd, given), fail)))) {
     const file = relative(cwd, path);
     try {
       const source = readFileSync(path, 'utf8');
@@ -64,7 +89,7 @@ export function run({ paths, only, dry = false, forms, theme, cwd = process.cwd(
       report.entries.push(...result.entries);
       report.formHints.push(...result.exportedForms.map((name) => ({ file, name })));
     } catch (error) {
-      report.errors.push({ file, message: error instanceof Error ? error.message : String(error) });
+      fail(path, error);
     }
   }
   report.themes = themes.choices();

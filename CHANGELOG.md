@@ -13,6 +13,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix `ArrayField` offering an Add button for an array whose `items` is `false`, which allows no item ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022))
 - Fix `Form` filling `minItems` rows an array allows no item at: past a tuple closed with a `false` `additionalItems`, `items` or `unevaluatedItems`, or in a list whose `items` is `false` ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022))
 - Add four development warnings for v6 code `Form` reads as off or not at all, which [`setWarningOptions()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#setwarningoptions) can make throw: a boolean `liveValidate` or `liveOmit`, a removed prop such as `extraErrorsBlockSubmit`, `FormRef.reset()` passed as an event handler, and `ui:rootFieldId` ([#6080](https://github.com/rjsf-team/react-jsonschema-form/pull/6080), [#6067](https://github.com/rjsf-team/react-jsonschema-form/issues/6067))
+- Fix `FormProps`' `liveValidate` and `liveOmit` rejecting `undefined` under `exactOptionalPropertyTypes`, which the upgrade guide says to pass in place of `false` ([#6083](https://github.com/rjsf-team/react-jsonschema-form/pull/6083))
 
 ## @rjsf/utils
 

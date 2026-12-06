@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -113,14 +113,85 @@ describe('run()', () => {
     expect(run({ paths: ['.'], cwd }).entries).toEqual([]);
   });
 
-  it('flags a value it can’t read as a boolean', () => {
+  it('reports a value it can’t read as possible, since it may already be a v7 one', () => {
     write(
       'App.tsx',
       "import Form from '@rjsf/core';\nexport const App = ({ live }) => <Form liveValidate={live} />;\n",
     );
     const [entry] = run({ paths: ['.'], cwd }).entries;
-    expect(entry).toMatchObject({ status: 'flagged', line: 2 });
+    expect(entry).toMatchObject({ status: 'possible', line: 2 });
     expect(read('App.tsx')).toContain('liveValidate={live}');
+  });
+
+  it.each(["{live ? 'onChange' : undefined}", '{`onBlur`}', '{undefined}', "{'onBlur' as const}"])(
+    'reports nothing for %s, which can only be a string or undefined',
+    (value) => {
+      write(
+        'App.tsx',
+        `import Form from '@rjsf/core';\nexport const App = ({ live, event }) => <Form liveValidate=${value} />;\n`,
+      );
+      expect(run({ paths: ['.'], cwd }).entries).toEqual([]);
+    },
+  );
+
+  it('reports a value it can’t read on a component it can’t trace, pointing at --form', () => {
+    write(
+      'App.tsx',
+      "import { x } from '@rjsf/utils';\nimport AppForm from './AppForm';\nexport const App = ({ live }) => <AppForm liveValidate={live} />;\n",
+    );
+    const [entry] = run({ paths: ['.'], cwd }).entries;
+    expect(entry).toMatchObject({ status: 'possible', line: 3 });
+    expect(entry.note).toContain('pass --form if it is one');
+  });
+
+  it('removes a false one before a spread, which wins over it anyway', () => {
+    write('App.tsx', "import Form from '@rjsf/core';\nexport const App = (p) => <Form liveOmit={false} {...p} />;\n");
+    run({ paths: ['.'], cwd });
+    expect(read('App.tsx')).toContain('<Form {...p} />');
+  });
+
+  it('removes a comment after a removed prop on its line, and flags a directive above it', () => {
+    write(
+      'App.tsx',
+      "import Form from '@rjsf/core';\nexport const App = () => (\n  <Form\n    liveOmit={false} // keep it off\n    // eslint-disable-next-line no-deprecated\n    liveValidate={false}\n    schema={{}}\n  />\n);\n",
+    );
+    const { entries } = run({ paths: ['.'], cwd });
+    expect(read('App.tsx')).toBe(
+      "import Form from '@rjsf/core';\nexport const App = () => (\n  <Form\n    // eslint-disable-next-line no-deprecated\n    schema={{}}\n  />\n);\n",
+    );
+    expect(entries.map(({ status, line }) => `${status} ${line}`)).toEqual(['fixed 4', 'fixed 6', 'flagged 6']);
+  });
+
+  it.each([
+    ['a -disable-line one on the line before', '    schema={{}} // eslint-disable-line no-x\n    liveOmit={false}\n'],
+    ['one above a line that keeps code', '    // eslint-disable-next-line no-x\n    liveOmit={false} schema={{}}\n'],
+  ])('flags no directive for %s, which still governs the line it did', (_, attributes) => {
+    write('App.tsx', `import Form from '@rjsf/core';\nexport const App = () => (\n  <Form\n${attributes}  />\n);\n`);
+    expect(run({ paths: ['.'], cwd }).entries.map(({ status }) => status)).toEqual(['fixed']);
+  });
+
+  it('quotes a new attribute value as the file quotes its attribute values', () => {
+    write(
+      'App.tsx',
+      "import Form from '@rjsf/core';\nimport a from 'a';\nexport const App = () => <Form className=\"x\" liveValidate />;\n",
+    );
+    run({ paths: ['.'], cwd });
+    expect(read('App.tsx')).toContain('liveValidate="onChange"');
+  });
+
+  it('reports a directory it can’t read and goes on', ({ skip }) => {
+    // chmod can't lock root out of a directory, and does nothing on Windows
+    skip(process.platform === 'win32' || process.getuid?.() === 0);
+    write('src/App.tsx', V6);
+    mkdirSync(join(cwd, 'src/locked'));
+    chmodSync(join(cwd, 'src/locked'), 0o000);
+    try {
+      const report = run({ paths: ['src'], cwd });
+      expect(read('src/App.tsx')).toBe(V7);
+      expect(report.errors).toEqual([{ file: join('src', 'locked'), message: expect.stringContaining('EACCES') }]);
+    } finally {
+      chmodSync(join(cwd, 'src/locked'), 0o755);
+    }
   });
 
   it('removes a false one', () => {
@@ -302,6 +373,17 @@ describe('run()', () => {
     const report = run({ paths: ['.'], cwd });
     expect(report.errors).toMatchObject([{ file: 'a.tsx' }]);
     expect(report.entries).toHaveLength(1);
+  });
+
+  it('skips a symlinked directory, even one named like a source file', () => {
+    write('shared/App.tsx', V6);
+    write('src/App.tsx', V6);
+    symlinkSync(join(cwd, 'shared'), join(cwd, 'src/shared'));
+    symlinkSync(join(cwd, 'shared'), join(cwd, 'src/vendor.js'));
+    const report = run({ paths: ['src'], cwd });
+    expect(report.errors).toEqual([]);
+    expect(report.entries.map(({ file }) => file)).toEqual([join('src', 'App.tsx')]);
+    expect(read('shared/App.tsx')).toBe(V6);
   });
 
   it('reports a file it can’t read and goes on', () => {

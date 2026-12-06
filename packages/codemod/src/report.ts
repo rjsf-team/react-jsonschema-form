@@ -3,7 +3,7 @@ export interface ReportEntry {
   /** The upgrade guide entry this is about, which is its file name without `.md` */
   slug: string;
   transform: string;
-  /** `fixed`: rewritten. `flagged`: recognised and left for a person. `possible`: matched by name alone */
+  /** `fixed`: rewritten. `flagged`: recognised and left for a person. `possible`: matched by name alone, or with a value it can't read */
   status: 'fixed' | 'flagged' | 'possible';
   file: string;
   line: number;

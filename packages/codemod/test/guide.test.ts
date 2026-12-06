@@ -10,6 +10,30 @@ const IMPLIED_IMPORTS: Record<string, string> = {
   Form: "import Form from '@rjsf/core';",
 };
 
+/** Entries with a marked block that no transform lists in `guideFixtures` yet, until the transform that rewrites them lands */
+const PENDING = new Set([
+  'compile-schema-validators-is-a-subpath',
+  'deep-imports-removed',
+  'esm-only-packages',
+  'experimental-prefix-dropped',
+  'extra-errors-block-submit-by-default',
+  'form-get-registry-is-build-registry',
+  'form-ref-is-a-formref-handle',
+  'form-ref-reset-as-event-handler-seeds-event',
+  'generic-symbol-object-type-removed',
+  'get-default-form-state-takes-a-props-object',
+  'get-default-registry-removed',
+  'get-test-registry-moved-to-core-testing',
+  'junk-option-id-removed',
+  'precompiled-validator-code-must-be-regenerated',
+  'rich-description-test-ids-removed',
+  'schema-functions-take-schema-context',
+  'theme-components-have-no-import-path',
+  'themes-from-generators-need-generate-class-map',
+  'translatable-string-is-a-const-object',
+  'with-theme-returns-a-function-component',
+]);
+
 interface Block {
   slug: string;
   meta: string;
@@ -54,6 +78,14 @@ describe('the upgrade guide’s diff blocks', () => {
     expect(
       blocks.filter(({ meta }) => meta !== '' && meta !== 'codemod').map(({ slug, meta }) => `${slug}: ${meta}`),
     ).toEqual([]);
+  });
+
+  it('checks every marked block, or lists its entry as pending', () => {
+    const listed = new Set(TRANSFORMS.flatMap(({ guideFixtures }) => guideFixtures));
+    const marked = new Set(blocks.filter(({ meta }) => meta === 'codemod').map(({ slug }) => slug));
+    expect([...marked].filter((slug) => !listed.has(slug) && !PENDING.has(slug))).toEqual([]);
+    // A pending entry a transform now lists, or whose mark was taken off, leaves the list
+    expect([...PENDING].filter((slug) => listed.has(slug) || !marked.has(slug))).toEqual([]);
   });
 
   describe.each(TRANSFORMS)('$name', ({ name, guideFixtures }) => {

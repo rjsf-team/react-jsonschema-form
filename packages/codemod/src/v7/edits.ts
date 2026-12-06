@@ -42,33 +42,56 @@ export function createEdits(source: string) {
       const [, end] = rangeOf(node);
       edits.push({ start: end, end, text });
     },
-    /** Removes a node and the whitespace before it, which leaves a comment above it in place */
-    remove(node: unknown) {
+    /**
+     * Removes a node and the whitespace before it, which leaves a comment above it in place, and, where it starts its
+     * line, a comment after it on that line, which could only be about it. Returns whether its line went with it
+     */
+    remove(node: unknown): boolean {
       const [start, end] = rangeOf(node);
       let from = start;
       while (from > 0 && /\s/.test(source[from - 1])) {
         from -= 1;
       }
-      edits.push({ start: from, end, text: '' });
+      const after = source.slice(end);
+      const startsLine = from === 0 || /[\r\n]/.test(source.slice(from, start));
+      // A comment after code before it on its line may be about that code too
+      const comment = startsLine ? /^[ \t]*(?:\/\/[^\r\n]*|\/\*(?:(?!\*\/)[^\r\n])*\*\/)/.exec(after) : null;
+      const trailing = comment?.[0].length ?? 0;
+      // Taking the line break before it would pull code after it on its line up behind any line comment there
+      if (startsLine && !/^[ \t]*(?:\r?\n|$)/.test(after.slice(trailing))) {
+        edits.push({ start, end: end + after.search(/[^ \t]/), text: '' });
+        return false;
+      }
+      edits.push({ start: from, end: end + trailing, text: '' });
+      return startsLine;
     },
   };
 }
 
 export type Edits = ReturnType<typeof createEdits>;
 
-/** Applies edits that don't overlap, in source order; insertions at one offset keep the order they were made in */
+/**
+ * Applies edits that don't overlap, other than removals, in source order; insertions at one offset keep the order they
+ * were made in
+ */
 export function applyEdits(source: string, edits: readonly Edit[]): string {
   const sorted = edits
     .map((edit, index) => ({ ...edit, index }))
     .sort((a, b) => a.start - b.start || a.index - b.index);
   let output = '';
   let at = 0;
+  let lastText: string | undefined;
   for (const { start, end, text } of sorted) {
-    if (start < at) {
+    // Removing two nodes on one line can take the whitespace between them twice
+    if (start < at && text === '' && lastText === '') {
+      at = Math.max(at, end);
+    } else if (start < at) {
       throw new Error(`Two edits overlap at offset ${start}`);
+    } else {
+      output += source.slice(at, start) + text;
+      at = end;
+      lastText = text;
     }
-    output += source.slice(at, start) + text;
-    at = end;
   }
   return output + source.slice(at);
 }
