@@ -35,7 +35,7 @@ const schema: RJSFSchema = {
 
 A `default` of the `additionalProperties` schema that the branch's schema for the key rejects, such as `default: ''` beside a key the branch declares with `format: 'email'`, now fills the key and fails validation on submit.
 
-A branch's own `additionalProperties` schema applies the same way to each key the branch doesn't declare, the keys the object declares in its own `properties` included, as the validator applies it. Their own `title` and `default` still win, while the schema's `type`, `readOnly`, fields and defaults apply. Where its `type` differs from the key's, no value meets both, and the field takes the branch's type and `default`:
+A branch's own `additionalProperties` schema applies the same way to each key the branch doesn't declare, the keys the object declares in its own `properties` included, as the validator applies it. Their own `title` and `default` still win, while the schema's `type`, `readOnly`, fields and defaults apply. A key the object declares as `true` takes the schema whole and renders by it, as one declared as `{}` does. Where its `type` differs from the key's, no value meets both, and the field takes the branch's type and `default`:
 
 ```ts
 import type { RJSFSchema } from '@rjsf/utils';

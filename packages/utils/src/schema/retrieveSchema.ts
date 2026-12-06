@@ -1008,8 +1008,10 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
       // A property its patterns are merged into is not the subschema it was declared as, so it is handed out merged
       const { seeds: propertySeeds, edge, patterned } = found;
       // One an `additionalProperties` reads, or one below a key a pattern or `additionalProperties` reads, holds the
-      // annotations of its own merge, where a declaration of the key decides them over those schemas
-      const annotated = !patterned && found.readBy && isSchemaObject<S>(value);
+      // annotations of its own merge, where a declaration of the key decides them over those schemas. A declaration
+      // of `true` is the empty schema there, so the key renders by what reads it, as the defaults fill it
+      const declaration = value === true ? schemaFrom(graph.rawRoot, {}) : value;
+      const annotated = !patterned && found.readBy && isSchemaObject<S>(declaration);
       if (!patterned && !annotated) {
         if (!isSchemaObject<S>(value)) {
           return [key, value];
@@ -1042,7 +1044,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
       });
       holds.push(propertyHoldsAsBefore(childPlan, key, propertyHolds));
       if (annotated) {
-        const declared = withoutKeys(value, ...ANNOTATION_KEYS);
+        const declared = withoutKeys(declaration, ...ANNOTATION_KEYS);
         for (const keyword of ANNOTATION_KEYS) {
           if (Object.hasOwn(propertyView, keyword)) {
             Reflect.set(declared, keyword, Reflect.get(propertyView, keyword));

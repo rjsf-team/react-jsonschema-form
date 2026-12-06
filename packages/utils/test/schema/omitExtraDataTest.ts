@@ -3815,6 +3815,28 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         expect(isSchemaObject(p) && schemaUtils.retrieveSchema(p, data.p).properties?.k).toEqual(string);
       });
 
+      it.each<[string, RJSFSchema | boolean]>([
+        ['true', true],
+        ['{}', {}],
+      ])(
+        "reads a property the object declares as %s by a then's own additionalProperties, as it fills it",
+        (_, own) => {
+          const number: RJSFSchema = { type: 'number', title: 'N', default: 7 };
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { a: string, k: own },
+            ...when,
+            then: { properties: { a: string }, additionalProperties: number },
+          };
+          const data = { a: 'x', k: 12 };
+          const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+          const k = schemaUtils.retrieveSchema(schema, data).properties?.k;
+          expect(isSchemaObject(k) && schemaUtils.retrieveSchema(k, data.k)).toEqual(number);
+          expect(schemaUtils.getDefaultFormState(schema, { a: 'x' })).toEqual({ a: 'x', k: 7 });
+          expect(omitted(schema, data)).toEqual(data);
+        },
+      );
+
       const branchExtra: RJSFSchema = { type: 'object', properties: { q: string }, required: ['q'] };
       it.each<[string, RJSFSchema]>([
         ['a then', { ...when, then: { properties: { a: {} }, additionalProperties: branchExtra } }],

@@ -1731,6 +1731,40 @@ describe('omitExtraData on submit', () => {
 
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { t: '1' } }), expect.anything());
   });
+
+  it.each<[string, RJSFSchema | boolean]>([
+    ['true', true],
+    ['{}', {}],
+  ])(
+    "renders a property the object declares as %s by a then's own additionalProperties, as it fills it",
+    async (_, declaration) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { a: text, k: declaration },
+          if: { properties: { a: { const: '1' } }, required: ['a'] },
+          then: {
+            properties: { a: text },
+            additionalProperties: { type: 'number', title: 'N', minimum: 10, default: 7 },
+          },
+        },
+        initialFormData: { a: '1' },
+        omitExtraData: true,
+      });
+
+      const input = screen.getByRole('textbox', { name: 'N' });
+      expect(input).toHaveValue('7');
+      await user.clear(input);
+      await user.type(input, '12');
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: '1', k: 12 } }),
+        expect.anything(),
+      );
+    },
+  );
 });
 
 describe('omitExtraData prunes empty optional objects', () => {
