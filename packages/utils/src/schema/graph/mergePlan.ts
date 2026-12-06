@@ -1963,10 +1963,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     // shortcut: a subschema's own `allOf` entries close a pair as written, so a `$ref` among them isn't followed to a
     // closing definition, which the field's own plan, retrieving it again, follows; upgrade if this merge's result has to
     // close such a pair itself
-    const meet = (holder: object, other: object, mergedHolder: object, key: string) => {
-      const [subschema, declared, mergedSubschema] = [holder, other, mergedHolder].map((schema): unknown =>
-        Reflect.get(schema, key),
-      );
+    const pair = (subschema: unknown, declared: unknown, mergedSubschema: unknown) => {
       // A subschema that is one side's own, where the other's describes nothing, was built from no pair to set a list on
       if (
         isObject(subschema) &&
@@ -1981,6 +1978,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         ]);
       }
     };
+    const meet = (holder: object, other: object, mergedHolder: object, key: string) =>
+      pair(Reflect.get(holder, key), Reflect.get(other, key), Reflect.get(mergedHolder, key));
     for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY]) {
       const [holders, others, mergedHolders] = [own, branch, merged].map((schema): unknown =>
         Reflect.get(schema, keyword),
@@ -1991,15 +1990,16 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         }
       }
     }
-    for (const keyword of [
-      ADDITIONAL_PROPERTIES_KEY,
-      UNEVALUATED_PROPERTIES_KEY,
-      ITEMS_KEY,
-      ADDITIONAL_ITEMS_KEY,
-      UNEVALUATED_ITEMS_KEY,
-    ]) {
+    for (const keyword of [ADDITIONAL_PROPERTIES_KEY, UNEVALUATED_PROPERTIES_KEY, UNEVALUATED_ITEMS_KEY]) {
       meet(own, branch, merged, keyword);
     }
+    // The schema each has for the items past its tuple, or for every item, is under a keyword its draft names
+    const [ownRest, branchRest, rest] = [own, branch, merged].map((schema): unknown => {
+      const items: unknown = Reflect.get(schema, ITEMS_KEY);
+      const single = Array.isArray(Reflect.get(schema, PREFIX_ITEMS_KEY)) || isObject(items);
+      return single ? items : Reflect.get(schema, ADDITIONAL_ITEMS_KEY);
+    });
+    pair(ownRest, branchRest, rest);
     // The tuple of each, under either keyword, as one declaring `items` meets one declaring `prefixItems`
     const [ownTuple, branchTuple, tuple] = [own, branch, merged].map((schema) =>
       [ITEMS_KEY, PREFIX_ITEMS_KEY].map((keyword): unknown => Reflect.get(schema, keyword)).find(Array.isArray),

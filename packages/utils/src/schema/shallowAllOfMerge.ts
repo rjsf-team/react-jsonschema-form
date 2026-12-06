@@ -238,6 +238,23 @@ const valueOver = (own: unknown, branch: unknown): unknown =>
 /** Returns the branch's value of a keyword both declare whose values are no objects to lay over one another */
 const branchWins = <V>(_own: V, branch: V): V => branch;
 
+/** Returns the least number that is a multiple of both, or the branch's where one is no positive decimal. The two are
+ * scaled to whole numbers by their decimal places, since scaling by tens until both are whole, as the library does,
+ * never ends for a value such as `0.07`
+ */
+function commonMultiple(own: number, branch: number): number {
+  const scale = 10 ** Math.max(...[own, branch].map((value) => String(value).split('.')[1]?.length ?? 0));
+  const [a, b] = [Math.round(own * scale), Math.round(branch * scale)];
+  if (!(a > 0 && b > 0 && Number.isSafeInteger(a * b))) {
+    return branch;
+  }
+  let [divisor, remainder] = [a, b];
+  while (remainder > 0) {
+    [divisor, remainder] = [remainder, divisor % remainder];
+  }
+  return ((a / divisor) * b) / scale;
+}
+
 /** Whether the branch of the pair being merged is declared in a schema of its own, as every subschema of one is */
 let nestedBranch = false;
 
@@ -320,8 +337,7 @@ const branchMerger = createMerger({
     // The lists both hold are merged by the plan, which knows what closes a pair, see `mergeOptionLists()`
     anyOf: branchWins,
     oneOf: branchWins,
-    // The library's least common multiple never ends for a value that is no finite decimal
-    multipleOf: branchWins,
+    multipleOf: commonMultiple,
     examples: branchWins,
     readOnly: branchWins,
     writeOnly: branchWins,
@@ -374,7 +390,7 @@ const branchMerger = createMerger({
  * keyword as the entries of an `allOf` are, so a bound keeps the stricter, the `required` of both hold, a tuple is met
  * position by position, and a `not`, an `allOf` and the dependencies of both are kept. What tells the two apart from
  * `allOf` entries is that a branch is declared to change the field: its annotations win, as does a keyword of its the
- * field's can't be combined with, such as a `const`, a `format`, a `multipleOf` or a `type` sharing none with the
+ * field's can't be combined with, such as a `const`, a `format` or a `type` sharing none with the
  * field's. A key one declares stays where the other's `additionalProperties` rejects it, since the form renders what a
  * branch adds. An `anyOf` or `oneOf` both hold is the branch's, see `mergeOptionLists()` for the merge of the two.
  * Neither schema is changed, and where one declares no keyword the result is still a new object.
@@ -396,8 +412,13 @@ function mergeReadable(own: JSONSchema7Definition, branch: JSONSchema7Definition
     if (!isSchemaObject(own) || !isSchemaObject(branch)) {
       return branch;
     }
+    // The markers a schema carries stay on each part of it
     const only = (schema: JSONSchema7, keep: (key: string) => boolean): JSONSchema7 =>
-      Object.fromEntries(Object.entries(schema).filter(([key]) => keep(key)));
+      Object.fromEntries(
+        Reflect.ownKeys(schema)
+          .filter((key) => typeof key === 'symbol' || keep(key))
+          .map((key): [PropertyKey, unknown] => [key, Reflect.get(schema, key)]),
+      );
     const unreadable = Object.keys(branch).filter((key) => {
       try {
         branchMerger.mergeSchemaDefinitions(
@@ -409,9 +430,9 @@ function mergeReadable(own: JSONSchema7Definition, branch: JSONSchema7Definition
         return true;
       }
     });
-    /* v8 ignore next 3 -- every throw found is of one keyword; the guard is what ends the recursion were one not */
+    // Keywords unreadable only beside one another, such as an `if` of both beside an `allOf` that is no list
     if (unreadable.length === 0) {
-      return { ...own, ...branch };
+      return mergeObjects(own, branch);
     }
     const readable = (key: string) => !unreadable.includes(key);
     const merged = mergeReadable(only(own, readable), only(branch, readable));

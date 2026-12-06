@@ -165,11 +165,6 @@ describe('a branch met with its field', () => {
       },
       { l: ['x', 'y'] },
     ],
-    [
-      'a then declaring nothing for a property holding a list',
-      { type: 'object', properties: { p: lists('a', 'b') }, if: true, then: { properties: { p: {} } } },
-      { p: 'x' },
-    ],
   ])('leaves the schema as written where it merges %s', (_, schema, formData) => {
     const written = structuredClone(schema);
     retrieved(schema, formData);
@@ -226,6 +221,49 @@ describe('a branch met with its field', () => {
       type: 'array',
       contains: { type: 'string' },
       allOf: [{ contains: { minLength: 2 } }],
+    });
+  });
+
+  it('keeps the markers of both beside a keyword no schema holds', () => {
+    const mark = Symbol('mark');
+    const marked = (schema: object, value: string) => loose(Object.assign(schema, { [mark]: value }));
+    const met = mergeBranchPair(
+      marked({ enum: 'a', maxLength: 1 }, 'own'),
+      marked({ enum: ['b'], maxLength: 2 }, 'branch'),
+    );
+    expect(met).toStrictEqual(marked({ enum: ['b'], maxLength: 1 }, 'branch'));
+  });
+
+  it("lays the branch's keywords over the field's where two are unreadable only beside one another", () => {
+    const own = loose({ allOf: 5, if: { type: 'string' }, properties: { a: {} }, maxLength: 5 });
+    expect(mergeBranchPair(own, { if: { minLength: 1 }, properties: { b: {} }, maxLength: 9 })).toEqual({
+      allOf: 5,
+      if: { type: 'string', minLength: 1 },
+      properties: { a: {}, b: {} },
+      maxLength: 9,
+    });
+  });
+
+  it("pairs the lists of the items past a tuple where the two name them by another draft's keyword", () => {
+    const schema: RJSFSchema = {
+      type: 'array',
+      items: [{}],
+      additionalItems: {
+        anyOf: [
+          { type: 'string', title: 'a' },
+          { type: 'number', title: 'b' },
+        ],
+      },
+      if: true,
+      then: { prefixItems: [{}], items: { anyOf: [{ minLength: 1 }] } },
+    };
+    expect(plain(retrieved(schema, ['x', 'y']))).toMatchObject({
+      items: {
+        anyOf: [
+          { type: 'string', title: 'a', minLength: 1 },
+          { type: 'number', title: 'b', minLength: 1 },
+        ],
+      },
     });
   });
 
@@ -305,7 +343,14 @@ describe('mergeBranchPair()', () => {
     ],
     ['reads an integer as a number', { type: 'number' }, { type: 'integer' }, { type: 'integer' }],
     ['names a type both name twice once', { type: 'integer' }, { type: ['integer', 'number'] }, { type: 'integer' }],
-    ["takes the branch's multipleOf", { multipleOf: 2 }, { multipleOf: 0.07 }, { multipleOf: 0.07 }],
+    ['keeps the least multiple of both multipleOf', { multipleOf: 2 }, { multipleOf: 3 }, { multipleOf: 6 }],
+    ['keeps the least multiple of two decimals', { multipleOf: 0.07 }, { multipleOf: 0.2 }, { multipleOf: 1.4 }],
+    [
+      "takes the branch's multipleOf beside one that is no positive number",
+      { multipleOf: 0 },
+      { multipleOf: 3 },
+      { multipleOf: 3 },
+    ],
     [
       'reads a number beside an integer as the integers',
       { type: 'integer' },

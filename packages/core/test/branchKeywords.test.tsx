@@ -20,6 +20,18 @@ describe('a field under a then that declares a keyword of its own again', () => 
     expect(errorListMessages(node)).toEqual(['.seats must be <= 10']);
   });
 
+  it('keeps the multipleOf of both, so live validation reports what a submit would', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { kind: { type: 'string' }, seats: { type: 'integer', multipleOf: 2 } },
+      ...whenBig,
+      then: { properties: { seats: { multipleOf: 3 } } },
+    };
+    const { node } = createFormComponent({ schema, formData: { kind: 'big' }, liveValidate: 'onChange' });
+    await user.type(elementOf(node, '#root_seats'), '9');
+    expect(errorListMessages(node)).toEqual(['.seats must be multiple of 6']);
+  });
+
   it("offers the values both enums list, in the then's order", () => {
     const schema: RJSFSchema = {
       type: 'object',
