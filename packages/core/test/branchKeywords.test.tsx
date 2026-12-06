@@ -32,16 +32,17 @@ describe('a field under a then that declares a keyword of its own again', () => 
     expect(errorListMessages(node)).toEqual(['.seats must be multiple of 6']);
   });
 
-  it("offers the values both enums list, in the then's order", () => {
+  it("offers the then's enum as it lists it, which its ui:enumNames name by position", () => {
     const schema: RJSFSchema = {
       type: 'object',
       properties: { kind: { type: 'string' }, size: { type: 'string', enum: ['S', 'M', 'L'] } },
       ...whenBig,
       then: { properties: { size: { enum: ['L', 'M', 'XL'] } } },
     };
-    const { node } = createFormComponent({ schema, formData: { kind: 'big' } });
+    const uiSchema = { size: { 'ui:enumNames': ['Large', 'Medium', 'Extra large'] } };
+    const { node } = createFormComponent({ schema, uiSchema, formData: { kind: 'big' } });
     const offered = [...node.querySelectorAll('#root_size option')].map((option) => option.textContent);
-    expect(offered.filter((text) => text !== '')).toEqual(['L', 'M']);
+    expect(offered.filter((text) => text !== '')).toEqual(['Large', 'Medium', 'Extra large']);
   });
 
   it("takes the then's title and default", () => {

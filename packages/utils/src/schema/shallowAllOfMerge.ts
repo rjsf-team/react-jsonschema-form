@@ -314,28 +314,10 @@ const branchMerger = createMerger({
   // Bounds that leave no value between them are the schema's to declare, as they are without a branch
   checks: [],
   mergers: {
-    // Types sharing none, and an `enum` sharing no value, describe no value at all, so the branch's stands, as a branch
-    // retyping a field does. The values both allow keep the branch's order, which its `ui:enumNames` are listed by
-    type: (own, branch) => {
-      const types = [own].flat();
-      const shared = [branch].flat().flatMap((type) => {
-        if (types.includes(type)) {
-          return [type];
-        }
-        // An integer is a number, so the two share the integers
-        const other = type === 'number' ? 'integer' : type === 'integer' && 'number';
-        return other && types.includes(other) ? (['integer'] as const) : [];
-      });
-      const [first, ...others] = new Set(shared);
-      if (first === undefined) {
-        return branch;
-      }
-      return others.length === 0 ? first : [first, ...others];
-    },
-    enum: (own, branch) => {
-      const shared = branch.filter((value) => own.some((other) => compareSchemaValues(value, other) === 0));
-      return shared.length > 0 ? shared : branch;
-    },
+    // A keyword naming the kind of value or the values outright is the branch's to say, as a `const` is: a branch
+    // retypes a field, and the names of an `enum`'s values, its `ui:enumNames`, are listed by its positions
+    type: branchWins,
+    enum: branchWins,
     // The lists both hold are merged by the plan, which knows what closes a pair, see `mergeOptionLists()`
     anyOf: branchWins,
     oneOf: branchWins,
@@ -438,8 +420,7 @@ function mergeReadable(own: JSONSchema7, branch: JSONSchema7): JSONSchema7Defini
  * keyword as the entries of an `allOf` are, so a bound keeps the stricter, the `required` of both hold, a tuple is met
  * position by position, and a `not`, an `allOf` and the dependencies of both are kept. What tells the two apart from
  * `allOf` entries is that a branch is declared to change the field: its annotations win, as does a keyword of its the
- * field's can't be combined with, such as a `const`, a `format` or a `type` sharing none with the
- * field's. A key one declares stays where the other's `additionalProperties` rejects it, since the form renders what a
+ * field's can't be combined with: its `type`, `enum`, `const` and `format`. A key one declares stays where the other's `additionalProperties` rejects it, since the form renders what a
  * branch adds. An `anyOf` or `oneOf` both hold is the branch's, see `mergeOptionLists()` for the merge of the two.
  * Neither schema is changed, and where one declares no keyword the result is still a new object.
  *
