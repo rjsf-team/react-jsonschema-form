@@ -3508,11 +3508,17 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         },
       );
 
-      // A declaration of the key by name decides its annotations over the additionalProperties reading it, its
-      // readOnly: false too
-      it.each(keySpellings({ type: 'string', title: 'Own', default: 'own', readOnly: false }))(
-        "keeps the title, default and readOnly a key %s declares over the object's additionalProperties'",
-        (_, branch) => {
+      // A declaration of the key by name decides its title and default over the additionalProperties reading it, while
+      // any schema applying to it can make it read-only, but for a branch's own readOnly: false, as a branch overrides
+      it.each<[string, RJSFSchema, boolean]>(
+        keySpellings({ type: 'string', title: 'Own', default: 'own', readOnly: false }).map(([name, branch]) => [
+          name,
+          branch,
+          name === 'an allOf entry',
+        ]),
+      )(
+        "keeps the title and default a key %s declares over the object's additionalProperties'",
+        (_, branch, readOnly) => {
           const schema: RJSFSchema = {
             type: 'object',
             properties: { a: string },
@@ -3520,7 +3526,7 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
             ...branch,
           };
           expect(fieldOfK(schema)).toEqual({
-            k: { type: 'string', title: 'Own', default: 'own', readOnly: false },
+            k: { type: 'string', title: 'Own', default: 'own', readOnly },
             defaults: { a: 'x', k: 'own' },
           });
         },
@@ -3580,18 +3586,25 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         },
       );
 
-      it.each<[string, RJSFSchema]>([
+      it.each<[string, RJSFSchema, boolean]>([
         [
           'an allOf entry',
           { allOf: [{ properties: { k: { type: 'string', title: 'Own', default: 'own', readOnly: false } } }] },
+          true,
         ],
         [
           'a then',
           { ...when, then: { properties: { k: { type: 'string', title: 'Own', default: 'own', readOnly: false } } } },
+          false,
+        ],
+        [
+          'the object',
+          { properties: { a: string, k: { type: 'string', title: 'Own', default: 'own', readOnly: false } } },
+          true,
         ],
       ])(
-        "keeps the title, default and readOnly a key %s declares over the object's pattern it matches",
-        (_, branch) => {
+        "keeps the title and default a key %s declares over the object's pattern it matches",
+        (_, branch, readOnly) => {
           const schema: RJSFSchema = {
             type: 'object',
             properties: { a: string },
@@ -3599,7 +3612,7 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
             ...branch,
           };
           expect(fieldOfK(schema)).toEqual({
-            k: { type: 'string', title: 'Own', default: 'own', readOnly: false },
+            k: { type: 'string', title: 'Own', default: 'own', readOnly },
             defaults: { a: 'x', k: 'own' },
           });
         },
@@ -3614,7 +3627,7 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
       ];
 
       it.each(branchSpellings({ properties: { k: string } }))(
-        "keeps the title, default and readOnly an allOf entry declares for a key %s declares too over the object's additionalProperties'",
+        "keeps the title and default an allOf entry declares for a key %s declares too over the object's additionalProperties'",
         (_, branch) => {
           const schema: RJSFSchema = {
             type: 'object',
@@ -3623,7 +3636,7 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
             allOf: [{ properties: { k: ownK } }],
             ...branch,
           };
-          expect(fieldOfK(schema)).toEqual({ k: ownK, defaults: { a: 'x', k: 'own' } });
+          expect(fieldOfK(schema)).toEqual({ k: { ...ownK, readOnly: true }, defaults: { a: 'x', k: 'own' } });
         },
       );
 
@@ -3636,8 +3649,32 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           `a pattern of ${name}`,
           branch,
         ]),
-      ])('keeps the title, default and readOnly the object declares for a key over %s', (_, branch) => {
+      ])('keeps the title and default the object declares for a key over %s, which makes it read-only', (_, branch) => {
         const schema: RJSFSchema = { type: 'object', properties: { a: string, k: ownK }, ...branch };
+        expect(fieldOfK(schema)).toEqual({ k: { ...ownK, readOnly: true }, defaults: { a: 'x', k: 'own' } });
+      });
+
+      it.each<[string, RJSFSchema]>([
+        [
+          "an allOf entry's additionalProperties",
+          { allOf: [{ properties: { a: string }, additionalProperties: extraField }] },
+        ],
+        ["an allOf entry's pattern", { allOf: [{ patternProperties: { '^k': extraField } }] }],
+      ])('makes a key the object declares readOnly: false read-only by %s', (_, entry) => {
+        const schema: RJSFSchema = { type: 'object', properties: { a: string, k: ownK }, ...entry };
+        expect(fieldOfK(schema)).toEqual({ k: { ...ownK, readOnly: true }, defaults: { a: 'x', k: 'own' } });
+      });
+
+      it.each<[string, RJSFSchema]>([
+        ['a then', { ...when, then: { properties: { k: { readOnly: false } } } }],
+        ['a dependencies entry', { dependencies: { a: { properties: { k: { readOnly: false } } } } }],
+      ])("keeps a key editable whose readOnly: false %s declares, over the object's read-only pattern", (_, branch) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { a: string, k: ownK },
+          patternProperties: { '^k': extraField },
+          ...branch,
+        };
         expect(fieldOfK(schema)).toEqual({ k: ownK, defaults: { a: 'x', k: 'own' } });
       });
 
@@ -3652,7 +3689,7 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
       });
 
       it.each(branchSpellings({ additionalProperties: extraField }))(
-        "keeps the title and readOnly the object's pattern gives a declared key over the additionalProperties of %s",
+        "keeps the title the object's pattern gives a declared key over the additionalProperties of %s, which makes it read-only",
         (_, branch) => {
           const schema: RJSFSchema = {
             type: 'object',
@@ -3661,7 +3698,7 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
             ...branch,
           };
           expect(fieldOfK(schema)).toEqual({
-            k: { type: 'string', title: 'Pattern', default: 'dd', readOnly: false },
+            k: { type: 'string', title: 'Pattern', default: 'dd', readOnly: true },
             defaults: { a: 'x', k: 'dd' },
           });
         },

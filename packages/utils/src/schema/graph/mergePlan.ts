@@ -107,6 +107,7 @@ const UNDER_STEP = 'u';
 const PATTERN_STEP = 'p';
 const EXTRA_STEP = 'x';
 const READ_BY_STEPS = [PATTERN_STEP, EXTRA_STEP];
+const CONJOINED_FLAGS = ['readOnly', 'writeOnly'];
 
 /** A seed expanded into the part it merges, with the scope it was declared in */
 interface Expanded<S extends StrictRJSFSchema> {
@@ -1649,8 +1650,9 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
   /** Merges the expanded seeds at `depth` of their scopes, see `mergeLevel()`. Where patterns or an
    * `additionalProperties` read a declared property, their schemas are conjoined with the declarations, a branch's
    * merged over them as the branch is, while the annotations come tier by tier: the declarations of the key by name,
-   * merged on their own, decide them over the patterns, and the patterns over the `additionalProperties`. A tier's
-   * `readOnly` is that of its own merge, read-only where any member of a conjunction is or a branch says so
+   * merged on their own, decide them over the patterns, and the patterns over the `additionalProperties`. `readOnly`
+   * and `writeOnly` stay the whole merge's, set where any schema applying to the key sets them, unless a branch
+   * declaring it unsets them, as a branch overrides
    */
   private mergeSeeds(expanded: readonly Expanded<S>[], depth: number): Part<S> {
     const tierOf = (item: Expanded<S>) => item.scope[depth];
@@ -1675,7 +1677,9 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     });
     // A merge that failed keeps the declarations alone, whose annotations no reader's replace
     const schema = { ...merged.schema };
-    for (const keyword of ANNOTATION_KEYS.filter((annotation) => Object.hasOwn(schema, annotation))) {
+    for (const keyword of ANNOTATION_KEYS.filter(
+      (annotation) => !CONJOINED_FLAGS.includes(annotation) && Object.hasOwn(schema, annotation),
+    )) {
       for (const tier of [...tiers].reverse()) {
         if (Object.hasOwn(tier, keyword)) {
           Reflect.set(schema, keyword, Reflect.get(tier, keyword));

@@ -1368,7 +1368,7 @@ describe('omitExtraData on submit', () => {
     ['a dependencies entry', { dependencies: { a: { properties: { k: text } } } }, validator],
     ['a dependentSchemas entry', { dependentSchemas: { a: { properties: { k: text } } } }, validator2020],
   ])(
-    "renders a key an allOf entry and %s declare by the entry's title, default and readOnly over the object's additionalProperties'",
+    "renders a key an allOf entry and %s declare by the entry's title and default over the object's additionalProperties', read-only as that makes it",
     async (_, branch, formValidator) => {
       const { node, onSubmit } = createFormComponent(
         {
@@ -1386,7 +1386,7 @@ describe('omitExtraData on submit', () => {
 
       const input = screen.getByRole('textbox', { name: 'Own' });
       expect(input).toHaveValue('own');
-      expect(input).not.toHaveAttribute('readonly');
+      expect(input).toHaveAttribute('readonly');
       await submitForm(node, user);
 
       expect(onSubmit).toHaveBeenCalledWith(
@@ -1400,22 +1400,26 @@ describe('omitExtraData on submit', () => {
     ["a then's additionalProperties", { ...branchKey(text), then: { additionalProperties: extraField } }],
     ["a then's pattern", { ...branchKey(text), then: { patternProperties: { '^k': extraField } } }],
     ["a dependencies entry's additionalProperties", { dependencies: { a: { additionalProperties: extraField } } }],
-  ])('renders a key the object declares by its own title, default and readOnly over %s', async (_, branch) => {
-    const { node, onSubmit } = createFormComponent({
-      schema: { type: 'object', properties: { a: text, k: ownK }, ...branch },
-      initialFormData: { a: 'x' },
-    });
+    ["the object's pattern", { patternProperties: { '^k': extraField } }],
+  ])(
+    'renders a key the object declares by its own title and default over %s, read-only as that makes it',
+    async (_, branch) => {
+      const { node, onSubmit } = createFormComponent({
+        schema: { type: 'object', properties: { a: text, k: ownK }, ...branch },
+        initialFormData: { a: 'x' },
+      });
 
-    const input = screen.getByRole('textbox', { name: 'Own' });
-    expect(input).toHaveValue('own');
-    expect(input).not.toHaveAttribute('readonly');
-    await submitForm(node, user);
+      const input = screen.getByRole('textbox', { name: 'Own' });
+      expect(input).toHaveValue('own');
+      expect(input).toHaveAttribute('readonly');
+      await submitForm(node, user);
 
-    expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ formData: { a: 'x', k: 'own' } }),
-      expect.anything(),
-    );
-  });
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', k: 'own' } }),
+        expect.anything(),
+      );
+    },
+  );
 
   it("renders a key an allOf entry declares by its own title and default over the object's pattern it matches", () => {
     createFormComponent({
