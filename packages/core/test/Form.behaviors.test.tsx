@@ -1709,6 +1709,28 @@ describe('omitExtraData on submit', () => {
       );
     },
   );
+
+  it("labels a key only an option merged beside dependencies declares below a property by the option, not the property's additionalProperties", async () => {
+    const { node, onSubmit } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: {
+          t: text,
+          p: { type: 'object', additionalProperties: { type: 'string', default: 'dd', title: 'Extra' } },
+        },
+        dependencies: {},
+        oneOf: [{ properties: { p: { properties: { k: text } } } }],
+      },
+      initialFormData: { t: '1' },
+      omitExtraData: true,
+    });
+
+    expect(node.querySelector('label[for="root_p_k"]')).toHaveTextContent('k');
+    expect(node.querySelector('#root_p_k')).toHaveValue('');
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { t: '1' } }), expect.anything());
+  });
 });
 
 describe('omitExtraData prunes empty optional objects', () => {

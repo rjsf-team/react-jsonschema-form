@@ -2802,8 +2802,11 @@ export function childSeeds<S extends StrictRJSFSchema = RJSFSchema>(
     return declaration.kind === 'boolean' && declaration.value;
   };
   const trueOnly = declared.every(isTrue);
-  const ownSteps = new Set(seeding.seeds?.flatMap(({ scope }) => scope ?? []));
-  const isOptionStep = (step: string) => step.startsWith('o') && !ownSteps.has(step);
+  // An option's step is the field's own only where every seed of the field lies in that option: a field the object
+  // declares beside it, as where retrieval merges the option beside `dependencies`, is no field of the option's
+  const ownSteps = (seeding.seeds ?? []).map(({ scope }) => scope ?? []);
+  const isOptionStep = (step: string) =>
+    step.startsWith('o') && !(ownSteps.length > 0 && ownSteps.every((scope) => scope.includes(step)));
   const optionsOnly = declared.every(({ scope }) => scope?.some(isOptionStep));
   const patterns = chains.map((chain) => patternSeeds(graph, chain, key));
   const extra = chains.flatMap((chain, at) => {

@@ -3802,6 +3802,19 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         }
       });
 
+      it("reads a key only an option merged beside dependencies declares below a property by the option, not the property's additionalProperties", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { a: string, p: { type: 'object', additionalProperties: extraField } },
+          dependencies: {},
+          oneOf: [{ properties: { p: { properties: { k: string } } } }],
+        };
+        const data = { a: 'x', p: { k: '1' } };
+        const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+        const p = schemaUtils.retrieveSchema(schema, data).properties?.p;
+        expect(isSchemaObject(p) && schemaUtils.retrieveSchema(p, data.p).properties?.k).toEqual(string);
+      });
+
       const branchExtra: RJSFSchema = { type: 'object', properties: { q: string }, required: ['q'] };
       it.each<[string, RJSFSchema]>([
         ['a then', { ...when, then: { properties: { a: {} }, additionalProperties: branchExtra } }],
