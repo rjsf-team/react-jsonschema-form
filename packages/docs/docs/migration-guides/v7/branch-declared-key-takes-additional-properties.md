@@ -11,7 +11,8 @@ affects: [data, experience]
 
 - An object with an `additionalProperties` schema, and a `then`, `else`, `dependencies` or `dependentSchemas` schema of that object declaring a key under `properties`, with a schema of its own or as `true`, that the object doesn't declare itself.
 - A `$ref` naming an object with an `additionalProperties` schema, with `properties` beside the `$ref` declaring a key the named object doesn't declare.
-- The `additionalProperties` schema holds a `default`, a `title`, `readOnly: true`, or `properties` with defaults of their own.
+- A `then`, `else`, `dependencies` or `dependentSchemas` schema with an `additionalProperties` schema of its own, and keys the object declares that this schema doesn't.
+- The `additionalProperties` schema holds a `default`, a `title`, `readOnly: true`, a `type`, or `properties` with defaults of their own.
 
 ## Change
 
@@ -34,7 +35,23 @@ const schema: RJSFSchema = {
 
 A `default` of the `additionalProperties` schema that the branch's schema for the key rejects, such as `default: ''` beside a key the branch declares with `format: 'email'`, now fills the key and fails validation on submit.
 
-Giving the key its own `title` or `default` in the branch keeps only the label and the value it starts with, and a `readOnly: false` there keeps the field editable. The fields and defaults the `additionalProperties` schema declares below the key still apply. To bring back the old field, declare the key in the object's own `properties`, which the object's `additionalProperties` doesn't read, or move the nested defaults off the `additionalProperties` schema.
+A branch's own `additionalProperties` schema applies the same way to each key the branch doesn't declare, the keys the object declares in its own `properties` included, as the validator applies it. Their own `title` and `default` still win, while the schema's `type`, `readOnly`, fields and defaults apply. Where its `type` differs from the key's, no value meets both, and the field takes the branch's type and `default`:
+
+```ts
+import type { RJSFSchema } from '@rjsf/utils';
+
+const schema: RJSFSchema = {
+  type: 'object',
+  properties: { a: { type: 'string' }, k: { type: 'number' } },
+  if: { properties: { a: { const: 'x' } }, required: ['a'] },
+  then: { additionalProperties: { type: 'string', default: 'dd' } },
+};
+// formData { a: 'x' }
+// Before: k starts empty and the form submits { a: 'x' }
+// After: k is filled with 'dd', and the submit fails validation
+```
+
+Giving the key its own `title` or `default` in the branch keeps only the label and the value it starts with, and a `readOnly: false` there keeps the field editable. The fields and defaults the `additionalProperties` schema declares below the key still apply. To bring back the old field, declare the key in the object's own `properties`, which the object's `additionalProperties` doesn't read, or move the nested defaults off the `additionalProperties` schema. For a branch's own `additionalProperties`, declare each key the object declares in the branch's `properties` too, or make the schema accept the key's values.
 
 ## Verify
 
