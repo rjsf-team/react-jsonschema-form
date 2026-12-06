@@ -1,6 +1,6 @@
 {
   "name": "@rjsf/utils",
-  "version": "7.0.0-beta.2",
+  "version": "7.0.0-beta.3",
   "main": "lib/index.js",
   "typings": "lib/index.d.ts",
   "type": "module",
@@ -31,7 +31,7 @@
   "dependencies": {
     "@types/json-schema": "^7.0.15",
     "@x0k/json-schema-merge": "^1.3.0",
-    "fast-equals": "^6.4.2"
+    "fast-equals": "^6.4.3"
   },
   "devDependencies": {
     "deep-freeze-es6": "^5.0.0"

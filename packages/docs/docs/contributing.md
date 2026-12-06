@@ -64,7 +64,7 @@ To make something public, export it from the package root and add a changelog en
 
 A PR that changes anything a user of a published package can notice adds an entry to the changelog for each change users notice, so a PR that fixes one thing and adds another adds two.
 Append each as the last bullet under the heading of each package whose users notice the change, in the upcoming release at the top of the file.
-If the top heading is dated, that release has shipped: add an undated heading for the next version above it.
+Each release PR adds an undated heading for the next version above its dated one, so once it merges, the top heading shows where new entries go. If the top heading is dated anyway, that release has shipped: add the undated heading yourself.
 A change that belongs to no single package, such as a new Node or React requirement, goes once under `All packages` instead.
 If the change needs a bigger semver bump than that release's heading names, update the heading.
 A change to a package's peer dependency range goes under that package, and so does a dependency bump that changes what its users get, such as a fix or a new minimum version.
@@ -248,7 +248,7 @@ All three of these directories share the same tests for verifying `validator` ba
 
 ## Releasing
 
-Each release starts by turning the upcoming release's section of the changelog into release notes. Commit them on the `rc` branch below before you run `pnpm exec nx release version --git-tag`, so that the tagged commit carries them. Date the section's heading with the day you plan to publish, as in `# 7.100.10 (2026-11-01)`, and if the rc PR merges on a later day, correct the date in that PR before merging it. Start the section with a few highlights, put breaking changes first under each package, and merge entries that describe one change.
+Each release starts by turning the upcoming release's section of the changelog into release notes. Commit them on the `rc` branch below before you run `pnpm exec nx release version --git-tag`, so that the tagged commit carries them. Date the section's heading with the day you plan to publish, as in `# 7.100.10 (2026-11-01)`, and if the rc PR merges on a later day, correct the date in that PR before merging it. Start the section with a few highlights, put breaking changes first under each package, and merge entries that describe one change. Above it, add an undated heading for the next version, such as `# 7.100.11`, so that PRs merged after the release add their entries there.
 
 To release, go to the main branch (NOT a fork) and then create a new branch with the version number (with an `rc` prefix instead of `v`).
 For instance if you are about to create the new `7.100.10` branch, then you would run the following commands:
