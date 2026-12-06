@@ -216,6 +216,8 @@ function allOfSchemas(schema: JSONSchema7Definition): JSONSchema7Definition[] {
 /** Returns `schema` with its `prefixItems` and the `items` beside them as the tuple `items` and `additionalItems` of
  * draft-07 they equal, or with `toPrefixItems` the other way round
  */
+function swapTupleKeys(schema: JSONSchema7, toPrefixItems?: boolean): JSONSchema7;
+function swapTupleKeys(schema: JSONSchema7Definition, toPrefixItems?: boolean): JSONSchema7Definition;
 function swapTupleKeys(schema: JSONSchema7Definition, toPrefixItems = false): JSONSchema7Definition {
   const [tupleKey, restKey, newTupleKey, newRestKey] = toPrefixItems
     ? (['items', 'additionalItems', 'prefixItems', 'items'] as const)
@@ -338,6 +340,11 @@ const branchMerger = createMerger({
     anyOf: branchWins,
     oneOf: branchWins,
     multipleOf: commonMultiple,
+    // A draft-04 schema holds a boolean here, which is the branch's to say
+    exclusiveMaximum: (own, branch) => (typeof own === typeof branch ? Math.min(own, branch) : branch),
+    exclusiveMinimum: (own, branch) => (typeof own === typeof branch ? Math.max(own, branch) : branch),
+    // The field's names first, as it lists them
+    required: (own, branch) => [...new Set([...own, ...branch])],
     examples: branchWins,
     readOnly: branchWins,
     writeOnly: branchWins,
@@ -349,8 +356,13 @@ const branchMerger = createMerger({
         for (const key of ['properties', 'patternProperties'] as const) {
           const [records, others] = [own[key], branch[key]];
           if (records && others) {
+            // An entry holding `undefined`, as one built in code can, declares nothing
+            const met = Object.keys(others).map((name) => [
+              name,
+              metWhereDeclared(Object.hasOwn(records, name) ? records[name] : undefined, others[name]),
+            ]);
             // oxlint-disable-next-line no-param-reassign -- the library's assigner sets the keyword on the schema it builds
-            target[key] = branchMerger.mergeRecordsOfSchemaDefinitions(records, others);
+            target[key] = { ...records, ...Object.fromEntries(met.filter(([, entry]) => entry !== undefined)) };
           } else if (others) {
             // oxlint-disable-next-line no-param-reassign -- as above
             target[key] = others;
@@ -385,33 +397,13 @@ const branchMerger = createMerger({
   schemaDefinitionMerger: (own, branch) => mergeBranchPair(own, branch, true),
 });
 
-/** Returns the schema a value meets where it meets `own`, a field's schema, and `branch`, one a `then`, an `else`, a
- * `dependencies` entry or a chosen `anyOf`/`oneOf` option declares for the same field. The two are merged keyword by
- * keyword as the entries of an `allOf` are, so a bound keeps the stricter, the `required` of both hold, a tuple is met
- * position by position, and a `not`, an `allOf` and the dependencies of both are kept. What tells the two apart from
- * `allOf` entries is that a branch is declared to change the field: its annotations win, as does a keyword of its the
- * field's can't be combined with, such as a `const`, a `format` or a `type` sharing none with the
- * field's. A key one declares stays where the other's `additionalProperties` rejects it, since the form renders what a
- * branch adds. An `anyOf` or `oneOf` both hold is the branch's, see `mergeOptionLists()` for the merge of the two.
- * Neither schema is changed, and where one declares no keyword the result is still a new object.
- *
- * @param own - The field's schema
- * @param branch - The schema the branch declares for it
- * @param [nested] - Whether the branch is declared in a schema of its own, as a parent's `then` declaring a property
- *        is, rather than on the field itself
- * @returns - The schema meeting both
- */
 /** Merges the two as `branchMerger` does. A keyword holding what no schema's does, such as an `enum` that is no list,
  * makes the library throw, so the branch's value of each such keyword is laid over the field's and the rest are merged
  */
-function mergeReadable(own: JSONSchema7Definition, branch: JSONSchema7Definition): JSONSchema7Definition {
+function mergeReadable(own: JSONSchema7, branch: JSONSchema7): JSONSchema7Definition {
   try {
     return branchMerger.mergeSchemaDefinitions(own, branch);
   } catch {
-    /* v8 ignore next 3 -- the library throws on no boolean; the guard exists only to narrow the type */
-    if (!isSchemaObject(own) || !isSchemaObject(branch)) {
-      return branch;
-    }
     // The markers a schema carries stay on each part of it
     const only = (schema: JSONSchema7, keep: (key: string) => boolean): JSONSchema7 =>
       Object.fromEntries(
@@ -441,6 +433,22 @@ function mergeReadable(own: JSONSchema7Definition, branch: JSONSchema7Definition
   }
 }
 
+/** Returns the schema a value meets where it meets `own`, a field's schema, and `branch`, one a `then`, an `else`, a
+ * `dependencies` entry or a chosen `anyOf`/`oneOf` option declares for the same field. The two are merged keyword by
+ * keyword as the entries of an `allOf` are, so a bound keeps the stricter, the `required` of both hold, a tuple is met
+ * position by position, and a `not`, an `allOf` and the dependencies of both are kept. What tells the two apart from
+ * `allOf` entries is that a branch is declared to change the field: its annotations win, as does a keyword of its the
+ * field's can't be combined with, such as a `const`, a `format` or a `type` sharing none with the
+ * field's. A key one declares stays where the other's `additionalProperties` rejects it, since the form renders what a
+ * branch adds. An `anyOf` or `oneOf` both hold is the branch's, see `mergeOptionLists()` for the merge of the two.
+ * Neither schema is changed, and where one declares no keyword the result is still a new object.
+ *
+ * @param own - The field's schema
+ * @param branch - The schema the branch declares for it
+ * @param [nested] - Whether the branch is declared in a schema of its own, as a parent's `then` declaring a property
+ *        is, rather than on the field itself
+ * @returns - The schema meeting both
+ */
 export function mergeBranchPair(
   own: JSONSchema7Definition,
   branch: JSONSchema7Definition,
@@ -449,16 +457,16 @@ export function mergeBranchPair(
   if (!isSchemaObject(own) || !isSchemaObject(branch)) {
     return branchMerger.mergeSchemaDefinitions(own, branch);
   }
-  // One declaring no keyword adds only the markers it carries, which the library, reading it as allowing anything,
-  // would drop by handing back the other itself
-  if (Object.keys(own).length === 0 || Object.keys(branch).length === 0) {
-    return { ...own, ...branch };
-  }
   const outer = nestedBranch;
   nestedBranch = nested;
   try {
     const prefixed = Array.isArray(own.prefixItems) || Array.isArray(branch.prefixItems);
-    const merged = mergeReadable(swapTupleKeys(own), swapTupleKeys(branch));
+    const [field, other] = [swapTupleKeys(own), swapTupleKeys(branch)];
+    // One declaring no keyword adds only the markers it carries, which the library, reading it as allowing anything,
+    // would drop by handing back the other itself
+    const merged = [own, branch].some((side) => Object.keys(side).length === 0)
+      ? { ...field, ...other }
+      : mergeReadable(field, other);
     if (typeof merged === 'boolean' || !Array.isArray(merged.items)) {
       return merged;
     }

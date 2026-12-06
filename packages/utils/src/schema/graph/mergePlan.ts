@@ -2004,9 +2004,10 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     const [ownTuple, branchTuple, tuple] = [own, branch, merged].map((schema) =>
       [ITEMS_KEY, PREFIX_ITEMS_KEY].map((keyword): unknown => Reflect.get(schema, keyword)).find(Array.isArray),
     );
-    if (ownTuple && branchTuple && tuple) {
-      tuple.forEach((_, at) => meet(ownTuple, branchTuple, tuple, String(at)));
-    }
+    // A position one side's tuple doesn't reach is met with what that side has for the items past it, or for every item
+    tuple?.forEach((position: unknown, at) =>
+      pair(ownTuple?.[at] ?? ownRest, branchTuple?.[at] ?? branchRest, position),
+    );
   }
 
   private mergeAll(schema: S, unmerged: S): S {

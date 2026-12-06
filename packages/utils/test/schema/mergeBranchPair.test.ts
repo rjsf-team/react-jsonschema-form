@@ -279,6 +279,29 @@ describe('a branch met with its field', () => {
     });
   });
 
+  it("pairs the list of a single items with the one at each position of a then's tuple", () => {
+    const written = (): RJSFSchema => ({
+      type: 'array',
+      items: {
+        anyOf: [
+          { type: 'string', title: 'a' },
+          { type: 'number', title: 'b' },
+        ],
+      },
+      if: true,
+      then: { items: [{ anyOf: [{ minLength: 1 }] }, { title: 'second' }] },
+    });
+    const schema = written();
+    const paired = {
+      anyOf: [
+        { type: 'string', title: 'a', minLength: 1 },
+        { type: 'number', title: 'b', minLength: 1 },
+      ],
+    };
+    expect(plain(retrieved(schema, ['x', 'y']))).toMatchObject({ items: [paired, { title: 'second' }] });
+    expect(schema).toStrictEqual(written());
+  });
+
   it("pairs the lists at a position a tuple items and a then's prefixItems both declare", () => {
     const schema: RJSFSchema = {
       type: 'array',
@@ -343,6 +366,24 @@ describe('mergeBranchPair()', () => {
     ],
     ['reads an integer as a number', { type: 'number' }, { type: 'integer' }, { type: 'integer' }],
     ['names a type both name twice once', { type: 'integer' }, { type: ['integer', 'number'] }, { type: 'integer' }],
+    [
+      'keeps the stricter exclusive bounds',
+      { exclusiveMaximum: 9, exclusiveMinimum: 1 },
+      { exclusiveMaximum: 5, exclusiveMinimum: 0 },
+      { exclusiveMaximum: 5, exclusiveMinimum: 1 },
+    ],
+    [
+      "takes the branch's exclusive bounds where a draft-04 schema holds a boolean",
+      loose({ exclusiveMaximum: 9, exclusiveMinimum: true }),
+      loose({ exclusiveMaximum: true, exclusiveMinimum: 1 }),
+      loose({ exclusiveMaximum: true, exclusiveMinimum: 1 }),
+    ],
+    [
+      "lists the field's required names first, each once",
+      { required: ['a', 'b'] },
+      { required: ['c', 'b', 'd'] },
+      { required: ['a', 'b', 'c', 'd'] },
+    ],
     ['keeps the least multiple of both multipleOf', { multipleOf: 2 }, { multipleOf: 3 }, { multipleOf: 6 }],
     ['keeps the least multiple of two decimals', { multipleOf: 0.07 }, { multipleOf: 0.2 }, { multipleOf: 1.4 }],
     [
@@ -446,6 +487,13 @@ describe('mergeBranchPair()', () => {
     });
   });
 
+  it('reads a property holding undefined, as one built in code can, as declaring nothing', () => {
+    const branch = loose({ properties: { a: undefined, b: undefined, toString: { title: 'C' } } });
+    expect(mergeBranchPair({ properties: { a: { type: 'string' } } }, branch)).toStrictEqual({
+      properties: { a: { type: 'string' }, toString: { title: 'C' } },
+    });
+  });
+
   it('reads a schema that is false or true as the library does', () => {
     expect(mergeBranchPair({ type: 'string' }, false)).toBe(false);
     expect(mergeBranchPair(true, { type: 'string' })).toEqual({ type: 'string' });
@@ -476,6 +524,12 @@ describe('mergeBranchPair()', () => {
         { items: { type: 'string', minLength: 1 } },
       ],
       ['keeps a single items beside one allowing any item', { items: {} }, { items: true }, { items: true }],
+      [
+        "ends a branch's tuple at a false position beside a field declaring nothing",
+        {},
+        { items: [true, false] },
+        { items: [{}], additionalItems: false },
+      ],
       [
         'keeps the rest of an empty tuple',
         { items: [], additionalItems: string },
