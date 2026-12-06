@@ -25,8 +25,9 @@ export type WarningCategory = 'migration' | 'config';
 
 /** Each warning ID and its category. An ID names a kind of problem rather than one message, so it stays the same across
  * fields, renames and rewordings
+ * @testSeam Exported for utils' own tests, which hold each `migration` ID to an upgrade-guide entry that names it
  */
-const WARNING_CATEGORIES = {
+export const WARNING_CATEGORIES = {
   'antd-span-twelfths': 'migration',
   'antd-span-own-width': 'migration',
   'create-schema-utils-validator-arg': 'migration',

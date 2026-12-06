@@ -45,7 +45,7 @@ import type {
   UiSchemaDefinitions,
 } from '../types.ts';
 import uiBooleanOption from '../uiBooleanOption.ts';
-import { renderedOptionsUiSchema, shownIn } from './fieldShownOption.ts';
+import fieldShownOption, { renderedOptionsUiSchema } from './fieldShownOption.ts';
 import { AdditionalItemsHandling, getInnerSchemaForArrayItem } from './getInnerSchemaForArrayItem.ts';
 import { getPrefixLength } from './getItemSchema.ts';
 import { emptySchema } from './graph/mergePlan.ts';
@@ -90,10 +90,8 @@ function resolveSelectedBranch<T, S extends StrictRJSFSchema, F extends FormCont
   // A boolean option is rendered as an empty schema, as `SchemaField` retrieves it
   const empty = emptySchema<S>();
   const shownOptions = options.map((option) => (isObject(option) ? option : empty));
-  const shown = shownIn<S, F>(schemaContext, fieldState, path, schema, options, rootSchema, formData, undefined);
-  const index = shown.index();
-  // An option of a custom field's own shows in place of the one at the index
-  const option = index >= 0 ? (shown.custom() ?? shownOptions[index]) : empty;
+  const index = fieldShownOption<S, F>(schemaContext, fieldState, path, schema, options, rootSchema, formData);
+  const option = index >= 0 ? shownOptions[index] : empty;
   const optionsUiSchema = mergeOptionDefinitions<T, S, F>(
     options.map(definitionRef),
     renderedOptionsUiSchema<T, S, F>(uiSchema, schema, rootSchema) ?? [],

@@ -253,6 +253,7 @@ export default function LayoutMultiSchemaField<
         newUiSchema: newOptionUiSchema,
         // The option `oldOption` is, in the list the selection is stored by. Without options there is no selection
         oldIndex: options ? oldOptionIndex : -1,
+        options,
       },
       formData,
       switched,

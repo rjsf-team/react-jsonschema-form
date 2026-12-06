@@ -42,7 +42,7 @@ import type {
   SchemaContext,
   StrictRJSFSchema,
 } from '../types.ts';
-import { fieldShownOptionOf, rendersOptionsAsSelect } from './fieldShownOption.ts';
+import fieldShownOption, { rendersOptionsAsSelect } from './fieldShownOption.ts';
 import { getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
 import { isHandedOut } from './graph/handedOut.ts';
 import type { MergePlan } from './graph/mergePlan.ts';
@@ -368,37 +368,20 @@ export default function omitExtraData<
     }
     let option: S | undefined;
     let optionIndex = -1;
-    let customOwn: S | undefined;
     // An index naming no option, as -1 does for none shown, and a `false` option render no field beside the object's
     // own, so the object keeps what its own field renders
-    const shown = written
-      ? fieldShownOptionOf<S, F>(context, fieldState, pathOf(place), retrieved, written, rootSchema, data, written)
-      : undefined;
-    if (shown && shown.option !== undefined && shown.option !== false) {
-      optionIndex = shown.index;
-      // A custom field can show an option the list doesn't hold, in place of a listed one or past the list. It is read
-      // as an option of the list it stands in, so the object's field stubs the extra keys it opens, as for a listed one.
-      // The copy holds the string keys alone: the provenance of `field` would hand out the view of the listed option
-      let view: unknown;
-      if (written && shown.option !== written[shown.index]) {
-        const key = retrieved.oneOf === written ? ONE_OF_KEY : ANY_OF_KEY;
-        const list = [...written];
-        const at = shown.index < 0 ? list.length : shown.index;
-        list[at] = shown.option;
-        const ownField = schemaFrom(field, { ...Object.fromEntries(Object.entries(field)), [key]: list });
-        view = retrieveSchema<unknown, S, F>(context, ownField, rootSchema, data, true)[key]?.[at];
-      }
-      if (isSchemaObject<S>(view)) {
-        option = view;
-        customOwn = stubExistingAdditionalProperties<unknown, S, F>(context, retrieved, rootSchema, data, option);
-      } else {
-        option = retrieveSchema<unknown, S, F>(
-          context,
-          isSchemaObject<S>(shown.option) ? shown.option : schemaFrom(rootSchema, {}),
-          rootSchema,
-          data,
-        );
-      }
+    const shownIndex = written
+      ? fieldShownOption<S, F>(context, fieldState, pathOf(place), retrieved, written, rootSchema, data, written)
+      : -1;
+    const shownOption: unknown = written?.[shownIndex];
+    if (shownOption !== undefined && shownOption !== false) {
+      optionIndex = shownIndex;
+      option = retrieveSchema<unknown, S, F>(
+        context,
+        isSchemaObject<S>(shownOption) ? shownOption : schemaFrom(rootSchema, {}),
+        rootSchema,
+        data,
+      );
       if (!rendersOwnFieldBesideOption<S>(retrieved, option)) {
         const ref = getValidationTarget<S>(option, rootSchema).$ref;
         return ref !== undefined && shownAbove.includes(ref)
@@ -425,9 +408,9 @@ export default function omitExtraData<
     }
     // An object beside the option it shows renders its own field, its extra keys stubbed with the option's, and the
     // option's field, each keeping the keys it renders
-    const own =
-      customOwn ??
-      (option ? retrieveSchema<unknown, S, F>(context, field, rootSchema, data, false, optionIndex) : retrieved);
+    const own = option
+      ? retrieveSchema<unknown, S, F>(context, field, rootSchema, data, false, optionIndex)
+      : retrieved;
     const isDeclared = declaredKeys(field, retrieved, option, data, above?.isDeclared);
     const closed = closes(field, retrieved, above);
     const allows = branchesAllow(field, retrieved, above);
@@ -451,9 +434,9 @@ export default function omitExtraData<
       Array.isArray(list) && list !== written && !rendersOptionsAsSelect<S>(retrieved, list) ? [list] : [],
     );
     for (const list of [...besideLists, ...mergedLists(retrieved)]) {
-      const beside = fieldShownOptionOf<S, F>(context, undefined, [], retrieved, list, rootSchema, data, list);
-      if (isSchemaObject<S>(beside.option)) {
-        const besideOption = beside.option;
+      const besideOption: unknown =
+        list[fieldShownOption<S, F>(context, undefined, [], retrieved, list, rootSchema, data, list)];
+      if (isSchemaObject<S>(besideOption)) {
         const declaredBeside = (key: string) => isDeclared(key) || listsAlways(field, besideOption, data)(key);
         ownKept = keptByEither(
           ownKept,

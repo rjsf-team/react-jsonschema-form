@@ -64,7 +64,7 @@ To make something public, export it from the package root and add a changelog en
 
 A PR that changes anything a user of a published package can notice adds an entry to the changelog for each change users notice, so a PR that fixes one thing and adds another adds two.
 Append each as the last bullet under the heading of each package whose users notice the change, in the upcoming release at the top of the file.
-If the top heading is dated, that release has shipped: add an undated heading for the next version above it.
+Each release PR adds an undated heading for the next version above its dated one, so once it merges, the top heading shows where new entries go. If the top heading is dated anyway, that release has shipped: add the undated heading yourself.
 A change that belongs to no single package, such as a new Node or React requirement, goes once under `All packages` instead.
 If the change needs a bigger semver bump than that release's heading names, update the heading.
 A change to a package's peer dependency range goes under that package, and so does a dependency bump that changes what its users get, such as a fix or a new minimum version.
@@ -116,6 +116,7 @@ The frontmatter says who the entry is for:
 - `schema`: optionally, the schema features it depends on. An entry with any applies only to readers whose schemas use one of them; leave it out when the schema doesn't matter.
 - `affects`: what the change touches in the reader's app, most important first, from `setup` (dependencies, peer versions, Node and React, CSS or subpath imports), `code` (imports, props, options and signatures, custom widgets, templates and fields), `data` (defaults, the `anyOf`/`oneOf` option picked, the data and errors a form submits and validates), `appearance` (class names, elements and nesting that CSS rules, selectors and DOM snapshots rely on) and `experience` (label and button text, accessible names, focus, keyboard use and when errors appear). The first value decides the heading the entry is listed under on the filtered page and in the agent files.
 - `deprecated`: optionally `true`, only for something that still works in this version and goes in a later major. The entry is listed under the Deprecations heading, right after Installation and build, instead of its `affects` heading.
+- `warning`: optionally, the IDs of the `migration` warnings RJSF logs when it meets the v6 code the entry describes, as `logOnce()` names them. The entry's page, the filtered page, `llms.txt` and the Markdown copies show them, so a reader who makes them throw with `setWarningOptions()` can go from the `id` to the entry. A test in `@rjsf/utils` fails for an ID that isn't a `migration` warning, and for a `migration` warning no entry names.
 - `related`: optionally, ids of entries that must be read with this one. The entry's row on the filtered page and its own page link them under "Also read".
 
 `packages/docs/plugins/upgrade-guide/vocabulary.js` is the single list of allowed `packages`, `uses`, `schema` and `affects` values, with what each one means; add a value there rather than inventing one in an entry.
@@ -129,7 +130,7 @@ The body has no `#` title (the frontmatter `title` is the page title) and these 
 
 Write plain reference prose in short declarative sentences, as the rest of the docs do: no em or en dashes, no bold labels on list items, no "not X but Y" contrasts, no closing one-liners.
 
-Link another entry as `./<id>.md` and other docs with relative links to their `.md` or `.mdx` file under `packages/docs/docs`, which must be a published page: not a draft, and not a `_` file or in a `_` directory. Never link the `vN.x upgrade guide` page itself. `pnpm --filter ./packages/docs build` checks every entry against these rules. It also checks every link into the guide from the root `CHANGELOG.md` and from each published package's `README.md` and `src`, such as a warning's message: however the link spells the page's URL, an anchor of the filtered page or an entry's page must name an entry or an `_anchors.json` key. It fails listing every problem it finds. It also writes the guide's `llms.txt`, a Markdown copy of each entry, and one combined file per theme and validator for agents.
+Link another entry as `./<id>.md` and other docs with relative links to their `.md` or `.mdx` file under `packages/docs/docs`, which must be a published page: not a draft, and not a `_` or `.` file or in a `_` or `.` directory. Never link the `vN.x upgrade guide` page itself. `pnpm --filter ./packages/docs build` checks every entry against these rules. It also checks every link into the guide from the root `CHANGELOG.md` and from each published package's `README.md` and `src`, such as a warning's message: however the link spells the page's URL, an anchor of the filtered page or an entry's page must name an entry or an `_anchors.json` key. It fails listing every problem it finds. It also writes the guide's `llms.txt`, a Markdown copy of each entry, and one combined file per theme and validator for agents.
 
 New features, the reasons behind a change and comparisons of alternatives belong in the reference docs, not in the guide; link them from the entry.
 
@@ -247,7 +248,7 @@ All three of these directories share the same tests for verifying `validator` ba
 
 ## Releasing
 
-Each release starts by turning the upcoming release's section of the changelog into release notes. Commit them on the `rc` branch below before you run `pnpm exec nx release version --git-tag`, so that the tagged commit carries them. Date the section's heading with the day you plan to publish, as in `# 7.100.10 (2026-11-01)`, and if the rc PR merges on a later day, correct the date in that PR before merging it. Start the section with a few highlights, put breaking changes first under each package, and merge entries that describe one change.
+Each release starts by turning the upcoming release's section of the changelog into release notes. Commit them on the `rc` branch below before you run `pnpm exec nx release version --git-tag`, so that the tagged commit carries them. Date the section's heading with the day you plan to publish, as in `# 7.100.10 (2026-11-01)`, and if the rc PR merges on a later day, correct the date in that PR before merging it. Start the section with a few highlights, put breaking changes first under each package, and merge entries that describe one change. Above it, add an undated heading for the next version, such as `# 7.100.11`, so that PRs merged after the release add their entries there.
 
 To release, go to the main branch (NOT a fork) and then create a new branch with the version number (with an `rc` prefix instead of `v`).
 For instance if you are about to create the new `7.100.10` branch, then you would run the following commands:

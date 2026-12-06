@@ -67,16 +67,9 @@ import type {
 import { copyAlongPath, getAt, isPathPrefix } from './dataPaths.ts';
 import type { FieldEdit, SwitchedFrom } from './formState.ts';
 import { clearsIn, emptyValue } from './keepClears.ts';
-import { moveOfItems, pairItems } from './keyMove.ts';
+import { moveOfItems } from './keyMove.ts';
 import type { ContainerKeyMove, KeyMove } from './keyMove.ts';
-import {
-  asFieldValue,
-  fieldStateOf,
-  optionListKey,
-  retrievedOptionsOf,
-  shownListedOption,
-  withOptionInPlace,
-} from './uiState.ts';
+import { asFieldValue, fieldStateOf, optionListKey, retrievedOptionsOf, shownOption } from './uiState.ts';
 import type { UiStateReader } from './uiState.ts';
 
 /** The data the form fills `data` with on its first render, with the schema utilities and uiSchema `tree` is built
@@ -107,14 +100,6 @@ interface TreeContext<T, S extends StrictRJSFSchema, F extends FormContextType> 
   newKeyOf?: KeyMove;
   /** For an option switch, the switched field, the option switched away from and the keys the switch put back */
   switchedFrom?: SwitchedFrom;
-  /** The old data as the option switched away from fills it, where only the values it filled are judged against that
-   * option, see `SwitchedFrom.judgesOnlyFills`
-   */
-  heldFill?: unknown;
-  /** The length of the old path of the outermost array the form loaded that the walk is in the items of, and the fills
-   * its rows share, see `heldFillWithout()`
-   */
-  heldRows?: { depth: number; fills: Map<string, unknown> };
   /** The data the previous tree is built for */
   oldData: unknown;
   /** The previous tree, which a fill of the previous data is made as */
@@ -246,80 +231,20 @@ function readsKeysAt(link: ShownAbove | undefined, rootSchema: object): boolean 
   return answer;
 }
 
-const readsRowsAnswers = new WeakMap<ShownAbove, boolean>();
-
-/** Whether a condition of the array `list` describes, or of a field above it, can read what the array's rows hold */
-function readsRowsOf(list: ShownAbove, rootSchema: object): boolean {
-  let answer = readsRowsAnswers.get(list);
-  if (answer === undefined) {
-    answer = declarationsOf(list).some((declaration) => readsKeys(declaration, rootSchema));
-    for (let link = list.above; link && !answer; link = link.above) {
-      const key = list.oldPath[link.oldPath.length];
-      answer = declarationsOf(link).some((declaration) =>
-        readsKeys(declaration, rootSchema, undefined, typeof key === 'string' ? key : undefined),
-      );
-    }
-    readsRowsAnswers.set(list, answer);
-  }
-  return answer;
-}
-
-/** The keywords of an `if` that read an object's shape, or its keys' names, rather than what a key holds */
-const SHAPE_KEYWORDS = new Set([
-  'type',
-  'title',
-  'description',
-  '$comment',
-  'required',
-  'minProperties',
-  'maxProperties',
-]);
-
-/** Whether the condition `schema` can read what an object holds under `key`. One with any keyword not known to leave it
- * alone can
- */
-function canReadKey(schema: unknown, key: string): boolean {
-  if (!isObject(schema)) {
-    return false;
-  }
-  return Object.entries(schema).some(([keyword, value]: [string, unknown]) => {
-    if (keyword === 'properties') {
-      return !isObject(value) || Object.hasOwn(value, key);
-    }
-    if (keyword === 'not') {
-      return canReadKey(value, key);
-    }
-    if ([ALL_OF_KEY, ANY_OF_KEY, ONE_OF_KEY].includes(keyword)) {
-      return !Array.isArray(value) || value.some((member) => canReadKey(member, key));
-    }
-    return !SHAPE_KEYWORDS.has(keyword);
-  });
-}
-
 /** Whether `schema` holds an `if`, `dependencies`, `dependentRequired` or `dependentSchemas`, itself or through its
  * `$ref`s, its `allOf` and every option it offers, which can decide what the field's keys are filled with from the
- * values of the others. With `key`, whether an `if` it holds, in the branches of another too, can read what that key
- * holds: the rest read only whether a key is there
+ * values of the others
  */
-function readsKeys(schema: unknown, rootSchema: object, seen = new Set<object>(), key?: string): boolean {
+function readsKeys(schema: unknown, rootSchema: object, seen = new Set<object>()): boolean {
   if (!isObject(schema) || seen.has(schema)) {
     return false;
   }
   seen.add(schema);
-  const { if: condition, then, else: otherwise, dependencies, dependentSchemas } = schema;
-  if (
-    key === undefined
-      ? ['if', 'dependencies', 'dependentRequired', 'dependentSchemas'].some((keyword) => keyword in schema)
-      : canReadKey(condition, key)
-  ) {
+  if (['if', 'dependencies', 'dependentRequired', 'dependentSchemas'].some((keyword) => keyword in schema)) {
     return true;
   }
-  const branches =
-    key === undefined
-      ? []
-      : [then, otherwise, ...[dependencies, dependentSchemas].filter(isObject).flatMap((held) => Object.values(held))];
-  const members = [schema[ALL_OF_KEY], schema[ANY_OF_KEY], schema[ONE_OF_KEY], branches].filter(Array.isArray).flat();
-  if (members.some((member) => readsKeys(member, rootSchema, seen, key))) {
+  const members = [schema[ALL_OF_KEY], schema[ANY_OF_KEY], schema[ONE_OF_KEY]].filter(Array.isArray).flat();
+  if (members.some((member) => readsKeys(member, rootSchema, seen))) {
     return true;
   }
   const ref: unknown = schema[REF_KEY];
@@ -341,7 +266,7 @@ function readsKeys(schema: unknown, rootSchema: object, seen = new Set<object>()
   } catch {
     // A malformed escape names no definition, as utils reads it
   }
-  return target === undefined || readsKeys(target, rootSchema, seen, key);
+  return target === undefined || readsKeys(target, rootSchema, seen);
 }
 
 const nestedIdAnswers = new WeakMap<object, boolean>();
@@ -410,32 +335,6 @@ function judgesAt<T, S extends StrictRJSFSchema, F extends FormContextType>(
   );
 }
 
-/** Whether the field `link` describes, or one above it that is below `depth`, shows an option */
-function showsOptionBelow(link: ShownAbove | undefined, depth = 0): boolean {
-  return (
-    link !== undefined && link.oldPath.length > depth && (link.shown.size > 0 || showsOptionBelow(link.above, depth))
-  );
-}
-
-/** Whether only what the option switched away from filled is judged, and `value`, at `oldPath` before the change, isn't
- * that, see `TreeContext.heldFill`. Where a condition at or above the field's holder reads its siblings, or an option
- * shown there can be picked by them, its fill is the one made beside them
- */
-function isNoHeldFill<T, S extends StrictRJSFSchema, F extends FormContextType>(
-  ctx: TreeContext<T, S, F>,
-  oldPath: FieldPathList | undefined,
-  value: unknown,
-  holder: ShownAbove | undefined,
-): boolean {
-  if (ctx.heldFill === undefined || oldPath === undefined) {
-    return ctx.heldFill !== undefined;
-  }
-  const readsSiblings =
-    showsOptionBelow(holder, ctx.switchedToUiSchemas?.depth) || readsKeysAt(holder, ctx.oldSchemaUtils.getRootSchema());
-  const fill = readsSiblings ? heldFillWithout(ctx, oldPath, holder) : ctx.heldFill;
-  return !deepEquals(getByPath(fill, oldPath), value);
-}
-
 /** Where the value of each key of the array or object at `path` was before the change: under the key the change moved
  * to it, where `path` is the edited path, and otherwise under the key itself. An array written whole at the edited path
  * with no move announced, as `setFieldValue()` writes one, has each item that holds what an item of the array held
@@ -474,9 +373,15 @@ function previousKeys<T, S extends StrictRJSFSchema, F extends FormContextType>(
   if (!written || written.isTuple || !Array.isArray(previous)) {
     return (key) => key;
   }
-  for (const [index, oldIndex] of pairItems(written.items, previous)) {
-    oldKeyOf.set(String(index), String(oldIndex));
-  }
+  const paired = new Set<number>();
+  written.items.forEach((item, index) => {
+    const isOwn = index < previous.length && !paired.has(index) && deepEquals(item, previous[index]);
+    const oldIndex = isOwn ? index : previous.findIndex((old, at) => !paired.has(at) && deepEquals(item, old));
+    if (oldIndex >= 0) {
+      paired.add(oldIndex);
+      oldKeyOf.set(String(index), String(oldIndex));
+    }
+  });
   return (key) => oldKeyOf.get(key) ?? key;
 }
 
@@ -525,13 +430,12 @@ function layersOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
   }
   const list = optionListKey<S>(options, rootSchema);
   const given = list === '' ? undefined : shown.get(list);
-  const selection = uiState.selection(fieldPathFromList(path), list);
   const index =
     given !== undefined && given < options.length
       ? given
-      : shownListedOption<T, S, F>(
+      : shownOption<T, S, F>(
           schemaUtils,
-          selection,
+          uiState.selection(fieldPathFromList(path), list),
           options,
           data,
           getDiscriminatorFieldFromSchema<S>(view),
@@ -541,12 +445,10 @@ function layersOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
   if (index < 0) {
     return [view];
   }
-  // A custom field's option of its own in place of one it hides is the one it renders there
-  const option = withOptionInPlace<S>(selection, options)[index];
-  const own = rendersOwnFieldBesideOption<S>(view, option)
+  const own = rendersOwnFieldBesideOption<S>(view, options[index])
     ? schemaUtils.retrieveSchema(schema, data, false, index)
     : view;
-  const optionSchema = getRenderedOptionSchema<S>(view, option);
+  const optionSchema = getRenderedOptionSchema<S>(view, options[index]);
   return [own, ...layersOf(ctx, schemaUtils, uiState, optionSchema, value, path, shown)];
 }
 
@@ -861,8 +763,6 @@ interface FieldPair<S> {
   fillsAlike: () => boolean;
   /** Whether the field is an array item, whose `null` or `undefined` is a placeholder the item's schema judges */
   isItem: boolean;
-  /** Whether it is an item of an array the form loaded, see `TreeContext.heldFill` */
-  isHeldItem?: boolean;
   /** Whether the field is an item the new schema picks in a multi-select, which shows it */
   isChoice?: () => boolean;
   /** Whether the field was in the data before: a property holding a value, or an item of an array the data held */
@@ -974,7 +874,6 @@ function oldFormFillWithout<T, S extends StrictRJSFSchema, F extends FormContext
   ctx: TreeContext<T, S, F>,
   oldPaths: readonly FieldPathList[],
   shownAbove: ShownAbove | undefined,
-  fieldState = oldFieldStateOf(ctx, shownAbove),
 ): unknown {
   const copies = new WeakSet<object>();
   let withoutValues = ctx.oldData;
@@ -988,83 +887,7 @@ function oldFormFillWithout<T, S extends StrictRJSFSchema, F extends FormContext
       unsetByPath(withoutValues, oldPath);
     }
   }
-  return ctx.fillAsFirstRender(ctx.oldTree, asFieldValue<T>(withoutValues), fieldState);
-}
-
-/** The paths in `data` that `path` leads to, with every array index from `depth` on standing for each of its array's */
-function pathsOfRows(data: unknown, path: FieldPathList, depth: number): FieldPathList[] {
-  const at = path.findIndex((key, index) => index >= depth && typeof key === 'number');
-  if (at < 0) {
-    return [path];
-  }
-  const rows = getAt<unknown>(data, path.slice(0, at));
-  return Array.isArray(rows)
-    ? rows.flatMap((_row, index) => pathsOfRows(data, [...path.slice(0, at), index, ...path.slice(at + 1)], at + 1))
-    : [];
-}
-
-/** The form's fill of the old data without the value at `oldPath`, or with `isList` without what the items of the array
- * there hold. A fill costs the whole form, so the rows of an array the form loaded share one made without any row's,
- * unless a condition can read one row for another. Each row shows the option its data before the change does
- */
-function heldFillWithout<T, S extends StrictRJSFSchema, F extends FormContextType>(
-  ctx: TreeContext<T, S, F>,
-  oldPath: FieldPathList,
-  holder: ShownAbove | undefined,
-  isList = false,
-): unknown {
-  const { heldRows, oldData } = ctx;
-  const fillWithout = (paths: FieldPathList[], fieldState?: FormFieldState<S>) =>
-    oldFormFillWithout(
-      ctx,
-      isList
-        ? paths.flatMap((path) => {
-            const list = getAt<unknown>(oldData, path);
-            return (Array.isArray(list) ? list : []).flatMap((item: unknown, index): FieldPathList[] =>
-              isPlainObject(item) ? Object.keys(item).map((key) => [...path, index, key]) : [[...path, index]],
-            );
-          })
-        : paths,
-      holder,
-      fieldState,
-    );
-  const listLength = isList ? oldPath.length : oldPath.findLastIndex((key) => typeof key === 'number');
-  if (!heldRows || listLength < heldRows.depth) {
-    return fillWithout([oldPath]);
-  }
-  let list: ShownAbove | undefined;
-  for (let link = holder; link && !list; link = link.above) {
-    list = link.oldPath.length === listLength ? link : undefined;
-  }
-  if (!list || readsRowsOf(list, ctx.oldSchemaUtils.getRootSchema())) {
-    return fillWithout([oldPath]);
-  }
-  const key = JSON.stringify([
-    isList,
-    oldPath.map((part, at) => (at >= heldRows.depth && typeof part === 'number' ? null : part)),
-  ]);
-  if (!heldRows.fills.has(key)) {
-    const base = oldFieldStateOf(ctx, holder);
-    const rowDataAt = (fieldPath: FieldPath, formData: unknown): unknown => {
-      const at = fieldPathToList(fieldPath);
-      const isRow =
-        at.length > heldRows.depth &&
-        at.length <= (holder?.oldPath.length ?? 0) &&
-        at.every(
-          (part, index) => part === oldPath[index] || (index >= heldRows.depth && typeof oldPath[index] === 'number'),
-        );
-      return isRow ? getAt<unknown>(oldData, at) : formData;
-    };
-    const fieldState: FormFieldState<S> = {
-      ...base,
-      selectedOption: (fieldPath, options, formData, discriminator) =>
-        base.selectedOption(fieldPath, options, rowDataAt(fieldPath, formData), discriminator),
-      customOption: (fieldPath, options, formData, discriminator) =>
-        base.customOption?.(fieldPath, options, rowDataAt(fieldPath, formData), discriminator),
-    };
-    heldRows.fills.set(key, fillWithout(pathsOfRows(oldData, oldPath, heldRows.depth), fieldState));
-  }
-  return heldRows.fills.get(key);
+  return ctx.fillAsFirstRender(ctx.oldTree, asFieldValue<T>(withoutValues), oldFieldStateOf(ctx, shownAbove));
 }
 
 /** Whether `value` is what the field's own fill fills it with, starting from the option it showed and, as its data,
@@ -1299,12 +1122,6 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   if (isUnchanged(ctx, edited, oldRaw, newRaw, oldValue, newValue, () => fillsMatch(pair))) {
     return newValue;
   }
-  // An object or array holding more than the fill, or the edit, is judged below, as is an item of such an array, which
-  // the form loaded whatever it holds
-  const isKept = isNoHeldFill(ctx, oldPath, newValue, shownAbove) || pair.isHeldItem === true;
-  if (isKept && !edited && !isPlainObject(newValue) && !Array.isArray(newValue)) {
-    return newValue;
-  }
   const { oldFill, newFill, oldUiSchema } = pair;
   // The old side shows the options the new side shows from the same lists: which option the data is shown under is
   // the selection's, or the match's, so a matching change changes no field's constraints. The keys a switch put back
@@ -1360,7 +1177,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
     return renderedUiSchema.known;
   };
   // The edited value and the values holding it are the user's
-  if (!edited && !isKept && judgesAt(ctx, path, newValue, isItem)) {
+  if (!edited && judgesAt(ctx, path, newValue, isItem)) {
     // A value is judged by the default of the option it shows. A clear is judged as the fill fills a field holding no
     // data, which picks its option by the field's own `default` and writes that option's, so it is read from the
     // field's own layer, options and all, for the fill to pick as it does, and so is a value whose shown option can't
@@ -1492,22 +1309,14 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
         heldShown,
         oldRetrieved,
       );
-      const heldShownHere =
-        oldPath === undefined
-          ? shownAbove
-          : { oldPath, shown: heldShown, above: shownAbove, oldRaw, oldLayers: heldLayers };
-      if (switchedFrom.judgesOnlyFills && oldPath) {
-        heldCtx.heldFill = oldFormFillWithout(
-          heldCtx,
-          [...switchedFrom.heldKeys].map((key) => [...oldPath, key]),
-          heldShownHere,
-        );
-      }
       heldSide = {
         keys: switchedFrom.heldKeys,
         properties: propertiesOf(heldLayers),
         fillSchema: fillSchemaOf(heldLayers),
-        shownHere: heldShownHere,
+        shownHere:
+          oldPath === undefined
+            ? shownAbove
+            : { oldPath, shown: heldShown, above: shownAbove, oldRaw, oldLayers: heldLayers },
         ctx: heldCtx,
         optionUiSchema: shownOptionUiSchemaOf<T, S, F>(
           ctx.oldSchemaUtils,
@@ -1604,12 +1413,6 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
         newChild === undefined &&
         !isEdited(ctx, childPath) &&
         judgesAt(ctx, childPath, newValue[key], false) &&
-        !isNoHeldFill(
-          from?.ctx ?? ctx,
-          oldPath && [...oldPath, key],
-          newValue[key],
-          from ? from.shownHere : shownHere,
-        ) &&
         // A key the option switched away from fills without declaring it, as a key its object `const` names, renders
         // under neither option, so it drops where the old fill puts it back, as the keys that option declares do
         (oldChild !== undefined ||
@@ -1640,7 +1443,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
     const oldItemsLayer = itemsLayerOf(oldLayers);
     const prefixLength = newItemsLayer ? getPrefixLength<S>(newItemsLayer) : 0;
     const maxItems = keywordOf(newLayers, 'maxItems');
-    const isNewBound = !edited && !isKept && !keepsShape && !deepEquals(keywordOf(oldLayers, 'maxItems'), maxItems);
+    const isNewBound = !edited && !keepsShape && !deepEquals(keywordOf(oldLayers, 'maxItems'), maxItems);
     // No prefix item is dropped, so one at or past `maxItems` is past the items the array may hold. A new `maxItems`
     // cuts it off with the items after it; an unchanged one leaves the array as it is, for validation to report
     const limit = typeof maxItems === 'number' ? maxItems : Infinity;
@@ -1660,19 +1463,6 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
     // An item kept as it was, or an array kept or removed whole, moves none of the items inside it
     const movesBefore = ctx.itemMoves.length;
     const previousKeyOf = previousKeys(ctx, path, oldValue, { items: newValue, isTuple: prefixLength > 0 });
-    // The fill of an array's data without the array fills none of the items the form loaded, so what the option filled
-    // in them is read from a fill of the items without their keys
-    // An array the option filled whole stays its fill where the user edited an item of it
-    const isLoaded = pair.isHeldItem === true || isNoHeldFill(ctx, oldPath, oldValue, shownAbove);
-    const heldItems = isKept && isLoaded && oldPath && Array.isArray(oldValue) ? oldValue : undefined;
-    const itemsCtx =
-      heldItems && oldPath
-        ? {
-            ...ctx,
-            heldFill: heldFillWithout(ctx, oldPath, shownHere, true),
-            heldRows: ctx.heldRows ?? { depth: oldPath.length, fills: new Map<string, unknown>() },
-          }
-        : ctx;
     // Read slot by slot, so a hole a write past the array's end left keeps its place rather than being skipped
     const items = Array.from(newValue, (item: unknown, index) => {
       // A cleared array keeps none of its items, so the rest need no walk
@@ -1694,12 +1484,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
         // One the old schema allowed none at too is kept for validation to report, as is one of the array being
         // edited, which is the user's, and an unfilled prefix item, which stays a hole
         rejectsArray ||=
-          !keepsShape &&
-          !isKept &&
-          oldItem !== false &&
-          !edited &&
-          index < limit &&
-          !(item === undefined && index < prefixLength);
+          !keepsShape && oldItem !== false && !edited && index < limit && !(item === undefined && index < prefixLength);
         return item;
       }
       if (newItem === true) {
@@ -1721,16 +1506,10 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
       ) {
         return item;
       }
-      // A copy added to the array holds what the option switched away from filled in the row it copies
-      let sourceIndex = hasPrevious ? Number(previousIndex) : -1;
-      if (!hasPrevious && ctx.heldFill !== undefined && Array.isArray(oldValue)) {
-        sourceIndex = oldValue.findIndex((old: unknown) => deepEquals(old, item));
-      }
       const itemMovesBefore = ctx.itemMoves.length;
       const judged = walk(
-        itemsCtx,
+        ctx,
         {
-          isHeldItem: heldItems !== undefined,
           // An old `true` or `false` constrained no item there, so the item is judged by the new schema alone, as
           // `sanitizeDataForNewSchema()` judges it
           oldRaw: typeof oldItem === 'boolean' ? (UNCONSTRAINED as S) : oldItem,
@@ -1749,7 +1528,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
           isItem: true,
           isChoice: isNewMultiSelect,
           hasOld: Array.isArray(oldValue),
-          oldPath: oldPath && sourceIndex >= 0 ? [...oldPath, sourceIndex] : undefined,
+          oldPath: oldPath && hasPrevious ? [...oldPath, Number(previousIndex)] : undefined,
           shownAbove: shownHere,
           get oldUiSchema() {
             return hasPrevious
