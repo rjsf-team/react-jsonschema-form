@@ -278,8 +278,9 @@ function metWhereDeclared(
 function itemsOf(side: JSONSchema7, seesNoOther: boolean) {
   const { items } = side;
   const [tuple, single] = Array.isArray(items) ? [items, undefined] : [undefined, items];
-  // One allowing any item declares nothing of the items past the other's tuple, which stay as that tuple leaves them
-  const all = single !== undefined && isAllowAnySchema(single) ? undefined : single;
+  // A `true` declares nothing of the items past the other's tuple, which stay as that tuple leaves them: the form
+  // renders the items a schema describes, and reads an `additionalItems: true` as none
+  const all = single === true ? undefined : single;
   const rest = tuple ? side.additionalItems : all;
   const unevaluated: JSONSchema7Definition | undefined = Reflect.get(side, 'unevaluatedItems');
   const aligned = rest === undefined && tuple && seesNoOther ? unevaluated : rest;
@@ -288,6 +289,7 @@ function itemsOf(side: JSONSchema7, seesNoOther: boolean) {
     single,
     rest,
     aligned,
+    unevaluated,
     at: (index: number) => (tuple && index < tuple.length ? tuple[index] : aligned),
   };
 }
@@ -298,6 +300,10 @@ const branchMerger = createMerger({
   // The annotations, and the keywords naming one value such as a `const` or a `format`, are the branch's
   defaultMerger: valueOver,
   unknownMerger: (own: unknown, branch: unknown, key) => {
+    // A marker a schema carries, such as its provenance, is the branch's as it holds it
+    if (typeof key === 'symbol') {
+      return branch;
+    }
     // The library, written for draft-07, hands over the keywords of the later drafts unread, so each is cast to what
     // its keyword holds: the two forms of `dependencies` here, and a schema below
     if ((key === 'dependentSchemas' || key === 'dependentRequired') && isObject(own) && isObject(branch)) {
@@ -319,6 +325,7 @@ const branchMerger = createMerger({
     // retypes a field, and the names of an `enum`'s values, its `ui:enumNames`, are listed by its positions
     type: branchWins,
     enum: branchWins,
+    const: branchWins,
     // The lists both hold are merged by the plan, which knows what closes a pair, see `mergeOptionLists()`
     anyOf: branchWins,
     oneOf: branchWins,
@@ -377,7 +384,13 @@ const branchMerger = createMerger({
         // A branch's `additionalItems` schema beside no `items` describes no item of its own, and is met with the
         // field's for the options the two offer
         const lone = branch.items === undefined && isSchemaObject(branch.additionalItems);
-        const rest = metWhereDeclared(field.rest, lone ? branch.additionalItems : other.rest);
+        // A `true`, the only single `items` to leave no rest, still evaluates each item, so it stays where the field's
+        // `unevaluatedItems` sees it: its own, or that of a branch on the field itself
+        const evaluating =
+          field.unevaluated !== undefined && other.unevaluated === undefined
+            ? (field.single ?? (nestedBranch ? undefined : other.single))
+            : undefined;
+        const rest = metWhereDeclared(field.rest, lone ? branch.additionalItems : other.rest) ?? evaluating;
         const closes = field.aligned === false || other.aligned === false;
         const items = Array.from({ length }, (_, index) => metWhereDeclared(field.at(index), other.at(index)));
         const additionalItems = closes ? false : rest;
@@ -433,8 +446,9 @@ function mergeReadable(own: JSONSchema7, branch: JSONSchema7): JSONSchema7Defini
  * keyword as the entries of an `allOf` are, so a bound keeps the stricter, the `required` of both hold, a tuple is met
  * position by position, and a `not`, an `allOf` and the dependencies of both are kept. What tells the two apart from
  * `allOf` entries is that a branch is declared to change the field: its annotations win, as does a keyword of its the
- * field's can't be combined with: its `type`, `enum`, `const` and `format`. A key one declares stays where the other's `additionalProperties` rejects it, since the form renders what a
- * branch adds. An `anyOf` or `oneOf` both hold is the branch's, see `mergeOptionLists()` for the merge of the two.
+ * field's can't be combined with: its `type`, `enum`, `const` and `format`. A key one declares stays where the other's
+ * `additionalProperties` rejects it, since the form renders what a branch adds. An `anyOf` or `oneOf` both hold is the
+ * branch's, see `mergeOptionLists()` for the merge of the two.
  * Neither schema is changed, and where one declares no keyword the result is still a new object.
  *
  * @param own - The field's schema
@@ -449,7 +463,12 @@ export function mergeBranchPair(
   nested = false,
 ): JSONSchema7Definition {
   if (!isSchemaObject(own) || !isSchemaObject(branch)) {
-    return branchMerger.mergeSchemaDefinitions(own, branch);
+    // A `true` allows what the other does, and a `false` nothing
+    return own === true ? branch : branch === true && own;
+  }
+  // Two subschemas naming a `$ref` each are met where the field resolves them, as the entries of an `allOf`
+  if (nested && own.$ref !== undefined && branch.$ref !== undefined && own.$ref !== branch.$ref) {
+    return { allOf: [own, branch] };
   }
   const outer = nestedBranch;
   nestedBranch = nested;
@@ -463,6 +482,10 @@ export function mergeBranchPair(
       : mergeReadable(field, other);
     if (typeof merged === 'boolean' || !Array.isArray(merged.items)) {
       return merged;
+    }
+    // A tuple the branch says nothing of stays as the field holds it
+    if (branch.items === undefined && branch.prefixItems === undefined) {
+      return swapTupleKeys(merged, prefixed);
     }
     // A `false` position allows no item from there on, and an empty tuple is no valid schema, where `items: false`
     // allows no item alike

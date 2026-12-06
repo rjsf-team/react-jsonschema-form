@@ -2507,11 +2507,16 @@ function tupleOf<S extends StrictRJSFSchema>(chain: Keywords<S>) {
 }
 
 /** Returns the seeds of the one `items` schema of a chain declaring no tuple, which describes every item, so each
- * position of another's tuple and the items past them, as `mergeBranchPair()` meets it there
+ * position of another's tuple and the items past them, as `mergeBranchPair()` meets it there, else those of its
+ * `otherwise` keyword
  */
-function singleSeeds<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, chain: Keywords<S>): Seed[] {
-  const single: unknown = Reflect.get(chain.get(ITEMS_KEY)?.node.raw ?? {}, ITEMS_KEY);
-  return isObject(single) ? seedsAt({ graph, chains: [chain] }, ITEMS_KEY) : [];
+function singleSeeds<S extends StrictRJSFSchema>(
+  graph: SchemaGraph<S>,
+  chain: Keywords<S>,
+  otherwise?: string,
+): Seed[] {
+  const keyword = isObject(Reflect.get(chain.get(ITEMS_KEY)?.node.raw ?? {}, ITEMS_KEY)) ? ITEMS_KEY : otherwise;
+  return keyword === undefined ? [] : seedsAt({ graph, chains: [chain] }, keyword);
 }
 
 /** Returns the seeds of the items past a tuple: what each chain declares for the items past its own, or for every item
@@ -2523,12 +2528,7 @@ function singleSeeds<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, chain: K
 export function restSeeds<S extends StrictRJSFSchema = RJSFSchema>({ graph, chains }: Seeding<S>): Seed[] {
   return chains.flatMap((chain) => {
     const tuple = tupleOf(chain);
-    const own = { graph, chains: [chain] };
-    if (tuple) {
-      return seedsAt(own, tuple.restKey);
-    }
-    const single = singleSeeds(graph, chain);
-    return single.length > 0 ? single : seedsAt(own, ADDITIONAL_ITEMS_KEY);
+    return tuple ? seedsAt({ graph, chains: [chain] }, tuple.restKey) : singleSeeds(graph, chain, ADDITIONAL_ITEMS_KEY);
   });
 }
 
