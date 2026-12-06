@@ -488,7 +488,8 @@ A custom `AnyOfField` or `OneOfField` can hide, reorder or relabel the options i
 An option it passes on is matched to the schema's option it is, or is a copy of. A copy with another `title` or `description` is matched to the option it otherwise equals, and by its place in the list where several do, so relabel options that differ only in their titles through `ui:title` in `uiSchema.anyOf` or `uiSchema.oneOf` if the field also reorders them.
 The form fills defaults, checks `ui:required` and omits extra data by the options the schema lists.
 While the field shows an option it adds to them, the form leaves the field's data to the field: it fills no listed option's defaults into it, and `omitExtraData` keeps it as it is.
-Two things stay from before the field showed that option: a default the first render filled under the listed option the data matched, and the data of a listed option the user switched away from.
+A switch from that option to another leaves the data the field sends for it.
+Two things stay from before the field showed that option: a default the first render filled under the listed option the data matched, until the user switches to another option, and the data of a listed option the user switched away from.
 Validation still runs against the schema, which doesn't describe the added option.
 In development the form logs a warning naming the field and the option.
 To have the form fill and omit inside the option too, list it in the schema the form is given.

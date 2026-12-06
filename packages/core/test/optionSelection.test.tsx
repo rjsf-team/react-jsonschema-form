@@ -3813,6 +3813,49 @@ describe('option selection as form state', () => {
       expect(node.querySelector('#root_back_y')).toBeInTheDocument();
     });
 
+    // Annotated copies are none of the listed options, so the default the first render filled under the listed option
+    // the data matched is the data of the annotated one shown, which the switch away from it drops
+    it.each<[string, boolean, RJSFSchema, RJSFSchema]>([
+      ['$comment', false, { $comment: 'c' }, {}],
+      ['$comment', true, { $comment: 'c' }, {}],
+      ['readOnly: false', false, { readOnly: false }, {}],
+      ['readOnly: false', true, { readOnly: false }, {}],
+      ['$comment and a default for y', false, { $comment: 'c' }, { default: 'dy' }],
+      ['$comment and a default for y', true, { $comment: 'c' }, { default: 'dy' }],
+    ])(
+      'submits only what the user types into the option picked among copies annotated with %s, omitting: %s',
+      async (_what, omits, annotation, y) => {
+        function Annotating(props: FieldProps & { options: RJSFSchema[] }) {
+          const options = useMemo(() => props.options.map((option) => ({ ...option, ...annotation })), [props.options]);
+          return <MultiSchemaField {...props} options={options} />;
+        }
+        const { node, onChange, onSubmit } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: {
+              annotated: {
+                type: 'object',
+                oneOf: [
+                  { title: 'A', properties: { x: { type: 'string', default: 'dx' } }, required: ['x'] },
+                  { title: 'B', properties: { y: { type: 'string', ...y } }, required: ['y'] },
+                ],
+              },
+            },
+          },
+          fields: { OneOfField: Annotating },
+          ...(omits && { omitExtraData: true, liveOmit: 'onChange' }),
+        });
+        await user.selectOptions(selectOf(node, 'root_annotated__oneof_select'), 'B');
+        await user.clear(elementOf(node, '#root_annotated_y'));
+
+        await user.type(elementOf(node, '#root_annotated_y'), 'abc');
+        await submitForm(node, user);
+
+        expect(onChange.mock.lastCall?.[0].formData).toEqual({ annotated: { y: 'abc' } });
+        expect(onSubmit.mock.lastCall?.[0].formData).toEqual({ annotated: { y: 'abc' } });
+      },
+    );
+
     it('shares the selection of relabelled copies where only titles tell the options apart', async () => {
       function Relabelling(props: FieldProps & { options: RJSFSchema[] }) {
         const options = useMemo(

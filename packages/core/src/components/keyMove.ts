@@ -57,7 +57,9 @@ export type MoveOutcome =
 export interface SwitchedOption {
   /** The index of the option switched away from, in the option list whose selection the switch made */
   index: number;
-  /** The keys the data held before the switch, with their values, if it held an object */
+  /** The keys the data held before the switch, with their values, if it held an object and the option switched away
+   * from is one the schema lists: the form can't judge keys against an option it doesn't, so it puts none back
+   */
   held?: GenericObjectType;
 }
 
