@@ -7,7 +7,7 @@ const LIVE = 'live-validate-live-omit-booleans-removed';
 export const formProps: Transform = {
   name: 'form-props',
   guideFixtures: [LIVE],
-  run({ j, root, forms, importsRjsf, report }) {
+  run({ j, root, edits, quoted, forms, importsRjsf, report }) {
     root.find(j.JSXAttribute).forEach((path) => {
       const { node } = path;
       const { name, value, loc } = node;
@@ -38,20 +38,17 @@ export const formProps: Transform = {
         return;
       }
       report({ slug: LIVE, status: 'fixed', line });
-      // The attribute is edited in place, since a new node would lose the comments attached to this one, and a comment
-      // in its braces moves to the value that replaces the boolean, which keeps the braces for it
-      const comments = expression?.comments;
-      if (expression?.type !== 'BooleanLiteral' || expression.value) {
-        const onChange = j.stringLiteral('onChange');
-        onChange.comments = comments;
-        node.value = comments?.length ? j.jsxExpressionContainer(onChange) : onChange;
+      // Only the boolean is replaced where its braces hold a comment too, so the comment stays
+      const braced = value != null && expression !== undefined && edits.text(value) !== `{${edits.text(expression)}}`;
+      if (value == null) {
+        edits.insertAfter(name, `=${quoted('onChange')}`);
+      } else if (expression?.type === 'BooleanLiteral' && expression.value) {
+        edits.replace(braced ? expression : value, quoted('onChange'));
       } else if (opening?.attributes?.some((attribute) => attribute.type === 'JSXSpreadAttribute')) {
         // A spread may carry the prop, which the `false` overrode
-        const undefinedValue = j.identifier('undefined');
-        undefinedValue.comments = comments;
-        node.value = j.jsxExpressionContainer(undefinedValue);
+        edits.replace(expression, 'undefined');
       } else {
-        path.prune();
+        edits.remove(node);
       }
     });
   },

@@ -59,9 +59,6 @@ function main(): number {
   for (const { file, message } of report.errors) {
     printError(`Skipped ${file}: ${message}`);
   }
-  if (!values.dry && count('fixed') > 0) {
-    print('Run your formatter over the changed files: a removed prop reprints the element it was on.');
-  }
   print(`Report: ${reportFile}`);
   return values.strict && report.errors.length > 0 ? 1 : 0;
 }

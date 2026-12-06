@@ -1,18 +1,22 @@
 import type { Collection, JSCodeshift } from 'jscodeshift';
 
 import type { ReportEntry } from '../report.ts';
+import type { Edits } from './edits.ts';
 
-/** What a transform is given for one file. It edits `root` in place and reports what it did or found */
+/** What a transform is given for one file. It finds nodes in `root`, changes the source through `edits`, and reports */
 export interface TransformContext {
   j: JSCodeshift;
   root: Collection;
+  /** The changes to the file's source, made at the offsets of the nodes found in `root` */
+  edits: Edits;
+  /** A string literal holding `value`, in the quote style the file's own string literals mostly use */
+  quoted: (value: string) => string;
   /** The local names bound to a `Form` in this file, `--form` names included */
   forms: ReadonlySet<string>;
   /** Whether the file imports from an `@rjsf` package */
   importsRjsf: boolean;
   /** The theme that renders this file, or `null` where it can't be told */
   theme: string | null;
-  /** Every edit needs a `fixed` entry: a file with none is written back as it was read, whatever was done to `root` */
   report: (entry: Pick<ReportEntry, 'slug' | 'status' | 'note'> & { line: number | undefined }) => void;
 }
 
