@@ -14,7 +14,7 @@ import {
 } from './constants.ts';
 import getSchemaOwnTypes from './getSchemaOwnTypes.ts';
 import hasSchemaMarker from './hasSchemaMarker.ts';
-import isObject from './isObject.ts';
+import isObject, { isSchemaObject } from './isObject.ts';
 import rendersOwnFieldBesideOption, { takesParentExtraKeys } from './rendersOwnFieldBesideOption.ts';
 import KeyedMemo from './schema/graph/keyedMemo.ts';
 import { withoutKeys } from './schema/graph/mergePlan.ts';
@@ -155,8 +155,9 @@ export function renderOption<S extends StrictRJSFSchema>(parent: S, option: S): 
   if (Reflect.ownKeys(inherited).length === 0 && !takesExtraKeys) {
     return option;
   }
-  // An `as`, since two schema objects are met into one, which the merge's type, taking a boolean schema too, can't say
-  const merged = mergeBranchPair(inherited, option) as GenericObjectType;
+  const met = mergeBranchPair(inherited, option);
+  // An option that is no schema object, which nothing is met with, renders as the keywords it inherits
+  const merged: GenericObjectType = { ...(isSchemaObject(met) ? met : inherited) };
   if (!rendersOwnField || !takesExtraKeys) {
     return merged as S;
   }

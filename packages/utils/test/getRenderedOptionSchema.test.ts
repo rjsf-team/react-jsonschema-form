@@ -5,6 +5,7 @@ import {
   getRenderedOptionSchema,
   PINNED_TYPE_FLAG,
   rendersOwnFieldBesideOption,
+  RJSF_PROVENANCE_KEY,
   RJSF_REF_KEY,
 } from '../src/index.ts';
 import type { RJSFMarkedSchema, RJSFSchema } from '../src/index.ts';
@@ -279,23 +280,77 @@ describe('getRenderedOptionSchema()', () => {
         items,
       });
     });
-    test.each<[string, RJSFSchema, RJSFSchema]>([
-      ["the parent's", { type: 'array', items: [{ type: 'string' }, { type: 'string' }] }, { items: { maxLength: 3 } }],
-      ["the option's", { type: 'array', items: { type: 'string' } }, { items: [{ maxLength: 3 }, { maxLength: 3 }] }],
+    test.each<[string, RJSFSchema, RJSFSchema, RJSFSchema]>([
+      [
+        "the parent's",
+        { type: 'array', items: [{ type: 'string' }, { type: 'string' }] },
+        { items: { maxLength: 3 } },
+        { maxLength: 3 },
+      ],
+      [
+        "the option's",
+        { type: 'array', items: { type: 'string' } },
+        { items: [{ maxLength: 3 }, { maxLength: 3 }] },
+        { type: 'string' },
+      ],
     ])(
       "keeps the other's single items for the items past %s tuple, as it describes every item",
-      (_, parent, option) => {
-        const { additionalItems, ...rendered } = getRenderedOptionSchema(parent, option);
-        expect(rendered).toEqual({
+      (_, parent, option, additionalItems) => {
+        expect(getRenderedOptionSchema(parent, option)).toEqual({
           type: 'array',
           items: [
             { type: 'string', maxLength: 3 },
             { type: 'string', maxLength: 3 },
           ],
+          additionalItems,
         });
-        expect([{ maxLength: 3 }, { type: 'string' }]).toContainEqual(additionalItems);
       },
     );
+    test.each<[string, RJSFSchema, RJSFSchema]>([
+      ["the parent's", { type: 'array', items: {} }, { prefixItems: [{ type: 'string' }] }],
+      ["the option's", { type: 'array', prefixItems: [{ type: 'string' }] }, { items: {} }],
+    ])(
+      'keeps %s items holding no keyword past the prefixItems the other declares, for the Add it offers',
+      (_, parent, option) => {
+        expect(getRenderedOptionSchema(parent, option)).toEqual({
+          type: 'array',
+          prefixItems: [{ type: 'string' }],
+          items: {},
+        });
+      },
+    );
+    test("leaves a parent's tuple holding a boolean as it is under an option declaring no items", () => {
+      const parent: RJSFSchema = { type: 'array', items: [true, { type: 'number' }, false] };
+      expect(getRenderedOptionSchema(parent, { minItems: 1 })).toEqual({ ...parent, minItems: 1 });
+    });
+    test("ignores an option's additionalItems: false beside no items, which describes no item, as a then's is ignored", () => {
+      const parent: RJSFSchema = { type: 'array', items: [{ type: 'string' }], additionalItems: { type: 'number' } };
+      expect(getRenderedOptionSchema(parent, { additionalItems: false })).toEqual(parent);
+    });
+    test("hands on the option's provenance as the option holds it, for itself and for a subschema both stamp", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          list: { type: 'array', items: { type: 'string', minLength: 1 }, oneOf: [{ items: { maxLength: 3 } }] },
+        },
+      };
+      const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+      const { list } = schemaUtils.retrieveSchema(schema, { list: ['a'] }).properties ?? {};
+      const parent = schemaUtils.retrieveSchema(typeof list === 'object' ? list : {}, ['a']);
+      const declared = parent.oneOf?.[0];
+      const option = schemaUtils.retrieveSchema(typeof declared === 'object' ? declared : {}, ['a']);
+      const rendered = getRenderedOptionSchema(parent, option);
+      const stampOf = (holder: unknown): unknown => Reflect.get(Object(holder), RJSF_PROVENANCE_KEY);
+      expect(rendered.items).toMatchObject({ type: 'string', minLength: 1, maxLength: 3 });
+      expect(stampOf(option.items)).toBeDefined();
+      expect(stampOf(rendered.items)).toBe(stampOf(option.items));
+    });
+    test('renders an option that is no schema object as the keywords it inherits', () => {
+      const parent: RJSFSchema = { type: 'array', minItems: 1 };
+      // An `as`, since a schema's list can hold a boolean option, which the function's type doesn't take
+      const option = false as unknown as RJSFSchema;
+      expect(getRenderedOptionSchema(parent, option)).toEqual(parent);
+    });
     test('meets two tuples position by position, keeping the positions only one of them describes', () => {
       const parent = { type: 'array', prefixItems: [{ type: 'string', maxLength: 5 }, { type: 'number' }] };
       const option = { prefixItems: [{ maxLength: 9 }] };
@@ -347,6 +402,21 @@ describe('getRenderedOptionSchema()', () => {
         expect(schemaUtils.retrieveSchema(item, 'x')).toMatchObject({ type: 'string', maxLength: 5 });
       },
     );
+    test('keeps a $ref of both as the entries of an allOf, which the field meets once it resolves them', () => {
+      const [base, extra]: RJSFSchema[] = [{ $ref: '#/definitions/base' }, { $ref: '#/definitions/extra' }];
+      const rendered = getRenderedOptionSchema({ type: 'array', items: base }, { items: extra });
+      expect(rendered).toEqual({ type: 'array', items: { allOf: [base, extra] } });
+      const rootSchema: RJSFSchema = {
+        definitions: {
+          base: { type: 'object', properties: { name: { type: 'string' } } },
+          extra: { properties: { zip: { type: 'string' } } },
+        },
+      };
+      const { items } = rendered;
+      const item = typeof items === 'object' && !Array.isArray(items) ? items : {};
+      const schemaUtils = createSchemaUtils({ validator: miniValidator() }, rootSchema);
+      expect(Object.keys(schemaUtils.retrieveSchema(item, {}).properties ?? {})).toEqual(['name', 'zip']);
+    });
     test('asks for every name either required list asks for, whatever type the two name', () => {
       expect(getRenderedOptionSchema({ required: ['a'] }, { required: ['b', 'a'] })).toEqual({ required: ['a', 'b'] });
     });
@@ -369,12 +439,12 @@ describe('getRenderedOptionSchema()', () => {
       });
       expect(getRenderedOptionSchema(parent, { minLength: 1 })).toEqual({ ...parent, minLength: 1 });
     });
-    test("lays a const or default object of the option's over the parent's key by key, as a then's is", () => {
+    test("lays a default object of the option's over the parent's key by key and takes its const whole, as a then's", () => {
       const parent: RJSFSchema = { type: 'array', items: { type: 'object', default: { a: 1 }, const: { a: 1 } } };
       const option: RJSFSchema = { items: { default: { b: 2 }, const: { b: 2 } } };
       expect(getRenderedOptionSchema(parent, option)).toEqual({
         type: 'array',
-        items: { type: 'object', default: { a: 1, b: 2 }, const: { a: 1, b: 2 } },
+        items: { type: 'object', default: { a: 1, b: 2 }, const: { b: 2 } },
       });
     });
     test("keeps an option's true within not or if, where true constrains the value", () => {

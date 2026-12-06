@@ -37,8 +37,8 @@ Where both the field and the option declare a keyword, the merge works like this
 - An `enum` the option declares is its own list as it stands, since its `ui:enumNames` are read by position against it. A value the field's `enum` doesn't list stays, and validation rejects it.
 - Two `required` lists ask for every name either does.
 - A `not` of both is kept, and a conditional (`if`, `then` and `else` together) the option declares holds beside the field's. Two `pattern`s both hold, and a whole-number `multipleOf` is a multiple of both.
-- A `type`, a `const` or a `format` both declare is the option's. An object `const` or `default` within a subschema is laid over the field's key by key.
-- A subschema either declares through a `$ref`, such as `items: { "$ref": "#/$defs/short" }`, keeps the `$ref` beside the other's keywords, and the field meets the two once the `$ref` is resolved.
+- A `type`, a `const` or a `format` both declare is the option's. An object `default` within a subschema is laid over the field's key by key.
+- A subschema either declares through a `$ref`, such as `items: { "$ref": "#/$defs/short" }`, keeps the `$ref` beside the other's keywords, and the field meets the two once the `$ref` is resolved. Where both declare one, the two are kept as the entries of an `allOf`.
 
 These are the rules a `then`, `else` or `dependencies` schema is met with its field by; see [A keyword in a then or else is met with the field's own](./then-else-keywords-meet-the-fields-own.md).
 
