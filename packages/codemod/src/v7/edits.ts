@@ -26,12 +26,19 @@ export function rangeOf(node: unknown): [number, number] {
  */
 export function createEdits(source: string) {
   const edits: Edit[] = [];
+  const spaceBefore = (offset: number) => /\s*$/.exec(source.slice(0, offset))?.[0] ?? '';
   return {
     edits,
     /** The source text of a node */
     text: (node: unknown) => source.slice(...rangeOf(node)),
     replace(node: unknown, text: string) {
       const [start, end] = rangeOf(node);
+      edits.push({ start, end, text });
+    },
+    /** Replaces the text from the end of `node` to the end of `through`, which contains it */
+    replaceAfter(node: unknown, through: unknown, text: string) {
+      const [, start] = rangeOf(node);
+      const [, end] = rangeOf(through);
       edits.push({ start, end, text });
     },
     insertBefore(node: unknown, text: string) {
@@ -42,33 +49,55 @@ export function createEdits(source: string) {
       const [, end] = rangeOf(node);
       edits.push({ start: end, end, text });
     },
-    /** Removes a node and the whitespace before it, which leaves a comment above it in place */
+    /**
+     * Removes a node and the space after it where more follows on its line, which keeps the line's indentation and a
+     * line break that may end a `//` comment above it. Otherwise it takes the whitespace before the node, which leaves a
+     * comment above it in place.
+     */
     remove(node: unknown) {
       const [start, end] = rangeOf(node);
-      let from = start;
-      while (from > 0 && /\s/.test(source[from - 1])) {
-        from -= 1;
+      const after = /^[^\S\r\n]*/.exec(source.slice(end))?.[0] ?? '';
+      if (/^(\r?\n|$)/.test(source.slice(end + after.length))) {
+        edits.push({ start: start - spaceBefore(start).length, end, text: '' });
+      } else {
+        edits.push({ start, end: end + after.length, text: '' });
       }
-      edits.push({ start: from, end, text: '' });
+    },
+    /**
+     * Adds a sibling after a node, separated from it as the node is from what comes before it, so a new attribute or
+     * property goes on its own line where the node is on its own line. `separator` goes between them, such as `,`.
+     */
+    insertSiblingAfter(node: unknown, text: string, separator = '') {
+      const [start, end] = rangeOf(node);
+      edits.push({ start: end, end, text: `${separator}${spaceBefore(start) || ' '}${text}` });
     },
   };
 }
 
 export type Edits = ReturnType<typeof createEdits>;
 
-/** Applies edits that don't overlap, in source order; insertions at one offset keep the order they were made in */
+/**
+ * Applies edits that don't overlap, in source order; insertions at one offset keep the order they were made in, and go
+ * before a replacement that starts there. An edit inside text another edit deletes is dropped, since the text is gone.
+ */
 export function applyEdits(source: string, edits: readonly Edit[]): string {
   const sorted = edits
     .map((edit, index) => ({ ...edit, index }))
-    .sort((a, b) => a.start - b.start || a.index - b.index);
+    .sort((a, b) => a.start - b.start || Number(a.end > a.start) - Number(b.end > b.start) || a.index - b.index);
   let output = '';
   let at = 0;
+  let deleted = false;
   for (const { start, end, text } of sorted) {
-    if (start < at) {
+    if (start >= at) {
+      output += source.slice(at, start) + text;
+      at = end;
+      deleted = text === '' && end > start;
+    } else if (deleted && text === '') {
+      // Neighbouring removals may each take the space between them
+      at = Math.max(at, end);
+    } else if (!(deleted && end <= at)) {
       throw new Error(`Two edits overlap at offset ${start}`);
     }
-    output += source.slice(at, start) + text;
-    at = end;
   }
   return output + source.slice(at);
 }
