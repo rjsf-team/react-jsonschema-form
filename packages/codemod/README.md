@@ -17,17 +17,15 @@ rjsf-codemod v7 src/ --strict         # exit 1 when a file couldn't be read, par
 
 Every fix and flag goes into `rjsf-v7-report.json` in the directory it is run from.
 
-Run your formatter over the changed files afterwards. A rewrite keeps the file's formatting where it can, but removing
-a prop reprints the element it was on, and a comment directly above a removed prop goes with it.
-
 ## How it is built
 
 - `src/run.ts` walks the paths, runs the transforms over each file and builds the report. `src/cli.ts` is the command.
-- `src/v7/` holds the transforms, which run on [jscodeshift](https://github.com/facebook/jscodeshift). Each one is a
-  `Transform` listed in `TRANSFORMS` in `src/v7/index.ts`.
+- `src/v7/` holds the transforms. Each one is a `Transform` listed in `TRANSFORMS` in `src/v7/index.ts`. It finds
+  nodes with [jscodeshift](https://github.com/facebook/jscodeshift) and changes the source text at their offsets
+  through `edits`, so everything it doesn't change keeps its formatting and comments. The file is parsed again after
+  each transform, and one whose edits don't parse is reported and left as it was.
 - A transform only rewrites what it can trace to an `@rjsf/*` import in the same file, or to a component named with
-  `--form`. What it recognises and can't
-  rewrite safely it reports as `flagged` and leaves alone. Its own output is left alone too, so a second run changes
+  `--form`. What it recognises and can't rewrite safely it reports as `flagged` and leaves alone. Its own output is left alone too, so a second run changes
   nothing.
 
 ## Tests come from the upgrade guide

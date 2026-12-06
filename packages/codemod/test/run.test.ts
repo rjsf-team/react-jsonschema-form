@@ -70,40 +70,16 @@ describe('run()', () => {
     expect(read('App.jsx')).toBe(V7.replaceAll("'", '"'));
   });
 
-  it('keeps a file’s CRLF line endings', () => {
-    write('App.tsx', V6.replaceAll('\n', '\r\n'));
+  it('keeps the formatting around what it changes: line endings, indentation and comments', () => {
+    const v6 =
+      "import Form from '@rjsf/core';\r\nconst stray = 1;\n" +
+      'export const App = () => (\n\t<Form\n\t\t// off on purpose\n\t\tliveOmit={false}\n\t\tliveValidate\n\t\tonSubmit={() => {\n\t\t\tsave();\n\t\t}}\n\t/>\n);\n';
+    write('App.tsx', v6);
     run({ paths: ['.'], cwd });
-    expect(read('App.tsx')).toBe(V7.replaceAll('\n', '\r\n'));
-  });
-
-  it('writes the line ending most lines have where a file mixes them', () => {
-    write('App.tsx', `const stray = 1;\r\n${V6}`);
-    run({ paths: ['.'], cwd });
-    expect(read('App.tsx')).toBe(`const stray = 1;\n${V7}`);
-  });
-
-  it('leaves the mixed line endings of a file it rewrites nothing in', () => {
-    write('App.tsx', `const stray = 1;\r\n${V7}`);
-    run({ paths: ['.'], cwd });
-    expect(read('App.tsx')).toBe(`const stray = 1;\r\n${V7}`);
-  });
-
-  it('indents the element it reprints with tabs in a file that uses them', () => {
-    write(
-      'App.tsx',
-      "import Form from '@rjsf/core';\nexport const App = () => (\n\t<Form\n\t\tliveOmit={false}\n\t\tonSubmit={() => {\n\t\t\tsave();\n\t\t}}\n\t/>\n);\n",
+    expect(read('App.tsx')).toBe(
+      "import Form from '@rjsf/core';\r\nconst stray = 1;\n" +
+        "export const App = () => (\n\t<Form\n\t\t// off on purpose\n\t\tliveValidate='onChange'\n\t\tonSubmit={() => {\n\t\t\tsave();\n\t\t}}\n\t/>\n);\n",
     );
-    run({ paths: ['.'], cwd });
-    expect(read('App.tsx')).toContain('\t<Form\n\t\tonSubmit={() => {\n\t\t\tsave();\n\t\t}} />\n);\n');
-  });
-
-  it('indents with spaces in a file that only starts a line with a tab inside a string', () => {
-    write(
-      'App.tsx',
-      "import Form from '@rjsf/core';\nconst text = `\n\tx`;\nexport const App = () => (\n  <Form\n    liveOmit={false}\n    schema={{}}\n  />\n);\n",
-    );
-    run({ paths: ['.'], cwd });
-    expect(read('App.tsx')).not.toMatch(/^\t<Form/m);
   });
 
   it('counts quotes on string literals, not on apostrophes in JSX text', () => {
