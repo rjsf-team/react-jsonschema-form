@@ -30,22 +30,22 @@ describe('field-path', () => {
       [
         'a variable typed Field',
         `${utils('Field')}const F: Field = ({ fieldPathId }) => <i>{fieldPathId.path.join('.')}</i>;\n`,
-        `${utils('Field')}const F: Field = ({ fieldPath }) => <i>{fieldPath.join('.')}</i>;\n`,
+        `${utils('Field', 'fieldPathToList')}const F: Field = ({ fieldPath }) => <i>{fieldPathToList(fieldPath).join('.')}</i>;\n`,
       ],
       [
         'a class over FieldTemplateProps',
         `${utils('FieldTemplateProps')}import { Component } from 'react';\nclass T extends Component<FieldTemplateProps> {\n  render() {\n    return <label htmlFor={this.props.fieldPathId.$id}>{this.props.fieldPathId.path}</label>;\n  }\n}\n`,
-        `${utils('FieldTemplateProps')}import { Component } from 'react';\nclass T extends Component<FieldTemplateProps> {\n  render() {\n    return <label htmlFor={this.props.id}>{this.props.fieldPath}</label>;\n  }\n}\n`,
+        `${utils('fieldPathToList', 'FieldTemplateProps')}import { Component } from 'react';\nclass T extends Component<FieldTemplateProps> {\n  render() {\n    return <label htmlFor={this.props.id}>{fieldPathToList(this.props.fieldPath)}</label>;\n  }\n}\n`,
       ],
       [
         'an untyped function registered under fields',
-        `${CORE}function F({ fieldPathId }) {\n  return <i>{fieldPathId.path}</i>;\n}\n<Form fields={{ f: F }} />;\n`,
-        `${CORE}function F({ fieldPath }) {\n  return <i>{fieldPath}</i>;\n}\n<Form fields={{ f: F }} />;\n`,
+        `${CORE}function F({ fieldPathId, onChange }) {\n  return <i onClick={() => onChange(1, fieldPathId.path)} />;\n}\n<Form fields={{ f: F }} />;\n`,
+        `${CORE}function F({ fieldPath, onChange }) {\n  return <i onClick={() => onChange(1, fieldPath)} />;\n}\n<Form fields={{ f: F }} />;\n`,
       ],
       [
         'an untyped FieldTemplate in a theme object',
-        `${CORE}const T = (props) => props.fieldPathId.path;\nconst theme = { templates: { FieldTemplate: T } };\n`,
-        `${CORE}const T = (props) => props.fieldPath;\nconst theme = { templates: { FieldTemplate: T } };\n`,
+        `${CORE}const T = (props) => props.onChange(1, props.fieldPathId.path);\nconst theme = { templates: { FieldTemplate: T } };\n`,
+        `${CORE}const T = (props) => props.onChange(1, props.fieldPath);\nconst theme = { templates: { FieldTemplate: T } };\n`,
       ],
     ])('rewrites %s', (_, before, after) => {
       const { output, entries } = fix(before);
@@ -160,6 +160,14 @@ describe('field-path', () => {
       `${CORE}function render({ fieldPathId }) {\n  return fieldPathId.$id;\n}\n`,
     ],
     ['a value not known to be props', `${CORE}const x = data.fieldPathId.$id;\n`],
+    [
+      'a helper’s parameter inside a field',
+      `${utils('FieldProps')}function F(props: FieldProps) {\n  function helper(other) {\n    return other.fieldPathId.$id;\n  }\n  return helper(props.formContext);\n}\n`,
+    ],
+    [
+      'a callback’s destructured parameter inside a field',
+      `${utils('FieldProps')}function F(props: FieldProps) {\n  return items.map(({ fieldPathId }) => fieldPathId.$id);\n}\n`,
+    ],
   ])('flags fieldPathId read from %s', (_, source) => {
     expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
   });
@@ -169,6 +177,83 @@ describe('field-path', () => {
       `${CORE}function Label({ fieldPathId }) {\n  return <label htmlFor={fieldPathId.$id} />;\n}\n`,
     );
     expect(output).toBe(`${CORE}function Label({ id }) {\n  return <label htmlFor={id} />;\n}\n`);
+  });
+
+  it('reads .path as a list through fieldPathToList() anywhere but onChange’s second argument', () => {
+    const { output, entries } = fix(
+      `${utils('FieldProps')}function F({ fieldPathId, onChange }: FieldProps) {\n  onChange(1, fieldPathId.path);\n  return [fieldPathId.path.length, fieldPathId.path[0], [...fieldPathId.path, 'x']];\n}\n`,
+    );
+    expect(output).toBe(
+      `${utils('fieldPathToList', 'FieldProps')}function F({ fieldPath, onChange }: FieldProps) {\n  onChange(1, fieldPath);\n  return [fieldPathToList(fieldPath).length, fieldPathToList(fieldPath)[0], [...fieldPathToList(fieldPath), 'x']];\n}\n`,
+    );
+    expect(entries).toEqual(Array(4).fill(`fixed ${SLUG}`));
+  });
+
+  it('uses fieldPathToList where it is imported, and flags a list read where it can’t be added', () => {
+    expect(
+      fix(
+        `${utils('FieldProps', 'fieldPathToList as toList')}const F = (props: FieldProps) => props.fieldPathId.path;\n`,
+      ).output,
+    ).toContain('=> toList(props.fieldPath);');
+    const source = `${CORE}const F = (props) => props.fieldPathId.path;\n<Form fields={{ f: F }} />;\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it('pulls only fieldPath out beside a rest element in a FieldTemplate, which v6 already gave id, and flags one that reads id', () => {
+    const { output } = fix(
+      `${utils('FieldTemplateProps')}const T = ({ fieldPathId, children, ...rest }: FieldTemplateProps) => <Wrap {...rest} onBlur={() => rest.onChange(1, fieldPathId.path)}>{children}</Wrap>;\n`,
+    );
+    expect(output).toContain('({ fieldPath, children, ...rest }: FieldTemplateProps)');
+    const reads = `${utils('FieldTemplateProps')}const T = ({ fieldPathId, ...rest }: FieldTemplateProps) => <Wrap {...rest} for={fieldPathId.$id} />;\n`;
+    expect(fix(reads)).toEqual({ output: reads, entries: [`flagged ${SLUG}`] });
+    expect(
+      fix(
+        `${utils('FieldTemplateProps')}const T = ({ fieldPathId, ...rest }: FieldTemplateProps) => <Wrap {...rest} />;\n`,
+      ).output,
+    ).toContain('({ fieldPath, ...rest }: FieldTemplateProps)');
+  });
+
+  it.each([
+    [
+      'a list built inside onChange’s path argument',
+      `${utils('FieldProps')}const F = ({ fieldPathId, onChange }: FieldProps) => onChange(1, [...fieldPathId.path, 'x']);\n`,
+    ],
+    [
+      'an assignment to .path',
+      `${utils('FieldProps')}const F = (props: FieldProps) => { props.fieldPathId.path = []; };\n`,
+    ],
+    [
+      'an imported fieldPathToList a local name hides',
+      `${utils('FieldProps', 'fieldPathToList as toList')}const F = (props: FieldProps) => { const toList = 1; return props.fieldPathId.path; };\n`,
+    ],
+    [
+      'a namespace import of @rjsf/utils, which can’t take fieldPathToList',
+      `import * as U from '@rjsf/utils';\n${CORE}const F = (props) => props.fieldPathId.path.length;\n<Form fields={{ f: F }} />;\n`,
+    ],
+    [
+      'a list held in a variable that onChange is given',
+      `${utils('FieldProps')}const F = ({ fieldPathId, onChange }: FieldProps) => { const path = [...fieldPathId.path, 'x']; return onChange(1, path); };\n`,
+    ],
+    [
+      'a local onChange’s path argument',
+      `${utils('FieldProps')}const F = ({ fieldPathId }: FieldProps) => { const onChange = (v, p) => p.concat('x'); return onChange(1, fieldPathId.path); };\n`,
+    ],
+    [
+      'a class’s own onChange’s path argument',
+      `${utils('FieldProps')}import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  render() {\n    return this.onChange(1, this.props.fieldPathId.path);\n  }\n}\n`,
+    ],
+  ])('flags .path in %s', (_, source) => {
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it('takes only the first parameter as the props of a function typed in another', () => {
+    const source = `${utils('FieldProps')}function render(registry, props: FieldProps) {\n  return registry.fieldPathId.$id;\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it('flags a destructure beside a rest element in a component of unknown kind, which may be a FieldTemplate', () => {
+    const source = `${utils('titleId')}export default function MyTemplate({ fieldPathId, children, ...rest }) {\n  return <Wrap {...rest} for={fieldPathId.$id}>{children}</Wrap>;\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
   });
 
   it('destructures both new props beside a rest element in a field, so the rest holds what it did', () => {
@@ -183,13 +268,18 @@ describe('field-path', () => {
   it.each([
     [
       'templates held in a variable',
-      'function T({ fieldPathId }) {\n  return fieldPathId.path;\n}\nconst templates = { FieldTemplate: T };\n',
-      'function T({ fieldPath }) {\n  return fieldPath;\n}\nconst templates = { FieldTemplate: T };\n',
+      'function T({ fieldPathId, onChange }) {\n  return onChange(1, fieldPathId.path);\n}\nconst templates = { FieldTemplate: T };\n',
+      'function T({ fieldPath, onChange }) {\n  return onChange(1, fieldPath);\n}\nconst templates = { FieldTemplate: T };\n',
     ],
     [
       'a field written as an object method',
-      'const fields = {\n  f({ fieldPathId }) {\n    return fieldPathId.path;\n  },\n};\n',
-      'const fields = {\n  f({ fieldPath }) {\n    return fieldPath;\n  },\n};\n',
+      'const fields = {\n  f({ fieldPathId, onChange }) {\n    return onChange(1, fieldPathId.path);\n  },\n};\n',
+      'const fields = {\n  f({ fieldPath, onChange }) {\n    return onChange(1, fieldPath);\n  },\n};\n',
+    ],
+    [
+      'a memo() call',
+      "import { memo } from 'react';\nconst F = memo(({ fieldPathId, onChange }) => onChange(1, fieldPathId.path));\nconst fields = { f: F };\n",
+      "import { memo } from 'react';\nconst F = memo(({ fieldPath, onChange }) => onChange(1, fieldPath));\nconst fields = { f: F };\n",
     ],
   ])('rewrites .path in a field registered through %s', (_, before, after) => {
     expect(fix(`${CORE}${before}`).output).toBe(`${CORE}${after}`);

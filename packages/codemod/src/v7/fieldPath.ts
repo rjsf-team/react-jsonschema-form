@@ -4,19 +4,24 @@ import { bindingOf, isBound, isCallOf, isFunction, isMember, nameOf, propertyOf 
 import { rangeOf } from './edits.ts';
 import { isRefCurrent } from './formRefs.ts';
 import { isFormElement } from './forms.ts';
-import { namedImports } from './importEdits.ts';
+import { addNamedImport, namedImports } from './importEdits.ts';
 import type { Transform } from './types.ts';
 
 const SLUG = 'fieldpathid-prop-is-fieldpath-and-id';
 
-/** Whether v7 gives a component `fieldPath` beside `id`, which only fields and `FieldTemplate` get */
-type Kind = 'field' | 'template';
+/**
+ * Whether v7 gives a component `fieldPath` beside `id`, which only fields and `FieldTemplate` get, and whether v6
+ * already gave it `id`, which only `FieldTemplate` had
+ */
+type Kind = 'field' | 'fieldTemplate' | 'template';
+
+const getsFieldPath = (kind: Kind | undefined) => kind === 'field' || kind === 'fieldTemplate';
 
 /** v6's types of a component that received `fieldPathId`, from `@rjsf/utils` */
 const PROPS_TYPES = new Map<string, Kind>([
   ['Field', 'field'],
   ['FieldProps', 'field'],
-  ['FieldTemplateProps', 'field'],
+  ['FieldTemplateProps', 'fieldTemplate'],
   ...[
     'ArrayFieldTemplateProps',
     'ArrayFieldTitleProps',
@@ -33,7 +38,7 @@ const PROPS_TYPES = new Map<string, Kind>([
 
 /** The keys of `templates` whose components received `fieldPathId` */
 const TEMPLATE_KEYS = new Map<string, Kind>([
-  ['FieldTemplate', 'field'],
+  ['FieldTemplate', 'fieldTemplate'],
   ...[
     'ArrayFieldTemplate',
     'ArrayFieldTitleTemplate',
@@ -60,8 +65,11 @@ const ID_HELPERS = new Set([
 
 const REMOVED_EXPORTS = new Set(['toFieldPathId', 'FieldPathId', 'useDeepCompareMemo']);
 
-/** What a read of `fieldPathId` becomes: the node to replace and the name it becomes, or the reason it can't */
-type Use = { target: unknown; to: 'id' | 'fieldPath' } | { note: string };
+/**
+ * What a read of `fieldPathId` becomes: the node to replace and the name it becomes, through `fieldPathToList()` where
+ * v6's list is read as one, or the reason it can't
+ */
+type Use = { target: unknown; to: 'id' | 'fieldPath'; list?: boolean } | { note: string };
 
 export const fieldPath: Transform = {
   name: 'field-path',
@@ -126,14 +134,21 @@ export const fieldPath: Transform = {
       if (registered.has(node)) {
         return registered.get(node);
       }
+      // A component registered wrapped, as in `memo(F)` or `forwardRef(F)`
+      const wrapper: unknown = at.parent?.node;
+      if (j.CallExpression.check(wrapper) && wrapper.arguments[0] === node && registered.has(wrapper)) {
+        return registered.get(wrapper);
+      }
       if (j.ClassDeclaration.check(node) || j.ClassExpression.check(node)) {
         return kindOfType(node.superTypeParameters);
       }
       if (!isFunction(j, node)) {
         return undefined;
       }
-      const fromParams = node.params.map((param) => kindOfType(param)).find(Boolean);
-      return fromParams ?? (j.VariableDeclarator.check(declarator) ? kindOfType(declarator.id) : undefined);
+      // Only the first parameter is a component's props
+      return (
+        kindOfType(node.params[0]) ?? (j.VariableDeclarator.check(declarator) ? kindOfType(declarator.id) : undefined)
+      );
     };
     const kinds = new Map<unknown, Kind | undefined>();
     /** The kind of the nearest component around `path` whose kind its annotation or registration tells */
@@ -228,11 +243,17 @@ export const fieldPath: Transform = {
       return binding !== undefined && declaresEvent(binding, depth);
     };
 
-    /** Whether a parameter is a component's first, its props, a component being capitalised by React's naming rule */
+    /**
+     * Whether a parameter is a component's first, its props: a function whose kind its annotation or registration
+     * tells, or one capitalised, by React's naming rule
+     */
     const isPropsParam = (declared: ASTPath) => {
       const fn = declared.parent as ASTPath | null;
       if (!fn || !isFunction(j, fn.node) || fn.node.params[0] !== declared.node) {
         return false;
+      }
+      if (ownKind(fn)) {
+        return true;
       }
       const declarator: unknown = fn.parent?.node;
       let name: string | undefined;
@@ -259,9 +280,9 @@ export const fieldPath: Transform = {
       return binding !== undefined && isPropsParam(binding);
     };
     /**
-     * Whether `fieldPathId` is read from a component's props, so `id` can stand in for it: in a component whose kind is
-     * known, or from `props`, `this.props` or a component's first parameter; anything else may be a `Form` event
-     * forwarded to a helper, where `id` would be undefined
+     * Whether `fieldPathId` is read from a component's props, so `id` can stand in for it: from `props`, `this.props` or
+     * a component's first parameter; anything else, even inside a known component, such as a helper's parameter, may be
+     * a `Form` event or another object, where `id` would be undefined
      */
     const isProps = (holder: ASTPath) => {
       const { node } = holder;
@@ -269,12 +290,12 @@ export const fieldPath: Transform = {
       if (isMember(j, node) && j.ThisExpression.check(node.object)) {
         return propertyOf(j, node) === 'props';
       }
-      return Boolean(kindAt(holder)) || isPropsObject(holder);
+      return isPropsObject(holder);
     };
     /** Whether a pattern destructures a component's props: a component's first parameter, or a variable set from props */
     const isPropsPattern = (pattern: ASTPath) => {
       const declarator: unknown = pattern.parent?.node;
-      if (kindAt(pattern) || isPropsParam(pattern)) {
+      if (isPropsParam(pattern)) {
         return true;
       }
       return (
@@ -287,6 +308,45 @@ export const fieldPath: Transform = {
     const NOT_PROPS =
       "not known to be read from a component's props; from props, use `id` (or `fieldPath` in a field), and from a `Form` event, see change-event-has-no-fieldpathid";
 
+    /** The second argument of an `onChange()` call that `at` is or sits inside */
+    const onChangePathArg = (at: ASTPath): ASTPath | undefined => {
+      for (let arg: ASTPath | null = at; arg?.parent; arg = arg.parent as ASTPath | null) {
+        const call: unknown = arg.parent.node;
+        if (j.CallExpression.check(call) && call.arguments[1] === arg.node) {
+          const { callee } = call;
+          if ((j.Identifier.check(callee) ? callee.name : propertyOf(j, callee)) === 'onChange') {
+            return arg;
+          }
+        }
+      }
+      return undefined;
+    };
+    /** Whether an `onChange()` call is the component's own function, such as a class method, rather than the prop */
+    const callsOwnOnChange = (call: ASTPath) => {
+      const { callee } = call.node as { callee: unknown };
+      if (isMember(j, callee)) {
+        return j.ThisExpression.check(callee.object);
+      }
+      const declaration: unknown = bindingOf(j, call, 'onChange')?.parent?.node;
+      return j.VariableDeclarator.check(declaration) || j.FunctionDeclaration.check(declaration);
+    };
+    /** Whether `at` sits in a variable's initialiser, in this function, and that variable is passed on to `onChange()` */
+    const storedForOnChange = (at: ASTPath) => {
+      for (let node: ASTPath | null = at; node?.parent && !isFunction(j, node.node); node = node.parent as ASTPath) {
+        const declarator: unknown = node.parent.node;
+        if (j.VariableDeclarator.check(declarator) && declarator.init === node.node) {
+          const { id } = declarator;
+          return (
+            j.Identifier.check(id) &&
+            readsOf(((node.parent as ASTPath).scope as { path: ASTPath }).path, id.name).some(
+              (read) =>
+                read.node !== id && bindingOf(j, read, id.name)?.node === id && onChangePathArg(read) !== undefined,
+            )
+          );
+        }
+      }
+      return false;
+    };
     /** What a read of `fieldPathId` at `ref` becomes, from how it is used */
     const useOf = (ref: ASTPath): Use => {
       const parent: unknown = ref.parent?.node;
@@ -296,11 +356,32 @@ export const fieldPath: Transform = {
           return { target: parent, to: 'id' };
         }
         if (property === 'path') {
-          return kindAt(ref) === 'field'
-            ? { target: parent, to: 'fieldPath' }
-            : {
-                note: '`.path` is the `fieldPath` prop only in a field or `FieldTemplate`; use `fieldPathToList(fieldPath)`',
-              };
+          if (!getsFieldPath(kindAt(ref))) {
+            return {
+              note: '`.path` is the `fieldPath` prop only in a field or `FieldTemplate`; use `fieldPathToList(fieldPath)`',
+            };
+          }
+          // v6's path was a list and v7's `fieldPath` is a string, which only `onChange` takes in its place
+          const pathArg = onChangePathArg(ref.parent as ASTPath);
+          if (pathArg && callsOwnOnChange(pathArg.parent as ASTPath)) {
+            return {
+              note: 'passed to a local `onChange`, which may want v6’s list or pass on v7’s `FieldPath` string',
+            };
+          }
+          if (pathArg?.node === parent) {
+            return { target: parent, to: 'fieldPath' };
+          }
+          if (pathArg || storedForOnChange(ref.parent as ASTPath)) {
+            return { note: '`onChange` takes a `FieldPath` string; build it with `toFieldPath(segment, fieldPath)`' };
+          }
+          const assigned: unknown = ref.parent?.parent?.node;
+          if (j.AssignmentExpression.check(assigned) && assigned.left === parent) {
+            return { note: '`.path` assigned to; `fieldPath` is a prop' };
+          }
+          const listImport: unknown = importedList ? bindingOf(j, ref, importedList)?.parent?.node : undefined;
+          return listName && (!importedList || j.ImportSpecifier.check(listImport))
+            ? { target: parent, to: 'fieldPath', list: true }
+            : { note: '`.path` is a list, which `fieldPath` isn’t; use `fieldPathToList(fieldPath)` from @rjsf/utils' };
         }
         return property === 'name'
           ? { note: 'use `fieldPathToName(fieldPath, options, isMulti)`' }
@@ -312,6 +393,28 @@ export const fieldPath: Transform = {
       return { note: '`fieldPathId` passed on whole; pass `id`, or `fieldPath` where a path is wanted' };
     };
     const flag = (node: unknown, note: string) => report({ slug: SLUG, status: 'flagged', line: line(node), note });
+    /** `fieldPathToList` as the file imports it, or as it can be added to the file's `@rjsf/utils` import */
+    const utilsImport = root
+      .find(j.ImportDeclaration, { source: { value: '@rjsf/utils' } })
+      // A namespace or bare import can't take a named one
+      .filter(
+        ({ node }) =>
+          node.importKind !== 'type' &&
+          (node.specifiers ?? []).some((specifier) => specifier.type === 'ImportSpecifier'),
+      )
+      .nodes()[0];
+    const importedList = [...utils].find(([, imported]) => imported === 'fieldPathToList')?.[0];
+    const canAddList = utilsImport !== undefined && root.find(j.Identifier, { name: 'fieldPathToList' }).length === 0;
+    const listName = importedList ?? (canAddList ? 'fieldPathToList' : undefined);
+    let listAdded = false;
+    /** `fieldPathToList`'s name, adding its import the first time a rewrite calls it */
+    const listCall = () => {
+      if (!importedList && !listAdded && utilsImport) {
+        addNamedImport(edits, utilsImport, 'fieldPathToList');
+        listAdded = true;
+      }
+      return listName ?? 'fieldPathToList';
+    };
     const eventFlag = (node: unknown) =>
       report({
         slug: 'change-event-has-no-fieldpathid',
@@ -355,6 +458,10 @@ export const fieldPath: Transform = {
         if ('note' in use) {
           flag(node, use.note);
         } else {
+          if (use.list) {
+            edits.insertBefore(use.target, `${listCall()}(`);
+            edits.insertAfter(use.target, ')');
+          }
           edits.replace({ start: rangeOf(node.property)[0], end: rangeOf(use.target)[1] }, use.to);
           report({ slug: SLUG, status: 'fixed', line: line(node) });
         }
@@ -394,12 +501,23 @@ export const fieldPath: Transform = {
         .paths();
       const uses = refs.map((ref) => ({ ref, use: useOf(ref) }));
       const names = new Set(uses.flatMap(({ use }) => ('to' in use ? [use.to] : [])));
-      // A rest element would otherwise collect the props v7 adds
+      // A rest element would otherwise collect the props v7 adds, but v6 already gave a `FieldTemplate` its `id`
       const hasRest = patternNode.properties.some((item) => j.RestElement.check(item));
-      if (uses.length === 0 || hasRest) {
+      const kind = kindAt(pattern);
+      const idInRest = hasRest && kind === 'fieldTemplate' && names.has('id');
+      // Of unknown kind, it may be a `FieldTemplate` registered elsewhere, whose rest held `id` in v6
+      const unknownRest = hasRest && !kind;
+      if (idInRest) {
+        flag(node, 'taking `id` out beside the rest element would leave it out of the rest, which v6 gave it');
+      } else if (unknownRest) {
+        const note =
+          'beside a rest element in a component of unknown kind; a `FieldTemplate` already got `id` in v6, so taking it out would leave it out of the rest';
+        flag(node, note);
+      }
+      if (hasRest ? kind !== 'fieldTemplate' : uses.length === 0) {
         names.add('id');
       }
-      if (hasRest && kindAt(pattern) === 'field') {
+      if (hasRest && getsFieldPath(kind)) {
         names.add('fieldPath');
       }
       const blocked = [...names].filter((name) => isBound(pattern, name) || refs.some((ref) => isBound(ref, name)));
@@ -410,7 +528,7 @@ export const fieldPath: Transform = {
       if (blocked.length > 0) {
         flag(node, `\`${blocked.join('`, `')}\` is already a name here`);
       }
-      if (blocked.length > 0 || unplaced.length > 0) {
+      if (idInRest || unknownRest || blocked.length > 0 || unplaced.length > 0) {
         return;
       }
       const kept = (['id', 'fieldPath'] as const).filter((name) => names.has(name));
@@ -420,7 +538,7 @@ export const fieldPath: Transform = {
       }
       for (const { use } of uses) {
         if ('to' in use) {
-          edits.replace(use.target, use.to);
+          edits.replace(use.target, use.list ? `${listCall()}(${use.to})` : use.to);
           report({ slug: SLUG, status: 'fixed', line: line(use.target) });
         }
       }
@@ -459,7 +577,7 @@ export const fieldPath: Transform = {
           (!isKey(ref) ||
             (isMember(j, ref.parent?.node) && isPropsObject((ref.parent as ASTPath).get('object') as ASTPath))),
       );
-      if (mentions && kindAt(path) === 'field') {
+      if (mentions && getsFieldPath(kindAt(path))) {
         const note = 'pass only the errors this field raises, not its `errorSchema` prop';
         report({ slug: 'onchange-error-schema-is-the-field-own-errors', status: 'flagged', line: line(node), note });
       }
