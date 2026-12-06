@@ -2905,7 +2905,7 @@ If the schema has a `oneOf` or `anyOf` (`anyOf` wins when it has both, as it doe
 
 Options that are all constants are reordered by `ui:enumOrder` as `enum` values are, unless any of them is read through a discriminator or `ui:optionsSchemaSelector`.
 
-An option is labelled with the first of its names. One with no name is labelled by `fallbackLabel`, or with its value (as JSON for an object or array) when there is no `fallbackLabel` or it returns `undefined`:
+An option is labelled with the first of its names. One with no name is labelled by `fallbackLabel`, or with its value (as JSON for an object or array) when there is no `fallbackLabel` or it returns `undefined`, where a constant option whose selector property has no value is labelled by its constant instead:
 
 - An `enum` value's name is its non-empty `ui:enumNames` entry in the `uiSchema`
 - A `oneOf`/`anyOf` option's name is the `ui:title` of its entry in `uiSchema.anyOf`/`uiSchema.oneOf`, then the `title` of its selector property when there is one, then its own `title`. An empty title is kept as the label

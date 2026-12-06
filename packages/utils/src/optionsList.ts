@@ -44,7 +44,8 @@ function applyEnumOrder<S extends StrictRJSFSchema = RJSFSchema>(
  * any of them is read through a selector
  *
  * An option is labelled with the first of its names. One with no name is labelled by `fallbackLabel`, or with its value
- * (as JSON for an object or array) when there is no `fallbackLabel` or it returns `undefined`:
+ * (as JSON for an object or array) when there is no `fallbackLabel` or it returns `undefined`, where a constant option
+ * whose selector property has no value is labelled by its constant instead:
  * - An `enum` value's name is its non-empty `ui:enumNames` entry in the `uiSchema`
  * - A `oneOf`/`anyOf` option's name is the `ui:title` of its entry in `uiSchema.anyOf`/`uiSchema.oneOf`, then the
  * `title` of its selector property when there is one, then its own `title`. An empty title is kept as the label
@@ -104,7 +105,12 @@ export default function optionsList<
       const innerSchema = getPropertySchema<S>(aSchema, field);
       value = getOptionSelectorValue<S>(innerSchema);
       // Use nullish coalescing so that an explicitly empty string title is preserved
-      label = label ?? innerSchema?.title ?? aSchema.title ?? unnamedLabel(value);
+      // Nothing pins the property of a constant that only declares it, so its constant is what tells it apart
+      label =
+        label ??
+        innerSchema?.title ??
+        aSchema.title ??
+        unnamedLabel(value === undefined && isConstantList ? toConstant(aSchema) : value);
     } else {
       value = toConstant(aSchema);
       label = label ?? aSchema.title ?? unnamedLabel(value);
