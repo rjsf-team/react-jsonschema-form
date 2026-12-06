@@ -735,8 +735,13 @@ function joinSchemaConstraints(own: unknown, branch: unknown, merged: unknown): 
       }
     }
   }
-  if (Object.hasOwn(own, NOT_KEY) && Object.hasOwn(branch, NOT_KEY) && !deepEquals(own[NOT_KEY], branch[NOT_KEY])) {
-    Reflect.set(merged, NOT_KEY, { anyOf: [own[NOT_KEY], branch[NOT_KEY]] });
+  const [ownNot, branchNot] = [own[NOT_KEY], branch[NOT_KEY]];
+  const ownNotIsSchema = isObject(ownNot) || typeof ownNot === 'boolean';
+  const branchNotIsSchema = isObject(branchNot) || typeof branchNot === 'boolean';
+  if (ownNotIsSchema && branchNotIsSchema && !deepEquals(ownNot, branchNot)) {
+    Reflect.set(merged, NOT_KEY, { anyOf: [ownNot, branchNot] });
+  } else if (ownNotIsSchema && branchNot === undefined) {
+    Reflect.set(merged, NOT_KEY, ownNot);
   }
   for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, ...DEPENDENT_SCHEMA_KEYWORDS]) {
     const [holders, others, mergedHolders] = [own, branch, merged].map((schema) => schema[keyword]);

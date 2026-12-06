@@ -4893,6 +4893,34 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           ).toMatchObject({ not: { anyOf: [{ required: ['a'] }, { required: ['b'] }] } });
         });
 
+        it.each(branchCases)('keeps the valid not schema of %s when the other is undefined', (_, apply, answer) => {
+          const valid = { required: ['b'] };
+          expect(propertyOf(looseSchema({ not: undefined }), { not: valid }, apply, answer)).toMatchObject({
+            not: valid,
+          });
+          expect(propertyOf({ not: valid }, looseSchema({ not: undefined }), apply, answer)).toMatchObject({
+            not: valid,
+          });
+        });
+
+        it('leaves two undefined not schemas unjoined', () => {
+          expect(
+            propertyOf(looseSchema({ not: undefined }), looseSchema({ not: undefined }), branchCases[0][1], undefined),
+          ).toHaveProperty('not', undefined);
+        });
+
+        it('treats boolean not schemas as valid operands', () => {
+          expect(propertyOf({ not: false }, { not: { required: ['b'] } }, branchCases[0][1], undefined)).toMatchObject({
+            not: { anyOf: [false, { required: ['b'] }] },
+          });
+          expect(
+            propertyOf({ not: true }, looseSchema({ not: undefined }), branchCases[0][1], undefined),
+          ).toMatchObject({ not: true });
+          expect(propertyOf({ not: false }, { not: false }, branchCases[0][1], undefined)).toMatchObject({
+            not: false,
+          });
+        });
+
         it.each(branchCases)('joins the dependentRequired lists of %s', (_, apply, conditionAnswer) => {
           expect(
             propertyOf(
