@@ -1,7 +1,8 @@
 import jscodeshift from 'jscodeshift';
 
 import type { ReportEntry } from '../report.ts';
-import { applyEdits, createEdits } from './edits.ts';
+import { applyEdits, createEdits, offsetBefore } from './edits.ts';
+import type { Edit } from './edits.ts';
 import { formProps } from './formProps.ts';
 import { exportedFormNames, formNames, importsRjsf } from './forms.ts';
 import { parse } from './parse.ts';
@@ -62,6 +63,22 @@ export function transformSource(
   const quoted = (value: string, where?: 'attribute') =>
     where === 'attribute' ? `${attributeQuote}${value}${attributeQuote}` : `${quote}${value}${quote}`;
   const entries: ReportEntry[] = [];
+  /** The edits each earlier transform applied, so a later one's lines can be given in the source the user has */
+  const steps: Edit[][] = [];
+  const sourceLine = (line: number) => {
+    if (steps.length === 0 || line < 1) {
+      return line;
+    }
+    // The line breaks the parser counts, so a lone `\r` or a U+2028 gives the line it gave
+    let offset = output
+      .split(/(?<=\r\n|\r(?!\n)|[\n\u2028\u2029])/)
+      .slice(0, line - 1)
+      .join('').length;
+    for (const applied of steps.toReversed()) {
+      offset = offsetBefore(applied, offset);
+    }
+    return source.slice(0, offset).split(/\r\n?|[\n\u2028\u2029]/).length;
+  };
   for (const { name, run } of TRANSFORMS.filter((transform) => !only || only.includes(transform.name))) {
     const edits = createEdits(output);
     const own: ReportEntry[] = [];
@@ -74,14 +91,15 @@ export function transformSource(
       forms: formNames(j, root, forms),
       importsRjsf: importsRjsf(j, root),
       theme,
-      report: ({ line = 0, ...entry }) => own.push({ transform: name, file, line, ...entry }),
+      report: ({ line = 0, ...entry }) => own.push({ transform: name, file, line: sourceLine(line), ...entry }),
     });
-    // Rules report in the order they run; a stable sort puts them back in source order. Each transform's lines count in
-    // the source the one before it wrote, so they are sorted apart
+    // Rules report in the order they run; a stable sort puts each transform's entries back in source order
     entries.push(...own.sort((a, b) => a.line - b.line));
     if (edits.edits.length > 0) {
       // Each transform finds its nodes in the source the one before it wrote
-      output = applyEdits(output, edits.edits);
+      const applied: Edit[] = [];
+      output = applyEdits(output, edits.edits, applied);
+      steps.push(applied);
       try {
         root = parse(output, file);
       } catch (error) {

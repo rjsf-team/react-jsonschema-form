@@ -67,6 +67,17 @@ describe('signatures', () => {
     });
 
     it.each([
+      [
+        'an object with a validator key',
+        'const myValidator = { validator: ajv, isValid };\nisSelect(myValidator, s, root, merge);',
+      ],
+      ['a spread', 'isSelect({ ...base }, s, root, merge);'],
+    ])('flags a call with more arguments than v7 takes whose first argument is %s', (_, call) => {
+      const source = `${utils('isSelect')}${call}\n`;
+      expect(fix(source)).toEqual({ output: source, entries: ['flagged schema-functions-take-schema-context'] });
+    });
+
+    it.each([
       ['an object literal', 'isSelect({ validator }, schema, root);'],
       ['a variable holding one', 'const context = { validator };\nisSelect(context, schema, root);'],
       ['a SchemaContext', 'function f(context: SchemaContext) {\n  return isSelect(context, schema, root);\n}'],
@@ -113,6 +124,11 @@ describe('signatures', () => {
     it('flags a call whose first argument is an inner variable shadowing the traced validator', () => {
       const source = `${VALIDATOR}${utils('isSelect')}function f() {\n  const validator = getContext();\n  return isSelect(validator, s);\n}\n`;
       expect(fix(source)).toEqual({ output: source, entries: ['flagged schema-functions-take-schema-context'] });
+    });
+
+    it('leaves a call through a local that shadows the import alone', () => {
+      const source = `${utils('getDefaultFormState')}function f(schemaUtils) {\n  const { getDefaultFormState } = schemaUtils;\n  return getDefaultFormState(schema, formData, false);\n}\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [] });
     });
 
     it('leaves a function of the same name that isn’t @rjsf/utils’ alone', () => {
@@ -201,6 +217,11 @@ describe('signatures', () => {
     it('leaves a call alone whose second argument is the props object', () => {
       const source = `${utils('getDefaultFormState')}getDefaultFormState(context, { schema });\n`;
       expect(fix(source)).toEqual({ output: source, entries: [] });
+    });
+
+    it('flags a call with the props object second and more arguments than v7 takes', () => {
+      const source = `${utils('getDefaultFormState')}getDefaultFormState({ validator }, { schema }, extra);\n`;
+      expect(fix(source)).toEqual({ output: source, entries: ['flagged get-default-form-state-takes-a-props-object'] });
     });
   });
 
@@ -335,9 +356,12 @@ describe('signatures', () => {
 
     it.each([
       ['<div>{SchemaExamples({ id, schema })}</div>;', '<div><SchemaExamples id={id} schema={schema} /></div>;'],
-      ['const e = SchemaExamples({ id: inputId, ...rest, });', 'const e = <SchemaExamples id={inputId} {...rest} />;'],
-      ['const e = SchemaExamples({});', 'const e = <SchemaExamples />;'],
-      ['const e = SchemaExamples<S>({ id });', 'const e = <SchemaExamples<S> id={id} />;'],
+      [
+        'const E = () => SchemaExamples({ id: inputId, ...rest, });',
+        'const E = () => <SchemaExamples id={inputId} {...rest} />;',
+      ],
+      ['function E() { return SchemaExamples({}); }', 'function E() { return <SchemaExamples />; }'],
+      ['const E = () => SchemaExamples<S>({ id });', 'const E = () => <SchemaExamples<S> id={id} />;'],
       ['<div>{/* note */ SchemaExamples({ id })}</div>;', '<div>{/* note */ <SchemaExamples id={id} />}</div>;'],
     ])('renders %s as an element', (before, after) => {
       const { output, entries } = fix(`${head}${before}\n`);
@@ -346,25 +370,55 @@ describe('signatures', () => {
     });
 
     it.each([
-      ['a file that can’t hold JSX', 'SchemaExamples({ id, schema });', 'template.ts'],
-      ['an argument that isn’t an object literal', 'SchemaExamples(props);', 'App.tsx'],
-      ['an object holding a comment', 'SchemaExamples({\n  id,\n  // why\n  schema: s,\n});', 'App.tsx'],
-      ['a parenthesized value', 'SchemaExamples({ id: (x as string) });', 'App.tsx'],
-      ['a comment before the object', 'SchemaExamples(/* why */ { id });', 'App.tsx'],
-      ['a comment after the object', 'SchemaExamples({ id } /* why */);', 'App.tsx'],
+      ['a file that can’t hold JSX', 'const E = () => SchemaExamples({ id, schema });', 'template.ts'],
+      ['a .js file that holds no JSX yet', 'const E = () => SchemaExamples({ id, schema });', 'template.js'],
+      ['an argument that isn’t an object literal', 'const E = () => SchemaExamples(props);', 'App.tsx'],
+      [
+        'an object holding a comment',
+        'const E = () => SchemaExamples({\n  id,\n  // why\n  schema: s,\n});',
+        'App.tsx',
+      ],
+      ['a parenthesized value', 'const E = () => SchemaExamples({ id: (x as string) });', 'App.tsx'],
+      ['a comment before the object', 'const E = () => SchemaExamples(/* why */ { id });', 'App.tsx'],
+      ['a comment after the object', 'const E = () => SchemaExamples({ id } /* why */);', 'App.tsx'],
+      ['a variable, which an element always makes truthy', 'const e = SchemaExamples({ id });', 'App.tsx'],
+      ['an array, where an element has no key', 'const a = [<input key="i" />, SchemaExamples({ id })];', 'App.tsx'],
+      ['a ternary branch', 'const e = () => (c ? SchemaExamples({ id }) : null);', 'App.tsx'],
+      ['an attribute', '<X content={SchemaExamples({ id })} />;', 'App.tsx'],
+      [
+        'a .map() callback, where an element has no key',
+        '<div>{ids.map((id) => SchemaExamples({ id }))}</div>;',
+        'App.tsx',
+      ],
+      ['a callback that returns it', 'useMemo(() => { return SchemaExamples({ id }); }, [id]);', 'App.tsx'],
+      ['a helper whose result may be tested', 'function examples() { return SchemaExamples({ id }); }', 'App.tsx'],
     ])('flags a call in %s', (_, call, file) => {
       expect(fix(`${head}${call}\n`, file).entries).toEqual(['flagged schema-examples-is-a-memo-component']);
     });
 
     it('renders a call under each name it is imported as', () => {
-      const source = `import { SchemaExamples as Examples } from '@rjsf/core';\n${head}const a = Examples({ id });\nconst b = SchemaExamples({ id });\n`;
+      const source = `import { SchemaExamples as Examples } from '@rjsf/core';\n${head}const A = () => Examples({ id });\nconst B = () => SchemaExamples({ id });\n`;
       expect(fix(source).output).toBe(
-        `import { SchemaExamples as Examples } from '@rjsf/core';\n${head}const a = <Examples id={id} />;\nconst b = <SchemaExamples id={id} />;\n`,
+        `import { SchemaExamples as Examples } from '@rjsf/core';\n${head}const A = () => <Examples id={id} />;\nconst B = () => <SchemaExamples id={id} />;\n`,
       );
     });
 
+    it('renders a call returned by a default-exported function, which is a component', () => {
+      expect(fix(`${head}export default function ({ id }) { return SchemaExamples({ id }); }\n`).output).toContain(
+        'return <SchemaExamples id={id} />;',
+      );
+    });
+
+    it('renders a call in a .js file that already holds JSX', () => {
+      const { output } = fix(
+        `${head}export default () => <div>{SchemaExamples({ id, schema })}</div>;\n`,
+        'Template.js',
+      );
+      expect(output).toContain('<div><SchemaExamples id={id} schema={schema} /></div>');
+    });
+
     it('flags a call through a lowercase alias, which JSX would take for an HTML element', () => {
-      const source = "import { SchemaExamples as examples } from '@rjsf/core';\nconst e = examples({ id });\n";
+      const source = "import { SchemaExamples as examples } from '@rjsf/core';\nconst E = () => examples({ id });\n";
       expect(fix(source)).toEqual({ output: source, entries: ['flagged schema-examples-is-a-memo-component'] });
     });
   });
@@ -375,5 +429,24 @@ describe('signatures', () => {
       'flagged merge-objects-requires-object-first-argument',
       'flagged should-render-optional-field-takes-a-field-path',
     ]);
+  });
+});
+
+describe('report lines', () => {
+  it('gives a later transform’s lines in the source as given, after an earlier one removed a line above', () => {
+    const source =
+      "import Form from '@rjsf/core';\nimport { mergeObjects } from '@rjsf/utils';\nconst a = <Form\n  schema={s}\n  liveValidate={false}\n  validator={v}\n/>;\nmergeObjects(x, y);\n";
+    const { entries } = transformSource(source, { file: 'App.tsx' });
+    expect(entries.map(({ transform, line }) => `${transform} ${line}`)).toEqual(['form-props 5', 'signatures 8']);
+  });
+
+  it.each([
+    ['a lone \\r', '\r'],
+    ['a U+2028 in a string', '\n', "const t = '\u2028';\n"],
+  ])('counts lines as the parser does in a file with %s', (_, eol, extra = '') => {
+    const source = `import Form from '@rjsf/core';${eol}import { mergeObjects } from '@rjsf/utils';${eol}${extra}const a = <Form${eol}  liveValidate={false}${eol}/>;${eol}mergeObjects(x, y);${eol}`;
+    const { entries } = transformSource(source, { file: 'App.tsx' });
+    const [formProps, signatures] = entries.map(({ line }) => line);
+    expect(signatures - formProps).toBe(2);
   });
 });

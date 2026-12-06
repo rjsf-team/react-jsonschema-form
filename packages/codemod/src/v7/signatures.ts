@@ -133,6 +133,8 @@ export const signatures: Transform = {
     if (!importsRjsf) {
       return;
     }
+    // A file that already holds JSX is compiled as JSX, whatever its extension
+    const hasJsx = root.find(j.JSXElement).length > 0 || root.find(j.JSXFragment).length > 0;
     const utils = namedImports(j, root, (source) => source === '@rjsf/utils');
     const validatorImports = namedImports(j, root, isValidatorPackage);
     const core = namedImports(j, root, (source) => source === '@rjsf/core');
@@ -238,7 +240,8 @@ export const signatures: Transform = {
         return 'unknown';
       }
       if (isObjectWith(j, first, 'validator') || (j.Identifier.check(first) && isContext(path, first.name))) {
-        return 'v7';
+        // No v7 call has more, so a context-like first argument beside them may be a validator written as an object
+        return args.length > max ? 'unknown' : 'v7';
       }
       if (j.Identifier.check(first)) {
         return isValidator(path, first.name) || args.length > max ? 'v6' : 'unknown';
@@ -254,9 +257,15 @@ export const signatures: Transform = {
       const traced = versionOf(path, signature.max);
       // v7's props object is the second argument and needs a `schema`, which a v6 schema there has no key for
       const version =
-        name === 'getDefaultFormState' && traced !== 'v6' && hasProperty(j, args[1], 'schema') ? 'v7' : traced;
+        name === 'getDefaultFormState' &&
+        traced !== 'v6' &&
+        args.length <= signature.max &&
+        hasProperty(j, args[1], 'schema')
+          ? 'v7'
+          : traced;
       if (version === 'unknown') {
-        const note = `\`${name}()\` takes a \`SchemaContext\` first; check whether this call passes a validator`;
+        const extra = args.length > signature.max ? `, and v7 takes only ${signature.max} arguments` : '';
+        const note = `\`${name}()\` takes a \`SchemaContext\` first${extra}; check whether this call passes a validator`;
         report({ slug, status: 'flagged', line, note });
         return;
       }
@@ -355,7 +364,7 @@ export const signatures: Transform = {
       }
     };
 
-    const schemaExamples = (path: { node: CallExpression; parent?: { node: ASTNode; parent?: { node: ASTNode } } }) => {
+    const schemaExamples = (path: ASTPath<CallExpression>) => {
       const { node: call } = path;
       const [props] = call.arguments;
       const line = call.loc?.start.line;
@@ -384,9 +393,40 @@ export const signatures: Transform = {
           offsets.some((start, index) => index % 2 === 0 && /[^\s,:]/.test(text({ start, end: offsets[index + 1] })))
         );
       };
+      // An element is never null and has no key, so it stands in for the call only where it is rendered as it is
+      const parent: unknown = path.parent?.node;
+      let fn: ASTPath | undefined = path.parent;
+      while (fn && !j.Function.check(fn.node)) {
+        fn = fn.parent;
+      }
+      // A function handed to a call, such as `.map()`'s or `useMemo()`'s, gives its result to code that may key or test it
+      const caller: unknown = fn?.parent?.node;
+      const isCallback = j.CallExpression.check(caller) && caller.arguments.some((node) => node === fn?.node);
+      // What a helper returns may be tested, where v6's null and an element differ; a component's is only rendered
+      const fnName: unknown =
+        (fn?.node as { id?: unknown } | undefined)?.id ?? (j.VariableDeclarator.check(caller) ? caller.id : undefined);
+      const isComponent =
+        (j.Identifier.check(fnName) && /^[A-Z]/.test(fnName.name)) ||
+        (!fnName && j.ExportDefaultDeclaration.check(caller));
+      const isRendered =
+        (j.JSXExpressionContainer.check(parent) &&
+          (j.JSXElement.check(path.parent?.parent?.node) || j.JSXFragment.check(path.parent?.parent?.node))) ||
+        (!isCallback &&
+          isComponent &&
+          ((j.ReturnStatement.check(parent) && parent.argument === call) ||
+            (j.ArrowFunctionExpression.check(parent) && parent.body === call)));
+      if (!isRendered) {
+        report({
+          slug,
+          status: 'flagged',
+          line,
+          note: 'render `<SchemaExamples … />` where it is rendered, since an element is never null',
+        });
+        return;
+      }
       // A lowercase name would render as an HTML element
       if (
-        !/\.[jt]sx$/.test(file) ||
+        !(/\.[jt]sx$/.test(file) || hasJsx) ||
         !/^[A-Z]/.test(text(call.callee)) ||
         call.arguments.length !== 1 ||
         !j.ObjectExpression.check(props) ||
@@ -451,7 +491,11 @@ export const signatures: Transform = {
         }
         return;
       }
-      const local = j.Identifier.check(callee) ? callee.name : '';
+      // A parameter or variable that shadows the import, such as one destructured from `schemaUtils`, is another function
+      const local =
+        j.Identifier.check(callee) && j.ImportSpecifier.check(bindingOf(path, callee.name)?.parent?.node)
+          ? callee.name
+          : '';
       const fromUtils = utils.get(local);
       const fromValidator = validatorImports.get(local);
       if (fromUtils && Object.hasOwn(SCHEMA_FUNCTIONS, fromUtils)) {

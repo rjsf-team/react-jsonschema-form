@@ -6,6 +6,7 @@ export interface ReportEntry {
   /** `fixed`: rewritten. `flagged`: recognised and left for a person. `possible`: as `How it is built` in the README defines it */
   status: 'fixed' | 'flagged' | 'possible';
   file: string;
+  /** The line in the file as it was before the run, which a rewrite may have moved */
   line: number;
   note?: string;
 }

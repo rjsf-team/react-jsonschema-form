@@ -1,4 +1,5 @@
-import { applyEdits, createEdits } from '../src/v7/edits.ts';
+import { applyEdits, createEdits, offsetBefore } from '../src/v7/edits.ts';
+import type { Edit } from '../src/v7/edits.ts';
 
 describe('applyEdits()', () => {
   it('applies edits in source order, and insertions at one offset in the order they were made', () => {
@@ -28,6 +29,20 @@ describe('applyEdits()', () => {
         { start: 2, end: 5, text: '' },
       ]),
     ).toBe('af');
+  });
+
+  it('maps an offset in its output back through deletions it merged and text it inserted', () => {
+    const applied: Edit[] = [];
+    applyEdits(
+      'abcdef',
+      [
+        { start: 1, end: 3, text: '' },
+        { start: 2, end: 5, text: '' },
+        { start: 5, end: 5, text: 'XY' },
+      ],
+      applied,
+    );
+    expect([0, 1, 2, 3].map((offset) => offsetBefore(applied, offset))).toEqual([0, 5, 5, 5]);
   });
 
   it('drops an edit inside text another edit deletes', () => {
