@@ -709,7 +709,8 @@ function scopedPart<S extends StrictRJSFSchema>(part: Part<S>, step: string): Pa
  * describe one value, which has to hold the keys both require, where `mergeSchemas()` joins the two lists only for a
  * schema it reads as an object's, since it also merges values that are no schemas. It builds anew every object both
  * hold, so those are set on in place. `mergeSchemas()` replaces arrays and merges two `not`s key by key into one that
- * rejects what neither rejects, so each keyword is conjoined instead
+ * rejects what neither rejects, so the overlapping `required`, `allOf`, `not` and `dependentRequired` constraints are
+ * conjoined instead
  */
 function joinSchemaConstraints(own: unknown, branch: unknown, merged: unknown): void {
   if (!isObject(own) || !isObject(branch) || !isObject(merged)) {
