@@ -1672,6 +1672,43 @@ describe('omitExtraData on submit', () => {
     expect(onError).not.toHaveBeenCalled();
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: {} }), expect.anything());
   });
+
+  it.each<[string, RJSFSchema]>([
+    [
+      'a then',
+      {
+        if: { properties: { a: { const: '1' } }, required: ['a'] },
+        then: { properties: { xa: true }, required: ['xa'] },
+      },
+    ],
+    ['a dependencies entry', { dependencies: { a: { properties: { xa: true }, required: ['xa'] } } }],
+  ])(
+    "renders and submits a required key %s names as true by the object's own pattern under its additionalProperties: false",
+    async (_, branch) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { a: text },
+          patternProperties: { '^x': { type: 'string', title: 'Pat' } },
+          additionalProperties: false,
+          ...branch,
+        },
+        initialFormData: { a: '1' },
+        omitExtraData: true,
+      });
+
+      const input = elementOf(node, '#root_xa', HTMLInputElement);
+      expect(node.querySelector('label[for="root_xa"]')).toHaveTextContent('Pat*');
+      await user.type(input, 'v');
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: '1', xa: 'v' } }),
+        expect.anything(),
+      );
+    },
+  );
 });
 
 describe('omitExtraData prunes empty optional objects', () => {

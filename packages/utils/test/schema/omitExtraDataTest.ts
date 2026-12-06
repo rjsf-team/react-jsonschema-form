@@ -3384,6 +3384,26 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         expect(omitted(schema, { a: 'x', ...keys })).toEqual({ a: 'x', ...kept });
       });
 
+      it.each<[string, RJSFSchema]>([
+        ['a then', { ...when, then: { properties: { xa: true }, required: ['xa'] } }],
+        ['a dependencies entry', { dependencies: { a: { properties: { xa: true }, required: ['xa'] } } }],
+      ])(
+        "reads a property %s names as true by the object's own pattern under its additionalProperties: false",
+        (_, branch) => {
+          const pattern: RJSFSchema = { type: 'string', title: 'Pat' };
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { a: string },
+            patternProperties: { '^x': pattern },
+            additionalProperties: false,
+            ...branch,
+          };
+          const data = { a: 'x', xa: 'v' };
+          expect(retrieveSchema({ validator: miniValidator() }, schema, schema, data).properties?.xa).toEqual(pattern);
+          expect(omitted(schema, data)).toEqual(data);
+        },
+      );
+
       const ownSchemaSpellings: [string, RJSFSchema][] = [
         ['a then', { ...when, then: { properties: { e: { type: 'object', properties: { r: string } } } } }],
         [

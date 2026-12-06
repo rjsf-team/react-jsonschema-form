@@ -756,7 +756,8 @@ function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
  * and its keys read as extra keys, unless one of `others` closes its own keys with an `additionalProperties` or
  * `unevaluatedProperties` of `false`, past which the pattern lets its keys through. Where `own`'s is `false`, no value
  * of the key passes and the name is left out all the same. A name stays `true` where a key it holds can be one of
- * `own`'s properties or patterns, which `own`'s `additionalProperties` doesn't read: a pattern beside `own`'s patterns,
+ * `own`'s properties or patterns, which `own`'s `additionalProperties` doesn't read, whatever that is: a property a
+ * pattern of `own`'s matches, rendered by that pattern, and a pattern beside `own`'s patterns,
  * which keys they share depending on the key, so each key is read by its own seeds, see `childSeeds()`. A property
  * holding a schema is merged with `own`'s `additionalProperties`, unless a pattern of `own`'s matches its name
  */
@@ -787,6 +788,11 @@ function readByOwnExtra(own: object, others: readonly unknown[], merged: object)
         return value;
       }
       if (value === true) {
+        // A pattern of `own`'s reading a property's name takes the key past `own`'s `additionalProperties`, however
+        // that reads other keys, so the name stays to render the key by that pattern
+        if (isProperty && ownReads(name)) {
+          return value;
+        }
         if (ownExtra === false || (!isProperty && !closes)) {
           return undefined;
         }
