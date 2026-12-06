@@ -12,7 +12,7 @@ If your validation engine fills in defaults, coerces values or removes propertie
 
 ## API documentation
 
-The documentation for the APIs associated with the AJV 8 validator package can be found [here](../api-reference/validator-ajv8.md)
+The APIs of the AJV 8 validator package are documented in the [`@rjsf/validator-ajv8` reference](../api-reference/validator-ajv8.md)
 
 ## Precompiled validators
 
@@ -88,9 +88,13 @@ It is highly recommended to create a `compileYourSchema.js` file (or what ever n
 node compileYourSchema.js
 ```
 
-> NOTE: You must have your schema provided within a file that can be parsed and turned into the set of precompiled validator functions.
+:::note
 
-> Additional Note: If you are using Webpack or NextJS and are encountering an issue resolving `fs` during development, consult this [blog post](https://bobbyhadz.com/blog/module-not-found-cant-resolve-fs) for how to solve the issue.
+You must have your schema provided within a file that can be parsed and turned into the set of precompiled validator functions.
+
+If you are using Webpack or NextJS and are encountering an issue resolving `fs` during development, consult this [blog post](https://bobbyhadz.com/blog/module-not-found-cant-resolve-fs) for how to solve the issue.
+
+:::
 
 ### Using the precompiled validator
 
@@ -98,7 +102,7 @@ After you have completed step 1 having generated your precompiled schema functio
 The `@rjsf/validator-ajv8` package exports the `createPrecompiledValidator()` function for this.
 Here is an example of how to use your precompiled validator with your `Form`:
 
-```tsx
+```tsx skip-check
 import { createPrecompiledValidator } from '@rjsf/validator-ajv8';
 import Form, { type FormProps } from '@rjsf/core'; // Or whatever theme you use
 
@@ -126,7 +130,7 @@ Things to know about the generated file:
 
 For more advanced cases when schema needs to be precompiled on request - `compileSchemaValidatorsCode` can be used.
 
-```ts
+```ts skip-check
 import { compileSchemaValidatorsCode } from '@rjsf/validator-ajv8/compileSchemaValidators';
 
 const code = compileSchemaValidatorsCode(schema, options);
@@ -139,7 +143,7 @@ To use it on browser side - some modifications are needed to provide runtime dep
 
 Example implementation of it:
 
-```tsx
+```tsx skip-check
 import type { ValidatorFunctions } from '@rjsf/validator-ajv8';
 
 import ajvRuntimeEqual from 'ajv/dist/runtime/equal';
@@ -236,7 +240,9 @@ export function evaluateValidator(id: string, code: string, nonce: string): Prom
 
 From React component this can be used as following:
 
-```tsx
+```tsx skip-check
+import { createPrecompiledValidator } from '@rjsf/validator-ajv8';
+
 let [precompiledValidator, setPrecompiledValidator] = React.useState<ValidatorFunctions>();
 React.useEffect(() => {
   evaluateValidator(
@@ -268,7 +274,7 @@ compileSchemaValidators(yourSchema, 'path_to/yourCompiledSchema.cjs', {
 
 Then use it in the app:
 
-```tsx
+```tsx skip-check
 import { createPrecompiledValidator, type ValidatorFunctions } from '@rjsf/validator-ata';
 import yourSchema from 'path_to/yourSchema.json' with { type: 'json' }; // The same schema that was precompiled
 import precompiledValidatorFns from 'path_to/yourCompiledSchema.cjs';
@@ -280,7 +286,8 @@ Things to know:
 
 - `customFormats` and `ataOptionsOverrides` apply at compile time. Custom formats must be a `RegExp` or a pattern string: a function cannot be written into the generated file and is rejected.
 - `additionalMetaSchemas` and `ataOptionsOverrides.schemas` are compiled into the generated file under the `$id` a `$ref` reaches each by, so a custom meta-schema named in `$schema` applies there too. For an entry in `ataOptionsOverrides.schemas` read as draft-04 (by its own `$schema`, or a draft-04 form, with the `http://` spelling ata reads as draft-04) that is its `id`, unless it has a `$ref`; a boolean record entry goes in as the object schema that means the same. They go in as the runtime validator ends up with them: `additionalMetaSchemas` after `ataOptionsOverrides.schemas`, a later entry replacing an earlier one with the same `$id`, and the form's own schemas winning over an entry with their `$id`. A record entry whose own `$id` differs from its key is compiled in twice, once under each, as ata registers it under both. An entry with only a fragment `$id` such as `#frag` is left out, since a `$ref` to `#frag` names a fragment of the referring document and never reaches it. A json-schema.org meta-schema you pass in is compiled in too, with a warning giving its size; ata already ships the draft-04, draft-06, draft-07, 2019-09 and 2020-12 ones, so an unchanged copy of one of those does not need to be passed. Entries without an `$id` are left out with a warning; ata needs one to register them, so the runtime validator rejects them too.
-- `extenderFn` and the `ataOptionsOverrides` keys `coerceTypes`, `removeAdditional` and `keywords` cannot be carried into the generated file. They are ignored with a warning, logged once like the form's own warnings, and the generated file and the runtime validator may then disagree, in either direction: a dropped keyword lets data through that the runtime validator rejects, and a dropped `coerceTypes` rejects data it accepts.
+- `extenderFn`, the `ataOptionsOverrides` keys `coerceTypes`, `removeAdditional` and `keywords`, and a `patternFallback` function cannot be carried into the generated file. They are ignored with a warning, logged once like the form's own warnings, and the generated file and the runtime validator may then disagree, in either direction: a dropped keyword lets data through that the runtime validator rejects, and a dropped `coerceTypes` rejects data it accepts.
+- `ataOptionsOverrides.patternFallback: 'reject'` applies at compile time: `compileSchemaValidatorsCode()` throws for a pattern outside ata's linear-time engine, such as `^(a+)+\1$`, with an error naming the pattern and where it is, such as `patternFallback: the pattern "^(a+)+\\1$" at #/properties/s/pattern is outside the linear-time engine and would run on a RegExp that can backtrack`.
 - The generated file never fills in `default` values. The runtime validator does (`useDefaults` is on by default in ata), so for a required field that is missing but has a `default`, the runtime validator fills it in and accepts, while the generated file rejects. The form fills in defaults itself (`getDefaultFormState`), so this shows only for data that does not come from the form.
 - If your `Form` is given a `customMergeAllOf`, pass it to both the compile step and `createPrecompiledValidator()`, as with `@rjsf/validator-ajv8`.
 - Pass `suppressDuplicateFiltering` to `createPrecompiledValidator()`. Passing it to the compile step has no effect and logs a warning.
@@ -365,10 +372,10 @@ import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
   type: 'object',
+  required: ['name'],
   properties: {
     name: {
       type: 'string',
-      required: true,
     },
   },
 };
@@ -387,15 +394,20 @@ This is especially useful when the validation depends on several interdependent 
 
 ```tsx
 import Form from '@rjsf/core';
-import { RJSFSchema } from '@rjsf/utils';
+import { CustomValidator, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
-function customValidate(formData, errors, uiSchema, errorSchema) {
-  if (formData.pass1 !== formData.pass2) {
-    errors.pass2.addError("Passwords don't match");
+interface Passwords {
+  pass1?: string;
+  pass2?: string;
+}
+
+const customValidate: CustomValidator<Passwords> = (formData, errors, uiSchema, errorSchema) => {
+  if (formData?.pass1 !== formData?.pass2) {
+    errors.pass2?.addError("Passwords don't match");
   }
   return errors;
-}
+};
 
 const schema: RJSFSchema = {
   type: 'object',
@@ -410,13 +422,15 @@ export default function App() {
 }
 ```
 
-> Notes:
->
-> - The `customValidate()` function must implement the `CustomValidator` interface found in `@rjsf/utils`.
-> - The `customValidate()` function must **always** return the `errors` object received as second argument.
-> - The `customValidate()` function is called **after** the JSON schema validation.
-> - The `customValidate()` function is passed the `uiSchema` as the third argument. This allows the `customValidate()` function to be able to derive additional information from it for generating errors.
-> - The `customValidate()` function is passed the `errorSchema` as the fourth argument. This allows the `customValidate()` function to be able to access errors raised by JSON schema validation.
+:::note
+
+- The `customValidate()` function must implement the `CustomValidator` interface found in `@rjsf/utils`.
+- The `customValidate()` function must **always** return the `errors` object received as second argument.
+- The `customValidate()` function is called **after** the JSON schema validation.
+- The `customValidate()` function is passed the `uiSchema` as the third argument. This allows the `customValidate()` function to be able to derive additional information from it for generating errors.
+- The `customValidate()` function is passed the `errorSchema` as the fourth argument. This allows the `customValidate()` function to be able to access errors raised by JSON schema validation.
+
+:::
 
 ## Custom error messages
 
@@ -425,17 +439,17 @@ If you need to change these messages or make any other modifications to the erro
 
 ```tsx
 import Form from '@rjsf/core';
-import { RJSFSchema } from '@rjsf/utils';
+import { ErrorTransformer, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
-function transformErrors(errors, uiSchema) {
+const transformErrors: ErrorTransformer = (errors, uiSchema) => {
   return errors.map((error) => {
     if (error.name === 'pattern') {
       error.message = 'Only digits are allowed';
     }
     return error;
   });
-}
+};
 
 const schema: RJSFSchema = {
   type: 'object',
@@ -449,17 +463,19 @@ export default function App() {
 }
 ```
 
-> Notes:
->
-> - The `transformErrors()` function must implement the `ErrorTransformer` interface found in `@rjsf/utils`.
-> - The `transformErrors()` function must return the list of errors. Modifying the list in place without returning it will result in an error.
-> - The `transformErrors()` function is passed the `uiSchema` as the second argument. This allows the `transformErrors()` function to be able to derive additional information from it for transforming errors.
+:::note
+
+- The `transformErrors()` function must implement the `ErrorTransformer` interface found in `@rjsf/utils`.
+- The `transformErrors()` function must return the list of errors. Modifying the list in place without returning it will result in an error.
+- The `transformErrors()` function is passed the `uiSchema` as the second argument. This allows the `transformErrors()` function to be able to derive additional information from it for transforming errors.
+
+:::
 
 Each element in the `errors` list passed to `transformErrors` is a `RJSFValidationError` interface (in `@rjsf/utils`) and has the following properties:
 
 - `name`: optional name of the error, for example, "required" or "minLength"
 - `message`: optional message, for example, "is a required property" or "should NOT be shorter than 3 characters"
-- `params`: optional object with the error params returned by ajv ([see doc](https://github.com/ajv-validator/ajv/tree/6a671057ea6aae690b5967ee26a0ddf8452c6297#error-parameters) for more info).
+- `params`: optional object with the error params returned by ajv (see [Ajv's error parameters](https://github.com/ajv-validator/ajv/tree/6a671057ea6aae690b5967ee26a0ddf8452c6297#error-parameters)).
 - `property`: optional string in Javascript property accessor notation to the data path of the field with the error. For example, `.name`, `.first-name` or, for a key that is empty or holds a `.`, `[` or `]`, `['a.b']`, as [`pathToProperty()`](../api-reference/utility-functions.md#pathtoproperty) writes it. Split it with [`propertyToPath()`](../api-reference/utility-functions.md#propertytopath).
 - `schemaPath`: optional JSON pointer to the schema of the keyword that failed validation. For example, `#/fields/firstName/required`. (Note: this may sometimes be wrong due to a [bug in ajv](https://github.com/ajv-validator/ajv/issues/512)).
 - `stack`: full error name, for example ".name is a required property".
@@ -510,7 +526,11 @@ export default function App() {
 }
 ```
 
-> Note: Your custom `ErrorList` template will only render when `showErrorList` is `top` or `bottom`.
+:::note
+
+Your custom `ErrorList` template will only render when `showErrorList` is `top` or `bottom`.
+
+:::
 
 The following props are passed to `ErrorList` as defined by the `ErrorListProps` interface in `@rjsf/utils`:
 
@@ -575,7 +595,7 @@ export default function App() {
 
 Ajv 8 doesn't ship a draft-04 meta schema to pass this way. For draft-04, build the validator with the Ajv class of `ajv-draft-04` instead:
 
-```tsx
+```tsx skip-check
 import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import { customizeValidator } from '@rjsf/validator-ajv8';
@@ -588,7 +608,9 @@ const schema: RJSFSchema = {
   type: 'string',
 };
 
-return <Form schema={schema} validator={validator} />;
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 A draft-04 keyword that `RJSFSchema` doesn't declare, such as `id`, needs declaring before a schema typed `RJSFSchema` can hold it; see [Keywords of your own](../advanced-customization/typescript.md#keywords-of-your-own).
@@ -710,7 +732,7 @@ Such a keyword needs `useDefaults`, `coerceTypes` or `removeAdditional` set, so 
 The `customizeValidator()` function returns the `AJV8Validator` implementation class, which has an internal raw `ajv` instance within it.
 If you need to do some deep customization of the instance using any of the `ajv` libraries (like `ajv-keywords`), you can do so using this raw instance as follows:
 
-```ts
+```ts skip-check
 import { customizeValidator } from '@rjsf/validator-ajv8';
 import ajvKeywords from 'ajv-keywords';
 
@@ -838,7 +860,7 @@ That script imports from `ajv` itself, so the app needs `ajv` among its own depe
 
 If you need to use an additional library, such as `ajv-errors`, with our validators you can do so by creating a custom validator and pass it the `ajv` library "extender" via the `extenderFn` prop on the `options` parameter.
 
-```tsx
+```tsx skip-check
 import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import { customizeValidator } from '@rjsf/validator-ajv8';
@@ -922,7 +944,7 @@ export default function App() {
 
 For a precompiled validator, pass the value in the options object `createPrecompiledValidator()` takes after the schema:
 
-```tsx
+```tsx skip-check
 import { createPrecompiledValidator } from '@rjsf/validator-ajv8';
 import * as precompiledValidatorFns from 'path_to/yourCompiledSchema.cjs';
 import yourSchema from 'path_to/yourSchema.json' with { type: 'json' };
@@ -942,7 +964,11 @@ import { ErrorObject } from 'ajv';
 export type Localizer = (errors?: null | ErrorObject[]) => void;
 ```
 
-NOTE: The `ajv-i18n` validators implement the `Localizer` interface.
+:::note
+
+The `ajv-i18n` validators implement the `Localizer` interface.
+
+:::
 
 #### Some examples
 
@@ -1007,7 +1033,7 @@ function localize_ru(errors: null | ErrorObject[] = []) {
         break;
       }
       default:
-        outMessage = error.message;
+        outMessage = error.message ?? '';
     }
 
     error.message = outMessage;
@@ -1025,9 +1051,11 @@ export default function App() {
 }
 ```
 
-NOTES:
+:::note
 
 - If you provided your own function, set the `message` of each error in the list in place. The function is handed copies of the errors, and only the `message` it sets on each is kept.
-- You must process all the cases which you need by yourself. See the full list of possible cases [here](https://github.com/ajv-validator/ajv-i18n/blob/master/messages/index.js).
-- Each element in the `errors` list passed to the custom function is a copy of a raw error object returned by ajv ([see doc](https://github.com/ajv-validator/ajv/blob/master/docs/api.md#error-objects)), except that the property names in its `missingProperty`, `property` and `deps` params are quoted, such as `'foo'`, so that RJSF can replace them in your messages with the property's `title` or `ui:title`. Strip the quotes before looking a param up, such as in a map of labels. A property with no title keeps its quoted key in the message.
+- You must process all the cases which you need by yourself. See the [full list of possible cases in `ajv-i18n`'s messages](https://github.com/ajv-validator/ajv-i18n/blob/master/messages/index.js).
+- Each element in the `errors` list passed to the custom function is a copy of a raw error object returned by ajv (see [Ajv's error objects](https://github.com/ajv-validator/ajv/blob/master/docs/api.md#error-objects)), except that the property names in its `missingProperty`, `property` and `deps` params are quoted, such as `'foo'`, so that RJSF can replace them in your messages with the property's `title` or `ui:title`. Strip the quotes before looking a param up, such as in a map of labels. A property with no title keeps its quoted key in the message.
 - [HTML 5 Validation](#html5-validation) will cause the browser to display a "popup" message, the text of which is entirely under control of the browser. If you are seeing messages which aren't translated "popping up", then add `noHtml5Validate` to your form.
+
+:::

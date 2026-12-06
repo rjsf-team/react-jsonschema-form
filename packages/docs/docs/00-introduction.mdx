@@ -56,7 +56,7 @@ const schema: RJSFSchema = {
   },
 };
 
-const log = (type) => console.log.bind(console, type);
+const log = (type: string) => console.log.bind(console, type);
 
 export default function App() {
   return (
@@ -109,22 +109,6 @@ Apache 2
         </th>
         <td>
             This project initially started as a <a href="https://github.com/mozilla-services">mozilla-services</a> project.
-        </td>
-    </tr>
-    <tr>
-        <th>
-            <img src="https://user-images.githubusercontent.com/1689183/51487090-4ea04f80-1d57-11e9-9a91-79b7ef8d2013.png" alt='browserstack logo'  style={{maxHeight: '100px'}}/>
-        </th>
-        <td>
-            Testing is powered by <a href="https://www.browserstack.com/" >BrowserStack</a>.
-        </td>
-    </tr>
-    <tr>
-        <th>
-            <img src="https://www.netlify.com/img/global/badges/netlify-color-accent.svg" alt='netlify logo'  style={{maxHeight: '100px'}}/>
-        </th>
-        <td>
-            Deploy Previews are provided by <a href="https://www.netlify.com">Netlify</a>.
         </td>
     </tr>
 </table>

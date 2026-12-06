@@ -190,13 +190,15 @@ describe('mantine BaseInputTemplate', () => {
     const { container } = renderTemplate({
       schema: numberSchema,
       registry: getTestRegistry(numberSchema),
-      options: { inputType: 'tel', hideControls: true, thousandSeparator: ',' },
+      options: { inputType: 'tel', hideControls: true, thousandSeparator: ',', largeStep: 10, smallStep: 0.1 },
     });
 
     const input = container.querySelector('input');
     expect(input).toHaveAttribute('type', 'tel');
     expect(input).not.toHaveAttribute('thousandseparator');
     expect(input).not.toHaveAttribute('hidecontrols');
+    expect(input).not.toHaveAttribute('largestep');
+    expect(input).not.toHaveAttribute('smallstep');
   });
 
   test("leaves `NumberInput`'s own options off the text input a `number` field gets in a comma-decimal locale", () => {

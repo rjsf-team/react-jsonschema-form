@@ -64,6 +64,7 @@ function entry(fields: Partial<Entry>): Entry {
     affects: ['code'],
     deprecated: false,
     related: [],
+    warning: [],
     permalink: '/an-entry',
     ...fields,
   };
@@ -151,7 +152,7 @@ describe('toMarkdownDocument', () => {
     assert.match(markdown, /Ids change\.\n\n## Detect\n\nIds\.\n$/);
   });
 
-  it("cites the page and lists each entry's affects, deprecation, packages and source", () => {
+  it("cites the page and lists each entry's affects, deprecation, packages, warning and source", () => {
     const markdown = toMarkdownDocument(
       [
         entry({
@@ -159,6 +160,7 @@ describe('toMarkdownDocument', () => {
           affects: ['data', 'code'],
           deprecated: true,
           packages: ['@rjsf/core', '@rjsf/mui'],
+          warning: ['form-data-both-seeds'],
         }),
       ],
       ['## Detect\n'],
@@ -171,7 +173,7 @@ describe('toMarkdownDocument', () => {
     );
     assert.match(
       markdown,
-      /\n- affects: `data`, `code`; deprecated\n- packages: `@rjsf\/core`, `@rjsf\/mui`\n- source: https:\/\/example\.com\/docs\/v7\/old-prop\.md\n/,
+      /\n- affects: `data`, `code`; deprecated\n- packages: `@rjsf\/core`, `@rjsf\/mui`\n- warning: `form-data-both-seeds`\n- source: https:\/\/example\.com\/docs\/v7\/old-prop\.md\n/,
     );
   });
 });
@@ -382,6 +384,7 @@ describe('matcher', () => {
     ['a search token matches the title, ignoring case', { title: 'Widgets get ids' }, { search: 'WIDGETS' }, true],
     ['a search token matches the description', { description: 'Use `idPrefix`.' }, { search: 'idprefix' }, true],
     ['a search token matches the id', { id: 'mui-slot-props' }, { search: 'slot-props' }, true],
+    ['a search token matches a warning ID', { warning: ['form-data-both-seeds'] }, { search: 'both-seeds' }, true],
     [
       'every search token must match somewhere',
       { id: 'mui-slot-props', title: 'Slot props win' },

@@ -176,6 +176,20 @@ import resolveDefaultWidget from './resolveDefaultWidget.ts';
 import resolveFieldPresentation from './resolveFieldPresentation.ts';
 import type { FieldPresentationInputs } from './resolveFieldPresentation.ts';
 import resolveUiSchema, { mergeOptionDefinitions } from './resolveUiSchema.ts';
+import {
+  findFieldInSchema as findFieldInSchemaApi,
+  findSelectedOptionInXxxOf as findSelectedOptionInXxxOfApi,
+  getClosestMatchingOption as getClosestMatchingOptionApi,
+  getDefaultFormState as getDefaultFormStateApi,
+  getFirstMatchingOption as getFirstMatchingOptionApi,
+  getFromSchema as getFromSchemaApi,
+  isFilesArray as isFilesArrayApi,
+  isMultiSelect as isMultiSelectApi,
+  isSelect as isSelectApi,
+  omitExtraData as omitExtraDataApi,
+  retrieveSchema as retrieveSchemaApi,
+  sanitizeDataForNewSchema as sanitizeDataForNewSchemaApi,
+} from './schema/index.ts';
 import { getScoringTarget, getValidationTarget } from './schema/retrieveSchema.ts';
 import schemaRequiresTrueValue from './schemaRequiresTrueValue.ts';
 import { keywordShape, normalizeUri, resolveUri } from './schemaUri.ts';
@@ -269,7 +283,6 @@ export {
   constrainsValue,
   expandRefCycle,
   getAdditionalPropertyType,
-  getDefaultFormState,
   getItemSchema,
   getOpenPrefixLength,
   getPrefixLength,
@@ -285,27 +298,62 @@ export {
  * checking an option as the form does reads, as `isValidOption()` does
  */
 export { getScoringTarget, getValidationTarget };
-/** @public The validator-based API that `createSchemaUtils()` binds, which consumers call directly with a validator */
+/** @public */
 export {
-  childFillOf,
-  constrainsAlike,
-  findFieldInSchema,
-  findSelectedOptionInXxxOf,
-  getClosestMatchingOption,
   // oxlint-disable-next-line typescript/no-deprecated -- deprecated, and kept exported through v7
   getDisplayLabel,
-  getFieldDefault,
-  getFilledDefault,
-  getFirstMatchingOption,
-  getFromSchema,
-  getUiRequiredErrorSchema,
-  isFilesArray,
-  isMultiSelect,
-  isSelect,
-  omitExtraData,
-  retrieveSchema,
-  sanitizeDataForNewSchema,
 } from './schema/index.ts';
+// The validator-based API that `createSchemaUtils()` binds. Each is deprecated here, on the name consumers import,
+// rather than on its implementation, which the methods and one another keep calling. `getDisplayLabel()` above is
+// deprecated on its implementation instead, since its method is deprecated with it
+/** @public
+ * @deprecated Kept through v7: call `findFieldInSchema()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const findFieldInSchema = findFieldInSchemaApi;
+/** @public
+ * @deprecated Kept through v7: call `findSelectedOptionInXxxOf()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const findSelectedOptionInXxxOf = findSelectedOptionInXxxOfApi;
+/** @public
+ * @deprecated Kept through v7: call `getClosestMatchingOption()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const getClosestMatchingOption = getClosestMatchingOptionApi;
+/** @public
+ * @deprecated Kept through v7: call `getDefaultFormState()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const getDefaultFormState = getDefaultFormStateApi;
+/** @public
+ * @deprecated Kept through v7: call `getFirstMatchingOption()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const getFirstMatchingOption = getFirstMatchingOptionApi;
+/** @public
+ * @deprecated Kept through v7: call `getFromSchema()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const getFromSchema = getFromSchemaApi;
+/** @public
+ * @deprecated Kept through v7: call `isFilesArray()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const isFilesArray = isFilesArrayApi;
+/** @public
+ * @deprecated Kept through v7: call `isMultiSelect()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const isMultiSelect = isMultiSelectApi;
+/** @public
+ * @deprecated Kept through v7: call `isSelect()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const isSelect = isSelectApi;
+/** @public
+ * @deprecated Kept through v7: call `omitExtraData()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const omitExtraData = omitExtraDataApi;
+/** @public
+ * @deprecated Kept through v7: call `retrieveSchema()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const retrieveSchema = retrieveSchemaApi;
+/** @public
+ * @deprecated Kept through v7: call `sanitizeDataForNewSchema()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const sanitizeDataForNewSchema = sanitizeDataForNewSchemaApi;
 
 export type {
   AdditionalPropertyKeySelectProps,

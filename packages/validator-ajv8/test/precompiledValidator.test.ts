@@ -1,4 +1,4 @@
-import { ErrorSchemaBuilder, hashObject, isObject, mergeSchemas, noop, retrieveSchema } from '@rjsf/utils';
+import { ErrorSchemaBuilder, hashObject, isObject, mergeSchemas, noop, createSchemaUtils } from '@rjsf/utils';
 import type { ErrorSchema, FormValidation, RJSFSchema, RJSFValidationError, UiSchema } from '@rjsf/utils';
 import type { ErrorObject } from 'ajv';
 import ajvI18n from 'ajv-i18n';
@@ -55,7 +55,7 @@ describe('AJV8PrecompiledValidator', () => {
         expect(validator.ensureSameRootSchema(copy)).toBe(true);
       });
       it('using resolved rootSchema returns true each time it is asked', () => {
-        const resolvedRootSchema = retrieveSchema({ validator }, rootSchema, rootSchema);
+        const resolvedRootSchema = createSchemaUtils({ validator }, rootSchema).retrieveSchema(rootSchema);
         expect(validator.ensureSameRootSchema(resolvedRootSchema)).toBe(true);
         expect(validator.ensureSameRootSchema(resolvedRootSchema)).toBe(true);
       });
@@ -549,12 +549,18 @@ describe('AJV8PrecompiledValidator checking a rootSchema it is handed', () => {
       conditionalSchema,
     );
     const formData = { a: 'yes' };
-    const resolvedRootSchema = retrieveSchema({ validator }, conditionalSchema, conditionalSchema, formData);
+    const resolvedRootSchema = createSchemaUtils({ validator }, conditionalSchema).retrieveSchema(
+      conditionalSchema,
+      formData,
+    );
     expect(resolvedRootSchema.properties).toHaveProperty('b');
 
     // Answering every condition `false` takes the `else` branch instead, so the branch really does decide the result
     const otherValidator = { isValid: vi.fn(() => false), validateFormData: vi.fn(), rawValidation: vi.fn() };
-    const otherResolved = retrieveSchema({ validator: otherValidator }, conditionalSchema, conditionalSchema, formData);
+    const otherResolved = createSchemaUtils({ validator: otherValidator }, conditionalSchema).retrieveSchema(
+      conditionalSchema,
+      formData,
+    );
     expect(otherResolved.properties).toHaveProperty('c');
     expect(otherResolved).not.toEqual(resolvedRootSchema);
     expect(otherValidator.isValid).toHaveBeenCalled();
@@ -585,7 +591,10 @@ describe('AJV8PrecompiledValidator with a customMergeAllOf', () => {
       { customMergeAllOf },
     );
     const formData = { name: 'x' };
-    const resolvedRootSchema = retrieveSchema({ validator, customMergeAllOf }, allOfSchema, allOfSchema, formData);
+    const resolvedRootSchema = createSchemaUtils({ validator, customMergeAllOf }, allOfSchema).retrieveSchema(
+      allOfSchema,
+      formData,
+    );
     expect(resolvedRootSchema.title).toBe('Custom merge');
     expect(validator.validateFormData(formData, resolvedRootSchema).errors).toEqual([]);
   });
@@ -597,7 +606,10 @@ describe('AJV8PrecompiledValidator with a customMergeAllOf', () => {
       { customMergeAllOf },
     );
     const formData = { name: 'x' };
-    const resolvedRootSchema = retrieveSchema({ validator, customMergeAllOf }, allOfSchema, allOfSchema, formData);
+    const resolvedRootSchema = createSchemaUtils({ validator, customMergeAllOf }, allOfSchema).retrieveSchema(
+      allOfSchema,
+      formData,
+    );
     expect(validator.isValid(allOfSchema, formData, resolvedRootSchema)).toBe(true);
   });
 
@@ -608,7 +620,10 @@ describe('AJV8PrecompiledValidator with a customMergeAllOf', () => {
       { customMergeAllOf },
     );
     const formData = { name: 'x' };
-    const resolvedRootSchema = retrieveSchema({ validator, customMergeAllOf }, allOfSchema, allOfSchema, formData);
+    const resolvedRootSchema = createSchemaUtils({ validator, customMergeAllOf }, allOfSchema).retrieveSchema(
+      allOfSchema,
+      formData,
+    );
     expect(validator.rawValidation(resolvedRootSchema, formData).errors).toBeUndefined();
   });
 
@@ -618,7 +633,10 @@ describe('AJV8PrecompiledValidator with a customMergeAllOf', () => {
       allOfSchema,
     );
     const formData = { name: 'x' };
-    const resolvedRootSchema = retrieveSchema({ validator, customMergeAllOf }, allOfSchema, allOfSchema, formData);
+    const resolvedRootSchema = createSchemaUtils({ validator, customMergeAllOf }, allOfSchema).retrieveSchema(
+      allOfSchema,
+      formData,
+    );
     expect(() => validator.rawValidation(resolvedRootSchema, formData)).toThrow(
       'The schema associated with the precompiled validator differs from the rootSchema provided for validation',
     );

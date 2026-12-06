@@ -1,4 +1,4 @@
-import { getClosestMatchingOption, retrieveSchema } from '@rjsf/utils';
+import { createSchemaUtils } from '@rjsf/utils';
 import type { RJSFSchema } from '@rjsf/utils';
 
 import { customizeValidator } from '../src/index.ts';
@@ -13,7 +13,10 @@ describe('an if checked for a field with no data, with useDefaults', () => {
   };
   it.each([undefined, null])('checks %s as an empty object AJV can fill with defaults', (data) => {
     const validator = customizeValidator({ ajvOptionsOverrides: { useDefaults: true } });
-    expect(Object.keys(retrieveSchema({ validator }, root, root, data).properties ?? {})).toEqual(['kind', 'forA']);
+    expect(Object.keys(createSchemaUtils({ validator }, root).retrieveSchema(root, data).properties ?? {})).toEqual([
+      'kind',
+      'forA',
+    ]);
   });
 });
 
@@ -48,9 +51,12 @@ describe('options scored with useDefaults, which fills defaults into a copy of t
     const validator = customizeValidator({ ajvOptionsOverrides: { useDefaults: true } });
     const formData = { p: p(), q: 'z' };
     // What the data scores with nothing filled into it, as without `useDefaults`
-    const fresh = getClosestMatchingOption({ validator: customizeValidator() }, root, { p: p(), q: 'z' }, options);
+    const fresh = createSchemaUtils({ validator: customizeValidator() }, root).getClosestMatchingOption(
+      { p: p(), q: 'z' },
+      options,
+    );
 
-    expect(getClosestMatchingOption({ validator }, root, formData, options)).toBe(fresh);
+    expect(createSchemaUtils({ validator }, root).getClosestMatchingOption(formData, options)).toBe(fresh);
     expect(fresh).toBe(2);
     expect(formData.p).toEqual(p());
     expect(Object.keys(formData.p)).toEqual(Object.keys(p()));
@@ -69,8 +75,8 @@ describe('options scored with useDefaults, which fills defaults into a copy of t
     const validator = customizeValidator({ ajvOptionsOverrides: { useDefaults: true } });
     const formData = { k: 'x', m: 1, n: true };
 
-    expect(getClosestMatchingOption({ validator }, filledLastRoot, formData, filledLast)).toBe(0);
+    expect(createSchemaUtils({ validator }, filledLastRoot).getClosestMatchingOption(formData, filledLast)).toBe(0);
     expect(formData).toEqual({ k: 'x', m: 1, n: true });
-    expect(getClosestMatchingOption({ validator }, filledLastRoot, formData, filledLast)).toBe(0);
+    expect(createSchemaUtils({ validator }, filledLastRoot).getClosestMatchingOption(formData, filledLast)).toBe(0);
   });
 });

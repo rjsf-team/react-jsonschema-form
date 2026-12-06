@@ -1,5 +1,6 @@
-import { constrainsAlike, constrainsAlikeAsideDefault, GUESSED_TYPE_FLAG } from '../src/index.ts';
+import { constrainsAlikeAsideDefault, GUESSED_TYPE_FLAG } from '../src/index.ts';
 import type { FieldFill, RJSFMarkedSchema, RJSFSchema, SchemaContext } from '../src/index.ts';
+import { constrainsAlike } from '../src/schema/index.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';
 
 const context: SchemaContext = { validator: getTestValidator({}) };

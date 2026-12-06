@@ -1,4 +1,4 @@
-import { retrieveSchema } from '@rjsf/utils';
+import { createSchemaUtils } from '@rjsf/utils';
 import type { RJSFSchema } from '@rjsf/utils';
 
 import createAtaInstance from '../src/createAtaInstance.ts';
@@ -85,7 +85,10 @@ describe("the validators built for a form's live validation, which validates its
     const round = (x: string) => {
       const formData = { a: 'a', p: { x } };
       validator.isValid(option, formData.p, root);
-      const { errors } = validator.validateFormData(formData, retrieveSchema({ validator }, root, root, formData));
+      const { errors } = validator.validateFormData(
+        formData,
+        createSchemaUtils({ validator }, root).retrieveSchema(root, formData),
+      );
       expect(errors).toContainEqual(expect.objectContaining({ property: '.p.x', title: 'X' }));
     };
     round('x');
@@ -111,7 +114,10 @@ describe("the validators built for a form's live validation, which validates its
       const formData = { a, p: { x: 'x' } };
       validator.isValid(option, formData.p, root);
       validator.isValid(other, formData.p, root);
-      const { errors } = validator.validateFormData(formData, retrieveSchema({ validator }, root, root, formData));
+      const { errors } = validator.validateFormData(
+        formData,
+        createSchemaUtils({ validator }, root).retrieveSchema(root, formData),
+      );
       expect(errors).toContainEqual(expect.objectContaining({ property: '.p.x', title: 'X' }));
     };
     round('x');

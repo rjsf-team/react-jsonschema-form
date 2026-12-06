@@ -10551,6 +10551,7 @@ exports[`single fields > select field single choice form disabled using radio wi
         class="mb-0"
       >
         <div
+          aria-disabled="true"
           aria-label="Choose an option"
           aria-orientation="vertical"
           aria-required="false"
@@ -10891,6 +10892,7 @@ exports[`single fields > select field single choice uiSchema disabled using radi
         class="mb-0"
       >
         <div
+          aria-disabled="true"
           aria-label="Choose an option"
           aria-orientation="vertical"
           aria-required="false"
@@ -11339,7 +11341,6 @@ exports[`single fields > slider field 1`] = `
       class="flex flex-col gap-2 rjsf-field rjsf-field-integer"
     >
       <span
-        aria-disabled="false"
         class="relative flex w-full touch-none items-center select-none data-[disabled]:opacity-50 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-44 data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col"
         data-orientation="horizontal"
         data-slot="slider"

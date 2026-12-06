@@ -98,15 +98,19 @@ describe('loadVersions', () => {
             { related: '[second-change]' },
             BODY.replace(
               '## Verify\n\nSomething.',
-              '## Verify\n\nSee [the next](second-change.md) and [intro](../../intro.md#top).',
+              '## Verify\n\nSee [the next](second-change.md) and [intro](../../intro.md#top).\n\n![diagram](/img/flow.png)',
             ),
           ),
           'second-change.md': entry({
+            title: "'Moves foo__bar__, __errors and foo__bar__baz into the error schema'",
             packages: "['*']",
             schema: '[arrays]',
             affects: '[data, appearance]',
             deprecated: 'true',
+            warning: '[form-data-both-seeds]',
           }),
+          '.DS_Store': '',
+          '_partials/note.md': 'A partial.\n',
         },
         { 'intro.md': '# Intro\n\n## Top\n' },
       ),
@@ -114,13 +118,14 @@ describe('loadVersions', () => {
     assert.equal(version.name, 'v7');
     assert.equal(version.number, 7);
     assert.deepEqual(
-      version.entries.map(({ id, packages, schema, affects, deprecated, related }) => ({
+      version.entries.map(({ id, packages, schema, affects, deprecated, related, warning }) => ({
         id,
         packages,
         schema,
         affects,
         deprecated,
         related,
+        warning,
       })),
       [
         {
@@ -130,6 +135,7 @@ describe('loadVersions', () => {
           affects: ['code'],
           deprecated: false,
           related: ['second-change'],
+          warning: [],
         },
         {
           id: 'second-change',
@@ -138,6 +144,7 @@ describe('loadVersions', () => {
           affects: ['data', 'appearance'],
           deprecated: true,
           related: [],
+          warning: ['form-data-both-seeds'],
         },
       ],
     );
@@ -195,9 +202,9 @@ describe('loadVersions', () => {
 
   describe('an invalid guide', () => {
     // Each fixture breaks one rule and is otherwise valid, so the error lists exactly one problem per rule. The one
-    // `_anchors.json` breaks one rule per mapping, the changelog one rule per link on its other lines, whose first and
-    // sixth lines' links all resolve, and the published package's README and source one each; the private package's
-    // files break it too, unreported.
+    // `_anchors.json` breaks one rule per mapping, the changelog one rule per link on its other lines, whose first
+    // line's links all resolve and whose sixth line's only problem is the bare `v7/`, and the published package's
+    // README one and its source three; the private package's files break it too, unreported.
     const BAD_ANCHORS = JSON.stringify({
       'old-section': 'gone',
       'no-heading': '../../intro.md#nowhere',
@@ -219,11 +226,14 @@ describe('loadVersions', () => {
     ].join('\n');
     const README = `See [the upgrade guide](${docs}/v7.x%20upgrade%20guide#readme-gone).\n`;
     // As a published package's warnings write it: in a template literal, in a subdirectory of `src`. The links on its
-    // first two lines resolve or can't be checked, so only the third line's is a problem.
+    // first two lines resolve or can't be checked, so only the last three lines' are problems: the fourth's string ends
+    // empty with no concatenation to complete it, and the fifth's is non-empty before a concatenation.
     const WARNING = [
       `console.warn(\`Kept. See ${docs}/v7.x%20upgrade%20guide#unknown-key\\nor ${docs}/v7/unknown-key\\nor ${docs}/v7/unknown-\${suffix}\`);`,
       `const page = '${docs}/v7/' + id + ' or ${docs}/v7.x%20upgrade%20guide#' + anchor;`,
       `console.warn(\`Dropped. See ${docs}/v7.x%20upgrade%20guide#gone-warning\`);`,
+      `console.warn('${docs}/v7/');`,
+      `console.warn('${docs}/v7/gone-warning' + suffix);`,
     ].join('\n');
     const problems = {
       'unknown frontmatter key': ['unknown-key.md', entry({ extra: 'yes' }), 'unknown frontmatter field `extra`'],
@@ -254,6 +264,16 @@ describe('loadVersions', () => {
         entry({ deprecated: 'false' }),
         '`deprecated` is `true` or left out',
       ],
+      'a `warning` that is not a list': [
+        'warning-string.md',
+        entry({ warning: 'form-data-both-seeds' }),
+        '`warning` must be a list of strings',
+      ],
+      'a `warning` ID twice': [
+        'warning-twice.md',
+        entry({ warning: '[form-data-both-seeds, form-data-both-seeds]' }),
+        '`warning` lists an ID twice',
+      ],
       'reserved id': ['all.md', entry(), '`all` is a reserved id: the build writes `all.md` beside the entries'],
       'the reserved id `readme`': [
         'readme.md',
@@ -280,6 +300,11 @@ describe('loadVersions', () => {
         entry({ title: "'Renames `foo`'" }),
         '`title` is plain text, with no backtick',
       ],
+      'a closed `__` pair in the title': [
+        'title-dunder.md',
+        entry({ title: "'Stops reading __proto__'" }),
+        '`title` is plain text, with no backtick, `*`, `[`, `<` or `__` pair',
+      ],
       'a description over 260 chars': [
         'long-description.md',
         entry({ description: `'${'a'.repeat(261)}'` }),
@@ -304,6 +329,36 @@ describe('loadVersions', () => {
         'links-partial.md',
         linking('../../_partial.md'),
         'which the docs plugin skips as a `_` or `.` file or directory',
+      ],
+      'a link to a `.` file': [
+        'links-to-dotfile.md',
+        linking('../../.notes.md'),
+        `\`${path.join('docs', '.notes.md')}\`, which the docs plugin skips as a \`_\` or \`.\` file or directory`,
+      ],
+      'a link into a `.` directory': [
+        'links-to-dot-directory.md',
+        linking('../../.notes/page.md'),
+        `\`${path.join('docs', '.notes', 'page.md')}\`, which the docs plugin skips as a \`_\` or \`.\` file or directory`,
+      ],
+      'a stray non-`.md` file': [
+        'notes.txt',
+        'Notes\n',
+        'an upgrade guide directory holds only `<id>.md` entries and `_` or `.` files and directories',
+      ],
+      'an extensionless relative link': [
+        'links-extensionless.md',
+        linking('../../api-reference/form-props#onchange'),
+        'the link `../../api-reference/form-props#onchange` goes elsewhere from a row of the v7 guide page',
+      ],
+      'a bare `#fragment` link': [
+        'links-fragment.md',
+        linking('#detect'),
+        'the link `#detect` goes elsewhere from a row of the v7 guide page',
+      ],
+      'a relative image': [
+        'links-image.md',
+        entry({}, BODY.replace('## Verify\n\nSomething.', '## Verify\n\n![flow](img/flow.png)')),
+        'the link `img/flow.png` goes elsewhere from a row of the v7 guide page',
       ],
       'a link to a draft': ['links-draft.md', linking('../../draft.md'), 'which is a draft'],
       'a link to a missing doc': ['links-missing.md', linking('../../missing.md'), "which doesn't exist"],
@@ -412,6 +467,16 @@ describe('loadVersions', () => {
         WARNING,
         'the link `migration-guides/v7.x%20upgrade%20guide#gone-warning` names neither an entry of v7 nor an `_anchors.json` key',
       ],
+      "a published package's source link a string ends empty without a concatenation": [
+        path.join('packages', 'core', 'src', 'hooks', 'warn.ts:4'),
+        WARNING,
+        'the link `migration-guides/v7/` names no entry of v7',
+      ],
+      "a published package's source link to no entry, before a concatenation": [
+        path.join('packages', 'core', 'src', 'hooks', 'warn.ts:5'),
+        WARNING,
+        'the link `migration-guides/v7/gone-warning` names no entry of v7',
+      ],
     };
     /** @type {string} */
     let message;
@@ -426,6 +491,8 @@ describe('loadVersions', () => {
         ),
         {
           '_partial.md': '# Partial\n',
+          '.notes.md': '# Notes\n',
+          '.notes/page.md': '# Notes\n',
           'draft.md': '---\ndraft: true\n---\n\n# Draft\n',
           'intro.md': '# Intro\n\n## Top\n',
         },
@@ -450,15 +517,19 @@ describe('loadVersions', () => {
 
     for (const [rule, [name, , expected]] of Object.entries(problems)) {
       it(`reports ${rule}`, () => {
-        const line = message.split('\n').find((candidate) => candidate.includes(expected));
-        assert.ok(line, `no problem says ${JSON.stringify(expected)} in:\n${message}`);
-        assert.ok(line.includes(name), `the problem names ${name}: ${line}`);
+        const line = message.split('\n').find((candidate) => candidate.includes(name) && candidate.includes(expected));
+        assert.ok(line, `no problem for ${name} says ${JSON.stringify(expected)} in:\n${message}`);
       });
     }
   });
 
+  it('fails on a directory named like an entry', async () => {
+    const message = await failure(load(await site({ 'first-change.md': entry(), 'moved.md/notes.md': entry() })));
+    assert.match(message, /migration-guides\/v7\/moved\.md: an upgrade guide directory holds only/);
+  });
+
   it('fails on a version directory with no entries', async () => {
-    const message = await failure(load(await site({ '_anchors.json': '{}' })));
+    const message = await failure(load(await site({ '_anchors.json': '{}', '.DS_Store': '' })));
     assert.match(message, /migration-guides\/v7: holds no entries; the v7 guide page needs at least one `<id>\.md`\./);
   });
 

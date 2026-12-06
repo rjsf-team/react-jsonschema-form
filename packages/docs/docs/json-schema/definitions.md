@@ -3,6 +3,7 @@
 This library partially supports [inline schema definition dereferencing](http://json-schema.org/draft/2019-09/json-schema-core.html#ref), which allows you to re-use parts of your schema:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -37,6 +38,7 @@ Note that this library only supports local definition referencing. The value in 
 A subschema can name itself with `$anchor`, and a `$ref` whose fragment is that name, such as `#address`, resolves to it wherever the schema holds it:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -76,6 +78,7 @@ To customize the UI for schemas referenced via `$ref`, use the `ui:definitions` 
 See [`ui:definitions`](../api-reference/uiSchema.md#ui-definitions) for full details and more examples.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 

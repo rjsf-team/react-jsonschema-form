@@ -45,10 +45,6 @@ The second command deletes every package's built `lib/` before retrying the buil
 
 Worst case scenario when neither of those commands work, try running `pnpm run nuke-build-env` and then rerun the two commands.
 
-## Cloud builds
-
-When building in environments with limited memory, such as Netlify, it's recommended to use `pnpm run build-serial` that builds the packages serially.
-
 ## Coding style
 
 All the JavaScript/Typescript code in this project is formatted with [oxfmt](https://oxc.rs/docs/guide/usage/formatter) and linted with [oxlint](https://oxc.rs/docs/guide/usage/linter).
@@ -68,7 +64,7 @@ To make something public, export it from the package root and add a changelog en
 
 A PR that changes anything a user of a published package can notice adds an entry to the changelog for each change users notice, so a PR that fixes one thing and adds another adds two.
 Append each as the last bullet under the heading of each package whose users notice the change, in the upcoming release at the top of the file.
-If the top heading is dated, that release has shipped: add an undated heading for the next version above it.
+Each release PR adds an undated heading for the next version above its dated one, so once it merges, the top heading shows where new entries go. If the top heading is dated anyway, that release has shipped: add the undated heading yourself.
 A change that belongs to no single package, such as a new Node or React requirement, goes once under `All packages` instead.
 If the change needs a bigger semver bump than that release's heading names, update the heading.
 A change to a package's peer dependency range goes under that package, and so does a dependency bump that changes what its users get, such as a fix or a new minimum version.
@@ -120,6 +116,7 @@ The frontmatter says who the entry is for:
 - `schema`: optionally, the schema features it depends on. An entry with any applies only to readers whose schemas use one of them; leave it out when the schema doesn't matter.
 - `affects`: what the change touches in the reader's app, most important first, from `setup` (dependencies, peer versions, Node and React, CSS or subpath imports), `code` (imports, props, options and signatures, custom widgets, templates and fields), `data` (defaults, the `anyOf`/`oneOf` option picked, the data and errors a form submits and validates), `appearance` (class names, elements and nesting that CSS rules, selectors and DOM snapshots rely on) and `experience` (label and button text, accessible names, focus, keyboard use and when errors appear). The first value decides the heading the entry is listed under on the filtered page and in the agent files.
 - `deprecated`: optionally `true`, only for something that still works in this version and goes in a later major. The entry is listed under the Deprecations heading, right after Installation and build, instead of its `affects` heading.
+- `warning`: optionally, the IDs of the `migration` warnings RJSF logs when it meets the v6 code the entry describes, as `logOnce()` names them. The entry's page, the filtered page, `llms.txt` and the Markdown copies show them, so a reader who makes them throw with `setWarningOptions()` can go from the `id` to the entry. A test in `@rjsf/utils` fails for an ID that isn't a `migration` warning, and for a `migration` warning no entry names.
 - `related`: optionally, ids of entries that must be read with this one. The entry's row on the filtered page and its own page link them under "Also read".
 
 `packages/docs/plugins/upgrade-guide/vocabulary.js` is the single list of allowed `packages`, `uses`, `schema` and `affects` values, with what each one means; add a value there rather than inventing one in an entry.
@@ -133,7 +130,7 @@ The body has no `#` title (the frontmatter `title` is the page title) and these 
 
 Write plain reference prose in short declarative sentences, as the rest of the docs do: no em or en dashes, no bold labels on list items, no "not X but Y" contrasts, no closing one-liners.
 
-Link another entry as `./<id>.md` and other docs with relative links to their `.md` or `.mdx` file under `packages/docs/docs`, which must be a published page: not a draft, and not a `_` file or in a `_` directory. Never link the `vN.x upgrade guide` page itself. `pnpm --filter ./packages/docs build` checks every entry against these rules. It also checks every link into the guide from the root `CHANGELOG.md` and from each published package's `README.md` and `src`, such as a warning's message: however the link spells the page's URL, an anchor of the filtered page or an entry's page must name an entry or an `_anchors.json` key. It fails listing every problem it finds. It also writes the guide's `llms.txt`, a Markdown copy of each entry, and one combined file per theme and validator for agents.
+Link another entry as `./<id>.md` and other docs with relative links to their `.md` or `.mdx` file under `packages/docs/docs`, which must be a published page: not a draft, and not a `_` or `.` file or in a `_` or `.` directory. Never link the `vN.x upgrade guide` page itself. `pnpm --filter ./packages/docs build` checks every entry against these rules. It also checks every link into the guide from the root `CHANGELOG.md` and from each published package's `README.md` and `src`, such as a warning's message: however the link spells the page's URL, an anchor of the filtered page or an entry's page must name an entry or an `_anchors.json` key. It fails listing every problem it finds. It also writes the guide's `llms.txt`, a Markdown copy of each entry, and one combined file per theme and validator for agents.
 
 New features, the reasons behind a change and comparisons of alternatives belong in the reference docs, not in the guide; link them from the entry.
 
@@ -147,6 +144,10 @@ pnpm start
 ```
 
 Documentation will be served on [localhost:3000](http://localhost:3000).
+
+Write a callout as a `:::note` admonition, or `:::warning` for data loss, security or breaking behavior, give each link text that names its target and each image alt text that describes it. `pnpm run test` in `packages/docs` catches the usual ways of breaking those (another admonition or a bare `Note:`/`Warning:` label, link text such as "here" or "this page", an empty alt), and the upgrade-guide entries' style rules above, through `src/docsProse.test.mts`. The docs build fails on a broken link or anchor, including a Markdown link to a missing `.md` file.
+
+`pnpm run lint` type-checks every `ts` and `tsx` code block the docs hold outside `migration-guides`, and in its `v7` entries, each as a module of its own that resolves `@rjsf/*` and the themes' UI libraries as the playground does. Label a TypeScript block `ts`, or `tsx` when it holds JSX: the docs tests reject `typescript`, which lint wouldn't check. Make a sample complete: import what it uses, declare the `schema` it renders and export an `App`. A block that is partial on purpose, such as one that stands for your own module, a library the repo doesn't install, or code from an earlier block, opts out with `skip-check` after its language: ` ```tsx skip-check `. A `json` block whose meta string is a file name, such as ` ```json uiSchema.json `, is written under that name beside the page's samples, so a sample can import it.
 
 ## Tests
 
@@ -165,12 +166,12 @@ The `snapshot-tests` package provides `arrayTests`, `formTests` and `objectTests
 
 Each theme will basically run these functions by creating a `Xxx.test.tsx` file (where `Xxx` is `Array`, `Form` or `Object`) that looks like the following:
 
-```tsx
+```tsx skip-check
 import { arrayTests } from '@rjsf/snapshot-tests'; // OR
 // import { formTests } from '@rjsf/snapshot-tests';
 // import { objectTests } from '@rjsf/snapshot-tests';
 
-import Form from '../src';
+import Form from '../src/index.ts';
 
 arrayTests(Form); // OR
 // formTests(Form);
@@ -180,12 +181,12 @@ arrayTests(Form); // OR
 The suites expect `getTestIds` from `@rjsf/utils` to be mocked out before the theme's `Form` is imported, so each theme's `vitest.config.mts` lists a `test/snapshotSetup.ts` that loads `@rjsf/snapshot-tests/setup`. Without it the snapshots pick up numbered `data-testid` values that the other themes don't produce, and fail.
 The file imports the setup rather than `setupFiles` naming it, since Vitest resolves a `setupFiles` entry without the `@rjsf/source` condition, so naming it there would load the built `lib/setup.js` and need a build first:
 
-```ts
+```ts skip-check
 // test/snapshotSetup.ts
 import '@rjsf/snapshot-tests/setup';
 ```
 
-```ts
+```ts skip-check
 export default mergeConfig(base, {
   test: {
     setupFiles: ['./test/snapshotSetup.ts'],
@@ -197,11 +198,13 @@ Anytime you add a new feature, be sure to update the appropriate `xxxTests()` fu
 If you add a theme-only feature, it is ok to update the appropriate `Xxx.test.tsx` file to add (or update) the theme-specific `describe()` block.
 For example:
 
-```tsx
-import { RJSFSchema, UiSchema } from '@rjsf/utils';
-import { arrayTests } from '@rjsf/snapshot-tests';
+```tsx skip-check
+import { formTests } from '@rjsf/snapshot-tests';
+import type { RJSFSchema, UiSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+import { render } from '@testing-library/react';
 
-import Form from '../src';
+import Form from '../src/index.ts';
 
 formTests(Form);
 
@@ -218,8 +221,8 @@ describe('Theme specific tests', () => {
     const uiSchema: UiSchema = {
       // Enable the theme specific feature
     };
-    const tree = renderer.create(<Form schema={schema} uiSchema={uiSchema} validator={validator} />).toJSON();
-    expect(tree).toMatchSnapshot();
+    const { asFragment } = render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />);
+    expect(asFragment()).toMatchSnapshot();
   });
 });
 ```
@@ -237,11 +240,15 @@ The full report can be seen by opening `./coverage/lcov-report/index.html`.
 100% code coverage is required by the `@rjsf/utils` and `@rjsf/validator-ajv8` tests.
 If you make changes to those libraries, you will have to maintain that coverage, otherwise the tests will fail.
 
-> NOTE: All three of these directories share the same tests for verifying `validator` based APIs. See the documentation in the `getTestValidator()` functions for more information.
+:::note
+
+All three of these directories share the same tests for verifying `validator` based APIs. See the documentation in the `getTestValidator()` functions for more information.
+
+:::
 
 ## Releasing
 
-Each release starts by turning the upcoming release's section of the changelog into release notes. Commit them on the `rc` branch below before you run `pnpm exec nx release version --git-tag`, so that the tagged commit carries them. Date the section's heading with the day you plan to publish, as in `# 7.100.10 (2026-11-01)`, and if the rc PR merges on a later day, correct the date in that PR before merging it. Start the section with a few highlights, put breaking changes first under each package, and merge entries that describe one change.
+Each release starts by turning the upcoming release's section of the changelog into release notes. Commit them on the `rc` branch below before you run `pnpm exec nx release version --git-tag`, so that the tagged commit carries them. Date the section's heading with the day you plan to publish, as in `# 7.100.10 (2026-11-01)`, and if the rc PR merges on a later day, correct the date in that PR before merging it. Start the section with a few highlights, put breaking changes first under each package, and merge entries that describe one change. Above it, add an undated heading for the next version, such as `# 7.100.11`, so that PRs merged after the release add their entries there.
 
 To release, go to the main branch (NOT a fork) and then create a new branch with the version number (with an `rc` prefix instead of `v`).
 For instance if you are about to create the new `7.100.10` branch, then you would run the following commands:

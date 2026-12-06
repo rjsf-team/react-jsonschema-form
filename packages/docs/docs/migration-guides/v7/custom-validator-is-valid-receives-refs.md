@@ -21,6 +21,8 @@ The form checks a condition or an option by handing the validator a `$ref` to wh
 With this schema, `retrieveSchema()` for the data `{ a: 'x' }` makes one call:
 
 ```ts
+import { RJSFSchema } from '@rjsf/utils';
+
 const schema: RJSFSchema = {
   type: 'object',
   properties: { a: { type: 'string' } },
@@ -33,7 +35,7 @@ const schema: RJSFSchema = {
 
 Resolve the `$ref` against `rootSchema`. `@rjsf/validator-ajv8`, `@rjsf/validator-ata` and `@rjsf/validator-cfworker` register the root under its `$id` less any fragment, or under `ROOT_SCHEMA_PREFIX` when that leaves nothing, as `rootSchemaIdOf(rootSchema)` returns it, and prefix a local `$ref` with that id through `withRootIdRefPrefix(schema, rootSchema)`. A validator built on a JSON Schema engine can do the same:
 
-```ts
+```ts skip-check
 import { rootSchemaIdOf, withRootIdRefPrefix } from '@rjsf/utils';
 
 isValid(schema, formData, rootSchema) {

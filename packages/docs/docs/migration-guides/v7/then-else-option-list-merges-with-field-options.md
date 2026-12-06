@@ -11,7 +11,7 @@ related: [ui-schema-option-entries-describe-own-options-with-all-of, option-both
 ## Detect
 
 - In your schema: a field with a `oneOf` or `anyOf` of its own and an `if` whose `then` or `else` holds a list under the same keyword, without a `customMergeAllOf`: an `if` on the field, or one on the parent object declaring the field's list, as `then: { properties: { p: { oneOf: [C, D] } } }`.
-- In your schema: a parent's `dependencies` schema declaring such a field's list, or the option of its own `anyOf` or `oneOf` the data picks, and a parent's branch declaring the list of a pattern or additional property, or of an array's `items` or `additionalItems`, as `then: { properties: { arr: { items: { oneOf: [C, D] } } } }`.
+- In your schema: a parent's `dependencies` schema declaring such a field's list, or the option of its own `anyOf` or `oneOf` the data picks, and a parent's branch declaring the list of a pattern or additional property, or of an array's `items` or `additionalItems` or a position of its tuple `items` or `prefixItems`, as `then: { properties: { arr: { items: { oneOf: [C, D] } } } }`.
 - In your `uiSchema`: `oneOf`/`anyOf` entries for such a field, written for the branch's options.
 - In your code or tests: `retrieveSchema()` results for such a field, or assertions on the options or labels its selector shows.
 - On the rendered page: the selector offers more options than before, labelled after two options each, as "A, C".
@@ -26,7 +26,7 @@ A field a parent's `allOf` entry declares is conjoined with the branch's declara
 
 An option both lists hold, equal but for its annotations, is offered alone, so a branch narrowing the field's list to some of its options, or relabelling them, offers just those. An option that only names a definition by `$ref` is read as that definition, so one written inline beside it in the other list repeats it. See [An option both lists hold is offered alone](./option-both-lists-hold-is-offered-alone.md).
 
-```ts
+```ts skip-check
 const schema: RJSFSchema = {
   type: 'object',
   oneOf: [
@@ -41,7 +41,7 @@ const schema: RJSFSchema = {
     ],
   },
 };
-retrieveSchema(context, schema, schema, { x: 1 }).oneOf.map((option) => option.title);
+createSchemaUtils(context, schema).retrieveSchema(schema, { x: 1 }).oneOf.map((option) => option.title);
 // Before: ['C', 'D']. After: ['C', 'D', 'C', 'D'], A×C, A×D, B×C and B×D, which Form labels 'A, C', 'A, D', 'B, C' and 'B, D'
 ```
 

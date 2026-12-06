@@ -1,10 +1,13 @@
 import { use, useCallback, useEffect, useInsertionEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { deepEquals } from '@rjsf/utils';
+import { deepEquals, isObject, logOnce } from '@rjsf/utils';
 import type { FieldPath, FormContextType, Registry, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import ShownOptionContext from '../components/fields/ShownOptionContext.ts';
+import TemplateWarnEntryContext from '../components/fields/TemplateWarnEntryContext.ts';
 import { heldOption, optionListKey, optionsMayDisagreeAbout, shownOption } from '../components/uiState.ts';
 import type { UiState } from '../components/uiState.ts';
+import { entryLabelForLog } from '../fieldLabelForLog.ts';
+import isDevelopment from '../isDevelopment.ts';
 import useUiState from './useUiState.ts';
 
 /** The option an `anyOf`/`oneOf` field shows, and how to select another */
@@ -23,6 +26,10 @@ export interface OptionSelectionState {
 interface ShownOptionState extends OptionSelectionState {
   /** The key the selection is stored under, undefined where there are no options */
   list: string | undefined;
+  /** The index each of a custom field's options is stored under, see `storedIndexesOf()`, undefined where the field
+   * renders the schema's own options
+   */
+  storedIndexes: readonly number[] | undefined;
   /** Records the option shown before an edit inside the option, so the edit cannot change which option it is shown
    * under
    */
@@ -43,20 +50,56 @@ interface ShownOptionState extends OptionSelectionState {
 
 const noSubscription = () => () => undefined;
 
-/** The index `SchemaField`'s `listed` options store a custom field's option at `index` of `options` under: the listed
- * one it equals, else the one listed at its place where the field doesn't offer that one, as a relabelled copy of it
- * is, else past them, for one the field offers beyond them. A cleared selection, -1, is stored as it is
+/** The indexes among `SchemaField`'s `listed` options that a custom field's `options` are stored under. Each listed
+ * option goes to at most one of the field's: first to the option that is the listed one itself, then to a copy of it,
+ * then to a copy with another `title` or `description`, the one at the same place first where several fit, as options
+ * told apart only by their titles do. Any other option, a second copy of a listed option included, is stored past
+ * the list, as one the field adds to it
  */
-function storedIndexOf(listed: readonly unknown[] | undefined, options: readonly unknown[] | undefined, index: number) {
-  if (!listed || index < 0) {
-    return index;
+export function storedIndexesOf(
+  listed: readonly unknown[] | undefined,
+  options: readonly unknown[] | undefined,
+): readonly number[] | undefined {
+  if (!listed || !options) {
+    return undefined;
   }
-  const at = listed.findIndex((other) => deepEquals(other, options?.[index]));
-  if (at >= 0) {
-    return at;
+  const unlabelled = (schema: unknown) => {
+    if (!isObject(schema)) {
+      return schema;
+    }
+    const { title: _title, description: _description, ...rest } = schema;
+    return rest;
+  };
+  const stored = options.map(() => -1);
+  const taken = new Set<number>();
+  // Compared by value after identity: a deep copy drops the markers retrieval puts on a schema, and is the option all
+  // the same
+  const matches: ((other: unknown, option: unknown) => boolean)[] = [
+    (other, option) => other === option,
+    (other, option) => deepEquals(other, option),
+    (other, option) => deepEquals(unlabelled(other), unlabelled(option)),
+  ];
+  for (const isMatch of matches) {
+    options.forEach((option, index) => {
+      if (stored[index] >= 0) {
+        return;
+      }
+      const fits = (other: unknown, at: number) => !taken.has(at) && isMatch(other, option);
+      const at = index < listed.length && fits(listed[index], index) ? index : listed.findIndex(fits);
+      if (at >= 0) {
+        stored[index] = at;
+        taken.add(at);
+      }
+    });
   }
-  const isCopy = index < listed.length && !(options ?? []).some((option) => deepEquals(option, listed[index]));
-  return isCopy ? index : listed.length + index;
+  return stored.map((at, index) => (at >= 0 ? at : listed.length + index));
+}
+
+/** The index the option at `index` of a custom field's options is stored under, given their `storedIndexesOf()`, or
+ * `index` itself where the field renders the schema's own options. A cleared selection, -1, is stored as it is
+ */
+export function storedIndexAt(storedIndexes: readonly number[] | undefined, index: number): number {
+  return index < 0 ? index : (storedIndexes?.[index] ?? index);
 }
 
 /** `useOptionSelection()` with `keepSelection()` and `editOwnProperty()`, which `SchemaField` calls from the
@@ -88,14 +131,15 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
   // option shown for the data rendered, and a snapshot that changed in the commit would have the field render again
   const readPick = () => (list === undefined ? undefined : uiState.selection(fieldPath, list)?.pick);
   const pick = useSyncExternalStore(list === undefined ? noSubscription : uiState.subscribe, readPick, readPick);
+  const storedIndexes = useMemo(() => storedIndexesOf(listed, options), [listed, options]);
   const { selectedOption, switched } = useMemo(() => {
     if (!options) {
       return { selectedOption: -1, switched: false };
     }
     const stored = list === undefined || pick === undefined ? undefined : uiState.selection(fieldPath, list);
     let selection = stored;
-    if (stored && listed && stored.index >= 0) {
-      const index = options.findIndex((_option, at) => storedIndexOf(listed, options, at) === stored.index);
+    if (stored && storedIndexes && stored.index >= 0) {
+      const index = storedIndexes.indexOf(stored.index);
       selection = index < 0 ? undefined : { ...stored, index };
     }
     const index = shownOption<T, S, F>(schemaUtils, selection, options, formData, discriminatorField);
@@ -104,7 +148,7 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
       index !== selection.index &&
       heldOption<T, S, F>(schemaUtils, selection, options, formData, discriminatorField) === index;
     return { selectedOption: index, switched: switchedTo };
-  }, [options, list, listed, pick, uiState, fieldPath, formData, schemaUtils, discriminatorField]);
+  }, [options, list, storedIndexes, pick, uiState, fieldPath, formData, schemaUtils, discriminatorField]);
   // The option a value the discriminator names switched to is recorded as the render commits, as an edit inside the
   // field records it, so an edit made elsewhere since begins from the option shown. `SchemaField` records it for a
   // custom field's options, except a switch from one the field offers beyond them, which it doesn't read
@@ -112,16 +156,28 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     const from = list === undefined ? undefined : uiState.selection(fieldPath, list)?.index;
     if (switched && list !== undefined && (!listed || (from !== undefined && from >= listed.length))) {
       const count = (listed?.length ?? 0) + (options?.length ?? 0);
-      const at = storedIndexOf(listed, options, selectedOption);
+      const at = storedIndexAt(storedIndexes, selectedOption);
       uiState.keep(fieldPath, list, at, formData, pick, count, discriminatorField);
     }
-  }, [switched, list, listed, uiState, fieldPath, selectedOption, formData, pick, options, discriminatorField]);
+  }, [
+    switched,
+    list,
+    listed,
+    uiState,
+    fieldPath,
+    selectedOption,
+    formData,
+    pick,
+    options,
+    storedIndexes,
+    discriminatorField,
+  ]);
   // What the last committed render showed, which the handlers record: they run after it, and read it rather than close
   // over it so that a field's children keep the handlers they were given while the data changes
-  const shown = useRef({ index: selectedOption, data: formData, options, pick });
+  const shown = useRef({ index: selectedOption, data: formData, options, storedIndexes, pick });
   useInsertionEffect(() => {
-    shown.current = { index: selectedOption, data: formData, options, pick };
-  }, [selectedOption, formData, options, pick]);
+    shown.current = { index: selectedOption, data: formData, options, storedIndexes, pick };
+  }, [selectedOption, formData, options, storedIndexes, pick]);
   const shownBelow = useRef<() => number>(undefined);
   const reportShown = useCallback((read: () => number) => {
     shownBelow.current = read;
@@ -132,18 +188,18 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     };
   }, []);
   useInsertionEffect(
-    () => reportAbove?.(() => storedIndexOf(listed, shown.current.options, shown.current.index)),
-    [listed, reportAbove],
+    () => reportAbove?.(() => storedIndexAt(shown.current.storedIndexes, shown.current.index)),
+    [reportAbove],
   );
   const selectOption = useCallback(
     (index: number, holdsFor?: readonly unknown[]) => {
       if (list === undefined) {
         return;
       }
-      const at = storedIndexOf(listed, shown.current.options, index);
+      const at = storedIndexAt(shown.current.storedIndexes, index);
       uiState.select(fieldPath, list, at, holdsFor ?? [shown.current.data], discriminatorField);
     },
-    [list, listed, uiState, fieldPath, discriminatorField],
+    [list, uiState, fieldPath, discriminatorField],
   );
   const keepSelection = useCallback(() => {
     if (list !== undefined) {
@@ -176,8 +232,8 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     [list, uiState, fieldPath, keepSelection, discriminatorField],
   );
   return useMemo(
-    () => ({ list, selectedOption, selectOption, keepSelection, editOwnProperty, reportShown }),
-    [list, selectedOption, selectOption, keepSelection, editOwnProperty, reportShown],
+    () => ({ list, storedIndexes, selectedOption, selectOption, keepSelection, editOwnProperty, reportShown }),
+    [list, storedIndexes, selectedOption, selectOption, keepSelection, editOwnProperty, reportShown],
   );
 }
 
@@ -244,6 +300,21 @@ export default function useOptionSelection<
     // A field showing none of the options has none to report, which `SchemaField` would record as a cleared selection
     above || !options?.length ? undefined : beside?.reportShown,
   );
+  // The form fills, omits and requires by the schema's options alone, so an option the field adds to them, which it
+  // still renders and selects, is one the developer has to hear about
+  const listedCount = above ? undefined : beside?.options.length;
+  const unlisted =
+    isDevelopment && listedCount !== undefined ? (own.storedIndexes?.findIndex((at) => at >= listedCount) ?? -1) : -1;
+  // Named as the entry every row of a list or key of an `additionalProperties` entry renders from, so it is logged once
+  const entry = use(TemplateWarnEntryContext);
+  const extraKeyDepths = entry?.fieldPath === fieldPath ? entry.additionalDepths : undefined;
+  useEffect(() => {
+    if (unlisted >= 0) {
+      logOnce(
+        `Form: the \`anyOf\`/\`oneOf\` field ${entryLabelForLog(fieldPath, registry.globalFormOptions, extraKeyDepths)} renders an option at index ${unlisted} that its schema doesn't list. Defaults, \`ui:required\` and \`omitExtraData\` follow the schema's options, so list the option in the schema. An option counts as listed when it is a listed option, a copy of one, or a copy with another \`title\` or \`description\` of its own, each listed option counting once; a copy changed anywhere else, such as in a property's \`title\`, counts as added.`,
+      );
+    }
+  }, [unlisted, fieldPath, registry.globalFormOptions, extraKeyDepths]);
   const { selectedOption, selectOption } = above ?? own;
   return useMemo(() => ({ selectedOption, selectOption }), [selectedOption, selectOption]);
 }

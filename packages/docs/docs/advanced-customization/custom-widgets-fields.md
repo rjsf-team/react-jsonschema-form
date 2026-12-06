@@ -12,6 +12,7 @@ renders for boolean values. You can override any field and widget just by provid
 `fields` and `widgets` props:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema, WidgetProps, RegistryWidgetsType } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -43,7 +44,7 @@ export default function App() {
 
 This allows you to create a reusable customized form class with your custom fields and widgets:
 
-```tsx
+```tsx skip-check
 import { RegistryFieldsType, RegistryWidgetsType } from '@rjsf/utils';
 import Form, { type FormProps } from '@rjsf/core';
 
@@ -123,6 +124,7 @@ import {
   type UiSchema,
   type WidgetProps,
 } from '@rjsf/utils';
+import Form from '@rjsf/core';
 import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
@@ -171,6 +173,7 @@ You can provide your own custom widgets to a uiSchema for the following json dat
 - `array`
 
 ```tsx
+import Form from '@rjsf/core';
 import { type RJSFSchema, toInputValue, type UiSchema, type WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -227,6 +230,7 @@ The following props are passed to custom widget components:
 Alternatively, you can register them all at once by passing the `widgets` prop to the `Form` component, and reference their identifier from the `uiSchema`:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RegistryWidgetsType, RJSFSchema, toInputValue, UiSchema, WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -267,6 +271,7 @@ If you need to pass options to your custom widget, you can add a `ui:options` ob
 To provide defaults for options that aren't set via `ui:options`, apply them inside the widget itself:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema, WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -295,7 +300,11 @@ export default function App() {
 }
 ```
 
-> Note: This also applies to [registered custom components](#custom-component-registration).
+:::note
+
+This also applies to [registered custom components](#custom-component-registration).
+
+:::
 
 ### Customizing widgets' text input
 
@@ -308,7 +317,7 @@ The way to do this varies based upon whether you are using core or some other th
 
 Here is an example of modifying the `SelectWidget` to change the ordering of `enumOptions`:
 
-```tsx
+```tsx skip-check
 import { WidgetProps } from '@rjsf/utils';
 import { SelectWidget } from '@rjsf/core'; // or from a theme: `const { SelectWidget } = Widgets` with `import { Widgets } from '@rjsf/mui'`
 
@@ -331,6 +340,7 @@ For example, let's create and register a dumb `geo` component handling a _latitu
 
 ```tsx
 import { type ChangeEvent, Component } from 'react';
+import Form from '@rjsf/core';
 import type { RJSFSchema, UiSchema, FieldProps, RegistryFieldsType } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -394,13 +404,20 @@ export default function App() {
 `GeoPosition` copies `formData` into its state once, in its constructor, so it keeps showing the old values after a reset or when the parent sends new `formData`.
 A field that has to follow such changes syncs its state in `componentDidUpdate`.
 
-> Note: Registered fields can be reused across the entire schema.
+:::note
+
+Registered fields can be reused across the entire schema.
+
+:::
 
 A custom field draws its own label and description: the `FieldTemplate` around it draws neither, whether it is named by `ui:field` or a schema's `$id`.
 A field that wants the template to draw them, as `geo` above would to show its title, declares so under the key it is registered by, through the `Form`'s or the theme's [`presentation`](../api-reference/form-props.md#presentation).
 Declare a template label under the field's own key rather than through `fieldDefault`: that also reaches objects and arrays, which have no control for the template's label to name, so they would draw no heading at all:
 
-```tsx
+```tsx skip-check
+import Form from '@rjsf/core';
+import validator from '@rjsf/validator-ajv8';
+
 <Form
   schema={schema}
   uiSchema={uiSchema}
@@ -410,7 +427,7 @@ Declare a template label under the field's own key rather than through `fieldDef
 />
 ```
 
-A replacement `FallbackField` is planned as `@rjsf/core`'s, so without the fallback UI it draws the field's title and description itself, as `@rjsf/core`'s does above the unsupported-field template: neither the template nor a `presentation` declaration draws them for it.
+A replacement `FallbackField` is presented as `@rjsf/core`'s is: without the fallback UI it draws the field's title and description itself, as `@rjsf/core`'s does above the unsupported-field template, since neither the template nor a `presentation` declaration draws them for it.
 
 ### Field props
 
@@ -439,7 +456,7 @@ A field component will always be passed the following props:
 
 - `options`: The option schemas, each already retrieved for the field's `formData` by `SchemaField`. A custom field that renders `AnyOfField` or `OneOfField` itself retrieves them the same way, reading a boolean option as an empty schema:
 
-  ```tsx
+  ```tsx skip-check
   const options = (schema.anyOf ?? []).map((option) =>
     registry.schemaUtils.retrieveSchema(typeof option === 'object' ? option : {}, formData),
   );
@@ -467,6 +484,16 @@ function MyAnyOfField(props: FieldProps & { options: RJSFSchema[] }) {
 
 Pass `useOptionSelection()` the options the component renders, not a subset of them: an edit inside the field records the option read from them.
 
+A custom `AnyOfField` or `OneOfField` can hide, reorder or relabel the options it is handed, and the selection still names the schema's option.
+An option it passes on is matched to the schema's option it is, or is a copy of. A copy with another `title` or `description` is matched to the option it otherwise equals, and by its place in the list where several do, so relabel options that differ only in their titles through `ui:title` in `uiSchema.anyOf` or `uiSchema.oneOf` if the field also reorders them.
+Each of the schema's options is matched once, to the option itself or an equal copy before a relabelled one, so an option offered a second time under another title counts as one the field adds.
+Only the option's own `title` and `description` may differ: a copy changed anywhere below them, such as one translating its properties' titles, counts as added too, since nothing tells a change of a label from a change of what the option accepts. Translate the titles inside an option through its entry in `uiSchema.anyOf` or `uiSchema.oneOf` instead.
+The form fills defaults, checks `ui:required` and omits extra data by the options the schema lists.
+Where the data matches none of them, it fills the defaults of the option `getClosestMatchingOption()` picks among them before the field renders, even when the field hides that option, so give a field that hides options data matching one it shows.
+An option the field adds to them is rendered and can be selected, but its data is treated as data of the schema's option the data matches, so that option's defaults are filled and `omitExtraData` drops the keys only the added option declares.
+In development the form logs a warning naming the field and the option.
+To offer another option, list it in the schema the form is given.
+
 With no selection, the option shown is the one `getClosestMatchingOption()` picks for the data.
 A selection holds for the data the form last rendered under it and for the data the form's own changes inside the option leave at the field, whatever those edits made of it, so a switch or an edit `transformChange` refuses keeps it too.
 Other data, such as `setFieldValue()`'s, the data passed to `reset(saved)`, a parent field answering a switch with data of its own, or an edit to a property the object declares beside its options that the options can disagree about, one an option names under `properties`, such as with a `const` that tells the options apart, or under `required`, or any such property where an option carries a keyword that reads the object whole, such as `minProperties`, `not` or `additionalProperties`, is shown under the option `getClosestMatchingOption()` picks for it, the selection winning a tie, even when it is the data the field showed before the switch; that pick does not replace the selection. An edit to the declared `discriminator` the object holds itself is the exception: it keeps the option shown where the value it leaves, such as one the user cleared or is partway through typing, names no other option, or where the option shown pins it too, and switches where only other options name it. An option the user picked, or the one shown when an edit began, stays for the value it was picked or shown for where it accepts that value, even one only other options name, so an edit elsewhere in the option doesn't switch it, until the discriminator itself is edited: a value retyped there names its option again, even the one the pick was made for. A value no option names keeps the option shown unless that option doesn't match the data and another does, as `getFirstMatchingOption()` matches them, such as by a `pattern` on the property.
@@ -493,13 +520,18 @@ The registry is passed down the component tree, so you can access it from your c
 
 ### Custom SchemaField
 
-**Warning:** This is a powerful feature as you can override the whole form behavior and easily mess it up. Handle with care.
+:::warning
+
+This is a powerful feature as you can override the whole form behavior and easily mess it up. Handle with care.
+
+:::
 
 You can provide your own implementation of the `SchemaField` base React component for rendering any JSONSchema field type, including objects and arrays. This is useful when you want to augment a given field type with supplementary powers.
 
 To proceed so, pass a `fields` object having a `SchemaField` property to your `Form` component; here's an example:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, FieldProps, RegistryFieldsType } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -542,6 +574,7 @@ If you want to customize how the individual items for an array are rendered, pro
 An item's move, copy and remove buttons follow how `SchemaField` reads `ui:disabled`, `ui:readonly` and `readOnly`, so a field that treats them differently leaves its inputs and those buttons out of step.
 
 ```tsx
+import Form from '@rjsf/core';
 import type { RJSFSchema, FieldProps, RegistryFieldsType } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -568,13 +601,18 @@ export default function App() {
 
 ### Custom Field by Id
 
-**Warning:** This is a powerful feature as you can override the whole form behavior and easily mess it up. Handle with care.
+:::warning
+
+This is a powerful feature as you can override the whole form behavior and easily mess it up. Handle with care.
+
+:::
 
 You can provide your own implementation of the field component that applies to any schema or sub-schema based on the schema's `$id` value. This is useful when your custom field should be conditionally applied based on the schema rather than the property name or data type.
 
 To provide a custom field in this way, the `fields` prop should be an object which contains a key that matches the `$id` value of the schema which should have a custom field; here's an example:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, FieldProps, RegistryFieldsType } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -610,7 +648,7 @@ Sometimes you just need to customize the properties that are passed to an existi
 
 Here is an example of wrapping the `ObjectField` to tweak the `onChange` handler to look for a specific kind of bad data:
 
-```tsx
+```tsx skip-check
 import { useCallback } from 'react';
 import type { ErrorSchema, FieldPath, FieldProps } from '@rjsf/utils';
 import { ObjectField } from '@rjsf/core';

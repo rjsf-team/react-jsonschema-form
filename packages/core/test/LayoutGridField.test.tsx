@@ -7,7 +7,6 @@ import {
   LOOKUP_MAP_NAME,
   ONE_OF_KEY,
   PROPERTIES_KEY,
-  retrieveSchema,
   toFieldPath,
   fieldPathToId,
   fieldPathToList,
@@ -18,6 +17,7 @@ import {
   hasByPath,
   toPath,
   UI_OPTIONS_KEY,
+  createSchemaUtils,
 } from '@rjsf/utils';
 import type {
   ErrorSchema,
@@ -1377,10 +1377,8 @@ describe('LayoutGridField', () => {
     });
     test('returns schema, isRequired: true, isReadonly: undefined, options: undefined, and fieldPath when simple schema is used', () => {
       const path = 'ranges';
-      const schema = retrieveSchema(
-        { validator },
+      const schema = createSchemaUtils({ validator }, SAMPLE_SCHEMA).retrieveSchema(
         getByPath<RJSFSchema>(SAMPLE_SCHEMA, [PROPERTIES_KEY, path]),
-        SAMPLE_SCHEMA,
         {},
       );
       expect(getSchemaDetailsForField(sampleSchemaRegistry, path, SAMPLE_SCHEMA, {}, FIELD_PATH)).toEqual({

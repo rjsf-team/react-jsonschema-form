@@ -11,6 +11,7 @@ This library supports conditionally making fields required based on the presence
 In the following example the `billing_address` field will be required if `credit_card` is defined.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -41,6 +42,7 @@ In the following example the `billing_address` field will be required if `credit
 field will be required if `billing_address` is defined, making them both required if either is defined.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -75,6 +77,7 @@ This library also supports modifying portions of a schema based on form data.
 ### Conditional
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -112,6 +115,7 @@ _(Sample schemas courtesy of the [Space Telescope Science Institute](https://spa
 The JSON Schema standard says that the dependency is triggered if the property is present. However, sometimes it's useful to have more sophisticated rules guiding the application of the dependency. For example, maybe you have three possible values for a field, and each one should lead to adding a different question. For this, we support a very restricted use of the `oneOf` keyword.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -186,6 +190,7 @@ A 2019-09 or 2020-12 validator still applies such an entry, on a submit and in [
 The two differ from `dependencies` in one place: an `anyOf` or `oneOf` that the object holds beside `dependentRequired` or `dependentSchemas` renders its option selector as it does with neither, where one beside `dependencies` is merged for the data with no selector.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8/2020';
 
@@ -214,7 +219,9 @@ const schema: RJSFSchema = {
   },
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 In this example the `security_code` field is required, and the `billing_address` field is displayed and required, once `credit_card` is defined.

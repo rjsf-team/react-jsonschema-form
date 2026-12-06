@@ -2710,8 +2710,9 @@ function foldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
 
 /** Returns the seeds of a tuple's position at `index`. Beside a `prefixItems` tuple, a chain whose `items` is one schema
  * beside no `prefixItems` of its own describes every item, so it seeds the position too, as `getRenderedOptionSchema()`
- * meets a list's `items` into each position an option's tuple declares. A draft-07 tuple's positions are seeded by its
- * tuple `items` alone, though `getRenderedOptionSchema()` meets a list's `items` into them too
+ * meets a list's `items` into each position an option's tuple declares. A draft-07 tuple's positions are seeded only by
+ * the chains holding a tuple `items`, see `tupleSeeds()`, though `getRenderedOptionSchema()` meets a list's `items` into
+ * them too
  */
 function positionSeeds<S extends StrictRJSFSchema>(view: DefaultsView<S>, index: number): Seed[] {
   const isPrefixTuple = Array.isArray(view.schema.prefixItems);
@@ -2720,7 +2721,7 @@ function positionSeeds<S extends StrictRJSFSchema>(view: DefaultsView<S>, index:
     const declared = (keyword: string): unknown => Reflect.get(chain.get(keyword)?.node.raw ?? {}, keyword);
     return isPrefixTuple && !Array.isArray(declared('prefixItems')) && isSchemaObject<S>(declared(ITEMS_KEY))
       ? seedsAt(own, ITEMS_KEY)
-      : tupleSeeds(own, index);
+      : tupleSeeds({ ...view, seeds: view.field.seeds }, index, [chain]);
   });
 }
 
@@ -3902,10 +3903,11 @@ function arrayDefaults<T, S extends StrictRJSFSchema, F extends FormContextType>
   } else {
     const defaultEntries: unknown[] = Array.isArray(defaults) ? defaults : [];
     const isTuple = isTupleSchema<S>(schema);
-    // A `false` tuple position allows no item, so no filler goes at or past it
+    // A `false` tuple position allows no item, nor does a `false` for the items past the tuple or for a list's `items`,
+    // so no filler goes at or past it
     const openLength = getOpenPrefixLength<S>(schema);
     const fillLength =
-      openLength < getPrefixLength<S>(schema) ? Math.min(schema.minItems, openLength) : schema.minItems;
+      getItemSchema<S>(schema, openLength) === false ? Math.min(schema.minItems, openLength) : schema.minItems;
 
     // Calculate filler entries for remaining items (minItems - existing raw data/defaults), each resolving the
     // schema and uiSchema for its own final position (`defaultsLength + i`) the same way `ArrayField` resolves it once

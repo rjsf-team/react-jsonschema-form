@@ -106,6 +106,18 @@ describe('getFieldTitle()', () => {
     ).toEqual('UI 2');
   });
 
+  it("reads an array item's title from a uiSchema.items function, or its schema's when the function returns no uiSchema", () => {
+    const items: RJSFSchema = {
+      type: 'object',
+      properties: { list: { type: 'array', items: { type: 'string', title: 'Item' } } },
+    };
+    const titleFrom = (fromFunction: UiSchema | null | undefined) =>
+      titleOf(items, ['list', '0'], { list: ['a'] }, { list: { items: () => fromFunction } });
+    expect(titleFrom({ 'ui:title': 'Function item' })).toEqual('Function item');
+    expect(titleFrom(null)).toEqual('Item');
+    expect(titleFrom(undefined)).toEqual('Item');
+  });
+
   it("reads a property keyed '' and the fields under it", () => {
     const empty: RJSFSchema = {
       type: 'object',

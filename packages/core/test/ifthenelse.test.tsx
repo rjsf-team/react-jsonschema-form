@@ -491,3 +491,50 @@ describe("an option's defaults, filled as part of its field (#5916)", () => {
     expectToHaveBeenCalledWithFormData(onChange, {}, 'root_x__oneof_select');
   });
 });
+
+describe('an item past one tuple that the other tuple declares (#6000)', () => {
+  const optionTexts = (select: Element | null) =>
+    [...(select?.querySelectorAll('option') ?? [])].map((option) => option.textContent);
+
+  it("renders the field's positions past a then's shorter tuple from the then's additionalItems", () => {
+    const { node } = createFormComponent({
+      schema: {
+        type: 'array',
+        items: [
+          { type: 'string', title: 'Unit', enum: ['size', 'text'] },
+          { type: 'string', title: 'First' },
+          { type: 'string', title: 'Second' },
+        ],
+        if: { items: [{ const: 'size' }] },
+        then: { items: [{}], additionalItems: { enum: ['S', 'M', 'L'] } },
+      },
+      formData: ['size', 'M', 'L'],
+    });
+    for (const [id, title] of [
+      ['root_1', 'First'],
+      ['root_2', 'Second'],
+    ]) {
+      expect(optionTexts(node.querySelector(`select#${id}`))).toEqual(expect.arrayContaining(['S', 'M', 'L']));
+      expect(node.querySelector(`label[for="${id}"]`)).toHaveTextContent(title);
+    }
+  });
+  it("renders a then's positions past the field's shorter tuple from the field's additionalItems", () => {
+    const { node } = createFormComponent({
+      schema: {
+        type: 'array',
+        items: [{ type: 'string', title: 'Label' }],
+        additionalItems: { type: 'number' },
+        if: true,
+        then: { items: [{}, { title: 'Width' }, { title: 'Height' }] },
+      },
+      formData: ['a', 1, 2],
+    });
+    for (const [id, title] of [
+      ['root_1', 'Width'],
+      ['root_2', 'Height'],
+    ]) {
+      expect(node.querySelector(`input#${id}`)).toHaveAttribute('inputmode', 'decimal');
+      expect(node.querySelector(`label[for="${id}"]`)).toHaveTextContent(title);
+    }
+  });
+});

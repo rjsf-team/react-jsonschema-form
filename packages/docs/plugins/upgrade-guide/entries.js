@@ -22,6 +22,7 @@ const { AFFECTS, SCHEMA, USES, packagesForVersion } = require('./vocabulary.js')
  *   affects: string[];
  *   deprecated: boolean;
  *   related: string[];
+ *   warning: string[];
  *   frontMatter: string;
  *   body: string;
  * }} Entry
@@ -53,7 +54,7 @@ const { AFFECTS, SCHEMA, USES, packagesForVersion } = require('./vocabulary.js')
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_ID_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 260;
-const FIELDS = ['title', 'description', 'packages', 'uses', 'schema', 'affects', 'deprecated', 'related'];
+const FIELDS = ['title', 'description', 'packages', 'uses', 'schema', 'affects', 'deprecated', 'related', 'warning'];
 /** Docusaurus shows a frontmatter `title` as written, so Markdown in it would show literally. `_` is let through for
  * identifiers such as `ADDITIONAL_PROPERTY_FLAG`. */
 const TITLE_MARKDOWN = /[`*[<]|(?<!\w)__\S(?:.*?\S)?__(?!\w)/;
@@ -188,7 +189,9 @@ async function loadVersion(siteDir, dir, name, number, { parseFrontMatter, whyUn
         return Promise.resolve(undefined);
       }
       if (!file.isFile() || path.extname(file.name) !== '.md') {
-        fileErrors.push(`${relativePath}: an upgrade guide directory holds only \`<id>.md\` entries and \`_\` files.`);
+        fileErrors.push(
+          `${relativePath}: an upgrade guide directory holds only \`<id>.md\` entries and \`_\` or \`.\` files and directories.`,
+        );
         return Promise.resolve(undefined);
       }
       return loadEntry(siteDir, path.join(dir, file.name), relativePath, parseFrontMatter, fileErrors);
@@ -455,6 +458,7 @@ async function loadEntry(siteDir, filePath, relativePath, parseFrontMatter, erro
     affects: strings(frontMatter.affects),
     deprecated: frontMatter.deprecated === true,
     related: strings(frontMatter.related),
+    warning: strings(frontMatter.warning),
     frontMatter: rawFrontMatter[1],
     body: fileContent.slice(rawFrontMatter[0].length),
   };
@@ -486,7 +490,7 @@ function validateFrontMatterTypes(frontMatter, at, errors) {
       errors.push(`${at}: \`${key}\` is required and must be a non-empty string.`);
     }
   }
-  for (const key of ['packages', 'uses', 'schema', 'affects', 'related']) {
+  for (const key of ['packages', 'uses', 'schema', 'affects', 'related', 'warning']) {
     const value = frontMatter[key];
     const required = key === 'packages' || key === 'uses' || key === 'affects';
     if (value === undefined && !required) {
@@ -589,6 +593,9 @@ function validateEntry(entry, packages, ids, reserved, at, errors) {
   if (new Set(entry.related).size !== entry.related.length) {
     errors.push(`${at}: \`related\` lists an id twice.`);
   }
+  if (new Set(entry.warning).size !== entry.warning.length) {
+    errors.push(`${at}: \`warning\` lists an ID twice.`);
+  }
 
   validateSections(entry.body, at, errors);
 }
@@ -654,9 +661,9 @@ function validateSections(body, at, errors) {
 
 /**
  * A link to `<id>.md` in the entry's directory must name an entry; a link to any other `.md`/`.mdx` must name a file
- * under the docs directory that the docs plugin publishes: no `_` file or directory, no draft. Docusaurus only warns
- * about a broken one (`onBrokenMarkdownLinks`), and postBuild needs every one to have a page. No link may go to the
- * version's filtered page: a link names the entry that covers the change.
+ * under the docs directory that the docs plugin publishes: no `_` or `.` file or directory, no draft. Docusaurus only
+ * warns about a broken one (`onBrokenMarkdownLinks`), and postBuild needs every one to have a page. No link may go to
+ * the version's filtered page: a link names the entry that covers the change.
  *
  * @param {Entry} entry
  * @param {VersionContext} version

@@ -5,7 +5,8 @@ packages: ['@rjsf/utils', '@rjsf/core']
 uses: [utils-api, form-props]
 schema: []
 affects: [code]
-related: [get-default-form-state-takes-a-props-object, schema-utils-type-adds-constrains-alike-and-get-filled-default, custom-merge-all-of-applies-in-every-schema-function, utils-default-state-internals-not-exported]
+related: [get-default-form-state-takes-a-props-object, schema-utils-type-adds-constrains-alike-and-get-filled-default, custom-merge-all-of-applies-in-every-schema-function, utils-default-state-internals-not-exported, standalone-schema-functions-deprecated]
+warning: [create-schema-utils-validator-arg]
 ---
 
 ## Detect
@@ -20,6 +21,15 @@ related: [get-default-form-state-takes-a-props-object, schema-utils-type-adds-co
 The `validator`, the form's `customMergeAllOf` and its `defaultFormStateBehavior` now travel together in a `SchemaContext`:
 
 ```ts
+import {
+  CustomMergeAllOf,
+  DefaultFormStateBehavior,
+  FormContextType,
+  RJSFSchema,
+  StrictRJSFSchema,
+  ValidatorType,
+} from '@rjsf/utils';
+
 interface SchemaContext<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType> {
   readonly validator: ValidatorType<S, F>;
   readonly customMergeAllOf?: CustomMergeAllOf<S>;
@@ -37,21 +47,20 @@ Every function that took a `validator` takes a `SchemaContext` in its place, and
 +const isSelectField = isSelect(context, schema, rootSchema);
 ```
 
-| Function                      | v6 parameters                                                                                       | v7 parameters                                                                                                |
-| ----------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `findFieldInSchema()`         | `validator, rootSchema, schema, path, formData?, customMergeAllOf?`                                 | `context, rootSchema, schema, path, formData?`                                                               |
-| `findSelectedOptionInXxxOf()` | `validator, rootSchema, schema, fallbackField, xxx, formData?, customMergeAllOf?`                   | `context, rootSchema, schema, fallbackField, xxx, formData?`                                                 |
-| `getClosestMatchingOption()`  | `validator, rootSchema, formData, options, selectedOption?, discriminatorField?, customMergeAllOf?` | `context, rootSchema, formData, options, selectedOption?, discriminatorField?, offeredBy?`                   |
-| `getDisplayLabel()`           | `validator, schema, uiSchema?, rootSchema?, globalOptions?, customMergeAllOf?`                      | `context, schema, uiSchema?, rootSchema?, globalOptions?`                                                    |
-| `getFirstMatchingOption()`    | `validator, formData, options, rootSchema, discriminatorField?`                                     | `context, formData, options, rootSchema, discriminatorField?`                                                |
-| `getFromSchema()`             | `validator, rootSchema, schema, path, defaultValue, customMergeAllOf?`                              | `context, rootSchema, schema, path, defaultValue`                                                            |
-| `getUiRequiredErrorSchema()`  | _new in v7_                                                                                         | `context, rootSchema, uiSchema, formData, uiSchemaDefinitions?, globalUiOptions?, formContext?, fieldState?` |
-| `isFilesArray()`              | `validator, schema, uiSchema?, rootSchema?, customMergeAllOf?`                                      | `context, schema, uiSchema?, rootSchema?`                                                                    |
-| `isMultiSelect()`             | `validator, schema, rootSchema?, customMergeAllOf?`                                                 | `context, schema, rootSchema?`                                                                               |
-| `isSelect()`                  | `validator, theSchema, rootSchema?, customMergeAllOf?`                                              | `context, theSchema, rootSchema?`                                                                            |
-| `omitExtraData()`             | `validator, schema, rootSchema?, formData?, customMergeAllOf?`                                      | `context, schema, rootSchema?, formData?, fieldState?`                                                       |
-| `retrieveSchema()`            | `validator, schema, rootSchema?, rawFormData?, customMergeAllOf?, resolveAnyOfOrOneOfRefs?`         | `context, schema, rootSchema?, rawFormData?, resolveAnyOfOrOneOfRefs?, selectedOption?`                      |
-| `sanitizeDataForNewSchema()`  | `validator, rootSchema, newSchema?, oldSchema?, data?, customMergeAllOf?`                           | `context, rootSchema, newSchema?, oldSchema?, data?`                                                         |
+| Function                      | v6 parameters                                                                                       | v7 parameters                                                                              |
+| ----------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `findFieldInSchema()`         | `validator, rootSchema, schema, path, formData?, customMergeAllOf?`                                 | `context, rootSchema, schema, path, formData?`                                             |
+| `findSelectedOptionInXxxOf()` | `validator, rootSchema, schema, fallbackField, xxx, formData?, customMergeAllOf?`                   | `context, rootSchema, schema, fallbackField, xxx, formData?`                               |
+| `getClosestMatchingOption()`  | `validator, rootSchema, formData, options, selectedOption?, discriminatorField?, customMergeAllOf?` | `context, rootSchema, formData, options, selectedOption?, discriminatorField?, offeredBy?` |
+| `getDisplayLabel()`           | `validator, schema, uiSchema?, rootSchema?, globalOptions?, customMergeAllOf?`                      | `context, schema, uiSchema?, rootSchema?, globalOptions?`                                  |
+| `getFirstMatchingOption()`    | `validator, formData, options, rootSchema, discriminatorField?`                                     | `context, formData, options, rootSchema, discriminatorField?`                              |
+| `getFromSchema()`             | `validator, rootSchema, schema, path, defaultValue, customMergeAllOf?`                              | `context, rootSchema, schema, path, defaultValue`                                          |
+| `isFilesArray()`              | `validator, schema, uiSchema?, rootSchema?, customMergeAllOf?`                                      | `context, schema, uiSchema?, rootSchema?`                                                  |
+| `isMultiSelect()`             | `validator, schema, rootSchema?, customMergeAllOf?`                                                 | `context, schema, rootSchema?`                                                             |
+| `isSelect()`                  | `validator, theSchema, rootSchema?, customMergeAllOf?`                                              | `context, theSchema, rootSchema?`                                                          |
+| `omitExtraData()`             | `validator, schema, rootSchema?, formData?, customMergeAllOf?`                                      | `context, schema, rootSchema?, formData?, fieldState?`                                     |
+| `retrieveSchema()`            | `validator, schema, rootSchema?, rawFormData?, customMergeAllOf?, resolveAnyOfOrOneOfRefs?`         | `context, schema, rootSchema?, rawFormData?, resolveAnyOfOrOneOfRefs?, selectedOption?`    |
+| `sanitizeDataForNewSchema()`  | `validator, rootSchema, newSchema?, oldSchema?, data?, customMergeAllOf?`                           | `context, rootSchema, newSchema?, oldSchema?, data?`                                       |
 
 Double-check `retrieveSchema()`: a v6 call passing `resolveAnyOfOrOneOfRefs` passed `customMergeAllOf` (or `undefined`) before it, so drop that argument instead of only replacing the `validator`.
 
@@ -70,7 +79,7 @@ The `computeSkipPopulate()` callback of [`defaultFormStateBehavior.arrayMinItems
 
 ```diff
 -computeSkipPopulate: (validator, schema, rootSchema) => !isSelect(validator, schema.items, rootSchema),
-+computeSkipPopulate: (context, schema, rootSchema) => !isSelect(context, schema.items, rootSchema),
++computeSkipPopulate: (context, schema, rootSchema) => !createSchemaUtils(context, rootSchema ?? schema).isSelect(schema.items),
 ```
 
 `getDefaultFormState()` takes a props object after the context; see [getDefaultFormState() takes a SchemaContext and a props object](./get-default-form-state-takes-a-props-object.md). The `lib/schema/*` helpers such as `computeDefaults()` can no longer be imported; see [the entry on default-state internals](./utils-default-state-internals-not-exported.md).

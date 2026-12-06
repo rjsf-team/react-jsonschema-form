@@ -1,16 +1,7 @@
 import { createDeepAllOfMerge } from '@x0k/json-schema-merge';
 import type { MockInstance } from 'vitest';
 
-import {
-  createSchemaUtils,
-  fieldPathFromList,
-  getDefaultFormState,
-  getFilledDefault,
-  isObject,
-  noop,
-  resetLogOnce,
-  retrieveSchema,
-} from '../../src/index.ts';
+import { createSchemaUtils, fieldPathFromList, isObject, noop, resetLogOnce } from '../../src/index.ts';
 import type {
   CustomMergeAllOf,
   DefaultFormStateBehavior,
@@ -29,6 +20,7 @@ import {
   ensureFormDataMatchingSchema,
 } from '../../src/schema/getDefaultFormState.ts';
 import { AdditionalItemsHandling, getInnerSchemaForArrayItem } from '../../src/schema/getInnerSchemaForArrayItem.ts';
+import { getDefaultFormState, getFilledDefault, retrieveSchema } from '../../src/schema/index.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
 import { DEPENDENCY_SPELLINGS } from '../testUtils/dependencySpellings.ts';
 import {
@@ -17119,6 +17111,49 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
         expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual(['a']);
       });
 
+      it.each<[string, RJSFSchema, unknown[]]>([
+        [
+          'a tuple a then closes at a false position',
+          {
+            prefixItems: [{ type: 'string', default: 'a' }, { type: 'string' }],
+            items: { type: 'string', default: 'z' },
+            if: true,
+            then: { prefixItems: [true, false] },
+          },
+          ['a'],
+        ],
+        [
+          'a tuple closed with additionalItems: false',
+          { items: [{ type: 'string' }], additionalItems: false },
+          [undefined],
+        ],
+        ['a list whose items is false', { items: false }, []],
+      ])('pads minItems with no filler past %s', (_, declared, expected) => {
+        const schema: RJSFSchema = { type: 'array', minItems: 3, ...declared };
+        expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual(expected);
+      });
+
+      it.each<[string, RJSFSchema, unknown[]]>([
+        [
+          "a then's additionalItems: false beside an items that is no tuple",
+          { items: [{ type: 'string', default: 'd' }], if: true, then: { items: true, additionalItems: false } },
+          ['d', undefined, undefined],
+        ],
+        [
+          "the field's additionalItems: false beside an items that is no tuple",
+          { items: { type: 'string' }, additionalItems: false, if: true, then: { items: [{}] } },
+          [undefined, undefined, undefined],
+        ],
+        [
+          "a then's additionalItems: false beside no items",
+          { items: [{ type: 'string', default: 'd' }], if: true, then: { additionalItems: false } },
+          ['d', undefined, undefined],
+        ],
+      ])('pads minItems past a met tuple %s leaves open', (_, declared, expected) => {
+        const schema: RJSFSchema = { type: 'array', minItems: 3, ...declared };
+        expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual(expected);
+      });
+
       it('pads minItems with the items default beside an empty prefixItems', () => {
         const schema: RJSFSchema = {
           type: 'array',
@@ -17145,6 +17180,138 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           'b',
           'z',
         ]);
+      });
+
+      it("fills a position a then's longer tuple declares from the default of the field's own rest past its tuple", () => {
+        const schema: RJSFSchema = {
+          type: 'array',
+          prefixItems: [{ type: 'string' }],
+          items: { type: 'number', default: 7 },
+          if: true,
+          then: { prefixItems: [{}, { title: 'Width' }] },
+        };
+        expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual([
+          undefined,
+          7,
+        ]);
+      });
+
+      it("fills a field's position past a then's shorter tuple from the default of the then's unevaluatedItems", () => {
+        const schema: RJSFSchema = {
+          type: 'array',
+          prefixItems: [{ type: 'string' }, { type: 'number' }],
+          if: true,
+          then: { prefixItems: [{}], unevaluatedItems: { default: 7 } },
+        };
+        expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual([
+          undefined,
+          7,
+        ]);
+      });
+      // A parent's then declares the field in a schema of its own, whose tuple the field's unevaluatedItems doesn't see
+      it.each<[string, RJSFSchema, unknown]>([
+        [
+          "a parent's then, from the field's own unevaluatedItems",
+          {
+            type: 'object',
+            properties: { p: { type: 'array', prefixItems: [{}], unevaluatedItems: { default: 3 } } },
+            if: true,
+            then: { properties: { p: { prefixItems: [{}, {}] } } },
+          },
+          { p: [undefined, 3] },
+        ],
+        [
+          'a then on the field itself, which evaluates it',
+          {
+            type: 'array',
+            prefixItems: [{}],
+            unevaluatedItems: { default: 3 },
+            if: true,
+            then: { prefixItems: [{}, {}] },
+          },
+          [undefined, undefined],
+        ],
+        [
+          "a then on a field only a parent's then declares, which evaluates it",
+          {
+            type: 'object',
+            if: true,
+            then: {
+              properties: {
+                p: {
+                  type: 'array',
+                  prefixItems: [{}],
+                  unevaluatedItems: { default: 3 },
+                  if: true,
+                  then: { prefixItems: [{}, {}] },
+                },
+              },
+            },
+          },
+          { p: [undefined, undefined] },
+        ],
+        [
+          "a then on the field itself and a parent's then both reach, which the field's then evaluates",
+          {
+            type: 'object',
+            properties: {
+              p: {
+                type: 'array',
+                prefixItems: [{}],
+                unevaluatedItems: { default: 3 },
+                if: true,
+                then: { prefixItems: [{}, {}] },
+              },
+            },
+            if: true,
+            then: { properties: { p: { prefixItems: [{}, {}] } } },
+          },
+          { p: [undefined, undefined] },
+        ],
+        [
+          "a parent's then reaches past the tuple of a then on the field itself, from the field's own unevaluatedItems",
+          {
+            type: 'object',
+            properties: {
+              p: {
+                type: 'array',
+                prefixItems: [{}],
+                unevaluatedItems: { default: 3 },
+                if: true,
+                then: { prefixItems: [{}, {}] },
+              },
+            },
+            if: true,
+            then: { properties: { p: { prefixItems: [{}, {}, {}] } } },
+          },
+          { p: [undefined, undefined, 3] },
+        ],
+        [
+          "a parent's then reaches through a then of its own, which evaluates it before the parent's unevaluatedItems",
+          {
+            type: 'object',
+            properties: { p: { type: 'array', prefixItems: [{}] } },
+            if: true,
+            then: {
+              properties: {
+                p: { prefixItems: [{}], unevaluatedItems: { default: 3 }, if: true, then: { prefixItems: [{}, {}] } },
+              },
+            },
+          },
+          { p: [undefined, undefined] },
+        ],
+        [
+          "a then on the field itself reaches through a then of its own, which evaluates it before the outer then's unevaluatedItems",
+          {
+            type: 'array',
+            prefixItems: [{}, {}, {}],
+            if: true,
+            then: { prefixItems: [{}], unevaluatedItems: { default: 3 }, if: true, then: { prefixItems: [{}, {}] } },
+          },
+          [undefined, undefined, 3],
+        ],
+      ])("fills a position past the field's own tuple that %s", (_, schema, expected) => {
+        expect(getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema })).toEqual(expected);
       });
 
       it('merges the defaults of the items past a prefixItems tuple into the default, as additionalItems ones', () => {

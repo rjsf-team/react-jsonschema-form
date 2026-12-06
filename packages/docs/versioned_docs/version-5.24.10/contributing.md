@@ -31,7 +31,7 @@ Finally, you can simply `npm start` inside of the `playground` directory to test
 
 ## Cloud builds
 
-When building in environments with limited memory, such as Netlify, it's recommended to use `npm run build-serial` that builds the packages serially.
+When building in environments with limited memory, it's recommended to use `npm run build-serial` that builds the packages serially.
 
 ## Coding style
 

@@ -12,10 +12,10 @@ import {
   getRenderedOptionSchema,
   isObject,
   isSchemaObject,
+  isTupleSchema,
   JSON_SCHEMA_DRAFT_2019_09,
   JSON_SCHEMA_DRAFT_2020_12,
   PROPERTIES_KEY,
-  retrieveSchema,
   RJSF_PROVENANCE_KEY,
   RJSF_REF_CYCLE_KEY,
   RJSF_REF_KEY,
@@ -25,13 +25,16 @@ import {
 } from '../../src/index.ts';
 import type { CustomMergeAllOf, RJSFMarkedSchema, RJSFSchema } from '../../src/index.ts';
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
+import { retrieveSchema } from '../../src/schema/index.ts';
 import {
   expandRefCycle,
+  fieldOf,
   getAdditionalPropertyType,
   getScoringTarget,
   getValidationTarget,
   resolveMergedOwnRef,
   resolveOwnRef,
+  retrieveFieldFor,
   stubExistingAdditionalProperties,
 } from '../../src/schema/retrieveSchema.ts';
 import shallowAllOfMerge, { mergedPair, mergeOptionLists } from '../../src/schema/shallowAllOfMerge.ts';
@@ -50,7 +53,7 @@ import {
   SUPER_SCHEMA,
 } from '../testUtils/testData.ts';
 import looseSchema from './graph/looseSchema.ts';
-import { check } from './graph/miniValidator.ts';
+import { check, miniValidator } from './graph/miniValidator.ts';
 import type { TestValidatorType } from './types.ts';
 
 /** Reads a subschema handed out by `retrieveSchema()` as the schema it is, or the empty schema for any other value */
@@ -204,6 +207,48 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       expect(() => resolveOwnRef({ $ref: '#/components/schemas/missing' }, { components })).toThrow(
         'Could not find a definition for #/components/schemas/missing.',
       );
+    });
+  });
+  describe('the view of data that is no object, under an if', () => {
+    const schema: RJSFSchema = {
+      type: ['string', 'number', 'object'],
+      oneOf: [{ const: 'a' }, { const: 'b' }, { const: 'c' }],
+      if: { const: 'a' },
+      then: { title: 'met' },
+      else: { title: 'unmet' },
+    };
+    const validator = miniValidator();
+    const viewOf = (formData: unknown, customMergeAllOf?: CustomMergeAllOf) =>
+      retrieveSchema({ validator, customMergeAllOf }, schema, schema, formData);
+
+    it('is one object for every value taking the same branch, whatever value came between', () => {
+      const unmet = viewOf('b');
+      const met = viewOf('a');
+
+      expect(unmet.title).toBe('unmet');
+      expect(met.title).toBe('met');
+      expect(viewOf('c')).toBe(unmet);
+      expect(viewOf(1)).toBe(unmet);
+      expect(viewOf('a')).toBe(met);
+    });
+    it('is the view an object deciding the branch alike gets afresh, and not shared with another merge of allOf', () => {
+      viewOf('b');
+
+      expect(viewOf({})).toEqual(retrieveSchema({ validator: miniValidator() }, schema, schema, {}));
+      expect(viewOf('b', (merged) => merged)).not.toBe(viewOf('b'));
+    });
+    it('is not shared with a field whose dependencies another object qualified', () => {
+      const dependent: RJSFSchema = {
+        properties: { a: {}, b: {} },
+        dependencies: { a: { required: ['x'] }, b: { required: ['y'] } },
+      };
+      const root = parseSchemaGraph(dependent);
+      const field = fieldOf(root, dependent);
+      const requiredBeside = (depData: unknown) =>
+        retrieveFieldFor({ validator }, root, field, undefined, depData).schema.required;
+
+      expect(requiredBeside({ a: 1 })).toEqual(['x']);
+      expect(requiredBeside({ b: 1 })).toEqual(['y']);
     });
   });
   describe('resolveMergedOwnRef()', () => {
@@ -2221,6 +2266,456 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       const view = retrieved(schema, { x: '1', p: {} });
       expect(retrieveProperty(testValidator, view, 'p', schema, {})).toEqual({ type: 'object', oneOf: product });
     });
+    it("meets a parent's then tuple with a property's own position by position (#6000)", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { p: { type: 'array', items: [{ type: 'string', minLength: 3 }, { type: 'number' }] } },
+        if: true,
+        then: { properties: { p: { items: [{ title: 'T' }] } } },
+      };
+      const p = retrieveProperty(testValidator, retrieved(schema, { p: ['x'] }), 'p', schema, ['x']);
+      expect(p.items).toEqual([{ type: 'string', minLength: 3, title: 'T' }, { type: 'number' }]);
+    });
+    const tupleString: RJSFSchema = { type: 'string' };
+    const tupleNumber: RJSFSchema = { type: 'number' };
+    const titledString: RJSFSchema = { ...tupleString, title: 'T' };
+    // The own tuple and its rest, then the then's, met under `items` unless `prefixItems` is named
+    it.each<[string, RJSFSchema, RJSFSchema, unknown[], ('items' | 'prefixItems')?]>([
+      [
+        'a boolean position on either side',
+        { items: [true, tupleString, false, tupleString, tupleString] },
+        { items: [{ title: 'T' }, true, tupleString, false] },
+        [{ title: 'T' }, tupleString],
+      ],
+      [
+        'a position only the then declares',
+        { items: [tupleString] },
+        { items: [{ title: 'T' }, tupleString] },
+        [titledString, tupleString],
+      ],
+      [
+        'a true position only the field declares, which a tuple items holds as {}',
+        { items: [tupleString, true] },
+        { items: [{ title: 'T' }] },
+        [titledString, {}],
+      ],
+      [
+        'a true position of a prefixItems tuple, which holds it as written',
+        { prefixItems: [tupleString, true] },
+        { prefixItems: [{ title: 'T' }] },
+        [titledString, true],
+        'prefixItems',
+      ],
+      [
+        "the then's additionalItems past its tuple",
+        { items: [tupleString, tupleNumber] },
+        { items: [{ title: 'T' }], additionalItems: { minimum: 5 } },
+        [titledString, { ...tupleNumber, minimum: 5 }],
+      ],
+      [
+        "the then's additionalItems: false",
+        { items: [tupleString, tupleNumber] },
+        { items: [{ title: 'T' }], additionalItems: false },
+        [titledString],
+      ],
+      [
+        "the field's additionalItems: false",
+        { items: [tupleString], additionalItems: false },
+        { items: [{ title: 'T' }, tupleNumber] },
+        [titledString],
+      ],
+      [
+        "the then's items: false past prefixItems",
+        { prefixItems: [tupleString, tupleNumber] },
+        { prefixItems: [{ title: 'T' }], items: false },
+        [titledString],
+        'prefixItems',
+      ],
+      [
+        'a tuple items beside prefixItems, which describes no item past it',
+        { prefixItems: [tupleString] },
+        { prefixItems: [{ title: 'T' }, tupleNumber], items: [tupleString] },
+        [titledString, tupleNumber],
+        'prefixItems',
+      ],
+      [
+        "the then's unevaluatedItems past its tuple",
+        { prefixItems: [tupleString, tupleNumber] },
+        { prefixItems: [{ title: 'T' }], unevaluatedItems: { minimum: 5 } },
+        [titledString, { ...tupleNumber, minimum: 5 }],
+        'prefixItems',
+      ],
+      [
+        "the field's unevaluatedItems, which leaves the positions the then's tuple evaluates to it",
+        { prefixItems: [tupleString], unevaluatedItems: tupleNumber },
+        { prefixItems: [{ title: 'T' }, { title: 'U' }] },
+        [titledString, { title: 'U' }],
+        'prefixItems',
+      ],
+    ])(
+      "meets a then's tuple with the field's own position by position, through %s",
+      (_, own, then, expected, keyword = 'items') => {
+        expect(Reflect.get(retrieved({ type: 'array', ...own, if: true, then }, []), keyword)).toEqual(expected);
+      },
+    );
+    // A parent's then declares the property in a schema of its own, whose tuple the property's unevaluatedItems doesn't see
+    it.each<[string, RJSFSchema | false, unknown[]]>([
+      ['a schema', tupleNumber, [titledString, { ...tupleNumber, title: 'U' }]],
+      ['false', false, [titledString]],
+    ])(
+      "meets a parent's then tuple with a property's own unevaluatedItems holding %s past its tuple",
+      (_, rest, expected) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { p: { type: 'array', prefixItems: [tupleString], unevaluatedItems: rest } },
+          if: true,
+          then: { properties: { p: { prefixItems: [{ title: 'T' }, { title: 'U' }] } } },
+        };
+        const p = retrieveProperty(testValidator, retrieved(schema, { p: [] }), 'p', schema, []);
+        expect(p.prefixItems).toEqual(expected);
+      },
+    );
+    it("ends a property's own tuple at a parent's then tuple closed by unevaluatedItems: false", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { p: { type: 'array', prefixItems: [tupleString, tupleNumber] } },
+        if: true,
+        then: { properties: { p: { prefixItems: [{ title: 'T' }], unevaluatedItems: false } } },
+      };
+      const p = retrieveProperty(testValidator, retrieved(schema, { p: [] }), 'p', schema, []);
+      expect(p.prefixItems).toEqual([titledString]);
+    });
+    it("retrieves a position a parent's then adds past a property's own tuple from its own unevaluatedItems", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { p: { type: 'array', prefixItems: [tupleString], unevaluatedItems: tupleNumber } },
+        if: true,
+        then: { properties: { p: { prefixItems: [{ title: 'T' }, { title: 'U' }] } } },
+      };
+      const p = retrieveProperty(testValidator, retrieved(schema, { p: ['', 1] }), 'p', schema, ['', 1]);
+      const position = schemaOf((p.prefixItems as unknown[])[1]);
+      expect(retrieveSchema({ validator: testValidator }, position, schema, 1)).toEqual({ ...tupleNumber, title: 'U' });
+    });
+    it.each([
+      ['additionalItems', 'items'],
+      ['items', 'prefixItems'],
+    ])("keeps the field's %s: false past a %s tuple a then extends and allows more past", (restKey, keyword) => {
+      const schema: RJSFSchema = {
+        type: 'array',
+        [keyword]: [tupleString],
+        [restKey]: false,
+        if: true,
+        then: { [keyword]: [{ title: 'T' }, tupleNumber], [restKey]: { minimum: 5 } },
+      };
+      expect(retrieved(schema, [])).toMatchObject({ [keyword]: [titledString], [restKey]: false });
+    });
+    it.each([
+      ['additionalItems', 'items'],
+      ['items', 'prefixItems'],
+    ])('closes with %s: false a met %s tuple it ends at its first false position (#6022)', (restKey, keyword) => {
+      const schema: RJSFSchema = {
+        type: 'array',
+        [keyword]: [tupleString, tupleString, tupleString],
+        if: true,
+        then: { [keyword]: [true, false, { title: 'T' }], [restKey]: tupleNumber },
+      };
+      const met = retrieved(schema, ['x', 'y']);
+      expect(met).toMatchObject({ [keyword]: [tupleString], [restKey]: false });
+      expect(isTupleSchema(met)).toBe(true);
+    });
+    it('keeps a met items tuple holding a true position a tuple the form renders by position', () => {
+      const schema: RJSFSchema = {
+        type: 'array',
+        items: [tupleString],
+        if: true,
+        then: { items: [{ title: 'T' }, true] },
+      };
+      const met = retrieved(schema, ['x', 1]);
+      expect(met.items).toEqual([titledString, {}]);
+      expect(isTupleSchema(met)).toBe(true);
+    });
+    it.each(['items', 'prefixItems'])(
+      'allows no item where a met %s tuple is false at its first position',
+      (keyword) => {
+        const schema: RJSFSchema = {
+          type: 'array',
+          [keyword]: [tupleString, tupleString],
+          if: true,
+          then: { [keyword]: [false] },
+        };
+        const met = retrieved(schema, []);
+        expect(met.items).toBe(false);
+        expect(met).not.toHaveProperty('prefixItems');
+        expect(met).not.toHaveProperty('additionalItems');
+      },
+    );
+    // The own rest, the then's, and the rest they meet in, under both tuple keywords (#6023)
+    it.each<[string, RJSFSchema | boolean, RJSFSchema | boolean, RJSFSchema | boolean]>([
+      ["keeps the field's schema where the then's is true", { minimum: 5 }, true, { minimum: 5 }],
+      ["takes the then's schema where the field's is true", true, { minimum: 5 }, { minimum: 5 }],
+      ["keeps the field's false where the then's is a schema", false, { minimum: 5 }, false],
+      ["takes the then's false where the field's is a schema", { minimum: 5 }, false, false],
+      ['keeps false where the other is true', true, false, false],
+    ])('%s for the items past a tuple both declare', (_, ownRest, thenRest, expected) => {
+      for (const [keyword, restKey] of [
+        ['items', 'additionalItems'],
+        ['prefixItems', 'items'],
+      ]) {
+        const schema: RJSFSchema = {
+          type: 'array',
+          [keyword]: [tupleString],
+          [restKey]: ownRest,
+          if: true,
+          then: { [keyword]: [{ title: 'T' }], [restKey]: thenRest },
+        };
+        expect(Reflect.get(retrieved(schema, ['x']), restKey)).toEqual(expected);
+      }
+    });
+    it.each([
+      ['additionalItems', 'items'],
+      ['items', 'prefixItems'],
+    ])("keeps the field's %s: false past its %s tuple where a then declares no tuple (#6023)", (restKey, keyword) => {
+      const schema: RJSFSchema = {
+        type: 'array',
+        [keyword]: [tupleString],
+        [restKey]: false,
+        if: true,
+        then: { [restKey]: { minimum: 5 } },
+      };
+      expect(retrieved(schema, ['x'])).toMatchObject({ [keyword]: [tupleString], [restKey]: false });
+    });
+    it.each([
+      ['additionalItems', 'items'],
+      ['items', 'prefixItems'],
+    ])(
+      "keeps the field's %s schema past its %s tuple where a then declaring no tuple declares true",
+      (restKey, keyword) => {
+        const schema: RJSFSchema = {
+          type: 'array',
+          [keyword]: [tupleString],
+          [restKey]: tupleNumber,
+          if: true,
+          then: { [restKey]: true },
+        };
+        expect(retrieved(schema, ['x'])).toMatchObject({ [keyword]: [tupleString], [restKey]: tupleNumber });
+      },
+    );
+    it("keeps a parent's then from opening the rest of a property's closed tuple (#6023)", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { p: { type: 'array', items: [tupleString], additionalItems: false } },
+        if: true,
+        then: { properties: { p: { additionalItems: { minimum: 5 } } } },
+      };
+      const p = retrieveProperty(testValidator, retrieved(schema, { p: ['x'] }), 'p', schema, ['x']);
+      expect(p).toMatchObject({ items: [tupleString], additionalItems: false });
+    });
+    it.each<[string, RJSFSchema | boolean, RJSFSchema | boolean, RJSFSchema | boolean]>([
+      [
+        "keeps a property's unevaluatedItems: false where a parent's then declares a schema",
+        false,
+        { minimum: 5 },
+        false,
+      ],
+      [
+        "keeps a property's unevaluatedItems schema where a parent's then declares true",
+        { minimum: 5 },
+        true,
+        { minimum: 5 },
+      ],
+    ])('%s', (_, ownRest, thenRest, expected) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { p: { type: 'array', prefixItems: [tupleString], unevaluatedItems: ownRest } },
+        if: true,
+        then: { properties: { p: { unevaluatedItems: thenRest } } },
+      };
+      const p = retrieveProperty(testValidator, retrieved(schema, { p: ['x'] }), 'p', schema, ['x']);
+      expect(p.unevaluatedItems).toEqual(expected);
+    });
+    it('lets a then on the field itself replace its unevaluatedItems, which sees what the then evaluates', () => {
+      const schema: RJSFSchema = {
+        type: 'array',
+        prefixItems: [tupleString],
+        unevaluatedItems: false,
+        if: true,
+        then: { unevaluatedItems: { minimum: 5 } },
+      };
+      expect(retrieved(schema, ['x']).unevaluatedItems).toEqual({ minimum: 5 });
+    });
+    it("keeps a single items schema where a then's items is true (#6023)", () => {
+      const schema: RJSFSchema = { type: 'array', items: tupleString, if: true, then: { items: true } };
+      expect(retrieved(schema, ['x']).items).toEqual(tupleString);
+    });
+    it("keeps a tuple items where a then's items is true", () => {
+      const schema: RJSFSchema = { type: 'array', items: [tupleString], if: true, then: { items: true } };
+      expect(retrieved(schema, ['x']).items).toEqual([tupleString]);
+    });
+    // The item field is retrieved from the seeds of its position, so the rest that fills it seeds it as it fills it
+    it.each<[string, 'items' | 'prefixItems', 'additionalItems' | 'items', RJSFSchema, RJSFSchema, RJSFSchema]>([
+      [
+        "the then's",
+        'items',
+        'additionalItems',
+        { items: [tupleString, { ...tupleString, title: 'First' }] },
+        { items: [{}], additionalItems: { enum: ['S', 'M'] } },
+        { ...tupleString, title: 'First', enum: ['S', 'M'] },
+      ],
+      [
+        "the then's",
+        'prefixItems',
+        'items',
+        { prefixItems: [tupleString, { ...tupleString, title: 'First' }] },
+        { prefixItems: [{}], items: { enum: ['S', 'M'] } },
+        { ...tupleString, title: 'First', enum: ['S', 'M'] },
+      ],
+      [
+        "the field's",
+        'items',
+        'additionalItems',
+        { items: [tupleString], additionalItems: tupleNumber },
+        { items: [{}, { title: 'Width' }] },
+        { ...tupleNumber, title: 'Width' },
+      ],
+      [
+        "the field's",
+        'prefixItems',
+        'items',
+        { prefixItems: [tupleString], items: tupleNumber },
+        { prefixItems: [{}, { title: 'Width' }] },
+        { ...tupleNumber, title: 'Width' },
+      ],
+    ])(
+      'retrieves the item at a position %s %s tuple leaves to its %s from that rest',
+      (_, keyword, __, own, then, expected) => {
+        const schema: RJSFSchema = { type: 'array', ...own, if: true, then };
+        const position = schemaOf((Reflect.get(retrieved(schema, ['', 'M']), keyword) as unknown[])[1]);
+        expect(position).toEqual(expected);
+        expect(retrieveSchema({ validator: testValidator }, position, schema, 'M')).toEqual(expected);
+      },
+    );
+    it("retrieves the item at a position an allOf entry's tuple leaves to its additionalItems from that rest", () => {
+      const schema: RJSFSchema = {
+        type: 'array',
+        items: [tupleString, { ...tupleString, title: 'First' }],
+        allOf: [{ items: [{}], additionalItems: { enum: ['S', 'M'] } }],
+      };
+      const position = schemaOf((retrieved(schema, ['', 'M']).items as unknown[])[1]);
+      expect(retrieveSchema({ validator: testValidator }, position, schema, 'M')).toEqual({
+        ...tupleString,
+        title: 'First',
+        enum: ['S', 'M'],
+      });
+    });
+    it.each<[string, RJSFSchema | boolean]>([
+      ['schema', tupleNumber],
+      ['true', true],
+    ])(
+      "leaves a then's additionalItems %s past its tuple open where the field's false sits beside no tuple",
+      (_, rest) => {
+        const schema: RJSFSchema = {
+          type: 'array',
+          items: tupleString,
+          additionalItems: false,
+          if: true,
+          then: { items: [{ title: 'A' }, { title: 'B' }], additionalItems: rest },
+        };
+        expect(retrieved(schema, ['x']).additionalItems).toEqual(rest);
+      },
+    );
+    it("keeps the field's additionalItems past its tuple where a then's false sits beside an items that is no tuple", () => {
+      const schema: RJSFSchema = {
+        type: 'array',
+        items: [tupleString],
+        additionalItems: tupleNumber,
+        if: true,
+        then: { items: true, additionalItems: false },
+      };
+      expect(retrieved(schema, ['x'])).toMatchObject({ items: [tupleString], additionalItems: tupleNumber });
+    });
+    it.each<[string, RJSFSchema, RJSFSchema]>([
+      [
+        "a then's false beside an items that is no tuple",
+        { items: [tupleString], if: true, then: { items: true, additionalItems: false } },
+        { items: [tupleString] },
+      ],
+      [
+        "the field's false beside an items that is no tuple",
+        { items: tupleString, additionalItems: false, if: true, then: { items: [{}] } },
+        { items: [{}] },
+      ],
+      [
+        "a then's false beside no items",
+        { items: [tupleString], if: true, then: { additionalItems: false } },
+        { items: [tupleString] },
+      ],
+    ])('leaves out an additionalItems only one side declares where it is %s', (_, declared, expected) => {
+      const met = retrieved({ type: 'array', ...declared }, ['x']);
+      expect(met).toMatchObject(expected);
+      expect(met).not.toHaveProperty('additionalItems');
+    });
+    it("keeps the field's additionalItems past its tuple where a then's false sits beside no items", () => {
+      const schema: RJSFSchema = {
+        type: 'array',
+        items: [tupleString],
+        additionalItems: tupleNumber,
+        if: true,
+        then: { additionalItems: false },
+      };
+      expect(retrieved(schema, ['x']).additionalItems).toEqual(tupleNumber);
+    });
+    it("keeps a property's additionalItems past its tuple where a parent's then's false sits beside no items", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { p: { type: 'array', items: [tupleString], additionalItems: tupleNumber } },
+        if: true,
+        then: { properties: { p: { additionalItems: false } } },
+      };
+      const p = retrieveProperty(testValidator, retrieved(schema, { p: ['x'] }), 'p', schema, ['x']);
+      expect(p).toMatchObject({ items: [tupleString], additionalItems: tupleNumber });
+    });
+    it("keeps only a then's additionalItems schema where the field's sits beside an items that is no tuple", () => {
+      const schema: RJSFSchema = {
+        type: 'array',
+        items: tupleString,
+        additionalItems: { minimum: 5 },
+        if: true,
+        then: { items: [{ title: 'A' }], additionalItems: { maximum: 9 } },
+      };
+      expect(retrieved(schema, ['x']).additionalItems).toEqual({ maximum: 9 });
+    });
+    it("leaves a then's additionalItems: true past its tuple open where the field's schema sits beside no tuple", () => {
+      const schema: RJSFSchema = {
+        type: 'array',
+        items: tupleString,
+        additionalItems: { minimum: 5 },
+        if: true,
+        then: { items: [{ title: 'A' }, { title: 'B' }], additionalItems: true },
+      };
+      expect(retrieved(schema, ['x']).additionalItems).toBe(true);
+    });
+    // A custom merge leaves the lists unpaired, while a tuple's positions are met all the same
+    it("meets a then's tuple with the field's own position by position under a customMergeAllOf", () => {
+      const schema: RJSFSchema = {
+        type: 'array',
+        items: [{ type: 'string', oneOf: [A, B] }],
+        if: true,
+        then: { items: [{ title: 'T', oneOf: [C, D] }] },
+      };
+      expect(retrieved(schema, [], (merged) => merged).items).toEqual([{ type: 'string', title: 'T', oneOf: [C, D] }]);
+    });
+    it.each(['items', 'prefixItems'])(
+      "offers the options of a %s position's list and of a then's list for it merged (#6000, #5976)",
+      (keyword) => {
+        const schema: RJSFSchema = {
+          type: 'array',
+          [keyword]: [{ type: 'object', oneOf: [A, B] }],
+          if: true,
+          then: { [keyword]: [{ oneOf: [C, D] }] },
+        };
+        expect(Reflect.get(retrieved(schema, [{}]), keyword)).toEqual([{ type: 'object', oneOf: product }]);
+      },
+    );
     it.each<[string, string, (tuple: RJSFSchema[]) => RJSFSchema]>([
       ['a tuple', 'additionalItems', (items) => ({ items })],
       ['a tuple', 'unevaluatedItems', (items) => ({ items })],
@@ -2704,7 +3199,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           { title: 'X', type: 'object', properties: { q: { type: 'string', minLength: 3 } }, required: ['q'] },
         ]);
       });
-      it("keeps the constraints of a parent's allOf entry's items for every item where its then replaces a tuple", () => {
+      it("keeps the constraints of a parent's allOf entry's items for every item where its then meets a tuple", () => {
         const schema: RJSFSchema = {
           type: 'object',
           properties: { p: { type: 'array', items: [{ type: 'string' }] } },
@@ -2715,7 +3210,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         const parent = retrieveSchema({ validator: testValidator }, schema, schema, { p: ['x'] });
         const p = parent.properties?.p as RJSFSchema;
         expect(parsed(retrieveSchema({ validator: testValidator }, p, schema, ['x'])).items).toEqual([
-          { title: 'T', minLength: 3 },
+          { type: 'string', title: 'T', minLength: 3 },
         ]);
       });
       // The entries are conjoined once, after the then, so a nested list of an entry is offered once where the then
@@ -4459,6 +4954,26 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           ).toMatchObject({ dependentRequired: { x: 'not a list' } });
         });
       });
+      it.each(['items', 'prefixItems'])(
+        'joins the required of a %s position of a property naming no type with that of a branch declaring it too',
+        (keyword) => {
+          const declare = (required: RJSFSchema): RJSFSchema => ({
+            properties: { k: string, list: { [keyword]: [string, required] } },
+          });
+          const branches: RJSFSchema[] = [
+            { dependencies: { k: declare({ required: ['zip'] }) } },
+            { dependentSchemas: { k: declare({ required: ['zip'] }) } },
+            { if: {}, then: declare({ required: ['zip'] }) },
+          ];
+          for (const branch of branches) {
+            const schema: RJSFSchema = { type: 'object', ...declare({ required: ['street'] }), ...branch };
+            expect(retrieveSchema({ validator: testValidator }, schema, schema, { k: 'x' })).toMatchObject({
+              type: 'object',
+              ...declare({ required: ['street', 'zip'] }),
+            });
+          }
+        },
+      );
       describe('the lists of a dependentSchemas entry the form applies', () => {
         const pets = { enum: ['No', 'One', 'More', 'Both'] };
         const options: RJSFSchema[] = [

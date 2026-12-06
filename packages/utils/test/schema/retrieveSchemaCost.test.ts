@@ -1,21 +1,26 @@
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import type { MockInstance } from 'vitest';
 
 import {
   RJSF_PROVENANCE_KEY,
   RJSF_REF_CYCLE_KEY,
-  findSelectedOptionInXxxOf,
-  getClosestMatchingOption,
-  getDefaultFormState,
   getPropertySchema,
   isObject,
   isPlainObject,
   isSchemaObject,
-  retrieveSchema,
   REUSES_DEFAULTS_FLAG,
 } from '../../src/index.ts';
 import type { RJSFSchema, SchemaContext } from '../../src/index.ts';
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
 import type { SchemaGraph } from '../../src/schema/graph/parseSchemaGraph.ts';
+import {
+  findSelectedOptionInXxxOf,
+  getClosestMatchingOption,
+  getDefaultFormState,
+  retrieveSchema,
+} from '../../src/schema/index.ts';
+import { fieldOf, retrieveField } from '../../src/schema/retrieveSchema.ts';
 import { miniValidator } from './graph/miniValidator.ts';
 
 /** The graphs the spied-on `graph.adopt()` returned since the last call */
@@ -56,6 +61,25 @@ describe('the cost of an edit to a wide object', () => {
     // `child` is handed out as it stands whatever its data, so an object there keeps the view too
     expect(retrieveSchema(context, root, root, { f0: 'e', child: { a: 'x' } })).toBe(view);
     expect(retrieveSchema(context, root, root, { f0: 'e' }, true)).not.toBe(view);
+  });
+  it('hands out the same view of a simple field, empty or filled, for each new `customMergeAllOf`', () => {
+    const root = wideSchema();
+    const parent = retrieveSchema({ validator: miniValidator() }, root, root, {});
+    const field = parent.properties?.f0;
+    if (!isSchemaObject(field)) {
+      throw new Error('f0 is not handed out as a schema');
+    }
+    const context = { validator: miniValidator(), customMergeAllOf: (schema: RJSFSchema) => schema };
+    const view = retrieveSchema(context, field, root, undefined);
+    expect(retrieveSchema({ ...context, customMergeAllOf: (schema: RJSFSchema) => schema }, field, root)).toBe(view);
+    expect(retrieveSchema(context, field, root, 'a')).toBe(view);
+  });
+  it('hands out the same view of a field to retrieveSchema() and retrieveField() where its plan reads no data', () => {
+    const context = { validator: miniValidator() };
+    const root: RJSFSchema = { type: 'object', properties: { a: { type: 'string' } } };
+    const data = { a: 'x' };
+    const view = retrieveSchema(context, root, root, data);
+    expect(retrieveField(context, fieldOf(parseSchemaGraph(root), root), data)).toBe(view);
   });
   it('hands out the same view of a field offering no options when asked to resolve its options, as ObjectField asks', () => {
     const context = { validator: miniValidator() };
@@ -797,5 +821,273 @@ describe("the options scored under additionalPropertiesWhenAbsent: 'allow' for d
     expect(getClosestMatchingOption(context, rootSchema, data, options, -1)).toBe(0);
     delete data.k;
     expect(getClosestMatchingOption(context, rootSchema, data, options, -1)).toBe(1);
+  });
+});
+
+describe('a view kept for other data', () => {
+  /** The view retrieved for each of `values` in turn with one context, beside the view a context retrieving nothing
+   * else gets for it, read as JSON
+   */
+  const retrievedInTurn = (schema: RJSFSchema, values: unknown[], selectedOption?: number) => {
+    const context = { validator: miniValidator() };
+    const asJson = (view: unknown): unknown => JSON.parse(JSON.stringify(view));
+    return values.map((value) => [
+      asJson(retrieveSchema(context, schema, schema, value, false, selectedOption)),
+      asJson(retrieveSchema({ validator: miniValidator() }, schema, schema, value, false, selectedOption)),
+    ]);
+  };
+  it.each<[string, RJSFSchema, unknown[]]>([
+    [
+      'an if deciding by a key',
+      {
+        type: 'object',
+        properties: { kind: { type: 'string' } },
+        if: { properties: { kind: { const: 'a' } }, required: ['kind'] },
+        then: { properties: { a: { type: 'string' } } },
+        else: { properties: { b: { type: 'string' } } },
+      },
+      [{ kind: 'a' }, { kind: 'b' }, { kind: 'a' }, {}, { kind: 'b' }],
+    ],
+    [
+      'an if inside the branch of another',
+      {
+        type: 'object',
+        properties: { x: { type: 'string' }, y: { type: 'string' } },
+        if: { properties: { x: { const: '1' } }, required: ['x'] },
+        then: {
+          if: { properties: { y: { const: '1' } }, required: ['y'] },
+          then: { properties: { both: { type: 'string' } } },
+          else: { properties: { xOnly: { type: 'string' } } },
+        },
+      },
+      [
+        { x: '1', y: '1' },
+        { x: '1', y: '2' },
+        { x: '2', y: '1' },
+        { x: '1', y: '1' },
+      ],
+    ],
+    [
+      'dependencies a key triggers',
+      {
+        type: 'object',
+        properties: { a: { type: 'string' }, b: { type: 'string' } },
+        dependencies: { a: { properties: { c: { type: 'string' } } }, b: ['a'] },
+      },
+      [{ a: 'x' }, { b: 'y' }, { a: 'x', b: 'y' }, {}, { a: 'z' }],
+    ],
+    [
+      'a dependency choosing among options by its key',
+      {
+        type: 'object',
+        properties: { kind: { type: 'string', enum: ['p', 'q'] } },
+        dependencies: {
+          kind: {
+            oneOf: [
+              { properties: { kind: { const: 'p' }, p: { type: 'string' } } },
+              { properties: { kind: { const: 'q' }, q: { type: 'string' } } },
+            ],
+          },
+        },
+      },
+      [{ kind: 'p' }, { kind: 'q' }, { kind: 'p' }, {}],
+    ],
+  ])('is handed out for data only where it is the view retrieved for that data afresh: %s', (_, schema, values) => {
+    for (const [kept, afresh] of retrievedInTurn(schema, values)) {
+      expect(kept).toEqual(afresh);
+    }
+  });
+  it('is handed out for a selected option only where the option is retrieved as before for the data', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { kind: { type: 'string' } },
+      oneOf: [
+        {
+          if: { properties: { kind: { const: 'closed' } }, required: ['kind'] },
+          then: { additionalProperties: false },
+          else: { additionalProperties: { type: 'number' } },
+        },
+      ],
+    };
+    const [, [open, openAfresh]] = retrievedInTurn(schema, [{ kind: 'closed' }, { kind: 'open' }], 0);
+    expect(open).toEqual(openAfresh);
+  });
+  it('is handed out again for a selected option that refers back to the schema offering it', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { n: { type: 'string' } },
+      anyOf: [{ $ref: '#' }, { title: 't' }],
+    };
+    const context = { validator: miniValidator() };
+    const data = { n: 'a' };
+    const first = retrieveSchema(context, schema, schema, data, false, 0);
+
+    expect(retrieveSchema(context, schema, schema, data, false, 0)).toBe(first);
+    expect(retrieveSchema(context, schema, schema, { n: 'b' }, false, 0)).toBe(first);
+  });
+  it('is built afresh for a selected option that stubs its own extra keys, as the option is', () => {
+    const schema: RJSFSchema = {
+      anyOf: [
+        { type: 'object', properties: { a: { type: 'string' } }, additionalProperties: { type: 'string' } },
+        { title: 't' },
+      ],
+    };
+    for (const [kept, afresh] of retrievedInTurn(schema, [{ a: '1', e: 'x' }, { a: '1' }, { a: '1', f: 'y' }], 0)) {
+      expect(kept).toEqual(afresh);
+    }
+  });
+  describe('holding a property its patterns are merged into, built for the value at its key', () => {
+    const patterned: RJSFSchema = {
+      type: 'object',
+      properties: { k: { type: 'string' } },
+      if: { properties: { k: { const: '1' } }, required: ['k'] },
+      then: { properties: { p: { type: 'string' } } },
+    };
+    const rows = [{ x_a: { k: '1' } }, { x_a: { k: '2' } }, { x_a: { k: '1' } }];
+    it('builds it for each row where the parent reads no data', () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { x_a: patterned },
+        patternProperties: { '^x_': { type: 'object' } },
+      };
+      for (const [kept, afresh] of retrievedInTurn(schema, rows)) {
+        expect(kept).toEqual(afresh);
+      }
+    });
+    it('builds it for each row where the parent reads the data too', () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { t: { type: 'string' } },
+        if: { properties: { t: { const: 'a' } }, required: ['t'] },
+        then: { properties: { x_a: patterned } },
+        patternProperties: { '^x_': { type: 'object' } },
+      };
+      for (const [kept, afresh] of retrievedInTurn(
+        schema,
+        rows.map((row) => ({ t: 'a', ...row })),
+      )) {
+        expect(kept).toEqual(afresh);
+      }
+    });
+    it('hands it out again where another property has the parent built again', () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { x_a: { type: 'object', properties: { k: { type: 'string' } } }, x_b: patterned },
+        patternProperties: { '^x_': { type: 'object' } },
+      };
+      const context = { validator: miniValidator() };
+      const first = retrieveSchema(context, schema, schema, { x_a: {}, x_b: { k: '1' } });
+      const second = retrieveSchema(context, schema, schema, { x_a: {}, x_b: { k: '2' } });
+
+      expect(second.properties?.x_b).not.toEqual(first.properties?.x_b);
+      expect(second.properties?.x_a).toBe(first.properties?.x_a);
+    });
+    it("builds it again for the extra keys a row's value at its key holds", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { x_a: { type: 'object', properties: { k: { type: 'string' } } } },
+        patternProperties: { '^x_': { type: 'object' } },
+      };
+      const allowing = () => ({ validator: miniValidator(), additionalPropertiesWhenAbsent: 'allow' as const });
+      const context = allowing();
+      const propertyOf = (contextOfCall: SchemaContext, data: unknown): unknown =>
+        JSON.parse(JSON.stringify(retrieveSchema(contextOfCall, schema, schema, data).properties?.x_a));
+      propertyOf(context, { x_a: { k: '1' } });
+      const extra = { x_a: { k: '1', extra: 2 } };
+      expect(propertyOf(context, extra)).toEqual(propertyOf(allowing(), extra));
+    });
+  });
+});
+
+describe('the data a kept view was built for', () => {
+  /** Collects garbage, as `--expose-gc` lets a script do, without starting the test run with that flag */
+  const collectGarbage = () => {
+    setFlagsFromString('--expose-gc');
+    runInNewContext('gc()');
+  };
+  /** Retrieves `schema` for `first`, then for three other objects, and holds `first` only weakly. The views are kept by
+   * validator, so the caller holds `context` for as long as the views are to be kept
+   */
+  const retrievedFirst = (
+    context: SchemaContext,
+    schema: RJSFSchema,
+    first: () => object,
+    others: () => object,
+    selectedOption?: number,
+  ) => {
+    const firstData = first();
+    retrieveSchema(context, schema, schema, firstData, false, selectedOption);
+    for (let round = 0; round < 3; round += 1) {
+      retrieveSchema(context, schema, schema, others(), false, selectedOption);
+    }
+    return new WeakRef(firstData);
+  };
+  it.each<[string, RJSFSchema, () => object, () => object, number | undefined]>([
+    [
+      'a property its patterns are merged into',
+      {
+        type: 'object',
+        properties: { x_a: { type: 'object', properties: { k: { type: 'string' } } } },
+        patternProperties: { '^x_': { type: 'object' } },
+      },
+      () => ({ x_a: { k: '1' } }),
+      () => ({ x_a: { k: '2' } }),
+      undefined,
+    ],
+    [
+      'a selected option',
+      {
+        type: 'object',
+        properties: { a: { type: 'string' } },
+        oneOf: [{ properties: { b: { type: 'string' } } }, { properties: { c: { type: 'string' } } }],
+      },
+      () => ({ a: '1' }),
+      () => ({ a: '2' }),
+      0,
+    ],
+  ])('is not kept alive by the checks of a view holding %s', async (_, schema, first, others, selectedOption) => {
+    const context = { validator: miniValidator() };
+    const firstData = retrievedFirst(context, schema, first, others, selectedOption);
+    // A `WeakRef` keeps its target alive until the job that made or read it ends
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    collectGarbage();
+
+    expect(firstData.deref()).toBeUndefined();
+    // The views are still kept: the view for the first data is handed out again
+    expect(retrieveSchema(context, schema, schema, first(), false, selectedOption)).toBe(
+      retrieveSchema(context, schema, schema, others(), false, selectedOption),
+    );
+  });
+});
+
+describe("a dependency's oneOf option checked by the value of its key", () => {
+  const schemaWith = (declaration: RJSFSchema): RJSFSchema => ({
+    type: 'object',
+    definitions: { p: { const: 'p' } },
+    properties: { kind: { type: 'string' } },
+    dependencies: {
+      kind: {
+        oneOf: [
+          { properties: { kind: declaration, p: { type: 'string' } } },
+          { properties: { kind: { const: 'q' }, q: { type: 'string' } } },
+        ],
+      },
+    },
+  });
+  /** The validator calls retrieving a second row makes, whose key holds the first row's value */
+  const callsForSecondRow = (schema: RJSFSchema) => {
+    const validator = miniValidator();
+    retrieveSchema({ validator }, schema, schema, { kind: 'p', x: 1 });
+    const before = validator.calls;
+    retrieveSchema({ validator }, schema, schema, { kind: 'p', x: 2 });
+    return validator.calls - before;
+  };
+  it('is reused for a declaration reached through a $ref', () => {
+    expect(callsForSecondRow(schemaWith({ $ref: '#/definitions/p' }))).toBe(0);
+  });
+  it('is made again for a declaration that may read another key through $data', () => {
+    expect(callsForSecondRow(schemaWith({ const: 'p', not: { const: { $data: '1/x' } } }))).toBeGreaterThan(0);
   });
 });
