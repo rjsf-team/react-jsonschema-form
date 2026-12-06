@@ -9,6 +9,7 @@ const GUIDE = join(import.meta.dirname, '../../docs/docs/migration-guides/v7');
 const IMPLIED_IMPORTS: Record<string, string> = {
   Form: "import Form from '@rjsf/core';",
   withTheme: "import { withTheme } from '@rjsf/core';",
+  validator: "import validator from '@rjsf/validator-ajv8';",
 };
 
 /** Entries with a marked block that no transform lists in `guideFixtures` yet, until the transform that rewrites them lands */
@@ -19,13 +20,11 @@ const PENDING = new Set([
   'experimental-prefix-dropped',
   'form-get-registry-is-build-registry',
   'generic-symbol-object-type-removed',
-  'get-default-form-state-takes-a-props-object',
   'get-default-registry-removed',
   'get-test-registry-moved-to-core-testing',
   'junk-option-id-removed',
   'precompiled-validator-code-must-be-regenerated',
   'rich-description-test-ids-removed',
-  'schema-functions-take-schema-context',
   'theme-components-have-no-import-path',
   'translatable-string-is-a-const-object',
 ]);

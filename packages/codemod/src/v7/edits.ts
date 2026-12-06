@@ -78,11 +78,19 @@ export function createEdits(source: string) {
       const [start, end] = rangeOf(node);
       edits.push({ start, end, text });
     },
-    /** Replaces the text from the end of `node` to the end of `through`, which contains it */
+    /** Replaces the text from the end of `node` to the end of `through`, such as the type arguments after a name */
     replaceAfter(node: unknown, through: unknown, text: string) {
       const [, start] = rangeOf(node);
       const [, end] = rangeOf(through);
       edits.push({ start, end, text });
+    },
+    /** A node's text with the edits made so far inside it, for a node whose text is copied elsewhere */
+    editedText(node: unknown) {
+      const [start, end] = rangeOf(node);
+      const inside = [...edits, ...removals()]
+        .filter((edit) => edit.start >= start && edit.end <= end)
+        .map((edit) => ({ ...edit, start: edit.start - start, end: edit.end - start }));
+      return applyEdits(source.slice(start, end), inside);
     },
     insertBefore(node: unknown, text: string) {
       const [start] = rangeOf(node);

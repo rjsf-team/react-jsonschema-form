@@ -5,10 +5,11 @@ import { applyEdits, createEdits } from './edits.ts';
 import { formProps } from './formProps.ts';
 import { exportedFormNames, formNames, importsRjsf } from './forms.ts';
 import { parse } from './parse.ts';
+import { signatures } from './signatures.ts';
 import type { Transform } from './types.ts';
 
 /** Every v7 transform, in the order they run */
-export const TRANSFORMS: readonly Transform[] = [formProps];
+export const TRANSFORMS: readonly Transform[] = [formProps, signatures];
 
 export interface TransformOptions {
   /** The file's path as the report gives it; its extension picks the parser */
@@ -67,6 +68,7 @@ export function transformSource(
     run({
       j,
       root,
+      file,
       edits,
       quoted,
       forms: formNames(j, root, forms),
