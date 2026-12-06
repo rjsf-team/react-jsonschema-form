@@ -444,7 +444,9 @@ export default function omitExtraData<
     }
     // A field renders one of its lists, its `anyOf` before its `oneOf`, and retrieval merges in the option of a list
     // beside `dependencies` the data matches first, and the data has to meet each list: the option of each other list
-    // that a field showing it would show keeps the keys it declares, as an entry does
+    // that a field showing it would show keeps the keys it declares, as an entry does, and the object's extra keys
+    // its extra-key keywords take, as the object's field showing it would stub them: dropping one could leave the data
+    // meeting another option of a `oneOf` too
     const besideLists = [retrieved.anyOf, retrieved.oneOf].flatMap((list) =>
       Array.isArray(list) && list !== written && !rendersOptionsAsSelect<S>(retrieved, list) ? [list] : [],
     );
@@ -452,15 +454,30 @@ export default function omitExtraData<
       const beside = fieldShownOptionOf<S, F>(context, undefined, [], retrieved, list, rootSchema, data, list);
       if (isSchemaObject<S>(beside.option)) {
         const besideOption = beside.option;
+        const declaredBeside = (key: string) => isDeclared(key) || listsAlways(field, besideOption, data)(key);
         ownKept = keptByEither(
           ownKept,
           keep(besideOption, data, place, shownAbove, false, {
-            isDeclared: (key) => isDeclared(key) || listsAlways(field, besideOption, data)(key),
+            isDeclared: declaredBeside,
             closed,
             allows,
             entry: true,
           }),
         );
+        if (EXTRA_KEY_KEYWORDS.some((keyword) => Reflect.get(besideOption, keyword) !== undefined)) {
+          const shownBeside = retrieveSchema<unknown, S, F>(context, besideOption, rootSchema, data);
+          const stubbed = stubExistingAdditionalProperties<unknown, S, F>(
+            context,
+            retrieved,
+            rootSchema,
+            data,
+            shownBeside,
+          );
+          ownKept = keptByEither(
+            ownKept,
+            omitProperties(stubbed, shownBeside, data, place, declaredBeside, closed, allows),
+          );
+        }
       }
     }
     // An entry applying what one applied to the value already applies adds nothing, so a schema applying itself again

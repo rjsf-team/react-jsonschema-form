@@ -2988,6 +2988,20 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         };
         expect(omitted(schema, { a: 'x', p: '2', z: 1 })).toEqual({ a: 'x', p: '2' });
       });
+      // Dropping `p` would leave the data meeting the second option too, so failing the oneOf
+      const lists: RJSFSchema = {
+        anyOf: [{}],
+        oneOf: [{ additionalProperties: true }, { properties: { p: { properties: { b: { enum: ['y'] } } } } }],
+      };
+      it.each<[string, RJSFSchema]>([
+        ['beside it', lists],
+        ['in a then', { if: { properties: { a: { const: 'x' } } }, then: lists }],
+        ['in an else', { if: { properties: { a: { const: 'x' } }, required: ['a'] }, else: lists }],
+        ['in an allOf entry', { allOf: [lists] }],
+      ])("keeps the extra keys an option of the other list takes where the object's lists sit %s", (_, beside) => {
+        const schema: RJSFSchema = { type: 'object', ...beside };
+        expect(omitted(schema, { m: {}, p: { b: 2 } })).toEqual({ p: { b: 2 } });
+      });
       it('keeps the keys the option of a list beside dependencies the data meets declares, beside the one merged in', () => {
         const schema: RJSFSchema = {
           type: 'object',
@@ -3494,17 +3508,11 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         },
       );
 
-      // A branch is merged over what the object's additionalProperties gives the key, its readOnly with it, as a
-      // conjunction is not: an allOf entry's own false loses to a true beside it, as the validator reads either
-      it.each<[string, RJSFSchema, boolean]>(
-        keySpellings({ type: 'string', title: 'Own', default: 'own', readOnly: false }).map(([name, branch]) => [
-          name,
-          branch,
-          name === 'an allOf entry',
-        ]),
-      )(
-        "keeps the title and default a key %s declares over the object's additionalProperties'",
-        (_, branch, readOnly) => {
+      // A declaration of the key by name decides its annotations over the additionalProperties reading it, its
+      // readOnly: false too
+      it.each(keySpellings({ type: 'string', title: 'Own', default: 'own', readOnly: false }))(
+        "keeps the title, default and readOnly a key %s declares over the object's additionalProperties'",
+        (_, branch) => {
           const schema: RJSFSchema = {
             type: 'object',
             properties: { a: string },
@@ -3512,7 +3520,7 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
             ...branch,
           };
           expect(fieldOfK(schema)).toEqual({
-            k: { type: 'string', title: 'Own', default: 'own', readOnly },
+            k: { type: 'string', title: 'Own', default: 'own', readOnly: false },
             defaults: { a: 'x', k: 'own' },
           });
         },
@@ -3572,20 +3580,18 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         },
       );
 
-      it.each<[string, RJSFSchema, boolean]>([
+      it.each<[string, RJSFSchema]>([
         [
           'an allOf entry',
           { allOf: [{ properties: { k: { type: 'string', title: 'Own', default: 'own', readOnly: false } } }] },
-          true,
         ],
         [
           'a then',
           { ...when, then: { properties: { k: { type: 'string', title: 'Own', default: 'own', readOnly: false } } } },
-          false,
         ],
       ])(
-        "keeps the title and default a key %s declares over the object's pattern it matches",
-        (_, branch, readOnly) => {
+        "keeps the title, default and readOnly a key %s declares over the object's pattern it matches",
+        (_, branch) => {
           const schema: RJSFSchema = {
             type: 'object',
             properties: { a: string },
@@ -3593,8 +3599,70 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
             ...branch,
           };
           expect(fieldOfK(schema)).toEqual({
-            k: { type: 'string', title: 'Own', default: 'own', readOnly },
+            k: { type: 'string', title: 'Own', default: 'own', readOnly: false },
             defaults: { a: 'x', k: 'own' },
+          });
+        },
+      );
+
+      const ownK: RJSFSchema = { type: 'string', title: 'Own', default: 'own', readOnly: false };
+      const branchSpellings = (branch: RJSFSchema): [string, RJSFSchema][] => [
+        ['a then', { ...when, then: branch }],
+        ['an else', { if: { properties: { a: { const: 'y' } } }, else: branch }],
+        ['a dependencies entry', { dependencies: { a: branch } }],
+        ['a dependentSchemas entry', { dependentSchemas: { a: branch } }],
+      ];
+
+      it.each(branchSpellings({ properties: { k: string } }))(
+        "keeps the title, default and readOnly an allOf entry declares for a key %s declares too over the object's additionalProperties'",
+        (_, branch) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { a: string },
+            additionalProperties: extraField,
+            allOf: [{ properties: { k: ownK } }],
+            ...branch,
+          };
+          expect(fieldOfK(schema)).toEqual({ k: ownK, defaults: { a: 'x', k: 'own' } });
+        },
+      );
+
+      it.each([
+        ...branchSpellings({ additionalProperties: extraField }).map(([name, branch]): [string, RJSFSchema] => [
+          `the additionalProperties of ${name}`,
+          branch,
+        ]),
+        ...branchSpellings({ patternProperties: { '^k': extraField } }).map(([name, branch]): [string, RJSFSchema] => [
+          `a pattern of ${name}`,
+          branch,
+        ]),
+      ])('keeps the title, default and readOnly the object declares for a key over %s', (_, branch) => {
+        const schema: RJSFSchema = { type: 'object', properties: { a: string, k: ownK }, ...branch };
+        expect(fieldOfK(schema)).toEqual({ k: ownK, defaults: { a: 'x', k: 'own' } });
+      });
+
+      it("fills no default of an allOf entry's additionalProperties that can't merge with the object's declaration of a key", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { a: string, k: { type: 'number' } },
+          allOf: [{ properties: { b: string }, additionalProperties: { type: 'string', default: 'dd' } }],
+        };
+        const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+        expect(schemaUtils.getDefaultFormState(schema, { a: 'x' })).toEqual({ a: 'x' });
+      });
+
+      it.each(branchSpellings({ additionalProperties: extraField }))(
+        "keeps the title and readOnly the object's pattern gives a declared key over the additionalProperties of %s",
+        (_, branch) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { a: string, k: string },
+            patternProperties: { '^k': { title: 'Pattern', readOnly: false } },
+            ...branch,
+          };
+          expect(fieldOfK(schema)).toEqual({
+            k: { type: 'string', title: 'Pattern', default: 'dd', readOnly: false },
+            defaults: { a: 'x', k: 'dd' },
           });
         },
       );

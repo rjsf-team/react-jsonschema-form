@@ -87,6 +87,7 @@ import {
   EXTRA_KEY_KEYWORDS,
   UNSTUBBABLE_KEYWORDS,
 } from './schemaKeywords.ts';
+import { ANNOTATION_KEYS } from './shallowAllOfMerge.ts';
 
 /** Retrieves the schema of one field: the `schema` with its own `$ref`, `allOf`, `if`/`then`/`else`, `dependencies`
  * and patterns merged in for the `rawFormData`, and the extra keys of that data stubbed among its `properties`. The
@@ -1006,7 +1007,10 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
       }
       // A property its patterns are merged into is not the subschema it was declared as, so it is handed out merged
       const { seeds: propertySeeds, edge, patterned } = found;
-      if (!patterned) {
+      // One an `additionalProperties` reads holds the annotations of its own merge, where a declaration of the key
+      // decides them over that schema
+      const annotated = !patterned && found.readBy && isSchemaObject<S>(value);
+      if (!patterned && !annotated) {
         if (!isSchemaObject<S>(value)) {
           return [key, value];
         }
@@ -1027,7 +1031,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
         const shown = isSchemaObject<S>(value) ? value : schemaFrom(graph.rawRoot, {});
         return [key, handOut({ ...shown, [RJSF_REF_CYCLE_KEY]: true }, provenance)];
       }
-      if (!patterned && isSchemaObject<S>(value)) {
+      if (!patterned && !annotated && isSchemaObject<S>(value)) {
         return [key, stubOf(value, provenance)];
       }
       // Built for the value at its key, so the view holds where the property would be built alike for the value there
@@ -1037,6 +1041,15 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
         keepsProperties &&= keptToo;
       });
       holds.push(propertyHoldsAsBefore(childPlan, key, propertyHolds));
+      if (annotated) {
+        const declared = withoutKeys(value, ...ANNOTATION_KEYS);
+        for (const keyword of ANNOTATION_KEYS) {
+          if (Object.hasOwn(propertyView, keyword)) {
+            Reflect.set(declared, keyword, Reflect.get(propertyView, keyword));
+          }
+        }
+        return [key, stubOf(declared, provenance)];
+      }
       return [key, propertyView];
     });
     Reflect.set(merged, PROPERTIES_KEY, Object.fromEntries(entries));

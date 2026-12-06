@@ -96,13 +96,24 @@ export interface Seed {
  * `dependencies` entry or the option of one the data picks (`b<node>`) is merged over the schema declaring it and an
  * `allOf` entry (`a<node>`) is conjoined with it, so the seeds of each step are merged first and then into the seeds
  * around them the same way. A chosen option (`o<node>`) is merged over the whole field wherever it sits, as the form
- * merges the option it renders. The patterns and `additionalProperties` reading a declared property (`u`) are
- * conjoined after the seeds outside a step and the `allOf` entries, and a branch is merged over them, so each
- * declaration of the property keeps its own title and default.
+ * merges the option it renders. The patterns reading a declared property (`p`), and the `additionalProperties`
+ * reading it (`x`), are conjoined after the seeds outside a step and the `allOf` entries (`u`), a branch's merged over
+ * them as the branch is, while the key's title, default and other annotations are read tier by tier, see
+ * `mergeSeeds()`.
  */
 type Scope = readonly string[];
 
 const UNDER_STEP = 'u';
+const PATTERN_STEP = 'p';
+const EXTRA_STEP = 'x';
+const READ_BY_STEPS = [PATTERN_STEP, EXTRA_STEP];
+
+/** A seed expanded into the part it merges, with the scope it was declared in */
+interface Expanded<S extends StrictRJSFSchema> {
+  scope: Scope;
+  part: Part<S>;
+  node: NodeId;
+}
 
 /** How a plan entry joined the plan */
 type PlanEdge = 'seed' | 'ref' | 'allOf' | 'then' | 'else' | 'dependency' | 'option';
@@ -1588,7 +1599,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       const closers = this.closers.length;
       const part = this.expand(seed.node, seed.refPath, 'seed');
       // Conjoined last, a pattern or `additionalProperties` closes as it would where it was declared
-      const declaredIn = scope[0] === UNDER_STEP ? scope.slice(1) : scope;
+      const declaredIn = READ_BY_STEPS.includes(scope[0]) ? scope.slice(1) : scope;
       if (scope.some((step) => step.startsWith('o'))) {
         this.dropClosers(closers);
       } else if (part !== undefined && declaredIn.length > 0) {
@@ -1635,6 +1646,45 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     };
   }
 
+  /** Merges the expanded seeds at `depth` of their scopes, see `mergeLevel()`. Where patterns or an
+   * `additionalProperties` read a declared property, their schemas are conjoined with the declarations, a branch's
+   * merged over them as the branch is, while the annotations come tier by tier: the declarations of the key by name,
+   * merged on their own, decide them over the patterns, and the patterns over the `additionalProperties`. A tier's
+   * `readOnly` is that of its own merge, read-only where any member of a conjunction is or a branch says so
+   */
+  private mergeSeeds(expanded: readonly Expanded<S>[], depth: number): Part<S> {
+    const tierOf = (item: Expanded<S>) => item.scope[depth];
+    if (!expanded.some((item) => READ_BY_STEPS.includes(tierOf(item)))) {
+      return this.mergeLevel(expanded, depth);
+    }
+    const replaced = (item: Expanded<S>, steps: readonly string[]) => ({
+      ...item,
+      scope: [...item.scope.slice(0, depth), ...steps, ...item.scope.slice(depth + 1)],
+    });
+    const stripped = (item: Expanded<S>) => replaced(item, []);
+    const placed = expanded.map((item) => {
+      if (!READ_BY_STEPS.includes(tierOf(item))) {
+        return item;
+      }
+      return item.scope.some((step) => step.startsWith('b')) ? stripped(item) : replaced(item, [UNDER_STEP]);
+    });
+    const merged = this.mergeLevel(placed, depth);
+    const tiers = [undefined, ...READ_BY_STEPS].flatMap((step) => {
+      const items = expanded.filter((item) => (step ? tierOf(item) === step : !READ_BY_STEPS.includes(tierOf(item))));
+      return items.length === 0 ? [] : [this.mergeLevel(step ? items.map(stripped) : items, depth).schema];
+    });
+    // A merge that failed keeps the declarations alone, whose annotations no reader's replace
+    const schema = { ...merged.schema };
+    for (const keyword of ANNOTATION_KEYS.filter((annotation) => Object.hasOwn(schema, annotation))) {
+      for (const tier of [...tiers].reverse()) {
+        if (Object.hasOwn(tier, keyword)) {
+          Reflect.set(schema, keyword, Reflect.get(tier, keyword));
+        }
+      }
+    }
+    return { ...merged, schema };
+  }
+
   /** Merges the expanded seeds at `depth` of their scopes, see `Scope`. Several seeds of one step are merged as the
    * `allOf` of them all, which is how a property is merged with the patterns its name matches, so a `customMergeAllOf`
    * is handed them as it is handed every other conjunction. The branches are merged over them last to first, as they
@@ -1643,9 +1693,9 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
    * closing the field leaves out the properties the entries add. Where there are no branches the entries are
    * conjoined with the seeds, or stand for them where no seed is outside a step.
    */
-  private mergeSeeds(expanded: readonly { scope: Scope; part: Part<S>; node: NodeId }[], depth: number): Part<S> {
+  private mergeLevel(expanded: readonly Expanded<S>[], depth: number): Part<S> {
     const own: Part<S>[] = [];
-    const steps = new Map<string, { scope: Scope; part: Part<S>; node: NodeId }[]>();
+    const steps = new Map<string, Expanded<S>[]>();
     for (const item of expanded) {
       const step = item.scope[depth];
       if (step === undefined) {
@@ -2711,17 +2761,19 @@ export function extraKeySeeds<S extends StrictRJSFSchema = RJSFSchema>(
 }
 
 /** Returns the seeds of the child of an object field at `key`, and the containment edge it is reached through: a
- * declared property, merged with each pattern matching its name; else the seeds `extraKeySeeds()` gives an extra key
+ * declared property, merged with each pattern matching its name and each `additionalProperties` reading it; else the
+ * seeds `extraKeySeeds()` gives an extra key
  *
  * @param seeding - The object field's graph and chains
  * @param key - The child's key
- * @returns - The child's seeds, in merge order, and its edge; for a declared property, whether patterns are merged in
+ * @returns - The child's seeds, in merge order, and its edge; for a declared property, whether patterns are merged
+ *            in, and whether patterns or an `additionalProperties` are
  */
 export function childSeeds<S extends StrictRJSFSchema = RJSFSchema>(
   seeding: Seeding<S> & { readonly seeds?: readonly Seed[] },
   key: string,
 ):
-  | { seeds: readonly Seed[]; edge: 'property'; patterned: boolean }
+  | { seeds: readonly Seed[]; edge: 'property'; patterned: boolean; readBy: boolean }
   | { seeds: readonly Seed[]; edge: 'patternKey' | 'additionalKey' } {
   const declared = seedsAt(seeding, PROPERTIES_KEY, key);
   if (declared.length === 0) {
@@ -2755,12 +2807,19 @@ export function childSeeds<S extends StrictRJSFSchema = RJSFSchema>(
   });
   const rest = [...patterns.flat(), ...extra];
   const patterned = rest.length > extra.length;
-  if (trueOnly && rest.length > 0) {
-    return { seeds: rest, edge: 'property', patterned };
+  const readBy = rest.length > 0;
+  if (trueOnly && readBy) {
+    return { seeds: rest, edge: 'property', patterned, readBy };
   }
-  // A branch's pattern is merged over the declarations, as the branch is
-  const under = rest.map((seed): Seed =>
-    seed.scope?.some((step) => step.startsWith('b')) ? seed : { ...seed, scope: [UNDER_STEP, ...(seed.scope ?? [])] },
-  );
-  return { seeds: [...declared, ...under], edge: 'property', patterned };
+  // A declaration by name decides the key's annotations over a pattern, and a pattern over an `additionalProperties`,
+  // a branch's as well as the field's own, see `Scope`
+  const tier =
+    (step: string) =>
+    (seed: Seed): Seed => ({ ...seed, scope: [step, ...(seed.scope ?? [])] });
+  return {
+    seeds: [...declared, ...patterns.flat().map(tier(PATTERN_STEP)), ...extra.map(tier(EXTRA_STEP))],
+    edge: 'property',
+    patterned,
+    readBy,
+  };
 }
