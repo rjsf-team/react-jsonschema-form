@@ -94,17 +94,12 @@ function resolveSelectedBranch<T, S extends StrictRJSFSchema, F extends FormCont
   // the options it shows
   const empty = emptySchema<S>();
   const shownOptions = options.map((option) => (isObject(option) ? option : empty));
-  const fieldPath = fieldPathFromList(path);
   const shownIndex = fieldState
-    ? fieldState.selectedOption(fieldPath, shownOptions, formData, discriminator)
+    ? fieldState.selectedOption(fieldPathFromList(path), shownOptions, formData, discriminator)
     : getClosestMatchingOption<unknown, S, F>(schemaContext, rootSchema, formData, options, -1, discriminator);
   // A `fieldState` is a caller's to implement, so an index naming none of the options is none shown
   const index = shownIndex < shownOptions.length ? shownIndex : -1;
-  // An option of a custom field's own shows in place of the one at the index
-  const option =
-    index < 0
-      ? empty
-      : (fieldState?.customOption?.(fieldPath, shownOptions, formData, discriminator) ?? shownOptions[index]);
+  const option = index >= 0 ? shownOptions[index] : empty;
   const optionsUiSchema = mergeOptionDefinitions<T, S, F>(
     options.map(definitionRef),
     renderedOptionsUiSchema<T, S, F>(uiSchema, schema, rootSchema) ?? [],

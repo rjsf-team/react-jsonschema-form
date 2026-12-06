@@ -17823,38 +17823,6 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
         ).toEqual({ b: 'y' });
       });
 
-      it("computes a field's defaults from the option of its own a custom field shows in place of the one at the index (#6030)", () => {
-        const schema: RJSFSchema = { type: 'object', oneOf: [a, b] };
-        const own: RJSFSchema = { title: 'X', properties: { e: { type: 'string', default: 'z' } } };
-        const { fieldState } = showing(0);
-        expect(
-          getDefaultFormState(
-            { validator: testValidator },
-            { schema, rootSchema: schema, formData: {}, fieldState: { ...fieldState, customOption: () => own } },
-          ),
-        ).toEqual({ e: 'z' });
-      });
-
-      it("computes a field's defaults from the option of its own a custom field shows in place of one of a list an allOf entry offers (#6030)", () => {
-        const schema: RJSFSchema = {
-          type: 'object',
-          properties: { thing: { type: 'object', allOf: [{ oneOf: [a, b] }] } },
-        };
-        const own: RJSFSchema = { title: 'X', properties: { e: { type: 'string', default: 'z' } } };
-        const { fieldState } = showing(0);
-        expect(
-          getDefaultFormState(
-            { validator: testValidator },
-            {
-              schema,
-              rootSchema: schema,
-              formData: { thing: {} },
-              fieldState: { ...fieldState, customOption: () => own },
-            },
-          ),
-        ).toEqual({ thing: { e: 'z' } });
-      });
-
       it('asks for each field by its path: a property, an array item, a tuple item and an additional property', () => {
         const optionField: RJSFSchema = { type: 'object', oneOf: [a, b] };
         const schema: RJSFSchema = {

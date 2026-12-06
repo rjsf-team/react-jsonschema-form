@@ -3,8 +3,6 @@
 import { createContext, use, useMemo } from 'react';
 import type { FieldPath } from '@rjsf/utils';
 
-import type { OptionSelection } from '../uiState.ts';
-
 /** The `anyOf`/`oneOf` options `SchemaField` renders for the field at `fieldPath`, and the one it shows, see
  * `useOptionSelection()`
  */
@@ -21,11 +19,8 @@ export interface ShownOption {
   /** Has the option a custom field at the path shows read where `SchemaField` records the option shown before an edit,
    * see `useShownOption()`
    */
-  reportShown?: (read: () => ReportedOption) => () => void;
+  reportShown?: (read: () => number) => () => void;
 }
-
-/** The option a custom field shows, as `SchemaField` stores it, see `OptionSelection.option` */
-export type ReportedOption = Pick<OptionSelection, 'index' | 'option' | 'hidden'>;
 
 /** Set by every `SchemaField` around its field component and its option field, undefined where it renders no options.
  * A field reads the option from here rather than working it out again, which would repeat every rule by which

@@ -93,21 +93,6 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         // The option the data matches best without a fieldState is the one read
         expect(utils.omitExtraData(offering, { b: 'x', e: 'y' })).toEqual({ b: 'x' });
       });
-      it("reads the option a custom field shows in place of the list's, as fieldState's customOption names it", () => {
-        const offering: RJSFSchema = {
-          type: 'object',
-          oneOf: [{ properties: { b: { type: 'string' } } }, { properties: { c: { type: 'string' } } }],
-        };
-        const custom: RJSFSchema = { properties: { e: { type: 'string' } } };
-        const utils = createSchemaUtils({ validator: testValidator }, offering);
-        const fieldState = (shown?: RJSFSchema): FormFieldState => ({
-          selectedOption: () => 0,
-          customOption: () => shown,
-          isExpanded: () => false,
-        });
-        expect(utils.omitExtraData(offering, { b: 'x', e: 'y' }, fieldState(custom))).toEqual({ e: 'y' });
-        expect(utils.omitExtraData(offering, { b: 'x', e: 'y' }, fieldState())).toEqual({ b: 'x' });
-      });
     });
     describe('the extra keys of an object showing an option, judged once as its field renders them', () => {
       const showingFirst: FormFieldState = { selectedOption: () => 0, isExpanded: () => false };
