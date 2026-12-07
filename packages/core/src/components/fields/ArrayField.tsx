@@ -408,7 +408,7 @@ function ArrayAsMultiSelect<
     // (#6085) and keeps theirs over the empty one of a `false` branch, so the items are resolved without their own `not`,
     // which is read apart
     const ownNot: unknown = isObject(writtenItems) ? writtenItems.not : undefined;
-    const branchedItems = (ownNot === undefined ? schema.items : { ...writtenItems, not: undefined }) as S;
+    const branchedItems = (ownNot === undefined ? schema.items : { ...(writtenItems as S), not: undefined }) as S;
     // `retrieveSchema()` leaves a branch's options as written, so a lone `$ref` among them is read as its definition
     const defined = (list: unknown) =>
       Array.isArray(list)
