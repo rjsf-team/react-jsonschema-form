@@ -350,6 +350,23 @@ function ArrayAsMultiSelect<
     // Constants taking the same branch share their resolved schema, whose lists are read once for all of them
     const valuesListed = new Map<S, Set<unknown>[]>();
     const { optionsSchemaSelector } = getUiOptions<T[], S, F>(orderedItemsUiSchema);
+    // A `$ref` below a nested `$id` resolves against that `$id`, which a lookup on the root can't follow
+    const nestedId = (node: unknown): boolean =>
+      typeof node === 'object' &&
+      node !== null &&
+      Object.values(node).some((child) => (isObject(child) && typeof child.$id === 'string') || nestedId(child));
+    const followsRefs = !nestedId(registry.rootSchema);
+    // A local pointer, as written; one percent-encoded, or not local, names no definition
+    const definitionOf = (ref: unknown) =>
+      followsRefs && typeof ref === 'string' && ref.startsWith('#/')
+        ? getByPath(
+            registry.rootSchema,
+            ref
+              .slice(2)
+              .split('/')
+              .map((token) => token.replaceAll('~1', '/').replaceAll('~0', '~')),
+          )
+        : undefined;
     return optionsList<T[], S, F>(itemsSchema, orderedItemsUiSchema)?.map((option) => {
       const { value } = option;
       // A value that isn't an object is found by `has()` or `includes()`, so only an object is compared deeply
@@ -381,39 +398,32 @@ function ArrayAsMultiSelect<
         valuesListed.set(resolved, lists);
       }
       // Whether the schema a `not` holds accepts the value, read where it only names values: by `const`, by `enum`,
-      // or by an `anyOf` of such, which is what two `not`s join as. A `$ref` alone is read as what it names
-      const names = (held: unknown): boolean => {
-        if (!isObject(held)) {
-          return held === true;
+      // or by an `anyOf` of such, which is what two `not`s join as. A `$ref` alone is read as its definition is
+      // written, since `retrieveSchema()` merges an `allOf` or a `$ref`'s siblings where the validator applies each;
+      // a definition holding either, or a `$ref` naming none, names no value. `followed` spans the `anyOf`s too, so a
+      // definition holding a `$ref` to itself ends, the `$ref` left unread naming no value
+      const names = (held: unknown, followed = new Set<unknown>()): boolean => {
+        let inner = held;
+        while (isObject(inner) && Object.keys(inner).length === 1 && '$ref' in inner && !followed.has(inner.$ref)) {
+          followed.add(inner.$ref);
+          inner = definitionOf(inner.$ref);
         }
-        const refers = '$ref' in held;
-        let inner = held as S;
-        // `retrieveSchema()` lets a `$ref`'s siblings override what it names, where the validator applies both, so a
-        // `$ref` is read only alone. One left unread, or naming no definition, keeps its `$ref`, which names no value
-        if (refers && Object.keys(held).length === 1) {
-          try {
-            inner = schemaUtils.retrieveSchema(held as S, value as T[]);
-          } catch {
-            // Left as the `$ref`, so the field renders as every other field does
+        if (!isObject(inner)) {
+          return inner === true;
+        }
+        const named = inner as S;
+        return Object.keys(named).every((key) => {
+          if (key === 'const') {
+            return deepEquals(named.const, value);
           }
-        }
-        const keys = Object.keys(inner);
-        // A `$ref` to `false` resolves to `{}` as one to `true` does, so a `$ref` resolving to it rules nothing out
-        return (
-          (!refers || keys.length > 0) &&
-          keys.every((key) => {
-            if (key === 'const') {
-              return deepEquals(inner.const, value);
-            }
-            const list = inner[key as 'enum' | 'anyOf'];
-            return (
-              Array.isArray(list) &&
-              (key === 'enum'
-                ? (list as unknown[]).includes(value) || holds(list)
-                : key === 'anyOf' && list.some(names))
-            );
-          })
-        );
+          const list = named[key as 'enum' | 'anyOf'];
+          return (
+            Array.isArray(list) &&
+            (key === 'enum'
+              ? (list as unknown[]).includes(value) || holds(list)
+              : key === 'anyOf' && list.some((each) => names(each, followed)))
+          );
+        });
       };
       // A branch also rules a value out without a list: `false`, which resolves to a `not` of `{}`, another `const`,
       // or a `not` naming the value. One rejecting it by any other keyword, such as `minLength`, still offers it, and
@@ -423,7 +433,7 @@ function ArrayAsMultiSelect<
       const listed = !rejected && lists.every((values) => values.has(value) || holds(values));
       return { option, listed };
     });
-  }, [schema.items, itemsSchema, orderedItemsUiSchema, schemaUtils]);
+  }, [schema.items, itemsSchema, orderedItemsUiSchema, schemaUtils, registry.rootSchema]);
   // A selected value keeps its option where the items don't list it for itself, so it can be cleared, and keeps it once
   // cleared, since the options after it would otherwise move up, the next one into the place that has the focus
   const [keptValues, setKeptValues] = useState<unknown[]>([]);

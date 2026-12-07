@@ -1841,6 +1841,12 @@ describe('ArrayField', () => {
         B: { const: 'b' },
         C: { const: 'c' },
         Never: false,
+        Always: true,
+        ToB: { $ref: '#/$defs/B' },
+        BC: { allOf: [{ const: 'b' }, { const: 'c' }] },
+        AOrB: { $ref: '#/$defs/A', const: 'b' },
+        Loop: { $ref: '#/$defs/Loop' },
+        AOrSelf: { anyOf: [{ const: 'a' }, { $ref: '#/$defs/AOrSelf' }] },
         Lang: { type: 'string', oneOf: refs('A', 'B', 'C') },
         Abc: { type: 'string', enum: ['a', 'b', 'c'] },
       };
@@ -1978,6 +1984,10 @@ describe('ArrayField', () => {
           { oneOf: [{ const: 'a' }, { const: 'b' }], if: { const: 'b' }, then: { not: { $ref: '#/$defs/B' } } },
         ],
         [
+          'a not of a $ref to a $ref to its constant',
+          { oneOf: [{ const: 'a' }, { const: 'b' }], if: { const: 'b' }, then: { not: { $ref: '#/$defs/ToB' } } },
+        ],
+        [
           'two nots, one of its constant',
           {
             type: 'string',
@@ -1998,13 +2008,32 @@ describe('ArrayField', () => {
       it.each<[string, RJSFSchema['not'], string[]]>([
         ['its constant beside a keyword it does not read', { const: 'b', minLength: 2 }, ['a', 'b']],
         ['an enum holding the value beside another constant', { const: 'b', enum: ['a', 'b'] }, ['a']],
-        ['a $ref to false, which accepts every value', { $ref: '#/$defs/Never' }, ['a', 'b']],
+        ['a $ref to false, which accepts no value', { $ref: '#/$defs/Never' }, ['a', 'b']],
         ['a $ref beside a constant it does not name', { $ref: '#/$defs/A', const: 'b' }, ['a', 'b']],
         ['a $ref naming no definition', { $ref: '#/$defs/Missing' }, ['a', 'b']],
+        // The validator applies a definition as written, where `retrieveSchema()` merges it into one `const`
+        ['a $ref to an allOf of two constants, which accepts no value', { $ref: '#/$defs/BC' }, ['a', 'b']],
+        ['a $ref to a $ref beside another constant, which accepts no value', { $ref: '#/$defs/AOrB' }, ['a', 'b']],
+        ['a $ref to true, which accepts every value', { $ref: '#/$defs/Always' }, []],
+        ['a $ref to itself', { $ref: '#/$defs/Loop' }, ['a', 'b']],
+        ['a $ref to an anyOf holding a $ref to itself', { $ref: '#/$defs/AOrSelf' }, ['b']],
       ])('offers what the validator does under a not of %s', (_, not, offered) => {
         createFormComponent({ schema: langsOf({ type: 'string', enum: ['a', 'b'], not }) });
 
         expect(optionLabels()).toEqual(offered);
+      });
+      it('offers the option a not of a $ref names where a nested $id may give the $ref another base', () => {
+        createFormComponent({
+          schema: langsOf({
+            $id: 'https://example.com/items',
+            $defs: { B: { const: 'z' } },
+            type: 'string',
+            enum: ['a', 'b'],
+            not: { $ref: '#/$defs/B' },
+          }),
+        });
+
+        expect(optionLabels()).toEqual(['a', 'b']);
       });
       it('offers no object option a not of an enum names by an equal object', () => {
         createFormComponent({ schema: langsOf({ enum: [{ k: 'a' }, { k: 'b' }], not: { enum: [{ k: 'b' }] } }) });
