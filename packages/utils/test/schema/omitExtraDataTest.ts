@@ -1,3 +1,5 @@
+import deepFreeze from 'deep-freeze-es6';
+
 import {
   createSchemaUtils,
   isObject,
@@ -16,6 +18,9 @@ import { PET_RESOURCE_SCHEMA } from '../testUtils/testData.ts';
 import looseSchema from './graph/looseSchema.ts';
 import { miniValidator } from './graph/miniValidator.ts';
 import type { TestValidatorType } from './types.ts';
+
+/** An `if` that holds where the data's `kind` is `'k'` */
+const kindIsK: RJSFSchema = { properties: { kind: { const: 'k' } }, required: ['kind'] };
 
 export default function omitExtraDataTest(testValidator: TestValidatorType) {
   describe('isValueEmpty()', () => {
@@ -2444,6 +2449,34 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
             thing: { a: 'x', own: { deep: 1 } },
             other: 'o',
           });
+        },
+      );
+
+      it.each([
+        ['in a then', (list: RJSFSchema): RJSFSchema => ({ if: kindIsK, then: list })],
+        ['in an allOf entry', (list: RJSFSchema): RJSFSchema => ({ allOf: [list] })],
+        ['on the object itself', (list: RJSFSchema): RJSFSchema => list],
+      ])(
+        'keeps the whole value of an object whose options %s a custom field shows one outside of, leaving the data handed in untouched',
+        (_, place) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            additionalProperties: false,
+            properties: { kind: { type: 'string' } },
+            ...place({ oneOf: [{ properties: { x: { type: 'string' } } }, { properties: { y: { type: 'string' } } }] }),
+          };
+          const fieldState: FormFieldState = {
+            selectedOption: (_fieldPath, options) => options.length,
+            isExpanded: () => false,
+          };
+          const formData = deepFreeze({ kind: 'k', e: 'abc', junk: '1' });
+          const result = createSchemaUtils({ validator: testValidator }, schema).omitExtraData(
+            schema,
+            formData,
+            fieldState,
+          );
+          expect(result).toEqual({ kind: 'k', e: 'abc', junk: '1' });
+          expect(formData).toEqual({ kind: 'k', e: 'abc', junk: '1' });
         },
       );
 

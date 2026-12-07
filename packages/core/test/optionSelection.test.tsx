@@ -3585,17 +3585,13 @@ describe('option selection as form state', () => {
 
   describe('a custom OneOfField rendering an option its schema does not list', () => {
     const warnings = setupConsoleWarnSuppression();
+    const listed: RJSFSchema[] = [
+      { title: 'A', properties: { x: { type: 'string', default: 'dx' } } },
+      { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] },
+    ];
     const listOf = (key: string): RJSFSchema => ({
       type: 'object',
-      properties: {
-        [key]: {
-          type: 'object',
-          oneOf: [
-            { title: 'A', properties: { x: { type: 'string', default: 'dx' } } },
-            { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] },
-          ],
-        },
-      },
+      properties: { [key]: { type: 'object', oneOf: listed } },
     });
     const own: RJSFSchema = { title: 'X', properties: { e: { type: 'string' } } };
     function InPlace(props: FieldProps & { options: RJSFSchema[] }) {
@@ -3834,6 +3830,30 @@ describe('option selection as form state', () => {
       await submitForm(node, user);
 
       expect(onSubmit.mock.lastCall?.[0].formData).toEqual({ loaded: { x: 'dx', e: 'q' } });
+    });
+
+    it('keeps the frozen data the form loaded under it whole, where a then offers the list, under liveOmit', async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        additionalProperties: false,
+        properties: { kind: { type: 'string' } },
+        if: { properties: { kind: { const: 'k' } }, required: ['kind'] },
+        then: { oneOf: listed },
+      };
+      // A flat object, so freezing it freezes all of it
+      const initialFormData = Object.freeze({ kind: 'k', e: 'abc', junk: '1' });
+      const { node, onChange } = createFormComponent({
+        schema,
+        fields: { OneOfField: InPlace },
+        initialFormData,
+        omitExtraData: true,
+        liveOmit: 'onChange',
+      });
+
+      await user.type(elementOf(node, '#root_e'), 'd');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ kind: 'k', x: 'dx', e: 'abcd', junk: '1' });
+      expect(initialFormData).toEqual({ kind: 'k', e: 'abc', junk: '1' });
     });
 
     // The data of the listed option switched away from stays too: the form can't tell it from the added option's
