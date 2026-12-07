@@ -65,6 +65,9 @@ const ID_HELPERS = new Set([
 
 const REMOVED_EXPORTS = new Set(['toFieldPathId', 'FieldPathId', 'useDeepCompareMemo']);
 
+/** React's calls that wrap a component as it is declared */
+const WRAPPERS = new Set(['memo', 'forwardRef']);
+
 /**
  * What a read of `fieldPathId` becomes: the node to replace and the name it becomes, through `fieldPathToList()` where
  * v6's list is read as one, or the reason it can't
@@ -181,7 +184,10 @@ export const fieldPath: Transform = {
       if (isMember(j, node) && j.ThisExpression.check(node.object)) {
         const name = propertyOf(j, node);
         const body = j(at).closest(j.ClassBody).nodes()[0];
-        const member: unknown = body?.body.find((item) => nameOf((item as { key?: { name?: unknown } }).key) === name);
+        const member: unknown =
+          name === undefined
+            ? undefined
+            : body?.body.find((item) => nameOf((item as { key?: { name?: unknown } }).key) === name);
         return j.ClassProperty.check(member) || j.ClassPropertyDefinition.check(member)
           ? handlerOf(at, (member as { value: unknown }).value, depth + 1)
           : member;
@@ -229,15 +235,9 @@ export const fieldPath: Transform = {
         ? holdsEvent((declared.parent as ASTPath).get('init') as ASTPath, depth + 1)
         : false;
     };
-    /**
-     * Whether an expression `fieldPathId` is read from is a `Form` event or state: a name holding one, or a `Form` ref's
-     * `.current.state`
-     */
+    /** Whether an expression `fieldPathId` is read from is a name holding a `Form` event or state */
     const holdsEvent = (holder: ASTPath, depth = 0): boolean => {
       const { node } = holder;
-      if (isMember(j, node) && propertyOf(j, node) === 'state' && isRefCurrent(j, node.object)) {
-        return true;
-      }
       // The depth stops a cycle such as `var a = a`
       const binding = j.Identifier.check(node) && depth < 4 ? bindingOf(j, holder, node.name) : undefined;
       return binding !== undefined && declaresEvent(binding, depth);
@@ -252,17 +252,21 @@ export const fieldPath: Transform = {
       if (!fn || !isFunction(j, fn.node) || fn.node.params[0] !== declared.node) {
         return false;
       }
-      if (ownKind(fn)) {
+      if (ownKind(fn) || (j.ClassMethod.check(fn.node) && fn.node.kind === 'constructor')) {
         return true;
       }
-      const declarator: unknown = fn.parent?.node;
+      // A component wrapped where it is declared, as in `const F = memo((props) => …)`
+      const call: unknown = fn.parent?.node;
+      const callee = j.CallExpression.check(call) && call.arguments[0] === fn.node ? call.callee : undefined;
+      const wrapped = WRAPPERS.has((j.Identifier.check(callee) ? callee.name : propertyOf(j, callee)) ?? '');
+      const declarator: unknown = (wrapped ? fn.parent?.parent : fn.parent)?.node;
       let name: string | undefined;
       if (j.FunctionDeclaration.check(fn.node)) {
         name = nameOf(fn.node.id);
       } else if (j.VariableDeclarator.check(declarator) && j.Identifier.check(declarator.id)) {
         name = declarator.id.name;
       }
-      return /^[A-Z]/.test(name ?? '');
+      return /^[A-Z]/.test(name ?? '') || (!name && j.ExportDefaultDeclaration.check(declarator));
     };
     /** Whether an expression is `props`, `this.props` or a component's first parameter */
     const isPropsObject = (holder: ASTPath): boolean => {
@@ -273,10 +277,11 @@ export const fieldPath: Transform = {
       if (!j.Identifier.check(node)) {
         return false;
       }
-      if (node.name === 'props') {
+      const binding = bindingOf(j, holder, node.name);
+      // `props` counts by its name, except as a parameter of a function that isn't a component, such as a `.map()` callback
+      if (node.name === 'props' && !isFunction(j, binding?.parent?.node)) {
         return true;
       }
-      const binding = bindingOf(j, holder, node.name);
       return binding !== undefined && isPropsParam(binding);
     };
     /**
@@ -352,6 +357,16 @@ export const fieldPath: Transform = {
       const parent: unknown = ref.parent?.node;
       if (isMember(j, parent) && parent.object === ref.node) {
         const property = propertyOf(j, parent);
+        const assigned: unknown = ref.parent?.parent?.node;
+        if (
+          (j.AssignmentExpression.check(assigned) && assigned.left === parent) ||
+          j.UpdateExpression.check(assigned) ||
+          (j.UnaryExpression.check(assigned) && assigned.operator === 'delete')
+        ) {
+          return {
+            note: `\`.${property ?? '[…]'}\` of \`fieldPathId\` assigned to; \`id\` and \`fieldPath\` are props`,
+          };
+        }
         if (property === '$id') {
           return { target: parent, to: 'id' };
         }
@@ -373,10 +388,6 @@ export const fieldPath: Transform = {
           }
           if (pathArg || storedForOnChange(ref.parent as ASTPath)) {
             return { note: '`onChange` takes a `FieldPath` string; build it with `toFieldPath(segment, fieldPath)`' };
-          }
-          const assigned: unknown = ref.parent?.parent?.node;
-          if (j.AssignmentExpression.check(assigned) && assigned.left === parent) {
-            return { note: '`.path` assigned to; `fieldPath` is a prop' };
           }
           const listImport: unknown = importedList ? bindingOf(j, ref, importedList)?.parent?.node : undefined;
           return listName && (!importedList || j.ImportSpecifier.check(listImport))
@@ -442,6 +453,12 @@ export const fieldPath: Transform = {
         .closest(j.JSXAttribute, { name: { name: 'childFieldPathId' } })
         .size() > 0;
 
+    /** A `Form` ref's `.current.state`, which form-props reports as a read of the handle's missing `state` */
+    const isRefState = (node: unknown): boolean =>
+      j.TSNonNullExpression.check(node) || j.TSAsExpression.check(node)
+        ? isRefState(node.expression)
+        : isMember(j, node) && propertyOf(j, node) === 'state' && isRefCurrent(j, node.object);
+
     // `props.fieldPathId`, `this.props.fieldPathId`: the property becomes `id` or `fieldPath`, keeping what holds it
     // `find(j.MemberExpression)` includes optional members, which ast-types makes a kind of member
     root
@@ -450,6 +467,9 @@ export const fieldPath: Transform = {
       .forEach((path) => {
         const { node } = path;
         const object = path.get('object') as ASTPath;
+        if (isRefState(object.node)) {
+          return;
+        }
         if (holdsEvent(object)) {
           eventFlag(node);
           return;
@@ -472,7 +492,11 @@ export const fieldPath: Transform = {
       const { node } = path;
       const pattern = path.parent as ASTPath;
       const { node: patternNode } = pattern;
-      if (!j.ObjectPattern.check(patternNode)) {
+      const declarator: unknown = pattern.parent?.node;
+      if (
+        !j.ObjectPattern.check(patternNode) ||
+        (j.VariableDeclarator.check(declarator) && declarator.id === patternNode && isRefState(declarator.init))
+      ) {
         return;
       }
       if (declaresEvent(pattern)) {

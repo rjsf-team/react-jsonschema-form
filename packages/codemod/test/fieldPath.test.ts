@@ -102,9 +102,30 @@ describe('field-path', () => {
       'a handler held in a name',
       `${CORE}const onSubmit = useCallback((e) => focus(e.fieldPathId.$id), []);\n<Form onSubmit={onSubmit} />;\n`,
     ],
-    ['a Form ref’s state', `${CORE}const s = formRef.current.state.fieldPathId.$id;\n`],
   ])('flags fieldPathId read from the event of %s', (_, source) => {
     expect(fix(source)).toEqual({ output: source, entries: ['flagged change-event-has-no-fieldpathid'] });
+  });
+
+  it.each([
+    ['read through', 'const s = formRef.current.state.fieldPathId.$id;'],
+    ['destructured from', 'const { fieldPathId } = formRef.current.state;\nuse(fieldPathId.$id);'],
+    ['read through a cast of', 'const s = (formRef.current!.state as FormState).fieldPathId.$id;'],
+  ])('leaves a Form ref’s state %s to form-props, so the read gets one entry', (_, code) => {
+    const source = `${CORE}${code}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [] });
+    expect(
+      transformSource(source, { file: 'App.tsx' }).entries.map(({ transform, slug }) => `${transform} ${slug}`),
+    ).toEqual(['form-props form-ref-is-a-formref-handle']);
+  });
+
+  it.each([
+    ['a destructured fieldPathId', `function F({ fieldPathId }: FieldProps) {\n  fieldPathId.$id = 'x';\n}\n`],
+    ['props', `function F(props: FieldProps) {\n  props.fieldPathId.$id = 'x';\n}\n`],
+    ['props, incremented', `function F(props: FieldProps) {\n  props.fieldPathId.$id++;\n}\n`],
+    ['props, deleted', `function F(props: FieldProps) {\n  delete props.fieldPathId.$id;\n}\n`],
+  ])('flags $id assigned to on %s, which would assign to the id prop', (_, code) => {
+    const source = `${utils('FieldProps')}${code}`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
   });
 
   it('destructures id in place of a fieldPathId it never reads', () => {
@@ -168,6 +189,14 @@ describe('field-path', () => {
       'a callback’s destructured parameter inside a field',
       `${utils('FieldProps')}function F(props: FieldProps) {\n  return items.map(({ fieldPathId }) => fieldPathId.$id);\n}\n`,
     ],
+    [
+      'a callback’s parameter named props inside a field',
+      `${utils('FieldProps')}function F({ items }: FieldProps) {\n  return items.map((props) => <i key={props.fieldPathId.$id} />);\n}\n`,
+    ],
+    [
+      'a lowercase helper’s parameter named props',
+      `${CORE}function render(props) {\n  return props.fieldPathId.$id;\n}\n`,
+    ],
   ])('flags fieldPathId read from %s', (_, source) => {
     expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
   });
@@ -177,6 +206,25 @@ describe('field-path', () => {
       `${CORE}function Label({ fieldPathId }) {\n  return <label htmlFor={fieldPathId.$id} />;\n}\n`,
     );
     expect(output).toBe(`${CORE}function Label({ id }) {\n  return <label htmlFor={id} />;\n}\n`);
+  });
+
+  it.each([
+    ['wrapped in memo()', 'const Label = memo((props) => <label htmlFor={props.fieldPathId.$id} />);'],
+    [
+      'wrapped in forwardRef()',
+      'const Label = forwardRef((props, ref) => <label ref={ref} htmlFor={props.fieldPathId.$id} />);',
+    ],
+    [
+      'exported anonymously as the default',
+      'export default function (props) {\n  return <label htmlFor={props.fieldPathId.$id} />;\n}',
+    ],
+    [
+      'read in a class’s constructor',
+      'class Label extends Component {\n  constructor(props) {\n    super(props);\n    this.id = props.fieldPathId.$id;\n  }\n}',
+    ],
+  ])('rewrites an untyped component’s props parameter %s', (_, code) => {
+    const source = `${CORE}${code}\n`;
+    expect(fix(source)).toEqual({ output: source.replace('fieldPathId.$id', 'id'), entries: [`fixed ${SLUG}`] });
   });
 
   it('reads .path as a list through fieldPathToList() anywhere but onChange’s second argument', () => {

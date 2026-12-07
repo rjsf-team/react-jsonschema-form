@@ -8,7 +8,7 @@ This package is not published yet: it is `private` until its transforms cover en
 
 ```sh
 rjsf-codemod v7 src/                  # run every transform
-rjsf-codemod v7 src/ --only form-props
+rjsf-codemod v7 src/ --only form-props   # a finding another transform owns is left to it
 rjsf-codemod v7 src/ --dry            # report only, change nothing
 rjsf-codemod v7 src/ --form AppForm   # also treat <AppForm> as a Form
 rjsf-codemod v7 src/ --theme mui      # the theme that renders the files
