@@ -309,6 +309,14 @@ exports[`getValidationSchemas() > parses schema dependencies properly 1`] = `
 
 exports[`getValidationSchemas() > parses schema dependencies with one of and refs properly 1`] = `
 {
+  "-314d6644": {
+    "$id": "-314d6644",
+    "$ref": "#/definitions/needsA/properties/a",
+  },
+  "-4fbb8865": {
+    "$id": "-4fbb8865",
+    "$ref": "#/definitions/needsB/properties/a",
+  },
   "-71e750ba": {
     "$id": "-71e750ba",
     "$ref": "#/dependencies/a/oneOf/1",
@@ -316,24 +324,6 @@ exports[`getValidationSchemas() > parses schema dependencies with one of and ref
   "-71e7547b": {
     "$id": "-71e7547b",
     "$ref": "#/dependencies/a/oneOf/0",
-  },
-  "138b0b13": {
-    "$id": "138b0b13",
-    "properties": {
-      "a": {
-        "$ref": "#/definitions/needsA/properties/a",
-      },
-    },
-    "type": "object",
-  },
-  "50aacf32": {
-    "$id": "50aacf32",
-    "properties": {
-      "a": {
-        "$ref": "#/definitions/needsB/properties/a",
-      },
-    },
-    "type": "object",
   },
   "7de97d9a": {
     "$id": "7de97d9a",
@@ -736,18 +726,21 @@ exports[`getValidationSchemas() > parses schema with nested conditions 1`] = `
 
 exports[`getValidationSchemas() > parses schema with oneof and nested dependencies 1`] = `
 {
-  "-29ba0ff9": {
-    "$id": "-29ba0ff9",
-    "properties": {
-      "update_absences": {
-        "$ref": "#/dependencies/update_absences/oneOf/0/properties/update_absences",
-      },
-    },
-    "type": "object",
-  },
   "-2d3e9a05": {
     "$id": "-2d3e9a05",
     "$ref": "#/dependencies/employee_accounts/oneOf/0",
+  },
+  "-32774dbd": {
+    "$id": "-32774dbd",
+    "$ref": "#/dependencies/update_absences/oneOf/2/properties/update_absences",
+  },
+  "-3323f95c": {
+    "$id": "-3323f95c",
+    "$ref": "#/dependencies/update_absences/oneOf/1/properties/update_absences",
+  },
+  "-33d0a4fb": {
+    "$id": "-33d0a4fb",
+    "$ref": "#/dependencies/update_absences/oneOf/0/properties/update_absences",
   },
   "-3b0af5b7": {
     "$id": "-3b0af5b7",
@@ -823,24 +816,6 @@ exports[`getValidationSchemas() > parses schema with oneof and nested dependenci
     },
     "type": "object",
   },
-  "-47ec390e": {
-    "$id": "-47ec390e",
-    "properties": {
-      "employee_accounts": {
-        "$ref": "#/dependencies/employee_accounts/oneOf/0/properties/employee_accounts",
-      },
-    },
-    "type": "object",
-  },
-  "101091e6": {
-    "$id": "101091e6",
-    "properties": {
-      "update_absences": {
-        "$ref": "#/dependencies/update_absences/oneOf/1/properties/update_absences",
-      },
-    },
-    "type": "object",
-  },
   "12d14c70": {
     "$id": "12d14c70",
     "$ref": "#/dependencies/update_absences/oneOf/0",
@@ -853,14 +828,9 @@ exports[`getValidationSchemas() > parses schema with oneof and nested dependenci
     "$id": "12d153f2",
     "$ref": "#/dependencies/update_absences/oneOf/2",
   },
-  "49db33c5": {
-    "$id": "49db33c5",
-    "properties": {
-      "update_absences": {
-        "$ref": "#/dependencies/update_absences/oneOf/2/properties/update_absences",
-      },
-    },
-    "type": "object",
+  "340424e5": {
+    "$id": "340424e5",
+    "$ref": "#/dependencies/employee_accounts/oneOf/0/properties/employee_accounts",
   },
 }
 `;

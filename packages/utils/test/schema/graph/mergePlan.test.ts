@@ -549,6 +549,29 @@ describe('buildPlan()', () => {
         expect(log).toHaveBeenCalledWith(message);
         log.mockRestore();
       });
+      it("matches an option on the value the data holds for the key, as the option's declaration of it reads it", () => {
+        // The option is matched on its declaration of the property alone, checked against the value the data holds
+        const isValid = vi.fn(miniValidator().isValid);
+        const plan = planOf(withOptions(options.slice(0, 2)), {
+          data: { kind: 'a' },
+          context: { validator: { ...miniValidator(), isValid } },
+        });
+        expect(plan.schema.properties).toHaveProperty('forA');
+        expect(isValid).toHaveBeenCalledWith(
+          { $ref: '#/dependencies/kind/oneOf/0/properties/kind' },
+          'a',
+          expect.anything(),
+        );
+      });
+      it('applies no option of a dependency keyed by an index to an array, which holds no dependency', () => {
+        const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const indexed: RJSFSchema = {
+          items: { type: 'number' },
+          dependencies: { 0: { oneOf: [{ properties: { 0: { const: 5 } }, title: 'applied' }] } },
+        };
+        expect(planOf(indexed, { data: [5] }).schema.title).toBeUndefined();
+        log.mockRestore();
+      });
       it('reads no condition off an option whose $ref resolves to no properties', () => {
         const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const plan = planOf(
