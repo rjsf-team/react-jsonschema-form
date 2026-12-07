@@ -138,7 +138,7 @@ export interface CheckedCondition<S extends StrictRJSFSchema = RJSFSchema> {
   readonly condition: S;
   /** Whether the data satisfied it, `undefined` where the field holds no value, see `noValue` */
   readonly satisfied: boolean | undefined;
-  /** Whether the `if` is one of a field that holds no value while it has no data, see `ValueTypes`. JSON Schema applies
+  /** Whether the `if` is one of a field that holds no value while it has no data, see `holdsNoValue()`. JSON Schema applies
    * neither branch to an absent value, so with no data such a field merges neither its `then` nor its `else`
    */
   readonly noValue?: boolean;
@@ -1013,14 +1013,20 @@ export function conjunctionOf<S extends StrictRJSFSchema>(
 
 /** The `type`s the nodes `ids` declare, each read with its `$ref`s, `allOf` members and `anyOf`/`oneOf` options,
  * whatever order `retrieveSchema()` merges them in: the merged `type` allows only what every one of them allows, and a
- * list of options only what one of its options allows. An `if` beside them may be checked before the merge, see
- * `holdsNoValue()`
+ * list of options only what one of its options allows, and whether they list the field's values. An `if` beside them
+ * may be checked before the merge, see `holdsNoValue()`
  */
 export interface DeclaredTypes {
   /** `undefined` where none declares a `type` */
   readonly types: readonly string[] | undefined;
-  /** For a field naming no `type`, the types of the values its first `const` or `enum` allows */
+  /** For a field naming no `type`, the types of the values its first `const` or `enum` allows, read where it is an
+   * option
+   */
   readonly guessed?: readonly string[];
+  /** Whether a `const`, an `enum` or a list of options each listed by its own `const` or `enum` lists the field's
+   * values, set only where one does
+   */
+  readonly listed?: true;
 }
 
 /** The types of `prior` that `named` allows too, `named` where `prior` is `undefined`. Either of `integer` and `number`
@@ -1035,11 +1041,15 @@ function narrowedTypes(prior: readonly string[] | undefined, named: readonly str
       ];
 }
 
-/** `prior` narrowed by what `next` declares, see `DeclaredTypes`: the `type`s both allow, and the first guess */
+/** `prior` narrowed by what `next` declares, see `DeclaredTypes`: the `type`s both allow, the first guess, and whether
+ * either lists the values
+ */
 function joinedTypes(prior: DeclaredTypes, next: DeclaredTypes): DeclaredTypes {
   return {
     types: next.types === undefined ? prior.types : narrowedTypes(prior.types, next.types),
     guessed: prior.guessed ?? next.guessed,
+    // One member listing the values limits the field to them
+    listed: prior.listed ?? next.listed,
   };
 }
 
@@ -1072,18 +1082,22 @@ function nodeTypes<S extends StrictRJSFSchema>(
   const target = asTarget(graph, node);
   const { type, const: constant, enum: values } = target.raw;
   const held = constant === undefined ? values : [constant];
-  let own: DeclaredTypes =
-    typeof type === 'string' || Array.isArray(type)
+  let own: DeclaredTypes = {
+    ...(typeof type === 'string' || Array.isArray(type)
       ? { types: Array.isArray(type) ? type : [type] }
-      : { types: undefined, guessed: Array.isArray(held) ? held.map(guessType) : undefined };
+      : { types: undefined, guessed: Array.isArray(held) ? held.map(guessType) : undefined }),
+    ...(Array.isArray(held) && { listed: true }),
+  };
   for (const keyword of [ANY_OF_KEY, ONE_OF_KEY] as const) {
-    // A list of options allows only what one of its options allows, and anything where one names no type
-    const offered = graph.subschemas(target.id, keyword).map(([, option]) => {
-      const { types, guessed } = read(option);
-      return types ?? guessed;
-    });
+    // A list of options allows only what one of its options allows, and anything where one names no type. It lists
+    // the field's values where each of its options lists its own
+    const readOptions = graph.subschemas(target.id, keyword).map(([, option]) => read(option));
+    const offered = readOptions.map(({ types, guessed }) => types ?? guessed);
     if (offered.length > 0 && offered.every((types) => types !== undefined)) {
       own = joinedTypes(own, { types: [...new Set(offered.flat())] });
+    }
+    if (readOptions.length > 0 && readOptions.every(({ listed }) => listed)) {
+      own = { ...own, listed: true };
     }
   }
   for (const next of [target.ref, ...graph.subschemas(target.id, ALL_OF_KEY).map(([, member]) => member)]) {
@@ -1109,13 +1123,13 @@ function declaredTypes<S extends StrictRJSFSchema>(
 
 /** Whether a field of the `type`s `declared` holds no value while it has no data, so its `if`s pick neither branch
  * rather than being checked against `{}`, see `CheckedCondition.noValue`. That is a field whose `type`, or the types its
- * options allow between them, allow neither an object nor an array, or that names no `type` but an `enum` or a `const`
- * of such values. Any other field is checked
- * against `{}`, its defaults filled in: one naming no `type` may get an object's or an array's shape from its
- * branches, so a value it is given must not swap the branch
+ * options allow between them, allow neither an object nor an array, or whose values are listed, see
+ * `DeclaredTypes.listed`, which `{}` does not stand in for. Any other field is checked against `{}`, its defaults
+ * filled in: one naming no `type` may get an object's or an array's shape from its branches, so a value it is given
+ * must not swap the branch
  */
-function holdsNoValue({ types, guessed }: DeclaredTypes): boolean {
-  return (types ?? guessed)?.some((type) => type === 'object' || type === 'array') === false;
+function holdsNoValue({ types, listed }: DeclaredTypes): boolean {
+  return listed === true || types?.some((type) => type === 'object' || type === 'array') === false;
 }
 
 /** No `type` declared, which the `type`s of a field's seeds are read from, see `DeclaredTypes` */

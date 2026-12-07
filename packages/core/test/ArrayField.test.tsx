@@ -1947,6 +1947,19 @@ describe('ArrayField', () => {
         expectToHaveBeenCalledWithFormData(onChange, { langs: offered }, 'root_langs');
         expect(optionLabels()).toEqual(offered);
       });
+      it("offers each object constant where an if that {} meets doesn't hold for it (#6055)", () => {
+        createFormComponent({
+          schema: langsOf({
+            type: 'object',
+            enum: [{ k: 1 }, { k: 3 }],
+            if: { properties: { k: { const: 2 } } },
+            then: { enum: [{ k: 1 }] },
+          }),
+          uiSchema: { langs: { items: { 'ui:enumNames': ['One', 'Three'] } } },
+        });
+
+        expect(optionLabels()).toEqual(['One', 'Three']);
+      });
       // An option the items don't list for itself stays once it was selected, so it can be cleared, and clearing it moves
       // no other option into its place under the user's focus
       it('keeps the option of a selected value the items schema rejects for itself', async () => {
