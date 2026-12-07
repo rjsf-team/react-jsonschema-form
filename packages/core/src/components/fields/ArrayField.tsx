@@ -402,7 +402,8 @@ function ArrayAsMultiSelect<
       }
       return inner;
     };
-    // Items with a `not` of their own keep it in `itemsSchema`, so items without one skip the walk a `$ref` costs
+    // Items with a `not` of their own keep it in `itemsSchema`, so items whose empty field resolves to none skip the walk
+    // a `$ref` costs
     const writtenItems = itemsSchema.not === undefined ? undefined : alone(schema.items);
     // `retrieveSchema()` deep-merges a branch's `not` into the items' own, which can make a `const` neither wrote
     // (#6085) and keeps theirs over the empty one of a `false` branch, so the items are resolved without their own `not`,
@@ -410,8 +411,12 @@ function ArrayAsMultiSelect<
     const ownNot: unknown = isObject(writtenItems) ? writtenItems.not : undefined;
     const branchedItems = (ownNot === undefined ? schema.items : { ...(writtenItems as S), not: undefined }) as S;
     // Items reaching their own `not` through a `$ref` they keep, one with siblings or one not followed, leave it merged
-    // into the branch's, so neither is read unless no branch changed it
-    const readsBranchNot = itemsSchema.not === undefined || (isObject(writtenItems) && !('$ref' in writtenItems));
+    // into the branch's, so neither is read, even where no branch changed it: the empty field's can be the merged one.
+    // A kept `$ref` whose definition holds no `not` merges none, so the branch's is read
+    const kept = isObject(writtenItems) && '$ref' in writtenItems ? alone({ $ref: writtenItems.$ref }) : writtenItems;
+    const readsBranchNot =
+      itemsSchema.not === undefined ||
+      (isObject(kept) && !('$ref' in kept) && (kept === writtenItems || kept.not === undefined));
     // `retrieveSchema()` leaves a branch's options as written, so a lone `$ref` among them is read as its definition
     const defined = (list: unknown) =>
       Array.isArray(list)
@@ -480,7 +485,7 @@ function ArrayAsMultiSelect<
         !selects &&
         ((resolved.const !== undefined && !deepEquals(resolved.const, value)) ||
           names(ownNot) ||
-          ((readsBranchNot || deepEquals(resolved.not, itemsSchema.not)) && names(resolved.not)));
+          (readsBranchNot && names(resolved.not)));
       const listed = !rejected && lists.every((values) => values.has(value) || holds(values));
       return { option, listed };
     });

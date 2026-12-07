@@ -2097,38 +2097,59 @@ describe('ArrayField', () => {
 
         expect(optionLabels()).toEqual(['{"lang":"en","region":"US"}', '{"lang":"fr","region":"US"}']);
       });
-      // Where the items' own `not` can't be read apart from a branch's, neither is read for an option whose branch merges
-      // them, and the own one alone is read for an option taking no branch
-      it.each<[string, RJSFSchema, RJSFSchema['$defs']]>([
-        ['has a sibling', { $ref: '#/$defs/Langs', title: 'Languages' }, {}],
+      // Where the items reach their own `not` through a `$ref` they keep, it can't be read apart from a branch's, so no
+      // `not` is read: `{"lang":"en"}` and `b`, which the validator rejects, are offered beside what it accepts. Under an
+      // `if` the empty field meets, the empty field's `not` is the merged one too
+      const required: RJSFSchema['if'] = { required: ['region'], properties: { region: { const: 'US' } } };
+      const sibling: RJSFSchema = { $ref: '#/$defs/Langs', title: 'Languages' };
+      const nested: RJSFSchema['$defs'] = { Other: { $id: 'https://example.com/other' } };
+      it.each<[string, RJSFSchema, RJSFSchema['$defs'], RJSFSchema['if']]>([
+        ['has a sibling, under an if reading the value', sibling, {}, required],
+        ['has a sibling, under an if: {}', sibling, {}, {}],
+        ['has a sibling, under an if: true', sibling, {}, true],
         [
-          'a nested $id keeps from following',
+          'a nested $id keeps from following, under an if reading the value',
           { $ref: '#/$defs/Langs' },
-          { Other: { $id: 'https://example.com/other' } },
+          nested,
+          required,
         ],
-      ])('offers each object option where the items reach their own not through a $ref that %s', (_, items, more) => {
-        const Langs: RJSFSchema = {
-          enum: [{ lang: 'en', region: 'US' }, { lang: 'en' }, { lang: 'fr', region: 'US' }],
-          not: { const: { lang: 'en' } },
-          if: { required: ['region'], properties: { region: { const: 'US' } } },
-          then: { not: { const: { region: 'US' } } },
-        };
-        createFormComponent({ schema: { ...langsOf(items), $defs: { ...$defs, Langs, ...more } } });
+        ['a nested $id keeps from following, under an if: {}', { $ref: '#/$defs/Langs' }, nested, {}],
+      ])(
+        'offers each object option where the items reach their own not through a $ref that %s',
+        (_, items, more, ifs) => {
+          const Langs: RJSFSchema = {
+            enum: [{ lang: 'en', region: 'US' }, { lang: 'en' }, { lang: 'fr', region: 'US' }],
+            not: { const: { lang: 'en' } },
+            if: ifs,
+            then: { not: { const: { region: 'US' } } },
+          };
+          createFormComponent({ schema: { ...langsOf(items), $defs: { ...$defs, Langs, ...more } } });
 
-        expect(optionLabels()).toEqual(['{"lang":"en","region":"US"}', '{"lang":"fr","region":"US"}']);
-      });
+          expect(optionLabels()).toEqual([
+            '{"lang":"en","region":"US"}',
+            '{"lang":"en"}',
+            '{"lang":"fr","region":"US"}',
+          ]);
+        },
+      );
       it.each<[string, RJSFSchema, RJSFSchema['$defs']]>([
         ['has a sibling', { $ref: '#/$defs/NotB', title: 'Languages' }, {}],
-        [
-          'a nested $id keeps from following',
-          { $ref: '#/$defs/NotB' },
-          { Other: { $id: 'https://example.com/other' } },
-        ],
+        ['a nested $id keeps from following', { $ref: '#/$defs/NotB' }, nested],
+      ])('offers the option the items own not names through a $ref that %s', (_, items, more) => {
+        const NotB: RJSFSchema = { type: 'string', enum: ['a', 'b'], not: { const: 'b' } };
+        createFormComponent({ schema: { ...langsOf(items), $defs: { ...$defs, NotB, ...more } } });
+
+        expect(optionLabels()).toEqual(['a', 'b']);
+      });
+      it.each<[string, RJSFSchema]>([
+        ['an if: true', { type: 'string', enum: ['a', 'b'], if: true, then: { not: { const: 'b' } } }],
+        ['an allOf', { type: 'string', enum: ['a', 'b'], allOf: [{ not: { const: 'b' } }] }],
       ])(
-        'offers no option the items own not names through a $ref that %s, where no branch adds one',
-        (_, items, more) => {
-          const NotB: RJSFSchema = { type: 'string', enum: ['a', 'b'], not: { const: 'b' } };
-          createFormComponent({ schema: { ...langsOf(items), $defs: { ...$defs, NotB, ...more } } });
+        'offers no option the not of %s names where the items keep a $ref with a sibling to a definition with no not of its own',
+        (_, NoNot) => {
+          createFormComponent({
+            schema: { ...langsOf({ $ref: '#/$defs/NoNot', title: 'Languages' }), $defs: { ...$defs, NoNot } },
+          });
 
           expect(optionLabels()).toEqual(['a']);
         },
