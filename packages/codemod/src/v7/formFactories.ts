@@ -124,7 +124,8 @@ export function themedFormState({ j, root, edits, forms, report }: TransformCont
 
 /**
  * A theme object for daisyUI or shadcn that sets `templates: generateTemplates()` and `widgets: generateWidgets()` gets
- * `classMap: generateClassMap()`, without which the form renders unstyled. A theme put together any other way is
+ * `classMap: generateClassMap()`, without which the form renders unstyled. One that builds either from a generator
+ * some other way, as `templates: { ...generateTemplates(), Foo }` does, and a theme put together any other way are
  * flagged.
  */
 export function classMap(context: TransformContext) {
@@ -178,9 +179,29 @@ function themeClassMap({ j, root, edits, report }: TransformContext, source: str
       (property): property is ObjectProperty => property.type === 'ObjectProperty' && keyOf(property) === key,
     )?.value;
   const flag = (line: number | undefined, note: string) => report({ slug: CLASS_MAP, status: 'flagged', line, note });
+  const fromGenerator = (node: unknown, local: string | undefined) =>
+    isCall(node, local) ||
+    (j.ObjectExpression.check(node) &&
+      node.properties.some((property) => j.SpreadElement.check(property) && isCall(property.argument, local)));
+  // A theme built on the package's own `generateTheme()` or `Theme` already has the class map
+  const baseTheme = exported('generateTheme');
+  const isOwnBase = (node: unknown) => isCall(node, baseTheme) || edits.text(node) === exported('Theme');
+  const isBase = (node: unknown): boolean =>
+    isOwnBase(node) ||
+    (j.Identifier.check(node) &&
+      root
+        .find(j.VariableDeclarator, { id: { name: node.name } })
+        .nodes()
+        .some(({ init }) => init != null && isOwnBase(init)));
   let found = false;
   root.find(j.ObjectExpression).forEach(({ node: object }) => {
-    if (!isCall(valueOf(object, 'templates'), templates) || !isCall(valueOf(object, 'widgets'), widgets)) {
+    const [ownTemplates, ownWidgets] = [valueOf(object, 'templates'), valueOf(object, 'widgets')];
+    const complete = isCall(ownTemplates, templates) && isCall(ownWidgets, widgets);
+    const spread = object.properties.some((property) => property.type === 'SpreadElement');
+    const onBase = object.properties.some((property) => j.SpreadElement.check(property) && isBase(property.argument));
+    // One built partly from a generator is a theme too; either kind spreading a base theme has its class map
+    const partial = fromGenerator(ownTemplates, templates) || fromGenerator(ownWidgets, widgets);
+    if (onBase || (!complete && !partial)) {
       return;
     }
     found = true;
@@ -189,7 +210,14 @@ function themeClassMap({ j, root, edits, report }: TransformContext, source: str
     if (object.properties.some((property) => keyOf(property) === 'classMap')) {
       return;
     }
-    if (object.properties.some((property) => property.type === 'SpreadElement')) {
+    if (!complete) {
+      flag(
+        line,
+        `add \`classMap: generateClassMap()\` from ${source}${spread ? ' unless a spread already carries one' : ''}`,
+      );
+      return;
+    }
+    if (spread) {
       flag(line, `add \`classMap: generateClassMap()\` from ${source} unless the spread already carries one`);
       return;
     }
@@ -206,7 +234,6 @@ function themeClassMap({ j, root, edits, report }: TransformContext, source: str
     report({ slug: CLASS_MAP, status: 'fixed', line });
   });
   const usesGenerator = isUsed(generator);
-  // A theme built on the package's own `generateTheme()` or `Theme` already has the class map
   const usesBase = ['generateTheme', 'Theme'].some((name) => isUsed(exported(name)));
   // A theme put together some other way than an object literal, such as across several statements
   if (!found && !usesGenerator && !usesBase) {

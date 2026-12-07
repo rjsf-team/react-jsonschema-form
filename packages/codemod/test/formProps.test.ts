@@ -350,6 +350,32 @@ describe('form-props', () => {
       ).toEqual(['possible form-ref-is-a-formref-handle', 'possible form-ref-is-a-formref-handle']);
     });
 
+    it('reports a Form handle stored by a state setter or a named ref callback as possible', () => {
+      expect(
+        statuses(
+          `${CORE}const [form, setForm] = useState(null);\n<Form ref={setForm} />;\nconst onRef = useCallback((f) => { inst = f; }, []);\n<Form ref={onRef} />;\nconst [el, setEl] = useState(null);\n<div ref={setEl} />;\nconst formRef = useRef(null);\n<Form ref={formRef} />;\n`,
+        ),
+      ).toEqual(['possible form-ref-is-a-formref-handle', 'possible form-ref-is-a-formref-handle']);
+    });
+
+    it('resolves a named ref callback in the scope it is passed in, a function declaration included', () => {
+      const source = `${CORE}function A() {\n  const onRef = useCallback((f) => { inst = f; }, []);\n  return <div ref={onRef} />;\n}\nfunction B() {\n  const onRef = useRef(null);\n  return <Form ref={onRef} />;\n}\nfunction save(f) { inst = f; }\n<Form ref={save} />;\n`;
+      expect(fix(source).entries).toEqual([{ slug: 'form-ref-is-a-formref-handle', status: 'possible', line: 11 }]);
+    });
+
+    it('reports a Form handle destructured off a ref inside another pattern, or behind a !, as possible', () => {
+      expect(
+        statuses(
+          `${CORE}function A(props: { formRef: RefObject<Form> }) {\n  const { formRef: { current: form } } = props;\n}\nconst r = useRef<Form>(null);\nconst { current: f } = r!;\n`,
+        ),
+      ).toEqual([
+        'fixed form-ref-is-a-formref-handle',
+        'possible form-ref-is-a-formref-handle',
+        'fixed form-ref-is-a-formref-handle',
+        'possible form-ref-is-a-formref-handle',
+      ]);
+    });
+
     it('reports a Form handle passed, returned, put in an object or passed as a prop as possible', () => {
       expect(
         statuses(
@@ -555,6 +581,25 @@ const h = ref.current && ok;
       expect(fix(source)).toEqual({ output: source, entries: [] });
     });
 
+    it('flags reads of a ref typed through an imported type beside a DOM ref of the same name', () => {
+      const source = `${CORE}import type { AppForm } from './types';\nfunction A() {\n  const ref = useRef<HTMLDivElement>(null);\n  return <div ref={ref} />;\n}\nfunction B() {\n  const ref = useRef<AppForm>(null);\n  save(ref.current.state.formData);\n  return <W ref={ref} onClick={ref.current.reset} />;\n}\n`;
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries.map(({ status, line }) => `${status} ${line}`)).toEqual(['flagged 9', 'flagged 10']);
+    });
+
+    it('flags a class extending Form, and the reads through a ref to it', () => {
+      const source = `${CORE}class MyForm extends Form<D> {}\nconst r = useRef<MyForm>(null);\n<MyForm ref={r} />;\nsave(r.current.state.formData);\nconst Other = class extends Form {};\nconst o = useRef<InstanceType<typeof Other>>(null);\nsave(o.current.state.formData);\n`;
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries.map(({ status, line }) => `${status} ${line}`)).toEqual([
+        'flagged 2',
+        'flagged 5',
+        'flagged 6',
+        'flagged 8',
+      ]);
+    });
+
     it('flags formData written through a call that gives back something it holds', () => {
       expect(
         statuses(
@@ -752,6 +797,12 @@ const h = ref.current && ok;
       [
         "import { Theme, generateWidgets } from '@rjsf/shadcn';\nexport const t = { ...Theme, widgets: { ...generateWidgets(), Foo } };\n",
       ],
+      [
+        "import { Theme, generateWidgets } from '@rjsf/shadcn';\nconst base = Theme;\nexport const t = { ...base, widgets: { ...generateWidgets(), Foo } };\n",
+      ],
+      [
+        "import { generateTemplates, generateTheme, generateWidgets } from '@rjsf/daisyui';\nexport const t = { ...generateTheme(), templates: generateTemplates(), widgets: generateWidgets() };\n",
+      ],
     ])('doesn’t flag a theme built on the package’s own generateTheme() or Theme: %j', (source) => {
       expect(fix(source)).toEqual({ output: source, entries: [] });
     });
@@ -783,6 +834,29 @@ const h = ref.current && ok;
       expect(
         statuses(
           "import { generateTemplates, generateWidgets } from '@rjsf/daisyui';\nconst a = { templates: generateTemplates(), widgets: generateWidgets() };\nconst b = { ...base, templates: generateTemplates(), widgets: generateWidgets() };\n",
+        ),
+      ).toEqual([
+        'fixed themes-from-generators-need-generate-class-map',
+        'flagged themes-from-generators-need-generate-class-map',
+      ]);
+    });
+
+    it('flags a theme built partly from a generator beside one it completes', () => {
+      expect(
+        statuses(
+          "import { generateTemplates, generateWidgets } from '@rjsf/daisyui';\nconst a = { templates: generateTemplates(), widgets: generateWidgets() };\nconst b = { templates: { ...generateTemplates(), Foo }, widgets: generateWidgets() };\nconst c = { widgets: generateWidgets() };\n",
+        ),
+      ).toEqual([
+        'fixed themes-from-generators-need-generate-class-map',
+        'flagged themes-from-generators-need-generate-class-map',
+        'flagged themes-from-generators-need-generate-class-map',
+      ]);
+    });
+
+    it('flags a theme spreading something other than a base theme and built partly from a generator', () => {
+      expect(
+        statuses(
+          "import { generateTemplates, generateTheme, generateWidgets } from '@rjsf/daisyui';\nconst base = generateTheme();\nconst a = { templates: generateTemplates(), widgets: generateWidgets() };\nconst b = { ...other, templates: { ...generateTemplates(), Foo }, widgets: generateWidgets() };\nconst c = { ...base, templates: { ...generateTemplates(), Foo } };\n",
         ),
       ).toEqual([
         'fixed themes-from-generators-need-generate-class-map',
