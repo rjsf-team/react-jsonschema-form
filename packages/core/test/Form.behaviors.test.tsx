@@ -1801,20 +1801,31 @@ describe('omitExtraData on submit', () => {
   const aDep: RJSFSchema = {
     oneOf: [{ properties: { a: { enum: ['1'] }, b: text } }, { properties: { a: { enum: ['2'] }, c: text } }],
   };
-  it.each<[string, string, ValidatorType, boolean]>([
-    ['dependencies', 'inline', validator, false],
-    ['dependentSchemas', 'inline', validator2020, false],
-    ['dependencies', 'through $ref', validator, true],
-    ['dependentSchemas', 'through $ref', validator2020, true],
-  ])(
+  const aDepHoldings: [string, RJSFSchema][] = [
+    ['inline', aDep],
+    ['through $ref', { $ref: '#/definitions/aDep' }],
+    ['in an allOf', { allOf: [aDep] }],
+    ['in an allOf through $ref', { allOf: [{ $ref: '#/definitions/aDep' }] }],
+    ['through a $ref to an allOf', { $ref: '#/definitions/aDepAll' }],
+  ];
+  it.each(
+    (
+      [
+        ['dependencies', validator],
+        ['dependentSchemas', validator2020],
+      ] as const
+    ).flatMap(([keyword, formValidator]) =>
+      aDepHoldings.map(([holding, entry]) => [keyword, holding, formValidator, entry] as const),
+    ),
+  )(
     'keeps the key a %s oneOf (%s) is keyed on under liveOmit where the object declares no properties, so the field it shows stays',
-    async (keyword, _holding, formValidator, byRef) => {
+    async (keyword, _holding, formValidator, entry) => {
       const { node, onSubmit, onError } = createFormComponent(
         {
           schema: {
             type: 'object',
-            definitions: { aDep },
-            [keyword]: { a: byRef ? { $ref: '#/definitions/aDep' } : aDep },
+            definitions: { aDep, aDepAll: { allOf: [{ $ref: '#/definitions/aDep' }] } },
+            [keyword]: { a: entry },
           },
           initialFormData: { a: '1', b: 'x' },
           omitExtraData: true,

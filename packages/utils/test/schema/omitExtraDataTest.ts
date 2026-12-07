@@ -2791,23 +2791,31 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           { properties: { a: { enum: ['2'] }, c: { type: 'string' } } },
         ],
       };
+      // Each way the validator applies the `oneOf` to the entry's data: as the entry, through its `$ref`, as an
+      // `allOf` member of it, and nested combinations of both
+      const aDepHoldings: [string, RJSFSchema][] = [
+        ['inline', aDep],
+        ['through $ref', { $ref: '#/definitions/aDep' }],
+        ['in an allOf', { allOf: [aDep] }],
+        ['in an allOf through $ref', { allOf: [{ $ref: '#/definitions/aDep' }] }],
+        ['through a $ref to an allOf', { $ref: '#/definitions/aDepAll' }],
+      ];
       it.each(
         DEPENDENCY_SPELLINGS.flatMap(([name, spell]) =>
           [false, true].flatMap((closed) =>
-            [false, true].map(
-              (byRef) =>
-                [name, byRef ? 'through $ref' : 'inline', closed ? 'closed' : 'open', spell, closed, byRef] as const,
+            aDepHoldings.map(
+              ([holding, entry]) => [name, holding, closed ? 'closed' : 'open', spell, closed, entry] as const,
             ),
           ),
         ),
       )(
         'keeps the key a oneOf an entry holds is keyed on, which only the chosen option declares (%s, %s, %s)',
-        (_, _holding, _closing, spell, closed, byRef) => {
+        (_, _holding, _closing, spell, closed, entry) => {
           const schema: RJSFSchema = spell({
             type: 'object',
-            definitions: { aDep },
+            definitions: { aDep, aDepAll: { allOf: [{ $ref: '#/definitions/aDep' }] } },
             ...(closed ? { additionalProperties: false } : {}),
-            dependencies: { a: byRef ? { $ref: '#/definitions/aDep' } : aDep },
+            dependencies: { a: entry },
           });
           const formData = { a: '1', b: 'x', z: 1 };
           const result = omitExtraData({ validator: miniValidator() }, schema, schema, formData);
