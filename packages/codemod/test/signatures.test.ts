@@ -440,6 +440,13 @@ describe('report lines', () => {
     expect(entries.map(({ transform, line }) => `${transform} ${line}`)).toEqual(['form-props 5', 'signatures 8']);
   });
 
+  it('orders entries by line across transforms', () => {
+    const source =
+      "import Form from '@rjsf/core';\nimport { mergeObjects } from '@rjsf/utils';\nmergeObjects(x, y);\nconst a = <Form liveValidate={false} />;\n";
+    const { entries } = transformSource(source, { file: 'App.tsx' });
+    expect(entries.map(({ transform, line }) => `${transform} ${line}`)).toEqual(['signatures 3', 'form-props 4']);
+  });
+
   it.each([
     ['a lone \\r', '\r'],
     ['a U+2028 in a string', '\n', "const t = '\u2028';\n"],
