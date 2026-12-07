@@ -377,7 +377,7 @@ function ArrayAsMultiSelect<
     const walked: { followsRefs?: boolean } = {};
     // A local pointer, as written; one percent-encoded, or not local, names no definition
     const definitionOf = (ref: unknown) => {
-      if (typeof ref !== 'string' || !ref.startsWith('#/')) {
+      if (typeof ref !== 'string' || !ref.startsWith('#/') || ref.includes('%')) {
         return undefined;
       }
       walked.followsRefs ??= !nestedId(registry.rootSchema);

@@ -2080,6 +2080,16 @@ describe('ArrayField', () => {
 
         expect(optionLabels()).toEqual(['a']);
       });
+      it('offers the option a not of a percent-encoded $ref names, which the validator decodes', () => {
+        createFormComponent({
+          schema: {
+            ...langsOf({ type: 'string', enum: ['a', 'b'], not: { $ref: '#/$defs/A%20B' } }),
+            $defs: { ...$defs, 'A B': { const: 'a' }, 'A%20B': { const: 'b' } },
+          },
+        });
+
+        expect(optionLabels()).toEqual(['a', 'b']);
+      });
       it('offers no object option a not of an enum names by an equal object', () => {
         createFormComponent({ schema: langsOf({ enum: [{ k: 'a' }, { k: 'b' }], not: { enum: [{ k: 'b' }] } }) });
 
@@ -2096,6 +2106,21 @@ describe('ArrayField', () => {
         });
 
         expect(optionLabels()).toEqual(['{"lang":"en","region":"US"}', '{"lang":"fr","region":"US"}']);
+      });
+      // shortcut: a known limit offering less than the validator, which accepts every option here: `retrieveSchema()`
+      // deep-merges the `not`s a branch and a `dependencies` entry add into a constant neither wrote (#6085), so
+      // `{"lang":"en","region":"US"}` is left out. Update this once #6085 or #6105 reads them apart
+      it('leaves out the object option two added nots merge into a constant naming (#6085)', () => {
+        createFormComponent({
+          schema: langsOf({
+            enum: [{ lang: 'en', region: 'US' }, { lang: 'en' }, { lang: 'fr', region: 'US' }],
+            if: { required: ['region'], properties: { region: { const: 'US' } } },
+            then: { not: { const: { lang: 'en' } } },
+            dependencies: { region: { not: { const: { region: 'US' } } } },
+          }),
+        });
+
+        expect(optionLabels()).toEqual(['{"lang":"en"}', '{"lang":"fr","region":"US"}']);
       });
       // Where the items reach their own `not` through a `$ref` they keep, it can't be read apart from a branch's, so no
       // `not` is read: `{"lang":"en"}` and `b`, which the validator rejects, are offered beside what it accepts. Under an
