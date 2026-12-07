@@ -1920,20 +1920,72 @@ describe('ArrayField', () => {
           { langs: { 'ui:enumDisabled': undefined, items: { 'ui:enumDisabled': ['a'] } } },
           ['a'],
         ],
+        ['an items function', { langs: { items: () => ({ 'ui:enumDisabled': ['a'] }) } }, ['a']],
+        ['the first entry of an items list', { langs: { items: [{ 'ui:enumDisabled': ['a'] }] } }, ['a']],
+        [
+          'the array where an items function returns null',
+          { langs: { 'ui:enumDisabled': ['b'], items: () => null } },
+          ['b'],
+        ],
       ])('disables the options %s names', (_, uiSchema, disabled) => {
         createFormComponent({ schema: langsOf({ $ref: '#/$defs/Abc' }), uiSchema });
         const options = Array.from(screen.getByRole('listbox').querySelectorAll('option'));
 
         expect(options.filter((option) => option.disabled).map((option) => option.textContent)).toEqual(disabled);
       });
-      it('disables the checkboxes the items uiSchema names', () => {
+      // The array's `ui:enumDisabled` reaches the widget whatever the items uiSchema is, so its labels show the fallback
+      it('labels the options as the array names them where an items function returns null', () => {
         createFormComponent({
           schema: langsOf({ $ref: '#/$defs/Abc' }),
-          uiSchema: { langs: { 'ui:widget': 'checkboxes', items: { 'ui:enumDisabled': ['a'] } } },
+          uiSchema: { langs: { 'ui:enumNames': ['A', 'B', 'C'], items: () => null } },
+        });
+
+        expect(optionLabels()).toEqual(['A', 'B', 'C']);
+      });
+      it.each<[string, UiSchema['items']]>([
+        ['the items uiSchema', { 'ui:enumDisabled': ['a'] }],
+        ['an items function', () => ({ 'ui:enumDisabled': ['a'] })],
+      ])('disables the checkboxes %s names', (_, items) => {
+        createFormComponent({
+          schema: langsOf({ $ref: '#/$defs/Abc' }),
+          uiSchema: { langs: { 'ui:widget': 'checkboxes', items } },
         });
 
         expect(screen.getByLabelText('a')).toBeDisabled();
         expect(screen.getByLabelText('b')).toBeEnabled();
+      });
+      it('calls an items function once, with no item, however often the selection changes', async () => {
+        const items = vi.fn(() => ({ 'ui:enumDisabled': ['a'] }));
+        const formContext = { locale: 'en' };
+        createFormComponent({ schema: langsOf({ $ref: '#/$defs/Abc' }), uiSchema: { langs: { items } }, formContext });
+
+        await user.selectOptions(screen.getByRole('listbox'), ['b', 'c']);
+
+        expect(items.mock.calls).toEqual([[undefined, 0, formContext]]);
+      });
+      it('calls an items function again once the form context changes', () => {
+        const items = (_: unknown, __: number, context: { off: string[] }) => ({ 'ui:enumDisabled': context.off });
+        const props = { schema: langsOf({ $ref: '#/$defs/Abc' }), uiSchema: { langs: { items } } };
+        const { rerender } = createFormComponent({ ...props, formContext: { off: ['a'] } });
+
+        rerender({ ...props, formContext: { off: ['b'] } });
+
+        const disabled = Array.from(screen.getByRole('listbox').querySelectorAll('option:disabled'));
+        expect(disabled.map((option) => option.textContent)).toEqual(['b']);
+      });
+      it('logs an items function that throws with no item, and disables nothing', () => {
+        const consoleErrorStub = vi.spyOn(console, 'error').mockImplementation(noop);
+        createFormComponent({
+          schema: langsOf({ $ref: '#/$defs/Abc' }),
+          uiSchema: { langs: { items: (item: string) => ({ 'ui:enumDisabled': [item.trim()] }) } },
+        });
+
+        expect(consoleErrorStub).toHaveBeenLastCalledWith(
+          'Error executing dynamic uiSchema.items function for langs[0]:',
+          expect.any(Error),
+        );
+        expect(screen.getByRole('listbox').querySelectorAll('option:disabled')).toHaveLength(0);
+        consoleErrorStub.mockRestore();
       });
       // Each item is checked against the items schema with its own value, never the array's, so an option is offered
       // where the items schema resolved for it as the item's value still lists it (#6044)
@@ -2297,11 +2349,11 @@ describe('ArrayField', () => {
 
         expect(optionLabels()).toEqual(['{"v":1}', '{"v":3}']);
       });
-      it('groups the options as the items uiSchema names them', () => {
-        createFormComponent({
-          schema: langsOf({ $ref: '#/$defs/Abc' }),
-          uiSchema: { langs: { items: { 'ui:options': { optgroups: { First: ['a', 'b'] } } } } },
-        });
+      it.each<[string, UiSchema['items']]>([
+        ['the items uiSchema', { 'ui:options': { optgroups: { First: ['a', 'b'] } } }],
+        ['an items function', () => ({ 'ui:options': { optgroups: { First: ['a', 'b'] } } })],
+      ])('groups the options as %s names them', (_, items) => {
+        createFormComponent({ schema: langsOf({ $ref: '#/$defs/Abc' }), uiSchema: { langs: { items } } });
 
         expect(screen.getByRole('group', { name: 'First' }).querySelectorAll('option')).toHaveLength(2);
       });
