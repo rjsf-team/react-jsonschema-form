@@ -9263,6 +9263,51 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           };
           expect(getDefaultFormState(context, { schema: rootOf(field) })).toStrictEqual({});
         });
+        const constObject: RJSFSchema = {
+          type: 'object',
+          const: { k: 'a' },
+          properties: { k: { type: 'string' } },
+          if: { properties: { k: { const: 'a' } } },
+          then: { properties: { extra: { type: 'string', default: 'E' } } },
+        };
+        const constArray: RJSFSchema = {
+          type: 'array',
+          items: { type: 'number' },
+          const: [1],
+          if: { type: 'array' },
+          then: { minItems: 1, items: { default: 7 } },
+        };
+        it.each<[string, RJSFSchema, unknown]>([
+          ['an object field as a required property', rootOf(constObject), { x: { extra: 'E' } }],
+          ['an object field as an optional property', rootOf(constObject, false), { x: { extra: 'E' } }],
+          ['an object field at the root', constObject, { extra: 'E' }],
+          ['an array field as a required property', rootOf(constArray), { x: [7] }],
+          [
+            'an object field as a required property whose option',
+            rootOf({
+              type: 'object',
+              properties: { k: { type: 'string' } },
+              oneOf: [
+                {
+                  const: { k: 'a' },
+                  if: { properties: { k: { const: 'a' } } },
+                  then: { properties: { e: { default: 'E' } } },
+                },
+                { properties: { z: { type: 'string' } } },
+              ],
+            }),
+            { x: { e: 'E' } },
+          ],
+        ])(
+          'checks the if of %s its const lists against the {} or [] its fill gives it (#6055)',
+          (_, schema, expected) => {
+            const context = {
+              validator: testValidator,
+              defaultFormStateBehavior: { constAsDefaults: 'never' as const },
+            };
+            expect(getDefaultFormState(context, { schema })).toStrictEqual(expected);
+          },
+        );
         it('gives the if of an option within an option the type the option around it declares, so it takes neither branch', () => {
           const context = { validator: testValidator };
           const conditional: RJSFSchema = { if: { type: 'object' }, else: { const: 3 } };

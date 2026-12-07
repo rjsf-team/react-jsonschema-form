@@ -1526,10 +1526,15 @@ function foldField<T, S extends StrictRJSFSchema, F extends FormContextType>(
       // again. A `null` was checked as itself, so a fill that puts `{}` over it is checked again. The plans decide
       // alike for data equal to it, as the data of an edit is once it holds the defaults. Data that differs is handed
       // to the next pass as a copy of the one the comparison built, which shares with this pass's data what the two
-      // hold alike, and which the fill owns, so the next pass's plans reuse the checks made against it here
+      // hold alike, and which the fill owns, so the next pass's plans reuse the checks made against it here. A field
+      // that held no value checks a `{}` its fill gives it too, such as an object listed by its `const`
       const plannedFor: unknown = pass.depData === undefined ? {} : pass.depData;
       const shared = replaceEqualDeep(plannedFor, filled === undefined ? {} : filled);
-      const redecides = shared !== plannedFor;
+      const redecides =
+        shared !== plannedFor ||
+        (filled !== undefined &&
+          pass.depData === undefined &&
+          pass.readers.some(({ checked }) => checked.some(({ noValue }) => noValue === true)));
       const next = redecides ? ownedDepData(shared, fixed) : shared;
       const depData = filled === undefined || filled === null ? filled : next;
       const decisionsKey = keyOfDecisions(decisionsOf(pass.readers, depData, redecides));

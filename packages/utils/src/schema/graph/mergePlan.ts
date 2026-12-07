@@ -1019,7 +1019,9 @@ export function conjunctionOf<S extends StrictRJSFSchema>(
 export interface DeclaredTypes {
   /** `undefined` where none declares a `type` */
   readonly types: readonly string[] | undefined;
-  /** For a field naming no `type`, the types of the values its `const` or `enum` allows, read where it is an option */
+  /** For a field naming no `type`, the types of the values its first `const` or `enum` allows, read where it is an
+   * option
+   */
   readonly guessed?: readonly string[];
   /** Whether a `const`, an `enum` or a list of options each listed by its own `const` or `enum` lists the field's
    * values, set only where one does
