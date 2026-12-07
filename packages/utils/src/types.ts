@@ -365,8 +365,8 @@ export type SchemaFieldPath = string | FieldPathList;
 export interface FormFieldState<S extends StrictRJSFSchema = RJSFSchema> {
   /** The index of the option the field at `fieldPath` shows among its `options`, each retrieved for `formData`, -1 for
    * none. An index past them says the field shows an option outside them, as a custom field's own, whose data the
-   * schema doesn't describe: the defaults then fold no option into the field, and `omitExtraData()` keeps its data as
-   * it is
+   * schema doesn't describe: the defaults then fold no option into the field and `omitExtraData()` keeps its data as
+   * it is, while the `ui:required` walk, which checks the data as validation does, follows the listed option it matches
    */
   selectedOption(fieldPath: FieldPath, options: S[], formData: unknown, discriminator?: string): number;
   /** Whether the user expanded the collapsed `$ref` cycle at `fieldPath` */

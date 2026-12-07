@@ -448,7 +448,7 @@ export default function fieldShownOption<
 
 /** `fieldShownOption()`, and whether `fieldState` says the field shows an option outside the `options` it renders, as
  * the index past them does that a custom field showing an option of its own is stored under. The form can't describe
- * such a field's data, so it leaves it to the field: nothing is filled, required or omitted in it by the options. The
+ * such a field's data, so it leaves it to the field: nothing is filled or omitted in it by the options. The
  * `fieldState` is asked once for both
  *
  * @param context - The `SchemaContext` the options are retrieved in

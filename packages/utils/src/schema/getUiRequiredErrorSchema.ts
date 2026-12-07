@@ -94,11 +94,14 @@ function resolveSelectedBranch<T, S extends StrictRJSFSchema, F extends FormCont
   // the options it shows
   const empty = emptySchema<S>();
   const shownOptions = options.map((option) => (isObject(option) ? option : empty));
-  const shownIndex = fieldState
-    ? fieldState.selectedOption(fieldPathFromList(path), shownOptions, formData, discriminator)
-    : getClosestMatchingOption<unknown, S, F>(schemaContext, rootSchema, formData, options, -1, discriminator);
-  // A `fieldState` is a caller's to implement, so an index naming none of the options is none shown
-  const index = shownIndex < shownOptions.length ? shownIndex : -1;
+  const stated = fieldState?.selectedOption(fieldPathFromList(path), shownOptions, formData, discriminator);
+  // An index past the options says the field shows one outside them, see `FormFieldState`. The form leaves that
+  // field's data to it but still checks the data, so the walk follows the listed option the data matches, as validation
+  // checks it against the schema
+  const index =
+    stated === undefined || stated >= shownOptions.length
+      ? getClosestMatchingOption<unknown, S, F>(schemaContext, rootSchema, formData, options, -1, discriminator)
+      : stated;
   const option = index >= 0 ? shownOptions[index] : empty;
   const optionsUiSchema = mergeOptionDefinitions<T, S, F>(
     options.map(definitionRef),

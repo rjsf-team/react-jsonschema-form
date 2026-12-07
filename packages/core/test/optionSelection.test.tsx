@@ -3786,6 +3786,29 @@ describe('option selection as form state', () => {
       expect(logged[0]).toContain('field "root_{}" ({}) renders an option');
     });
 
+    // The form leaves the field's data alone, but still checks it: ui:required, as validation, by the listed option the
+    // data matches
+    it('checks a ui:required property it renders by the listed option the data matches', async () => {
+      const sharing: RJSFSchema = { title: 'X', properties: { x: { type: 'string' }, e: { type: 'string' } } };
+      function Sharing(props: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(() => [sharing, props.options[1]], [props.options]);
+        return <MultiSchemaField {...props} options={options} />;
+      }
+      const { node, onSubmit } = createFormComponent({
+        schema: listOf('required'),
+        uiSchema: { required: { x: { 'ui:required': true } } },
+        fields: { OneOfField: Sharing },
+        initialFormData: { required: { e: 'q' } },
+        noHtml5Validate: true,
+      });
+      await user.clear(elementOf(node, '#root_required_x'));
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(errorListMessages(node)).toEqual([".required.x must have required property 'x'"]);
+    });
+
     it('keeps what the user types into it under liveOmit (#6001)', async () => {
       const { node, onChange } = createFormComponent({
         schema: listOf('typed'),

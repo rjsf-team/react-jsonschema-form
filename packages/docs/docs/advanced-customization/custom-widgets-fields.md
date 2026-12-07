@@ -493,7 +493,7 @@ Where the data matches none of them, it fills the defaults of the option `getClo
 While the field shows an option it adds to them, the form leaves the field's data to the field: it fills no listed option's defaults into it, and `omitExtraData` keeps it as it is.
 A switch from that option to another leaves the data the field sends for it.
 Two things stay from before the field showed that option: a default the first render filled under the listed option the data matched, until the user switches to another option, and the data of a listed option the user switched away from.
-Validation still runs against the schema, which doesn't describe the added option.
+Validation still runs against the schema, which doesn't describe the added option, and `ui:required` is checked by the listed option the data matches.
 In development the form logs a warning naming the field and the option.
 To have the form fill and omit inside the option too, list it in the schema the form is given.
 
