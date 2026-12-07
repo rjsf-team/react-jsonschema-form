@@ -3944,6 +3944,36 @@ describe('option selection as form state', () => {
       expect(onChange.mock.lastCall?.[0].formData).toEqual({ translated: { y: 'abc' } });
     });
 
+    // The form fills no default into a value the user's switch left absent, even as a new schema fills the defaults again
+    it('fills no listed default into one the user picks that holds no data', async () => {
+      const other: RJSFSchema = { type: 'string', title: 'Other' };
+      function Adding(props: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(() => [...props.options, other], [props.options]);
+        return <MultiSchemaField {...props} options={options} />;
+      }
+      const schema = (): RJSFSchema => ({
+        type: 'object',
+        properties: {
+          empty: {
+            anyOf: [
+              { type: 'string', title: 'A', default: 'dx' },
+              { type: 'number', title: 'B' },
+            ],
+          },
+        },
+      });
+      const { node, rerender, getFormData } = createFormComponent({
+        schema: schema(),
+        fields: { AnyOfField: Adding },
+      });
+      await user.selectOptions(selectOf(node, 'root_empty__anyof_select'), 'Other');
+
+      rerender({ schema: schema(), fields: { AnyOfField: Adding } });
+
+      expect(getFormData()).toEqual({});
+      expect(selectOf(node, 'root_empty__anyof_select').selectedOptions[0]).toHaveTextContent('Other');
+    });
+
     it('shares the selection of relabelled copies where only titles tell the options apart', async () => {
       function Relabelling(props: FieldProps & { options: RJSFSchema[] }) {
         const options = useMemo(
