@@ -256,6 +256,22 @@ describe('field-path', () => {
     );
   });
 
+  it('adds the value import after a block comment that starts on the type import’s line and runs on', () => {
+    const { output } = fix(
+      "import type { FieldProps } from '@rjsf/utils'; /* a\n b */\nfunction F({ fieldPathId }: FieldProps) {\n  return fieldPathId.path.join('.');\n}\n",
+    );
+    expect(output).toContain("/* a\n b */\nimport { fieldPathToList } from '@rjsf/utils';\n");
+  });
+
+  it('adds the value import straight after a type import that code follows on its line', () => {
+    const { output } = fix(
+      "import type { FieldProps } from '@rjsf/utils'; const css = `\na`;\nfunction F({ fieldPathId }: FieldProps) {\n  return fieldPathId.path.join('.');\n}\n",
+    );
+    expect(output).toContain(
+      "import type { FieldProps } from '@rjsf/utils'; import { fieldPathToList } from '@rjsf/utils'; const css = `\na`;\n",
+    );
+  });
+
   it.each([
     ['with a default', 'function F(props: FieldProps = defaults) {\n  return props.fieldPathId.$id;\n}\n'],
     ['behind satisfies', 'const F = (props: FieldProps) => (props satisfies FieldProps).fieldPathId.$id;\n'],
@@ -447,13 +463,183 @@ describe('field-path', () => {
     expect(fix(source)).toEqual({ output: source, entries: [] });
   });
 
+  it.each([
+    ['renamed in the destructure', '{ fieldPathId, onChange: change }', 'change'],
+    ['held in a variable', 'props', 'props.onChange && change', 'const change = props.onChange;\n  '],
+  ])('rewrites .path passed to the onChange prop %s', (_, params, call, setup = '') => {
+    const callee = call.split(' && ').at(-1);
+    const read = params === 'props' ? 'props.fieldPathId.path' : 'fieldPathId.path';
+    const source = `${utils('FieldProps')}function F(${params}: FieldProps) {\n  ${setup}return <input onChange={(e) => ${callee}(e.target.value, ${read})} />;\n}\n`;
+    expect(fix(source).output).toContain(`${callee}(e.target.value, ${read.replace('fieldPathId.path', 'fieldPath')})`);
+  });
+
+  it('rewrites .path passed to a function the file declares that doesn’t call onChange', () => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId }: FieldProps) {\n  const label = (p) => p.join('.');\n  return label(fieldPathId.path);\n}\n`;
+    expect(fix(source).output).toContain('return label(fieldPathToList(fieldPath));');
+  });
+
+  it('flags .path passed to a function the file declares, which may hand it to onChange', () => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId, onChange }: FieldProps) {\n  const emit = (v, p) => onChange(v, p);\n  return <input onChange={(e) => emit(e.target.value, fieldPathId.path)} />;\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it.each([
+    [
+      'inside an argument',
+      `function F({ fieldPathId, onChange }: FieldProps) {\n  const emit = (v, p) => onChange(v, p);\n  return emit(1, [...fieldPathId.path, 'x']);\n}\n`,
+    ],
+    [
+      'to a class method',
+      `import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  emit(p) {\n    this.props.onChange(1, p);\n  }\n  render() {\n    return this.emit(this.props.fieldPathId.path);\n  }\n}\n`,
+    ],
+    [
+      'to a class method, through another',
+      `import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  update(p) {\n    this.props.onChange(1, p);\n  }\n  emit(p) {\n    this.update(p);\n  }\n  render() {\n    return this.emit(this.props.fieldPathId.path);\n  }\n}\n`,
+    ],
+    [
+      'to a function useCallback() wraps',
+      `import { useCallback } from 'react';\nfunction F({ fieldPathId, onChange }: FieldProps) {\n  const emit = useCallback((v, p) => onChange(v, p), [onChange]);\n  return emit(1, fieldPathId.path);\n}\n`,
+    ],
+    [
+      'in a variable to a function',
+      `function F({ fieldPathId, onChange }: FieldProps) {\n  const emit = (v, p) => onChange(v, p);\n  const p = fieldPathId.path;\n  return emit(1, p);\n}\n`,
+    ],
+  ])('flags .path passed %s that may hand it to onChange', (_, body) => {
+    const source = `${utils('FieldProps')}${body}`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it('leaves an onChange handed what a helper returns, though the helper reads the errorSchema prop', () => {
+    const source = `${utils('FieldProps')}function F({ onChange, fieldPath, errorSchema, formData }: FieldProps) {\n  const check = (d) => (errorSchema ? d : d);\n  const next = check(formData);\n  onChange(1, fieldPath, next);\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [] });
+  });
+
+  it('flags an onChange handed a variable built from the errorSchema prop', () => {
+    const source = `${utils('FieldProps')}function F({ onChange, fieldPath, errorSchema }: FieldProps) {\n  const next = { ...errorSchema, x: { __errors: ['bad'] } };\n  onChange(1, fieldPath, next);\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: ['flagged onchange-error-schema-is-the-field-own-errors'] });
+  });
+
+  it.each([
+    ['after it', '({ id, fieldPathId }', '({ id }'],
+    ['before it', '({ fieldPathId, id, children }', '({ id, children }'],
+  ])('uses the id a FieldTemplate already destructures, %s, for fieldPathId.$id', (_, pattern, rewritten) => {
+    const source = `${utils('FieldTemplateProps')}const T = ${pattern}: FieldTemplateProps) => <i id={id} data-p={fieldPathId.$id} />;\n`;
+    expect(fix(source)).toEqual({
+      output: source.replace(pattern, rewritten).replace('fieldPathId.$id', 'id'),
+      entries: [`fixed ${SLUG}`],
+    });
+  });
+
+  it('uses a FieldTemplate’s own id where an inner id shadows it only beside a read that becomes fieldPath', () => {
+    const source = `${utils('FieldTemplateProps')}const T = ({ id, fieldPathId }: FieldTemplateProps) => <i a={fieldPathId.$id} b={((id) => fieldPathId.path)(1)} />;\n`;
+    expect(fix(source).entries).toEqual([`fixed ${SLUG}`, `fixed ${SLUG}`]);
+  });
+
+  it.each([['push(x)'], ['splice(0, 1)'], ['sort()']])('flags .path.%s, which would change a copy', (call) => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId }: FieldProps) {\n  fieldPathId.path.${call};\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it.each([['p.push(x)'], ["p[0] = 'x'"]])('flags .path stored in a variable that is then written by %s', (write) => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId }: FieldProps) {\n  const p = fieldPathId.path;\n  ${write};\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it('rewrites .path stored in a variable that is only read', () => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId }: FieldProps) {\n  const p = fieldPathId.path;\n  return p.slice(1);\n}\n`;
+    expect(fix(source).output).toContain('const p = fieldPathToList(fieldPath);');
+  });
+
+  it('rewrites a .path call that doesn’t change the list', () => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId }: FieldProps) {\n  return fieldPathId.path.slice(1);\n}\n`;
+    expect(fix(source).output).toContain('return fieldPathToList(fieldPath).slice(1);');
+  });
+
+  it('flags a plain class’s constructor argument, which isn’t a component’s props', () => {
+    const source = `${utils('FieldProps')}class Change {\n  constructor(event) {\n    this.id = event.fieldPathId.$id;\n  }\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it('flags .path on an unbound props, whose component can’t be told', () => {
+    const source = `${utils('FieldProps')}const read = (p: FieldProps) => props.fieldPathId.path.join('.');\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
   it('leaves an onChange outside a known field alone', () => {
     const source = `${CORE}<Form onChange={(e) => props.onChange(e.formData, path, e.errorSchema)} />;\n`;
     expect(fix(source)).toEqual({ output: source, entries: [] });
   });
 
+  it.each([
+    ['this.props behind as', '(this.props as ObjectFieldTemplateProps).fieldPathId.path'],
+    ['const { props } = this', '(() => { const { props } = this; return props.fieldPathId.path; })()'],
+  ])('takes the kind of a class whose props are read through %s, not of a typed function around it', (_, read) => {
+    const source = `${utils('ObjectFieldTemplateProps', 'FieldProps')}import { Component } from 'react';\nclass T extends Component<ObjectFieldTemplateProps> {\n  render() {\n    const Row = (p: FieldProps) => <i>{${read}.join('.')}</i>;\n    return <Row />;\n  }\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it('takes the kind of the function whose props a variable is set from behind a cast', () => {
+    const source = `${utils('ObjectFieldTemplateProps', 'FieldProps')}function T(props: ObjectFieldTemplateProps) {\n  const Row = (p: FieldProps) => { const { fieldPathId } = props!; return <i>{fieldPathId.path.join('.')}</i>; };\n  return <Row />;\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it.each([
+    ["another object's", '', 'formContext.onChange(1, fieldPathId.path)'],
+    ["a helper parameter's", '', 'const emit = (onChange) => onChange(1, fieldPathId.path)'],
+    ['an imported', "import { onChange } from './bus';\n", 'onChange(1, fieldPathId.path)'],
+  ])("flags .path passed to %s onChange, which isn't the prop", (_, imports, call) => {
+    const source = `${utils('FieldProps')}${imports}function F({ fieldPathId, formContext }: FieldProps) {\n  ${call};\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it('rewrites .path passed to the onChange prop destructured with a default', () => {
+    const { output } = fix(
+      `${utils('FieldProps')}const F = ({ fieldPathId, onChange = () => {} }: FieldProps) => onChange(1, fieldPathId.path);\n`,
+    );
+    expect(output).toBe(
+      `${utils('FieldProps')}const F = ({ fieldPath, onChange = () => {} }: FieldProps) => onChange(1, fieldPath);\n`,
+    );
+  });
+
+  it.each([
+    ['an array pattern', '[props.fieldPathId.$id] = ["x"]'],
+    ['an object pattern', '({ a: props.fieldPathId.$id } = { a: "x" })'],
+    ['a for...of', 'for (props.fieldPathId.$id of ["x"]);'],
+  ])('flags a fieldPathId member written through %s', (_, write) => {
+    const source = `${utils('FieldProps')}function F(props: FieldProps) {\n  ${write};\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it('rewrites .path in a field registered as memo() of a component declared apart', () => {
+    const before =
+      "import { memo } from 'react';\nconst F = ({ fieldPathId, onChange }) => onChange(1, fieldPathId.path);\nconst fields = { f: memo(F) };\n";
+    expect(fix(`${CORE}${before}`).output).toBe(
+      `${CORE}${before.replace('fieldPathId, ', 'fieldPath, ').replace('fieldPathId.path', 'fieldPath')}`,
+    );
+  });
+
+  it('flags a write into .path, which fieldPathToList() would make into a write to a copy', () => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId }: FieldProps) {\n  fieldPathId.path[0] = 'x';\n  return null;\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it('flags .path on a function parameter registered as a field, which is the component, not its props', () => {
+    const source = `${CORE}${utils('FieldProps')}function withField(Custom) {\n  console.log(Custom.fieldPathId.path);\n  return <Form fields={{ custom: Custom }} />;\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
   it('leaves a file without @rjsf imports alone', () => {
     const source = 'const T = (props) => props.fieldPathId.$id;\n';
     expect(fix(source)).toEqual({ output: source, entries: [] });
+  });
+
+  it('gives its line from its node, after form-props joined that line to the one above', () => {
+    const source = `${CORE}const a = <Form\n  liveValidate={false}\n  liveOmit={false} onChange={(e) => e.fieldPathId} />;\n`;
+    const { entries } = transformSource(source, { file: 'App.tsx' });
+    expect(entries.map(({ transform, line }) => `${transform} ${line}`)).toEqual([
+      'form-props 3',
+      'form-props 4',
+      'field-path 4',
+    ]);
   });
 });

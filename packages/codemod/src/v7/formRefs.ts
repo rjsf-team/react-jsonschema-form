@@ -26,7 +26,7 @@ const DEPS_AT = new Map([
 ]);
 
 /** Array, Map and Set methods that change what they are called on, so a call of one under `formData` is a write */
-const MUTATORS = new Set([
+export const MUTATORS = new Set([
   'push',
   'pop',
   'shift',
