@@ -640,7 +640,7 @@ The `ui:emptyValue` uiSchema directive provides the value to store whenever a fi
 
 Because it populates untouched fields too, `ui:emptyValue` can change what validation reports for a field the user never interacted with. A non-empty `emptyValue` (e.g. `''`) can trip a schema constraint the field would otherwise never see — `minLength`, `pattern`, `format`, or an `enum` that doesn't include that value — on an optional field. On a schema-required field, it has the opposite effect: an `emptyValue` present from the first render satisfies `required` even though the user never entered anything, so pair it with a schema constraint (like `minLength`) if an effectively-empty value shouldn't be allowed to pass as complete.
 
-For array items, the plain-object and array (per-tuple-position) forms of `uiSchema.items` are both applied when computing defaults (including a `minItems` filler item or a new row added via the array's "Add" button, which uses `uiSchema.additionalItems` instead when it's added past a fixed/tuple `items` schema; an item at a `prefixItems` position uses its `uiSchema.prefixItems` entry); the dynamic `(itemData, index, formContext) => UiSchema | null | undefined` function form can't be resolved before there's item data to call it with, so it's ignored for that purpose (it still works normally for rendering existing items). A multi-select (an array with `uniqueItems` whose `items` list constants) renders as one widget with no single item, so to render it calls the function with `undefined` as the item data and `0` as the index, not once per item, and reads `ui:enumDisabled`, `ui:optgroups` and the other options from what it returns, or from the first entry of the array form. Validation on submit still calls the function with each selected value and its index, so write it to take both.
+For array items, the plain-object and array (per-tuple-position) forms of `uiSchema.items` are both applied when computing defaults (including a `minItems` filler item or a new row added via the array's "Add" button, which uses `uiSchema.additionalItems` instead when it's added past a fixed/tuple `items` schema; an item at a `prefixItems` position uses its `uiSchema.prefixItems` entry); the dynamic `(itemData, index, formContext) => UiSchema | null | undefined` function form can't be resolved before there's item data to call it with, so it's ignored for that purpose (it still works normally for rendering existing items).
 
 :::
 
@@ -648,6 +648,8 @@ For array items, the plain-object and array (per-tuple-position) forms of `uiSch
 
 To disable an option, use the `enumDisabled` property in uiSchema.
 A primitive value matches strictly, and an object or array value by deep equality.
+
+A multi-select (an array with `uniqueItems` whose `items` list constants) reads `ui:enumDisabled`, `ui:optgroups` and its other options from `uiSchema.items`, or from the array's own uiSchema without one, though the array's own `ui:enumDisabled` and `ui:optgroups` win over those of `uiSchema.items`. It renders as one widget with no single item, so a function `items` is called with `undefined` as the item data and `0` as the index, not once per item, and the array form's first entry is read. Validation still calls the function with each selected value and its index, so write it to take both.
 
 ```tsx
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
