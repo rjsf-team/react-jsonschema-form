@@ -75,7 +75,7 @@ import type {
   StrictRJSFSchema,
   UiSchema,
 } from '../types.ts';
-import fieldShownOption, { rendersOptionsAsSelect, writtenOptionIndices } from './fieldShownOption.ts';
+import fieldShownOption, { rendersOptionsAsSelect, shownOrOutside, writtenOptionIndices } from './fieldShownOption.ts';
 import { typeAllows } from './getFirstMatchingOption.ts';
 import { AdditionalItemsHandling, getInnerSchemaForArrayItem } from './getInnerSchemaForArrayItem.ts';
 import {
@@ -1982,147 +1982,157 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
         adopted !== undefined,
         retrieveOwn,
       );
-      isWholeValue = choice.isWholeValue;
-      // A list of constants holds one of them whole, as an `enum` does, so a default naming none of them is the field's
-      // value as it stands, as an `enum`'s is, rather than giving way to the constant of the option it picked. It is
-      // the value out-of-list data is replaced by below, unless the constant wins over both under `constAsDefaults:
-      // 'always'`. Data the defaults replace, as they replace it below, is no data here either, so the default stands
-      // on each pass, as an `enum`'s does. The field's own `const`, where it is the field's defaults, wins over both
-      const fieldDefault =
-        !constDefault &&
-        choice.offersConstants &&
-        defaultsReplace(rawFormData, props.requiredAsRoot === true, defaultFormStateBehavior) &&
-        defaultFormStateBehavior?.constAsDefaults !== 'always'
-          ? ownDefaults()
-          : undefined;
-      // A default is no value a user cleared, so a `null` one names a constant only where one of them is `null`
-      if (
-        fieldDefault !== undefined &&
-        viewFormDataMatching<unknown, S, F>(context, view, fieldDefault, undefined, false) === undefined
-      ) {
-        defaults = fieldDefault;
-      } else if (choice.wholeOptions === undefined) {
-        // The object's `ui:initialValue` stands in its `const`'s place, whichever uiSchema its option has
-        const initialValue = foldsOptionUnderConst ? uiInitialValue : undefined;
-        // A select renders none of its options, so no uiSchema entry of an option applies: the option is folded with
-        // the field's own uiSchema, its `ui:initialValue` and `ui:emptyValue` included, as the select renders with it
-        const optionsUiSchema = choice.rendersAsSelect
-          ? withoutFieldOptions<T, S, F>(uiSchema, uiSchema, xxxOf.key)
-          : uiSchema;
-        // The option's fold hands the field's children what it computes, but the field's own `const`, where it is the
-        // field's defaults, is the one they take
-        const { onHandDown } = props;
-        const optionHandDown =
-          onHandDown && constDefault ? (optionDefaults: unknown) => onHandDown(optionDefaults, givenConst) : onHandDown;
-        // The value the option starts at is the field's too, so the field keeps its say beside the option's own
-        const fieldStartsFalse = () => allowsFalse<T, S, F>(context, view, props, true, choice.listedConstants);
-        // An array hands its items its own `required`, which says nothing about what an item has to hold
-        const isItem = view.field.edge === 'item' || view.field.edge === 'tupleItem';
-        const foldedOption = foldOption<T, S, F>(
-          choice.context,
-          view,
-          xxxOf,
-          choice.index,
-          {
-            ...props,
-            uiSchema: optionsUiSchema,
-            parentDefaults: defaults,
-            parentConst,
-            inheritsDeclared: reachesDefault,
-            onHandDown: optionHandDown,
-            fieldStartsFalse,
-            fieldStartsNull: !isItem && choice.startsNull(),
-            isUnpickedOption: choice.leavesUnpicked,
-          },
-          initialValue,
-          adopted?.choice,
-        );
-        // The option of a list left unpicked gives no value, so the field starts as its own type says, at the `false` a
-        // required boolean starts at or the `null` a `null` field holds. Data the defaults replace, which the option
-        // hands back as it stands, is no value either, so the field's start replaces it, as an `enum`'s does
-        const unpickedValue =
-          choice.leavesUnpicked &&
-          (foldedOption === undefined ||
-            (Object.is(foldedOption, rawFormData) &&
-              defaultsReplace(rawFormData, props.requiredAsRoot === true, defaultFormStateBehavior)))
-            ? unpickedStart<T, S, F>(context, view, props, choice.listedConstants)
-            : undefined;
-        const startedOption = unpickedValue === undefined ? foldedOption : unpickedValue;
-        // Under the object's own `const`, or the value an ancestor's gives it, a key only the option declares, which the
-        // `const` doesn't name and the data doesn't hold, is left out: its default would make the object a value the
-        // `const` rejects. A key the `ui:initialValue` names is kept, since that value stands in the `const`'s place, and
-        // under an ancestor's `const`, which a `ui:initialValue` puts out of reach, so is a key of the defaults the field
-        // inherits or declares, as beside no options
-        const givenObjectConst =
-          !foldsOptionUnderConst && preferParentDefaults && isObjectData(parentConst) ? parentConst : undefined;
-        const keeping = foldsOptionUnderConst
-          ? [constSchema[CONST_KEY], schema.properties, rawFormData, initialValue]
-          : givenObjectConst && [givenObjectConst, schema.properties, rawFormData, defaults, schema.default];
-        const optionValue =
-          keeping && isObjectData(startedOption) ? withoutKeysOutside(startedOption, keeping) : startedOption;
-        // Data the field takes is its own even where the option it renders through holds none of it, as an option with
-        // no value, or one that is no object or takes no object, holds none of object data. Its defaults are merged
-        // beneath the data, as an object field's are
-        const optionHoldsNone =
-          optionValue === undefined ||
-          (isObjectData(rawFormData) &&
-            (!isObjectData(optionValue) ||
-              !optionTakesValueOf<S, F>(
-                context,
-                offering,
-                xxxOf.key,
-                choice.index,
-                xxxOf.options[choice.index],
-                rawFormData,
-              )));
-        if (optionHoldsNone && shouldMergeDefaultsIntoFormData && rawFormData !== undefined) {
-          // A nested value the field's schema rejects falls back to the field's defaults, by the same precedence as
-          // where the field has no options
-          const matching = viewFormDataMatching<unknown, S, F>(context, view, rawFormData, ownDefaults());
-          return matching === undefined
-            ? optionValue
-            : mergeDefaultsWithFormData(
-                optionValue,
-                matching,
-                defaultFormStateBehavior?.arrayMinItems?.mergeExtraDefaults,
-                defaultReplacesUndefined(defaultFormStateBehavior),
-              );
-        }
-        // A value a list of constants names none of is no value of the field, so its default replaces it, as it does
-        // for an `enum`. What the option gave in place of the data, its `const` under `constAsDefaults: 'always'` or
-        // over a `NaN`, is one the list names. A `ui:initialValue` takes the default's place, as it does below
-        if (choice.offersConstants && shouldMergeDefaultsIntoFormData && rawFormData !== undefined) {
-          const fieldDefaults =
-            uiInitialValue !== undefined && !initialDefaultsGenerated ? uiInitialValue : ownDefaults();
-          if (
-            fieldDefaults !== undefined &&
-            viewFormDataMatching<unknown, S, F>(context, view, optionValue, fieldDefaults) === undefined
-          ) {
-            return fieldDefaults;
-          }
-        }
-        return optionValue;
-      } else {
-        // Resolved here rather than by recursing into the option as a primitive select is, since the option's constant
-        // is taken as a whole: filling in its properties or items would reduce it to an empty value no option allows.
-        // The constant wins over an inherited default, as it does for a primitive `const`, unless constants are never
-        // defaults. The `ui:initialValue`/`ui:emptyValue` below still apply, and any form data is kept as it is by
-        // `typeDefaults()`
-        // Any constant is reported, since only an object one is left out, and only an object value is folded without it
-        props.onObjectConst?.();
-        // The field's own default, by precedence, is the value out-of-list data is replaced by, as an `enum`'s is,
-        // unless its own `const` is its defaults, which wins over that default as it does without the options
-        if (!constDefault) {
+      // An option a custom field shows that the list doesn't hold describes data the schema doesn't, which is the
+      // field's: no option of the list is folded into it
+      if (choice.isOutside) {
+        if (DEFAULT_KEY in schema) {
           defaults = ownDefaults();
         }
-        const constant = toConstant<S>(choice.wholeOptions[choice.index]);
+      } else {
+        isWholeValue = choice.isWholeValue;
+        // A list of constants holds one of them whole, as an `enum` does, so a default naming none of them is the field's
+        // value as it stands, as an `enum`'s is, rather than giving way to the constant of the option it picked. It is
+        // the value out-of-list data is replaced by below, unless the constant wins over both under `constAsDefaults:
+        // 'always'`. Data the defaults replace, as they replace it below, is no data here either, so the default stands
+        // on each pass, as an `enum`'s does. The field's own `const`, where it is the field's defaults, wins over both
+        const fieldDefault =
+          !constDefault &&
+          choice.offersConstants &&
+          defaultsReplace(rawFormData, props.requiredAsRoot === true, defaultFormStateBehavior) &&
+          defaultFormStateBehavior?.constAsDefaults !== 'always'
+            ? ownDefaults()
+            : undefined;
+        // A default is no value a user cleared, so a `null` one names a constant only where one of them is `null`
         if (
-          rawFormData === undefined &&
-          !foldsOptionUnderConst &&
-          !(props.leavesOutObjectConst && isObjectData(constant)) &&
-          choice.context.defaultFormStateBehavior?.constAsDefaults !== 'never'
+          fieldDefault !== undefined &&
+          viewFormDataMatching<unknown, S, F>(context, view, fieldDefault, undefined, false) === undefined
         ) {
-          defaults = ownValue(constant);
+          defaults = fieldDefault;
+        } else if (choice.wholeOptions === undefined) {
+          // The object's `ui:initialValue` stands in its `const`'s place, whichever uiSchema its option has
+          const initialValue = foldsOptionUnderConst ? uiInitialValue : undefined;
+          // A select renders none of its options, so no uiSchema entry of an option applies: the option is folded with
+          // the field's own uiSchema, its `ui:initialValue` and `ui:emptyValue` included, as the select renders with it
+          const optionsUiSchema = choice.rendersAsSelect
+            ? withoutFieldOptions<T, S, F>(uiSchema, uiSchema, xxxOf.key)
+            : uiSchema;
+          // The option's fold hands the field's children what it computes, but the field's own `const`, where it is the
+          // field's defaults, is the one they take
+          const { onHandDown } = props;
+          const optionHandDown =
+            onHandDown && constDefault
+              ? (optionDefaults: unknown) => onHandDown(optionDefaults, givenConst)
+              : onHandDown;
+          // The value the option starts at is the field's too, so the field keeps its say beside the option's own
+          const fieldStartsFalse = () => allowsFalse<T, S, F>(context, view, props, true, choice.listedConstants);
+          // An array hands its items its own `required`, which says nothing about what an item has to hold
+          const isItem = view.field.edge === 'item' || view.field.edge === 'tupleItem';
+          const foldedOption = foldOption<T, S, F>(
+            choice.context,
+            view,
+            xxxOf,
+            choice.index,
+            {
+              ...props,
+              uiSchema: optionsUiSchema,
+              parentDefaults: defaults,
+              parentConst,
+              inheritsDeclared: reachesDefault,
+              onHandDown: optionHandDown,
+              fieldStartsFalse,
+              fieldStartsNull: !isItem && choice.startsNull(),
+              isUnpickedOption: choice.leavesUnpicked,
+            },
+            initialValue,
+            adopted?.choice,
+          );
+          // The option of a list left unpicked gives no value, so the field starts as its own type says, at the `false` a
+          // required boolean starts at or the `null` a `null` field holds. Data the defaults replace, which the option
+          // hands back as it stands, is no value either, so the field's start replaces it, as an `enum`'s does
+          const unpickedValue =
+            choice.leavesUnpicked &&
+            (foldedOption === undefined ||
+              (Object.is(foldedOption, rawFormData) &&
+                defaultsReplace(rawFormData, props.requiredAsRoot === true, defaultFormStateBehavior)))
+              ? unpickedStart<T, S, F>(context, view, props, choice.listedConstants)
+              : undefined;
+          const startedOption = unpickedValue === undefined ? foldedOption : unpickedValue;
+          // Under the object's own `const`, or the value an ancestor's gives it, a key only the option declares, which the
+          // `const` doesn't name and the data doesn't hold, is left out: its default would make the object a value the
+          // `const` rejects. A key the `ui:initialValue` names is kept, since that value stands in the `const`'s place, and
+          // under an ancestor's `const`, which a `ui:initialValue` puts out of reach, so is a key of the defaults the field
+          // inherits or declares, as beside no options
+          const givenObjectConst =
+            !foldsOptionUnderConst && preferParentDefaults && isObjectData(parentConst) ? parentConst : undefined;
+          const keeping = foldsOptionUnderConst
+            ? [constSchema[CONST_KEY], schema.properties, rawFormData, initialValue]
+            : givenObjectConst && [givenObjectConst, schema.properties, rawFormData, defaults, schema.default];
+          const optionValue =
+            keeping && isObjectData(startedOption) ? withoutKeysOutside(startedOption, keeping) : startedOption;
+          // Data the field takes is its own even where the option it renders through holds none of it, as an option with
+          // no value, or one that is no object or takes no object, holds none of object data. Its defaults are merged
+          // beneath the data, as an object field's are
+          const optionHoldsNone =
+            optionValue === undefined ||
+            (isObjectData(rawFormData) &&
+              (!isObjectData(optionValue) ||
+                !optionTakesValueOf<S, F>(
+                  context,
+                  offering,
+                  xxxOf.key,
+                  choice.index,
+                  xxxOf.options[choice.index],
+                  rawFormData,
+                )));
+          if (optionHoldsNone && shouldMergeDefaultsIntoFormData && rawFormData !== undefined) {
+            // A nested value the field's schema rejects falls back to the field's defaults, by the same precedence as
+            // where the field has no options
+            const matching = viewFormDataMatching<unknown, S, F>(context, view, rawFormData, ownDefaults());
+            return matching === undefined
+              ? optionValue
+              : mergeDefaultsWithFormData(
+                  optionValue,
+                  matching,
+                  defaultFormStateBehavior?.arrayMinItems?.mergeExtraDefaults,
+                  defaultReplacesUndefined(defaultFormStateBehavior),
+                );
+          }
+          // A value a list of constants names none of is no value of the field, so its default replaces it, as it does
+          // for an `enum`. What the option gave in place of the data, its `const` under `constAsDefaults: 'always'` or
+          // over a `NaN`, is one the list names. A `ui:initialValue` takes the default's place, as it does below
+          if (choice.offersConstants && shouldMergeDefaultsIntoFormData && rawFormData !== undefined) {
+            const fieldDefaults =
+              uiInitialValue !== undefined && !initialDefaultsGenerated ? uiInitialValue : ownDefaults();
+            if (
+              fieldDefaults !== undefined &&
+              viewFormDataMatching<unknown, S, F>(context, view, optionValue, fieldDefaults) === undefined
+            ) {
+              return fieldDefaults;
+            }
+          }
+          return optionValue;
+        } else {
+          // Resolved here rather than by recursing into the option as a primitive select is, since the option's constant
+          // is taken as a whole: filling in its properties or items would reduce it to an empty value no option allows.
+          // The constant wins over an inherited default, as it does for a primitive `const`, unless constants are never
+          // defaults. The `ui:initialValue`/`ui:emptyValue` below still apply, and any form data is kept as it is by
+          // `typeDefaults()`
+          // Any constant is reported, since only an object one is left out, and only an object value is folded without it
+          props.onObjectConst?.();
+          // The field's own default, by precedence, is the value out-of-list data is replaced by, as an `enum`'s is,
+          // unless its own `const` is its defaults, which wins over that default as it does without the options
+          if (!constDefault) {
+            defaults = ownDefaults();
+          }
+          const constant = toConstant<S>(choice.wholeOptions[choice.index]);
+          if (
+            rawFormData === undefined &&
+            !foldsOptionUnderConst &&
+            !(props.leavesOutObjectConst && isObjectData(constant)) &&
+            choice.context.defaultFormStateBehavior?.constAsDefaults !== 'never'
+          ) {
+            defaults = ownValue(constant);
+          }
         }
       }
     }
@@ -2295,11 +2305,11 @@ export function ownValue<V>(value: V): V {
   return asDeclared<V>(copiedValue(value, new WeakMap()));
 }
 
-/** Returns the index of the option a field offering `options` shows, as `fieldState` says, or -1 without a
- * `fieldState`, for a select, or for an index naming none of the options, see `fieldShownOption()`. A list an `allOf`
- * entry offers a field holding no list of its own is shown among the options the field renders, `renderedList()`, the
- * product its merge makes of the lists, which is the list the form stores the field's pick for; it is retrieved only
- * once a `fieldState` asks
+/** Returns the index of the option a field offering `options` shows, as `fieldState` says, and whether it is one a
+ * custom field shows outside them, see `shownOrOutside()`; the index is -1 without a `fieldState`, for a select, or
+ * where the field shows none of the options. A list an `allOf` entry offers a field holding no list of its own is shown
+ * among the options the field renders, `renderedList()`, the product its merge makes of the lists, which is the list the
+ * form stores the field's pick for; it is retrieved only once a `fieldState` asks
  */
 function shownOptionIndex<T, S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
@@ -2308,12 +2318,12 @@ function shownOptionIndex<T, S extends StrictRJSFSchema, F extends FormContextTy
   rawFormData: unknown,
   { fieldState, fieldPath }: FoldProps<T, S, F>,
   renderedList: () => readonly unknown[] | undefined,
-): number {
+): ReturnType<typeof shownOrOutside> {
   if (!fieldState || rendersOptionsAsSelect<S>(view.schema, options)) {
-    return -1;
+    return { index: -1, isOutside: false };
   }
   stateAsks += 1;
-  return fieldShownOption<S, F>(
+  return shownOrOutside<S, F>(
     context,
     fieldState,
     pathListOf(fieldPath),
@@ -2353,6 +2363,8 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
 ): {
   context: SchemaContext<S, F>;
   index: number;
+  /** Whether the field shows an option outside the list, as a custom field's own, see `shownOrOutside()` */
+  isOutside: boolean;
   /** Whether the field starts at `null` where the option is a `null` one and the field is no array item */
   startsNull: () => boolean;
   isWholeValue: boolean;
@@ -2408,9 +2420,9 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // the options the field renders, the product the merge makes of the lists
   const renderedList = (): unknown[] | undefined =>
     adoptsList && rendered ? Reflect.get(rendered(rawFormData), key) : undefined;
-  const shownIndex =
+  const { index: shownIndex, isOutside } =
     picksWholeOption || rawFormData === undefined
-      ? -1
+      ? { index: -1, isOutside: false }
       : shownOptionIndex<T, S, F>(context, view, options, rawFormData, props, renderedList);
   // With no option stored, the options are scored as the field renders them for the value, so the first render picks
   // the option an edit or a reset goes on to show. With no value either, a field merging an `allOf` of its own shows
@@ -2469,12 +2481,13 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
     if (own.nullable !== true && !typeAllows(own.type, null)) {
       return false;
     }
-    const shown = shownOptionIndex<T, S, F>(context, view, options, rawFormData, props, renderedList);
+    const shown = shownOptionIndex<T, S, F>(context, view, options, rawFormData, props, renderedList).index;
     return shown === -1 || shown === index;
   };
   return {
     context: optionContext,
     index,
+    isOutside,
     startsNull,
     isWholeValue,
     offersConstants,

@@ -365,9 +365,9 @@ function renderedOptions<S extends StrictRJSFSchema, F extends FormContextType>(
  * declares a key does. An option handed out beside an object rendering its own field leaves the data's extra keys to
  * that field. A list the retrieval rebuilt, as an `allOf` holding options of its own does, offers each option merged
  * with others, which the option the field shows names the option of `options` it was built from. A list `schema` does
- * not hold, or whose options can't be traced to `options`, is retrieved as written. A `fieldState` is a caller's to
- * implement, so an index naming none of the options, as a selection kept after the schema dropped an option can, is -1,
- * as none shown is.
+ * not hold, or whose options can't be traced to `options`, is retrieved as written. An index past the options the
+ * field renders, which says the field shows an option outside them, see `shownOrOutside()`, is -1 here, as none shown
+ * is.
  *
  * @param context - The `SchemaContext` the options are retrieved in
  * @param fieldState - The fields the form shows, if known
@@ -393,6 +393,34 @@ export default function fieldShownOption<
   data: unknown,
   retrieved?: readonly unknown[],
 ): number {
+  return shownOrOutside<S, F>(context, fieldState, path, schema, options, rootSchema, data, retrieved).index;
+}
+
+/** `fieldShownOption()`, and whether `fieldState` says the field shows an option outside the `options` it renders, as
+ * the index past them does that a custom field showing an option of its own is stored under. The form can't describe
+ * such a field's data, so it leaves it to the field: nothing is filled or omitted in it by the options. The
+ * `fieldState` is asked once for both
+ *
+ * @param context - The `SchemaContext` the options are retrieved in
+ * @param fieldState - The fields the form shows, if known
+ * @param path - The path of the field
+ * @param schema - The schema offering the options, which names their discriminator
+ * @param options - Its `anyOf` or `oneOf` list
+ * @param rootSchema - The root schema, to resolve `$ref`s with
+ * @param data - The field's data, or the value it is matched by
+ * @param [retrieved] - The list the field retrieved for its data renders, see `fieldShownOption()`
+ * @returns - The index of the option shown, -1 for none, and whether the field shows one outside the list
+ */
+export function shownOrOutside<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>(
+  context: SchemaContext<S, F>,
+  fieldState: FormFieldState<S> | undefined,
+  path: FieldPathList,
+  schema: S,
+  options: readonly unknown[],
+  rootSchema: S,
+  data: unknown,
+  retrieved?: readonly unknown[],
+): { index: number; isOutside: boolean } {
   const keyword = OPTION_KEYWORDS.find((key) => schema[key] === options);
   const { views, written } = renderedOptions<S, F>(
     context,
@@ -405,6 +433,9 @@ export default function fieldShownOption<
   const index = fieldState
     ? fieldState.selectedOption(fieldPathFromList(path), views, data, discriminator)
     : Math.max(closestOption<S, F>(context, rootSchema, data, views, -1, discriminator), 0);
+  if (index >= views.length) {
+    return { index: -1, isOutside: true };
+  }
   const shown = written ? (written[index] ?? -1) : index;
-  return shown >= 0 && shown < options.length ? shown : -1;
+  return { index: shown >= 0 && shown < options.length ? shown : -1, isOutside: false };
 }

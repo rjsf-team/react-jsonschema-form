@@ -1014,8 +1014,36 @@ describe('getUiRequiredErrorSchema()', () => {
     expect(asked).toEqual([{}, {}]);
     // One empty schema on every walk, so a form state matching the options finds what it remembers for them
     expect(asked[0]).toBe(asked[1]);
-    // Nor does an index past the options, which a caller's form state can return
+    // An index past the options walks the listed option the data matches, which no data matches here
     expect(errorsWhenShown(2)).toEqual([]);
+  });
+
+  it('walks the listed option the data matches where the form state says the field shows one outside them', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            { properties: { kind: { const: 'A' }, a: { type: 'string' } } },
+            { properties: { kind: { const: 'B' }, b: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = { thing: { a: { 'ui:required': true }, b: { 'ui:required': true } } };
+    const errorSchema = getUiRequiredErrorSchema(
+      { validator: testValidator },
+      schema,
+      uiSchema,
+      { thing: { kind: 'B' } },
+      undefined,
+      undefined,
+      undefined,
+      { selectedOption: (_fieldPath, options) => options.length, isExpanded: () => false },
+    );
+    expect(toErrorList(errorSchema).map(({ property }) => property)).toEqual(['.thing.b']);
   });
 
   it('does not treat a primitive value at an object-schema node as satisfying a ui:required child, matching computeDefaults isObject(rawFormData) handling', () => {

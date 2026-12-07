@@ -1,3 +1,5 @@
+import deepFreeze from 'deep-freeze-es6';
+
 import {
   createSchemaUtils,
   isObject,
@@ -16,6 +18,9 @@ import { PET_RESOURCE_SCHEMA } from '../testUtils/testData.ts';
 import looseSchema from './graph/looseSchema.ts';
 import { miniValidator } from './graph/miniValidator.ts';
 import type { TestValidatorType } from './types.ts';
+
+/** An `if` that holds where the data's `kind` is `'k'` */
+const kindIsK: RJSFSchema = { properties: { kind: { const: 'k' } }, required: ['kind'] };
 
 export default function omitExtraDataTest(testValidator: TestValidatorType) {
   describe('isValueEmpty()', () => {
@@ -173,14 +178,14 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           a: 'q',
         });
       });
-      it("keeps what the object's own field renders of a field whose form state names an option it does not offer", () => {
+      it("keeps what the object's own field renders of a field whose form state shows none of its options", () => {
         const string = { type: 'string' } as const;
         const schema: RJSFSchema = {
           type: 'object',
           properties: { thing: { type: 'object', properties: { k: string }, oneOf: [{ properties: { a: string } }] } },
         };
         const formData = { thing: { k: 'v', a: 'x', z: 1 } };
-        expect(omitExtraData({ validator: testValidator }, schema, schema, formData, showing(3))).toEqual({
+        expect(omitExtraData({ validator: testValidator }, schema, schema, formData, showing(-1))).toEqual({
           thing: { k: 'v' },
         });
       });
@@ -543,7 +548,7 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
       });
       it("keeps what the row's own field renders where its fieldState names no option", () => {
         const schema = list(offering);
-        expect(omitExtraData(context, schema, schema, [{ k: 'v', a: '1', z: 2 }], shows(5))).toEqual([{ k: 'v' }]);
+        expect(omitExtraData(context, schema, schema, [{ k: 'v', a: '1', z: 2 }], shows(-1))).toEqual([{ k: 'v' }]);
       });
       it("keeps what the row's own field renders where it shows a false option, as for a false allOf entry", () => {
         const schema = list({
@@ -2421,6 +2426,105 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         // Result should only contain keys from the best-matching anyOf branch
         expect(result).not.toHaveProperty('extra');
       });
+
+      it.each(['anyOf', 'oneOf'] as const)(
+        'keeps the data of a field whole where the form state names an index past its %s options, as for an option a custom field shows',
+        (keyword) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: {
+              thing: {
+                type: 'object',
+                [keyword]: [{ properties: { a: { type: 'string' } } }, { properties: { b: { type: 'string' } } }],
+              },
+              other: { type: 'string' },
+            },
+          };
+          const fieldState: FormFieldState = {
+            selectedOption: (_fieldPath, options) => options.length,
+            isExpanded: () => false,
+          };
+          const formData = { thing: { a: 'x', own: { deep: 1 } }, other: 'o', extra: 'e' };
+          expect(omitExtraData({ validator: testValidator }, schema, schema, formData, fieldState)).toEqual({
+            thing: { a: 'x', own: { deep: 1 } },
+            other: 'o',
+          });
+        },
+      );
+
+      it.each([
+        ['in a then', (list: RJSFSchema): RJSFSchema => ({ if: kindIsK, then: list })],
+        ['in an allOf entry', (list: RJSFSchema): RJSFSchema => ({ allOf: [list] })],
+        ['on the object itself', (list: RJSFSchema): RJSFSchema => list],
+      ])(
+        'keeps the whole value of an object whose options %s a custom field shows one outside of, leaving the data handed in untouched',
+        (_, place) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            additionalProperties: false,
+            properties: { kind: { type: 'string' } },
+            ...place({ oneOf: [{ properties: { x: { type: 'string' } } }, { properties: { y: { type: 'string' } } }] }),
+          };
+          const fieldState: FormFieldState = {
+            selectedOption: (_fieldPath, options) => options.length,
+            isExpanded: () => false,
+          };
+          const formData = deepFreeze({ kind: 'k', e: 'abc', junk: '1' });
+          const result = createSchemaUtils({ validator: testValidator }, schema).omitExtraData(
+            schema,
+            formData,
+            fieldState,
+          );
+          expect(result).toEqual({ kind: 'k', e: 'abc', junk: '1' });
+          expect(formData).toEqual({ kind: 'k', e: 'abc', junk: '1' });
+        },
+      );
+
+      // A customMergeAllOf that leaves the entry unmerged has the entry's list read beside the object's own field, where
+      // the default merge reads it on the object's field: the field keeps its whole value either way
+      it.each<[string, (list: RJSFSchema) => RJSFSchema]>([
+        ['an allOf entry', (list) => ({ allOf: [list] })],
+        ['an allOf entry of an allOf entry', (list) => ({ allOf: [{ allOf: [list] }] })],
+      ])(
+        'keeps the whole value of an object a custom field shows an option outside the list of %s of, whether or not the merge leaves the entry unmerged',
+        (_, place) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { kind: { type: 'string' } },
+            ...place({
+              oneOf: [
+                { title: 'A', properties: { x: { type: 'string' } } },
+                { title: 'B', properties: { y: { type: 'string' } } },
+              ],
+            }),
+          };
+          const showing = (pick: (count: number) => number): FormFieldState => ({
+            selectedOption: (_fieldPath, options) => pick(options.length),
+            isExpanded: () => false,
+          });
+          const formData = { kind: 'k', e: 'abc', x: '1' };
+          for (const context of [
+            { validator: testValidator },
+            { validator: testValidator, customMergeAllOf: identityMergeAllOf },
+          ]) {
+            const schemaUtils = createSchemaUtils(context, schema);
+            expect(
+              schemaUtils.omitExtraData(
+                schema,
+                formData,
+                showing((count) => count),
+              ),
+            ).toEqual(formData);
+            expect(
+              schemaUtils.omitExtraData(
+                schema,
+                formData,
+                showing(() => 0),
+              ),
+            ).toEqual({ kind: 'k', x: '1' });
+          }
+        },
+      );
 
       it('keeps the data of the option the form state says a field shows', () => {
         const schema: RJSFSchema = {

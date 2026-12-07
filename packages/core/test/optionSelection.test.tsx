@@ -3585,17 +3585,13 @@ describe('option selection as form state', () => {
 
   describe('a custom OneOfField rendering an option its schema does not list', () => {
     const warnings = setupConsoleWarnSuppression();
+    const listed: RJSFSchema[] = [
+      { title: 'A', properties: { x: { type: 'string', default: 'dx' } } },
+      { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] },
+    ];
     const listOf = (key: string): RJSFSchema => ({
       type: 'object',
-      properties: {
-        [key]: {
-          type: 'object',
-          oneOf: [
-            { title: 'A', properties: { x: { type: 'string', default: 'dx' } } },
-            { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] },
-          ],
-        },
-      },
+      properties: { [key]: { type: 'object', oneOf: listed } },
     });
     const own: RJSFSchema = { title: 'X', properties: { e: { type: 'string' } } };
     function InPlace(props: FieldProps & { options: RJSFSchema[] }) {
@@ -3786,7 +3782,30 @@ describe('option selection as form state', () => {
       expect(logged[0]).toContain('field "root_{}" ({}) renders an option');
     });
 
-    it('omits what the user types into it under liveOmit', async () => {
+    // The form leaves the field's data alone, but still checks it: ui:required, as validation, by the listed option the
+    // data matches
+    it('checks a ui:required property it renders by the listed option the data matches', async () => {
+      const sharing: RJSFSchema = { title: 'X', properties: { x: { type: 'string' }, e: { type: 'string' } } };
+      function Sharing(props: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(() => [sharing, props.options[1]], [props.options]);
+        return <MultiSchemaField {...props} options={options} />;
+      }
+      const { node, onSubmit } = createFormComponent({
+        schema: listOf('required'),
+        uiSchema: { required: { x: { 'ui:required': true } } },
+        fields: { OneOfField: Sharing },
+        initialFormData: { required: { e: 'q' } },
+        noHtml5Validate: true,
+      });
+      await user.clear(elementOf(node, '#root_required_x'));
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(errorListMessages(node)).toEqual([".required.x must have required property 'x'"]);
+    });
+
+    it('keeps what the user types into it under liveOmit (#6001)', async () => {
       const { node, onChange } = createFormComponent({
         schema: listOf('typed'),
         fields: { OneOfField: InPlace },
@@ -3797,7 +3816,280 @@ describe('option selection as form state', () => {
 
       await user.type(elementOf(node, '#root_typed_e'), 'abc');
 
-      expect(onChange.mock.lastCall?.[0].formData).toEqual({ typed: { x: 'dx' } });
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ typed: { x: 'dx', e: 'abc' } });
+    });
+
+    it('submits the data the form loaded under it, untouched, under omitExtraData (#6030)', async () => {
+      const { node, onSubmit } = createFormComponent({
+        schema: listOf('loaded'),
+        fields: { OneOfField: InPlace },
+        initialFormData: { loaded: { e: 'q' } },
+        omitExtraData: true,
+      });
+
+      await submitForm(node, user);
+
+      expect(onSubmit.mock.lastCall?.[0].formData).toEqual({ loaded: { x: 'dx', e: 'q' } });
+    });
+
+    it('keeps the frozen data the form loaded under it whole, where a then offers the list, under liveOmit', async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        additionalProperties: false,
+        properties: { kind: { type: 'string' } },
+        if: { properties: { kind: { const: 'k' } }, required: ['kind'] },
+        then: { oneOf: listed },
+      };
+      // A flat object, so freezing it freezes all of it
+      const initialFormData = Object.freeze({ kind: 'k', e: 'abc', junk: '1' });
+      const { node, onChange } = createFormComponent({
+        schema,
+        fields: { OneOfField: InPlace },
+        initialFormData,
+        omitExtraData: true,
+        liveOmit: 'onChange',
+      });
+
+      await user.type(elementOf(node, '#root_e'), 'd');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ kind: 'k', x: 'dx', e: 'abcd', junk: '1' });
+      expect(initialFormData).toEqual({ kind: 'k', e: 'abc', junk: '1' });
+    });
+
+    // The data of the listed option switched away from stays too: the form can't tell it from the added option's
+    it('keeps what the user types into one picked beyond the list, and fills no listed option again', async () => {
+      function Beyond(props: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(() => [...props.options, own], [props.options]);
+        return <MultiSchemaField {...props} options={options} />;
+      }
+      const { node, onChange } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: {
+            picked: {
+              type: 'object',
+              oneOf: [
+                { title: 'A', properties: { x: { type: 'string', default: 'dx' } } },
+                { title: 'B', properties: { y: { type: 'string', default: 'dy' } }, required: ['y'] },
+              ],
+            },
+          },
+        },
+        fields: { OneOfField: Beyond },
+        initialFormData: { picked: { y: 'q' } },
+        omitExtraData: true,
+        liveOmit: 'onChange',
+      });
+      await user.selectOptions(selectOf(node, 'root_picked__oneof_select'), 'X');
+
+      await user.type(elementOf(node, '#root_picked_e'), 'abc');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ picked: { y: 'q', e: 'abc' } });
+    });
+
+    it('goes back to the listed option the user switches to, dropping its data', async () => {
+      const { node, onChange } = createFormComponent({
+        schema: listOf('back'),
+        fields: { OneOfField: InPlace },
+        initialFormData: { back: {} },
+        omitExtraData: true,
+        liveOmit: 'onChange',
+      });
+      await user.type(elementOf(node, '#root_back_e'), 'abc');
+
+      await user.selectOptions(selectOf(node, 'root_back__oneof_select'), 'B');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({});
+      expect(node.querySelector('#root_back_y')).toBeInTheDocument();
+    });
+
+    it('fills the defaults of the listed option a discriminator edit switches to', async () => {
+      const kinded: RJSFSchema = { title: 'X', properties: { kind: { type: 'string' }, e: { type: 'string' } } };
+      function Kinded(props: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(() => [kinded, props.options[1]], [props.options]);
+        return <MultiSchemaField {...props} options={options} />;
+      }
+      const { node, onChange } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: {
+            o: {
+              type: 'object',
+              discriminator: { propertyName: 'kind' },
+              oneOf: [
+                { title: 'A', properties: { kind: { const: 'A' }, x: { type: 'string', default: 'dx' } } },
+                { title: 'B', properties: { kind: { const: 'B' }, y: { type: 'string', default: 'dy' } } },
+              ],
+            },
+          },
+        },
+        fields: { OneOfField: Kinded },
+        initialFormData: { o: {} },
+        omitExtraData: true,
+        liveOmit: 'onChange',
+      });
+      await user.type(elementOf(node, '#root_o_e'), 'abc');
+      await user.clear(elementOf(node, '#root_o_kind'));
+
+      await user.type(elementOf(node, '#root_o_kind'), 'B');
+
+      expect(node.querySelector('#root_o_y')).toBeInTheDocument();
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ o: { kind: 'B', y: 'dy' } });
+      await user.type(elementOf(node, '#root_o_y'), 'z');
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ o: { kind: 'B', y: 'dyz' } });
+    });
+
+    it('keeps the data of its option where a discriminator edit pins a listed option the field does not offer', async () => {
+      const kinded: RJSFSchema = { title: 'X', properties: { kind: { type: 'string' }, e: { type: 'string' } } };
+      function OffersA(props: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(() => [kinded, props.options[0]], [props.options]);
+        return <MultiSchemaField {...props} options={options} />;
+      }
+      const { node, onChange, onSubmit } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: {
+            o: {
+              type: 'object',
+              discriminator: { propertyName: 'kind' },
+              oneOf: [
+                { title: 'A', properties: { kind: { const: 'A' }, x: { type: 'string', default: 'dx' } } },
+                { title: 'B', properties: { kind: { const: 'B' }, y: { type: 'string', default: 'dy' } } },
+              ],
+            },
+          },
+        },
+        fields: { OneOfField: OffersA },
+        initialFormData: { o: {} },
+        omitExtraData: true,
+        liveOmit: 'onChange',
+      });
+      await user.selectOptions(selectOf(node, 'root_o__oneof_select'), 'X');
+      await user.type(elementOf(node, '#root_o_e'), 'abc');
+      await user.clear(elementOf(node, '#root_o_kind'));
+
+      await user.type(elementOf(node, '#root_o_kind'), 'B');
+      await submitForm(node, user);
+
+      expect(node.querySelector('#root_o_e')).toHaveValue('abc');
+      expect(node.querySelector('#root_o_y')).not.toBeInTheDocument();
+      // `x` is A's default the first render filled, which the form can't tell from the shown option's data
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ o: { x: 'dx', kind: 'B', e: 'abc' } });
+      expect(onSubmit.mock.lastCall?.[0].formData).toEqual({ o: { x: 'dx', kind: 'B', e: 'abc' } });
+    });
+
+    // Annotated copies are none of the listed options, so the default the first render filled under the listed option
+    // the data matched is the data of the annotated one shown, which the switch away from it drops
+    it.each<[string, boolean, RJSFSchema, RJSFSchema]>([
+      ['$comment', false, { $comment: 'c' }, {}],
+      ['$comment', true, { $comment: 'c' }, {}],
+      ['readOnly: false', false, { readOnly: false }, {}],
+      ['readOnly: false', true, { readOnly: false }, {}],
+      ['$comment and a default for y', false, { $comment: 'c' }, { default: 'dy' }],
+      ['$comment and a default for y', true, { $comment: 'c' }, { default: 'dy' }],
+    ])(
+      'submits only what the user types into the option picked among copies annotated with %s, omitting: %s',
+      async (_what, omits, annotation, y) => {
+        function Annotating(props: FieldProps & { options: RJSFSchema[] }) {
+          const options = useMemo(() => props.options.map((option) => ({ ...option, ...annotation })), [props.options]);
+          return <MultiSchemaField {...props} options={options} />;
+        }
+        const { node, onChange, onSubmit } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: {
+              annotated: {
+                type: 'object',
+                oneOf: [
+                  { title: 'A', properties: { x: { type: 'string', default: 'dx' } }, required: ['x'] },
+                  { title: 'B', properties: { y: { type: 'string', ...y } }, required: ['y'] },
+                ],
+              },
+            },
+          },
+          fields: { OneOfField: Annotating },
+          ...(omits && { omitExtraData: true, liveOmit: 'onChange' }),
+        });
+        await user.selectOptions(selectOf(node, 'root_annotated__oneof_select'), 'B');
+        await user.clear(elementOf(node, '#root_annotated_y'));
+
+        await user.type(elementOf(node, '#root_annotated_y'), 'abc');
+        await submitForm(node, user);
+
+        expect(onChange.mock.lastCall?.[0].formData).toEqual({ annotated: { y: 'abc' } });
+        expect(onSubmit.mock.lastCall?.[0].formData).toEqual({ annotated: { y: 'abc' } });
+      },
+    );
+
+    it("drops the first render's default on a switch among copies translating their properties' titles", async () => {
+      function Translating(props: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(
+          () =>
+            props.options.map((option) => ({
+              ...option,
+              properties: Object.fromEntries(
+                Object.entries(option.properties ?? {}).map(([key, property]) => [
+                  key,
+                  typeof property === 'object' ? { ...property, title: `${property.title ?? key} (fr)` } : property,
+                ]),
+              ),
+            })),
+          [props.options],
+        );
+        return <MultiSchemaField {...props} options={options} />;
+      }
+      const { node, onChange } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: {
+            translated: {
+              type: 'object',
+              oneOf: [
+                { title: 'A', properties: { x: { type: 'string', default: 'dx' } } },
+                { title: 'B', properties: { y: { type: 'string', title: 'Y' } }, required: ['y'] },
+              ],
+            },
+          },
+        },
+        fields: { OneOfField: Translating },
+        initialFormData: { translated: {} },
+      });
+
+      await user.selectOptions(selectOf(node, 'root_translated__oneof_select'), 'B');
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ translated: {} });
+      await user.type(elementOf(node, '#root_translated_y'), 'abc');
+
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ translated: { y: 'abc' } });
+    });
+
+    // The form fills no default into a value the user's switch left absent, even as a new schema fills the defaults again
+    it('fills no listed default into one the user picks that holds no data', async () => {
+      const other: RJSFSchema = { type: 'string', title: 'Other' };
+      function Adding(props: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(() => [...props.options, other], [props.options]);
+        return <MultiSchemaField {...props} options={options} />;
+      }
+      const schema = (): RJSFSchema => ({
+        type: 'object',
+        properties: {
+          empty: {
+            anyOf: [
+              { type: 'string', title: 'A', default: 'dx' },
+              { type: 'number', title: 'B' },
+            ],
+          },
+        },
+      });
+      const { node, rerender, getFormData } = createFormComponent({
+        schema: schema(),
+        fields: { AnyOfField: Adding },
+      });
+      await user.selectOptions(selectOf(node, 'root_empty__anyof_select'), 'Other');
+
+      rerender({ schema: schema(), fields: { AnyOfField: Adding } });
+
+      expect(getFormData()).toEqual({});
+      expect(selectOf(node, 'root_empty__anyof_select').selectedOptions[0]).toHaveTextContent('Other');
     });
 
     it('shares the selection of relabelled copies where only titles tell the options apart', async () => {
@@ -3828,21 +4120,6 @@ describe('option selection as form state', () => {
 
       expect(node.querySelector('#beside')).toHaveTextContent('2');
       expect(warnings.consoleSpy).not.toHaveBeenCalledWith(expect.stringContaining("that its schema doesn't list"));
-    });
-
-    it('fills and omits by the option the schema lists in its place', async () => {
-      const { node, onChange, onSubmit } = createFormComponent({
-        schema: listOf('filled'),
-        fields: { OneOfField: InPlace },
-        initialFormData: { filled: {} },
-        omitExtraData: true,
-      });
-
-      await user.type(elementOf(node, '#root_filled_e'), 'abc');
-
-      expect(onChange.mock.lastCall?.[0].formData).toEqual({ filled: { x: 'dx', e: 'abc' } });
-      await submitForm(node, user);
-      expect(onSubmit.mock.lastCall?.[0].formData).toEqual({ filled: { x: 'dx' } });
     });
   });
 

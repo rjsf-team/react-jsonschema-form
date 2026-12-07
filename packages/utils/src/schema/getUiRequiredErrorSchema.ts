@@ -45,7 +45,7 @@ import type {
   UiSchemaDefinitions,
 } from '../types.ts';
 import uiBooleanOption from '../uiBooleanOption.ts';
-import fieldShownOption, { renderedOptionsUiSchema } from './fieldShownOption.ts';
+import fieldShownOption, { renderedOptionsUiSchema, shownOrOutside } from './fieldShownOption.ts';
 import { AdditionalItemsHandling, getInnerSchemaForArrayItem } from './getInnerSchemaForArrayItem.ts';
 import { getPrefixLength } from './getItemSchema.ts';
 import { emptySchema } from './graph/mergePlan.ts';
@@ -90,7 +90,13 @@ function resolveSelectedBranch<T, S extends StrictRJSFSchema, F extends FormCont
   // A boolean option is rendered as an empty schema, as `SchemaField` retrieves it
   const empty = emptySchema<S>();
   const shownOptions = options.map((option) => (isObject(option) ? option : empty));
-  const index = fieldShownOption<S, F>(schemaContext, fieldState, path, schema, options, rootSchema, formData);
+  const shown = shownOrOutside<S, F>(schemaContext, fieldState, path, schema, options, rootSchema, formData);
+  // An index past the options says the field shows one outside them, see `FormFieldState`. The form leaves that
+  // field's data to it but still checks the data, so the walk follows the listed option the data matches, as validation
+  // checks it against the schema
+  const index = shown.isOutside
+    ? fieldShownOption<S, F>(schemaContext, undefined, path, schema, options, rootSchema, formData)
+    : shown.index;
   const option = index >= 0 ? shownOptions[index] : empty;
   const optionsUiSchema = mergeOptionDefinitions<T, S, F>(
     options.map(definitionRef),

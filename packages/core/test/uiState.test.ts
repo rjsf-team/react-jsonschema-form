@@ -2,7 +2,16 @@ import { createSchemaUtils, fieldPathFromList } from '@rjsf/utils';
 import type { RJSFSchema } from '@rjsf/utils';
 import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 
-import { createUiState, heldOption, optionListKey, withSelectionsAsOf } from '../src/components/uiState.ts';
+import {
+  createUiState,
+  fieldsRendered,
+  fieldStateOf,
+  heldOption,
+  optionListKey,
+  retrievedOptionsOf,
+  withSelectionsAsOf,
+  withSwitchUndone,
+} from '../src/components/uiState.ts';
 
 describe('withSelectionsAsOf()', () => {
   const path = fieldPathFromList(['pet']);
@@ -140,5 +149,91 @@ describe('heldOption()', () => {
     };
 
     expect(heldOption(schemaUtils, selection, [false as unknown as RJSFSchema, b], formData, 'kind')).toBe(0);
+  });
+});
+
+describe('an option a custom field shows outside the list', () => {
+  const field: RJSFSchema = {
+    type: 'object',
+    oneOf: [
+      { title: 'A', properties: { x: { type: 'string' } } },
+      { title: 'B', properties: { y: { type: 'string' } } },
+    ],
+  };
+  const schema: RJSFSchema = { type: 'object', properties: { o: field } };
+  const path = fieldPathFromList(['o']);
+  const data = { e: 'q' };
+  const setup = (given: RJSFSchema = schema) => {
+    const schemaUtils = createSchemaUtils({ validator }, given);
+    const view = schemaUtils.retrieveSchema(schemaUtils.findFieldInSchema(given, ['o'], { o: data }).field ?? {}, data);
+    const options = retrievedOptionsOf(schemaUtils, view, data) ?? [];
+    return { schemaUtils, options, list: optionListKey(options, given) };
+  };
+
+  it('counts the fields below it as rendered, which the schema has no say in', () => {
+    const { schemaUtils, list } = setup();
+    const uiState = createUiState();
+    uiState.select(path, list, 2, [data], undefined, [2, 3]);
+
+    const rendersField = fieldsRendered(uiState, schemaUtils, schema, { o: data });
+
+    expect(rendersField(['o', 'e'])).toBe(true);
+    expect(rendersField(['p'])).toBe(false);
+  });
+
+  it('is a listed option once a list grown in place holds its index, and once the field says so', () => {
+    const grown: RJSFSchema = {
+      type: 'object',
+      properties: { o: { ...field, oneOf: [...(field.oneOf ?? []), { title: 'C', properties: { e: {} } }] } },
+    };
+    const { schemaUtils, options, list } = setup(grown);
+    const uiState = createUiState();
+    uiState.select(path, list, 2, [data], undefined, [2, 3]);
+
+    expect(fieldStateOf(uiState, schemaUtils).selectedOption(path, options, data)).toBe(2);
+    uiState.keep(path, list, 2, data, 1);
+    expect(uiState.selection(path, list)?.offers).toBeUndefined();
+  });
+
+  it('is no option the selection a switch from a listed one undoes was of', () => {
+    const { list } = setup();
+    const uiState = createUiState();
+    uiState.select(path, list, 2, [data], undefined, [2, 3]);
+
+    const undone = withSwitchUndone(uiState.save(), path, 0, {});
+
+    expect(undone.selection(path, list)).toMatchObject({ index: 0, offers: undefined });
+  });
+
+  it('switches to the listed option a discriminator value pins only where the field offers it', () => {
+    const kinded: RJSFSchema = {
+      type: 'object',
+      discriminator: { propertyName: 'kind' },
+      oneOf: [
+        { title: 'A', properties: { kind: { const: 'A' } } },
+        { title: 'B', properties: { kind: { const: 'B' } } },
+      ],
+    };
+    const given: RJSFSchema = { type: 'object', properties: { o: kinded } };
+    const { schemaUtils, options, list } = setup(given);
+    const selectedFor = (offers: number[]) => {
+      const uiState = createUiState();
+      uiState.select(path, list, 2, [{}], 'kind', offers);
+      // The edit typing the value into the field's data
+      return fieldStateOf(uiState, schemaUtils, ['o', 'kind']).selectedOption(path, options, { kind: 'B' }, 'kind');
+    };
+
+    expect(selectedFor([2, 1])).toBe(1);
+    expect(selectedFor([2, 0])).toBe(2);
+  });
+
+  it('records the options the field offers when they change at the same option', () => {
+    const { list } = setup();
+    const uiState = createUiState();
+    uiState.select(path, list, 2, [data], undefined, [2, 0]);
+
+    uiState.keep(path, list, 2, data, 1, undefined, undefined, [2, 1]);
+
+    expect(uiState.selection(path, list)?.offers).toEqual([2, 1]);
   });
 });

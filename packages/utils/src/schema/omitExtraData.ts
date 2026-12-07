@@ -42,7 +42,7 @@ import type {
   SchemaContext,
   StrictRJSFSchema,
 } from '../types.ts';
-import fieldShownOption, { rendersOptionsAsSelect } from './fieldShownOption.ts';
+import fieldShownOption, { rendersOptionsAsSelect, shownOrOutside } from './fieldShownOption.ts';
 import { getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
 import { isHandedOut } from './graph/handedOut.ts';
 import type { MergePlan } from './graph/mergePlan.ts';
@@ -383,9 +383,15 @@ export default function omitExtraData<
     let optionIndex = -1;
     // An index naming no option, as -1 does for none shown, and a `false` option render no field beside the object's
     // own, so the object keeps what its own field renders
-    const shownIndex = written
-      ? fieldShownOption<S, F>(context, fieldState, pathOf(place), retrieved, written, rootSchema, data, written)
-      : -1;
+    const shown = written
+      ? shownOrOutside<S, F>(context, fieldState, pathOf(place), retrieved, written, rootSchema, data, written)
+      : undefined;
+    // An option a custom field shows outside the list describes data the schema doesn't, which is the field's to keep.
+    // An entry is handed the field's whole value, so its list keeps all of it, as it does merged into the field
+    if (shown?.isOutside) {
+      return data;
+    }
+    const shownIndex = shown ? shown.index : -1;
     const shownOption: unknown = written?.[shownIndex];
     if (shownOption !== undefined && shownOption !== false) {
       optionIndex = shownIndex;

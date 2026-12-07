@@ -3,6 +3,14 @@
 import { createContext, use, useMemo } from 'react';
 import type { FieldPath } from '@rjsf/utils';
 
+/** The option a custom field shows, at the index the selection is stored under, and the stored indexes of the options
+ * it offers, see `storedIndexesOf()`
+ */
+export interface ShownBelow {
+  at: number;
+  offers: readonly number[] | undefined;
+}
+
 /** The `anyOf`/`oneOf` options `SchemaField` renders for the field at `fieldPath`, and the one it shows, see
  * `useOptionSelection()`
  */
@@ -19,7 +27,7 @@ export interface ShownOption {
   /** Has the option a custom field at the path shows read where `SchemaField` records the option shown before an edit,
    * see `useShownOption()`
    */
-  reportShown?: (read: () => number) => () => void;
+  reportShown?: (read: () => ShownBelow) => () => void;
 }
 
 /** Set by every `SchemaField` around its field component and its option field, undefined where it renders no options.

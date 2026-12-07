@@ -18275,12 +18275,26 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
         ).toEqual({ a: 'x' });
       });
 
-      it('falls back to the option the data matches where the fieldState names an index past the options', () => {
+      it('folds no option where the fieldState names an index past the options, as for an option a custom field shows', () => {
         const schema: RJSFSchema = { type: 'object', oneOf: [a, b] };
         const { fieldState } = showing(2);
         expect(
           getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema, formData: {}, fieldState }),
-        ).toEqual({ a: 'x' });
+        ).toEqual({});
+      });
+
+      it("fills the field's own default, as a field with no options does, where the fieldState names an index past them", () => {
+        const own: RJSFSchema = { type: 'object', default: { own: 'd' }, properties: { own: { type: 'string' } } };
+        const plain: RJSFSchema = { type: 'object', properties: { o: own } };
+        const schema: RJSFSchema = { type: 'object', properties: { o: { ...own, oneOf: [a, b] } } };
+        const { fieldState } = showing(2);
+        const filled = (given: RJSFSchema) =>
+          getDefaultFormState(
+            { validator: testValidator },
+            { schema: given, rootSchema: given, formData: { o: {} }, fieldState },
+          );
+        expect(filled(schema)).toEqual(filled(plain));
+        expect(filled(plain)).toEqual({ o: { own: 'd' } });
       });
 
       it('asks nothing of a select, over constants or an enum, nor of a field holding no data, which its default matches', () => {
