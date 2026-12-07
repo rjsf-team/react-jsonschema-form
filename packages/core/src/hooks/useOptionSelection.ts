@@ -3,6 +3,7 @@ import { deepEquals, isObject, logOnce } from '@rjsf/utils';
 import type { FieldPath, FormContextType, Registry, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import ShownOptionContext from '../components/fields/ShownOptionContext.ts';
+import type { ShownBelow } from '../components/fields/ShownOptionContext.ts';
 import TemplateWarnEntryContext from '../components/fields/TemplateWarnEntryContext.ts';
 import { heldOption, optionListKey, optionsMayDisagreeAbout, shownOption } from '../components/uiState.ts';
 import type { UiState } from '../components/uiState.ts';
@@ -42,10 +43,10 @@ interface ShownOptionState extends OptionSelectionState {
    * shown pins too, or one no other option names, as a user clearing or retyping it leaves, keeps the option
    */
   editOwnProperty: (property: string | number | undefined) => void;
-  /** Has `keepSelection()` record the index `read` gives, the option a custom field below shows, until the cleanup it
-   * returns runs
+  /** Has `keepSelection()` record the option `read` gives, the one a custom field below shows, with the options it
+   * offers, until the cleanup it returns runs
    */
-  reportShown: (read: () => number) => () => void;
+  reportShown: (read: () => ShownBelow) => () => void;
 }
 
 const noSubscription = () => () => undefined;
@@ -119,7 +120,7 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
   discriminatorField?: string,
   listKey?: string,
   listed?: readonly unknown[],
-  reportAbove?: (read: () => number) => () => void,
+  reportAbove?: (read: () => ShownBelow) => () => void,
 ): ShownOptionState {
   const { schemaUtils } = registry;
   const rootSchema = schemaUtils.getRootSchema();
@@ -157,7 +158,8 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     if (switched && list !== undefined && (!listed || (from !== undefined && from >= listed.length))) {
       const count = (listed?.length ?? 0) + (options?.length ?? 0);
       const at = storedIndexAt(storedIndexes, selectedOption);
-      uiState.keep(fieldPath, list, at, formData, pick, count, discriminatorField, !!listed && at >= listed.length);
+      const offers = listed && at >= listed.length ? storedIndexes : undefined;
+      uiState.keep(fieldPath, list, at, formData, pick, count, discriminatorField, offers);
     }
   }, [
     switched,
@@ -178,17 +180,17 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
   const isOutside = listed !== undefined && outside >= listed.length;
   useEffect(() => {
     if (isOutside && list !== undefined) {
-      uiState.keep(fieldPath, list, outside, formData, pick, undefined, discriminatorField, true);
+      uiState.keep(fieldPath, list, outside, formData, pick, undefined, discriminatorField, storedIndexes);
     }
-  }, [isOutside, outside, list, uiState, fieldPath, formData, pick, discriminatorField]);
+  }, [isOutside, outside, list, uiState, fieldPath, formData, pick, discriminatorField, storedIndexes]);
   // What the last committed render showed, which the handlers record: they run after it, and read it rather than close
   // over it so that a field's children keep the handlers they were given while the data changes
   const shown = useRef({ index: selectedOption, data: formData, options, storedIndexes, pick });
   useInsertionEffect(() => {
     shown.current = { index: selectedOption, data: formData, options, storedIndexes, pick };
   }, [selectedOption, formData, options, storedIndexes, pick]);
-  const shownBelow = useRef<() => number>(undefined);
-  const reportShown = useCallback((read: () => number) => {
+  const shownBelow = useRef<() => ShownBelow>(undefined);
+  const reportShown = useCallback((read: () => ShownBelow) => {
     shownBelow.current = read;
     return () => {
       if (shownBelow.current === read) {
@@ -197,7 +199,11 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     };
   }, []);
   useInsertionEffect(
-    () => reportAbove?.(() => storedIndexAt(shown.current.storedIndexes, shown.current.index)),
+    () =>
+      reportAbove?.(() => {
+        const { storedIndexes: offers, index } = shown.current;
+        return { at: storedIndexAt(offers, index), offers };
+      }),
     [reportAbove],
   );
   const selectOption = useCallback(
@@ -206,8 +212,8 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
         return;
       }
       const at = storedIndexAt(shown.current.storedIndexes, index);
-      const picksOutside = !!listed && at >= listed.length;
-      uiState.select(fieldPath, list, at, holdsFor ?? [shown.current.data], discriminatorField, picksOutside);
+      const offers = listed && at >= listed.length ? shown.current.storedIndexes : undefined;
+      uiState.select(fieldPath, list, at, holdsFor ?? [shown.current.data], discriminatorField, offers);
     },
     [list, listed, uiState, fieldPath, discriminatorField],
   );
@@ -215,16 +221,17 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     if (list !== undefined) {
       const { current } = shown;
       const below = shownBelow.current?.();
+      const at = below?.at;
       // A reported index is the option the field below shows, even one it offers beyond the schema's list
       uiState.keep(
         fieldPath,
         list,
-        below ?? current.index,
+        at ?? current.index,
         current.data,
         current.pick,
-        below === undefined ? current.options?.length : undefined,
+        at === undefined ? current.options?.length : undefined,
         discriminatorField,
-        below !== undefined && current.options !== undefined && below >= current.options.length,
+        at !== undefined && current.options !== undefined && at >= current.options.length ? below?.offers : undefined,
       );
     }
   }, [list, uiState, fieldPath, discriminatorField]);

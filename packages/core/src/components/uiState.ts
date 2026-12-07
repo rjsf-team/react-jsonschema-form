@@ -58,11 +58,13 @@ export interface OptionSelection {
    * last rendered: the data it leaves is matched again
    */
   readonly isReleased: boolean;
-  /** Whether the option is one a custom field shows that the schema's list doesn't hold, stored at an index past the
-   * list. The form can't describe the field's data under it, so while the selection holds, it leaves that data to the
-   * field. Said by the field, since an index past a list a new schema made shorter names no such option
+  /** Set where the option is one a custom field shows that the schema's list doesn't hold, stored at an index past the
+   * list: the stored indexes of the options the field offers, see `storedIndexesOf()`. The form can't describe the
+   * field's data under such an option, so while the selection holds, it leaves that data to the field, except where a
+   * discriminator value switches the field to a listed option it offers. Set by the field, since an index past a list a
+   * new schema made shorter names no such option
    */
-  readonly isOutside?: boolean;
+  readonly offers?: readonly number[];
 }
 
 /** The key a field's option list is stored under: the list's place in the root schema, which each option's place
@@ -537,9 +539,10 @@ export function fieldStateOf<T, S extends StrictRJSFSchema, F extends FormContex
       // While a selection of an option a custom field shows that the list doesn't hold holds for the data, an index past
       // the list tells a reader the field shows an option the form can't describe. The field said the option is outside,
       // and the index is checked too, since a schema that grows the list in place can put a listed option there
-      if (selection?.isOutside && selection.index >= options.length && holdsData(selection, formData, holds)) {
+      if (selection?.offers && selection.index >= options.length && holdsData(selection, formData, holds)) {
         // `heldOption()` reads the option as it reads a cleared selection's, one the form can't see, so the only listed
-        // option it names is one the data's discriminator value switches to, as the field's `useShownOption()` switches
+        // option it names is one the data's discriminator value switches to. The field's `useShownOption()` switches to
+        // it only where the field offers it too, and a custom option pinning the same value is read as the listed one
         const switched = heldOption<T, S, F>(
           schemaUtils,
           { ...selection, index: -1 },
@@ -548,7 +551,7 @@ export function fieldStateOf<T, S extends StrictRJSFSchema, F extends FormContex
           discriminator,
           holds,
         );
-        return switched !== undefined && switched >= 0 ? switched : options.length;
+        return switched !== undefined && selection.offers.includes(switched) ? switched : options.length;
       }
       return shownOption<T, S, F>(schemaUtils, selection, options, data, discriminator, holds);
     },
@@ -814,7 +817,8 @@ export function createUiState() {
     selection: selectionAt,
     /** Selects option `index` of `list` at `path`, holding for the data in `holdsFor`: what the form kept for the
      * switch, or nothing where the form's data is to be matched again with the selection preferred. `discriminator` is
-     * the property the options are told apart by, if any
+     * the property the options are told apart by, if any, and `offers` the options a custom field offers where it picks
+     * one outside the list, see `OptionSelection.offers`
      */
     select: (
       path: FieldPath,
@@ -822,7 +826,7 @@ export function createUiState() {
       index: number,
       holdsFor: readonly unknown[],
       discriminator?: string,
-      isOutside = false,
+      offers?: readonly number[],
     ) => {
       picks += 1;
       setSelection(path, list, {
@@ -832,7 +836,7 @@ export function createUiState() {
         madeFor: holdsFor,
         discriminator,
         isReleased: false,
-        ...(isOutside && { isOutside }),
+        ...(offers && { offers }),
       });
       notify();
     },
@@ -841,8 +845,9 @@ export function createUiState() {
      * the data at another option, as one an edit to the discriminator switched away from does, is replaced while its
      * pick is still the `pick` the render showed, so a pick made since stands, and while its index is one of the `count`
      * options rendered, so an option a custom field offers beyond the schema's list stands too. A caller recording the
-     * option such a field reports it shows leaves `count` out. `discriminator` is the property the options are told
-     * apart by, if any, which a selection made without it learns
+     * option such a field reports it shows leaves `count` out, and passes the options the field `offers` where that
+     * option is outside the list. `discriminator` is the property the options are told apart by, if any, which a
+     * selection made without it learns
      */
     keep: (
       path: FieldPath,
@@ -852,15 +857,16 @@ export function createUiState() {
       pick?: number,
       count = Infinity,
       discriminator?: string,
-      isOutside = false,
+      offers?: readonly number[],
     ) => {
       const current = selectionAt(path, list);
       if (
         current === undefined ||
         !isHeldFor(current, data) ||
         (current.pick === pick && current.index !== index && current.index < count) ||
-        // The field says whether the option it shows is outside the list, which a list grown in place changes
-        (current.index === index && (current.isOutside ?? false) !== isOutside)
+        // The field says whether the option it shows is outside the list, which a list grown in place changes, and which
+        // options it offers
+        (current.index === index && String(current.offers) !== String(offers))
       ) {
         setSelection(path, list, {
           index,
@@ -869,7 +875,7 @@ export function createUiState() {
           madeFor: [data],
           discriminator,
           isReleased: false,
-          ...(isOutside && { isOutside }),
+          ...(offers && { offers }),
         });
       } else if (current.discriminator === undefined && discriminator !== undefined) {
         // A custom field's pick made without naming the discriminator learns it here, before the edit
@@ -1129,7 +1135,7 @@ export function withSwitchUndone(
       holdsFor: [oldData],
       madeFor: [oldData],
       isReleased: false,
-      isOutside: false,
+      offers: undefined,
     },
   };
   return {

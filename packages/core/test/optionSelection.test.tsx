@@ -3939,6 +3939,45 @@ describe('option selection as form state', () => {
       expect(onChange.mock.lastCall?.[0].formData).toEqual({ o: { kind: 'B', y: 'dyz' } });
     });
 
+    it('keeps the data of its option where a discriminator edit pins a listed option the field does not offer', async () => {
+      const kinded: RJSFSchema = { title: 'X', properties: { kind: { type: 'string' }, e: { type: 'string' } } };
+      function OffersA(props: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(() => [kinded, props.options[0]], [props.options]);
+        return <MultiSchemaField {...props} options={options} />;
+      }
+      const { node, onChange, onSubmit } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: {
+            o: {
+              type: 'object',
+              discriminator: { propertyName: 'kind' },
+              oneOf: [
+                { title: 'A', properties: { kind: { const: 'A' }, x: { type: 'string', default: 'dx' } } },
+                { title: 'B', properties: { kind: { const: 'B' }, y: { type: 'string', default: 'dy' } } },
+              ],
+            },
+          },
+        },
+        fields: { OneOfField: OffersA },
+        initialFormData: { o: {} },
+        omitExtraData: true,
+        liveOmit: 'onChange',
+      });
+      await user.selectOptions(selectOf(node, 'root_o__oneof_select'), 'X');
+      await user.type(elementOf(node, '#root_o_e'), 'abc');
+      await user.clear(elementOf(node, '#root_o_kind'));
+
+      await user.type(elementOf(node, '#root_o_kind'), 'B');
+      await submitForm(node, user);
+
+      expect(node.querySelector('#root_o_e')).toHaveValue('abc');
+      expect(node.querySelector('#root_o_y')).not.toBeInTheDocument();
+      // `x` is A's default the first render filled, which the form can't tell from the shown option's data
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ o: { x: 'dx', kind: 'B', e: 'abc' } });
+      expect(onSubmit.mock.lastCall?.[0].formData).toEqual({ o: { x: 'dx', kind: 'B', e: 'abc' } });
+    });
+
     // Annotated copies are none of the listed options, so the default the first render filled under the listed option
     // the data matched is the data of the annotated one shown, which the switch away from it drops
     it.each<[string, boolean, RJSFSchema, RJSFSchema]>([
