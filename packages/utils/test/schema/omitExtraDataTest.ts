@@ -2480,6 +2480,52 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         },
       );
 
+      // A customMergeAllOf that leaves the entry unmerged has the entry's list read beside the object's own field, where
+      // the default merge reads it on the object's field: the field keeps its whole value either way
+      it.each<[string, (list: RJSFSchema) => RJSFSchema]>([
+        ['an allOf entry', (list) => ({ allOf: [list] })],
+        ['an allOf entry of an allOf entry', (list) => ({ allOf: [{ allOf: [list] }] })],
+      ])(
+        'keeps the whole value of an object a custom field shows an option outside the list of %s of, whether or not the merge leaves the entry unmerged',
+        (_, place) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { kind: { type: 'string' } },
+            ...place({
+              oneOf: [
+                { title: 'A', properties: { x: { type: 'string' } } },
+                { title: 'B', properties: { y: { type: 'string' } } },
+              ],
+            }),
+          };
+          const showing = (pick: (count: number) => number): FormFieldState => ({
+            selectedOption: (_fieldPath, options) => pick(options.length),
+            isExpanded: () => false,
+          });
+          const formData = { kind: 'k', e: 'abc', x: '1' };
+          for (const context of [
+            { validator: testValidator },
+            { validator: testValidator, customMergeAllOf: identityMergeAllOf },
+          ]) {
+            const schemaUtils = createSchemaUtils(context, schema);
+            expect(
+              schemaUtils.omitExtraData(
+                schema,
+                formData,
+                showing((count) => count),
+              ),
+            ).toEqual(formData);
+            expect(
+              schemaUtils.omitExtraData(
+                schema,
+                formData,
+                showing(() => 0),
+              ),
+            ).toEqual({ kind: 'k', x: '1' });
+          }
+        },
+      );
+
       it('keeps the data of the option the form state says a field shows', () => {
         const schema: RJSFSchema = {
           type: 'object',

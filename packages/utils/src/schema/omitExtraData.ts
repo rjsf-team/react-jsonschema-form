@@ -386,9 +386,10 @@ export default function omitExtraData<
     const shown = written
       ? shownOrOutside<S, F>(context, fieldState, pathOf(place), retrieved, written, rootSchema, data, written)
       : undefined;
-    // An option a custom field shows outside the list describes data the schema doesn't, which is the field's to keep
+    // An option a custom field shows outside the list describes data the schema doesn't, which is the field's to keep.
+    // An entry is handed the field's whole value, so its list keeps all of it, as it does merged into the field
     if (shown?.isOutside) {
-      return whole;
+      return data;
     }
     const shownIndex = shown ? shown.index : -1;
     const shownOption: unknown = written?.[shownIndex];
