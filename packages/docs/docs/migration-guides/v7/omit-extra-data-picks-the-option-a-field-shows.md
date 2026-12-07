@@ -15,7 +15,7 @@ related: [ui-required-and-omit-extra-data-read-option-on-screen]
 
 ## Change
 
-Without a `fieldState`, `omitExtraData()` picks each option as `getClosestMatchingOption()` picks it, which is the option a field mounting on the data shows. Before, it scored the options with their `additionalProperties: false` relaxed, so a key the option forbids didn't count against it, and it could keep the data of an option the form wouldn't show.
+Without a `fieldState`, `omitExtraData()` picks the option a field mounting on the data shows: the one `getClosestMatchingOption()` picks among the options as the field retrieves them for the data. Where that retrieval rebuilds the list, as an `allOf` or a `then` holding options of its own does, that can be another option than its pick among the options as written. Before, it scored the options with their `additionalProperties: false` relaxed, so a key the option forbids didn't count against it, and it could keep the data of an option the form wouldn't show.
 
 ```ts
 import { createSchemaUtils } from '@rjsf/utils';

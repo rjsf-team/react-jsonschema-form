@@ -213,8 +213,10 @@ function choseNoKeyedOption(plan: MergePlan, entry: ObjectNode, key: string): bo
  * @param [rootSchema] - The root schema, used primarily to look up `$ref`s
  * @param [formData] - The data for the `Form`
  * @param [fieldState] - The option each field shows, so a field offering `anyOf`/`oneOf` options keeps the data its
- *        shown option describes. Without it, the option `getClosestMatchingOption()` picks for the data, as a field
- *        with no selection shows it
+ *        shown option describes. Without it, the option a field holding no selection shows for the data: the one
+ *        `getClosestMatchingOption()` picks among the options the field retrieved for the data hands out, each
+ *        retrieved for the data, which can differ from its pick among the options as written where that retrieval
+ *        rebuilds the list, as an `allOf` or a `then` holding options of its own does
  * @returns - The `formData` after omitting extra data, or `undefined` when `formData` is undefined
  */
 export default function omitExtraData<
