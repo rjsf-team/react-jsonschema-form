@@ -194,11 +194,74 @@ describe('field-path', () => {
       `${utils('FieldProps')}function F({ items }: FieldProps) {\n  return items.map((props) => <i key={props.fieldPathId.$id} />);\n}\n`,
     ],
     [
+      'a callback’s destructured props inside a field',
+      `${utils('FieldProps')}function F({ items }: FieldProps) {\n  return items.map(({ props }) => <i key={props.fieldPathId.$id} />);\n}\n`,
+    ],
+    [
+      'a variable named props set from something else',
+      `${utils('FieldProps')}function F(p: FieldProps) {\n  const props = make();\n  return props.fieldPathId.$id;\n}\n`,
+    ],
+    [
       'a lowercase helper’s parameter named props',
       `${CORE}function render(props) {\n  return props.fieldPathId.$id;\n}\n`,
     ],
   ])('flags fieldPathId read from %s', (_, source) => {
     expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it.each([
+    [
+      'destructured',
+      `${utils('ObjectFieldTemplateProps', 'FieldProps')}function T({ fieldPathId }: ObjectFieldTemplateProps) {\n  const Row = (p: FieldProps) => <i>{fieldPathId.path.join('.')}</i>;\n  return <Row />;\n}\n`,
+    ],
+    [
+      'read off props',
+      `${utils('ObjectFieldTemplateProps', 'FieldProps')}function T(props: ObjectFieldTemplateProps) {\n  const row = (p: FieldProps) => <i>{props.fieldPathId.path.join('.')}</i>;\n  return row;\n}\n`,
+    ],
+  ])('takes the kind from the template whose props are %s, not a field-typed function inside it', (_, source) => {
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it('doesn’t give an untyped component inside a field the field’s kind, since its props are its caller’s', () => {
+    const source = `${utils('FieldProps')}function F(props: FieldProps) {\n  const Label = ({ fieldPathId }) => <b>{fieldPathId.path.join('.')}</b>;\n  return <Label />;\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it('flags ariaDescribedByIds(fieldPathId) as no longer exported, rather than rewriting its argument', () => {
+    const source = `${utils('ariaDescribedByIds', 'FieldTemplateProps')}function T({ fieldPathId }: FieldTemplateProps) {\n  return <i aria-describedby={ariaDescribedByIds(fieldPathId)} />;\n}\n`;
+    const { entries } = transformSource(source, { file: 'App.tsx', only: ['field-path'] });
+    expect(entries.map(({ note }) => note)).toEqual([expect.stringContaining('getControlDescribedBy')]);
+  });
+
+  it.each([
+    ['a directive over it', "import a from 'a';\n// @ts-expect-error x\n/* b */\n"],
+    ['a file pragma over it', '/** @jsxImportSource @emotion/react */\n'],
+    ['a trailing directive on the line above', "import a from 'a'; // eslint-disable-line\n"],
+  ])('adds the value import of fieldPathToList after the type-only import, leaving %s in place', (_, above) => {
+    const { output } = fix(
+      `${above}import type { FieldProps } from '@rjsf/utils'; // c\nfunction F({ fieldPathId }: FieldProps) {\n  return fieldPathId.path.join('.');\n}\n`,
+    );
+    expect(output).toContain(
+      `${above}import type { FieldProps } from '@rjsf/utils'; // c\nimport { fieldPathToList } from '@rjsf/utils';\n`,
+    );
+  });
+
+  it('adds a value import of fieldPathToList beside a type-only @rjsf/utils import', () => {
+    expect(
+      fix(
+        "import type { FieldProps } from '@rjsf/utils';\nfunction F({ fieldPathId }: FieldProps) {\n  return fieldPathId.path.join('.');\n}\n",
+      ).output,
+    ).toBe(
+      "import type { FieldProps } from '@rjsf/utils';\nimport { fieldPathToList } from '@rjsf/utils';\nfunction F({ fieldPath }: FieldProps) {\n  return fieldPathToList(fieldPath).join('.');\n}\n",
+    );
+  });
+
+  it.each([
+    ['with a default', 'function F(props: FieldProps = defaults) {\n  return props.fieldPathId.$id;\n}\n'],
+    ['behind satisfies', 'const F = (props: FieldProps) => (props satisfies FieldProps).fieldPathId.$id;\n'],
+  ])('rewrites a field’s props %s', (_, body) => {
+    const source = `${utils('FieldProps')}${body}`;
+    expect(fix(source)).toEqual({ output: source.replace('fieldPathId.$id', 'id'), entries: [`fixed ${SLUG}`] });
   });
 
   it('rewrites an untyped component’s first parameter', () => {
@@ -225,6 +288,27 @@ describe('field-path', () => {
   ])('rewrites an untyped component’s props parameter %s', (_, code) => {
     const source = `${CORE}${code}\n`;
     expect(fix(source)).toEqual({ output: source.replace('fieldPathId.$id', 'id'), entries: [`fixed ${SLUG}`] });
+  });
+
+  it.each([
+    ['in its constructor', '  constructor(props) {\n    super(props);\n    this.p = props.fieldPathId.path;\n  }'],
+    ['taken from this', '  render() {\n    const { props } = this;\n    return props.fieldPathId.path;\n  }'],
+    [
+      'taken from this in its constructor',
+      '  constructor(p) {\n    super(p);\n    const { props } = this;\n    this.p = props.fieldPathId.path;\n  }',
+    ],
+    [
+      'cast from this.props',
+      '  render() {\n    const props = this.props as FieldProps;\n    return props.fieldPathId.path;\n  }',
+    ],
+  ])('gives a field class’s props %s the class’s kind', (_, body) => {
+    const source = `${utils('FieldProps')}class F extends Component<FieldProps> {\n${body}\n}\n`;
+    expect(fix(source)).toEqual({
+      output: source
+        .replace('{ FieldProps }', '{ fieldPathToList, FieldProps }')
+        .replace('props.fieldPathId.path', 'fieldPathToList(props.fieldPath)'),
+      entries: [`fixed ${SLUG}`],
+    });
   });
 
   it('reads .path as a list through fieldPathToList() anywhere but onChange’s second argument', () => {
@@ -346,6 +430,16 @@ describe('field-path', () => {
   it('flags an onChange handed the errorSchema prop read from props or this.props', () => {
     const source = `${utils('FieldProps')}import { Component } from 'react';\nconst F = (props: FieldProps) => props.onChange(1, props.fieldPath, { ...props.errorSchema });\nclass C extends Component<FieldProps> {\n  h = (v) => this.props.onChange(v, this.props.fieldPath, this.props.errorSchema);\n}\n`;
     expect(fix(source).entries).toEqual(Array(2).fill('flagged onchange-error-schema-is-the-field-own-errors'));
+  });
+
+  it('flags the errorSchema prop by its binding, not by the name errorSchema', () => {
+    const own = `${utils('FieldProps')}function F({ onChange, fieldPath }: FieldProps) {\n  const errorSchema = { __errors: ['x'] };\n  onChange(1, fieldPath, errorSchema);\n}\n`;
+    expect(fix(own)).toEqual({ output: own, entries: [] });
+    const renamed = `${utils('FieldProps')}const G = ({ onChange, fieldPath, errorSchema: es }: FieldProps) => onChange(1, fieldPath, es);\n`;
+    expect(fix(renamed)).toEqual({
+      output: renamed,
+      entries: ['flagged onchange-error-schema-is-the-field-own-errors'],
+    });
   });
 
   it('leaves an onChange whose errors only name an errorSchema key alone', () => {
