@@ -1,9 +1,10 @@
 import type { ASTNode, ASTPath, ObjectExpression, ObjectProperty } from 'jscodeshift';
 
-import { bindingOf, isCallOf, keyOf, nameOf } from './ast.ts';
+import { bindingOf, isCallOf, keyOf, nameOf, propertiesOf as propertiesOfNode, unwrap as unwrapNode } from './ast.ts';
 import { rangeOf } from './edits.ts';
 import { importedAs } from './importEdits.ts';
 import type { Transform } from './types.ts';
+import { CONDITION, flagUiSchema, GRID_KEYS } from './uiSchemaFlags.ts';
 
 const MOVE_OUT = 'ui-options-field-and-reserved-keys-move-out';
 const TYPED = 'typed-ui-options-rejects-field-keys';
@@ -16,8 +17,6 @@ const ITEMS = 'items-ui-schema-function-item-can-be-undefined';
 const MOVED = new Set(['field', 'fieldReplacesAnyOrOneOf']);
 /** The keys v7 ignores in `ui:options`, which apply only as `ui:` keys of the root uiSchema */
 const ROOT_ONLY = new Set(['definitions', 'globalOptions']);
-const GRID = new Set(['ui:row', 'ui:col', 'ui:columns']);
-const CONDITION = 'ui:condition';
 const SHARED = 'the variable it is in is used outside the layout grid too, which the rewrite would change as well';
 
 /**
@@ -33,36 +32,25 @@ export const uiSchema: Transform = {
     'mantine-grid-gutter-is-gap',
     'layout-grid-column-width-is-span',
   ],
-  run({ j, root, edits, quoted, importsRjsf, theme, report }) {
+  run(context) {
+    const { j, root, edits, quoted, importsRjsf, theme, report } = context;
     if (!importsRjsf) {
       return;
     }
+    flagUiSchema(context);
     const getUiOptions = importedAs(j, root, '@rjsf/utils', 'getUiOptions');
     const getUiOptionsCalls = new Set(getUiOptions ? [getUiOptions] : []);
     const flag = (slug: string, node: unknown, note: string) => report({ slug, status: 'flagged', node, note });
     /** A key written in the style of the one it replaces, quoted where that was */
     const keyLike = (property: ObjectProperty, name: string) =>
       j.StringLiteral.check(property.key) ? quoted(name) : name;
-    const propertiesOf = (object: ObjectExpression) =>
-      object.properties.map((property) => ({ property, key: keyOf(j, property) }));
+    const propertiesOf = (object: ObjectExpression) => propertiesOfNode(j, object);
     /** A spread or a computed key, whose key can't be read; `''` is a key */
     const isUnread = (property: unknown) => keyOf(j, property) === undefined;
     /** Whether an object is a layout grid node, whose other keys no field reads as its uiSchema */
     const holdsGridKey = (object: ObjectExpression) =>
-      propertiesOf(object).some(({ key }) => key && (GRID.has(key) || key === CONDITION));
-    /** A value without the type assertions around it */
-    const unwrap = (node: ASTNode) => {
-      let value = node;
-      while (
-        j.TSAsExpression.check(value) ||
-        j.TSSatisfiesExpression.check(value) ||
-        j.TSTypeAssertion.check(value) ||
-        j.TSNonNullExpression.check(value)
-      ) {
-        value = value.expression;
-      }
-      return value;
-    };
+      propertiesOf(object).some(({ key }) => key && GRID_KEYS.has(key));
+    const unwrap = (node: ASTNode) => unwrapNode(j, node);
     /** Whether a parameter is annotated with a type that leaves out `undefined`, as `(item: Row)` is */
     const leavesOutUndefined = (param: unknown) => {
       if (!(j.Identifier.check(param) || j.ObjectPattern.check(param) || j.ArrayPattern.check(param))) {
@@ -400,7 +388,13 @@ export const uiSchema: Transform = {
       }
       const holder: unknown = at.parent?.node;
       const key = keyOf(j, holder);
-      return j.ObjectProperty.check(holder) && holder.value === at.node && key !== undefined && GRID.has(key);
+      return (
+        j.ObjectProperty.check(holder) &&
+        holder.value === at.node &&
+        key !== undefined &&
+        key !== CONDITION &&
+        GRID_KEYS.has(key)
+      );
     };
     /** Whether a grid element built in a variable is exported or reached other than as a grid value, where a rewrite lands too */
     const usedElsewhere = (written: ASTNode) => {
@@ -470,7 +464,7 @@ export const uiSchema: Transform = {
         return key && j.ObjectExpression.check(owner) ? [{ node, key, owner, value: unwrap(node.value) }] : [];
       });
     for (const { key, value: written } of keyed) {
-      if (GRID.has(key) || key === CONDITION) {
+      if (GRID_KEYS.has(key)) {
         // An element built in a variable is followed as a cell is, and one placed twice is rewritten once
         const value = resolve(written);
         cells(value);
@@ -482,7 +476,7 @@ export const uiSchema: Transform = {
             gutter(value, shared);
             bootstrapClasses(value, key, shared);
           }
-          const children = propertiesOf(value).find(({ key: inner }) => inner === 'children');
+          const children = propertiesOf(value).findLast(({ key: inner }) => inner === 'children');
           if (j.ObjectProperty.check(children?.property)) {
             cells(children.property.value);
           }

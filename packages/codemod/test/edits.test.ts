@@ -244,6 +244,20 @@ describe('createEdits()', () => {
     expect(applyEdits(source, edits.edits)).toBe('{ // about it\n}');
   });
 
+  it('puts siblings on the lines after a node that follows a blank line, without repeating the blank line', () => {
+    const source = '{\n  a: 1,\n\n  b: 2,\n}';
+    const edits = createEdits(source);
+    edits.insertSiblingAfter({ start: 13, end: 17 }, ['c: 3', 'd: 4'], ',');
+    expect(applyEdits(source, edits.edits)).toBe('{\n  a: 1,\n\n  b: 2,\n  c: 3,\n  d: 4,\n}');
+  });
+
+  it('keeps a CRLF line break between siblings after a node that follows a blank line', () => {
+    const source = '{\r\n  a: 1,\r\n\r\n  b: 2,\r\n}';
+    const edits = createEdits(source);
+    edits.insertSiblingAfter({ start: 16, end: 20 }, ['c: 3', 'd: 4'], ',');
+    expect(applyEdits(source, edits.edits)).toBe('{\r\n  a: 1,\r\n\r\n  b: 2,\r\n  c: 3,\r\n  d: 4,\r\n}');
+  });
+
   it('rejects a node with no offsets', () => {
     expect(() => createEdits('').text({})).toThrow('The parser gave a node no offsets');
   });

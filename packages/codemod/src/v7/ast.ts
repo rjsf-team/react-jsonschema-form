@@ -18,6 +18,24 @@ export function keyOf(j: JSCodeshift, property: unknown): string | undefined {
   return !computed && j.Identifier.check(key) ? key.name : undefined;
 }
 
+/** An object literal's properties with their keys as `keyOf` reads them */
+export const propertiesOf = (j: JSCodeshift, object: { properties: readonly unknown[] }) =>
+  object.properties.map((property) => ({ property, key: keyOf(j, property) }));
+
+/** A value without the type assertions around it */
+export function unwrap(j: JSCodeshift, node: ASTNode): ASTNode {
+  let value = node;
+  while (
+    j.TSAsExpression.check(value) ||
+    j.TSSatisfiesExpression.check(value) ||
+    j.TSTypeAssertion.check(value) ||
+    j.TSNonNullExpression.check(value)
+  ) {
+    value = value.expression;
+  }
+  return value;
+}
+
 /** Whether a node is a call of one of the given local names */
 export const isCallOf = (j: JSCodeshift, node: unknown, callees: ReadonlySet<string>) =>
   j.CallExpression.check(node) && j.Identifier.check(node.callee) && callees.has(node.callee.name);
