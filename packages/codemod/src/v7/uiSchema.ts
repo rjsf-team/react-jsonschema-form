@@ -1,6 +1,6 @@
 import type { ASTNode, ObjectExpression, ObjectProperty } from 'jscodeshift';
 
-import { isCallOf, keyOf } from './ast.ts';
+import { bindingOf, isCallOf, keyOf } from './ast.ts';
 import { rangeOf } from './edits.ts';
 import { importedAs } from './importEdits.ts';
 import type { Transform } from './types.ts';
@@ -294,23 +294,34 @@ export const uiSchema: Transform = {
       report({ slug: SPAN, status: 'fixed', node: property, note });
     };
 
+    // The walk holds nodes, and a name's binding is found from its path
+    const identifiers = new Map(
+      root
+        .find(j.Identifier)
+        .paths()
+        .map((path) => [path.node as unknown, path]),
+    );
+    /** A grid value as written, or the object or list the variable it names is declared with in scope */
+    const resolve = (node: ASTNode) => {
+      const value = unwrap(node);
+      const name = j.Identifier.check(value) ? value.name : undefined;
+      const at = name === undefined ? undefined : identifiers.get(value);
+      const binding = at && name !== undefined ? bindingOf(j, at, name) : undefined;
+      const declarator: unknown = binding?.parent?.node;
+      const init =
+        j.VariableDeclarator.check(declarator) && declarator.id === binding?.node && declarator.init
+          ? unwrap(declarator.init)
+          : undefined;
+      return j.ObjectExpression.check(init) || j.ArrayExpression.check(init) ? init : value;
+    };
     /** The grid elements and cells, found before any `ui:options`, since a cell built in a variable may come first */
     const gridObjects = new Set<unknown>();
     /** A grid cell's other properties become its field's `ui:options`, so a `field` there is ignored too */
     const cells = (node: ASTNode) => {
-      const list = unwrap(node);
+      const list = resolve(node);
       for (const element of j.ArrayExpression.check(list) ? list.elements : []) {
         // A cell may carry its own `as const` or `satisfies`, or be built in a variable placed here
-        // shortcut: the variable is matched by name, so only where one declaration has it; resolve its binding if cells are often reused
-        let cell = element && unwrap(element);
-        if (j.Identifier.check(cell)) {
-          const { name } = cell;
-          const inits = root
-            .find(j.VariableDeclarator, { id: { type: 'Identifier', name } })
-            .nodes()
-            .map(({ init }) => init && unwrap(init));
-          cell = inits.length === 1 && j.ObjectExpression.check(inits[0]) ? inits[0] : cell;
-        }
+        const cell = element && resolve(element);
         // A cell placed twice is flagged once
         const seen = gridObjects.has(cell);
         const properties = j.ObjectExpression.check(cell) ? propertiesOf(cell) : [];
@@ -345,10 +356,12 @@ export const uiSchema: Transform = {
         const owner: unknown = parent?.node;
         return key && j.ObjectExpression.check(owner) ? [{ node, key, owner, value: unwrap(node.value) }] : [];
       });
-    for (const { key, value } of keyed) {
+    for (const { key, value: written } of keyed) {
       if (GRID.has(key) || key === CONDITION) {
+        // An element built in a variable is followed as a cell is, and one placed twice is rewritten once
+        const value = resolve(written);
         cells(value);
-        if (j.ObjectExpression.check(value)) {
+        if (j.ObjectExpression.check(value) && !gridObjects.has(value)) {
           gridObjects.add(value);
           // A condition's own `field` names the field it tests, so only its children are cells
           if (key !== CONDITION) {

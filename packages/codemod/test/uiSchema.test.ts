@@ -201,6 +201,16 @@ describe('ui-schema', () => {
       expect(fix(source)).toEqual({ output: source, entries: [`flagged ${MOVE_OUT} 2`] });
     });
 
+    it('flags ui:options in a grid cell built in a variable whose name another function declares too', () => {
+      const source = `${UTILS}function f() {\n  const cell = { name: NAME, 'ui:options': { field: 'F' } };\n  return { 'ui:row': [cell] };\n}\nfunction g() {\n  const cell = 1;\n}\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [`flagged ${MOVE_OUT} 3`] });
+    });
+
+    it('flags a key on a grid cell in a list built in a variable', () => {
+      const source = `${UTILS}const row = [{ name: 'a', field: 'F' }];\nconst uiSchema = { 'ui:row': row };\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [`flagged ${MOVE_OUT} 2`] });
+    });
+
     it('flags a key on a grid cell placed twice once', () => {
       const source = `${UTILS}const cell = { name: 'a', field: 'F' };\nconst uiSchema = { 'ui:row': [cell], 'ui:col': [cell] };\n`;
       expect(fix(source)).toEqual({ output: source, entries: [`flagged ${MOVE_OUT} 2`] });
@@ -297,6 +307,16 @@ describe('ui-schema', () => {
       expect(
         fix(`${UTILS}const uiSchema = { 'ui:columns': { className: 'col-xs-6', children: ['a', 'b'] } };\n`).output,
       ).toBe(`${UTILS}const uiSchema = { 'ui:columns': { span: 6, children: ['a', 'b'] } };\n`);
+    });
+
+    it('rewrites a column built in a variable once, wherever it is placed, and flags its ui:options', () => {
+      const { output, entries } = fix(
+        `${UTILS}const column = { className: 'col-xs-4', 'ui:options': { field: 'F' }, children: ['a'] };\nconst uiSchema = { 'ui:row': [{ 'ui:col': column }, { 'ui:col': column }] };\n`,
+      );
+      expect(output).toBe(
+        `${UTILS}const column = { span: 4, 'ui:options': { field: 'F' }, children: ['a'] };\nconst uiSchema = { 'ui:row': [{ 'ui:col': column }, { 'ui:col': column }] };\n`,
+      );
+      expect(entries).toEqual([`fixed ${SPAN} 2`, `flagged ${MOVE_OUT} 2`]);
     });
 
     it('rewrites a column class written with as const', () => {
