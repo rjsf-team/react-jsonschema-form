@@ -9198,8 +9198,70 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               expected,
             );
           }
-          const pinnedObject: RJSFSchema = { const: { a: 1 }, if: { required: ['a'] }, else: { title: 'unmet' } };
-          expect(retrieveSchema(context, pinnedObject, pinnedObject).title).toBe('unmet');
+        });
+        it.each<[string, RJSFSchema]>([
+          ['its own const', { const: { a: 1 } }],
+          ['its own enum', { type: 'object', enum: [{ a: 1 }, { b: 1 }] }],
+          ['its own enum, {} among them,', { type: 'object', enum: [{}, { a: 1 }, { b: 1 }] }],
+          [
+            'oneOf options that are all constants',
+            { type: 'object', oneOf: [{ const: { a: 1 } }, { const: { b: 1 } }] },
+          ],
+          ['an allOf member', { type: 'object', allOf: [{ enum: [{ a: 1 }, { b: 1 }] }] }],
+          ['a $ref', { $ref: '#/definitions/listed' }],
+        ])('takes neither branch of the if of an empty object field whose values %s lists (#6055)', (_, field) => {
+          const context = { validator: testValidator };
+          const schema: RJSFSchema = {
+            definitions: { listed: { type: 'object', enum: [{ a: 1 }, { b: 1 }] } },
+            ...field,
+            if: { required: ['a'] },
+            then: { title: 'met' },
+            else: { title: 'unmet' },
+          };
+          expect(retrieveSchema(context, schema, schema).title).toBeUndefined();
+          expect(retrieveSchema(context, schema, schema, { a: 1 }).title).toBe('met');
+          expect(retrieveSchema(context, schema, schema, { b: 1 }).title).toBe('unmet');
+        });
+        it.each<[string, RJSFSchema]>([
+          ['a field no const or enum lists the values of', { type: 'object' }],
+          [
+            'oneOf options one of which is no constant',
+            { type: 'object', oneOf: [{ const: { a: 1 } }, { properties: { b: { type: 'number' } } }] },
+          ],
+        ])('still checks the if of an empty object field against {} where it is %s', (_, field) => {
+          const context = { validator: testValidator };
+          const schema: RJSFSchema = { ...field, if: { required: ['a'] }, else: { title: 'unmet' } };
+          expect(retrieveSchema(context, schema, schema).title).toBe('unmet');
+        });
+        it.each<['always' | 'skipOneOf' | 'never', GenericObjectType | undefined]>([
+          ['always', { k: 'a' }],
+          ['skipOneOf', { k: 'a' }],
+          ['never', undefined],
+        ])(
+          'starts an object field at the root whose values an enum lists from its own const alone, under constAsDefaults: %s (#6055)',
+          (constAsDefaults, fromConst) => {
+            const context = { validator: testValidator, defaultFormStateBehavior: { constAsDefaults } };
+            const field: RJSFSchema = {
+              type: 'object',
+              enum: [{ k: 'a' }, { k: 'b' }],
+              if: { properties: { k: { const: 'a' } } },
+              then: { title: 'met', default: { k: 'a' } },
+            };
+            expect(getDefaultFormState(context, { schema: field })).toBeUndefined();
+            expect(retrieveSchema(context, field, field).title).toBeUndefined();
+            const constant: RJSFSchema = { ...field, const: { k: 'a' } };
+            expect(getDefaultFormState(context, { schema: constant })).toEqual(fromConst);
+          },
+        );
+        it('fills no then const of an empty object field whose values an enum lists, as of a string field (#6055)', () => {
+          const context = { validator: testValidator };
+          const field: RJSFSchema = {
+            type: 'object',
+            enum: [{ k: 'a' }, { k: 'b' }],
+            if: { properties: { k: { const: 'a' } } },
+            then: { const: { k: 'a' } },
+          };
+          expect(getDefaultFormState(context, { schema: rootOf(field) })).toStrictEqual({});
         });
         it('gives the if of an option within an option the type the option around it declares, so it takes neither branch', () => {
           const context = { validator: testValidator };
