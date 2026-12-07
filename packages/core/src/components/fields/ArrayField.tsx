@@ -409,6 +409,9 @@ function ArrayAsMultiSelect<
     // which is read apart
     const ownNot: unknown = isObject(writtenItems) ? writtenItems.not : undefined;
     const branchedItems = (ownNot === undefined ? schema.items : { ...(writtenItems as S), not: undefined }) as S;
+    // Items reaching their own `not` through a `$ref` they keep, one with siblings or one not followed, leave it merged
+    // into the branch's, so neither is read unless no branch changed it
+    const readsBranchNot = itemsSchema.not === undefined || (isObject(writtenItems) && !('$ref' in writtenItems));
     // `retrieveSchema()` leaves a branch's options as written, so a lone `$ref` among them is read as its definition
     const defined = (list: unknown) =>
       Array.isArray(list)
@@ -475,7 +478,9 @@ function ArrayAsMultiSelect<
       // so does a `not` holding any other keyword, which the value has to meet as well to be rejected
       const rejected =
         !selects &&
-        ((resolved.const !== undefined && !deepEquals(resolved.const, value)) || names(ownNot) || names(resolved.not));
+        ((resolved.const !== undefined && !deepEquals(resolved.const, value)) ||
+          names(ownNot) ||
+          ((readsBranchNot || deepEquals(resolved.not, itemsSchema.not)) && names(resolved.not)));
       const listed = !rejected && lists.every((values) => values.has(value) || holds(values));
       return { option, listed };
     });

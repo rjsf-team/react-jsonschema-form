@@ -2097,6 +2097,42 @@ describe('ArrayField', () => {
 
         expect(optionLabels()).toEqual(['{"lang":"en","region":"US"}', '{"lang":"fr","region":"US"}']);
       });
+      // Where the items' own `not` can't be read apart from a branch's, neither is read for an option whose branch merges
+      // them, and the own one alone is read for an option taking no branch
+      it.each<[string, RJSFSchema, RJSFSchema['$defs']]>([
+        ['has a sibling', { $ref: '#/$defs/Langs', title: 'Languages' }, {}],
+        [
+          'a nested $id keeps from following',
+          { $ref: '#/$defs/Langs' },
+          { Other: { $id: 'https://example.com/other' } },
+        ],
+      ])('offers each object option where the items reach their own not through a $ref that %s', (_, items, more) => {
+        const Langs: RJSFSchema = {
+          enum: [{ lang: 'en', region: 'US' }, { lang: 'en' }, { lang: 'fr', region: 'US' }],
+          not: { const: { lang: 'en' } },
+          if: { required: ['region'], properties: { region: { const: 'US' } } },
+          then: { not: { const: { region: 'US' } } },
+        };
+        createFormComponent({ schema: { ...langsOf(items), $defs: { ...$defs, Langs, ...more } } });
+
+        expect(optionLabels()).toEqual(['{"lang":"en","region":"US"}', '{"lang":"fr","region":"US"}']);
+      });
+      it.each<[string, RJSFSchema, RJSFSchema['$defs']]>([
+        ['has a sibling', { $ref: '#/$defs/NotB', title: 'Languages' }, {}],
+        [
+          'a nested $id keeps from following',
+          { $ref: '#/$defs/NotB' },
+          { Other: { $id: 'https://example.com/other' } },
+        ],
+      ])(
+        'offers no option the items own not names through a $ref that %s, where no branch adds one',
+        (_, items, more) => {
+          const NotB: RJSFSchema = { type: 'string', enum: ['a', 'b'], not: { const: 'b' } };
+          createFormComponent({ schema: { ...langsOf(items), $defs: { ...$defs, NotB, ...more } } });
+
+          expect(optionLabels()).toEqual(['a']);
+        },
+      );
       it.each<[string, RJSFSchema]>([
         ['enum', { enum: [{ k: 'x' }, { k: 'y' }] }],
         ['anyOf', { anyOf: [{ const: { k: 'x' } }, { const: { k: 'y' } }] }],
