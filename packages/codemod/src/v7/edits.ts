@@ -11,6 +11,9 @@ interface Located {
   end?: number | null;
 }
 
+/** A lint or type-check directive that governs the line or node after it; a `-disable-line` one stays with its own line */
+export const DIRECTIVE = /^\s*(?:(?:eslint|oxlint)-disable-next-line|@ts-|prettier-ignore|biome-ignore)/;
+
 /** The node's offsets in the source it was parsed from */
 export function rangeOf(node: unknown): [number, number] {
   const { start, end } = node as Located;
@@ -33,8 +36,9 @@ export function createEdits(source: string) {
     const before = spaceBefore(start);
     const rest = source.slice(end);
     const startsLine = before.length === start || /[\r\n]/.test(before);
-    // A comment after code before it on its line may be about that code too
-    const comment = startsLine ? (/^[ \t]*(?:\/\/[^\r\n]*|\/\*(?:(?!\*\/)[^\r\n])*\*\/)/.exec(rest)?.[0] ?? '') : '';
+    // A comment after code before it on its line may be about that code too, and a directive is about the next line
+    const found = startsLine ? /^[ \t]*(?:\/\/([^\r\n]*)|\/\*((?:(?!\*\/)[^\r\n])*)\*\/)/.exec(rest) : null;
+    const comment = found && !DIRECTIVE.test(found[1] ?? found[2]) ? found[0] : '';
     const endsLine = /^[ \t]*(?:\r?\n|$)/.test(rest.slice(comment.length));
     return { before, startsLine, comment, endsLine, after: /^[ \t]*/.exec(rest)?.[0] ?? '' };
   };
@@ -44,24 +48,26 @@ export function createEdits(source: string) {
    * takes the space after it instead: that keeps the line's indentation, and a line break that may end a `//` comment
    * above it.
    */
-  const removals = () => {
-    const runs: [number, number][] = [];
+  const runs = () => {
+    const merged: [number, number][] = [];
     for (const [start, end] of removed.toSorted(([a], [b]) => a - b)) {
-      const last = runs.at(-1);
+      const last = merged.at(-1);
       if (last && /^\s*$/.test(source.slice(last[1], Math.max(last[1], start)))) {
         last[1] = Math.max(last[1], end);
       } else {
-        runs.push([start, end]);
+        merged.push([start, end]);
       }
     }
-    return runs.map(([start, end]): Edit => {
+    return merged;
+  };
+  const removals = () =>
+    runs().map(([start, end]): Edit => {
       const { before, startsLine, comment, endsLine, after } = placeOf(start, end);
       if (startsLine && !endsLine) {
         return { start, end: end + after.length, text: '' };
       }
       return { start: start - before.length, end: end + comment.length, text: '' };
     });
-  };
   return {
     get edits(): Edit[] {
       return [...edits, ...removals()];
@@ -86,15 +92,20 @@ export function createEdits(source: string) {
       const [, end] = rangeOf(node);
       edits.push({ start: end, end, text });
     },
-    /**
-     * Removes a node and the space on one side of it, as `removals` describes. Returns whether its line goes with it,
-     * which a node sharing its line with another removed one may do too
-     */
-    remove(node: unknown): boolean {
-      const [start, end] = rangeOf(node);
-      removed.push([start, end]);
-      const { startsLine, endsLine } = placeOf(start, end);
-      return startsLine && endsLine;
+    /** Removes a node and the space on one side of it, as `removals` describes */
+    remove(node: unknown) {
+      removed.push(rangeOf(node));
+    },
+    /** Whether a removed node's line goes with it, given the removals so far, which a node sharing its line may join */
+    takesLine(node: unknown): boolean {
+      const [start] = rangeOf(node);
+      const run = runs().find(([from, to]) => from <= start && start < to);
+      if (!run) {
+        return false;
+      }
+      const { startsLine, endsLine } = placeOf(...run);
+      // A run going on past the node's line takes that line's break, so what follows it lands on the node's line
+      return startsLine && (endsLine || /[\r\n]/.test(source.slice(start, run[1])));
     },
     /**
      * Adds a sibling after a node, separated from it as the node is from what comes before it, so a new attribute or
@@ -102,7 +113,8 @@ export function createEdits(source: string) {
      */
     insertSiblingAfter(node: unknown, text: string, separator = '') {
       const [start, end] = rangeOf(node);
-      const space = spaceBefore(start) || ' ';
+      // One line break and the indentation after it, so a blank line before the node doesn't repeat before the sibling
+      const space = (spaceBefore(start) || ' ').replace(/^\s*?(?=\r?\n[^\r\n]*$)/, '');
       // On its own line, the sibling goes after the rest of the node's line, so a comment there stays with the node
       const rest =
         /^((?:[ \t]*\/\*(?:(?!\*\/)[^\r\n])*\*\/)*[ \t]*,)?(?:[ \t]*\/\*(?:(?!\*\/)[^\r\n])*\*\/)*[ \t]*(?:\/\/[^\r\n]*)?(?=\r?\n)/.exec(
@@ -119,7 +131,7 @@ export function createEdits(source: string) {
       edits.push({
         start: lineEnd,
         end: lineEnd,
-        text: `${space.replace(/^[ \t]+/, '')}${text}${rest[1] ? separator : ''}`,
+        text: `${space}${text}${rest[1] ? separator : ''}`,
       });
     },
   };

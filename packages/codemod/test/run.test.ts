@@ -162,7 +162,7 @@ describe('run()', () => {
     expect(read('App.tsx')).toBe(
       "import Form from '@rjsf/core';\nexport const App = () => (\n  <Form\n    // eslint-disable-next-line no-deprecated\n    schema={{}}\n  />\n);\n",
     );
-    expect(entries.map(({ status, line }) => `${status} ${line}`)).toEqual(['fixed 6', 'flagged 6', 'fixed 4']);
+    expect(entries.map(({ status, line }) => `${status} ${line}`)).toEqual(['fixed 4', 'fixed 6', 'flagged 6']);
   });
 
   it.each([
@@ -171,6 +171,30 @@ describe('run()', () => {
   ])('flags no directive for %s, which still governs the line it did', (_, attributes) => {
     write('App.tsx', `import Form from '@rjsf/core';\nexport const App = () => (\n  <Form\n${attributes}  />\n);\n`);
     expect(run({ paths: ['.'], cwd }).entries.map(({ status }) => status)).toEqual(['fixed']);
+  });
+
+  it.each([
+    [
+      'a dropped prop',
+      '    // eslint-disable-next-line @typescript-eslint/no-deprecated\n    removeEmptyOptionalObjects\n',
+      ['fixed 5', 'flagged 5'],
+    ],
+    [
+      'two props removed from one line',
+      '    // @ts-ignore\n    liveValidate={false} liveOmit={false}\n',
+      ['fixed 5', 'fixed 5', 'flagged 5'],
+    ],
+    [
+      'props removed into the next line',
+      '    // @ts-ignore\n    liveValidate={false}\n    liveOmit={false} schema={{}}\n',
+      ['fixed 5', 'flagged 5', 'fixed 6'],
+    ],
+  ])('flags a directive above %s whose line goes', (_, attributes, expected) => {
+    write(
+      'App.tsx',
+      `import Form from '@rjsf/core';\nexport const App = () => (\n  <Form\n${attributes}    schema={{}}\n  />\n);\n`,
+    );
+    expect(run({ paths: ['.'], cwd }).entries.map(({ status, line }) => `${status} ${line}`)).toEqual(expected);
   });
 
   it('quotes a new attribute value as the file quotes its attribute values', () => {

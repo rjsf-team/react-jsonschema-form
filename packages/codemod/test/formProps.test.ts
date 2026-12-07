@@ -69,6 +69,18 @@ describe('form-props', () => {
       expect(output).toBe(`${CORE}<Form extraErrorsAreWarnings={/* c */ false} />;\n`);
     });
 
+    it('flags a spread after it, whose extraErrorsBlockSubmit v7 ignores', () => {
+      expect(
+        statuses(
+          `${CORE}<Form extraErrorsBlockSubmit={false} {...props} />;\n<Form {...props} extraErrorsBlockSubmit />;\n`,
+        ),
+      ).toEqual([
+        'fixed extra-errors-block-submit-by-default',
+        'flagged extra-errors-block-submit-by-default',
+        'fixed extra-errors-block-submit-by-default',
+      ]);
+    });
+
     it('flags both props set', () => {
       expect(statuses(`${CORE}<Form extraErrorsBlockSubmit extraErrorsAreWarnings />;\n`)).toEqual([
         'flagged extra-errors-block-submit-by-default',
@@ -301,6 +313,63 @@ describe('form-props', () => {
     ])('traces a ref to a Form through %s', (_, declared) => {
       const reads = declared.includes('class') ? 'this.ref.current.state.formData;\n' : 'ref.current.state.formData;\n';
       expect(fix(`${CORE}${declared}${reads}`).output).toContain(reads.replace('state.formData', 'getFormData()'));
+    });
+
+    it('traces a ref typed through an alias of Form', () => {
+      const { output, entries } = fix(
+        `${CORE}type MyForm = Form<Data>;\nconst r = useRef<MyForm>(null);\n<FormWrapper ref={r} />;\nsave(r.current.state.formData);\n<button onClick={r.current.reset} />;\nfunction f(s: RefObject<MyForm>) { s.current.state.formData; }\n`,
+      );
+      expect(output).toBe(
+        "import Form, { type FormRef } from '@rjsf/core';\ntype MyForm = FormRef<Data>;\nconst r = useRef<MyForm>(null);\n<FormWrapper ref={r} />;\nsave(r.current.getFormData());\n<button onClick={() => r.current.reset()} />;\nfunction f(s: RefObject<MyForm>) { s.current.getFormData(); }\n",
+      );
+      expect(entries.map(({ status, line }) => `${status} ${line}`)).toEqual([
+        'fixed 2',
+        'fixed 5',
+        'fixed 6',
+        'fixed 7',
+      ]);
+    });
+
+    it('reports a Form handle held outside ref.current as possible', () => {
+      expect(
+        statuses(
+          `${REF}const form = ref.current;\nconst { reset } = ref!.current;\n<Form ref={(f) => { yourForm = f; }} />;\nconst other = props.formRef.current;\n<div ref={(d) => { el = d; }} />;\n`,
+        ),
+      ).toEqual([
+        'possible form-ref-is-a-formref-handle',
+        'possible form-ref-is-a-formref-handle',
+        'possible form-ref-is-a-formref-handle',
+      ]);
+    });
+
+    it('reports a Form handle assigned or handed to a setter as possible', () => {
+      expect(
+        statuses(
+          `${REF}this.form = ref.current;\n<Form ref={(f) => setForm(f)} />;\nel = props.formRef.current;\n<div ref={(d) => setEl(d)} />;\n`,
+        ),
+      ).toEqual(['possible form-ref-is-a-formref-handle', 'possible form-ref-is-a-formref-handle']);
+    });
+
+    it('reports a Form handle passed, returned, put in an object or passed as a prop as possible', () => {
+      expect(
+        statuses(
+          `${REF}useImperativeHandle(h, () => ref.current);\nsave(ref.current!);\nfunction g() { return ref.current; }\nconst o = { form: ref.current, n: ref.current.state.formData };\n<Form ref={(f) => { this.form = f as Form; }} />;\nif (ref.current) {}\n<Child form={ref.current} />;\n<p>{ref.current}</p>;\n`,
+        ),
+      ).toEqual([
+        'possible form-ref-is-a-formref-handle',
+        'possible form-ref-is-a-formref-handle',
+        'possible form-ref-is-a-formref-handle',
+        'fixed form-ref-is-a-formref-handle',
+        'possible form-ref-is-a-formref-handle',
+        'fixed form-ref-is-a-formref-handle',
+        'possible form-ref-is-a-formref-handle',
+        'possible form-ref-is-a-formref-handle',
+      ]);
+    });
+
+    it('traces a ref typed through an alias of an alias declared after it', () => {
+      const declared = `${CORE}type A = MyForm;\ntype MyForm = Form<Data>;\nconst r = useRef<A>(null);\n`;
+      expect(fix(`${declared}save(r.current.state.formData);\n`).output).toContain('save(r.current.getFormData());');
     });
 
     it('traces a ref read through a non-null assertion', () => {

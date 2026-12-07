@@ -1,5 +1,6 @@
 import type { ASTNode, JSCodeshift, JSXAttribute, JSXOpeningElement } from 'jscodeshift';
 
+import { DIRECTIVE } from './edits.ts';
 import { classMap, themedFormState } from './formFactories.ts';
 import { HANDLE, formRefs } from './formRefs.ts';
 import { isFormElement, nameOf } from './forms.ts';
@@ -58,9 +59,6 @@ function attributeOf(opening: JSXOpeningElement, name: string): JSXAttribute | u
 const hasSpread = (opening: JSXOpeningElement) =>
   opening.attributes?.some((attribute) => attribute.type === 'JSXSpreadAttribute') ?? false;
 
-/** A lint or type-check directive that governs the line or node after it; a `-disable-line` one stays with its own line */
-const DIRECTIVE = /^\s*(?:(?:eslint|oxlint)-disable-next-line|@ts-|prettier-ignore|biome-ignore)/;
-
 /** Whether an expression can only give a string or `undefined`, which v7 reads as it is */
 function isStringValued(j: JSCodeshift, node: ASTNode | null | undefined): boolean {
   if (j.StringLiteral.check(node) || j.TemplateLiteral.check(node)) {
@@ -78,8 +76,17 @@ function isStringValued(j: JSCodeshift, node: ASTNode | null | undefined): boole
   return j.LogicalExpression.check(node) && isStringValued(j, node.left) && isStringValued(j, node.right);
 }
 
+/** A prop removed from an element, and the guide entry it was removed for */
+type Removed = [attribute: JSXAttribute, slug: string];
+
 /** A boolean `liveValidate` or `liveOmit`, which v7 reads as off */
-function liveProp(context: TransformContext, opening: JSXOpeningElement, isForm: boolean, name: string) {
+function liveProp(
+  context: TransformContext,
+  opening: JSXOpeningElement,
+  isForm: boolean,
+  name: string,
+  removed: Removed[],
+) {
   const { j, edits, quoted, importsRjsf, report } = context;
   const attribute = attributeOf(opening, name);
   const value = attribute?.value;
@@ -112,13 +119,20 @@ function liveProp(context: TransformContext, opening: JSXOpeningElement, isForm:
       // A spread before it may carry the prop, which the `false` overrode; one after it wins anyway
       edits.replace(expression, 'undefined');
     } else {
-      const tookLine = edits.remove(attribute);
-      const leading = (attribute as { leadingComments?: { value: string }[] | null }).leadingComments ?? [];
-      // Where code stays on its line, the directive still governs that line
-      if (tookLine && leading.some(({ value: comment }) => DIRECTIVE.test(comment))) {
-        const note = `the directive above the removed \`${name}\` now applies to the line after it`;
-        report({ slug: LIVE, status: 'flagged', line, note });
-      }
+      edits.remove(attribute);
+      removed.push([attribute, LIVE]);
+    }
+  }
+}
+
+/** A directive above a removed prop whose line goes with it now governs the line after it */
+function movedDirectives({ edits, report }: TransformContext, removed: readonly Removed[]) {
+  for (const [attribute, slug] of removed) {
+    const leading = (attribute as { leadingComments?: { value: string }[] | null }).leadingComments ?? [];
+    // Where code stays on its line, the directive still governs that line
+    if (leading.some(({ value }) => DIRECTIVE.test(value)) && edits.takesLine(attribute)) {
+      const note = `the directive above the removed \`${nameOf(attribute.name)}\` now applies to the line after it`;
+      report({ slug, status: 'flagged', line: attribute.loc?.start.line, note });
     }
   }
 }
@@ -159,6 +173,13 @@ function extraErrors({ edits, report }: TransformContext, opening: JSXOpeningEle
       return;
     }
     report({ slug: EXTRA_ERRORS, status: 'fixed', line });
+    const attributes = opening.attributes ?? [];
+    // Under v6 a spread after it could override it, and v7 ignores the `extraErrorsBlockSubmit` that spread carries
+    if (attributes.slice(attributes.indexOf(blockSubmit)).some(({ type }) => type === 'JSXSpreadAttribute')) {
+      const note =
+        'a spread after it may pass `extraErrorsBlockSubmit`, which v7 ignores; pass `extraErrorsAreWarnings`';
+      report({ slug: EXTRA_ERRORS, status: 'flagged', line, note });
+    }
   } else if (!passed && !areWarnings && hasSpread(opening)) {
     const note = 'a spread may carry `extraErrors`, which now block submit unless `extraErrorsAreWarnings`';
     report({ slug: EXTRA_ERRORS, status: 'possible', line: opening.loc?.start.line, note });
@@ -176,11 +197,12 @@ function extraErrors({ edits, report }: TransformContext, opening: JSXOpeningEle
   }
 }
 
-function droppedProps({ edits, report }: TransformContext, opening: JSXOpeningElement) {
+function droppedProps({ edits, report }: TransformContext, opening: JSXOpeningElement, removed: Removed[]) {
   for (const [name, [slug, note]] of Object.entries(DROPPED_PROPS)) {
     const attribute = attributeOf(opening, name);
     if (attribute) {
       edits.remove(attribute);
+      removed.push([attribute, slug]);
       report({ slug, status: 'fixed', line: attribute.loc?.start.line, note });
     }
   }
@@ -220,12 +242,15 @@ export const formProps: Transform = {
     const { j, root, forms, importsRjsf, report } = context;
     root.find(j.JSXOpeningElement).forEach(({ node: opening }) => {
       const isForm = isFormElement(opening, forms);
+      const removed: Removed[] = [];
       for (const name of ['liveValidate', 'liveOmit']) {
-        liveProp(context, opening, isForm, name);
+        liveProp(context, opening, isForm, name, removed);
       }
       if (isForm) {
         extraErrors(context, opening);
-        droppedProps(context, opening);
+        droppedProps(context, opening, removed);
+        // Once every removal on the element is known, since props removed together may take a line neither takes alone
+        movedDirectives(context, removed);
         flaggedProps(context, opening);
       } else if (importsRjsf) {
         for (const [name, slug] of Object.entries(REMOVED_PROPS)) {

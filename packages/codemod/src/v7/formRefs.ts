@@ -95,6 +95,18 @@ function refKinds(context: TransformContext): Map<string, RefKind> {
     // `RefObject<T>`, `MutableRefObject<T>`, `ForwardedRef<T>` and the like hold a `T`
     return /Ref(?:Object)?$/.test(name) && held ? typeKind(held) : 'other';
   };
+  // An alias such as `type MyForm = Form<D>` names a Form type too, and so does an alias of it declared before it
+  // shortcut: an alias of a ref type, `type H = RefObject<Form>`, counts as Form too, so `useRef<H>` (a ref holding a
+  // ref) is traced as a Form ref; keep the two alias kinds apart if that shape turns up
+  const aliases = root.find(j.TSTypeAliasDeclaration).nodes();
+  for (let size = -1; size !== formTypes.size;) {
+    size = formTypes.size;
+    for (const node of aliases) {
+      if (typeKind(node.typeAnnotation) === 'form') {
+        formTypes.add(nameOf(node.id));
+      }
+    }
+  }
   const madeKind = (node: unknown) =>
     j.CallExpression.check(node) && /(?:^|\.)(?:useRef|createRef)$/.test(edits.text(node.callee))
       ? typeKind((node as { typeParameters?: { params: unknown[] } }).typeParameters?.params[0])
@@ -307,6 +319,46 @@ export function formRefs(context: TransformContext) {
     } else if (onRef && property === 'state' && !propertyOf(j, path.parent?.node)) {
       // `.state.<name>` is the branch above; this is `.state` read whole, such as by destructuring
       report({ slug: HANDLE, status: 'flagged', line, note: '`.state` through a ref' });
+    }
+  });
+  // The rules above follow only `ref.current.…`, so a handle held anywhere else is pointed out instead
+  const held = 'a Form handle held outside `ref.current` isn’t followed; check what it reads against `FormRef`';
+  root.find(j.Node).forEach(({ node, parent }) => {
+    const on: unknown = parent?.node;
+    // Stored, passed, returned, put in an object or array, or given as a prop, as in `save(ref.current)`
+    const handedOn =
+      (j.VariableDeclarator.check(on) && on.init === node) ||
+      (j.AssignmentExpression.check(on) && on.right === node) ||
+      ((j.CallExpression.check(on) || j.OptionalCallExpression.check(on)) && on.arguments.includes(node as never)) ||
+      (j.ArrowFunctionExpression.check(on) && on.body === node) ||
+      (j.ObjectProperty.check(on) && on.value === node && !j.ObjectPattern.check(parent.parent?.node)) ||
+      j.ReturnStatement.check(on) ||
+      j.ArrayExpression.check(on) ||
+      (j.JSXExpressionContainer.check(on) && j.JSXAttribute.check(parent.parent?.node));
+    if (handedOn && isRefCurrent(j, node) && kindOf(node) === 'form') {
+      report({ slug: HANDLE, status: 'possible', line: node.loc?.start.line, note: held });
+    }
+  });
+  root.find(j.JSXAttribute, { name: { name: 'ref' } }).forEach(({ node, parent }) => {
+    const callback = node.value?.type === 'JSXExpressionContainer' ? node.value.expression : undefined;
+    if (!j.ArrowFunctionExpression.check(callback) && !j.FunctionExpression.check(callback)) {
+      return;
+    }
+    const [param] = callback.params;
+    if (!j.Identifier.check(param)) {
+      return;
+    }
+    const isParam = (value: unknown): boolean =>
+      j.TSNonNullExpression.check(value) || j.TSAsExpression.check(value)
+        ? isParam(value.expression)
+        : j.Identifier.check(value) && value.name === param.name;
+    if (
+      isFormElement(parent.node, context.forms) &&
+      // Stored, as in `form = f`, or handed on, as in `setForm(f)`
+      (j(callback).find(j.AssignmentExpression, ({ right }) => isParam(right)).length > 0 ||
+        j(callback).find(j.CallExpression, ({ arguments: args }) => args.some(isParam)).length > 0)
+    ) {
+      report({ slug: HANDLE, status: 'possible', line: node.loc?.start.line, note: held });
     }
   });
 }
