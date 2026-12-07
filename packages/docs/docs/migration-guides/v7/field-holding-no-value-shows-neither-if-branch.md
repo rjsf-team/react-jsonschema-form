@@ -13,7 +13,7 @@ related: [array-items-if-then-enum-no-longer-multi-select, if-checks-a-null-valu
 - In your schema: a field whose `if-then-else`, on the field or in its `allOf`, has a `then` or `else` that gives it a `const`, a `default` or a presentation keyword such as a `title`, `description` or `enum`.
 - In your form data: no value for that field, or a value the defaults replace such as a `NaN`.
 - In your tests or stored values: the form data such a form starts with, a `getDefaultFormState()` result for it, or a `retrieveSchema()` result with no form data.
-- On the rendered page: a branch's `title` or `description` no longer shows on an empty field.
+- On the rendered page: a branch's `title` or `description` no longer shows on an empty field, and a multi-select whose `items` have an `if` and list object constants offers options it left out.
 
 ## Change
 
