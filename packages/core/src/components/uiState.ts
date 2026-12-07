@@ -533,13 +533,24 @@ export function fieldStateOf<T, S extends StrictRJSFSchema, F extends FormContex
     selectedOption: (fieldPath, options, formData, discriminator) => {
       const selection = uiState.selection(fieldPath, optionListKey<S>(options, rootSchema));
       const holds = editedPath !== undefined && isPathPrefix(fieldPathToList(fieldPath), editedPath);
+      const data = asFieldValue<T>(formData);
       // While a selection of an option a custom field shows that the list doesn't hold holds for the data, an index past
       // the list tells a reader the field shows an option the form can't describe. The field said the option is outside,
       // and the index is checked too, since a schema that grows the list in place can put a listed option there
       if (selection?.isOutside && selection.index >= options.length && holdsData(selection, formData, holds)) {
-        return options.length;
+        // `heldOption()` reads the option as it reads a cleared selection's, one the form can't see, so the only listed
+        // option it names is one the data's discriminator value switches to, as the field's `useShownOption()` switches
+        const switched = heldOption<T, S, F>(
+          schemaUtils,
+          { ...selection, index: -1 },
+          options,
+          data,
+          discriminator,
+          holds,
+        );
+        return switched !== undefined && switched >= 0 ? switched : options.length;
       }
-      return shownOption<T, S, F>(schemaUtils, selection, options, asFieldValue<T>(formData), discriminator, holds);
+      return shownOption<T, S, F>(schemaUtils, selection, options, data, discriminator, holds);
     },
     isExpanded: (fieldPath) => uiState.isExpanded(fieldPath),
   };

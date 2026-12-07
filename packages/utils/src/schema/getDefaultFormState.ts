@@ -2304,11 +2304,11 @@ export function ownValue<V>(value: V): V {
   return asDeclared<V>(copiedValue(value, new WeakMap()));
 }
 
-/** Returns the index of the option a field offering `options` shows, as `fieldState` says, or -1 without a
- * `fieldState`, for a select, or for an index naming none of the options, see `fieldShownOption()`. A list an `allOf`
- * entry offers a field holding no list of its own is shown among the options the field renders, `renderedList()`, the
- * product its merge makes of the lists, which is the list the form stores the field's pick for; it is retrieved only
- * once a `fieldState` asks
+/** Returns the index of the option a field offering `options` shows, as `fieldState` says, and whether it is one a
+ * custom field shows outside them, see `shownOrOutside()`; the index is -1 without a `fieldState`, for a select, or
+ * where the field shows none of the options. A list an `allOf` entry offers a field holding no list of its own is shown
+ * among the options the field renders, `renderedList()`, the product its merge makes of the lists, which is the list the
+ * form stores the field's pick for; it is retrieved only once a `fieldState` asks
  */
 function shownOptionIndex<T, S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,

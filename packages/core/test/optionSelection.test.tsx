@@ -3883,6 +3883,42 @@ describe('option selection as form state', () => {
       expect(node.querySelector('#root_back_y')).toBeInTheDocument();
     });
 
+    it('fills the defaults of the listed option a discriminator edit switches to', async () => {
+      const kinded: RJSFSchema = { title: 'X', properties: { kind: { type: 'string' }, e: { type: 'string' } } };
+      function Kinded(props: FieldProps & { options: RJSFSchema[] }) {
+        const options = useMemo(() => [kinded, props.options[1]], [props.options]);
+        return <MultiSchemaField {...props} options={options} />;
+      }
+      const { node, onChange } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: {
+            o: {
+              type: 'object',
+              discriminator: { propertyName: 'kind' },
+              oneOf: [
+                { title: 'A', properties: { kind: { const: 'A' }, x: { type: 'string', default: 'dx' } } },
+                { title: 'B', properties: { kind: { const: 'B' }, y: { type: 'string', default: 'dy' } } },
+              ],
+            },
+          },
+        },
+        fields: { OneOfField: Kinded },
+        initialFormData: { o: {} },
+        omitExtraData: true,
+        liveOmit: 'onChange',
+      });
+      await user.type(elementOf(node, '#root_o_e'), 'abc');
+      await user.clear(elementOf(node, '#root_o_kind'));
+
+      await user.type(elementOf(node, '#root_o_kind'), 'B');
+
+      expect(node.querySelector('#root_o_y')).toBeInTheDocument();
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ o: { kind: 'B', y: 'dy' } });
+      await user.type(elementOf(node, '#root_o_y'), 'z');
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ o: { kind: 'B', y: 'dyz' } });
+    });
+
     // Annotated copies are none of the listed options, so the default the first render filled under the listed option
     // the data matched is the data of the annotated one shown, which the switch away from it drops
     it.each<[string, boolean, RJSFSchema, RJSFSchema]>([
