@@ -1501,6 +1501,27 @@ describeRepeated('Form common: schema definitions and defaults', (createFormComp
     });
   });
 
+  it('fills the then default an object listed by its const shows once the defaults give it {} (#6055)', () => {
+    const { node } = createFormComponent({
+      schema: {
+        type: 'object',
+        required: ['p'],
+        properties: {
+          p: {
+            type: 'object',
+            const: { k: 'a' },
+            properties: { k: { type: 'string' } },
+            if: { properties: { k: { const: 'a' } } },
+            then: { properties: { extra: { type: 'string', default: 'E' } } },
+          },
+        },
+      },
+      defaultFormStateBehavior: { constAsDefaults: 'never' },
+    });
+
+    expect(elementOf(node, '#root_p_extra')).toHaveValue('E');
+  });
+
   describe('the items of an array `default` (#5831)', () => {
     const schema: RJSFSchema = {
       type: 'object',

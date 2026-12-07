@@ -649,6 +649,8 @@ For array items, the plain-object and array (per-tuple-position) forms of `uiSch
 To disable an option, use the `enumDisabled` property in uiSchema.
 A primitive value matches strictly, and an object or array value by deep equality.
 
+A multi-select (an array with `uniqueItems` whose `items` list constants) reads `ui:enumDisabled`, `ui:optgroups` and its other options from `uiSchema.items`, or from the array's own uiSchema without one, though the array's own `ui:enumDisabled` and `ui:optgroups` win over those of `uiSchema.items`. It renders as one widget with no single item, so a function `items` is called with `undefined` as the item data and `0` as the index, not once per item, and the array form's first entry is read. Validation still calls the function with each selected value and its index, so write it to take both.
+
 ```tsx
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 

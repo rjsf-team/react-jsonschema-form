@@ -9198,9 +9198,116 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               expected,
             );
           }
-          const pinnedObject: RJSFSchema = { const: { a: 1 }, if: { required: ['a'] }, else: { title: 'unmet' } };
-          expect(retrieveSchema(context, pinnedObject, pinnedObject).title).toBe('unmet');
         });
+        it.each<[string, RJSFSchema]>([
+          ['its own const', { const: { a: 1 } }],
+          ['its own enum', { type: 'object', enum: [{ a: 1 }, { b: 1 }] }],
+          ['its own enum, {} among them,', { type: 'object', enum: [{}, { a: 1 }, { b: 1 }] }],
+          [
+            'oneOf options that are all constants',
+            { type: 'object', oneOf: [{ const: { a: 1 } }, { const: { b: 1 } }] },
+          ],
+          ['an allOf member', { type: 'object', allOf: [{ enum: [{ a: 1 }, { b: 1 }] }] }],
+          ['a $ref', { $ref: '#/definitions/listed' }],
+        ])('takes neither branch of the if of an empty object field whose values %s lists (#6055)', (_, field) => {
+          const context = { validator: testValidator };
+          const schema: RJSFSchema = {
+            definitions: { listed: { type: 'object', enum: [{ a: 1 }, { b: 1 }] } },
+            ...field,
+            if: { required: ['a'] },
+            then: { title: 'met' },
+            else: { title: 'unmet' },
+          };
+          expect(retrieveSchema(context, schema, schema).title).toBeUndefined();
+          expect(retrieveSchema(context, schema, schema, { a: 1 }).title).toBe('met');
+          expect(retrieveSchema(context, schema, schema, { b: 1 }).title).toBe('unmet');
+        });
+        it.each<[string, RJSFSchema]>([
+          ['a field no const or enum lists the values of', { type: 'object' }],
+          [
+            'oneOf options one of which is no constant',
+            { type: 'object', oneOf: [{ const: { a: 1 } }, { properties: { b: { type: 'number' } } }] },
+          ],
+        ])('still checks the if of an empty object field against {} where it is %s', (_, field) => {
+          const context = { validator: testValidator };
+          const schema: RJSFSchema = { ...field, if: { required: ['a'] }, else: { title: 'unmet' } };
+          expect(retrieveSchema(context, schema, schema).title).toBe('unmet');
+        });
+        it.each<['always' | 'skipOneOf' | 'never', GenericObjectType | undefined]>([
+          ['always', { k: 'a' }],
+          ['skipOneOf', { k: 'a' }],
+          ['never', undefined],
+        ])(
+          'starts an object field at the root whose values an enum lists from its own const alone, under constAsDefaults: %s (#6055)',
+          (constAsDefaults, fromConst) => {
+            const context = { validator: testValidator, defaultFormStateBehavior: { constAsDefaults } };
+            const field: RJSFSchema = {
+              type: 'object',
+              enum: [{ k: 'a' }, { k: 'b' }],
+              if: { properties: { k: { const: 'a' } } },
+              then: { title: 'met', default: { k: 'a' } },
+            };
+            expect(getDefaultFormState(context, { schema: field })).toBeUndefined();
+            expect(retrieveSchema(context, field, field).title).toBeUndefined();
+            const constant: RJSFSchema = { ...field, const: { k: 'a' } };
+            expect(getDefaultFormState(context, { schema: constant })).toEqual(fromConst);
+          },
+        );
+        it('fills no then const of an empty object field whose values an enum lists, as of a string field (#6055)', () => {
+          const context = { validator: testValidator };
+          const field: RJSFSchema = {
+            type: 'object',
+            enum: [{ k: 'a' }, { k: 'b' }],
+            if: { properties: { k: { const: 'a' } } },
+            then: { const: { k: 'a' } },
+          };
+          expect(getDefaultFormState(context, { schema: rootOf(field) })).toStrictEqual({});
+        });
+        const constObject: RJSFSchema = {
+          type: 'object',
+          const: { k: 'a' },
+          properties: { k: { type: 'string' } },
+          if: { properties: { k: { const: 'a' } } },
+          then: { properties: { extra: { type: 'string', default: 'E' } } },
+        };
+        const constArray: RJSFSchema = {
+          type: 'array',
+          items: { type: 'number' },
+          const: [1],
+          if: { type: 'array' },
+          then: { minItems: 1, items: { default: 7 } },
+        };
+        it.each<[string, RJSFSchema, unknown]>([
+          ['an object field as a required property', rootOf(constObject), { x: { extra: 'E' } }],
+          ['an object field as an optional property', rootOf(constObject, false), { x: { extra: 'E' } }],
+          ['an object field at the root', constObject, { extra: 'E' }],
+          ['an array field as a required property', rootOf(constArray), { x: [7] }],
+          [
+            'an object field as a required property whose option',
+            rootOf({
+              type: 'object',
+              properties: { k: { type: 'string' } },
+              oneOf: [
+                {
+                  const: { k: 'a' },
+                  if: { properties: { k: { const: 'a' } } },
+                  then: { properties: { e: { default: 'E' } } },
+                },
+                { properties: { z: { type: 'string' } } },
+              ],
+            }),
+            { x: { e: 'E' } },
+          ],
+        ])(
+          'checks the if of %s its const lists against the {} or [] its fill gives it (#6055)',
+          (_, schema, expected) => {
+            const context = {
+              validator: testValidator,
+              defaultFormStateBehavior: { constAsDefaults: 'never' as const },
+            };
+            expect(getDefaultFormState(context, { schema })).toStrictEqual(expected);
+          },
+        );
         it('gives the if of an option within an option the type the option around it declares, so it takes neither branch', () => {
           const context = { validator: testValidator };
           const conditional: RJSFSchema = { if: { type: 'object' }, else: { const: 3 } };
@@ -18275,12 +18382,26 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
         ).toEqual({ a: 'x' });
       });
 
-      it('falls back to the option the data matches where the fieldState names an index past the options', () => {
+      it('folds no option where the fieldState names an index past the options, as for an option a custom field shows', () => {
         const schema: RJSFSchema = { type: 'object', oneOf: [a, b] };
         const { fieldState } = showing(2);
         expect(
           getDefaultFormState({ validator: testValidator }, { schema, rootSchema: schema, formData: {}, fieldState }),
-        ).toEqual({ a: 'x' });
+        ).toEqual({});
+      });
+
+      it("fills the field's own default, as a field with no options does, where the fieldState names an index past them", () => {
+        const own: RJSFSchema = { type: 'object', default: { own: 'd' }, properties: { own: { type: 'string' } } };
+        const plain: RJSFSchema = { type: 'object', properties: { o: own } };
+        const schema: RJSFSchema = { type: 'object', properties: { o: { ...own, oneOf: [a, b] } } };
+        const { fieldState } = showing(2);
+        const filled = (given: RJSFSchema) =>
+          getDefaultFormState(
+            { validator: testValidator },
+            { schema: given, rootSchema: given, formData: { o: {} }, fieldState },
+          );
+        expect(filled(schema)).toEqual(filled(plain));
+        expect(filled(plain)).toEqual({ o: { own: 'd' } });
       });
 
       it('asks nothing of a select, over constants or an enum, nor of a field holding no data, which its default matches', () => {

@@ -58,6 +58,13 @@ class SchemaUtils<
    * its own rather than evicting the plain one.
    */
   private readonly lastRetrievedSchemas = new WeakMap<object, Map<string, S>>();
+  /** The result handed out for each schema `retrieveSchema()` resolved to. A field whose data moves between the
+   * branches of a condition resolves to one of the schemas `retrieveSchema()` keeps per field (`KEPT_VIEWS`), each
+   * its own object, so the result for one seen before is handed back as it is rather than compared again with the last
+   * result, which is the other branch's. Data deciding the field more ways than that gets a schema built anew, which is
+   * compared again
+   */
+  private readonly seenResults = new WeakMap<S, S>();
 
   /** Constructs the `SchemaUtils` instance with the given `context` and `rootSchema` stored as instance variables
    *
@@ -407,17 +414,19 @@ class SchemaUtils<
     const cacheKey = schema !== null && typeof schema === 'object' ? schema : undefined;
     const slot = `${Boolean(resolveAnyOfOrOneOfRefs)}|${selectedOption}`;
     const results = cacheKey && this.lastRetrievedSchemas.get(cacheKey);
-    const result = replaceEqualDeep(
-      results?.get(slot),
-      retrieveSchema<T, S, F>(
-        this.context,
-        schema,
-        this.rootSchema,
-        rawFormData,
-        resolveAnyOfOrOneOfRefs,
-        selectedOption,
-      ),
+    const retrieved = retrieveSchema<T, S, F>(
+      this.context,
+      schema,
+      this.rootSchema,
+      rawFormData,
+      resolveAnyOfOrOneOfRefs,
+      selectedOption,
     );
+    let result = this.seenResults.get(retrieved);
+    if (!result) {
+      result = replaceEqualDeep(results?.get(slot), retrieved);
+      this.seenResults.set(retrieved, result);
+    }
     if (results) {
       results.set(slot, result);
     } else if (cacheKey) {

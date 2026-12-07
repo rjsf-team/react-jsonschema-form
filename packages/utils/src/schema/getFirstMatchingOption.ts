@@ -203,7 +203,6 @@ function validatedNodes<S extends StrictRJSFSchema>(option: AdoptedSchema<S>): O
  * @param context - The `SchemaContext` whose `validator` checks the option
  * @param formData - The data being matched
  * @param option - The option
- * @param relax - Whether the option's `additionalProperties: false` is relaxed for scoring
  * @param [discriminatorField] - The name of the property the options are told apart by
  * @returns - Whether the option matches
  */
@@ -211,7 +210,6 @@ export function optionMatches<S extends StrictRJSFSchema = RJSFSchema, F extends
   context: SchemaContext<S, F>,
   formData: unknown,
   option: OptionNode<S>,
-  relax: boolean,
   discriminatorField?: string,
 ): boolean {
   if (typeof option === 'boolean') {
@@ -255,11 +253,7 @@ export function optionMatches<S extends StrictRJSFSchema = RJSFSchema, F extends
       (source) =>
         source === true ||
         (source !== false &&
-          context.validator.isValid(
-            scoringTarget(source.graph, source.node, relax, looseRequired),
-            formData,
-            graph.rawRoot,
-          )),
+          context.validator.isValid(scoringTarget(source.graph, source.node, looseRequired), formData, graph.rawRoot)),
     )
   );
 }
@@ -287,7 +281,7 @@ export function firstMatchingOption<
   const shared = simpleDiscriminatorMatch(options, formData, discriminatorField);
   if (shared === undefined) {
     return Math.max(
-      options.findIndex((option) => optionMatches<S, F>(context, formData, option, false, discriminatorField)),
+      options.findIndex((option) => optionMatches<S, F>(context, formData, option, discriminatorField)),
       0,
     );
   }

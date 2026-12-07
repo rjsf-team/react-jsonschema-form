@@ -52,7 +52,15 @@ import type { KeepsOpen } from '../shallowAllOfMerge.ts';
 import KeyedMemo from './keyedMemo.ts';
 import type { NodeId, ObjectNode, SchemaGraph, SchemaNode } from './parseSchemaGraph.ts';
 import { booleanSchema, schemaFrom } from './schemaFrom.ts';
-import { declaredProperties, declaresNoKey, dependencyCondition, scopeOf, targetOf } from './validationTargets.ts';
+import {
+  declaredProperties,
+  declaresNoKey,
+  dependencyCondition,
+  mayHoldDataRef,
+  readsOnlyOwnValue,
+  scopeOf,
+  targetOf,
+} from './validationTargets.ts';
 
 /** The `$ref` targets entered on the way to a plan entry, from the nearest point the recursion rule restarts it at */
 export type RefPath = readonly NodeId[];
@@ -88,9 +96,25 @@ export interface Seed {
  * `dependencies` entry or the option of one the data picks (`b<node>`) is merged over the schema declaring it and an
  * `allOf` entry (`a<node>`) is conjoined with it, so the seeds of each step are merged first and then into the seeds
  * around them the same way. A chosen option (`o<node>`) is merged over the whole field wherever it sits, as the form
- * merges the option it renders.
+ * merges the option it renders. The patterns reading a declared property (`p`), and the `additionalProperties`
+ * reading it (`x`), are conjoined after the seeds outside a step and the `allOf` entries (`u`), a branch's merged over
+ * them as the branch is, while the key's title, default and other annotations are read tier by tier, see
+ * `mergeSeeds()`.
  */
 type Scope = readonly string[];
+
+const UNDER_STEP = 'u';
+const PATTERN_STEP = 'p';
+const EXTRA_STEP = 'x';
+const READ_BY_STEPS = [PATTERN_STEP, EXTRA_STEP];
+const CONJOINED_FLAGS = ['readOnly', 'writeOnly'];
+
+/** A seed expanded into the part it merges, with the scope it was declared in */
+interface Expanded<S extends StrictRJSFSchema> {
+  scope: Scope;
+  part: Part<S>;
+  node: NodeId;
+}
 
 /** How a plan entry joined the plan */
 type PlanEdge = 'seed' | 'ref' | 'allOf' | 'then' | 'else' | 'dependency' | 'option';
@@ -114,7 +138,7 @@ export interface CheckedCondition<S extends StrictRJSFSchema = RJSFSchema> {
   readonly condition: S;
   /** Whether the data satisfied it, `undefined` where the field holds no value, see `noValue` */
   readonly satisfied: boolean | undefined;
-  /** Whether the `if` is one of a field that holds no value while it has no data, see `ValueTypes`. JSON Schema applies
+  /** Whether the `if` is one of a field that holds no value while it has no data, see `holdsNoValue()`. JSON Schema applies
    * neither branch to an absent value, so with no data such a field merges neither its `then` nor its `else`
    */
   readonly noValue?: boolean;
@@ -126,6 +150,11 @@ export interface CheckedCondition<S extends StrictRJSFSchema = RJSFSchema> {
    * `readsOnlyOwnValue()` for a dependency's `oneOf` option; none where more may
    */
   readonly reads?: readonly string[];
+  /** For the condition of a dependency's `oneOf` option, the property it is the option's declaration of: data holding
+   * an object meets it where the object holds no such key or a value the declaration accepts, as the option's
+   * `properties` reads it, no data meets it, and any other data doesn't, since only an object takes the dependency
+   */
+  readonly property?: string;
 }
 
 /** The `then` and the `else` of an `if`, each `undefined` where there is none */
@@ -406,30 +435,6 @@ const READS_ONLY_OWN_KEYS = new Set<string>([PROPERTIES_KEY, REQUIRED_KEY, 'type
 
 const conditionReadsMemo = new WeakMap<object, { readonly keys?: readonly string[] }>();
 
-/** Whether `properties` may hold Ajv's `$data`, as do those holding a reference, whose target may hold one, and those
- * `JSON.stringify()` can't write: a schema holding itself, or a BigInt
- */
-function mayHoldDataRef(properties: object): boolean {
-  try {
-    return /"\$(data|ref|dynamicRef|recursiveRef)"/.test(JSON.stringify(properties));
-  } catch {
-    return true;
-  }
-}
-
-/** Returns whether the declarations of the property `key` the option `id` holds read only the value at `key`: each
- * holds no Ajv `$data`, the one standard keyword that reads another key of the data. A declaration that is a `$ref` is
- * read where it points; one holding any other reference may reach a `$data`, so it doesn't count. A custom keyword
- * that reads another key through Ajv's `parentData` isn't seen, as it isn't for an `if` (see `conditionReads()`)
- */
-function readsOnlyOwnValue<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, id: NodeId, key: string): boolean {
-  return declaredProperties(graph, id, key).every((declaration) => {
-    const node = graph.node(declaration);
-    const target = node.kind === 'schema' && node.pureRef && node.ref !== undefined ? graph.node(node.ref) : node;
-    return target.kind !== 'schema' || !mayHoldDataRef(target.raw);
-  });
-}
-
 /** Returns the answer `condition` gives every value, where it gives all the same one: `{}`, or a `$ref` whose
  * chain of aliases reaches `true`, `false` or `{}`. Such an `if` decides an empty field's branch too, and needs no
  * validator to say, nor a precompiled one to have a function for the schema it reads as.
@@ -559,7 +564,7 @@ export function ownedDepData<S extends StrictRJSFSchema>(
 export function checkCondition<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
   graph: SchemaGraph<S>,
-  { key, site, condition, noValue, reads }: Omit<CheckedCondition<S>, 'satisfied' | 'branches'>,
+  { key, site, condition, noValue, reads, property }: Omit<CheckedCondition<S>, 'satisfied' | 'branches'>,
   depData: unknown,
 ): boolean | undefined {
   // A `NaN` holds no value, as the defaults that replace it read it, so it is checked as no data
@@ -567,9 +572,17 @@ export function checkCondition<S extends StrictRJSFSchema, F extends FormContext
   if (data === undefined && noValue === true) {
     return undefined;
   }
+  const isObjectData = typeof data === 'object' && data !== null && !Array.isArray(data);
+  if (property !== undefined && !isObjectData) {
+    return data === undefined;
+  }
   const keys = [context.validator, graph, key];
   if (typeof data === 'object' && data !== null) {
-    const isValid = () => context.validator.isValid(condition, data, graph.rawRoot);
+    const isValid = () =>
+      property === undefined
+        ? context.validator.isValid(condition, data, graph.rawRoot)
+        : !Object.hasOwn(data, property) ||
+          context.validator.isValid(condition, Reflect.get(data, property), graph.rawRoot);
     const check =
       reads && isObject(data)
         ? () =>
@@ -767,6 +780,128 @@ function joinSchemaConstraints(own: unknown, branch: unknown, merged: unknown): 
   }
 }
 
+/** Sets on `merged`, the merge of `others` into `own`, the schema `own`'s `additionalProperties` gives each property
+ * or pattern `merged` holds as `true` that `own` doesn't declare. Such a key is still read by `own`'s
+ * `additionalProperties`, which sees only `own`'s keys, so the `true` adds nothing to it: a property's field is the
+ * `additionalProperties` schema, as it is for a property the others give a schema of their own. A pattern is left out,
+ * and its keys read as extra keys, unless one of `others` closes its own keys with an `additionalProperties` or
+ * `unevaluatedProperties` of `false`, past which the pattern lets its keys through. Where `own`'s is `false`, no value
+ * of the key passes and the name is left out all the same. A name stays `true` where a key it holds can be one of
+ * `own`'s properties or patterns, which `own`'s `additionalProperties` doesn't read, whatever that is: a property a
+ * pattern of `own`'s matches, rendered by that pattern, and a pattern beside `own`'s patterns,
+ * which keys they share depending on the key, so each key is read by its own seeds, see `childSeeds()`. A property
+ * holding a schema is merged with `own`'s `additionalProperties`, unless a pattern of `own`'s matches its name
+ */
+function readByOwnExtra(own: object, others: readonly unknown[], merged: object): void {
+  if (!Object.hasOwn(own, ADDITIONAL_PROPERTIES_KEY)) {
+    return;
+  }
+  const ownExtra: unknown = Reflect.get(own, ADDITIONAL_PROPERTIES_KEY);
+  const closes = others.some(
+    (other) =>
+      isObject(other) && (other[ADDITIONAL_PROPERTIES_KEY] === false || other[UNEVALUATED_PROPERTIES_KEY] === false),
+  );
+  const [ownNames, ownPatterns] = [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY].map((keyword) => {
+    const holders: unknown = Reflect.get(own, keyword);
+    return isObject(holders) ? Object.keys(holders) : [];
+  });
+  const matches = (pattern: string, key: string) => patternRegExp(pattern).test(key);
+  for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY]) {
+    const mergedHolders: unknown = Reflect.get(merged, keyword);
+    const isProperty = keyword === PROPERTIES_KEY;
+    const ownReads = (name: string) =>
+      isProperty
+        ? ownPatterns.some((pattern) => matches(pattern, name))
+        : ownPatterns.length > 0 || ownNames.some((key) => matches(name, key));
+    // What `merged` holds at `name` once `own`'s `additionalProperties` reads it, undefined where the name is left out
+    const readByOwn = (name: string, value: unknown): unknown => {
+      if ((isProperty ? ownNames : ownPatterns).includes(name)) {
+        return value;
+      }
+      if (value === true) {
+        // A pattern of `own`'s reading a property's name takes the key past `own`'s `additionalProperties`, however
+        // that reads other keys, so the name stays to render the key by that pattern
+        if (isProperty && ownReads(name)) {
+          return value;
+        }
+        if (ownExtra === false || (!isProperty && !closes)) {
+          return undefined;
+        }
+        return ownReads(name) ? value : ownExtra;
+      }
+      if (!isProperty || !isObject(value) || !isObject(ownExtra) || ownReads(name)) {
+        return value;
+      }
+      const both = mergeSchemas(ownExtra, value);
+      joinSchemaConstraints(ownExtra, value, both);
+      return both;
+    };
+    let changed = false;
+    const kept = Object.entries(isObject(mergedHolders) ? mergedHolders : {}).flatMap(([name, value]) => {
+      const read = readByOwn(name, value);
+      changed ||= read !== value;
+      return read === undefined ? [] : [[name, read]];
+    });
+    // A new object, since the merge may have handed out another schema's own where `own` holds none
+    if (changed && (kept.length > 0 || Object.hasOwn(own, keyword))) {
+      Reflect.set(merged, keyword, Object.fromEntries(kept));
+    } else if (changed) {
+      Reflect.deleteProperty(merged, keyword);
+    }
+  }
+}
+
+/** Sets back on `merged`, the `mergeSchemas()` of `branch` over `own`, each subschema of `own` that `branch` writes as
+ * `true` at the same place, at any depth: a property, a pattern, a dependency's key, the extra keys or the items. `true`
+ * adds nothing to what the value already is, where `mergeSchemas()` puts it in place of `own`'s schema, and the form
+ * would render the value as no field at all. A property or pattern only `branch` writes is read as `readByOwnExtra()`
+ * reads it, unless `isOption` says `branch` is a chosen `anyOf`/`oneOf` option, whose fields the form renders by the
+ * option alone. `inPlace` says `branch` applies to the same object as `own`, as a `then` beside it
+ * does, rather than being declared in a schema of its own, as a parent's `then` declaring a property is: there an
+ * `unevaluatedProperties` of `true` evaluates every key, so `own`'s `false` no longer rejects any. `own`'s schema is
+ * kept all the same, as the form renders the keys by it, so no part of them it renders no field for is kept. An
+ * `unevaluatedItems` of `true` keeps `own`'s `false` too: the form renders no field for the items it would let
+ * through, and Ajv rejects them past `own`'s `false` regardless, so keeping them would block the submit on data the
+ * user can't see
+ */
+function keepOwnUnderTrue(own: unknown, branch: unknown, merged: unknown, inPlace: boolean, isOption: boolean): void {
+  if (!isObject(own) || !isObject(branch) || !isObject(merged)) {
+    return;
+  }
+  for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, ...DEPENDENT_SCHEMA_KEYWORDS]) {
+    const [holders, others, mergedHolders] = [own, branch, merged].map((schema) => schema[keyword]);
+    if (isObject(others) && isObject(mergedHolders)) {
+      const ownHolders = isObject(holders) ? holders : {};
+      for (const [key, value] of Object.entries(others).filter(([name]) => Object.hasOwn(ownHolders, name))) {
+        if (value === true) {
+          setOwn(mergedHolders, key, ownHolders[key]);
+        } else {
+          keepOwnUnderTrue(ownHolders[key], value, mergedHolders[key], false, isOption);
+        }
+      }
+    }
+  }
+  if (!isOption) {
+    readByOwnExtra(own, [branch], merged);
+  }
+  for (const keyword of [
+    ADDITIONAL_PROPERTIES_KEY,
+    UNEVALUATED_PROPERTIES_KEY,
+    ITEMS_KEY,
+    ADDITIONAL_ITEMS_KEY,
+    UNEVALUATED_ITEMS_KEY,
+  ]) {
+    const evaluatesAll = inPlace && keyword === UNEVALUATED_PROPERTIES_KEY && own[keyword] === false;
+    if (branch[keyword] === true && Object.hasOwn(own, keyword)) {
+      if (!evaluatesAll) {
+        Reflect.set(merged, keyword, own[keyword]);
+      }
+    } else {
+      keepOwnUnderTrue(own[keyword], branch[keyword], merged[keyword], false, isOption);
+    }
+  }
+}
+
 /** Returns a tuple position the field declares as `own` and a branch as `branch` merged by `mergeSchemas()`, with what
  * both constrain, see `joinSchemaConstraints()`, or the one declared where only one is. A `true` adds nothing, and a
  * `false` allows no item there.
@@ -783,13 +918,19 @@ function metPosition(own: unknown, branch: unknown): unknown {
   return own === undefined || own === true ? (branch ?? own) : own;
 }
 
-/** Merges `branch` into `part` with `mergeSchemas()`, the branch's keywords winning but for the constraints of both,
- * see `joinSchemaConstraints()`, keeping the `RJSF_REF_KEY` of `part` when it has one, so the merged schema is still
- * named after the field's own `$ref`
+/** Merges `branch` into `part` with `mergeSchemas()`, the branch's keywords winning but for the constraints of both, see
+ * `joinSchemaConstraints()`, keeping the `RJSF_REF_KEY` of `part` when it has one, so the merged schema is still named after
+ * the field's own `$ref`
  */
-function mergeOver<S extends StrictRJSFSchema>(part: Part<S>, branch: Part<S>): Part<S> {
+function mergeOver<S extends StrictRJSFSchema>(
+  part: Part<S>,
+  branch: Part<S>,
+  nested = false,
+  isOption = false,
+): Part<S> {
   const merged = mergeSchemas(part.schema, branch.schema);
   joinSchemaConstraints(part.schema, branch.schema, merged);
+  keepOwnUnderTrue(part.schema, branch.schema, merged, !nested, isOption);
   const schema = markedAs(schemaFrom(part.schema, merged), part.schema);
   const ownRef: unknown = Reflect.get(part.schema, RJSF_REF_KEY);
   if (ownRef !== undefined) {
@@ -808,7 +949,7 @@ function mergeBranch<S extends StrictRJSFSchema>(
   kind: 'b' | 'o',
   node: NodeId,
 ): Part<S> {
-  return mergeOver(part, scopedPart(branch, `${kind}${node}`));
+  return mergeOver(part, scopedPart(branch, `${kind}${node}`), false, kind === 'o');
 }
 
 /** Returns the chosen branch of a dependency less its `properties[key]`, the property it was chosen by */
@@ -903,14 +1044,20 @@ export function conjunctionOf<S extends StrictRJSFSchema>(
 
 /** The `type`s the nodes `ids` declare, each read with its `$ref`s, `allOf` members and `anyOf`/`oneOf` options,
  * whatever order `retrieveSchema()` merges them in: the merged `type` allows only what every one of them allows, and a
- * list of options only what one of its options allows. An `if` beside them may be checked before the merge, see
- * `holdsNoValue()`
+ * list of options only what one of its options allows, and whether they list the field's values. An `if` beside them
+ * may be checked before the merge, see `holdsNoValue()`
  */
 export interface DeclaredTypes {
   /** `undefined` where none declares a `type` */
   readonly types: readonly string[] | undefined;
-  /** For a field naming no `type`, the types of the values its first `const` or `enum` allows */
+  /** For a field naming no `type`, the types of the values its first `const` or `enum` allows, read where it is an
+   * option
+   */
   readonly guessed?: readonly string[];
+  /** Whether a `const`, an `enum` or a list of options each listed by its own `const` or `enum` lists the field's
+   * values, set only where one does
+   */
+  readonly listed?: true;
 }
 
 /** The types of `prior` that `named` allows too, `named` where `prior` is `undefined`. Either of `integer` and `number`
@@ -925,11 +1072,15 @@ function narrowedTypes(prior: readonly string[] | undefined, named: readonly str
       ];
 }
 
-/** `prior` narrowed by what `next` declares, see `DeclaredTypes`: the `type`s both allow, and the first guess */
+/** `prior` narrowed by what `next` declares, see `DeclaredTypes`: the `type`s both allow, the first guess, and whether
+ * either lists the values
+ */
 function joinedTypes(prior: DeclaredTypes, next: DeclaredTypes): DeclaredTypes {
   return {
     types: next.types === undefined ? prior.types : narrowedTypes(prior.types, next.types),
     guessed: prior.guessed ?? next.guessed,
+    // One member listing the values limits the field to them
+    listed: prior.listed ?? next.listed,
   };
 }
 
@@ -962,18 +1113,22 @@ function nodeTypes<S extends StrictRJSFSchema>(
   const target = asTarget(graph, node);
   const { type, const: constant, enum: values } = target.raw;
   const held = constant === undefined ? values : [constant];
-  let own: DeclaredTypes =
-    typeof type === 'string' || Array.isArray(type)
+  let own: DeclaredTypes = {
+    ...(typeof type === 'string' || Array.isArray(type)
       ? { types: Array.isArray(type) ? type : [type] }
-      : { types: undefined, guessed: Array.isArray(held) ? held.map(guessType) : undefined };
+      : { types: undefined, guessed: Array.isArray(held) ? held.map(guessType) : undefined }),
+    ...(Array.isArray(held) && { listed: true }),
+  };
   for (const keyword of [ANY_OF_KEY, ONE_OF_KEY] as const) {
-    // A list of options allows only what one of its options allows, and anything where one names no type
-    const offered = graph.subschemas(target.id, keyword).map(([, option]) => {
-      const { types, guessed } = read(option);
-      return types ?? guessed;
-    });
+    // A list of options allows only what one of its options allows, and anything where one names no type. It lists
+    // the field's values where each of its options lists its own
+    const readOptions = graph.subschemas(target.id, keyword).map(([, option]) => read(option));
+    const offered = readOptions.map(({ types, guessed }) => types ?? guessed);
     if (offered.length > 0 && offered.every((types) => types !== undefined)) {
       own = joinedTypes(own, { types: [...new Set(offered.flat())] });
+    }
+    if (readOptions.length > 0 && readOptions.every(({ listed }) => listed)) {
+      own = { ...own, listed: true };
     }
   }
   for (const next of [target.ref, ...graph.subschemas(target.id, ALL_OF_KEY).map(([, member]) => member)]) {
@@ -999,13 +1154,13 @@ function declaredTypes<S extends StrictRJSFSchema>(
 
 /** Whether a field of the `type`s `declared` holds no value while it has no data, so its `if`s pick neither branch
  * rather than being checked against `{}`, see `CheckedCondition.noValue`. That is a field whose `type`, or the types its
- * options allow between them, allow neither an object nor an array, or that names no `type` but an `enum` or a `const`
- * of such values. Any other field is checked
- * against `{}`, its defaults filled in: one naming no `type` may get an object's or an array's shape from its
- * branches, so a value it is given must not swap the branch
+ * options allow between them, allow neither an object nor an array, or whose values are listed, see
+ * `DeclaredTypes.listed`, which `{}` does not stand in for. Any other field is checked against `{}`, its defaults
+ * filled in: one naming no `type` may get an object's or an array's shape from its branches, so a value it is given
+ * must not swap the branch
  */
-function holdsNoValue({ types, guessed }: DeclaredTypes): boolean {
-  return (types ?? guessed)?.some((type) => type === 'object' || type === 'array') === false;
+function holdsNoValue({ types, listed }: DeclaredTypes): boolean {
+  return listed === true || types?.some((type) => type === 'object' || type === 'array') === false;
 }
 
 /** No `type` declared, which the `type`s of a field's seeds are read from, see `DeclaredTypes` */
@@ -1495,13 +1650,15 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       const scope = seed.scope ?? [];
       const closers = this.closers.length;
       const part = this.expand(seed.node, seed.refPath, 'seed');
+      // Conjoined last, a pattern or `additionalProperties` closes as it would where it was declared
+      const declaredIn = READ_BY_STEPS.includes(scope[0]) ? scope.slice(1) : scope;
       if (scope.some((step) => step.startsWith('o'))) {
         this.dropClosers(closers);
-      } else if (part !== undefined && scope.length > 0) {
+      } else if (part !== undefined && declaredIn.length > 0) {
         const written = this.writtenAt(seed.node);
-        if (scope.some((step) => step.startsWith('b'))) {
+        if (declaredIn.some((step) => step.startsWith('b'))) {
           // The closers the seed's own expansion pushed, as its `allOf` members, apply only where the branch does too
-          this.pushClosers(written, this.parentConditionNames(seed.node, scope), closers);
+          this.pushClosers(written, this.parentConditionNames(seed.node, declaredIn), closers);
         } else {
           this.pushClosers(written);
         }
@@ -1541,6 +1698,48 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     };
   }
 
+  /** Merges the expanded seeds at `depth` of their scopes, see `mergeLevel()`. Where patterns or an
+   * `additionalProperties` read a declared property, their schemas are conjoined with the declarations, a branch's
+   * merged over them as the branch is, while the annotations come tier by tier: the declarations of the key by name,
+   * merged on their own, decide them over the patterns, and the patterns over the `additionalProperties`. `readOnly`
+   * and `writeOnly` stay the whole merge's, set where any schema applying to the key sets them, unless a branch
+   * declaring it unsets them, as a branch overrides
+   */
+  private mergeSeeds(expanded: readonly Expanded<S>[], depth: number): Part<S> {
+    const tierOf = (item: Expanded<S>) => item.scope[depth];
+    if (!expanded.some((item) => READ_BY_STEPS.includes(tierOf(item)))) {
+      return this.mergeLevel(expanded, depth);
+    }
+    const replaced = (item: Expanded<S>, steps: readonly string[]) => ({
+      ...item,
+      scope: [...item.scope.slice(0, depth), ...steps, ...item.scope.slice(depth + 1)],
+    });
+    const stripped = (item: Expanded<S>) => replaced(item, []);
+    const placed = expanded.map((item) => {
+      if (!READ_BY_STEPS.includes(tierOf(item))) {
+        return item;
+      }
+      return item.scope.some((step) => step.startsWith('b')) ? stripped(item) : replaced(item, [UNDER_STEP]);
+    });
+    const merged = this.mergeLevel(placed, depth);
+    const tiers = [undefined, ...READ_BY_STEPS].flatMap((step) => {
+      const items = expanded.filter((item) => (step ? tierOf(item) === step : !READ_BY_STEPS.includes(tierOf(item))));
+      return items.length === 0 ? [] : [this.mergeLevel(step ? items.map(stripped) : items, depth).schema];
+    });
+    // A merge that failed keeps the declarations alone, whose annotations no reader's replace
+    const schema = { ...merged.schema };
+    for (const keyword of ANNOTATION_KEYS.filter(
+      (annotation) => !CONJOINED_FLAGS.includes(annotation) && Object.hasOwn(schema, annotation),
+    )) {
+      for (const tier of [...tiers].reverse()) {
+        if (Object.hasOwn(tier, keyword)) {
+          Reflect.set(schema, keyword, Reflect.get(tier, keyword));
+        }
+      }
+    }
+    return { ...merged, schema };
+  }
+
   /** Merges the expanded seeds at `depth` of their scopes, see `Scope`. Several seeds of one step are merged as the
    * `allOf` of them all, which is how a property is merged with the patterns its name matches, so a `customMergeAllOf`
    * is handed them as it is handed every other conjunction. The branches are merged over them last to first, as they
@@ -1549,9 +1748,9 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
    * closing the field leaves out the properties the entries add. Where there are no branches the entries are
    * conjoined with the seeds, or stand for them where no seed is outside a step.
    */
-  private mergeSeeds(expanded: readonly { scope: Scope; part: Part<S>; node: NodeId }[], depth: number): Part<S> {
+  private mergeLevel(expanded: readonly Expanded<S>[], depth: number): Part<S> {
     const own: Part<S>[] = [];
-    const steps = new Map<string, { scope: Scope; part: Part<S>; node: NodeId }[]>();
+    const steps = new Map<string, Expanded<S>[]>();
     for (const item of expanded) {
       const step = item.scope[depth];
       if (step === undefined) {
@@ -1562,8 +1761,11 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     }
     const over: [string, Part<S>, string[]][] = [];
     const entries: Part<S>[] = [];
+    const under: Part<S>[] = [];
     for (const [step, items] of steps) {
-      if (step.startsWith('a')) {
+      if (step === UNDER_STEP) {
+        under.push(this.mergeSeeds(items, depth + 1));
+      } else if (step.startsWith('a')) {
         entries.push(this.mergeSeeds(items, depth + 1));
       } else {
         const keys = items.flatMap(({ node }) => this.parentConditionNames(node, [step]));
@@ -1572,7 +1774,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     }
     const empty = { schema: schemaFrom(this.graph.rawRoot, {}), chains: [] };
     const last = over.length > 0;
-    const [first = over.pop()?.[1], ...rest] = last ? own : [...own, ...entries];
+    const [first = over.pop()?.[1], ...rest] = last ? [...own, ...under] : [...own, ...entries, ...under];
     if (first === undefined) {
       return this.conjoin(empty, []);
     }
@@ -1596,7 +1798,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
             [],
             true,
           )
-        : mergeOver(field, branch);
+        : mergeOver(field, branch, true, true);
     }
     return last && entries.length > 0 ? this.conjoin(empty, [merged, ...entries]) : merged;
   }
@@ -1768,6 +1970,9 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       },
       unmerged,
     );
+    if (merged !== unmerged && !this.context.customMergeAllOf) {
+      readByOwnExtra(part.schema, schemas.slice(1), merged);
+    }
     for (const [keyword, options] of merged === unmerged ? [] : rebuilt) {
       Reflect.set(
         merged,
@@ -1909,7 +2114,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     enclosing: readonly object[] = [],
     nested = false,
   ): Part<S> {
-    const merged = mergeOver(part, branch);
+    const merged = mergeOver(part, branch, nested);
     this.mergeListsOver(part.schema, branch.schema, merged.schema, closers, enclosing, nested);
     return merged;
   }
@@ -2089,9 +2294,10 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     site = key,
     branches?: CheckedCondition<S>['branches'],
     reads?: readonly string[],
+    property?: string,
   ): boolean | undefined {
     this.readsData = true;
-    const checked = { key, site, condition, noValue: this.noValue, branches, reads };
+    const checked = { key, site, condition, noValue: this.noValue, branches, reads, property };
     const outcome = this.read(conditionRead(this.context, this.graph, checked));
     const satisfied = typeof outcome === 'boolean' ? outcome : undefined;
     this.checked.push({ ...checked, satisfied });
@@ -2342,11 +2548,15 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       .filter((option) => {
         const condition = dependencyCondition(this.graph, option, key);
         const site = `dependency:${option}:${key}`;
-        // The condition declares the one property `key`, so it is checked by that key's value. A kept view's replay of
-        // the check (see `holdsFor()`) and the build after it then ask the validator once between them. An option whose
-        // declaration of the key may hold Ajv's `$data`, which reads another key, is checked by the whole object
-        const reads = readsOnlyOwnValue(this.graph, option, key) ? [key] : undefined;
-        return condition !== undefined && this.holds(site, condition, site, undefined, reads);
+        // Where the option's declaration of `key` reads only that key's value, the condition is the declaration,
+        // checked against that value and reused for a value it has seen: a kept view's replay of the check (see
+        // `holdsFor()`) and the build after it then ask the validator once between them. Elsewhere it is checked
+        // against the whole object, see `dependencyCondition()`
+        const ownValue = readsOnlyOwnValue(this.graph, option, key);
+        return (
+          condition !== undefined &&
+          this.holds(site, condition, site, undefined, ownValue ? [key] : undefined, ownValue ? key : undefined)
+        );
       });
     if (valid.length !== 1) {
       logOnce(`ignoring oneOf in dependencies of "${key}" because there isn't exactly one subschema that is valid`);
@@ -2646,22 +2856,70 @@ export function extraKeySeeds<S extends StrictRJSFSchema = RJSFSchema>(
 }
 
 /** Returns the seeds of the child of an object field at `key`, and the containment edge it is reached through: a
- * declared property, merged with each pattern matching its name; else the seeds `extraKeySeeds()` gives an extra key
+ * declared property, merged with each pattern matching its name and each `additionalProperties` reading it; else the
+ * seeds `extraKeySeeds()` gives an extra key
  *
  * @param seeding - The object field's graph and chains
  * @param key - The child's key
- * @returns - The child's seeds, in merge order, and its edge; for a declared property, whether patterns are merged in
+ * @returns - The child's seeds, in merge order, and its edge; for a declared property, whether patterns are merged
+ *            in, and whether patterns or an `additionalProperties` read it or a key above it
  */
 export function childSeeds<S extends StrictRJSFSchema = RJSFSchema>(
-  seeding: Seeding<S>,
+  seeding: Seeding<S> & { readonly seeds?: readonly Seed[] },
   key: string,
 ):
-  | { seeds: readonly Seed[]; edge: 'property'; patterned: boolean }
+  | { seeds: readonly Seed[]; edge: 'property'; patterned: boolean; readBy: boolean }
   | { seeds: readonly Seed[]; edge: 'patternKey' | 'additionalKey' } {
   const declared = seedsAt(seeding, PROPERTIES_KEY, key);
   if (declared.length === 0) {
     return extraKeySeeds(seeding, key);
   }
-  const patterns = seeding.chains.flatMap((chain) => patternSeeds(seeding.graph, chain, key));
-  return { seeds: [...declared, ...patterns], edge: 'property', patterned: patterns.length > 0 };
+  // Each chain applies to the key as a schema does: through its declaration, else its patterns the key matches, else
+  // its `additionalProperties`: the object's own reads a key only a branch or an `allOf` entry declares, and a
+  // branch's or an entry's reads each key of the object it doesn't declare itself. A chosen option's
+  // `additionalProperties` reads no key the option doesn't declare, and none reads a key only options declare, as the
+  // form renders an option's fields by the option alone. A declaration of `true` adds nothing, so where all are, the key
+  // is read by the rest alone, their boolean `additionalProperties` with them: the object's own `false` rejects no key a
+  // branch describes
+  const { graph, chains } = seeding;
+  const isTrue = ({ node }: Seed) => {
+    const declaration = graph.node(node);
+    return declaration.kind === 'boolean' && declaration.value;
+  };
+  const trueOnly = declared.every(isTrue);
+  // An option's step is the field's own only where every seed of the field lies in that option: a field the object
+  // declares beside it, as where retrieval merges the option beside `dependencies`, is no field of the option's
+  const ownSteps = (seeding.seeds ?? []).map(({ scope }) => scope ?? []);
+  const isOptionStep = (step: string) =>
+    step.startsWith('o') && !(ownSteps.length > 0 && ownSteps.every((scope) => scope.includes(step)));
+  const optionsOnly = declared.every(({ scope }) => scope?.some(isOptionStep));
+  const patterns = chains.map((chain) => patternSeeds(graph, chain, key));
+  const extra = chains.flatMap((chain, at) => {
+    const provider = chain.get(ADDITIONAL_PROPERTIES_KEY);
+    const applies = !optionsOnly && !provider?.scope?.some(isOptionStep);
+    return patterns[at].length > 0 || !applies || seedsAt({ graph, chains: [chain] }, PROPERTIES_KEY, key).length > 0
+      ? []
+      : seedsAt({ graph, chains: [chain] }, ADDITIONAL_PROPERTIES_KEY).filter(
+          (seed) => trueOnly || graph.node(seed.node).kind !== 'boolean',
+        );
+  });
+  const rest = [...patterns.flat(), ...extra];
+  const patterned = rest.length > extra.length;
+  if (trueOnly && rest.length > 0) {
+    return { seeds: rest, edge: 'property', patterned, readBy: true };
+  }
+  // The order is decided where a pattern or `additionalProperties` reads a key, and its seeds carry their tier down, so
+  // a key below it is read by that order too
+  const readBy = rest.length > 0 || declared.some(({ scope }) => scope?.some((step) => READ_BY_STEPS.includes(step)));
+  // A declaration by name decides the key's annotations over a pattern, and a pattern over an `additionalProperties`,
+  // a branch's as well as the field's own, see `Scope`
+  const tier =
+    (step: string) =>
+    (seed: Seed): Seed => ({ ...seed, scope: [step, ...(seed.scope ?? [])] });
+  return {
+    seeds: [...declared, ...patterns.flat().map(tier(PATTERN_STEP)), ...extra.map(tier(EXTRA_STEP))],
+    edge: 'property',
+    patterned,
+    readBy,
+  };
 }

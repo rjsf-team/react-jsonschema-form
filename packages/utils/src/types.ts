@@ -363,7 +363,11 @@ export type SchemaFieldPath = string | FieldPathList;
  * option each field offering `anyOf`/`oneOf` options shows, and the collapsed `$ref` cycles the user expanded
  */
 export interface FormFieldState<S extends StrictRJSFSchema = RJSFSchema> {
-  /** The index of the option the field at `fieldPath` shows among its `options`, each retrieved for `formData` */
+  /** The index of the option the field at `fieldPath` shows among its `options`, each retrieved for `formData`, -1 for
+   * none. An index past them says the field shows an option outside them, as a custom field's own, whose data the
+   * schema doesn't describe: the defaults then fold no option into the field and `omitExtraData()` keeps its data as
+   * it is, while the `ui:required` walk, which checks the data as validation does, follows the listed option it matches
+   */
   selectedOption(fieldPath: FieldPath, options: S[], formData: unknown, discriminator?: string): number;
   /** Whether the user expanded the collapsed `$ref` cycle at `fieldPath` */
   isExpanded(fieldPath: FieldPath): boolean;
@@ -2487,6 +2491,8 @@ export type UiSchema<
      * based on the item's data and index. Beside a `prefixItems` schema it applies to the items past the tuple, as the
      * schema's `items` does.
      * When using a function, it receives the item data, index, and optionally the form context as parameters.
+     * An array rendered as one multi-select widget has no single item, so to render it the function is called with
+     * `undefined` as the item data and `0` as the index.
      * A function that returns `null` or `undefined` leaves that item its default UI.
      */
     items?:
@@ -2896,7 +2902,7 @@ export interface SchemaUtilsType<
    * @param schema - The schema to use for filtering the `formData`
    * @param [formData] - The formData to filter
    * @param [fieldState] - The option each field shows, so a field offering `anyOf`/`oneOf` options keeps the data its
-   *        shown option describes. Without it, the option the data matches best
+   *        shown option describes. Without it, the option a field holding no selection shows for the data
    * @returns The new form data, with any fields not defined in the schema removed
    */
   omitExtraData(schema: S, formData?: T, fieldState?: FormFieldState<S>): T | undefined;
