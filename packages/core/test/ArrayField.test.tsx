@@ -721,6 +721,12 @@ describe('ArrayField', () => {
       await waitFor(() => expectToHaveBeenCalledWithFormData(onChange, ['bar', 'foo'], 'root'));
     });
 
+    it('should not provide an add button if items is false, which allows no item', () => {
+      const { node } = createFormComponent({ schema: { type: 'array', items: false }, initialFormData: [] });
+
+      expect(node.querySelector('.rjsf-array-item-add')).toBeNull();
+    });
+
     it('should not provide an add button if length equals maxItems', () => {
       const { node } = createFormComponent({
         schema: { maxItems: 2, ...schema },

@@ -215,7 +215,7 @@ export interface FormProps<
    * validation is performed for each change. If `onBlur` is provided, then
    * live validation will be performed when a field that was updated is blurred (as a performance optimization).
    */
-  liveValidate?: 'onChange' | 'onBlur';
+  liveValidate?: 'onChange' | 'onBlur' | undefined;
   /** Which errors live validation shows. `'all'`, the default, shows every error. `'field'` shows a field's errors only
    * once `liveValidate`'s trigger fired for it, the user changing it under `'onChange'` or blurring it under
    * `'onBlur'`, and every error once a submit was attempted or `FormRef.validateForm()` ran, until `reset()`. An
@@ -233,7 +233,7 @@ export interface FormProps<
    * is performed for each change. If `onBlur` is provided, then live omit
    * will be performed when a field that was updated is blurred (as a performance optimization).
    */
-  liveOmit?: 'onChange' | 'onBlur';
+  liveOmit?: 'onChange' | 'onBlur' | undefined;
   /** If set to true, then extra form data values that are not in any form field will be removed whenever `onSubmit` is
    * called. Set to `false` by default.
    */
@@ -530,13 +530,13 @@ function Form<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends Fo
   // Each commit tells the model the props and the state it rendered, which operations start from, through the
   // `Handoff` rendered below; the attachment is the `Attachment` after it
   const handOff = () => model.committed(props, state, published);
-  const { formData: formDataProp, initialFormData } = props;
   useEffect(() => {
     if (isDevelopment) {
-      model.warnIfBothSeedsPassed(formDataProp, initialFormData);
-      model.warnIfOwnershipChanged(formDataProp);
+      model.warnIfBothSeedsPassed(props.formData, props.initialFormData);
+      model.warnIfOwnershipChanged(props.formData);
+      model.warnIfV6Props(props);
     }
-  }, [model, formDataProp, initialFormData]);
+  }, [model, props]);
   useImperativeHandle(ref, () => model.handle, [model]);
 
   const {

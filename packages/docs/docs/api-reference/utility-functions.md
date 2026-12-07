@@ -3392,24 +3392,28 @@ setWarningOptions({}); // the default: every warning logs
 | `migration` | v6 code that now does something else, each named in the [v7 upgrade guide](../migration-guides/v7.x%20upgrade%20guide.mdx) entry that explains it |
 | `config`    | a uiSchema or option RJSF ignores, whichever version the form was written for                                                                     |
 
-| ID                                  | Category    | Warns that                                                                                                  |
-| ----------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------- |
-| `antd-span-twelfths`                | `migration` | an `@rjsf/antd` layout grid column's `span` is over 12, as one written in antd's 24ths is                   |
-| `antd-span-own-width`               | `migration` | an `@rjsf/antd` layout grid column's `span` is ignored, since the column has a `flex` or a width of its own |
-| `create-schema-utils-validator-arg` | `migration` | `createSchemaUtils()` was passed a validator rather than a `SchemaContext`                                  |
-| `ui-options-key-ignored`            | `migration` | `ui:options` holds `field`, `fieldReplacesAnyOrOneOf`, `definitions` or `globalOptions`, which it ignores   |
-| `global-option-not-read`            | `migration` | `ui:globalOptions` holds a per-field or root-only key, such as `widget`, which it doesn't read              |
-| `layout-grid-renders-nothing`       | `migration` | a `LayoutGridField` has no `ui:layoutGrid` object, or a cell or `ui:condition` names no field               |
-| `option-field-ignored`              | `migration` | an `anyOf`/`oneOf` option's `ui:field` is ignored, since a field is already named for that path             |
-| `form-data-not-passed-through`      | `migration` | a custom field wrapping `ArrayField` or `ObjectField` didn't pass `formData` through unchanged              |
-| `form-data-both-seeds`              | `migration` | the `Form` was passed both `formData` and `initialFormData`                                                 |
-| `form-data-ownership-changed`       | `migration` | the `Form` went from being passed `formData` to being passed none, or the reverse                           |
-| `global-ui-options-key-not-read`    | `config`    | `globalUiOptionsKeys` names a per-field or root-only key, so it isn't read from `ui:globalOptions`          |
-| `ui-widget-options-object`          | `config`    | `ui:widget` is a `{ component, options }` object                                                            |
-| `ui-widget-element`                 | `config`    | `ui:widget` is a React element rather than a component                                                      |
-| `row-span-ignored`                  | `config`    | a `ui:row` has a `span`, which sizes only a `ui:col` or `ui:columns`                                        |
-| `layout-grid-cell-field-ignored`    | `config`    | a layout grid cell with discriminated `oneOf`/`anyOf` options names a `ui:field`, which it ignores          |
-| `ui-order-incomplete`               | `config`    | a `ui:order` with no `*` leaves out a declared property, which renders after the listed ones                |
+| ID                                  | Category    | Warns that                                                                                                           |
+| ----------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------- |
+| `antd-span-twelfths`                | `migration` | an `@rjsf/antd` layout grid column's `span` is over 12, as one written in antd's 24ths is                            |
+| `antd-span-own-width`               | `migration` | an `@rjsf/antd` layout grid column's `span` is ignored, since the column has a `flex` or a width of its own          |
+| `create-schema-utils-validator-arg` | `migration` | `createSchemaUtils()` was passed a validator rather than a `SchemaContext`                                           |
+| `ui-options-key-ignored`            | `migration` | `ui:options` holds `field`, `fieldReplacesAnyOrOneOf`, `definitions` or `globalOptions`, which it ignores            |
+| `global-option-not-read`            | `migration` | `ui:globalOptions` holds a per-field or root-only key, such as `widget`, which it doesn't read                       |
+| `layout-grid-renders-nothing`       | `migration` | a `LayoutGridField` has no `ui:layoutGrid` object, or a cell or `ui:condition` names no field                        |
+| `option-field-ignored`              | `migration` | an `anyOf`/`oneOf` option's `ui:field` is ignored, since a field is already named for that path                      |
+| `form-data-not-passed-through`      | `migration` | a custom field wrapping `ArrayField` or `ObjectField` didn't pass `formData` through unchanged                       |
+| `form-data-both-seeds`              | `migration` | the `Form` was passed both `formData` and `initialFormData`                                                          |
+| `form-data-ownership-changed`       | `migration` | the `Form` went from being passed `formData` to being passed none, or the reverse                                    |
+| `live-validate-boolean`             | `migration` | the `Form` was passed `liveValidate` or `liveOmit` as a boolean, which it reads as off                               |
+| `removed-form-prop`                 | `migration` | the `Form` was passed a prop it no longer reads, such as `extraErrorsBlockSubmit` or `experimental_customMergeAllOf` |
+| `reset-seeded-with-event`           | `migration` | `FormRef.reset()` was passed an event, as it is when passed directly as an `onClick`                                 |
+| `ui-root-field-id-removed`          | `migration` | the `Form`'s uiSchema sets `ui:rootFieldId`, which it no longer reads                                                |
+| `global-ui-options-key-not-read`    | `config`    | `globalUiOptionsKeys` names a per-field or root-only key, so it isn't read from `ui:globalOptions`                   |
+| `ui-widget-options-object`          | `config`    | `ui:widget` is a `{ component, options }` object                                                                     |
+| `ui-widget-element`                 | `config`    | `ui:widget` is a React element rather than a component                                                               |
+| `row-span-ignored`                  | `config`    | a `ui:row` has a `span`, which sizes only a `ui:col` or `ui:columns`                                                 |
+| `layout-grid-cell-field-ignored`    | `config`    | a layout grid cell with discriminated `oneOf`/`anyOf` options names a `ui:field`, which it ignores                   |
+| `ui-order-incomplete`               | `config`    | a `ui:order` with no `*` leaves out a declared property, which renders after the listed ones                         |
 
 `WarningCategory` and `WarningId` are string-literal unions of the names above, so a typo fails type-checking. In a setup file in plain JavaScript, `setWarningOptions()` ignores a name it doesn't know and warns about it, and throws a `TypeError` for a `throwOn` or `except` that isn't an array.
 
