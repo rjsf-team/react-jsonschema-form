@@ -67,6 +67,7 @@
     "packages/antd",
     "packages/bootstrap3",
     "packages/chakra-ui",
+    "packages/codemod",
     "packages/core",
     "packages/daisyui",
     "packages/docs",

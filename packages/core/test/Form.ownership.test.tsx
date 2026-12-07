@@ -2485,6 +2485,94 @@ describe("the form's own development warnings", () => {
     expect(warnings.consoleSpy).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    ['liveValidate', true],
+    ['liveValidate', false],
+    ['liveOmit', true],
+  ])('warn of a boolean %s of %s, which v6 took', (name, value) => {
+    // Spread, since the props' type takes no boolean there
+    const v6Props = { [name]: value };
+    const { rerender } = render(<Form<Data> schema={schema} validator={validator} {...v6Props} />);
+    rerender(<Form<Data> schema={schema} validator={validator} {...v6Props} />);
+
+    expect(warnings.consoleSpy.mock.calls).toEqual([
+      [`Form "root": boolean \`${name}\` is read as off. [live-validate-boolean]`],
+    ]);
+  });
+
+  it.each([
+    ['extraErrorsBlockSubmit', true],
+    ['experimental_defaultFormStateBehavior', {}],
+    ['experimental_customMergeAllOf', noop],
+    ['experimental_componentUpdateStrategy', 'shallow'],
+    ['removeEmptyOptionalObjects', false],
+    ['_internalFormWrapper', 'div'],
+  ])('warn of the %s prop, which v6 read', (name, value) => {
+    const v6Props = { [name]: value };
+    const { rerender } = render(<Form<Data> schema={schema} validator={validator} {...v6Props} />);
+    rerender(<Form<Data> schema={schema} validator={validator} {...v6Props} />);
+
+    expect(warnings.consoleSpy.mock.calls).toEqual([
+      [`Form "root": \`${name}\` is no longer read. [removed-form-prop]`],
+    ]);
+  });
+
+  it('warn of a ui:rootFieldId in the uiSchema, which v6 read', () => {
+    const { rerender } = render(
+      <Form<Data> schema={schema} validator={validator} uiSchema={{ 'ui:rootFieldId': 'mine' }} />,
+    );
+    rerender(<Form<Data> schema={schema} validator={validator} uiSchema={{ 'ui:rootFieldId': 'mine' }} />);
+
+    expect(warnings.consoleSpy.mock.calls).toEqual([
+      ['Form "root": `ui:rootFieldId` is no longer read. [ui-root-field-id-removed]'],
+    ]);
+  });
+
+  it('warn once when reset is passed as an event handler, and not when it is passed data', async () => {
+    function ResetForm() {
+      const [ref, setRef] = useState<FormRef<Data> | null>(null);
+      return (
+        <>
+          <Form<Data> ref={setRef} schema={schema} validator={validator} initialFormData={{ a: 'seed' }} />
+          <button type='button' onClick={() => ref?.reset({ a: 'saved' })}>
+            Reset to saved
+          </button>
+          <button
+            type='button'
+            // @ts-expect-error The type checker reports this; an app in plain JavaScript gets no error
+            onClick={ref?.reset}
+          >
+            Reset
+          </button>
+        </>
+      );
+    }
+    render(<ResetForm />);
+
+    await user.click(screen.getByRole('button', { name: 'Reset to saved' }));
+    expect(warnings.consoleSpy).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(warnings.consoleSpy.mock.calls).toEqual([
+      ['Form "root": `reset()` was passed an event. [reset-seeded-with-event]'],
+    ]);
+  });
+
+  it('give no warning for the v7 forms of those props', () => {
+    render(
+      <Form<Data>
+        schema={schema}
+        validator={validator}
+        liveValidate='onChange'
+        liveOmit='onBlur'
+        uiSchema={{ a: { 'ui:title': 'A' } }}
+      />,
+    );
+
+    expect(warnings.consoleSpy).not.toHaveBeenCalled();
+  });
+
   it('throw, for a boundary to catch, when throwOn selects migration warnings', () => {
     setWarningOptions({ throwOn: ['migration'] });
     render(
@@ -2495,5 +2583,15 @@ describe("the form's own development warnings", () => {
 
     expect(screen.getByText('Fallback')).toBeInTheDocument();
     expect(warnings.consoleSpy).not.toHaveBeenCalled();
+  });
+
+  it('throw from reset, to its caller, when throwOn selects the warning of an event', () => {
+    const ref = createFormRef<Data>();
+    render(<Form<Data> ref={ref} schema={schema} validator={validator} initialFormData={{ a: 'seed' }} />);
+    setWarningOptions({ throwOn: ['reset-seeded-with-event'] });
+
+    // @ts-expect-error The type checker reports this; an app in plain JavaScript gets no error
+    expect(() => handleOf(ref).reset({ preventDefault: noop })).toThrow('[reset-seeded-with-event]');
+    expect(handleOf(ref).getFormData()).toEqual({ a: 'seed' });
   });
 });
