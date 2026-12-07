@@ -2896,7 +2896,7 @@ export interface SchemaUtilsType<
    * @param schema - The schema to use for filtering the `formData`
    * @param [formData] - The formData to filter
    * @param [fieldState] - The option each field shows, so a field offering `anyOf`/`oneOf` options keeps the data its
-   *        shown option describes. Without it, the option the data matches best
+   *        shown option describes. Without it, the option a field holding no selection shows for the data
    * @returns The new form data, with any fields not defined in the schema removed
    */
   omitExtraData(schema: S, formData?: T, fieldState?: FormFieldState<S>): T | undefined;

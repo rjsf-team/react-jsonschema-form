@@ -16,10 +16,12 @@ import type {
   FieldProps,
   RJSFSchema,
   UiSchema,
+  ValidatorType,
   WidgetProps,
 } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
-import { act, render } from '@testing-library/react';
+import validator2020 from '@rjsf/validator-ajv8/2020';
+import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 import Form from '../src/index.ts';
@@ -727,6 +729,1144 @@ describe('omitExtraData on submit', () => {
     expect(onError).not.toHaveBeenCalled();
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { foo: 'bar' } }), expect.anything());
   });
+
+  it('drops a loaded value under a key the form hides by an unevaluatedProperties: false of the branch it takes (#6035)', async () => {
+    const { node, onSubmit } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { kind: { type: 'string', enum: ['simple', 'advanced'] }, extra: { type: 'string' } },
+        if: { properties: { kind: { const: 'advanced' } }, required: ['kind'] },
+        else: { properties: { kind: {} }, unevaluatedProperties: false },
+      },
+      initialFormData: { kind: 'simple', extra: 'loaded' },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    expect(node.querySelector('#root_extra')).toBeNull();
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { kind: 'simple' } }), expect.anything());
+  });
+
+  const keyedOptions: RJSFSchema[] = [
+    { properties: { a: { const: '1' } }, unevaluatedProperties: false },
+    { properties: { a: { const: '2' }, extra: {} } },
+  ];
+  it.each<[string, RJSFSchema, string, object]>([
+    ["its own oneOf's option closing the object", { oneOf: keyedOptions }, '1', { a: '1' }],
+    ["its then's oneOf's option closing the object", { if: true, then: { oneOf: keyedOptions } }, '1', { a: '1' }],
+    ["its own oneOf's option declaring the key", { oneOf: keyedOptions }, '2', { a: '2', extra: 'loaded' }],
+  ])(
+    'submits a loaded value under a dependencies entry by %s as the form shows it (#6035)',
+    async (_, entry, a, kept) => {
+      const { node, onSubmit } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { a: { type: 'string', enum: ['1', '2'] }, extra: { type: 'string' } },
+          dependencies: { a: entry },
+        },
+        initialFormData: { a, extra: 'loaded' },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_extra') !== null).toBe('extra' in kept);
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: kept }), expect.anything());
+    },
+  );
+
+  it('submits no key the form renders no field for by a dependencies entry naming no type, under a $ref root', async () => {
+    const { node, onSubmit } = createFormComponent({
+      schema: {
+        $ref: '#/definitions/n',
+        definitions: {
+          n: {
+            type: 'object',
+            properties: { a: { type: 'string' }, b: { type: 'string' } },
+            dependencies: { a: { required: ['b'] } },
+          },
+        },
+      },
+      initialFormData: { a: 'x', b: 'y', z: 1 },
+      omitExtraData: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { a: 'x', b: 'y' } }), expect.anything());
+  });
+
+  it.each<[string, RJSFSchema]>([
+    [
+      'a oneOf option',
+      {
+        oneOf: [
+          { properties: { card: { type: 'string' } }, required: ['card'] },
+          { properties: { cash: { type: 'string' } }, required: ['cash'] },
+        ],
+      },
+    ],
+    [
+      'an anyOf option',
+      {
+        anyOf: [
+          { properties: { card: { type: 'string' } }, required: ['card'] },
+          { properties: { cash: { type: 'string' } }, required: ['cash'] },
+        ],
+      },
+    ],
+    ['a then', { if: { properties: { name: { const: 'n' } } }, then: { properties: { card: { type: 'string' } } } }],
+  ])('submits the keys a dependencies entry declares where only %s declares its trigger', async (_, declaring) => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { name: { type: 'string' } },
+        dependencies: { card: { properties: { address: { type: 'string' } }, required: ['address'] } },
+        ...declaring,
+      },
+      initialFormData: { name: 'n', card: '1', address: 'x' },
+      omitExtraData: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ formData: { name: 'n', card: '1', address: 'x' } }),
+      expect.anything(),
+    );
+  });
+
+  it.each([true, false])(
+    'submits whole an object a field shows an array option for, required: %s',
+    async (isRequired) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          required: isRequired ? ['c'] : [],
+          properties: {
+            c: {
+              oneOf: [
+                { type: 'array', items: { type: 'string' } },
+                { type: 'object', properties: { a: { type: 'string' } } },
+              ],
+            },
+          },
+        },
+        initialFormData: { c: { k: 1 } },
+        omitExtraData: true,
+      });
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { c: { k: 1 } } }), expect.anything());
+    },
+  );
+
+  it('omits on each change the data of a schema applying itself again through a dependencies entry the data activates (#6052)', async () => {
+    // A submit validates the data, which recurses through the entry in the validator itself, so the change is checked
+    const { onChange } = createFormComponent({
+      schema: {
+        $ref: '#/$defs/node',
+        $defs: {
+          node: {
+            type: 'object',
+            properties: { a: { type: 'string' } },
+            dependencies: { a: { $ref: '#/$defs/node' } },
+          },
+        },
+      },
+      initialFormData: { a: '1', z: 'extra' },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+    });
+
+    await user.type(screen.getByRole('textbox'), '2');
+
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ formData: { a: '12' } }), 'root_a');
+  });
+
+  const closedObject = (key: string): RJSFSchema => ({
+    type: 'object',
+    properties: { [key]: { type: 'string' } },
+    additionalProperties: false,
+  });
+  it.each<[string, RJSFSchema, object, string]>([
+    [
+      'an option inside an option, closed',
+      {
+        type: 'object',
+        properties: { c: { oneOf: [{ oneOf: [closedObject('d'), closedObject('e')] }, { type: 'string' }] } },
+      },
+      { c: { e: 'x' } },
+      '#root_c_e',
+    ],
+    [
+      'a then closing the object to the keys it declares',
+      {
+        type: 'object',
+        properties: { kind: { type: 'string' } },
+        if: { properties: { kind: { const: 'a' } }, required: ['kind'] },
+        then: { properties: { kind: {}, extra: { type: 'string' } }, additionalProperties: false },
+      },
+      { kind: 'a', extra: 'v' },
+      '#root_extra',
+    ],
+  ])('submits the value the form shows under %s', async (_, schema, formData, shown) => {
+    const { node, onSubmit } = createFormComponent({ schema, initialFormData: formData, omitExtraData: true });
+
+    expect(node.querySelector(shown)).not.toBeNull();
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData }), expect.anything());
+  });
+
+  const text = { type: 'string' } as const;
+  const keyOption = (key: string): RJSFSchema => ({ properties: { [key]: text }, required: [key] });
+  // Met by any data lacking `p`, so a submit dropping `p` would meet both options of a oneOf
+  const extraKeyRejecter: RJSFSchema = { properties: { p: { properties: { b: { enum: ['y'] } } } } };
+  const overlappingOptions: Record<string, RJSFSchema> = {
+    a: {
+      oneOf: [
+        { properties: { a: { enum: ['x'] }, b: text }, required: ['b'] },
+        { properties: { a: { enum: ['x', 'y'] }, c: text }, required: ['c'] },
+      ],
+    },
+  };
+  it.each<[string, RJSFSchema, object, typeof validator?]>([
+    [
+      'a dependencies entry in a then whose trigger only the object declares',
+      {
+        type: 'object',
+        properties: { a: text },
+        if: { properties: { a: { const: 'x' } } },
+        then: { properties: { c: text }, dependencies: { a: { properties: { b: text }, required: ['b'] } } },
+      },
+      { a: 'x', b: '1', c: '2' },
+    ],
+    [
+      'a dependencies entry in another entry whose trigger only the object declares',
+      {
+        type: 'object',
+        properties: { a: text, q: text },
+        dependencies: {
+          a: { properties: { b: text }, dependencies: { q: { properties: { c: text }, required: ['c'] } } },
+        },
+      },
+      { a: '1', q: '2', b: '3', c: '4' },
+    ],
+    [
+      'a oneOf beside the anyOf the field renders',
+      {
+        type: 'object',
+        properties: { a: text },
+        oneOf: [keyOption('k'), keyOption('m')],
+        anyOf: [keyOption('p'), keyOption('q')],
+      },
+      { a: 'x', k: '1', p: '2' },
+    ],
+    [
+      'a dependencies oneOf two options of which accept the trigger',
+      { type: 'object', properties: { a: text }, dependencies: overlappingOptions },
+      { a: 'x', b: '1' },
+    ],
+    [
+      'a dependentSchemas oneOf two options of which accept the trigger',
+      { type: 'object', properties: { a: text }, dependentSchemas: overlappingOptions },
+      { a: 'x', b: '1' },
+      validator2020,
+    ],
+    [
+      'a oneOf beside an anyOf, whose option the data meets takes extra keys',
+      { type: 'object', anyOf: [{}], oneOf: [{ additionalProperties: true }, extraKeyRejecter] },
+      { m: 1, p: { b: 2 } },
+    ],
+    [
+      'a then offering a oneOf beside an anyOf, whose option the data meets takes extra keys',
+      {
+        type: 'object',
+        if: { properties: { a: { const: 'x' } } },
+        then: { anyOf: [{}], oneOf: [{ additionalProperties: true }, extraKeyRejecter] },
+      },
+      { m: 1, p: { b: 2 } },
+    ],
+    [
+      'an object requiring a key it declares no property for',
+      { type: 'object', properties: { a: text }, required: ['a', 'z'] },
+      { a: 'x', z: 1 },
+    ],
+    [
+      'a then declaring a property the object declares with no type as an object requiring a key it declares no property for',
+      {
+        type: 'object',
+        properties: { k: text, c: {} },
+        if: { properties: { k: { const: 'x' } } },
+        then: { properties: { c: { type: 'object', properties: { a: text }, required: ['z'] } } },
+      },
+      { k: 'x', c: { a: '1', z: 1 } },
+    ],
+  ])('submits the valid data it loaded under %s', async (_, schema, formData, validatorOfDraft = validator) => {
+    const { node, onSubmit, onError } = createFormComponent(
+      { schema, initialFormData: formData, omitExtraData: true },
+      validatorOfDraft,
+    );
+
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData }), expect.anything());
+  });
+
+  it("drops on submit a default the then's own additionalProperties: false rejects", async () => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { a: { type: 'string', default: '1' }, k: text },
+        if: { properties: { k: { const: 'x' } }, required: ['k'] },
+        then: { properties: { k: {}, b: text }, additionalProperties: false },
+      },
+      initialFormData: { k: 'x', b: '2' },
+      omitExtraData: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { k: 'x', b: '2' } }), expect.anything());
+  });
+
+  it('renders and submits the fields of an object property a then lists as true', async () => {
+    const { node, onSubmit } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { k: text, c: { type: 'object', properties: { a: text } } },
+        if: { properties: { k: { const: 'x' } } },
+        then: { properties: { c: true } },
+      },
+      initialFormData: { k: 'x', c: { a: '1', z: 1 } },
+      omitExtraData: true,
+    });
+
+    expect(node.querySelector('#root_c_a')).not.toBeNull();
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ formData: { k: 'x', c: { a: '1' } } }),
+      expect.anything(),
+    );
+  });
+
+  it("renders and submits the fields of a list's items a then lists as true", async () => {
+    const { node, onSubmit } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { k: text, l: { type: 'array', items: { type: 'object', properties: { x: text } } } },
+        if: { properties: { k: { const: 'x' } } },
+        then: { properties: { l: { items: true } } },
+      },
+      initialFormData: { k: 'x', l: [{ x: '1', z: 1 }] },
+      omitExtraData: true,
+    });
+
+    expect(node.querySelector('#root_l_0_x')).not.toBeNull();
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ formData: { k: 'x', l: [{ x: '1' }] } }),
+      expect.anything(),
+    );
+  });
+
+  it("renders and submits the fields of an extra key where a then's additionalProperties is true", async () => {
+    const { node, onSubmit } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { k: text },
+        additionalProperties: { type: 'object', properties: { q: text } },
+        if: { properties: { k: { const: 'x' } } },
+        then: { additionalProperties: true },
+      },
+      initialFormData: { k: 'x', e: { q: '1', z: 2 } },
+      omitExtraData: true,
+    });
+
+    expect(node.querySelector('#root_e_q')).not.toBeNull();
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ formData: { k: 'x', e: { q: '1' } } }),
+      expect.anything(),
+    );
+  });
+
+  it.each<[string, RJSFSchema]>([
+    ["a then's", { if: { properties: { a: { const: 'x' } }, required: ['a'] }, then: { unevaluatedProperties: true } }],
+    ["a dependentSchemas entry's", { dependentSchemas: { a: { unevaluatedProperties: true } } }],
+  ])(
+    "renders, offers to add and submits an extra key the object's unevaluatedProperties: false rejects where %s unevaluatedProperties is true",
+    async (_, branch) => {
+      const { node, onSubmit, onError } = createFormComponent(
+        {
+          schema: { type: 'object', properties: { a: text }, unevaluatedProperties: false, ...branch },
+          initialFormData: { a: 'x', extra: 1 },
+          omitExtraData: true,
+        },
+        validator2020,
+      );
+
+      expect(node.querySelector('#root_extra')).not.toBeNull();
+      expect(node.querySelectorAll('.rjsf-object-property-expand')).toHaveLength(1);
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', extra: 1 } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  it("drops on submit the items past a tuple, which render no field, where a then's unevaluatedItems is true", async () => {
+    const { node, onSubmit, onError } = createFormComponent(
+      {
+        schema: {
+          type: 'object',
+          properties: {
+            l: {
+              type: 'array',
+              prefixItems: [text],
+              unevaluatedItems: false,
+              if: { minItems: 1 },
+              then: { unevaluatedItems: true },
+            },
+          },
+        },
+        initialFormData: { l: ['1', 2] },
+        omitExtraData: true,
+      },
+      validator2020,
+    );
+
+    expect(node.querySelector('#root_l_1')).toBeNull();
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { l: ['1'] } }), expect.anything());
+  });
+
+  const closingOwnKeys: [string, RJSFSchema][] = [
+    [
+      'a then',
+      {
+        if: { properties: { a: { const: 'x' } } },
+        then: { properties: { a: true, e: true }, additionalProperties: false },
+      },
+    ],
+    [
+      'a dependencies entry',
+      { dependencies: { a: { properties: { a: true, e: true }, additionalProperties: false } } },
+    ],
+    [
+      'a then naming it by a pattern',
+      {
+        if: { properties: { a: { const: 'x' } } },
+        then: { properties: { a: true }, patternProperties: { '^e': true }, additionalProperties: false },
+      },
+    ],
+    ['an allOf entry', { allOf: [{ properties: { e: true } }] }],
+  ];
+  it.each(closingOwnKeys)(
+    "renders and submits what the object's additionalProperties declares of a key %s names as true",
+    async (_, branch) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { a: text },
+          additionalProperties: { type: 'object', properties: { q: text } },
+          ...branch,
+        },
+        initialFormData: { a: 'x', e: { q: '1', z: 2 } },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_e_q')).not.toBeNull();
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', e: { q: '1' } } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  it.each<[string, string, object]>([
+    ["the object's own pattern", 'xyz', { r: '1', w: '2' }],
+    ["the object's additionalProperties", 'xa', { r: '1', w: '2' }],
+  ])(
+    "renders and submits a key a closing then's true pattern matches by %s, as the validator reads it",
+    async (_, key, value) => {
+      const object = { type: 'object', properties: { r: text } } as const;
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { a: text },
+          patternProperties: { '^xy': object },
+          additionalProperties: object,
+          if: { properties: { a: { const: 'x' } }, required: ['a'] },
+          then: { properties: { a: true }, patternProperties: { '^x': true }, additionalProperties: false },
+        },
+        initialFormData: { a: 'x', [key]: value },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector(`#root_${key}_r`)).not.toBeNull();
+      expect(node.querySelector(`#root_${key}_w`)).toBeNull();
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', [key]: { r: '1' } } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  const ownSchemaBesideExtra: [string, RJSFSchema][] = [
+    [
+      'a then',
+      {
+        if: { properties: { a: { const: 'x' } }, required: ['a'] },
+        then: { properties: { e: { type: 'object', properties: { r: text } } } },
+      },
+    ],
+    ['an allOf entry', { allOf: [{ properties: { e: { type: 'object', properties: { r: text } } } }] }],
+    [
+      'an allOf entry beside one naming it as true',
+      { allOf: [{ properties: { e: true } }, { properties: { e: { type: 'object', properties: { r: text } } } }] },
+    ],
+  ];
+  it.each(ownSchemaBesideExtra)(
+    "renders and submits what the object's additionalProperties declares of a key %s gives a schema of its own",
+    async (_, branch) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { a: text },
+          additionalProperties: { type: 'object', properties: { q: text } },
+          ...branch,
+        },
+        initialFormData: { a: 'x', e: { q: '1', r: '2', z: 2 } },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_e_q')).not.toBeNull();
+      expect(node.querySelector('#root_e_r')).not.toBeNull();
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', e: { q: '1', r: '2' } } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  const branchKey = (key: RJSFSchema | boolean): RJSFSchema => ({
+    if: { properties: { a: { const: 'x' } }, required: ['a'] },
+    then: { properties: { k: key } },
+  });
+  const extraField: RJSFSchema = { type: 'string', title: 'Extra', default: 'dd', readOnly: true };
+  it.each<[string, RJSFSchema]>([
+    ['a then', branchKey(text)],
+    ['an allOf entry', { allOf: [{ properties: { k: text } }] }],
+  ])(
+    "renders a key %s declares by the object's additionalProperties too: its title, its default and read-only",
+    async (_, branch) => {
+      const { node, onSubmit } = createFormComponent({
+        schema: { type: 'object', properties: { a: text }, additionalProperties: extraField, ...branch },
+        initialFormData: { a: 'x' },
+      });
+
+      const input = screen.getByRole('textbox', { name: 'Extra' });
+      expect(input).toHaveValue('dd');
+      expect(input).toHaveAttribute('readonly');
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', k: 'dd' } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  it.each<[string, RJSFSchema]>([
+    ['a then', branchKey({ type: 'string', title: 'Own', default: 'own' })],
+    ['an allOf entry', { allOf: [{ properties: { k: { type: 'string', title: 'Own', default: 'own' } } }] }],
+  ])(
+    "renders a key %s declares by its own title and default over the object's additionalProperties'",
+    async (_, branch) => {
+      const { node, onSubmit } = createFormComponent({
+        schema: { type: 'object', properties: { a: text }, additionalProperties: extraField, ...branch },
+        initialFormData: { a: 'x' },
+      });
+
+      expect(screen.getByRole('textbox', { name: 'Own' })).toHaveValue('own');
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', k: 'own' } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  it.each<[string, RJSFSchema]>([
+    ['a then', branchKey({ type: 'object', properties: { q: { type: 'string', title: 'Own', default: 'own' } } })],
+    [
+      'an allOf entry',
+      {
+        allOf: [
+          {
+            properties: { k: { type: 'object', properties: { q: { type: 'string', title: 'Own', default: 'own' } } } },
+          },
+        ],
+      },
+    ],
+  ])(
+    "renders what a key %s declares below it by its own title and default over the object's additionalProperties'",
+    async (_, branch) => {
+      const { node, onSubmit } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { a: text },
+          additionalProperties: {
+            type: 'object',
+            properties: { q: { type: 'string', title: 'Extra', default: 'dd' } },
+          },
+          ...branch,
+        },
+        initialFormData: { a: 'x' },
+      });
+
+      expect(screen.getByRole('textbox', { name: 'Own' })).toHaveValue('own');
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', k: { q: 'own' } } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  const ownK: RJSFSchema = { type: 'string', title: 'Own', default: 'own', readOnly: false };
+  it.each<[string, RJSFSchema, ValidatorType]>([
+    ['a then', branchKey(text), validator],
+    ['a dependencies entry', { dependencies: { a: { properties: { k: text } } } }, validator],
+    ['a dependentSchemas entry', { dependentSchemas: { a: { properties: { k: text } } } }, validator2020],
+  ])(
+    "renders a key an allOf entry and %s declare by the entry's title and default over the object's additionalProperties', read-only as that makes it",
+    async (_, branch, formValidator) => {
+      const { node, onSubmit } = createFormComponent(
+        {
+          schema: {
+            type: 'object',
+            properties: { a: text },
+            additionalProperties: extraField,
+            allOf: [{ properties: { k: ownK } }],
+            ...branch,
+          },
+          initialFormData: { a: 'x' },
+        },
+        formValidator,
+      );
+
+      const input = screen.getByRole('textbox', { name: 'Own' });
+      expect(input).toHaveValue('own');
+      expect(input).toHaveAttribute('readonly');
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', k: 'own' } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  it.each<[string, RJSFSchema]>([
+    ["a then's additionalProperties", { ...branchKey(text), then: { additionalProperties: extraField } }],
+    ["a then's pattern", { ...branchKey(text), then: { patternProperties: { '^k': extraField } } }],
+    ["a dependencies entry's additionalProperties", { dependencies: { a: { additionalProperties: extraField } } }],
+    ["the object's pattern", { patternProperties: { '^k': extraField } }],
+  ])(
+    'renders a key the object declares by its own title and default over %s, read-only as that makes it',
+    async (_, branch) => {
+      const { node, onSubmit } = createFormComponent({
+        schema: { type: 'object', properties: { a: text, k: ownK }, ...branch },
+        initialFormData: { a: 'x' },
+      });
+
+      const input = screen.getByRole('textbox', { name: 'Own' });
+      expect(input).toHaveValue('own');
+      expect(input).toHaveAttribute('readonly');
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', k: 'own' } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  const nestedQ = (title: string, fill: string): RJSFSchema => ({
+    type: 'object',
+    properties: { q: { type: 'string', title, default: fill } },
+  });
+  it.each<[string, RJSFSchema]>([
+    ["a then's pattern", { ...branchKey(text), then: { patternProperties: { '^k': nestedQ('Pattern q', 'pd') } } }],
+    [
+      "a then's additionalProperties",
+      { ...branchKey(text), then: { properties: { a: {} }, additionalProperties: nestedQ('Extra q', 'ed') } },
+    ],
+  ])('renders and fills a key below one the object declares by the object, over %s', async (_, branch) => {
+    const { node, onSubmit } = createFormComponent({
+      schema: { type: 'object', properties: { a: text, k: nestedQ('Own q', 'od') }, ...branch },
+      initialFormData: { a: 'x' },
+    });
+
+    expect(screen.getByRole('textbox', { name: 'Own q' })).toHaveValue('od');
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ formData: { a: 'x', k: { q: 'od' } } }),
+      expect.anything(),
+    );
+  });
+
+  it("renders a key an allOf entry declares by its own title and default over the object's pattern it matches", () => {
+    createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { a: text },
+        patternProperties: { '^k': extraField },
+        allOf: [{ properties: { k: { type: 'string', title: 'Own', default: 'own' } } }],
+      },
+      initialFormData: { a: 'x' },
+    });
+
+    expect(screen.getByRole('textbox', { name: 'Own' })).toHaveValue('own');
+  });
+
+  it.each<[string, RJSFSchema, ValidatorType]>([
+    ['a then', branchKey(true), validator],
+    ['an else', { if: { properties: { a: { const: 'y' } } }, else: { properties: { k: true } } }, validator],
+    ['a dependencies entry', { dependencies: { a: { properties: { k: true } } } }, validator],
+    ['a dependentSchemas entry', { dependentSchemas: { a: { properties: { k: true } } } }, validator2020],
+    ['an allOf entry', { allOf: [{ properties: { k: true } }] }, validator],
+  ])(
+    "renders a key %s names as true by the object's additionalProperties: its title, its default and read-only",
+    async (_, branch, formValidator) => {
+      const { node, onSubmit } = createFormComponent(
+        {
+          schema: { type: 'object', properties: { a: text }, additionalProperties: extraField, ...branch },
+          initialFormData: { a: 'x' },
+        },
+        formValidator,
+      );
+
+      const input = screen.getByRole('textbox', { name: 'Extra' });
+      expect(input).toHaveValue('dd');
+      expect(input).toHaveAttribute('readonly');
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', k: 'dd' } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  it("renders a key only an option declares by the option alone, filling no default of the object's additionalProperties", async () => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { a: text },
+        additionalProperties: extraField,
+        oneOf: [
+          { properties: { k: { type: 'string', title: 'K', format: 'email' } } },
+          { properties: { m: text }, required: ['m'] },
+        ],
+      },
+      initialFormData: { a: 'x' },
+      omitExtraData: true,
+      noHtml5Validate: true,
+    });
+
+    const input = screen.getByRole('textbox', { name: 'K' });
+    expect(input).toHaveValue('');
+    expect(input).not.toHaveAttribute('readonly');
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { a: 'x' } }), expect.anything());
+  });
+
+  const requiringExtra: RJSFSchema = { type: 'object', properties: { q: text }, required: ['q'] };
+  it.each<[string, RJSFSchema, ValidatorType]>([
+    ['a then', { ...branchKey({}), then: { properties: { a: {} }, additionalProperties: requiringExtra } }, validator],
+    [
+      'a dependencies entry',
+      { dependencies: { a: { properties: { a: {} }, additionalProperties: requiringExtra } } },
+      validator,
+    ],
+    [
+      'a dependentSchemas entry',
+      { dependentSchemas: { a: { properties: { a: {} }, additionalProperties: requiringExtra } } },
+      validator2020,
+    ],
+  ])(
+    'renders and submits untouched what the additionalProperties of %s declares of a property the object declares',
+    async (_, branch, formValidator) => {
+      const { node, onSubmit, onError } = createFormComponent(
+        {
+          schema: {
+            type: 'object',
+            properties: { a: text, e: { type: 'object', properties: { r: text } } },
+            ...branch,
+          },
+          initialFormData: { a: 'x', e: { q: '1', r: '2' } },
+          omitExtraData: true,
+        },
+        formValidator,
+      );
+
+      expect(node.querySelector('#root_e_q')).toHaveValue('1');
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', e: { q: '1', r: '2' } } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  it.each(ownSchemaBesideExtra)(
+    "fills the defaults the object's additionalProperties declares below a key %s gives a schema of its own",
+    async (_, branch) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { a: text },
+          additionalProperties: { type: 'object', properties: { q: { type: 'string', default: 'd' } } },
+          ...branch,
+        },
+        initialFormData: { a: 'x' },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_e_q')).toHaveValue('d');
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', e: { q: 'd' } } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  it.each<[string, RJSFSchema]>([
+    ['alone', {}],
+    ['beside a type', { type: 'object' }],
+  ])(
+    "renders and submits what the object's additionalProperties declares of a key a then gives a schema of its own, the object a $ref %s",
+    async (_, beside) => {
+      const object: RJSFSchema = {
+        type: 'object',
+        properties: { a: text },
+        additionalProperties: { type: 'object', properties: { q: text } },
+        if: { properties: { a: { const: 'x' } }, required: ['a'] },
+        then: { properties: { e: { type: 'object', properties: { r: text } } } },
+      };
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: { ...beside, $defs: { object }, $ref: '#/$defs/object' },
+        initialFormData: { a: 'x', e: { q: '1', r: '2', z: 2 } },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_e_q')).not.toBeNull();
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', e: { q: '1', r: '2' } } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  it("renders and submits an extra key by the object's own unevaluatedProperties schema under a then's unevaluatedProperties of true", async () => {
+    const { node, onSubmit, onError } = createFormComponent(
+      {
+        schema: {
+          type: 'object',
+          properties: { a: text },
+          unevaluatedProperties: { type: 'object', properties: { q: text } },
+          if: { properties: { a: { const: 'x' } }, required: ['a'] },
+          then: { unevaluatedProperties: true },
+        },
+        initialFormData: { a: 'x', e: { q: '1', z: 2 } },
+        omitExtraData: true,
+      },
+      validator2020,
+    );
+
+    expect(node.querySelector('#root_e_q')).not.toBeNull();
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ formData: { a: 'x', e: { q: '1' } } }),
+      expect.anything(),
+    );
+  });
+
+  it("offers to add a key only where the object's own additionalProperties takes it, under a then's additionalProperties of true", () => {
+    const addButtons = (additionalProperties: false | { type: 'string' }) => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { k: text },
+          additionalProperties,
+          if: { properties: { k: { const: 'x' } } },
+          then: { additionalProperties: true },
+        },
+        initialFormData: { k: 'x' },
+      });
+      return node.querySelectorAll('.rjsf-object-property-expand').length;
+    };
+
+    expect(addButtons(false)).toBe(0);
+    expect(addButtons({ type: 'string' })).toBe(1);
+  });
+
+  it('drops on submit what a dependencies entry declares where the data holds its key as undefined', async () => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { a: text },
+        additionalProperties: false,
+        dependencies: { a: { properties: { b: text } } },
+      },
+      initialFormData: { a: undefined, b: '1' },
+      omitExtraData: true,
+    });
+
+    expect(node.querySelector('#root_b')).toBeNull();
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: {} }), expect.anything());
+  });
+
+  it.each<[string, object]>([
+    ['beside an empty field', { inner: { b: undefined, a: '' } }],
+    ['alone', { inner: { b: undefined } }],
+  ])(
+    'drops on submit an optional object holding a key only its required names as undefined, %s',
+    async (_, initialFormData) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { inner: { type: 'object', properties: { a: text }, required: ['b'] } },
+        },
+        initialFormData,
+        omitExtraData: true,
+      });
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: {} }), expect.anything());
+    },
+  );
+
+  it.each<[string, RJSFSchema]>([
+    [
+      'a then',
+      {
+        if: { properties: { a: { const: '1' } }, required: ['a'] },
+        then: { properties: { xa: true }, required: ['xa'] },
+      },
+    ],
+    ['a dependencies entry', { dependencies: { a: { properties: { xa: true }, required: ['xa'] } } }],
+  ])(
+    "renders and submits a required key %s names as true by the object's own pattern under its additionalProperties: false",
+    async (_, branch) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { a: text },
+          patternProperties: { '^x': { type: 'string', title: 'Pat' } },
+          additionalProperties: false,
+          ...branch,
+        },
+        initialFormData: { a: '1' },
+        omitExtraData: true,
+      });
+
+      const input = elementOf(node, '#root_xa', HTMLInputElement);
+      expect(node.querySelector('label[for="root_xa"]')).toHaveTextContent('Pat*');
+      await user.type(input, 'v');
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: '1', xa: 'v' } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  it("labels a key only an option merged beside dependencies declares below a property by the option, not the property's additionalProperties", async () => {
+    const { node, onSubmit } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: {
+          t: text,
+          p: { type: 'object', additionalProperties: { type: 'string', default: 'dd', title: 'Extra' } },
+        },
+        dependencies: {},
+        oneOf: [{ properties: { p: { properties: { k: text } } } }],
+      },
+      initialFormData: { t: '1' },
+      omitExtraData: true,
+    });
+
+    expect(node.querySelector('label[for="root_p_k"]')).toHaveTextContent('k');
+    expect(node.querySelector('#root_p_k')).toHaveValue('');
+    await submitForm(node, user);
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { t: '1' } }), expect.anything());
+  });
+
+  it.each<[string, RJSFSchema | boolean]>([
+    ['true', true],
+    ['{}', {}],
+  ])(
+    "renders a property the object declares as %s by a then's own additionalProperties, as it fills it",
+    async (_, declaration) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { a: text, k: declaration },
+          if: { properties: { a: { const: '1' } }, required: ['a'] },
+          then: {
+            properties: { a: text },
+            additionalProperties: { type: 'number', title: 'N', minimum: 10, default: 7 },
+          },
+        },
+        initialFormData: { a: '1' },
+        omitExtraData: true,
+      });
+
+      const input = screen.getByRole('textbox', { name: 'N' });
+      expect(input).toHaveValue('7');
+      await user.clear(input);
+      await user.type(input, '12');
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: '1', k: 12 } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  it.each<[string, RJSFSchema | boolean]>([
+    ['true', true],
+    ['{}', {}],
+  ])(
+    "submits only the keys a then's own additionalProperties renders of a property the object declares as %s",
+    async (_, declaration) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { a: text, k: declaration },
+          if: { properties: { a: { const: 'x' } }, required: ['a'] },
+          then: {
+            properties: { a: text },
+            additionalProperties: { type: 'object', properties: { q: text } },
+          },
+        },
+        initialFormData: { a: 'x', k: { q: '1', z: '2' } },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_k_q')).toHaveValue('1');
+      expect(node.querySelector('#root_k_z')).toBeNull();
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', k: { q: '1' } } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  const aDep: RJSFSchema = {
+    oneOf: [{ properties: { a: { enum: ['1'] }, b: text } }, { properties: { a: { enum: ['2'] }, c: text } }],
+  };
+  const aDepHoldings: [string, RJSFSchema][] = [
+    ['inline', aDep],
+    ['through $ref', { $ref: '#/definitions/aDep' }],
+    ['in an allOf', { allOf: [aDep] }],
+    ['in an allOf through $ref', { allOf: [{ $ref: '#/definitions/aDep' }] }],
+    ['through a $ref to an allOf', { $ref: '#/definitions/aDepAll' }],
+  ];
+  it.each(
+    (
+      [
+        ['dependencies', validator],
+        ['dependentSchemas', validator2020],
+      ] as const
+    ).flatMap(([keyword, formValidator]) =>
+      aDepHoldings.map(([holding, entry]) => [keyword, holding, formValidator, entry] as const),
+    ),
+  )(
+    'keeps the key a %s oneOf (%s) is keyed on under liveOmit where the object declares no properties, so the field it shows stays',
+    async (keyword, _holding, formValidator, entry) => {
+      const { node, onSubmit, onError } = createFormComponent(
+        {
+          schema: {
+            type: 'object',
+            definitions: { aDep, aDepAll: { allOf: [{ $ref: '#/definitions/aDep' }] } },
+            [keyword]: { a: entry },
+          },
+          initialFormData: { a: '1', b: 'x' },
+          omitExtraData: true,
+          liveOmit: 'onChange',
+        },
+        formValidator,
+      );
+
+      await user.type(elementOf(node, '#root_b', HTMLInputElement), 'y');
+      expect(node.querySelector('#root_b')).toHaveValue('xy');
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: '1', b: 'xy' } }),
+        expect.anything(),
+      );
+    },
+  );
 });
 
 describe('omitExtraData prunes empty optional objects', () => {

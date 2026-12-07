@@ -21,9 +21,9 @@ function nodeAt(graph: SchemaGraph, pointer: string): number {
   return id ?? -1;
 }
 
-function scored(schema: RJSFSchema, pointer: string, relax = false): RJSFSchema {
+function scored(schema: RJSFSchema, pointer: string): RJSFSchema {
   const graph = parseSchemaGraph(schema);
-  return scoringTarget(graph, nodeAt(graph, pointer), relax);
+  return scoringTarget(graph, nodeAt(graph, pointer));
 }
 
 describe('pointerTo()', () => {
@@ -135,13 +135,9 @@ describe('scoringTarget()', () => {
     const schema: RJSFSchema = { oneOf: [{ allOf: [{ $ref: '#/oneOf/0' }], properties: {}, required: ['a'] }] };
     expect(scored(schema, '/oneOf/0')).toEqual({ allOf: [{ allOf: [{ $ref: '#/oneOf/0' }] }], properties: {} });
   });
-  it('relaxes an additionalProperties: false only when asked to', () => {
+  it('keeps an additionalProperties: false, which an option is scored by', () => {
     const schema: RJSFSchema = { anyOf: [{ properties: { a: {} }, additionalProperties: false }] };
     expect(scored(schema, '/anyOf/0')).toEqual({ $ref: '#/anyOf/0' });
-    expect(scored(schema, '/anyOf/0', true)).toEqual({
-      properties: { a: { $ref: '#/anyOf/0/properties/a' } },
-      additionalProperties: true,
-    });
   });
   it('scores a boolean option by what it stands for', () => {
     expect(scored({ anyOf: [true] }, '/anyOf/0')).toEqual({});
@@ -155,15 +151,7 @@ describe('scoringTarget()', () => {
       ],
     };
     expect(scored(schema, '/oneOf/0')).toEqual({ $ref: '#/oneOf/0' });
-    expect(scored(schema, '/oneOf/1', true)).toEqual({ $ref: '#/oneOf/1' });
-    const strict: RJSFSchema = {
-      oneOf: [{ required: ['email'], dependencies: { a: ['b'] }, additionalProperties: false }],
-    };
-    expect(scored(strict, '/oneOf/0', true)).toEqual({
-      required: ['email'],
-      dependencies: { a: ['b'] },
-      additionalProperties: true,
-    });
+    expect(scored(schema, '/oneOf/1')).toEqual({ $ref: '#/oneOf/1' });
   });
   it('names the subschemas below a copy where they sit in the root and drops its $id, which would rebase their $refs', () => {
     const schema: RJSFSchema = {
@@ -362,7 +350,7 @@ describe('scoringTarget()', () => {
       const { graph, node } = parseSchemaGraph(root).adopt({
         properties: { child: { $ref: '#/definitions/A' }, name: { type: 'string' } },
       });
-      expect(scoringTarget(graph, node, false)).toEqual({
+      expect(scoringTarget(graph, node)).toEqual({
         properties: {
           child: { allOf: [{ type: 'object', properties: { child: { type: ['null', 'object'] } } }] },
           name: { type: 'string' },
@@ -920,7 +908,7 @@ describe('scoringTarget()', () => {
         properties: { v: { $ref: '#/$defs/X' } },
       });
       // `c` and the properties neither `X` nor `Base` declares are different parts, so `X` walks each once
-      expect(scoringTarget(graph, node, false)).toMatchObject({
+      expect(scoringTarget(graph, node)).toMatchObject({
         properties: {
           v: { allOf: [{ properties: { c: expect.anything() }, unevaluatedProperties: expect.anything() }] },
         },
@@ -943,7 +931,7 @@ describe('scoringTarget()', () => {
         properties: { v: { allOf: [{ $ref: '#/definitions/Base' }], unevaluatedProperties: false } },
       });
       expect(graph.base).toBe(adopted);
-      expect(scoringTarget(graph, node, false)).toEqual({ properties: { v: { type: 'object' } } });
+      expect(scoringTarget(graph, node)).toEqual({ properties: { v: { type: 'object' } } });
     });
     it('copies a node whose unevaluatedProperties sees only conjuncts leading to no recursive choice', () => {
       const schema: RJSFSchema = {
@@ -1229,7 +1217,7 @@ describe('scoringTarget()', () => {
           w: { oneOf: [{ $ref: '#/definitions/Choice' }, { type: 'null' }] },
         },
       });
-      expect(scoringTarget(graph, node, false)).toEqual({
+      expect(scoringTarget(graph, node)).toEqual({
         properties: {
           v: { allOf: [{ $ref: '#/definitions/Plain' }, { allOf: [{ type: 'object' }] }] },
           w: { type: ['null', 'object'] },
@@ -1560,10 +1548,7 @@ describe('dependencyCondition()', () => {
     };
     const graph = parseSchemaGraph(root);
     const condition = dependencyCondition(graph, nodeAt(graph, '/properties/sample/oneOf/0'), 'kind');
-    expect(condition).toEqual({
-      type: 'object',
-      properties: { kind: { $ref: '#/dependencies/kind/oneOf/1/properties/kind' } },
-    });
+    expect(condition).toEqual({ $ref: '#/dependencies/kind/oneOf/1/properties/kind' });
     expect(validationTargets(graph)).toContainEqual(condition);
   });
   it('names an option of a dependentSchemas entry where the root holds it under that keyword (#2241)', () => {
@@ -1574,10 +1559,7 @@ describe('dependencyCondition()', () => {
     };
     const graph = parseSchemaGraph(root);
     const condition = dependencyCondition(graph, nodeAt(graph, '/properties/sample/oneOf/0'), 'kind');
-    expect(condition).toEqual({
-      type: 'object',
-      properties: { kind: { $ref: '#/dependentSchemas/kind/oneOf/1/properties/kind' } },
-    });
+    expect(condition).toEqual({ $ref: '#/dependentSchemas/kind/oneOf/1/properties/kind' });
     expect(validationTargets(graph)).toContainEqual(condition);
   });
 });
@@ -1672,7 +1654,7 @@ describe('validationTargets() of a root sharing objects', () => {
     const separate: RJSFSchema = { properties: { x: looping(), y: looping() } };
     expect(listed(sharing)).toEqual(listed(separate));
     const graph = parseSchemaGraph(separate);
-    expect(listed(sharing)).toContainEqual(scoringTarget(graph, nodeAt(graph, '/properties/y/oneOf/0'), false));
+    expect(listed(sharing)).toContainEqual(scoringTarget(graph, nodeAt(graph, '/properties/y/oneOf/0')));
     expect(listed(sharing)).not.toContainEqual({ $ref: '#/properties/x/properties/next/oneOf/0' });
   });
   it('lists the subschemas below the place a $ref names under a keyword no walk follows', () => {
