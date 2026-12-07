@@ -4,6 +4,7 @@ import {
   toPath,
   deepEquals,
   enumOptionsIsSelected,
+  getDiscriminatorFieldFromSchema,
   getItemSchema,
   getItemUiSchemaForItem,
   getOpenPrefixLength,
@@ -346,27 +347,149 @@ function ArrayAsMultiSelect<
   );
   // Memoized apart from the selection, which only adds back the options it holds or held
   const listedOptions = useMemo(() => {
-    // Constants taking the same branch share their resolved schema, whose list is read once for all of them
-    const valuesListed = new Map<S, Set<unknown> | undefined>();
+    // Constants taking the same branch share their resolved schema, whose lists are read once for all of them
+    const valuesListed = new Map<S, Set<unknown>[]>();
+    const { optionsSchemaSelector } = getUiOptions<T[], S, F>(orderedItemsUiSchema);
+    // A `$ref` below a nested `$id`, or an `ajv-draft-04` `id`, resolves against it, which a lookup on the root can't
+    // follow. A keyword holding values holds no schema, so an `$id` in a value changes nothing; under a keyword naming
+    // its schemas, the keys are names, so one named like such a keyword is still read
+    const nestedId = (node: unknown, ofNames = false): boolean =>
+      typeof node === 'object' &&
+      node !== null &&
+      Object.entries(node).some(
+        ([key, child]) =>
+          (ofNames || !['const', 'default', 'enum', 'examples'].includes(key)) &&
+          ((isObject(child) && (typeof child.$id === 'string' || typeof child.id === 'string')) ||
+            nestedId(
+              child,
+              !ofNames &&
+                [
+                  'properties',
+                  'patternProperties',
+                  '$defs',
+                  'definitions',
+                  'dependentSchemas',
+                  'dependencies',
+                ].includes(key),
+            )),
+      );
+    // Walked the first time a `$ref` is followed, so a form with none pays nothing
+    const walked: { followsRefs?: boolean } = {};
+    // A local pointer, as written; one percent-encoded, or not local, names no definition
+    const definitionOf = (ref: unknown) => {
+      if (typeof ref !== 'string' || !ref.startsWith('#/') || ref.includes('%')) {
+        return undefined;
+      }
+      walked.followsRefs ??= !nestedId(registry.rootSchema);
+      return walked.followsRefs
+        ? getByPath(
+            registry.rootSchema,
+            ref
+              .slice(2)
+              .split('/')
+              .map((token) => token.replaceAll('~1', '/').replaceAll('~0', '~')),
+          )
+        : undefined;
+    };
+    // A lone `$ref` is read as its definition is written, since `retrieveSchema()` merges an `allOf` or a `$ref`'s
+    // siblings where the validator applies each. `followed` ends a definition holding a `$ref` to itself, the `$ref`
+    // left as it is
+    const alone = (held: unknown, followed = new Set<unknown>()): unknown => {
+      let inner = held;
+      while (isObject(inner) && Object.keys(inner).length === 1 && '$ref' in inner && !followed.has(inner.$ref)) {
+        followed.add(inner.$ref);
+        inner = definitionOf(inner.$ref);
+      }
+      return inner;
+    };
+    // Items with a `not` of their own keep it in `itemsSchema`, so items whose empty field resolves to none skip the walk
+    // a `$ref` costs
+    const writtenItems = itemsSchema.not === undefined ? undefined : alone(schema.items);
+    // `retrieveSchema()` deep-merges a branch's `not` into the items' own, which can make a `const` neither wrote
+    // (#6085) and keeps theirs over the empty one of a `false` branch, so the items are resolved without their own `not`,
+    // which is read apart
+    const ownNot: unknown = isObject(writtenItems) ? writtenItems.not : undefined;
+    const branchedItems = (ownNot === undefined ? schema.items : { ...(writtenItems as S), not: undefined }) as S;
+    // Items reaching their own `not` through a `$ref` they keep, one with siblings or one not followed, leave it merged
+    // into the branch's, so neither is read, even where no branch changed it: the empty field's can be the merged one.
+    // A kept `$ref` whose definition holds no `not` merges none, so the branch's is read
+    const kept = isObject(writtenItems) && '$ref' in writtenItems ? alone({ $ref: writtenItems.$ref }) : writtenItems;
+    const readsBranchNot =
+      itemsSchema.not === undefined ||
+      (isObject(kept) && !('$ref' in kept) && (kept === writtenItems || kept.not === undefined));
+    // `retrieveSchema()` leaves a branch's options as written, so a lone `$ref` among them is read as its definition
+    const defined = (list: unknown) =>
+      Array.isArray(list)
+        ? list.map((each: unknown) => {
+            const definition = alone(each);
+            return isObject(definition) ? definition : each;
+          })
+        : list;
     return optionsList<T[], S, F>(itemsSchema, orderedItemsUiSchema)?.map((option) => {
       const { value } = option;
+      // A value that isn't an object is found by `has()` or `includes()`, so only an object is compared deeply
+      const holds = (values: Iterable<unknown>) =>
+        typeof value === 'object' && [...values].some((each) => deepEquals(each, value));
       // `schemaUtils` is typed for the array's data; the items schema is resolved for one item's value
-      const resolved = schemaUtils.retrieveSchema(schema.items as S, value as T[]);
-      if (!valuesListed.has(resolved)) {
-        const list = optionsList<T[], S, F>(resolved, orderedItemsUiSchema);
-        const values = list?.map((each) => each.value);
-        valuesListed.set(resolved, values && !values.includes(undefined) ? new Set(values) : undefined);
+      const resolved = schemaUtils.retrieveSchema(branchedItems, value as T[]);
+      const selects = !resolved.enum && (optionsSchemaSelector ?? getDiscriminatorFieldFromSchema<S>(resolved));
+      let lists = valuesListed.get(resolved);
+      if (!lists) {
+        // A branch can narrow an `anyOf` with a `oneOf`, which `optionsList()` reads only the first of, so each is read
+        // without the other. An `enum` is read alone, and so is the list `optionsList()` picks under a selector, since
+        // that list holds the items' values themselves, where a selector reads its own from a list beside it. A branch
+        // that leaves no list to read, such as one adding an `anyOf` that isn't of constants, or one a selector reads
+        // no value from, rules no option out
+        // shortcut: one list under a selector, whose values aren't the items' (#6086), so no `const` or `not` rules one
+        // out either; split the list and read those too once they are
+        const read: S[] =
+          resolved.enum || selects
+            ? [resolved]
+            : [
+                { ...resolved, oneOf: undefined, anyOf: defined(resolved.anyOf) },
+                { ...resolved, anyOf: undefined, oneOf: defined(resolved.oneOf) },
+              ];
+        lists = read.flatMap((only) => {
+          const values = optionsList<T[], S, F>(only, orderedItemsUiSchema)?.map((each) => each.value);
+          return values && !values.includes(undefined) ? [new Set(values)] : [];
+        });
+        valuesListed.set(resolved, lists);
       }
-      const values = valuesListed.get(resolved);
-      // A branch that leaves no list to read, such as one adding an `anyOf` that isn't of constants, or one a selector
-      // reads no value from, rules no option out
-      const listed =
-        !values ||
-        values.has(value) ||
-        (typeof value === 'object' && [...values].some((each) => deepEquals(each, value)));
+      // Whether the schema a `not` holds accepts the value, read where it only names values: by `const`, by `enum`,
+      // or by an `anyOf` of such, which is what two `not`s join as. A `$ref` alone is read as its definition is
+      // written; a definition holding an `allOf` or a `$ref` beside other keywords, or a `$ref` naming none, names no
+      // value. `followed` spans the `anyOf`s too, so a definition holding a `$ref` to itself names no value
+      const names = (held: unknown, followed = new Set<unknown>()): boolean => {
+        const inner = alone(held, followed);
+        if (!isObject(inner)) {
+          return inner === true;
+        }
+        const named = inner as S;
+        return Object.keys(named).every((key) => {
+          if (key === 'const') {
+            return deepEquals(named.const, value);
+          }
+          const list = named[key as 'enum' | 'anyOf'];
+          return (
+            Array.isArray(list) &&
+            (key === 'enum'
+              ? (list as unknown[]).includes(value) || holds(list)
+              : key === 'anyOf' && list.some((each) => names(each, followed)))
+          );
+        });
+      };
+      // A branch also rules a value out without a list: `false`, which resolves to a `not` of `{}`, another `const`,
+      // or a `not` naming the value. One rejecting it by any other keyword, such as `minLength`, still offers it, and
+      // so does a `not` holding any other keyword, which the value has to meet as well to be rejected
+      const rejected =
+        !selects &&
+        ((resolved.const !== undefined && !deepEquals(resolved.const, value)) ||
+          names(ownNot) ||
+          (readsBranchNot && names(resolved.not)));
+      const listed = !rejected && lists.every((values) => values.has(value) || holds(values));
       return { option, listed };
     });
-  }, [schema.items, itemsSchema, orderedItemsUiSchema, schemaUtils]);
+  }, [schema.items, itemsSchema, orderedItemsUiSchema, schemaUtils, registry.rootSchema]);
   // A selected value keeps its option where the items don't list it for itself, so it can be cleared, and keeps it once
   // cleared, since the options after it would otherwise move up, the next one into the place that has the focus
   const [keptValues, setKeptValues] = useState<unknown[]>([]);
