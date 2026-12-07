@@ -2000,6 +2000,22 @@ describe('ArrayField', () => {
           'a oneOf narrowing the anyOf',
           { anyOf: [{ const: 'a' }, { const: 'b' }], if: { const: 'a' }, else: { oneOf: [{ const: 'a' }] } },
         ],
+        [
+          'a oneOf of $refs narrowing the anyOf',
+          { anyOf: refs('A', 'B'), if: { const: 'a' }, else: { oneOf: refs('A') } },
+        ],
+        [
+          'false beside a not of the items own',
+          { type: 'string', enum: ['a', 'b'], not: { const: 'z' }, if: { const: 'b' }, then: false },
+        ],
+        [
+          'a not of its constant beside a not of the items own',
+          { type: 'string', enum: ['a', 'b'], not: { const: 'z' }, if: { const: 'b' }, then: { not: { const: 'b' } } },
+        ],
+        [
+          'a not of its constant in an allOf beside a not of the items own',
+          { type: 'string', enum: ['a', 'b'], not: { const: 'z' }, allOf: [{ not: { const: 'b' } }] },
+        ],
       ])('offers no option the branch its value takes rejects with %s (#6054)', (_, items) => {
         createFormComponent({ schema: langsOf(items) });
 
@@ -2022,23 +2038,64 @@ describe('ArrayField', () => {
 
         expect(optionLabels()).toEqual(offered);
       });
-      it('offers the option a not of a $ref names where a nested $id may give the $ref another base', () => {
+      it.each(['$id', 'id'])(
+        'offers the option a not of a $ref names where a nested %s may give the $ref another base',
+        (keyword) => {
+          createFormComponent({
+            schema: langsOf({
+              [keyword]: 'https://example.com/items',
+              $defs: { B: { const: 'z' } },
+              type: 'string',
+              enum: ['a', 'b'],
+              not: { $ref: '#/$defs/B' },
+            }),
+          });
+
+          expect(optionLabels()).toEqual(['a', 'b']);
+        },
+      );
+      it('offers the option a not of a $ref names where a nested $id may give the $ref another base under a property named enum', () => {
         createFormComponent({
-          schema: langsOf({
-            $id: 'https://example.com/items',
-            $defs: { B: { const: 'z' } },
-            type: 'string',
-            enum: ['a', 'b'],
-            not: { $ref: '#/$defs/B' },
-          }),
+          schema: {
+            type: 'object',
+            $defs,
+            properties: {
+              enum: {
+                $id: 'https://example.com/langs',
+                $defs: { B: { const: 'z' } },
+                type: 'array',
+                uniqueItems: true,
+                items: { type: 'string', enum: ['a', 'b'], not: { $ref: '#/$defs/B' } },
+              },
+            },
+          },
         });
 
         expect(optionLabels()).toEqual(['a', 'b']);
+      });
+      it('follows a $ref in a not where an $id appears only in a value', () => {
+        createFormComponent({
+          schema: langsOf({ type: 'string', enum: ['a', 'b'], not: { $ref: '#/$defs/B' }, examples: [{ $id: 'x' }] }),
+        });
+
+        expect(optionLabels()).toEqual(['a']);
       });
       it('offers no object option a not of an enum names by an equal object', () => {
         createFormComponent({ schema: langsOf({ enum: [{ k: 'a' }, { k: 'b' }], not: { enum: [{ k: 'b' }] } }) });
 
         expect(optionLabels()).toEqual(['{"k":"a"}']);
+      });
+      it('offers the object option neither the items nor its branch names by a not, though merging their consts does', () => {
+        createFormComponent({
+          schema: langsOf({
+            enum: [{ lang: 'en', region: 'US' }, { lang: 'en' }, { lang: 'fr', region: 'US' }],
+            not: { const: { lang: 'en' } },
+            if: { required: ['region'], properties: { region: { const: 'US' } } },
+            then: { not: { const: { region: 'US' } } },
+          }),
+        });
+
+        expect(optionLabels()).toEqual(['{"lang":"en","region":"US"}', '{"lang":"fr","region":"US"}']);
       });
       it.each<[string, RJSFSchema]>([
         ['enum', { enum: [{ k: 'x' }, { k: 'y' }] }],

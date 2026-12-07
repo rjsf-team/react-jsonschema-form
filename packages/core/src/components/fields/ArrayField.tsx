@@ -350,15 +350,38 @@ function ArrayAsMultiSelect<
     // Constants taking the same branch share their resolved schema, whose lists are read once for all of them
     const valuesListed = new Map<S, Set<unknown>[]>();
     const { optionsSchemaSelector } = getUiOptions<T[], S, F>(orderedItemsUiSchema);
-    // A `$ref` below a nested `$id` resolves against that `$id`, which a lookup on the root can't follow
-    const nestedId = (node: unknown): boolean =>
+    // A `$ref` below a nested `$id`, or an `ajv-draft-04` `id`, resolves against it, which a lookup on the root can't
+    // follow. A keyword holding values holds no schema, so an `$id` in a value changes nothing; under a keyword naming
+    // its schemas, the keys are names, so one named like such a keyword is still read
+    const nestedId = (node: unknown, ofNames = false): boolean =>
       typeof node === 'object' &&
       node !== null &&
-      Object.values(node).some((child) => (isObject(child) && typeof child.$id === 'string') || nestedId(child));
-    const followsRefs = !nestedId(registry.rootSchema);
+      Object.entries(node).some(
+        ([key, child]) =>
+          (ofNames || !['const', 'default', 'enum', 'examples'].includes(key)) &&
+          ((isObject(child) && (typeof child.$id === 'string' || typeof child.id === 'string')) ||
+            nestedId(
+              child,
+              !ofNames &&
+                [
+                  'properties',
+                  'patternProperties',
+                  '$defs',
+                  'definitions',
+                  'dependentSchemas',
+                  'dependencies',
+                ].includes(key),
+            )),
+      );
+    // Walked the first time a `$ref` is followed, so a form with none pays nothing
+    const walked: { followsRefs?: boolean } = {};
     // A local pointer, as written; one percent-encoded, or not local, names no definition
-    const definitionOf = (ref: unknown) =>
-      followsRefs && typeof ref === 'string' && ref.startsWith('#/')
+    const definitionOf = (ref: unknown) => {
+      if (typeof ref !== 'string' || !ref.startsWith('#/')) {
+        return undefined;
+      }
+      walked.followsRefs ??= !nestedId(registry.rootSchema);
+      return walked.followsRefs
         ? getByPath(
             registry.rootSchema,
             ref
@@ -367,13 +390,40 @@ function ArrayAsMultiSelect<
               .map((token) => token.replaceAll('~1', '/').replaceAll('~0', '~')),
           )
         : undefined;
+    };
+    // A lone `$ref` is read as its definition is written, since `retrieveSchema()` merges an `allOf` or a `$ref`'s
+    // siblings where the validator applies each. `followed` ends a definition holding a `$ref` to itself, the `$ref`
+    // left as it is
+    const alone = (held: unknown, followed = new Set<unknown>()): unknown => {
+      let inner = held;
+      while (isObject(inner) && Object.keys(inner).length === 1 && '$ref' in inner && !followed.has(inner.$ref)) {
+        followed.add(inner.$ref);
+        inner = definitionOf(inner.$ref);
+      }
+      return inner;
+    };
+    // Items with a `not` of their own keep it in `itemsSchema`, so items without one skip the walk a `$ref` costs
+    const writtenItems = itemsSchema.not === undefined ? undefined : alone(schema.items);
+    // `retrieveSchema()` deep-merges a branch's `not` into the items' own, which can make a `const` neither wrote
+    // (#6085) and keeps theirs over the empty one of a `false` branch, so the items are resolved without their own `not`,
+    // which is read apart
+    const ownNot: unknown = isObject(writtenItems) ? writtenItems.not : undefined;
+    const branchedItems = (ownNot === undefined ? schema.items : { ...writtenItems, not: undefined }) as S;
+    // `retrieveSchema()` leaves a branch's options as written, so a lone `$ref` among them is read as its definition
+    const defined = (list: unknown) =>
+      Array.isArray(list)
+        ? list.map((each: unknown) => {
+            const definition = alone(each);
+            return isObject(definition) ? definition : each;
+          })
+        : list;
     return optionsList<T[], S, F>(itemsSchema, orderedItemsUiSchema)?.map((option) => {
       const { value } = option;
       // A value that isn't an object is found by `has()` or `includes()`, so only an object is compared deeply
       const holds = (values: Iterable<unknown>) =>
         typeof value === 'object' && [...values].some((each) => deepEquals(each, value));
       // `schemaUtils` is typed for the array's data; the items schema is resolved for one item's value
-      const resolved = schemaUtils.retrieveSchema(schema.items as S, value as T[]);
+      const resolved = schemaUtils.retrieveSchema(branchedItems, value as T[]);
       const selects = !resolved.enum && (optionsSchemaSelector ?? getDiscriminatorFieldFromSchema<S>(resolved));
       let lists = valuesListed.get(resolved);
       if (!lists) {
@@ -388,8 +438,8 @@ function ArrayAsMultiSelect<
           resolved.enum || selects
             ? [resolved]
             : [
-                { ...resolved, oneOf: undefined },
-                { ...resolved, anyOf: undefined },
+                { ...resolved, oneOf: undefined, anyOf: defined(resolved.anyOf) },
+                { ...resolved, anyOf: undefined, oneOf: defined(resolved.oneOf) },
               ];
         lists = read.flatMap((only) => {
           const values = optionsList<T[], S, F>(only, orderedItemsUiSchema)?.map((each) => each.value);
@@ -399,15 +449,10 @@ function ArrayAsMultiSelect<
       }
       // Whether the schema a `not` holds accepts the value, read where it only names values: by `const`, by `enum`,
       // or by an `anyOf` of such, which is what two `not`s join as. A `$ref` alone is read as its definition is
-      // written, since `retrieveSchema()` merges an `allOf` or a `$ref`'s siblings where the validator applies each;
-      // a definition holding either, or a `$ref` naming none, names no value. `followed` spans the `anyOf`s too, so a
-      // definition holding a `$ref` to itself ends, the `$ref` left unread naming no value
+      // written; a definition holding an `allOf` or a `$ref` beside other keywords, or a `$ref` naming none, names no
+      // value. `followed` spans the `anyOf`s too, so a definition holding a `$ref` to itself names no value
       const names = (held: unknown, followed = new Set<unknown>()): boolean => {
-        let inner = held;
-        while (isObject(inner) && Object.keys(inner).length === 1 && '$ref' in inner && !followed.has(inner.$ref)) {
-          followed.add(inner.$ref);
-          inner = definitionOf(inner.$ref);
-        }
+        const inner = alone(held, followed);
         if (!isObject(inner)) {
           return inner === true;
         }
@@ -429,7 +474,8 @@ function ArrayAsMultiSelect<
       // or a `not` naming the value. One rejecting it by any other keyword, such as `minLength`, still offers it, and
       // so does a `not` holding any other keyword, which the value has to meet as well to be rejected
       const rejected =
-        !selects && ((resolved.const !== undefined && !deepEquals(resolved.const, value)) || names(resolved.not));
+        !selects &&
+        ((resolved.const !== undefined && !deepEquals(resolved.const, value)) || names(ownNot) || names(resolved.not));
       const listed = !rejected && lists.every((values) => values.has(value) || holds(values));
       return { option, listed };
     });
