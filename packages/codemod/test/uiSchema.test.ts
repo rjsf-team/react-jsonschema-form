@@ -178,6 +178,34 @@ describe('ui-schema', () => {
       expect(entries).toEqual([`flagged ${MOVE_OUT} 4`, `flagged ${MOVE_OUT} 5`]);
     });
 
+    it.each([['as const'], ['satisfies object']])(
+      'flags a grid cell written with its own %s like a plain one',
+      (wrapper) => {
+        const source = `${UTILS}const uiSchema = {\n  'ui:row': [{ name: 'a', 'ui:options': { field: 'F' } } ${wrapper}],\n  'ui:col': [{ name: 'b', field: 'G' } ${wrapper}],\n};\n`;
+        expect(fix(source)).toEqual({ output: source, entries: [`flagged ${MOVE_OUT} 3`, `flagged ${MOVE_OUT} 4`] });
+      },
+    );
+
+    it('flags a key set on a grid cell built in a variable, but not on a like object no grid holds', () => {
+      const source = `${UTILS}const cell = { name: 'a', field: 'F' };\nconst column = { name: 'b', field: 'b' };\nconst uiSchema = { 'ui:row': [cell] };\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [`flagged ${MOVE_OUT} 2`] });
+    });
+
+    it('flags ui:options in an object with a string name, which is a grid cell built apart', () => {
+      const source = `${UTILS}const cell = { name: 'a', 'ui:options': { field: 'F' } };\nconst uiSchema = { 'ui:row': [cell] };\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [`flagged ${MOVE_OUT} 2`] });
+    });
+
+    it('flags ui:options in a grid cell built in a variable before the grid, whatever its name holds', () => {
+      const source = `${UTILS}const cell = { name: NAME, 'ui:options': { field: 'F' } };\nconst uiSchema = { 'ui:row': [cell] };\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [`flagged ${MOVE_OUT} 2`] });
+    });
+
+    it('flags a key on a grid cell placed twice once', () => {
+      const source = `${UTILS}const cell = { name: 'a', field: 'F' };\nconst uiSchema = { 'ui:row': [cell], 'ui:col': [cell] };\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [`flagged ${MOVE_OUT} 2`] });
+    });
+
     it('flags ui:options in a nested grid’s cell, which doesn’t read it either', () => {
       const source = `${UTILS}const uiSchema = { 'ui:row': [{ 'ui:col': ['a'], 'ui:options': { field: 'F' } }] };\n`;
       const { output, entries } = fix(source);
@@ -339,5 +367,17 @@ describe('ui-schema', () => {
       expect(fix(source, null).entries).toEqual([`flagged ${SPAN} 2`, `flagged ${SPAN} 2`]);
       expect(fix(source, 'bootstrap3').entries).toEqual([]);
     });
+  });
+
+  it('gives its line from its node, after form-props joined that line to the one above', () => {
+    const source =
+      "import Form from '@rjsf/core';\nconst a = <Form\n  liveValidate={false}\n  liveOmit={false} uiSchema={{ 'ui:options': { field: 'F' } }}\n/>;\n";
+    const { entries } = transformSource(source, { file: 'App.tsx', theme: 'core' });
+    expect(entries.map(({ transform, line }) => `${transform} ${line}`)).toEqual([
+      'form-props 3',
+      'form-props 4',
+      'ui-schema 4',
+      'ui-schema 4',
+    ]);
   });
 });

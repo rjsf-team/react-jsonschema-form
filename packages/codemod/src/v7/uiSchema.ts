@@ -1,6 +1,6 @@
 import type { ASTNode, ObjectExpression, ObjectProperty } from 'jscodeshift';
 
-import { isCallOf, keyOf, lineOf } from './ast.ts';
+import { isCallOf, keyOf } from './ast.ts';
 import { rangeOf } from './edits.ts';
 import { importedAs } from './importEdits.ts';
 import type { Transform } from './types.ts';
@@ -36,8 +36,7 @@ export const uiSchema: Transform = {
     }
     const getUiOptions = importedAs(j, root, '@rjsf/utils', 'getUiOptions');
     const getUiOptionsCalls = new Set(getUiOptions ? [getUiOptions] : []);
-    const flag = (slug: string, node: unknown, note: string) =>
-      report({ slug, status: 'flagged', line: lineOf(node), note });
+    const flag = (slug: string, node: unknown, note: string) => report({ slug, status: 'flagged', node, note });
     /** A key written in the style of the one it replaces, quoted where that was */
     const keyLike = (property: ObjectProperty, name: string) =>
       j.StringLiteral.check(property.key) ? quoted(name) : name;
@@ -159,7 +158,7 @@ export const uiSchema: Transform = {
         edits.removeItems(value.properties, new Set(moved.map(({ property }) => property)));
         edits.insertSiblingAfter(options, siblings, ',');
       }
-      report({ slug: MOVE_OUT, status: 'fixed', line: lineOf(options) });
+      report({ slug: MOVE_OUT, status: 'fixed', node: options });
       if (moved.some(({ key }) => key === 'field')) {
         flag(
           OWN_LABEL,
@@ -205,7 +204,7 @@ export const uiSchema: Transform = {
       } else {
         edits.replace(property.key, keyLike(property, 'gap'));
       }
-      report({ slug: GUTTER, status: 'fixed', line: lineOf(property) });
+      report({ slug: GUTTER, status: 'fixed', node: property });
     };
 
     /**
@@ -229,7 +228,7 @@ export const uiSchema: Transform = {
         if (isColumn) {
           const note =
             'a `col-xs-N` class here no longer sizes the column under `@rjsf/core`, which takes its width as `span: N`';
-          report({ slug: SPAN, status: 'possible', line: lineOf(property), note });
+          report({ slug: SPAN, status: 'possible', node: property, note });
         }
         return;
       }
@@ -292,15 +291,28 @@ export const uiSchema: Transform = {
       }
       // shortcut: a class mapped through `formContext` loses its mapping, which the codemod can't see; read the Form's formContext if apps map these
       const note = 'a class core looked up in `formContext` loses its mapping there';
-      report({ slug: SPAN, status: 'fixed', line: lineOf(property), note });
+      report({ slug: SPAN, status: 'fixed', node: property, note });
     };
 
-    /** The grid elements and cells found so far, which a `ui:options` inside is found after, since the walk is top-down */
+    /** The grid elements and cells, found before any `ui:options`, since a cell built in a variable may come first */
     const gridObjects = new Set<unknown>();
     /** A grid cell's other properties become its field's `ui:options`, so a `field` there is ignored too */
     const cells = (node: ASTNode) => {
       const list = unwrap(node);
-      for (const cell of j.ArrayExpression.check(list) ? list.elements : []) {
+      for (const element of j.ArrayExpression.check(list) ? list.elements : []) {
+        // A cell may carry its own `as const` or `satisfies`, or be built in a variable placed here
+        // shortcut: the variable is matched by name, so only where one declaration has it; resolve its binding if cells are often reused
+        let cell = element && unwrap(element);
+        if (j.Identifier.check(cell)) {
+          const { name } = cell;
+          const inits = root
+            .find(j.VariableDeclarator, { id: { type: 'Identifier', name } })
+            .nodes()
+            .map(({ init }) => init && unwrap(init));
+          cell = inits.length === 1 && j.ObjectExpression.check(inits[0]) ? inits[0] : cell;
+        }
+        // A cell placed twice is flagged once
+        const seen = gridObjects.has(cell);
         const properties = j.ObjectExpression.check(cell) ? propertiesOf(cell) : [];
         // A cell holding a grid key is a nested grid, not a field
         const isGrid = j.ObjectExpression.check(cell) && holdsGridKey(cell);
@@ -310,13 +322,13 @@ export const uiSchema: Transform = {
         const renders = properties.some(({ key }) => key === 'render');
         // A nested grid's cell doesn't read `ui:field` either
         gridObjects.add(cell);
-        for (const { property, key } of isGrid || !named ? [] : properties) {
+        for (const { property, key } of isGrid || !named || seen ? [] : properties) {
           if (key && (MOVED.has(key) || ROOT_ONLY.has(key))) {
             const where = MOVED.has(key) ? 'the field’s own uiSchema' : 'the root uiSchema';
             const note = `a grid cell passes \`${key}\` as its field’s \`ui:options\`; it applies only as \`ui:${key}\` on ${where}`;
             if (renders) {
               const lead = `${note}, where the cell’s \`name\` is a schema field; otherwise its \`render\` component gets it as a prop`;
-              report({ slug: MOVE_OUT, status: 'possible', line: lineOf(property), note: lead });
+              report({ slug: MOVE_OUT, status: 'possible', node: property, note: lead });
             } else {
               flag(MOVE_OUT, property, note);
             }
@@ -325,32 +337,16 @@ export const uiSchema: Transform = {
       }
     };
 
-    root.find(j.ObjectProperty).forEach(({ node, parent }) => {
-      const key = keyOf(j, node);
-      const owner: unknown = parent?.node;
-      if (!key || !j.ObjectExpression.check(owner)) {
-        return;
-      }
-      const value = unwrap(node.value);
-      if (key === 'ui:options') {
-        if (j.ObjectExpression.check(value)) {
-          const spread = value.properties.find(
-            (property) => j.SpreadElement.check(property) && isCallOf(j, property.argument, getUiOptionsCalls),
-          );
-          if (spread) {
-            const note =
-              'the spread result may hold `field` and `fieldReplacesAnyOrOneOf`, which a typed `ui:options` rejects';
-            flag(TYPED, spread, note);
-          }
-          moveOut(owner, node, value, gridObjects.has(owner) || holdsGridKey(owner));
-        } else if (isCallOf(j, value, getUiOptionsCalls)) {
-          flag(
-            TYPED,
-            node,
-            'the result may hold `field` and `fieldReplacesAnyOrOneOf`, which a typed `ui:options` rejects',
-          );
-        }
-      } else if (GRID.has(key) || key === CONDITION) {
+    const keyed = root
+      .find(j.ObjectProperty)
+      .paths()
+      .flatMap(({ node, parent }) => {
+        const key = keyOf(j, node);
+        const owner: unknown = parent?.node;
+        return key && j.ObjectExpression.check(owner) ? [{ node, key, owner, value: unwrap(node.value) }] : [];
+      });
+    for (const { key, value } of keyed) {
+      if (GRID.has(key) || key === CONDITION) {
         cells(value);
         if (j.ObjectExpression.check(value)) {
           gridObjects.add(value);
@@ -365,6 +361,34 @@ export const uiSchema: Transform = {
           }
         }
       }
-    });
+    }
+    for (const { node, key, owner, value } of keyed) {
+      if (key === 'ui:options') {
+        if (j.ObjectExpression.check(value)) {
+          const spread = value.properties.find(
+            (property) => j.SpreadElement.check(property) && isCallOf(j, property.argument, getUiOptionsCalls),
+          );
+          if (spread) {
+            const note =
+              'the spread result may hold `field` and `fieldReplacesAnyOrOneOf`, which a typed `ui:options` rejects';
+            flag(TYPED, spread, note);
+          }
+          // A string `name` gives a cell built apart away, since a uiSchema's `name` entry is an object
+          const named = propertiesOf(owner).some(
+            ({ property, key: inner }) =>
+              inner === 'name' &&
+              j.ObjectProperty.check(property) &&
+              (j.StringLiteral.check(unwrap(property.value)) || j.TemplateLiteral.check(unwrap(property.value))),
+          );
+          moveOut(owner, node, value, gridObjects.has(owner) || holdsGridKey(owner) || named);
+        } else if (isCallOf(j, value, getUiOptionsCalls)) {
+          flag(
+            TYPED,
+            node,
+            'the result may hold `field` and `fieldReplacesAnyOrOneOf`, which a typed `ui:options` rejects',
+          );
+        }
+      }
+    }
   },
 };

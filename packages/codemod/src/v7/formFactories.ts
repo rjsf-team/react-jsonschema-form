@@ -216,7 +216,11 @@ function themeClassMap({ j, root, edits, report }: TransformContext, source: str
       return;
     }
     // A key computed from a name may be `classMap` too
-    if (object.properties.some((property) => 'computed' in property && property.computed && !keyOf(j, property))) {
+    if (
+      object.properties.some(
+        (property) => 'computed' in property && property.computed && keyOf(j, property) === undefined,
+      )
+    ) {
       flag(line, `add \`classMap: generateClassMap()\` from ${source} unless the computed key is already \`classMap\``);
       return;
     }

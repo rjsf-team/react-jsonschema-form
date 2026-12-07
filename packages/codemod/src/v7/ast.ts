@@ -6,9 +6,6 @@ import { rangeOf } from './edits.ts';
 export const nameOf = (node: { name?: unknown } | null | undefined): string | undefined =>
   typeof node?.name === 'string' ? node.name : undefined;
 
-/** The line a node starts on, in the source it was parsed from */
-export const lineOf = (node: unknown) => (node as { loc?: { start: { line: number } } | null }).loc?.start.line;
-
 /** The name of a property's key as written, for one that isn't computed from an expression */
 export function keyOf(j: JSCodeshift, property: unknown): string | undefined {
   if (!(j.ObjectProperty.check(property) || j.ObjectMethod.check(property))) {

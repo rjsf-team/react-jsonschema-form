@@ -1055,8 +1055,8 @@ const h = ref.current && ok;
       },
     );
 
-    it('completes a theme beside a computed key it can read', () => {
-      const source = `import { generateTemplates, generateWidgets } from '@rjsf/daisyui';\nconst t = { ['other']: 1, templates: generateTemplates(), widgets: generateWidgets() };\n`;
+    it.each([["['other']"], ["['']"]])('completes a theme beside a computed key it can read, %s', (key) => {
+      const source = `import { generateTemplates, generateWidgets } from '@rjsf/daisyui';\nconst t = { ${key}: 1, templates: generateTemplates(), widgets: generateWidgets() };\n`;
       expect(statuses(source)).toEqual(['fixed themes-from-generators-need-generate-class-map']);
     });
 
