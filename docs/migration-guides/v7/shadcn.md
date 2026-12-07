@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/shadcn
 
-> Every v7 breaking change that applies to a user of `@rjsf/shadcn`: the entries for `@rjsf/shadcn` and for `*`, `@rjsf/core` and `@rjsf/utils`. 309 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/shadcn`: the entries for `@rjsf/shadcn` and for `*`, `@rjsf/core` and `@rjsf/utils`. 318 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -4911,7 +4911,7 @@ Replace each call.
 +const isRoot = fieldPath === ROOT_FIELD_PATH;
 ```
 
-`relaxOptionsForScoring()` is gone because `omitExtraData()` relaxes an option's whole scope itself. To score options with their `additionalProperties: false` relaxed, hand `getClosestMatchingOption()` or `getFirstMatchingOption()` copies of them with `additionalProperties: true`.
+`relaxOptionsForScoring()` is gone because `omitExtraData()` no longer scores options with their `additionalProperties: false` relaxed: it keeps what the option the form shows renders. To score options with it relaxed, hand `getClosestMatchingOption()` or `getFirstMatchingOption()` copies of them with `additionalProperties: true`. A precompiled validator holds only the schemas `getValidationSchemas()` lists, so it can't score such copies; validate them with a validator that compiles at runtime instead.
 
 `schemaHasNestedConditional()` has no replacement. `Form` now compares the field trees before and after a change, which reach a `dependencies` or `if` at any depth (see [Sanitize keeps or drops values by field tree](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/sanitize-keeps-or-drops-values-by-field-tree.md)). Remove the call.
 
@@ -7496,6 +7496,68 @@ To keep the value, state it in the item of the `default`, or declare its default
 
 - The array starts with the item values you expect, and keeps them once it is in the data.
 
+### A key a branch declares takes the object's additionalProperties
+
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `form-props`, `utils-api`
+- schema: `defaults`, `additional-properties`
+- affects: `data`, `experience`
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/branch-declared-key-takes-additional-properties.md
+
+A key a `then`, `else`, `dependencies` or `dependentSchemas` schema, or `properties` beside a `$ref`, declared ignored the object's `additionalProperties`, and now takes its title, default, readOnly and nested fields. Declare these on the key itself.
+
+#### Detect
+
+- An object with an `additionalProperties` schema, and a `then`, `else`, `dependencies` or `dependentSchemas` schema of that object declaring a key under `properties`, with a schema of its own or as `true`, that the object doesn't declare itself.
+- A `$ref` naming an object with an `additionalProperties` schema, with `properties` beside the `$ref` declaring a key the named object doesn't declare.
+- A `then`, `else`, `dependencies` or `dependentSchemas` schema with an `additionalProperties` schema of its own, and keys the object declares that this schema doesn't.
+- The `additionalProperties` schema holds a `default`, a `title`, `readOnly: true`, a `type`, or `properties` with defaults of their own.
+
+#### Change
+
+The validator checks such a key against both the schema declaring it and the object's `additionalProperties`. A `$ref` beside other keywords is read as the `allOf` of the two, so the named object's `additionalProperties` reads a key the `properties` beside it declare. The form now reads the key the same way, as it already did where an `allOf` entry declares the key or a `patternProperties` entry matches it. A key the branch names as `true` takes the `additionalProperties` schema whole, as `true` adds nothing to it. A key only an `anyOf`/`oneOf` option declares is still read by the option alone. The key's field takes the `additionalProperties` schema's `title`, `default` and `readOnly`, and the fields and defaults it declares. A declaration of the key by name, in the object's `properties`, an `allOf` entry or a branch, decides its `title` and `default` over a `patternProperties` entry matching it, and a pattern decides them over an `additionalProperties` schema. Where two declarations by name differ, a branch's wins over the object's. The field is read-only where any schema applying to the key says `readOnly: true`, unless a branch declaring the key says `readOnly: false`.
+
+```ts
+import type { RJSFSchema } from '@rjsf/utils';
+
+const schema: RJSFSchema = {
+  type: 'object',
+  properties: { a: { type: 'string' } },
+  additionalProperties: { type: 'object', properties: { q: { type: 'string', default: 'd' } } },
+  if: { properties: { a: { const: 'x' } }, required: ['a'] },
+  then: { properties: { e: { type: 'object', properties: { r: { type: 'string' } } } } },
+};
+// formData { a: 'x' }
+// Before: renders e.r only and submits { a: 'x' }
+// After: renders e.r and e.q, and submits { a: 'x', e: { q: 'd' } }
+```
+
+A `default` of the `additionalProperties` schema that the branch's schema for the key rejects, such as `default: ''` beside a key the branch declares with `format: 'email'`, now fills the key and fails validation on submit.
+
+A branch's own `additionalProperties` schema applies the same way to each key the branch doesn't declare, the keys the object declares in its own `properties` included, as the validator applies it. Their own `title` and `default` still win, while the schema's `type`, `readOnly`, fields and defaults apply. A key the object declares as `true` takes the schema whole and renders by it, as one declared as `{}` does. Where its `type` differs from the key's, no value meets both, and the field takes the branch's type and `default`:
+
+```ts
+import type { RJSFSchema } from '@rjsf/utils';
+
+const schema: RJSFSchema = {
+  type: 'object',
+  properties: { a: { type: 'string' }, k: { type: 'number' } },
+  if: { properties: { a: { const: 'x' } }, required: ['a'] },
+  then: { additionalProperties: { type: 'string', default: 'dd' } },
+};
+// formData { a: 'x' }
+// Before: k starts empty and the form submits { a: 'x' }
+// After: k is filled with 'dd', and the submit fails validation
+```
+
+Giving the key its own `title` or `default` in the branch keeps only the label and the value it starts with, and a `readOnly: false` there keeps the field editable. The fields and defaults the `additionalProperties` schema declares below the key still apply. To bring back the old field, declare the key in the object's own `properties`, which the object's `additionalProperties` doesn't read, or move the nested defaults off the `additionalProperties` schema. For a branch's own `additionalProperties`, declare each key the object declares in the branch's `properties` too, or make the schema accept the key's values.
+
+#### Verify
+
+- The key's label, value and read-only state are what you expect, with the data the branch applies to.
+- A submit of an untouched form passes validation, with no default filled that the key's own schema rejects.
+- `getDefaultFormState()` and `omitExtraData()` results in your tests include the keys the `additionalProperties` schema declares below the key.
+
 ### A cleared field takes the default of the field that replaces it
 
 - packages: `@rjsf/core`
@@ -8952,6 +9014,310 @@ To start the form with the key's default, pass it in `formData`, or set [`constA
 
 - The form starts with the values the `const` names, at every depth.
 - `constAsDefaults: 'never'` still turns the `const` off, and form data still wins over it.
+
+### omitExtraData drops a declared key a false pattern matches
+
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `form-props`, `utils-api`
+- schema: `additional-properties`
+- affects: `data`
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/omit-extra-data-drops-keys-a-false-pattern-matches.md
+
+`omitExtraData()` kept the data of a key its object declares under `properties` where a `patternProperties` entry of `false` matches the key too, and now drops it, as no value of the key passes validation. Update expected data.
+
+#### Detect
+
+- An object whose `patternProperties` holds a pattern mapped to `false`.
+- A key of its `properties` that the pattern matches.
+
+#### Change
+
+A key that a `false` pattern matches fails validation whatever its value, even where `properties` declares it, as both keywords apply to the key. `retrieveSchema()` already reads such a key as one no value meets, and `omitExtraData()` now drops its data, as it drops a property declared `false` or `{ not: {} }`. Before, it kept the data.
+
+```ts
+import { createSchemaUtils } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = {
+  type: 'object',
+  properties: { a: { type: 'string' }, x_1: { type: 'string' } },
+  patternProperties: { '^x_': false },
+};
+createSchemaUtils({ validator }, schema).omitExtraData(schema, { a: 'k', x_1: 'v' });
+// Before: { a: 'k', x_1: 'v' }
+// After: { a: 'k' }
+```
+
+To keep the key, narrow the pattern so it doesn't match it, or remove the key from `properties` if it isn't meant to hold data.
+
+#### Verify
+
+- The keys the `false` pattern doesn't match are kept as before.
+
+### omitExtraData drops the keys an untyped option property renders no field for
+
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `form-props`, `utils-api`
+- schema: `any-of-one-of`
+- affects: `data`
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/omit-extra-data-drops-keys-no-untyped-option-property-renders.md
+
+`omitExtraData()` kept the keys of an object property that an `anyOf`/`oneOf` option redeclares with no type, such as `{}` or `true`, though no field renders them, and now drops them. Update expected data.
+
+#### Detect
+
+- An object with an `anyOf`/`oneOf` option that redeclares one of the object's object properties.
+- The option's schema for that property names no type: `{}`, `true`, a list's `items` alone, or only annotations such as `description`.
+- Data holding keys in that property that the object's own schema for it doesn't declare.
+
+#### Change
+
+The form renders the property through the object's own field, and renders nothing, or an unsupported field, for the option's schema of it. `omitExtraData()` now keeps what the object's field keeps of it, as it already did for a list property. Before, the option's schema kept the whole value, so the keys no field renders were kept.
+
+```ts
+import { createSchemaUtils } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = {
+  type: 'object',
+  properties: { o: { type: 'object', properties: { a: { type: 'number' } } } },
+  oneOf: [{ properties: { o: {}, tag: { type: 'string' } } }],
+};
+createSchemaUtils({ validator }, schema).omitExtraData(schema, { o: { a: 1, b: 2 }, tag: 't' });
+// Before: { o: { a: 1, b: 2 }, tag: 't' }
+// After: { o: { a: 1 }, tag: 't' }
+```
+
+To keep the keys, declare them in the object's schema for the property, or give the option's schema a type and `properties` that declare them.
+
+#### Verify
+
+- The keys the object's schema for the property declares are kept as before.
+- An option property with a type keeps the keys its own `properties` declare.
+
+### omitExtraData keeps the whole value of an option holding an object const
+
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `form-props`, `utils-api`
+- schema: `any-of-one-of`
+- affects: `data`
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/omit-extra-data-keeps-a-const-option-value-whole.md
+
+`omitExtraData()` dropped the keys of an `anyOf`/`oneOf` option's object `const` that the field beside it doesn't declare, and now keeps the value whole. Update expected data.
+
+#### Detect
+
+- `Form` with the `omitExtraData` prop, or a call to `omitExtraData()` or `SchemaUtils.omitExtraData()`.
+- An object with `anyOf` or `oneOf` options where an option holds a `const` that is an object.
+- Data matching that `const`, holding keys the object beside the options doesn't declare.
+
+#### Change
+
+An option holding an object `const` accepts that value whole, so `omitExtraData()` keeps the value whole where the field shows the option. Before, it dropped the keys the object beside the options doesn't declare, which left a value the `const` rejects.
+
+```ts
+import { createSchemaUtils } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = {
+  type: 'object',
+  properties: { k: { type: 'string' } },
+  oneOf: [{ const: { k: 'a', x: 1 } }, { properties: { b: { type: 'string' } }, required: ['b'] }],
+};
+createSchemaUtils({ validator }, schema).omitExtraData(schema, { k: 'a', x: 1 });
+// Before: { k: 'a' }
+// After: { k: 'a', x: 1 }
+```
+
+Update tests and submit handlers that expect the keys to be gone.
+
+#### Verify
+
+- The omitted data still validates against the option the field shows.
+
+### omitExtraData keeps an optional object whose required key comes from a merged schema
+
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `form-props`, `utils-api`
+- schema: `any-of-one-of`, `defaults`
+- affects: `data`
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/omit-extra-data-keeps-objects-a-merged-required-names.md
+
+`omitExtraData()` dropped an optional object holding only empty values unless its own `required` named one, and now keeps it where an `allOf` entry, `then`/`else`, `dependencies`/`dependentSchemas` entry or the shown option requires one. Update expected data.
+
+#### Detect
+
+- `Form` with the `omitExtraData` prop, or a call to `omitExtraData()` or `SchemaUtils.omitExtraData()`.
+- An optional object property whose `required` comes from an `allOf` entry, a `then`/`else`, a `dependencies` or `dependentSchemas` entry, or the `anyOf`/`oneOf` option the field shows, rather than from the object itself.
+- Data where that object holds only empty values, such as `{ inner: { c: '' } }`.
+
+#### Change
+
+`omitExtraData()` reads the `required` of an object as the field renders it, with its `allOf` entries, the `then`/`else` and `dependencies` entries the data applies, and its shown option merged in. An optional object holding only empty values is kept when that `required` names one of them, as it already was when the object's own `required` did. Before, a `required` from any of those merged schemas was not read, so the object was dropped.
+
+```ts
+import { createSchemaUtils } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = {
+  type: 'object',
+  properties: {
+    inner: { type: 'object', properties: { c: { type: 'string' } }, allOf: [{ required: ['c'] }] },
+  },
+};
+createSchemaUtils({ validator }, schema).omitExtraData(schema, { inner: { c: '' } });
+// Before: {}
+// After: { inner: { c: '' } }
+```
+
+Update tests and submit handlers that expect the object to be gone.
+
+#### Verify
+
+- An optional object of empty values whose own `required` names none of them, and no merged schema's does, is still dropped.
+- The kept object validates as it did before the omit.
+
+### omitExtraData without a fieldState picks the option a field shows for the data
+
+- packages: `@rjsf/utils`
+- uses: `utils-api`
+- schema: `any-of-one-of`, `additional-properties`
+- affects: `data`
+- related: [ui-required-and-omit-extra-data-read-option-on-screen](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-required-and-omit-extra-data-read-option-on-screen.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/omit-extra-data-picks-the-option-a-field-shows.md
+
+Called without a `fieldState`, `omitExtraData()` picked an `anyOf`/`oneOf` option with its `additionalProperties: false` relaxed, and now picks the one a field shows for the data. Update expected data, or pass a `fieldState`.
+
+#### Detect
+
+- In your code or tests, a call to `omitExtraData()` or `SchemaUtils.omitExtraData()` without its `fieldState` argument. `Form` always passes one, so its `omitExtraData` and `liveOmit` props aren't affected.
+- In your schema, `anyOf` or `oneOf` options where one sets `additionalProperties: false`, and data holding a key that option forbids.
+
+#### Change
+
+Without a `fieldState`, `omitExtraData()` picks the option a field mounting on the data shows: the one `getClosestMatchingOption()` picks among the options as the field retrieves them for the data. Where that retrieval rebuilds the list, as an `allOf` or a `then` holding options of its own does, that can be another option than its pick among the options as written. Before, it scored the options with their `additionalProperties: false` relaxed, so a key the option forbids didn't count against it, and it could keep the data of an option the form wouldn't show.
+
+```ts
+import { createSchemaUtils } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = {
+  type: 'object',
+  oneOf: [
+    { properties: { a: { type: 'string' }, b: { type: 'string' } }, additionalProperties: false },
+    { properties: { a: { type: 'string' }, d: { type: 'string' } }, required: ['d'] },
+  ],
+};
+createSchemaUtils({ validator }, schema).omitExtraData(schema, { a: 'x', b: 'y', d: 'w', z: 1 });
+// Before: { a: 'x', b: 'y' }, the first option's keys
+// After: { a: 'x', d: 'w' }, the keys of the second option, which the data matches and a field shows
+```
+
+Update tests that expect the old data. To omit by the option the user picked, pass the form's `fieldState`, as `Form` does.
+
+#### Verify
+
+- `omitExtraData()` keeps the keys of the option `getClosestMatchingOption()` returns for the same data and options.
+- With a `fieldState`, the option it says the field shows decides, as before.
+
+### omitExtraData drops the keys a pattern's schema for an untyped property doesn't declare
+
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `form-props`, `utils-api`
+- schema: `additional-properties`
+- affects: `data`
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/omit-extra-data-prunes-an-untyped-property-a-pattern-types.md
+
+`omitExtraData()` kept the whole value of a property declared with no type, such as `{}`, where a `patternProperties` entry matching it declares an object, though only its fields render, and now drops the keys it doesn't declare. Update expected data.
+
+#### Detect
+
+- An object property declared with no type: `{}`, `true`, or only annotations such as `description`.
+- A `patternProperties` entry of the same object matching the property's name, whose schema is an object with `properties`.
+- Data holding keys in that property that the pattern's schema doesn't declare.
+
+#### Change
+
+The form renders the property by the merge of its declaration and the pattern, so only the fields the pattern's object declares. `omitExtraData()` now keeps what that field keeps, as it does for a property declared with a type. Before, the untyped declaration kept the whole value, so the keys no field renders were kept.
+
+```ts
+import { createSchemaUtils } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = {
+  type: 'object',
+  properties: {
+    p: {
+      type: 'object',
+      properties: { q: {} },
+      patternProperties: { '^q': { type: 'object', properties: { r: { type: 'string' } } } },
+    },
+  },
+};
+createSchemaUtils({ validator }, schema).omitExtraData(schema, { p: { q: { r: 'x', z: 'y' } } });
+// Before: { p: { q: { r: 'x', z: 'y' } } }
+// After: { p: { q: { r: 'x' } } }
+```
+
+To keep the keys, declare them in the pattern's schema, or give the property a schema of its own that declares them.
+
+#### Verify
+
+- The keys the pattern's schema declares are kept as before.
+- A property declared with a type keeps the keys its own `properties` declare.
+
+### omitExtraData prunes an object property only a branch declares
+
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `form-props`, `utils-api`
+- schema: `defaults`, `additional-properties`
+- affects: `data`
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/omit-extra-data-prunes-objects-only-a-branch-declares.md
+
+`omitExtraData()` kept the whole value of a property only a `then`, `else` or `dependencies` schema declares as an object, where its parent takes extra keys or declares it untyped, and now drops the keys that object doesn't declare. Update expected data.
+
+#### Detect
+
+- A property that only a `then`, an `else` or a `dependencies` schema declares as an object, where either:
+  - the object holding it takes extra keys, such as with `additionalProperties: true`, and doesn't declare the property itself; or
+  - the object holding it declares the property with no type, such as `{}` or `true`.
+- Data that holds keys in that property's value which the branch's object doesn't name in its `properties`.
+
+#### Change
+
+The form renders such a property through the object the branch declares, with a field for each key its `properties` name and none for the others. `omitExtraData()` now keeps what those fields render, as it does for a property the parent declares itself. Before, it kept the property's whole value, as an extra key of the parent.
+
+```ts
+import { createSchemaUtils } from '@rjsf/utils';
+import type { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = {
+  type: 'object',
+  additionalProperties: true,
+  properties: { k: { type: 'string' } },
+  if: { properties: { k: { const: 'a' } } },
+  then: { properties: { c: { type: 'object', properties: { a: { type: 'string' } } } } },
+};
+createSchemaUtils({ validator }, schema).omitExtraData(schema, { k: 'a', c: { a: 'x', z: 1 } });
+// Before: { k: 'a', c: { a: 'x', z: 1 } }
+// After: { k: 'a', c: { a: 'x' } }
+```
+
+The same happens where the parent declares `c: {}` and takes no extra keys. A key the branch's object lists in `required` is kept.
+
+To keep the keys, declare them in the branch's object, or give that object `additionalProperties: true`.
+
+#### Verify
+
+- The keys the branch's object declares are kept as before.
+- A property only a branch declares as an array, or under a parent that takes no extra keys, was pruned before too and is unchanged.
 
 ### A submit with omitExtraData keeps the trimmed data as the form data
 
@@ -12234,6 +12600,53 @@ A grid shows cells side by side without the headings of the objects that hold th
 #### Verify
 
 - Each cell shows the label you mean, and your tests find it by that label.
+
+### A key below a declared property keeps its own title under a branch's pattern
+
+- packages: `@rjsf/core`
+- uses: `form`
+- schema: `additional-properties`, `defaults`
+- affects: `experience`
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/nested-key-keeps-its-own-title-under-a-branch-pattern.md
+
+A key below a property the object declares took the `title` a `then` or `dependencies` pattern or `additionalProperties` gives it, and now takes the property's own. Move the title you want onto the property's declaration.
+
+#### Detect
+
+- An object property declared in the object's own `properties`, with `properties` of its own.
+- A `then`, `else`, `dependencies` or `dependentSchemas` schema of the object whose `patternProperties` entry matches the property's name, or whose `additionalProperties` reads the property, and which declares a key below it too.
+- Both declarations of that key give it a `title`.
+
+#### Change
+
+The form now reads the key below the property by the property's own declaration first, as it already did for a pattern the object declares itself. The key's label is its own `title`. Its value still starts from its own `default`, as before.
+
+```ts
+import type { RJSFSchema } from '@rjsf/utils';
+
+const schema: RJSFSchema = {
+  type: 'object',
+  properties: {
+    a: { type: 'string' },
+    k: { type: 'object', properties: { q: { type: 'string', title: 'Own q', default: 'od' } } },
+  },
+  if: { properties: { a: { const: 'x' } }, required: ['a'] },
+  then: {
+    patternProperties: {
+      '^k': { type: 'object', properties: { q: { type: 'string', title: 'Pattern q', default: 'pd' } } },
+    },
+  },
+};
+// formData { a: 'x' }
+// Before: the k.q field is labelled "Pattern q" and starts as 'od'
+// After: the k.q field is labelled "Own q" and starts as 'od'
+```
+
+To keep the branch's label, give the key that `title` in the property's own declaration.
+
+#### Verify
+
+- The labels of the fields below the property are the ones you expect, with the data the branch applies to.
 
 ### Numeric inputs carry a title shown as a tooltip and used as a fallback name
 

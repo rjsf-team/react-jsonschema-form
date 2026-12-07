@@ -29,7 +29,7 @@ Replace each call.
 +const isRoot = fieldPath === ROOT_FIELD_PATH;
 ```
 
-`relaxOptionsForScoring()` is gone because `omitExtraData()` relaxes an option's whole scope itself. To score options with their `additionalProperties: false` relaxed, hand `getClosestMatchingOption()` or `getFirstMatchingOption()` copies of them with `additionalProperties: true`.
+`relaxOptionsForScoring()` is gone because `omitExtraData()` no longer scores options with their `additionalProperties: false` relaxed: it keeps what the option the form shows renders. To score options with it relaxed, hand `getClosestMatchingOption()` or `getFirstMatchingOption()` copies of them with `additionalProperties: true`. A precompiled validator holds only the schemas `getValidationSchemas()` lists, so it can't score such copies; validate them with a validator that compiles at runtime instead.
 
 `schemaHasNestedConditional()` has no replacement. `Form` now compares the field trees before and after a change, which reach a `dependencies` or `if` at any depth (see [Sanitize keeps or drops values by field tree](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/sanitize-keeps-or-drops-values-by-field-tree.md)). Remove the call.
 
