@@ -329,7 +329,7 @@ export default function useOptionSelection<
   useEffect(() => {
     if (unlisted >= 0) {
       logOnce(
-        `Form: the \`anyOf\`/\`oneOf\` field ${entryLabelForLog(fieldPath, registry.globalFormOptions, extraKeyDepths)} renders an option at index ${unlisted} that its schema doesn't list. While the field shows it, the form fills and omits nothing inside the field, and the schema can't validate it, so list the option in the schema. An option counts as listed when it is a listed option, a copy of one, or a copy with another \`title\` or \`description\` of its own, each listed option counting once; a copy changed anywhere else, such as in a property's \`title\`, counts as added.`,
+        `Form: the \`anyOf\`/\`oneOf\` field ${entryLabelForLog(fieldPath, registry.globalFormOptions, extraKeyDepths)} renders an option at index ${unlisted} that its schema doesn't list. While the field shows it, the form fills no listed option's defaults into the field and omits nothing in it, and the schema can't validate it, so list the option in the schema. An option counts as listed when it is a listed option, a copy of one, or a copy with another \`title\` or \`description\` of its own, each listed option counting once; a copy changed anywhere else, such as in a property's \`title\`, counts as added.`,
       );
     }
   }, [unlisted, fieldPath, registry.globalFormOptions, extraKeyDepths]);
