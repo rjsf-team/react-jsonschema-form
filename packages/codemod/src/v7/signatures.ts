@@ -139,6 +139,13 @@ export const signatures: Transform = {
     const validatorImports = namedImports(j, root, isValidatorPackage);
     const core = namedImports(j, root, (source) => source === '@rjsf/core');
     const validators = validatorDeclarations(j, root, validatorImports);
+    // shortcut: matched by name, not scope, like the callbacks reported at the end; trace the binding if names collide
+    const skipPopulateNames = new Set(
+      root
+        .find(j.ObjectProperty, { key: { name: 'computeSkipPopulate' } })
+        .nodes()
+        .flatMap(({ value }) => (j.Identifier.check(value) ? [value.name] : [])),
+    );
     const { text } = edits;
     /** Removes an argument with the comma before it, so the ones after it move up */
     // shortcut: a comment between the two arguments goes with it; carry it into the context if users miss one
@@ -232,6 +239,33 @@ export const signatures: Transform = {
           annotation.typeName.name === 'SchemaContext')
       );
     };
+    /**
+     * Whether `name` where `path` is is a `computeSkipPopulate` callback's first parameter, which v6 handed a validator and
+     * v7 hands the `SchemaContext`, so a call passing it on can't be told either way
+     */
+    const isSkipPopulateParameter = (path: ASTPath, name: string) => {
+      const binding = bindingOf(path, name);
+      // A parameter with a default sits in an assignment pattern
+      const parameter = j.AssignmentPattern.check(binding?.parent?.node) ? binding?.parent : binding;
+      const callback: unknown = parameter?.parent?.node;
+      const around: unknown = parameter?.parent?.parent?.node;
+      // One call around it, as in `useCallback(fn, [])`, still hands `fn` the context
+      const wrapped = j.CallExpression.check(around) && (around.arguments as unknown[]).includes(callback);
+      const value = wrapped ? around : callback;
+      let owner: unknown = wrapped ? parameter?.parent?.parent?.parent?.node : around;
+      if (j.ObjectMethod.check(callback)) {
+        owner = callback;
+      }
+      const declarator: unknown = j.VariableDeclarator.check(owner) && owner.init === value ? owner.id : undefined;
+      const declared: unknown = j.FunctionDeclaration.check(callback) ? callback.id : declarator;
+      return (
+        j.Function.check(callback) &&
+        callback.params[0] === parameter?.node &&
+        (((j.ObjectMethod.check(owner) || (j.ObjectProperty.check(owner) && owner.value === value)) &&
+          nameOf(owner.key as { name?: unknown }) === 'computeSkipPopulate') ||
+          (j.Identifier.check(declared) && skipPopulateNames.has(declared.name)))
+      );
+    };
     /** Whether a call to a function that took a validator is v6's, v7's, or can't be told */
     const versionOf = (path: ASTPath<CallExpression>, max: number) => {
       const args = path.node.arguments;
@@ -243,6 +277,9 @@ export const signatures: Transform = {
         // No v7 call has more, so a context-like first argument beside them may be a validator written as an object
         return args.length > max ? 'unknown' : 'v7';
       }
+      if (j.Identifier.check(first) && isSkipPopulateParameter(path, first.name)) {
+        return 'unknown';
+      }
       if (j.Identifier.check(first)) {
         return isValidator(path, first.name) || args.length > max ? 'v6' : 'unknown';
       }
@@ -252,21 +289,21 @@ export const signatures: Transform = {
     const schemaFunction = (path: ASTPath<CallExpression>, name: string, signature: Signature) => {
       const { node: call } = path;
       const args = call.arguments;
-      const line = call.loc?.start.line;
       const slug = name === 'getDefaultFormState' ? DEFAULT_FORM_STATE : SCHEMA_CONTEXT;
       const traced = versionOf(path, signature.max);
-      // v7's props object is the second argument and needs a `schema`, which a v6 schema there has no key for
-      const version =
-        name === 'getDefaultFormState' &&
-        traced !== 'v6' &&
-        args.length <= signature.max &&
-        hasProperty(j, args[1], 'schema')
-          ? 'v7'
-          : traced;
+      // v7's props object is the second argument and needs a `schema`, which a v6 schema there has no key for; beside a
+      // traced validator it is a half-migrated call, so only the validator is wrapped; beside more arguments, neither
+      const isProps = (node: unknown) => name === 'getDefaultFormState' && isObjectWith(j, node, 'schema');
+      const props = name === 'getDefaultFormState' && hasProperty(j, args[1], 'schema');
+      let version = props && traced !== 'v6' ? 'v7' : traced;
+      // A spread there may hold v7's props just as well, so beside a validator the call can't be told
+      if ((props && args.length > signature.max) || (version === 'v6' && !props && isProps(args[1]))) {
+        version = 'unknown';
+      }
       if (version === 'unknown') {
         const extra = args.length > signature.max ? `, and v7 takes only ${signature.max} arguments` : '';
         const note = `\`${name}()\` takes a \`SchemaContext\` first${extra}; check whether this call passes a validator`;
-        report({ slug, status: 'flagged', line, note });
+        report({ slug, status: 'flagged', node: call, note });
         return;
       }
       if (version === 'v7') {
@@ -274,7 +311,7 @@ export const signatures: Transform = {
       }
       if (args.some(isParenthesized)) {
         const note = `\`${name}()\` takes a \`SchemaContext\` first; drop the parentheses around its arguments and run again`;
-        report({ slug, status: 'flagged', line, note });
+        report({ slug, status: 'flagged', node: call, note });
         return;
       }
       const { customMergeAllOf, defaultFormStateBehavior } = signature;
@@ -293,7 +330,7 @@ export const signatures: Transform = {
         edits.insertBefore(args[0], text(args[0]) === 'validator' ? '{ ' : '{ validator: ');
         edits.insertAfter(args[0], `${rest} }`);
       });
-      if (name === 'getDefaultFormState') {
+      if (name === 'getDefaultFormState' && !props) {
         toObject(
           args,
           1,
@@ -308,14 +345,13 @@ export const signatures: Transform = {
           }
         }
       }
-      report({ slug, status: 'fixed', line });
+      report({ slug, status: 'fixed', node: call });
     };
 
     const reported = new Set<ASTNode>();
     const precompiledValidator = (call: CallExpression) => {
       const args = call.arguments;
       const [, , third] = args;
-      const line = call.loc?.start.line;
       if (args.length < 3 || j.ObjectExpression.check(third)) {
         return;
       }
@@ -335,13 +371,13 @@ export const signatures: Transform = {
           ['localizer', 'suppressDuplicateFiltering'],
           (node) => isUndefined(j, node) || j.NullLiteral.check(node),
         );
-        report({ slug: PRECOMPILED, status: 'fixed', line });
+        report({ slug: PRECOMPILED, status: 'fixed', node: call });
         reported.add(call);
       } else {
         const note = parenthesized
           ? 'the third argument is now an options object; drop the parentheses around its arguments and run again'
           : 'the third argument is now an options object; check whether this one is a `localizer`';
-        report({ slug: PRECOMPILED, status: 'flagged', line, note });
+        report({ slug: PRECOMPILED, status: 'flagged', node: call, note });
       }
     };
 
@@ -349,25 +385,24 @@ export const signatures: Transform = {
      * v7 dropped the form data type argument, which is the first of three. One can't be told from `S`, so it is flagged;
      * two are taken as v7's `<S, F>`, which this writes, since a v6 `<T, S>` is rare and loud in `tsc`
      */
-    const dataTypeArgument = (node: ASTNode, name: string, line: number | undefined) => {
+    const dataTypeArgument = (node: ASTNode, name: string) => {
       const typeArguments = (node as { typeParameters?: { params: ASTNode[] } | null }).typeParameters?.params ?? [];
       const slug = DATA_TYPE_ARGUMENTS[name];
       if (typeArguments.length === 3) {
         edits.replace({ start: rangeOf(typeArguments[0])[0], end: rangeOf(typeArguments[1])[0] }, '');
         // One entry per call, where the options object was rewritten under the same entry
         if (!reported.has(node)) {
-          report({ slug, status: 'fixed', line });
+          report({ slug, status: 'fixed', node });
         }
       } else if (typeArguments.length === 1) {
         const note = `\`${name}\` no longer takes the form data type first; drop it if this is one`;
-        report({ slug, status: 'flagged', line, note });
+        report({ slug, status: 'flagged', node, note });
       }
     };
 
     const schemaExamples = (path: ASTPath<CallExpression>) => {
       const { node: call } = path;
       const [props] = call.arguments;
-      const line = call.loc?.start.line;
       const slug = 'schema-examples-is-a-memo-component';
       const attributes = j.ObjectExpression.check(props) ? props.properties : [];
       const isAttribute = (property: ASTNode) =>
@@ -419,7 +454,7 @@ export const signatures: Transform = {
         report({
           slug,
           status: 'flagged',
-          line,
+          node: call,
           note: 'render `<SchemaExamples … />` where it is rendered, since an element is never null',
         });
         return;
@@ -433,7 +468,7 @@ export const signatures: Transform = {
         !attributes.every(isAttribute) ||
         dropsText()
       ) {
-        report({ slug, status: 'flagged', line, note: 'render it as `<SchemaExamples … />`' });
+        report({ slug, status: 'flagged', node: call, note: 'render it as `<SchemaExamples … />`' });
         return;
       }
       // As a child of an element, the braces around the call go too, unless they hold a comment as well
@@ -463,13 +498,12 @@ export const signatures: Transform = {
           edits.replace({ start: rangeOf(property)[1], end: next ? rangeOf(next)[0] : end }, next ? ' ' : ' />');
         });
       }
-      report({ slug, status: 'fixed', line });
+      report({ slug, status: 'fixed', node: call });
     };
 
     root.find(j.CallExpression).forEach((path) => {
       const { node: call } = path;
       const { callee } = call;
-      const line = call.loc?.start.line;
       const member = j.MemberExpression.check(callee) ? callee : undefined;
       const property =
         member && !member.computed && j.Identifier.check(member.property) ? member.property.name : undefined;
@@ -477,17 +511,17 @@ export const signatures: Transform = {
         const { typeParameters } = call as { typeParameters?: ASTNode | null };
         if (typeParameters && j.Identifier.check(member?.object) && isValidator(path, member.object.name)) {
           edits.replace(typeParameters, '');
-          report({ slug: 'raw-validation-returns-validator-error-type', status: 'fixed', line });
+          report({ slug: 'raw-validation-returns-validator-error-type', status: 'fixed', node: call });
         } else if (typeParameters) {
           const note = 'drop the type argument if this is a validator’s `rawValidation()`';
-          report({ slug: 'raw-validation-returns-validator-error-type', status: 'possible', line, note });
+          report({ slug: 'raw-validation-returns-validator-error-type', status: 'possible', node: call, note });
         }
         return;
       }
       if (property === 'doesSchemaUtilsDiffer') {
         if (versionOf(path, 2) !== 'v7') {
           const note = '`doesSchemaUtilsDiffer()` takes a `SchemaContext` and the root schema; move the rest into it';
-          report({ slug: SCHEMA_CONTEXT, status: 'possible', line, note });
+          report({ slug: SCHEMA_CONTEXT, status: 'possible', node: call, note });
         }
         return;
       }
@@ -502,14 +536,14 @@ export const signatures: Transform = {
         schemaFunction(path, fromUtils, SCHEMA_FUNCTIONS[fromUtils]);
       } else if (fromUtils === 'shouldRenderOptionalField' && call.arguments.length < 5) {
         const note = 'pass the field’s `fieldPath` fifth, and `uiSchema` fourth even when it’s `undefined`';
-        report({ slug: 'should-render-optional-field-takes-a-field-path', status: 'flagged', line, note });
+        report({ slug: 'should-render-optional-field-takes-a-field-path', status: 'flagged', node: call, note });
       } else if (fromUtils === 'mergeObjects' || fromUtils === 'mergeSchemas') {
         const [first] = call.arguments;
         const defaulted =
           j.LogicalExpression.check(first) && first.operator !== '&&' && j.ObjectExpression.check(first.right);
         if (!j.ObjectExpression.check(first) && !defaulted) {
           const note = `\`${fromUtils}()\` throws on a nullish first argument; write \`?? {}\` if this one can be`;
-          report({ slug: 'merge-objects-requires-object-first-argument', status: 'flagged', line, note });
+          report({ slug: 'merge-objects-requires-object-first-argument', status: 'flagged', node: call, note });
         }
       } else if (fromValidator === 'createPrecompiledValidator') {
         precompiledValidator(call);
@@ -517,7 +551,7 @@ export const signatures: Transform = {
         schemaExamples(path);
       }
       if (fromValidator === 'customizeValidator' || fromValidator === 'createPrecompiledValidator') {
-        dataTypeArgument(call, fromValidator, line);
+        dataTypeArgument(call, fromValidator);
       }
     });
     const typeNames = [
@@ -535,7 +569,7 @@ export const signatures: Transform = {
     for (const { node, typeName } of typeNames.toSorted((a, b) => rangeOf(a.node)[0] - rangeOf(b.node)[0])) {
       const name = utils.get(j.Identifier.check(typeName) ? typeName.name : '');
       if (name === 'ValidatorType' || name === 'UiSchemaDefinitions') {
-        dataTypeArgument(node, name, node.loc?.start.line);
+        dataTypeArgument(node, name);
       }
     }
     for (const copy of copies.toReversed()) {
@@ -549,12 +583,17 @@ export const signatures: Transform = {
     callbacks
       .sort((a, b) => rangeOf(a)[0] - rangeOf(b)[0])
       .forEach((node) => {
-        const value = j.ObjectProperty.check(node) ? node.value : node;
+        const held = j.ObjectProperty.check(node) ? node.value : node;
+        const value = j.CallExpression.check(held)
+          ? held.arguments.find(
+              (argument) => j.ArrowFunctionExpression.check(argument) || j.FunctionExpression.check(argument),
+            )
+          : held;
         const isFunction =
           j.ArrowFunctionExpression.check(value) || j.FunctionExpression.check(value) || j.ObjectMethod.check(value);
         if (isFunction && value.params.length > 0) {
           const note = 'its first parameter is now the `SchemaContext`; check what this callback does with it';
-          report({ slug: SCHEMA_CONTEXT, status: 'possible', line: node.loc?.start.line, note });
+          report({ slug: SCHEMA_CONTEXT, status: 'possible', node, note });
         }
       });
   },

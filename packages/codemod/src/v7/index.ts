@@ -1,7 +1,7 @@
 import jscodeshift from 'jscodeshift';
 
 import type { ReportEntry } from '../report.ts';
-import { applyEdits, createEdits, offsetBefore } from './edits.ts';
+import { applyEdits, createEdits, offsetBefore, rangeOf } from './edits.ts';
 import type { Edit } from './edits.ts';
 import { formProps } from './formProps.ts';
 import { exportedFormNames, formNames, importsRjsf } from './forms.ts';
@@ -65,20 +65,20 @@ export function transformSource(
   const entries: ReportEntry[] = [];
   /** The edits each earlier transform applied, so a later one's lines can be given in the source the user has */
   const steps: Edit[][] = [];
-  const sourceLine = (line: number) => {
-    if (steps.length === 0 || line < 1) {
-      return line;
-    }
-    // The line breaks the parser counts, so a lone `\r` or a U+2028 gives the line it gave
-    let offset = output
-      .split(/(?<=\r\n|\r(?!\n)|[\n\u2028\u2029])/)
-      .slice(0, line - 1)
-      .join('').length;
+  /** The line in the given source of an offset in `output`, counting the line breaks the parser counts */
+  const sourceLine = (at: number) => {
+    let offset = at;
     for (const applied of steps.toReversed()) {
       offset = offsetBefore(applied, offset);
     }
     return source.slice(0, offset).split(/\r\n?|[\n\u2028\u2029]/).length;
   };
+  /** A line in `output` maps from its start, which a node later on it may not share once lines were joined */
+  const lineStart = (line: number) =>
+    output
+      .split(/(?<=\r\n|\r(?!\n)|[\n\u2028\u2029])/)
+      .slice(0, line - 1)
+      .join('').length;
   for (const { name, run } of TRANSFORMS.filter((transform) => !only || only.includes(transform.name))) {
     const edits = createEdits(output);
     run({
@@ -90,7 +90,14 @@ export function transformSource(
       forms: formNames(j, root, forms),
       importsRjsf: importsRjsf(j, root),
       theme,
-      report: ({ line = 0, ...entry }) => entries.push({ transform: name, file, line: sourceLine(line), ...entry }),
+      report: (entry) => {
+        const { line: given = 0, node, ...rest } = entry as typeof entry & { line?: number; node?: unknown };
+        let line = node === undefined ? given : sourceLine(rangeOf(node)[0]);
+        if (node === undefined && steps.length > 0 && line > 0) {
+          line = sourceLine(lineStart(line));
+        }
+        entries.push({ transform: name, file, line, ...rest });
+      },
     });
     if (edits.edits.length > 0) {
       // Each transform finds its nodes in the source the one before it wrote

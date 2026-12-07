@@ -22,7 +22,10 @@ export interface TransformContext {
   importsRjsf: boolean;
   /** The theme that renders this file, or `null` where it can't be told */
   theme: string | null;
-  report: (entry: Pick<ReportEntry, 'slug' | 'status' | 'note'> & { line: number | undefined }) => void;
+  /** Takes the node an entry is about, or its line where an earlier transform hasn't changed the source */
+  report: (
+    entry: Pick<ReportEntry, 'slug' | 'status' | 'note'> & ({ line: number | undefined } | { node: unknown }),
+  ) => void;
 }
 
 export interface Transform {

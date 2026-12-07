@@ -121,6 +121,58 @@ describe('signatures', () => {
       });
     });
 
+    it('flags a call in a computeSkipPopulate callback wrapped in a call, and reports the callback', () => {
+      const source = `${VALIDATOR}${utils('isSelect')}const b = { computeSkipPopulate: useCallback((validator, s, root) => isSelect(validator, s.items, root, merge), []) };\n`;
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: ['flagged schema-functions-take-schema-context', 'possible schema-functions-take-schema-context'],
+      });
+    });
+
+    it.each([
+      ['an arrow function', 'computeSkipPopulate: (validator, s, root) => '],
+      ['a method', 'computeSkipPopulate(validator, s, root) { return '],
+    ])(
+      'flags a call in %s for computeSkipPopulate passing its first parameter with v6’s customMergeAllOf',
+      (_, head) => {
+        const close = head.includes('return') ? '; }' : '';
+        const source = `${utils('isSelect')}const b = { ${head}isSelect(validator, s.items, root, customMergeAllOf)${close} };\n`;
+        const { output, entries } = fix(source, 'a.js');
+        expect(output).toBe(source);
+        expect(entries).toEqual([
+          'flagged schema-functions-take-schema-context',
+          'possible schema-functions-take-schema-context',
+        ]);
+      },
+    );
+
+    it.each([
+      ['a default', 'const b = { computeSkipPopulate: (validator = v, s, root) => ', ' };'],
+      [
+        'a function declared apart',
+        'function computeSkipPopulate(validator, s, root) { return ',
+        '; }\nconst b = { computeSkipPopulate };',
+      ],
+      [
+        'a variable passed by name',
+        'const skip = (validator, s, root) => ',
+        ';\nconst b = { computeSkipPopulate: skip };',
+      ],
+    ])('flags a call passing a computeSkipPopulate callback’s first parameter with %s', (_, head, tail) => {
+      const source = `${utils('isSelect')}${head}isSelect(validator, s.items, root, customMergeAllOf)${tail}\n`;
+      const { output, entries } = fix(source, 'a.js');
+      expect(output).toBe(source);
+      expect(entries[0]).toBe('flagged schema-functions-take-schema-context');
+    });
+
+    it('leaves a call passing a computeSkipPopulate callback’s first parameter typed SchemaContext', () => {
+      const source = `${utils('isSelect')}const b = { computeSkipPopulate: (ctx: SchemaContext, s, root) => isSelect(ctx, s.items, root) };\n`;
+      expect(fix(source, 'a.ts')).toEqual({
+        output: source,
+        entries: ['possible schema-functions-take-schema-context'],
+      });
+    });
+
     it('flags a call whose first argument is an inner variable shadowing the traced validator', () => {
       const source = `${VALIDATOR}${utils('isSelect')}function f() {\n  const validator = getContext();\n  return isSelect(validator, s);\n}\n`;
       expect(fix(source)).toEqual({ output: source, entries: ['flagged schema-functions-take-schema-context'] });
@@ -219,8 +271,23 @@ describe('signatures', () => {
       expect(fix(source)).toEqual({ output: source, entries: [] });
     });
 
-    it('flags a call with the props object second and more arguments than v7 takes', () => {
-      const source = `${utils('getDefaultFormState')}getDefaultFormState({ validator }, { schema }, extra);\n`;
+    it('flags a call with a traced validator and a spread second argument, which may hold the props', () => {
+      const source = `${VALIDATOR}${utils('getDefaultFormState')}getDefaultFormState(validator, { ...state });\n`;
+      expect(fix(source)).toEqual({ output: source, entries: ['flagged get-default-form-state-takes-a-props-object'] });
+    });
+
+    it('wraps only a traced validator beside the props object, as a half-migrated call has them', () => {
+      expect(
+        lastLine(`${VALIDATOR}${utils('getDefaultFormState')}getDefaultFormState(validator, { schema, formData });\n`),
+      ).toBe('getDefaultFormState({ validator }, { schema, formData });');
+    });
+
+    it.each([
+      ['{ validator }', ''],
+      ['ctx', ''],
+      ['validator', VALIDATOR],
+    ])('flags a call with %s, the props object second and more arguments than v7 takes', (first, head) => {
+      const source = `${head}${utils('getDefaultFormState')}getDefaultFormState(${first}, { schema }, extra);\n`;
       expect(fix(source)).toEqual({ output: source, entries: ['flagged get-default-form-state-takes-a-props-object'] });
     });
   });
@@ -438,6 +505,17 @@ describe('report lines', () => {
       "import Form from '@rjsf/core';\nimport { mergeObjects } from '@rjsf/utils';\nconst a = <Form\n  schema={s}\n  liveValidate={false}\n  validator={v}\n/>;\nmergeObjects(x, y);\n";
     const { entries } = transformSource(source, { file: 'App.tsx' });
     expect(entries.map(({ transform, line }) => `${transform} ${line}`)).toEqual(['form-props 5', 'signatures 8']);
+  });
+
+  it('gives a later transform’s line from its node, after an earlier one joined its line to the one above', () => {
+    const source =
+      "import Form from '@rjsf/core';\nimport { mergeObjects } from '@rjsf/utils';\nconst a = <Form\n  liveValidate={false}\n  liveOmit={false} onChange={() => mergeObjects(x, y)}\n/>;\n";
+    const { entries } = transformSource(source, { file: 'App.tsx' });
+    expect(entries.map(({ transform, line }) => `${transform} ${line}`)).toEqual([
+      'form-props 4',
+      'form-props 5',
+      'signatures 5',
+    ]);
   });
 
   it('orders entries by line across transforms', () => {
