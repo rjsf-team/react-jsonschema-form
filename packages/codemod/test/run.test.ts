@@ -197,6 +197,17 @@ describe('run()', () => {
     expect(run({ paths: ['.'], cwd }).entries.map(({ status, line }) => `${status} ${line}`)).toEqual(expected);
   });
 
+  it('flags a directive above the last prop, whose line keeps only the closing />', () => {
+    write(
+      'App.tsx',
+      "import Form from '@rjsf/core';\nexport const App = () => (\n  <Form\n    schema={{}}\n    // eslint-disable-next-line @typescript-eslint/no-deprecated\n    removeEmptyOptionalObjects />\n);\n",
+    );
+    expect(run({ paths: ['.'], cwd }).entries.map(({ status, line }) => `${status} ${line}`)).toEqual([
+      'fixed 6',
+      'flagged 6',
+    ]);
+  });
+
   it('quotes a new attribute value as the file quotes its attribute values', () => {
     write(
       'App.tsx',

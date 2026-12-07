@@ -1,4 +1,4 @@
-import type { ASTNode, JSCodeshift } from 'jscodeshift';
+import type { ASTNode, JSCodeshift, TSTypeQuery } from 'jscodeshift';
 
 import { rangeOf } from './edits.ts';
 import { isFormElement, nameOf } from './forms.ts';
@@ -67,22 +67,55 @@ function coreForm({ j, root }: TransformContext) {
 /**
  * What each ref holds where the file says: passed as `ref` to an element, made by `useRef` or `createRef` with a type
  * argument, or annotated with a ref type. Keyed by the ref's text, such as `formRef` or `this.formRef`.
- * shortcut: matched by text, not by scope, so a name reused in another function shares its kind; a Form wins a tie
+ * shortcut: matched by text, not by scope, so a name reused in another function shares its kind; a Form wins a tie,
+ * and a parameter's member or a destructured name is other only where every one of that name says so
  */
 function refKinds(context: TransformContext): Map<string, RefKind> {
   const { j, root, edits, forms } = context;
   const formTypes = new Set([coreForm(context).form, importedAs(j, root, '@rjsf/core', 'FormRef')]);
   const kinds = new Map<string, RefKind>();
+  const untraced = new Set<string | undefined>();
+  root.find(j.ImportDeclaration).forEach(({ node }) => {
+    for (const specifier of node.specifiers ?? []) {
+      untraced.add(nameOf(specifier.local));
+    }
+  });
+  // A type parameter, as in `RefObject<T>`, stands for whatever its caller passes, a Form included
+  root.find(j.TSTypeParameter).forEach(({ node }) => {
+    untraced.add(typeof node.name === 'string' ? node.name : nameOf(node.name));
+  });
   const set = (key: string, kind: RefKind | undefined) => {
     if (kind && kinds.get(key) !== 'form') {
       kinds.set(key, kind);
     }
   };
+  /**
+   * Whether a type names a Form type or an untraced one anywhere in it, as `Form & X`, `Maybe<AppForm>` or
+   * `InstanceType<typeof AppForm>` do
+   */
+  const mentions = (type: ASTNode): boolean =>
+    [type, ...j(type).find(j.TSTypeReference).nodes(), ...j(type).find(j.TSTypeQuery).nodes()].some((node) => {
+      let name = '';
+      if (j.TSTypeReference.check(node)) {
+        name = edits.text(node.typeName);
+      } else if (j.TSTypeQuery.check(node)) {
+        name = edits.text(node.exprName);
+      }
+      return formTypes.has(name) || untraced.has(name.split('.')[0]);
+    });
   const typeKind = (node: unknown): RefKind | undefined => {
+    if (j.TSParenthesizedType.check(node)) {
+      return typeKind(node.typeAnnotation);
+    }
     if (j.TSUnionType.check(node)) {
       // `Form | null`, as React 19's `RefObject<T | null>` is written
       const members = node.types.map(typeKind);
-      return members.includes('form') ? 'form' : members.find(Boolean);
+      if (members.includes('form')) {
+        return 'form';
+      }
+      // A member that may be a Form's, as in `AppForm | HTMLElement`, leaves it untraced; a keyword such as `null` doesn't
+      const untracedMember = node.types.some((type, index) => !members[index] && j.TSTypeReference.check(type));
+      return untracedMember ? undefined : members.find(Boolean);
     }
     if (!j.TSTypeReference.check(node)) {
       return undefined;
@@ -92,18 +125,44 @@ function refKinds(context: TransformContext): Map<string, RefKind> {
       return 'form';
     }
     const [held] = node.typeParameters?.params ?? [];
+    if (name === 'InstanceType' && j.TSTypeQuery.check(held)) {
+      const of = edits.text(held.exprName);
+      if (formTypes.has(of) || forms.has(of)) {
+        return 'form';
+      }
+      return untraced.has(of.split('.')[0]) ? undefined : 'other';
+    }
     // `RefObject<T>`, `MutableRefObject<T>`, `ForwardedRef<T>` and the like hold a `T`
-    return /Ref(?:Object)?$/.test(name) && held ? typeKind(held) : 'other';
+    if (/Ref(?:Object)?$/.test(name) && held) {
+      return typeKind(held);
+    }
+    // A type from another module may be a Form's, so only one the file declares, or a global such as a DOM type, is other
+    return untraced.has(name.split('.')[0]) || (node.typeParameters && mentions(node.typeParameters))
+      ? undefined
+      : 'other';
   };
-  // An alias such as `type MyForm = Form<D>` names a Form type too, and so does an alias of it declared before it
+  // An alias such as `type MyForm = Form<D>`, or an interface extending a Form type, names a Form type too, in either
+  // order; one otherwise naming a Form or an untraced type, or an interface extending an untraced one, is untraced
   // shortcut: an alias of a ref type, `type H = RefObject<Form>`, counts as Form too, so `useRef<H>` (a ref holding a
   // ref) is traced as a Form ref; keep the two alias kinds apart if that shape turns up
   const aliases = root.find(j.TSTypeAliasDeclaration).nodes();
-  for (let size = -1; size !== formTypes.size;) {
-    size = formTypes.size;
+  const interfaces = root.find(j.TSInterfaceDeclaration).nodes();
+  for (let size = -1; size !== formTypes.size + untraced.size;) {
+    size = formTypes.size + untraced.size;
     for (const node of aliases) {
-      if (typeKind(node.typeAnnotation) === 'form') {
+      const kind = typeKind(node.typeAnnotation);
+      if (kind === 'form') {
         formTypes.add(nameOf(node.id));
+      } else if (!kind && mentions(node.typeAnnotation)) {
+        untraced.add(nameOf(node.id));
+      }
+    }
+    for (const node of interfaces) {
+      const bases = (node.extends ?? []).map(({ expression }) => edits.text(expression));
+      if (bases.some((base) => formTypes.has(base))) {
+        formTypes.add(edits.text(node.id));
+      } else if (bases.some((base) => untraced.has(base.split('.')[0]))) {
+        untraced.add(edits.text(node.id));
       }
     }
   }
@@ -124,9 +183,89 @@ function refKinds(context: TransformContext): Map<string, RefKind> {
       }
     }
   });
+  // A ref declared as a member of an annotated object, as a wrapper's props often are: `{ formRef }: P`, `props: P`
+  const declared = new Map<string | undefined, unknown[]>();
+  for (const node of interfaces) {
+    declared.set(edits.text(node.id), node.body.body);
+  }
+  for (const node of aliases) {
+    if (j.TSTypeLiteral.check(node.typeAnnotation)) {
+      declared.set(nameOf(node.id), node.typeAnnotation.members);
+    }
+  }
+  const membersOf = (type: unknown): unknown[] => {
+    if (j.TSTypeLiteral.check(type)) {
+      return type.members;
+    }
+    return j.TSTypeReference.check(type) ? (declared.get(edits.text(type.typeName)) ?? []) : [];
+  };
+  const memberKinds = (type: unknown) =>
+    membersOf(type).flatMap((member) =>
+      j.TSPropertySignature.check(member) && nameOf(member.key as { name?: unknown })
+        ? [[nameOf(member.key as { name?: unknown }), typeKind(member.typeAnnotation?.typeAnnotation)] as const]
+        : [],
+    );
+  const annotationOf = (node: unknown) =>
+    (node as { typeAnnotation?: { typeAnnotation?: unknown } | null }).typeAnnotation?.typeAnnotation;
+  // Every parameter or variable named `props` shares `props.formRef`, so it is other only where each one's type says so
+  const bindings = [
+    ...root
+      .find(j.Function)
+      .nodes()
+      .flatMap(({ params }) => params.map((param) => (j.AssignmentPattern.check(param) ? param.left : param))),
+    ...root
+      .find(j.VariableDeclarator)
+      .nodes()
+      .map(({ id }) => id),
+  ];
+  const others = new Set<string>();
   root.find(j.Identifier).forEach(({ node }) => {
-    set(node.name, typeKind((node.typeAnnotation as { typeAnnotation?: unknown } | null)?.typeAnnotation));
+    set(node.name, typeKind(annotationOf(node)));
+    for (const [key, kind] of memberKinds(annotationOf(node))) {
+      const member = `${node.name}.${key}`;
+      if (kind === 'other') {
+        others.add(member);
+      } else {
+        set(member, kind);
+      }
+    }
   });
+  for (const member of others) {
+    const [name, key] = member.split('.');
+    const saysOther = (param: unknown) =>
+      !j.Identifier.check(param) ||
+      param.name !== name ||
+      memberKinds(annotationOf(param)).some(([k, kind]) => k === key && kind === 'other');
+    if (bindings.every(saysOther)) {
+      set(member, 'other');
+    }
+  }
+  // A destructured name is shared the same way, so it is other only where every pattern, parameter or variable binding
+  // it says so
+  const bound = new Map<string, (RefKind | undefined)[]>();
+  root.find(j.ObjectPattern).forEach(({ node }) => {
+    const members = new Map(memberKinds(annotationOf(node)));
+    for (const property of node.properties) {
+      const local = j.ObjectProperty.check(property) ? property.value : undefined;
+      const name = j.AssignmentPattern.check(local) ? local.left : local;
+      if (j.ObjectProperty.check(property) && j.Identifier.check(name)) {
+        const kind = members.get(nameOf(property.key as { name?: unknown }));
+        bound.set(name.name, [...(bound.get(name.name) ?? []), kind]);
+      }
+    }
+  });
+  for (const binding of bindings) {
+    if (j.Identifier.check(binding)) {
+      bound.get(binding.name)?.push(typeKind(annotationOf(binding)));
+    }
+  }
+  for (const [name, found] of bound) {
+    if (found.includes('form')) {
+      set(name, 'form');
+    } else if (found.every((kind) => kind === 'other')) {
+      set(name, 'other');
+    }
+  }
   root.find(j.VariableDeclarator).forEach(({ node }) => {
     if (j.Identifier.check(node.id)) {
       set(node.id.name, madeKind(node.init));
@@ -151,7 +290,35 @@ function refTypes(context: TransformContext) {
   if (!declaration || !form) {
     return;
   }
-  const references = root.find(j.TSTypeReference, { typeName: { name: form } });
+  // An interface's `extends Form<D>` names the type the same way, as an expression rather than a type reference
+  const references = [
+    ...root
+      .find(j.TSTypeReference, { typeName: { name: form } })
+      .nodes()
+      .map((node) => ({ node, name: node.typeName, typeParameters: node.typeParameters })),
+    ...root
+      .find(j.TSExpressionWithTypeArguments, { expression: { name: form } })
+      .nodes()
+      .map((node) => ({ node, name: node.expression, typeParameters: node.typeParameters })),
+    // v7's `Form` is a function component, which `InstanceType` doesn't take; `typeof Form<D>` keeps its `<D>`
+    ...root
+      .find(j.TSTypeReference, { typeName: { name: 'InstanceType' } })
+      .filter(({ node }) => {
+        const [held] = node.typeParameters?.params ?? [];
+        return j.TSTypeQuery.check(held) && nameOf(held.exprName as { name?: unknown }) === form;
+      })
+      .nodes()
+      .map((node) => {
+        const held = node.typeParameters?.params[0] as TSTypeQuery & { typeParameters?: typeof node.typeParameters };
+        const [start, end] = rangeOf(node);
+        return {
+          node,
+          name: { start, end: rangeOf(held.exprName)[1] },
+          typeParameters: held.typeParameters,
+          closing: { start: rangeOf(held)[1], end },
+        };
+      }),
+  ];
   const flag = (note: string) =>
     references.forEach(({ node }) => {
       const line = node.loc?.start.line;
@@ -166,12 +333,16 @@ function refTypes(context: TransformContext) {
   } else if (!existing && !addNamedImport(edits, declaration, 'FormRef', true)) {
     flag('`FormRef` can’t be added to this import');
   } else {
-    references.forEach(({ node }) => {
-      edits.replace(node.typeName, existing ?? 'FormRef');
+    references.forEach((reference) => {
+      const { node, name, typeParameters } = reference;
+      edits.replace(name, existing ?? 'FormRef');
+      if ('closing' in reference) {
+        edits.replace(reference.closing, '');
+      }
       // v6's `Form` also took the schema and context types, which `FormRef` doesn't
-      const [data, ...rest] = node.typeParameters?.params ?? [];
+      const [data, ...rest] = typeParameters?.params ?? [];
       if (rest.length > 0) {
-        edits.replaceAfter(data, node.typeParameters, '>');
+        edits.replaceAfter(data, typeParameters, '>');
       }
       report({ slug: HANDLE, status: 'fixed', line: node.loc?.start.line });
     });
@@ -323,19 +494,49 @@ export function formRefs(context: TransformContext) {
   });
   // The rules above follow only `ref.current.…`, so a handle held anywhere else is pointed out instead
   const held = 'a Form handle held outside `ref.current` isn’t followed; check what it reads against `FormRef`';
-  root.find(j.Node).forEach(({ node, parent }) => {
-    const on: unknown = parent?.node;
+  root.find(j.Node).forEach((path) => {
+    const { node } = path;
+    // A branch of `?:`, or a side of `&&`, `||` or `??` that may be its value, is handed on with what holds it
+    let at = path;
+    for (;;) {
+      const up: unknown = at.parent?.node;
+      if (
+        !(j.ConditionalExpression.check(up) && up.test !== at.node) &&
+        !(j.LogicalExpression.check(up) && (up.operator !== '&&' || up.right === at.node))
+      ) {
+        break;
+      }
+      at = at.parent;
+    }
+    const on: unknown = at.parent?.node;
+    const value = at.node;
     // Stored, passed, returned, put in an object or array, or given as a prop, as in `save(ref.current)`
     const handedOn =
-      (j.VariableDeclarator.check(on) && on.init === node) ||
-      (j.AssignmentExpression.check(on) && on.right === node) ||
-      ((j.CallExpression.check(on) || j.OptionalCallExpression.check(on)) && on.arguments.includes(node as never)) ||
-      (j.ArrowFunctionExpression.check(on) && on.body === node) ||
-      (j.ObjectProperty.check(on) && on.value === node && !j.ObjectPattern.check(parent.parent?.node)) ||
+      (j.VariableDeclarator.check(on) && on.init === value) ||
+      (j.AssignmentExpression.check(on) && on.right === value) ||
+      ((j.CallExpression.check(on) || j.OptionalCallExpression.check(on)) && on.arguments.includes(value as never)) ||
+      (j.ArrowFunctionExpression.check(on) && on.body === value) ||
+      (j.ObjectProperty.check(on) && on.value === value && !j.ObjectPattern.check(at.parent.parent?.node)) ||
       j.ReturnStatement.check(on) ||
       j.ArrayExpression.check(on) ||
-      (j.JSXExpressionContainer.check(on) && j.JSXAttribute.check(parent.parent?.node));
+      (j.JSXExpressionContainer.check(on) && j.JSXAttribute.check(at.parent.parent?.node));
     if (handedOn && isRefCurrent(j, node) && kindOf(node) === 'form') {
+      report({ slug: HANDLE, status: 'possible', line: node.loc?.start.line, note: held });
+    }
+  });
+  // Taken off the ref whole, as in `const { current: form } = ref`
+  root.find(j.ObjectPattern).forEach(({ node, parent }) => {
+    const on: unknown = parent.node;
+    let from: unknown;
+    if (j.VariableDeclarator.check(on)) {
+      from = on.init;
+    } else if (j.AssignmentExpression.check(on)) {
+      from = on.right;
+    }
+    const takesCurrent = node.properties.some(
+      (property) => j.ObjectProperty.check(property) && nameOf(property.key as { name?: unknown }) === 'current',
+    );
+    if (takesCurrent && from && kinds.get(edits.text(from)) === 'form') {
       report({ slug: HANDLE, status: 'possible', line: node.loc?.start.line, note: held });
     }
   });

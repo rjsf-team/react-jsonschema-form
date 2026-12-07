@@ -96,7 +96,10 @@ export function createEdits(source: string) {
     remove(node: unknown) {
       removed.push(rangeOf(node));
     },
-    /** Whether a removed node's line goes with it, given the removals so far, which a node sharing its line may join */
+    /**
+     * Whether a removed node's line goes with it, or keeps only a JSX element's closing `>` or `/>`, given the removals
+     * so far, which a node sharing its line may join
+     */
     takesLine(node: unknown): boolean {
       const [start] = rangeOf(node);
       const run = runs().find(([from, to]) => from <= start && start < to);
@@ -105,7 +108,8 @@ export function createEdits(source: string) {
       }
       const { startsLine, endsLine } = placeOf(...run);
       // A run going on past the node's line takes that line's break, so what follows it lands on the node's line
-      return startsLine && (endsLine || /[\r\n]/.test(source.slice(start, run[1])));
+      const spansLines = /[\r\n]/.test(source.slice(start, run[1]));
+      return startsLine && (endsLine || spansLines || /^[ \t]*\/?>/.test(source.slice(run[1])));
     },
     /**
      * Adds a sibling after a node, separated from it as the node is from what comes before it, so a new attribute or

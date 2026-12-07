@@ -367,9 +367,161 @@ describe('form-props', () => {
       ]);
     });
 
+    it('reports a Form handle destructured off its ref, or held through ?: or ?? as possible', () => {
+      expect(
+        statuses(
+          `${REF}const { current: form } = ref;
+const f = ref.current ?? fallback;
+const g = ok ? ref.current : null;
+const h = ref.current && ok;
+`,
+        ),
+      ).toEqual([
+        'possible form-ref-is-a-formref-handle',
+        'possible form-ref-is-a-formref-handle',
+        'possible form-ref-is-a-formref-handle',
+      ]);
+    });
+
     it('traces a ref typed through an alias of an alias declared after it', () => {
       const declared = `${CORE}type A = MyForm;\ntype MyForm = Form<Data>;\nconst r = useRef<A>(null);\n`;
       expect(fix(`${declared}save(r.current.state.formData);\n`).output).toContain('save(r.current.getFormData());');
+    });
+
+    it.each([
+      [
+        'a destructured parameter',
+        'function T({ formRef }: { formRef: RefObject<Form> }) {\n  return <b onClick={formRef.current.reset} />;\n}\n',
+      ],
+      [
+        'a props interface',
+        'interface P { formRef: RefObject<Form> }\nfunction T(props: P) {\n  return <b onClick={props.formRef.current.reset} />;\n}\n',
+      ],
+      [
+        'a destructured props type',
+        'type P = { formRef: RefObject<Form> };\nfunction T({ formRef: r = null }: P) {\n  return <b onClick={r.current.reset} />;\n}\n',
+      ],
+    ])('traces a ref declared as a member of %s', (_, declared) => {
+      const { output, entries } = fix(`${CORE}${declared}`);
+      expect(output).toMatch(/onClick=\{\(\) => [\w.]+\.current\.reset\(\)\}/);
+      expect(entries.map(({ status }) => status)).not.toContain('flagged');
+    });
+
+    it('rewrites an interface extending Form to extend FormRef, and the reads of refs typed with it', () => {
+      const { output } = fix(
+        `${CORE}interface MyForm extends Form<Data, S, F> {}\nconst r = useRef<MyForm>(null);\n<W ref={r} />;\nsave(r.current.state.formData);\n`,
+      );
+      expect(output).toBe(
+        "import Form, { type FormRef } from '@rjsf/core';\ninterface MyForm extends FormRef<Data> {}\nconst r = useRef<MyForm>(null);\n<W ref={r} />;\nsave(r.current.getFormData());\n",
+      );
+    });
+
+    it('flags props.formRef in a component whose props aren’t typed, beside one typing it as a DOM ref', () => {
+      const typed =
+        'interface P { formRef: RefObject<HTMLDivElement> }\nfunction T(props: P) {\n  return props.formRef.current.state.formData;\n}\n';
+      expect(fix(`${CORE}${typed}`).entries).toEqual([]);
+      const untyped = 'function U(props) {\n  return props.formRef.current.state.formData;\n}\n';
+      expect(fix(`${CORE}${typed}${untyped}`).entries.map(({ status, line }) => `${status} ${line}`)).toEqual([
+        'flagged 4',
+        'flagged 7',
+      ]);
+    });
+
+    it('flags a destructured formRef in a component whose props aren’t typed, beside one typing it as a DOM ref', () => {
+      const typed =
+        'function T({ formRef }: { formRef: RefObject<HTMLDivElement> }) {\n  return formRef.current.state.formData;\n}\n';
+      expect(fix(`${CORE}${typed}`).entries).toEqual([]);
+      const untyped = 'function U({ formRef }) {\n  return formRef.current.state.formData;\n}\n';
+      expect(fix(`${CORE}${typed}${untyped}`).entries.map(({ status, line }) => `${status} ${line}`)).toEqual([
+        'flagged 3',
+        'flagged 6',
+      ]);
+    });
+
+    it.each([
+      ['a parameter', 'function U(formRef) {\n  return formRef.current.state.formData;\n}\n'],
+      ['a variable', 'function U(p) {\n  const formRef = p.formRef;\n  return formRef.current.state.formData;\n}\n'],
+    ])('flags a destructured formRef’s name bound untyped by %s, beside one typing it as a DOM ref', (_, untyped) => {
+      const typed = 'function T({ formRef }: { formRef: RefObject<HTMLDivElement> }) {}\n';
+      expect(fix(`${CORE}${typed}${untyped}`).entries.map(({ status }) => status)).toEqual(['flagged']);
+    });
+
+    it('flags props.formRef on an untyped variable, beside a props interface typing it as a DOM ref', () => {
+      const source = `${CORE}interface P { formRef: RefObject<HTMLDivElement> }\nfunction T(props: P) {}\nfunction U() {\n  const props = useProps();\n  return props.formRef.current.state.formData;\n}\n`;
+      expect(fix(source).entries.map(({ status }) => status)).toEqual(['flagged']);
+    });
+
+    it('rewrites a ref typed InstanceType<typeof Form>, and the type to FormRef', () => {
+      const { output } = fix(
+        `${CORE}const r = useRef<InstanceType<typeof Form>>(null);\n<W ref={r} />;\nsave(r.current.state.formData);\n`,
+      );
+      expect(output).toBe(
+        "import Form, { type FormRef } from '@rjsf/core';\nconst r = useRef<FormRef>(null);\n<W ref={r} />;\nsave(r.current.getFormData());\n",
+      );
+    });
+
+    it('keeps the data type of InstanceType<typeof Form<D, S, F>>, and traces a parenthesised Form', () => {
+      const { output } = fix(
+        `${CORE}type H = InstanceType<typeof Form<Data, S, F>>;\nconst r = useRef<(Form) | null>(null);\n<W ref={r} />;\nsave(r.current.state.formData);\n`,
+      );
+      expect(output).toBe(
+        "import Form, { type FormRef } from '@rjsf/core';\ntype H = FormRef<Data>;\nconst r = useRef<(FormRef) | null>(null);\n<W ref={r} />;\nsave(r.current.getFormData());\n",
+      );
+    });
+
+    it.each([
+      ['a function type', 'type R = (props: P) => null;\n'],
+      ['a parameter with a default', 'function D(props: P = d) {}\n'],
+    ])('flags props.formRef in an untyped component beside a DOM-typed props in %s', (_, typed) => {
+      const source = `${CORE}interface P { formRef: RefObject<HTMLDivElement> }\n${typed}function U(props) {\n  return props.formRef.current.state.formData;\n}\n`;
+      expect(fix(source).entries.map(({ status }) => status)).toEqual(['flagged']);
+    });
+
+    it.each([
+      [
+        'a type imported from another module',
+        "import type { AppForm } from './types';\nconst r = useRef<AppForm>(null);\n",
+      ],
+      [
+        'a parameter typed through an imported type',
+        "import type { AppForm } from './types';\nfunction f(r: RefObject<AppForm>) {}\n",
+      ],
+      [
+        'a local alias of an imported type',
+        "import type { AppForm } from './types';\ntype A = AppForm | null;\nconst r = useRef<A>(null);\n",
+      ],
+      [
+        'an interface extending an imported type',
+        "import type { AppForm } from './types';\ninterface MyForm extends AppForm {}\nconst r = useRef<MyForm>(null);\n",
+      ],
+      [
+        'InstanceType of an imported component',
+        "import { AppForm } from './form';\nconst r = useRef<InstanceType<typeof AppForm>>(null);\n",
+      ],
+      [
+        'a local alias of InstanceType of an imported component',
+        "import { AppForm } from './form';\ntype A = InstanceType<typeof AppForm>;\nconst r = useRef<A>(null);\n",
+      ],
+      ['a local alias of an intersection with Form', 'type A = Form & { x: 1 };\nconst r = useRef<A>(null);\n'],
+      ['a local generic given Form', 'type Maybe<T> = T | null;\nconst r = useRef<Maybe<Form>>(null);\n'],
+      [
+        'a union with an imported type',
+        "import type { AppForm } from './types';\nconst r = useRef<AppForm | HTMLElement>(null);\n",
+      ],
+      ['a type parameter', 'function f<T>(r: RefObject<T>) {}\n'],
+    ])('flags reads of a ref typed through %s, which may be a Form', (_, declared) => {
+      const reads = `<W ref={r} />;\nsave(r.current.state.formData);\n<b onClick={r.current.reset} />;\n`;
+      const { output, entries } = fix(`${CORE}${declared}${reads}`);
+      expect(output).toContain(reads);
+      expect(entries.filter(({ line }) => line > declared.split('\n').length).map(({ status }) => status)).toEqual([
+        'flagged',
+        'flagged',
+      ]);
+    });
+
+    it('leaves alone a ref typed through a global or a local union of plain types', () => {
+      const source = `${CORE}type K = string | number;\nconst a = useRef<HTMLFormElement>(null);\nconst b = useRef<K>(null);\n<W ref={a} />;\n<W ref={b} />;\nsave(a.current.state.formData, b.current.state.formData);\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [] });
     });
 
     it('traces a ref read through a non-null assertion', () => {
@@ -543,6 +695,24 @@ describe('form-props', () => {
   });
 
   describe('classMap', () => {
+    it('adds classMap through a namespace import of the theme, and leaves one built on its generateTheme()', () => {
+      const ns = "import { withTheme } from '@rjsf/core';\nimport * as Daisy from '@rjsf/daisyui';\n";
+      const { output, entries } = fix(
+        `${ns}const T = withTheme({ templates: Daisy.generateTemplates(), widgets: Daisy.generateWidgets() });\n`,
+      );
+      expect(output).toBe(
+        `${ns}const T = withTheme({ templates: Daisy.generateTemplates(), widgets: Daisy.generateWidgets(), classMap: Daisy.generateClassMap() });\n`,
+      );
+      expect(entries.map(({ status }) => status)).toEqual(['fixed']);
+      const based = `${ns}const T = withTheme({ ...Daisy.generateTheme(), templates: { ...Daisy.generateTemplates(), Foo } });\n`;
+      expect(fix(based)).toEqual({ output: based, entries: [] });
+    });
+
+    it('leaves a namespace import of the theme that uses no generator', () => {
+      const source = "import * as Daisy from '@rjsf/daisyui';\nexport const A = () => <Daisy.Form schema={{}} />;\n";
+      expect(fix(source)).toEqual({ output: source, entries: [] });
+    });
+
     it('adds classMap on its own line to a theme laid out one property per line, keeping a trailing comma', () => {
       const { output } = fix(
         "import { generateTemplates, generateWidgets } from '@rjsf/shadcn';\nconst theme = {\n  templates: generateTemplates(),\n  widgets: generateWidgets(),\n};\n",

@@ -140,16 +140,32 @@ function themeClassMap({ j, root, edits, report }: TransformContext, source: str
   if (imports.length === 0) {
     return false;
   }
-  const templates = importedAs(j, root, source, 'generateTemplates');
-  const widgets = importedAs(j, root, source, 'generateWidgets');
-  if (!templates && !widgets) {
+  // A namespace import's exports are written `Daisy.generateTemplates`, which is how they are matched and written here
+  const namespace = nameOf(imports.find(j.ImportNamespaceSpecifier).nodes()[0]?.local);
+  const exported = (name: string) =>
+    importedAs(j, root, source, name) ?? (namespace ? `${namespace}.${name}` : undefined);
+  // An unaliased import specifier holds two identifiers of the name, so the import itself isn't counted
+  const isUsed = (local: string | undefined) => {
+    const [object, property] = local?.split('.') ?? [];
+    if (property) {
+      return root.find(j.MemberExpression, { object: { name: object }, property: { name: property } }).length > 0;
+    }
+    return (
+      local !== undefined &&
+      root.find(j.Identifier, { name: local }).filter(({ parent }) => !j.ImportSpecifier.check(parent.node)).length > 0
+    );
+  };
+  const templates = exported('generateTemplates');
+  const widgets = exported('generateWidgets');
+  // A namespace offers every export whether or not the file uses it, so through one only a use counts
+  if (namespace ? !isUsed(templates) && !isUsed(widgets) : !templates && !widgets) {
     return false;
   }
   let added = false;
-  let generator = importedAs(j, root, source, 'generateClassMap');
+  let generator = exported('generateClassMap');
   const declaration = imports.nodes().find((node) => node.importKind !== 'type');
   const isCall = (node: unknown, local: string | undefined) =>
-    local !== undefined && isCallOf(j, node, new Set([local]));
+    local !== undefined && j.CallExpression.check(node) && edits.text(node.callee) === local;
   const keyOf = (property: ObjectExpression['properties'][number]) => {
     const key: unknown = 'key' in property ? property.key : undefined;
     if (j.StringLiteral.check(key)) {
@@ -189,13 +205,9 @@ function themeClassMap({ j, root, edits, report }: TransformContext, source: str
     edits.insertSiblingAfter(object.properties.at(-1), `classMap: ${generator}()`, ',');
     report({ slug: CLASS_MAP, status: 'fixed', line });
   });
-  // An unaliased import specifier holds two identifiers of the name, so the import itself isn't counted
-  const isUsed = (local: string | undefined) =>
-    local !== undefined &&
-    root.find(j.Identifier, { name: local }).filter(({ parent }) => !j.ImportSpecifier.check(parent.node)).length > 0;
   const usesGenerator = isUsed(generator);
   // A theme built on the package's own `generateTheme()` or `Theme` already has the class map
-  const usesBase = ['generateTheme', 'Theme'].some((name) => isUsed(importedAs(j, root, source, name)));
+  const usesBase = ['generateTheme', 'Theme'].some((name) => isUsed(exported(name)));
   // A theme put together some other way than an object literal, such as across several statements
   if (!found && !usesGenerator && !usesBase) {
     const note = `pass \`classMap: generateClassMap()\` from ${source} with the generated templates and widgets`;
