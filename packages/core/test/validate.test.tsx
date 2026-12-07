@@ -57,6 +57,26 @@ describe('Validation', () => {
         expect(errorListMessages(node)).toContain('.p must NOT be valid');
       });
 
+      it("live validates a field's own not beside a branch not", async () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: {
+            k: { type: 'string' },
+            p: { type: 'object', properties: { a: { type: 'number' } }, not: { required: ['a'] } },
+          },
+          dependentSchemas: { k: { properties: { p: { not: { required: ['b'] } } } } },
+        };
+        const { node } = createFormComponent({
+          schema,
+          initialFormData: { k: '1', p: { a: 1 } },
+          liveValidate: 'onChange',
+        });
+
+        await user.type(elementOf(node, '#root_k'), 'x');
+
+        expect(errorListMessages(node)).toContain('.p must NOT be valid');
+      });
+
       describe('Required fields', () => {
         const schema: RJSFSchema = {
           type: 'object',

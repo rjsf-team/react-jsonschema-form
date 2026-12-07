@@ -723,7 +723,8 @@ function scopedPart<S extends StrictRJSFSchema>(part: Part<S>, step: string): Pa
  * schema it reads as an object's, since it also merges values that are no schemas. It builds anew every object both
  * hold, so those are set on in place. `mergeSchemas()` replaces arrays and merges two `not`s key by key into one that
  * rejects only what both reject, so the overlapping `required`, `allOf`, `not` and `dependentRequired` constraints are
- * conjoined instead
+ * conjoined instead. The branch's `allOf` entries go first, since an `allOf` merge keeps the first entry's annotations
+ * and a branch's annotations win
  */
 function joinSchemaConstraints(own: unknown, branch: unknown, merged: unknown): void {
   if (!isObject(own) || !isObject(branch) || !isObject(merged)) {
@@ -735,7 +736,7 @@ function joinSchemaConstraints(own: unknown, branch: unknown, merged: unknown): 
   const [ownEntries, branchEntries] = [own[ALL_OF_KEY], branch[ALL_OF_KEY]];
   if (Array.isArray(ownEntries) && Array.isArray(branchEntries)) {
     const entries = branchEntries.filter((entry) => !ownEntries.some((ownEntry) => deepEquals(ownEntry, entry)));
-    Reflect.set(merged, ALL_OF_KEY, [...ownEntries, ...entries]);
+    Reflect.set(merged, ALL_OF_KEY, [...entries, ...ownEntries]);
   }
   const [ownRequired, branchRequired, mergedRequired] = [own, branch, merged].map(
     (schema) => schema[DEPENDENT_REQUIRED_KEY],

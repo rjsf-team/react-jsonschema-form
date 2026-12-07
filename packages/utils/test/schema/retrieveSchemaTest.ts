@@ -4884,7 +4884,38 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         it.each(branchCases)('keeps both nested allOf lists of %s', (_, apply, conditionAnswer) => {
           expect(
             propertyOf({ allOf: [{ required: ['a'] }] }, { allOf: [{ required: ['b'] }] }, apply, conditionAnswer),
-          ).toMatchObject({ allOf: [{ required: ['a'] }, { required: ['b'] }] });
+          ).toMatchObject({ allOf: [{ required: ['b'] }, { required: ['a'] }] });
+        });
+
+        it("lets a branch allOf entry's annotations win over the field's own", () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: {
+              k: string,
+              p: {
+                type: 'object',
+                allOf: [{ properties: { c: { type: 'number', title: 'Own', default: 1 } } }],
+              },
+            },
+            dependencies: {
+              k: {
+                properties: {
+                  p: { allOf: [{ properties: { c: { type: 'number', title: 'Branch', default: 2 } } }] },
+                },
+              },
+            },
+          };
+          const context = { validator: testValidator };
+          const retrieved = retrieveSchema(context, schema, schema, { k: '1', p: {} });
+          const nested = retrieveSchema(context, schemaOf(retrieved.properties?.p), {});
+
+          expect(retrieved.properties?.p).toMatchObject({
+            allOf: [
+              { properties: { c: { title: 'Branch', default: 2 } } },
+              { properties: { c: { title: 'Own', default: 1 } } },
+            ],
+          });
+          expect(nested.properties?.c).toMatchObject({ title: 'Branch', default: 2 });
         });
 
         it.each(branchCases)('keeps both nested not schemas of %s', (_, apply, conditionAnswer) => {
@@ -4941,7 +4972,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
               undefined,
             ),
           ).toMatchObject({
-            allOf: [{ minLength: 1 }, { minLength: 2 }],
+            allOf: [{ minLength: 2 }, { minLength: 1 }],
             not: { anyOf: [{ required: ['a'] }, { required: ['b'] }] },
           });
         });
