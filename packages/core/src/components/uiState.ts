@@ -534,8 +534,9 @@ export function fieldStateOf<T, S extends StrictRJSFSchema, F extends FormContex
       const selection = uiState.selection(fieldPath, optionListKey<S>(options, rootSchema));
       const holds = editedPath !== undefined && isPathPrefix(fieldPathToList(fieldPath), editedPath);
       // While a selection of an option a custom field shows that the list doesn't hold holds for the data, an index past
-      // the list tells a reader the field shows an option the form can't describe
-      if (selection?.isOutside && holdsData(selection, formData, holds)) {
+      // the list tells a reader the field shows an option the form can't describe. The field said the option is outside,
+      // and the index is checked too, since a schema that grows the list in place can put a listed option there
+      if (selection?.isOutside && selection.index >= options.length && holdsData(selection, formData, holds)) {
         return options.length;
       }
       return shownOption<T, S, F>(schemaUtils, selection, options, asFieldValue<T>(formData), discriminator, holds);
@@ -545,10 +546,11 @@ export function fieldStateOf<T, S extends StrictRJSFSchema, F extends FormContex
 }
 
 /** A walk of the fields the form renders for `formData`, shown or hidden: `reach()` gives the schema and data of the
- * field at a path, with no schema where the form renders none there, and `shownBy()` the options a field offers and the
- * one it shows. Under an `anyOf`/`oneOf`, the option followed is the one the field shows, the user's pick among them,
- * where `findFieldInSchema()` alone would take the one the data matches best. Each path prefix is walked once, however
- * many of the paths asked about share it
+ * field at a path, with no schema where the form renders none there or where a custom field renders it below an option
+ * outside the list, which `isOutside` says, and `shownBy()` the options a field offers and the one it shows. Under an
+ * `anyOf`/`oneOf`, the option followed is the one the field shows, the user's pick among them, where
+ * `findFieldInSchema()` alone would take the one the data matches best. Each path prefix is walked once, however many
+ * of the paths asked about share it
  */
 function fieldWalk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   uiState: UiStateReader,
@@ -579,6 +581,10 @@ function fieldWalk<T, S extends StrictRJSFSchema, F extends FormContextType>(
       } else if (isSchemaObject<S>(parent)) {
         const fieldData = asFieldValue<T>(data);
         const { view, xxxOf, options, shown } = shownBy(at, parent, data);
+        // The schema can't say what a field renders below an option outside its list, see `fieldStateOf()`
+        if (options && shown >= options.length) {
+          return { at, parent: undefined, data, isOutside: true };
+        }
         let holder = view;
         if (xxxOf && options) {
           // The shown option alone, which `findFieldInSchema()` then can't match the data against another for
@@ -614,7 +620,8 @@ function fieldWalk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   return { reach, shownBy };
 }
 
-/** Whether the form still renders a field at a path for `formData`, shown or hidden, see `fieldWalk()`
+/** Whether the form still renders a field at a path for `formData`, shown or hidden, see `fieldWalk()`. A field below
+ * an option a custom field shows outside the list counts as rendered, since the schema can't say it isn't
  *
  * @param uiState - The form's option selections and cycle expansions
  * @param schemaUtils - The schema utilities the form renders with
@@ -629,7 +636,11 @@ export function fieldsRendered<T, S extends StrictRJSFSchema, F extends FormCont
   formData: T | undefined,
 ): (path: FieldPathList) => boolean {
   const { reach } = fieldWalk<T, S, F>(uiState, schemaUtils, schema, formData);
-  return (path) => reach(path).parent !== undefined;
+  // A field below an option outside the list is the custom field's to render, which the form can't see gone
+  return (path) => {
+    const { parent, isOutside } = reach(path);
+    return parent !== undefined || isOutside === true;
+  };
 }
 
 /** Which option the field at a path shows for `formData`, see `fieldWalk()`: the key of the list it offers, see
@@ -836,7 +847,9 @@ export function createUiState() {
       if (
         current === undefined ||
         !isHeldFor(current, data) ||
-        (current.pick === pick && current.index !== index && current.index < count)
+        (current.pick === pick && current.index !== index && current.index < count) ||
+        // The field says whether the option it shows is outside the list, which a list grown in place changes
+        (current.index === index && (current.isOutside ?? false) !== isOutside)
       ) {
         setSelection(path, list, {
           index,
@@ -1098,7 +1111,15 @@ export function withSwitchUndone(
   }
   const undone = latest && {
     list: latest[0],
-    selection: { ...latest[1], index: oldIndex, holdsFor: [oldData], madeFor: [oldData], isReleased: false },
+    // Only a switch from a listed option is undone, so the option shown before is no outside one
+    selection: {
+      ...latest[1],
+      index: oldIndex,
+      holdsFor: [oldData],
+      madeFor: [oldData],
+      isReleased: false,
+      isOutside: false,
+    },
   };
   return {
     selection: (at, list) =>
