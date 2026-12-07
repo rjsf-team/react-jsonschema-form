@@ -2784,6 +2784,38 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           expect(result).toEqual({ a: '1', b: 'x' });
         },
       );
+
+      const aDep: RJSFSchema = {
+        oneOf: [
+          { properties: { a: { enum: ['1'] }, b: { type: 'string' } } },
+          { properties: { a: { enum: ['2'] }, c: { type: 'string' } } },
+        ],
+      };
+      it.each(
+        DEPENDENCY_SPELLINGS.flatMap(([name, spell]) =>
+          [false, true].flatMap((closed) =>
+            [false, true].map(
+              (byRef) =>
+                [name, byRef ? 'through $ref' : 'inline', closed ? 'closed' : 'open', spell, closed, byRef] as const,
+            ),
+          ),
+        ),
+      )(
+        'keeps the key a oneOf an entry holds is keyed on, which only the chosen option declares (%s, %s, %s)',
+        (_, _holding, _closing, spell, closed, byRef) => {
+          const schema: RJSFSchema = spell({
+            type: 'object',
+            definitions: { aDep },
+            ...(closed ? { additionalProperties: false } : {}),
+            dependencies: { a: byRef ? { $ref: '#/definitions/aDep' } : aDep },
+          });
+          const formData = { a: '1', b: 'x', z: 1 };
+          const result = omitExtraData({ validator: miniValidator() }, schema, schema, formData);
+          // The object's own `additionalProperties: false` rejects the key it doesn't declare, while the chosen option
+          // declares the keys it merges in
+          expect(result).toEqual(closed ? { b: 'x' } : { a: '1', b: 'x' });
+        },
+      );
     });
 
     describe('a loaded value under a key an unevaluatedProperties: false of the branch taken hides (#6035)', () => {
@@ -3571,6 +3603,29 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
             ...branch,
           };
           expect(fieldOfK(schema).defaults).toEqual({ a: 'x', k: { q: 'own' } });
+        },
+      );
+
+      it.each<[string, RJSFSchema | boolean]>([
+        ['true', true],
+        ['{}', {}],
+      ])(
+        "keeps of a key the object declares as %s only what a then's own additionalProperties declares, as its field renders",
+        (_, declaration) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: { a: string, k: declaration },
+            ...when,
+            then: {
+              properties: { a: string },
+              additionalProperties: { type: 'object', properties: { q: string } },
+            },
+          };
+          const formData = { a: 'x', k: { q: '1', z: '2' } };
+          expect(omitExtraData({ validator: miniValidator() }, schema, schema, formData)).toEqual({
+            a: 'x',
+            k: { q: '1' },
+          });
         },
       );
 

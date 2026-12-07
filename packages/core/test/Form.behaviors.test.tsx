@@ -1766,24 +1766,55 @@ describe('omitExtraData on submit', () => {
     },
   );
 
-  it.each<[string, ValidatorType]>([
-    ['dependencies', validator],
-    ['dependentSchemas', validator2020],
+  it.each<[string, RJSFSchema | boolean]>([
+    ['true', true],
+    ['{}', {}],
   ])(
-    'keeps the key a %s oneOf is keyed on under liveOmit where the object declares no properties, so the field it shows stays',
-    async (keyword, formValidator) => {
+    "submits only the keys a then's own additionalProperties renders of a property the object declares as %s",
+    async (_, declaration) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { a: text, k: declaration },
+          if: { properties: { a: { const: 'x' } }, required: ['a'] },
+          then: {
+            properties: { a: text },
+            additionalProperties: { type: 'object', properties: { q: text } },
+          },
+        },
+        initialFormData: { a: 'x', k: { q: '1', z: '2' } },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_k_q')).toHaveValue('1');
+      expect(node.querySelector('#root_k_z')).toBeNull();
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'x', k: { q: '1' } } }),
+        expect.anything(),
+      );
+    },
+  );
+
+  const aDep: RJSFSchema = {
+    oneOf: [{ properties: { a: { enum: ['1'] }, b: text } }, { properties: { a: { enum: ['2'] }, c: text } }],
+  };
+  it.each<[string, string, ValidatorType, boolean]>([
+    ['dependencies', 'inline', validator, false],
+    ['dependentSchemas', 'inline', validator2020, false],
+    ['dependencies', 'through $ref', validator, true],
+    ['dependentSchemas', 'through $ref', validator2020, true],
+  ])(
+    'keeps the key a %s oneOf (%s) is keyed on under liveOmit where the object declares no properties, so the field it shows stays',
+    async (keyword, _holding, formValidator, byRef) => {
       const { node, onSubmit, onError } = createFormComponent(
         {
           schema: {
             type: 'object',
-            [keyword]: {
-              a: {
-                oneOf: [
-                  { properties: { a: { enum: ['1'] }, b: text } },
-                  { properties: { a: { enum: ['2'] }, c: text } },
-                ],
-              },
-            },
+            definitions: { aDep },
+            [keyword]: { a: byRef ? { $ref: '#/definitions/aDep' } : aDep },
           },
           initialFormData: { a: '1', b: 'x' },
           omitExtraData: true,

@@ -47,7 +47,7 @@ import { getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
 import { isHandedOut } from './graph/handedOut.ts';
 import type { MergePlan } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
-import type { NodeId, ObjectNode } from './graph/parseSchemaGraph.ts';
+import type { NodeId, ObjectNode, SchemaGraph, SchemaNode } from './graph/parseSchemaGraph.ts';
 import { provenanceOf } from './graph/provenance.ts';
 import { schemaFrom } from './graph/schemaFrom.ts';
 import { declaresNoKey, declaresUnconditionally, scopeOf } from './graph/validationTargets.ts';
@@ -161,20 +161,43 @@ function keptByEither(first: unknown, second: unknown): unknown {
   return first === undefined ? second : first;
 }
 
+/** Returns the node holding the `oneOf` of the dependency entry `entry`: the entry, or where it holds none, what its
+ * `$ref` names, followed as the merge plan follows it, so an entry written as a `$ref` reads the list it names
+ */
+function oneOfHolder(graph: SchemaGraph, entry: NodeId): SchemaNode {
+  const seen = new Set<NodeId>();
+  let holder = graph.node(entry);
+  while (
+    holder.kind === 'schema' &&
+    !Object.hasOwn(holder.raw, ONE_OF_KEY) &&
+    holder.ref !== undefined &&
+    !seen.has(holder.ref)
+  ) {
+    seen.add(holder.id);
+    holder = graph.node(holder.ref);
+  }
+  return holder;
+}
+
+/** Returns the options of the `oneOf` the dependency entry `entry` holds, or that its `$ref` names */
+function entryOneOf(graph: SchemaGraph, entry: NodeId): NodeId[] {
+  const holder = oneOfHolder(graph, entry);
+  return holder.kind === 'schema' ? graph.subschemas(holder.id, ONE_OF_KEY).map(([, option]) => option) : [];
+}
+
 /** Whether the plan `plan` entered the dependency entry `entry` of `key` and chose no option of the `oneOf` it holds, or
  * that the `$ref` it is names holds, keyed on `key`: one whose options declare the key, of which it merges the one
  * option the value of the key matches, and none where it matches none of them or several
  */
 function choseNoKeyedOption(plan: MergePlan, entry: ObjectNode, key: string): boolean {
   const { graph, set } = plan;
-  const holder =
-    !Object.hasOwn(entry.raw, ONE_OF_KEY) && entry.ref !== undefined ? graph.node(entry.ref) : graph.node(entry.id);
+  const holder = oneOfHolder(graph, entry.id);
   return (
     set.has(entry.id) &&
     holder.kind === 'schema' &&
     Array.isArray(holder.raw.oneOf) &&
     !declaresNoKey(graph, holder.id, key) &&
-    !graph.subschemas(holder.id, ONE_OF_KEY).some(([, option]) => set.has(option))
+    !entryOneOf(graph, entry.id).some((option) => set.has(option))
   );
 }
 
@@ -639,9 +662,9 @@ export default function omitExtraData<
           .flatMap(([trigger, entry]) =>
             Object.hasOwn(data, trigger) &&
             data[trigger] !== undefined &&
-            graph
-              .subschemas(entry, ONE_OF_KEY)
-              .some(([, chosen]) => set.has(chosen) && declaresUnconditionally(graph, chosen, trigger))
+            entryOneOf(graph, entry).some(
+              (chosen) => set.has(chosen) && declaresUnconditionally(graph, chosen, trigger),
+            )
               ? [trigger]
               : [],
           ),
@@ -674,9 +697,9 @@ export default function omitExtraData<
       const { graph, node } = found;
       const declaresMerged = (entry: NodeId) =>
         declaresUnconditionally<S>(graph, entry, key) ||
-        graph
-          .subschemas(entry, ONE_OF_KEY)
-          .some(([, chosen]) => merged?.has(chosen) === true && declaresUnconditionally<S>(graph, chosen, key));
+        entryOneOf(graph, entry).some(
+          (chosen) => merged?.has(chosen) === true && declaresUnconditionally<S>(graph, chosen, key),
+        );
       return (
         declaresUnconditionally<S>(graph, node, key) ||
         scopeOf<S>(graph, node, 'unconditional').some(
