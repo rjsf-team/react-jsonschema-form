@@ -809,7 +809,7 @@ export default function omitExtraData<
   /** Keeps the keys of `data` that the `properties` of `own` name and `takes` takes, each as its property's field keeps
    * it, and whole those its `required` alone names, or a merged keyed option alone declares (`keyedOptionTriggers()`),
    * that `takesRequired` takes: the object declares them all the same, and dropping one would leave the data failing
-   * the `required`, or no longer meeting the option
+   * the `required`, or no longer meeting the option. A key holding `undefined` is absent to both, as to the validator
    */
   function keptProperties(
     own: S,
@@ -829,7 +829,12 @@ export default function omitExtraData<
       }
     }
     for (const key of new Set([...required, ...keyedOptionTriggers(own, data)])) {
-      if (Object.hasOwn(data, key) && !Object.hasOwn(own.properties ?? {}, key) && takesRequired(key)) {
+      if (
+        Object.hasOwn(data, key) &&
+        data[key] !== undefined &&
+        !Object.hasOwn(own.properties ?? {}, key) &&
+        takesRequired(key)
+      ) {
         setOwn(kept, key, data[key]);
       }
     }

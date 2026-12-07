@@ -1673,6 +1673,28 @@ describe('omitExtraData on submit', () => {
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: {} }), expect.anything());
   });
 
+  it.each<[string, object]>([
+    ['beside an empty field', { inner: { b: undefined, a: '' } }],
+    ['alone', { inner: { b: undefined } }],
+  ])(
+    'drops on submit an optional object holding a key only its required names as undefined, %s',
+    async (_, initialFormData) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { inner: { type: 'object', properties: { a: text }, required: ['b'] } },
+        },
+        initialFormData,
+        omitExtraData: true,
+      });
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: {} }), expect.anything());
+    },
+  );
+
   it.each<[string, RJSFSchema]>([
     [
       'a then',

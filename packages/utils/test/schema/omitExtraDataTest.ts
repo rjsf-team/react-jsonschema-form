@@ -3186,6 +3186,33 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         const schema: RJSFSchema = { type: 'object', properties: { a: string }, required: ['a', 'z'], ...rejects };
         expect(omitted(schema, { a: 'x', z: 'y' })).toEqual({ a: 'x' });
       });
+      it.each<[string, object]>([
+        ['beside an empty value', { inner: { b: undefined, a: '' } }],
+        ['alone', { inner: { b: undefined } }],
+      ])('drops it where the data holds it as undefined, %s, and with it an optional object left empty', (_, data) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { inner: { type: 'object', properties: { a: string }, required: ['b'] } },
+        };
+        expect(omitted(schema, data)).toStrictEqual({});
+      });
+      it('drops it where the data holds it as undefined, in a required object', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { inner: { type: 'object', properties: { a: string }, required: ['b'] } },
+          required: ['inner'],
+        };
+        expect(omitted(schema, { inner: { b: undefined, a: 'x' } })).toStrictEqual({ inner: { a: 'x' } });
+      });
+      it.each<[string, RJSFSchema]>([
+        ['an option', { anyOf: [{ properties: { a: string }, required: ['b'] }] }],
+        ['a then', { if: { properties: { a: { const: 'x' } } }, then: { required: ['b'] } }],
+        ['a dependencies entry', { dependencies: { a: { required: ['b'] } } }],
+        ['an allOf entry', { allOf: [{ required: ['b'] }] }],
+      ])('drops it where the data holds it as undefined and %s requires it', (_, requires) => {
+        const schema: RJSFSchema = { type: 'object', properties: { a: string }, ...requires };
+        expect(omitted(schema, { a: 'x', b: undefined })).toStrictEqual({ a: 'x' });
+      });
     });
     describe('an object property a then, else or dependencies entry lists as true', () => {
       const object: RJSFSchema = { type: 'object', properties: { a: { type: 'string' } } };
