@@ -5,6 +5,7 @@ packages: ['@rjsf/core', '@rjsf/utils']
 uses: [form, utils-api]
 schema: [any-of-one-of]
 affects: [data, code]
+codemod: signatures
 ---
 
 ## Detect
@@ -15,7 +16,7 @@ affects: [data, code]
 - In your uiSchema: `ui:optionsSchemaSelector` on such a field, on the `items` of such an array, or on the array itself where its uiSchema has no `items`. A `boolean` field read only this, and no `discriminator`.
 - In your uiSchema: a `ui:enumDisabled` or `ui:optgroups` entry for such a field that names the value of that property, such as `'a'`.
 - In your code: what reads the data of such a field, or the `value` of an entry of `options.enumOptions` in a custom widget, and expects the value of that property.
-- In your code: a custom field that renders a select for such a field from the `enumOptions` of `resolveDefaultWidget()` or from `optionsList()`, or a `fallbackLabel` passed to `optionsList()` for such a field that reads the value of that property. Calls for a field with no selector are unchanged.
+- In your code: a custom field that renders a select for such a field from the `enumOptions` of `resolveDefaultWidget()` or from `optionsList()`. Calls for a field with no selector are unchanged.
 - In saved data: such a field holding the value of that property.
 
 ```json
@@ -50,7 +51,7 @@ Picking an option added the value of the property the selector names, `'a'` abov
 
 Saved data holding the value of the property matches no option, so the select shows it as unselected. Replace it with the option's constant before passing it as `formData`.
 
-`resolveDefaultWidget()` and `optionsList()` value such an option by its constant too, so a custom field that renders a select from them stores it. `fallbackLabel` is called with the constant. An option with no title that `fallbackLabel` doesn't label is labelled with the value of its selector property, as before.
+`resolveDefaultWidget()` and `optionsList()` value such an option by its constant too, so a custom field that renders a select from them stores it. An option with no title is labelled with the value of its selector property, as before.
 
 ## Verify
 
