@@ -143,6 +143,23 @@ describe('getListedOptions()', () => {
       [{ k: 'c' }, true],
     ]);
   });
+  it('labels an option by the title its selector written as a $ref names', () => {
+    const written: RJSFSchema = {
+      discriminator: { propertyName: 'k' },
+      oneOf: [
+        { const: { k: 'a' }, properties: { k: { $ref: '#/definitions/A' } } },
+        { const: { k: 'b' }, properties: { k: { const: 'b' } } },
+      ],
+      if: { properties: { k: { const: 'b' } } },
+      then: { minProperties: 1 },
+    };
+    const schemaUtils = createSchemaUtils(
+      { validator: miniValidator() },
+      { ...written, definitions: { A: { const: 'a', title: 'TA' } } },
+    );
+    const base = schemaUtils.retrieveSchema({ ...written, if: undefined });
+    expect(getListedOptions(written, base, {}, schemaUtils)?.map(({ option }) => option.label)).toEqual(['TA', 'b']);
+  });
   describe('a $ref in a not', () => {
     // An `ajv-draft-04` id, which `RJSFSchema` doesn't declare
     const draft04Id = { type: 'string', id: 'x' } as RJSFSchema;

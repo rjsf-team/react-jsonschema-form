@@ -28,7 +28,6 @@ import {
 } from '../constants.ts';
 import constIsAjvDataReference from '../constIsAjvDataReference.ts';
 import deepEquals from '../deepEquals.ts';
-import getDiscriminatorFieldFromSchema from '../getDiscriminatorFieldFromSchema.ts';
 import getOptionUiSchema, { withoutFieldOptions } from '../getOptionUiSchema.ts';
 import getPropertySchema from '../getPropertySchema.ts';
 import { renderOption } from '../getRenderedOptionSchema.ts';
@@ -4923,20 +4922,11 @@ function formDataMatching<T, S extends StrictRJSFSchema, F extends FormContextTy
   let validFormData: unknown = formData;
   if (selectSchema !== undefined && isConstantSelect<S>(selectSchema, true)) {
     const getOptionsList = optionsList<T, S, F>(selectSchema);
-    // An empty option list has no value to check the data against, so the data is kept, as it is without the list. An
-    // option of object data that declares the discriminator is valued by that property, as `optionsList()` values it
-    // and `LayoutMultiSchemaField` matches a pick by, though its own constant is what a select stores for it
-    const selectorField = getDiscriminatorFieldFromSchema<S>(selectSchema);
-    const selected = selectorField && isObjectData(formData) ? getByPath(formData, selectorField) : undefined;
+    // An empty option list has no value to check the data against, so the data is kept, as it is without the list.
+    // Data is kept only as an option's constant, so a `LayoutMultiSchemaField` pick over constants holding more than
+    // the selector property, which stores that property alone, is dropped, as the validator rejects it
     if (getOptionsList?.length !== 0) {
-      validFormData = getOptionsList?.some(
-        (option) =>
-          deepEquals(option.value, formData) ||
-          (selected !== undefined && deepEquals(option.value, selected)) ||
-          (option.schema !== undefined && deepEquals(toConstant<S>(option.schema), formData)),
-      )
-        ? formData
-        : undefined;
+      validFormData = getOptionsList?.some((option) => deepEquals(option.value, formData)) ? formData : undefined;
     }
   } else if (isObjectData(formData) && !takesValueOf<S>(readSchema, formData)) {
     // Object data can never validate against a schema whose types leave out `object`, so it is no value of the field

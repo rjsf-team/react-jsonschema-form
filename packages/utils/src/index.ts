@@ -207,7 +207,6 @@ import templateLabelFor from './templateLabelFor.ts';
 import templateMarksRequired from './templateMarksRequired.ts';
 import titleDrawsOptionalDataControl from './titleDrawsOptionalDataControl.ts';
 import toConstant from './toConstant.ts';
-import toConstantOptions from './toConstantOptions.ts';
 import toErrorList from './toErrorList.ts';
 import toErrorSchema from './toErrorSchema.ts';
 import toInputValue from './toInputValue.ts';
@@ -231,6 +230,7 @@ import type { WidgetAriaPropsInput } from './widgetAriaProps.ts';
 import widgetDrawsLabel from './widgetDrawsLabel.ts';
 import widgetDrawsLabelText from './widgetDrawsLabelText.ts';
 import { rootSchemaIdOf, withRootIdRefPrefix } from './withIdRefPrefix.ts';
+import withOptionSelectorSchema from './withOptionSelectorSchema.ts';
 
 export type * from './types.ts';
 export { TranslatableString } from './enums.ts';
@@ -562,7 +562,6 @@ export {
   titleDrawsOptionalDataControl,
   titleId,
   toConstant,
-  toConstantOptions,
   toErrorList,
   toErrorSchema,
   numericWidgetStoresString,
@@ -595,6 +594,7 @@ export {
   widgetAriaProps,
   widgetDrawsLabel,
   widgetDrawsLabelText,
+  withOptionSelectorSchema,
   withoutFieldOptions,
   withRootIdRefPrefix,
   rootSchemaIdOf,

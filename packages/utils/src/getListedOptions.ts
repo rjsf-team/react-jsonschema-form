@@ -2,10 +2,10 @@ import constIsAjvDataReference from './constIsAjvDataReference.ts';
 import deepEquals from './deepEquals.ts';
 import getXxxOfKey from './getXxxOfKey.ts';
 import guessType from './guessType.ts';
+import isConstantSelect from './isConstantSelect.ts';
 import isObject from './isObject.ts';
 import optionsList from './optionsList.ts';
 import { getByPath } from './pathUtils.ts';
-import toConstantOptions from './toConstantOptions.ts';
 import type {
   EnumOptionsType,
   FormContextType,
@@ -14,6 +14,7 @@ import type {
   StrictRJSFSchema,
   UiSchema,
 } from './types.ts';
+import { withOptionSelectorSchemas } from './withOptionSelectorSchema.ts';
 
 /** Reads the constant options of `base` and whether each is listed: whether `written`
  * resolved with that option as its value still offers it, so a select offers each option the branch its own value takes
@@ -85,6 +86,9 @@ export default function getListedOptions<
     }
     return inner;
   };
+  // A list that isn't all constants is valued by its selector, which is no value the field takes, so it lists nothing
+  const constantOptions = (schema: S) =>
+    isConstantSelect<S>(schema, true) ? optionsList<T, S, F>(schema, uiSchema) : undefined;
   // A schema with a `not` of its own keeps it in `base`, so one whose empty field resolves to none skips the walk a
   // `$ref` costs
   const writtenOwn = base.not === undefined ? undefined : alone(written);
@@ -100,7 +104,9 @@ export default function getListedOptions<
           return isObject(definition) ? definition : each;
         })
       : list;
-  return toConstantOptions<S>(optionsList<T, S, F>(base, uiSchema))?.map((option) => {
+  // A selector written as a `$ref` is retrieved, so an option is labelled by the `title` it names
+  const labelled = withOptionSelectorSchemas<T, S, F>(base, uiSchema, schemaUtils);
+  return constantOptions(labelled)?.map((option) => {
     const { value } = option;
     // A value that isn't an object is found by `has()` or `includes()`, so only an object is compared deeply
     const holds = (values: Iterable<unknown>) =>
@@ -122,7 +128,7 @@ export default function getListedOptions<
         { ...resolved, enum: undefined, anyOf: undefined, oneOf: defined(resolved.oneOf) },
       ];
       lists = read.flatMap((only) => {
-        const values = toConstantOptions<S>(optionsList<T, S, F>(only, uiSchema))?.map((each) => each.value);
+        const values = constantOptions(only)?.map((each) => each.value);
         // `optionsList()` leaves out an option whose `const` is an ajv `$data` reference, so they are read as written
         const key = Array.isArray(only.enum) ? undefined : getXxxOfKey<S>(only);
         const asWritten: unknown[] = key ? (only[key] as unknown[]) : [];

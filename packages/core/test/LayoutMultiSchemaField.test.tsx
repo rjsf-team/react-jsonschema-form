@@ -1046,6 +1046,18 @@ describe('LayoutMultiSchemaField', () => {
       expect(getPropertySchema(enumOptions[1].schema, 'kind')).toEqual(expect.objectContaining({ type: 'string' }));
       expect(getSelectedOptionIndex(enumOptions, 'kind', 'dog')).toBe(1);
     });
+    test('values constant options declaring the selector by it, and one that does not by its constant (#6109)', () => {
+      const schema: RJSFSchema = {
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          { const: { kind: 'cat' }, properties: { kind: { const: 'cat' } } },
+          { const: { kind: 'dog' }, properties: { kind: { const: 'dog' } } },
+          { title: 'None', const: 'none' },
+        ],
+      };
+      const { schemaUtils } = getTestRegistry(schema);
+      expect(computeEnumOptions(schema, schemaUtils).map(({ value }) => value)).toEqual(['cat', 'dog', 'none']);
+    });
     test('hands out each option as retrieving it gives, across changes of the data, when its selector is written in place', () => {
       const options: RJSFSchema[] = [
         { type: 'object', properties: { kind: { type: 'string', default: 'cat' }, meow: { type: 'string' } } },

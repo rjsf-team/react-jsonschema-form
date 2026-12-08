@@ -2,7 +2,6 @@ import {
   deepEquals,
   getByPath,
   getDiscriminatorFieldFromSchema,
-  getOptionSelectorSchema,
   getOptionSelectorValue,
   getPropertySchema,
   getSchemaType,
@@ -12,6 +11,7 @@ import {
   optionsList,
   PROPERTIES_KEY,
   resolveWidget,
+  withOptionSelectorSchema,
 } from '@rjsf/utils';
 import type {
   EnumOptionsType,
@@ -57,27 +57,6 @@ export function getSelectedOptionIndex<S extends StrictRJSFSchema = RJSFSchema>(
   return holding.length > 1 && pick ? pick(holding) : (holding[0] ?? -1);
 }
 
-/** Returns the `option` with its selector property read as `getOptionSelectorSchema()` reads it, so a selector written
- * as a `$ref` is retrieved
- *
- * @param option - The option, retrieved
- * @param selectorField - The name of the selector property
- * @param retrieve - Retrieves a selector written as a `$ref`
- * @returns - The option, with its selector retrieved
- */
-function withOptionSelectorSchema<S extends StrictRJSFSchema = RJSFSchema>(
-  option: S,
-  selectorField: string,
-  retrieve: (selector: S) => S,
-): S {
-  const written = option[PROPERTIES_KEY]?.[selectorField];
-  const selector = getOptionSelectorSchema<S>(option, selectorField, retrieve);
-  // The option keeps the identity `retrieveSchema()` gives it where its selector is read as written
-  return selector === undefined || selector === written
-    ? option
-    : { ...option, [PROPERTIES_KEY]: { ...option[PROPERTIES_KEY], [selectorField]: selector } };
-}
-
 /** Computes the `enumOptions` array from the schema.
  *
  * @param schema - The schema whose `oneOf`/`anyOf` holds the options
@@ -111,7 +90,13 @@ export function computeEnumOptions<
   if (!enumOptions && xxxOf) {
     throw new Error(`No enumOptions were computed from the schema ${JSON.stringify(tempSchema)}`);
   }
-  return enumOptions ?? [];
+  // `optionsList()` values a constant by itself, while this field sets the selector property's value in the data and
+  // matches a pick by it
+  return (enumOptions ?? []).map((option) =>
+    selectorField && option.schema && getByPath(option.schema[PROPERTIES_KEY], selectorField) !== undefined
+      ? { ...option, value: getOptionSelectorValue<S>(getPropertySchema<S>(option.schema, selectorField)) }
+      : option,
+  );
 }
 
 /** Gets the name of the property that selects the option: `ui:optionsSchemaSelector`, or else the discriminator

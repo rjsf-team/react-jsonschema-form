@@ -34,7 +34,6 @@ import {
   orderProperties,
   shouldRenderOptionalField,
   fieldPathToList,
-  toConstantOptions,
   toFieldPath,
   fieldPathToId,
   renderedOptionsUiSchema,
@@ -752,9 +751,9 @@ export default function ObjectField<
       // `'New Value'` nor a number's `0` need be, so otherwise it starts on the first one it shows enabled
       let firstOption: EnumOptionsType<S> | undefined;
       if (isConstantSelect<S>(resolvedKeySchema)) {
-        const enabledOptions = (
-          toConstantOptions<S>(optionsList<T, S, F>(resolvedKeySchema, resolvedKeyUiSchema)) ?? []
-        ).filter((option) => !enumOptionsIsDisabled(option.value, enumDisabled));
+        const enabledOptions = (optionsList<T, S, F>(resolvedKeySchema, resolvedKeyUiSchema) ?? []).filter(
+          (option) => !enumOptionsIsDisabled(option.value, enumDisabled),
+        );
         const zeroValue = getDefaultValue<T, S, F>(translateString, type);
         firstOption = enabledOptions.some((option) => deepEquals(option.value, zeroValue))
           ? undefined

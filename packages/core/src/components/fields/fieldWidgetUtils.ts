@@ -28,7 +28,6 @@ import {
   resolveDefaultWidget,
   RJSF_REF_KEY,
   toConstant,
-  toConstantOptions,
   UI_GLOBAL_OPTIONS_KEY,
   UI_OPTIONS_KEY,
   UI_WIDGET_KEY,
@@ -129,8 +128,7 @@ export const ARRAY_MODE_DEFAULT_WIDGETS: Readonly<Record<'multiSelect' | 'files'
 };
 
 /** Gets the widget `StringField`, and `NumberField` through it, renders a string with: the field's own `ui:widget`, or
- * the default `resolveDefaultWidget()` picks for the schema, along with the `enumOptions` it computed on the way, each
- * valued by its constant, see `toConstantOptions()`
+ * the default `resolveDefaultWidget()` picks for the schema, along with the `enumOptions` it computed on the way
  *
  * @param schema - The schema of the field
  * @param uiSchema - The uiSchema of the field
@@ -155,7 +153,7 @@ export function resolveStringFieldWidget<
     registry.widgets,
   );
   const { widget = defaultWidget } = uiOptions;
-  return { widget, enumOptions: toConstantOptions<S>(enumOptions) };
+  return { widget, enumOptions };
 }
 
 /** `uiSchema` resolved for `written`, its option entries ordered against the options of `base` and the `ui:definitions`
