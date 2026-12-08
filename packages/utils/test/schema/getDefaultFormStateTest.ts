@@ -411,15 +411,16 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             ),
           ).toStrictEqual({ p: { k: 'a', other: 'I' } });
         });
-        it.each<[string, UiSchema]>([
-          ["the object's", { p: { 'ui:initialValue': { k: 'x' } } }],
-          ["the key's own", { p: { k: { 'ui:initialValue': 'x' } } }],
+        it.each<[string, UiSchema, unknown]>([
+          ["the object's", { p: { 'ui:initialValue': { k: 'x' } } }, 'x'],
+          ["the key's own", { p: { k: { 'ui:initialValue': 'x' } } }, 'x'],
+          ["the key's own null", { p: { k: { 'ui:initialValue': null } } }, null],
         ])(
           'fills it on the first pass where %s ui:initialValue starts a key the const names at another value, as the next pass does',
-          (_name, uiSchema) => {
+          (_name, uiSchema, k) => {
             const schema = ownConst(otherwise);
             const first = getDefaultFormState({ validator: testValidator }, { schema, uiSchema });
-            expect(first).toStrictEqual({ p: { k: 'x', other: 'O' } });
+            expect(first).toStrictEqual({ p: { k, other: 'O' } });
             expect(
               getDefaultFormState(
                 { validator: testValidator },
@@ -428,6 +429,56 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             ).toStrictEqual(first);
           },
         );
+        it.each<[string, RJSFSchema['properties'], GenericObjectType]>([
+          // A declared key the defaults lack is held as `undefined`
+          ['a property', { k: { type: 'string' }, z: { type: 'number' } }, { k: 'a', other: 'O', z: undefined }],
+          ['no property', { k: { type: 'string' } }, { k: 'a', other: 'O' }],
+          [
+            'a property with another default',
+            { k: { type: 'string' }, z: { type: 'number', default: 2 } },
+            { k: 'a', other: 'O', z: 2 },
+          ],
+        ])(
+          "fills it on the first pass where the object's ui:initialValue leaves out a key the const names that %s declares, as the next pass does",
+          (_name, properties, p) => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              required: ['p'],
+              properties: { p: { ...field(otherwise), properties, const: { k: 'a', z: 1 } } },
+            };
+            const uiSchema: UiSchema = { p: { 'ui:initialValue': { k: 'a' } } };
+            const first = getDefaultFormState({ validator: testValidator }, { schema, uiSchema });
+            expect(first).toStrictEqual({ p });
+            expect(
+              getDefaultFormState(
+                { validator: testValidator },
+                { schema, uiSchema, formData: first, initialDefaultsGenerated: true },
+              ),
+            ).toStrictEqual(first);
+          },
+        );
+        it("leaves it out where the object's ui:initialValue leaves out a key the const names whose property defaults to the const's value", () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            required: ['p'],
+            properties: {
+              p: {
+                ...field(otherwise),
+                properties: { k: { type: 'string' }, z: { type: 'number', default: 1 } },
+                const: { k: 'a', z: 1 },
+              },
+            },
+          };
+          const uiSchema: UiSchema = { p: { 'ui:initialValue': { k: 'a' } } };
+          const first = getDefaultFormState({ validator: testValidator }, { schema, uiSchema });
+          expect(first).toStrictEqual({ p: { k: 'a', z: 1 } });
+          expect(
+            getDefaultFormState(
+              { validator: testValidator },
+              { schema, uiSchema, formData: first, initialDefaultsGenerated: true },
+            ),
+          ).toStrictEqual(first);
+        });
         it("fills it on the first pass where the object's ui:initialValue starts an extra key the const names at another value", () => {
           const schema: RJSFSchema = {
             type: 'object',

@@ -3191,7 +3191,17 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
   // from the `const` on a key it names is a value the `const` rejects either way, so the branch it picks fills its keys as
   // beside no `const`. A key the closing fill below repairs is compared as that fill leaves it, and one the data lacks as
   // the first pass starts it, from its own `ui:initialValue` or the object's defaults, so the next pass agrees
-  // shortcut: reads no `ui:initialValue` from `ui:definitions`, a nested key or `additionalProperties`; #6119 tracks it
+  // shortcut: reads no `ui:initialValue` from `ui:definitions`, a nested key or `additionalProperties`, nor a default
+  // nested below a property's own; #6119 tracks it
+  // The object's own `ui:initialValue` is its defaults on the first pass, so a key of the `const` that it and the data
+  // leave out starts at its property's own default, or missing, which the `const` rejects, rather than filled by the
+  // `const`
+  const startsFromInitialValue =
+    !initialDefaultsGenerated && getUiOptions<T, S, F>(uiSchema).initialValue !== undefined;
+  const declaredDefault = (key: string): unknown => {
+    const property = [...ownProperties, ...allOfProperties].find((candidate) => candidate.key === key)?.readProperty;
+    return isObject(property) ? property.default : undefined;
+  };
   const startsAt = (key: string): unknown => {
     if (closingKeys?.has(key)) {
       return closingValue(key);
@@ -3204,11 +3214,15 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
       initialDefaultsGenerated || !isComputed(key)
         ? undefined
         : getUiOptions<T, S, F>(getByPath<UiSchema<T, S, F> | undefined>(uiSchema, key)).initialValue;
-    return ownInitialValue ?? getByPath(defaults, key);
+    const start: unknown = ownInitialValue === undefined ? getByPath(defaults, key) : ownInitialValue;
+    return start === undefined && startsFromInitialValue ? declaredDefault(key) : start;
   };
   let agreesWithConst: boolean | undefined;
   const startsAtConst = (constValue: GenericObjectType) => {
-    agreesWithConst ??= Object.entries(constValue).every(([key, value]) => leavesConstValue(value, startsAt(key)));
+    agreesWithConst ??= Object.entries(constValue).every(([key, value]) => {
+      const start = startsAt(key);
+      return start === undefined ? !startsFromInitialValue : leavesConstValue(value, start);
+    });
     return agreesWithConst;
   };
   const leavesOutBesideConst = (key: string, seeding: DefaultsView<S>) =>
