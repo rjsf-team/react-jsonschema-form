@@ -7,6 +7,15 @@ import { isFormElement } from './forms.ts';
 import { addNamedImport, namedImports } from './importEdits.ts';
 import type { Transform } from './types.ts';
 
+/** React's hooks that take a dependency list, by the argument it is */
+const DEPS_AT = new Map([
+  ['useEffect', 1],
+  ['useLayoutEffect', 1],
+  ['useInsertionEffect', 1],
+  ['useCallback', 1],
+  ['useMemo', 1],
+  ['useImperativeHandle', 2],
+]);
 const SLUG = 'fieldpathid-prop-is-fieldpath-and-id';
 
 /**
@@ -514,6 +523,96 @@ export const fieldPath: Transform = {
       }
       return false;
     };
+    /** Whether a name is the rest of a props pattern that leaves `onChange` in it */
+    const isRestWithOnChange = (at: ASTPath) => {
+      const rest = j.Identifier.check(at.node) ? bindingOf(j, at, at.node.name)?.parent : undefined;
+      const pattern = rest?.parent as ASTPath | undefined;
+      return (
+        j.RestElement.check(rest?.node) &&
+        j.ObjectPattern.check(pattern?.node) &&
+        isPropsPattern(pattern) &&
+        !pattern.node.properties.some(
+          (item) => j.ObjectProperty.check(item) && nameOf(item.key as { name?: unknown }) === 'onChange',
+        )
+      );
+    };
+    /**
+     * Whether an expression is the `onChange` prop or a function that calls it: the prop, its `.call`, `.apply` or
+     * `.bind`, what `.bind()` returns or binds it into, a function that may pass on a path it is given to it, the props
+     * that hold it, or a variable or function declaration that holds one of those
+     */
+    const touchesOnChange = (at: ASTPath, depth = 0): boolean => {
+      const { node } = at;
+      if (isCast(node)) {
+        return touchesOnChange(at.get('expression') as ASTPath, depth);
+      }
+      if (isPropOnChange(at) || isPropsObject(at) || isRestWithOnChange(at)) {
+        return true;
+      }
+      // One taking a single value, such as an input's `(e) => onChange(e.target.value)`, can't pass a path on
+      if (isFunction(j, node)) {
+        return (
+          (node.params.length > 1 || node.params.some((param) => j.RestElement.check(param))) && reachesOnChange(at)
+        );
+      }
+      if (depth >= 4) {
+        return false;
+      }
+      if (isMember(j, node) && ['call', 'apply', 'bind'].includes(propertyOf(j, node) ?? '')) {
+        return touchesOnChange(at.get('object') as ASTPath, depth + 1);
+      }
+      if (j.CallExpression.check(node)) {
+        // Another call, such as `useCallback(fn, [])`, is taken as wrapping the function it is given first
+        if (propertyOf(j, node.callee) !== 'bind') {
+          return isFunction(j, node.arguments[0]) && touchesOnChange(at.get('arguments', 0) as ASTPath, depth + 1);
+        }
+        return [
+          at.get('callee', 'object') as ASTPath,
+          ...node.arguments.map((_, index) => at.get('arguments', index) as ASTPath),
+        ].some((part) => touchesOnChange(part, depth + 1));
+      }
+      const declared = j.Identifier.check(node) ? declarationOf(at, node.name) : undefined;
+      const declaration: unknown = declared?.node;
+      if (j.VariableDeclarator.check(declaration)) {
+        return Boolean(declaration.init) && touchesOnChange((declared as ASTPath).get('init') as ASTPath, depth + 1);
+      }
+      return j.FunctionDeclaration.check(declaration) && touchesOnChange(declared as ASTPath, depth + 1);
+    };
+    /**
+     * Whether `at` is or sits inside an argument, in this function, to a call that also gets the `onChange` prop or
+     * calls it another way, or inside a JSX attribute of an element another attribute or spread of which hands it on
+     */
+    const handedWithOnChange = (at: ASTPath) => {
+      for (let arg: ASTPath | null = at; arg?.parent && !isFunction(j, arg.node); arg = arg.parent as ASTPath) {
+        const holder: unknown = arg.parent.node;
+        if (j.CallExpression.check(holder) && holder.arguments.includes(arg.node as never)) {
+          const call = arg.parent as ASTPath;
+          if (
+            touchesOnChange(call.get('callee') as ASTPath) ||
+            holder.arguments.some((_, index) => touchesOnChange(call.get('arguments', index) as ASTPath))
+          ) {
+            return true;
+          }
+        }
+        const element = arg.parent.parent?.parent as ASTPath | undefined;
+        const opening: unknown = element?.node;
+        if (
+          j.JSXExpressionContainer.check(holder) &&
+          j.JSXOpeningElement.check(opening) &&
+          (opening.attributes ?? []).some(
+            (attribute, index) =>
+              (j.JSXSpreadAttribute.check(attribute) &&
+                touchesOnChange((element as ASTPath).get('attributes', index, 'argument') as ASTPath)) ||
+              (j.JSXAttribute.check(attribute) &&
+                j.JSXExpressionContainer.check(attribute.value) &&
+                touchesOnChange((element as ASTPath).get('attributes', index, 'value', 'expression') as ASTPath)),
+          )
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
     /** Whether `at` sits in a variable's initialiser, in this function, and a read of that variable passes `test` */
     const storedAnd = (at: ASTPath, test: (read: ASTPath) => boolean) => {
       for (let node: ASTPath | null = at; node?.parent && !isFunction(j, node.node); node = node.parent as ASTPath) {
@@ -530,7 +629,6 @@ export const fieldPath: Transform = {
       }
       return false;
     };
-    /** Whether a member is written to: assigned, updated or deleted */
     /** Whether a list is written into, as `list[0] = x` or `list.push(x)` do */
     const writesInto = (list: ASTPath) => {
       const member = list.parent as ASTPath | null;
@@ -543,6 +641,7 @@ export const fieldPath: Transform = {
         (j.CallExpression.check(call) && call.callee === member.node && MUTATORS.has(propertyOf(j, member.node) ?? ''))
       );
     };
+    /** Whether a member is written to: assigned, updated or deleted */
     const isWritten = (member: ASTPath) => {
       const { node } = member;
       const assigned: unknown = member.parent?.node;
@@ -584,6 +683,10 @@ export const fieldPath: Transform = {
               note: '`.path` is the `fieldPath` prop only in a field or `FieldTemplate`; use `fieldPathToList(fieldPath)`',
             };
           }
+          // A list built in a hook's dependency list would be new each render; the string changes when the path does
+          if (isHookDep(list)) {
+            return { target: parent, to: 'fieldPath' };
+          }
           // v6's path was a list and v7's `fieldPath` is a string, which only `onChange` takes in its place
           const pathArg = onChangePathArg(ref.parent as ASTPath);
           if (pathArg && !callsPropOnChange(pathArg.parent as ASTPath)) {
@@ -603,6 +706,11 @@ export const fieldPath: Transform = {
           if (passedToLocal(ref.parent as ASTPath)) {
             return {
               note: 'passed to a function that may hand it to `onChange`, which takes the `fieldPath` string, not a list',
+            };
+          }
+          if (handedWithOnChange(ref.parent as ASTPath) || storedAnd(ref.parent as ASTPath, handedWithOnChange)) {
+            return {
+              note: 'handed on with the `onChange` prop, which may get it and takes the `fieldPath` string, not a list',
             };
           }
           const listImport: unknown = importedList ? bindingOf(j, ref, importedList)?.parent?.node : undefined;
@@ -625,6 +733,67 @@ export const fieldPath: Transform = {
       return { note: '`fieldPathId` passed on whole; pass `id`, or `fieldPath` where a path is wanted' };
     };
     const flag = (node: unknown, note: string) => report({ slug: SLUG, status: 'flagged', node, note });
+    /** Whether `at` is an entry of a hook's dependency list, as in `useCallback(fn, [fieldPathId])` */
+    const isHookDep = (at: ASTPath) => {
+      const list: unknown = at.parent?.node;
+      const call: unknown = at.parent?.parent?.node;
+      if (!j.ArrayExpression.check(list) || !j.CallExpression.check(call)) {
+        return false;
+      }
+      // By the name of one of React's own, whose list is known to be dependencies, however React is imported; a custom
+      // hook's array may be data
+      const { callee } = call;
+      const hook = (j.Identifier.check(callee) ? callee.name : propertyOf(j, callee)) ?? '';
+      return call.arguments.indexOf(list) === (DEPS_AT.get(hook) ?? -1);
+    };
+    /** Whether `at` sits in the function a hook whose dependency list holds `dep` is given, the argument before the list */
+    const inHookOf = (dep: ASTPath, at: ASTPath) => {
+      const call: unknown = dep.parent?.parent?.node;
+      if (!j.CallExpression.check(call)) {
+        return false;
+      }
+      const [start, end] = rangeOf(call.arguments[call.arguments.indexOf(dep.parent?.node as never) - 1]);
+      const [from] = rangeOf(at.node);
+      return start <= from && from < end;
+    };
+    /**
+     * What `fieldPathId` in a hook's dependency list becomes: the names its reads in the hook's function become, as
+     * react-hooks/exhaustive-deps expects, or, with none there, the props that changed when it did
+     */
+    const depsOf = (kind: Kind | undefined, used: ReadonlySet<string>) => {
+      if (!kind) {
+        return undefined;
+      }
+      const all = getsFieldPath(kind) ? (['id', 'fieldPath'] as const) : (['id'] as const);
+      const named = all.filter((name) => used.has(name));
+      return named.length > 0 ? named : all;
+    };
+    /**
+     * Replaces `dep` with `deps`, written by `text`, less those its dependency list already has, counting a
+     * `fieldPathId.$id` or `.path` beside it as what it becomes; with all of them there, `dep` goes with its comma
+     */
+    const writeDeps = (dep: ASTPath, deps: readonly string[], text: (name: string) => string) => {
+      const { elements } = (dep.parent as ASTPath).node as { elements: unknown[] };
+      const listed = elements.filter(Boolean).map((item) =>
+        edits
+          .text(item)
+          .replace(/fieldPathId\??\.\$id$/, 'id')
+          .replace(/fieldPathId\??\.path$/, 'fieldPath'),
+      );
+      const fresh = deps.filter((name) => !listed.includes(text(name)));
+      if (fresh.length > 0) {
+        edits.replace(dep.node, fresh.map(text).join(', '));
+        return;
+      }
+      const at = elements.indexOf(dep.node);
+      const [start, end] = rangeOf(dep.node);
+      const range = at > 0 ? { start: rangeOf(elements[at - 1])[1], end } : { start, end: rangeOf(elements[1])[0] };
+      // A comment beside it would go with it, so it keeps one, listed twice
+      const alone = /^[\s,]*$/.test(edits.text(range).replace(edits.text(dep.node), ''));
+      edits.replace(alone ? range : dep.node, alone ? '' : deps.map(text).join(', '));
+    };
+    const DEPS_NOTE =
+      'in a hook’s dependency list of a component of unknown kind; list `id`, and `fieldPath` in a field or `FieldTemplate`';
     /** `fieldPathToList` as the file imports it, or as it can be added to the file's `@rjsf/utils` import */
     const utilsImport = root
       .find(j.ImportDeclaration, { source: { value: '@rjsf/utils' } })
@@ -652,9 +821,8 @@ export const fieldPath: Transform = {
       } else if (!importedList && !listAdded && typeImport) {
         const source = edits.text(root.get().node);
         const eol = source.includes('\r\n') ? '\r\n' : '\n';
-        // On the line after the type import, so a directive or file pragma above it, or a comment after it on its line,
-        // keeps the place it was written for
-        // After any comment that starts on its line, a block comment running on to the next lines included
+        // On the line after the type import and any comment that starts on its line, a block comment running on
+        // included, so a directive or file pragma above it keeps the place it was written for
         const [, importEnd] = rangeOf(typeImport);
         const trailing = /^(?:[ \t]*(?:\/\*[\s\S]*?\*\/|\/\/[^\r\n]*))*/.exec(source.slice(importEnd))?.[0] ?? '';
         const lineEnd = source.indexOf('\n', importEnd + trailing.length);
@@ -721,6 +889,39 @@ export const fieldPath: Transform = {
           eventFlag(node);
           return;
         }
+        const hookDep = isProps(object) && isHookDep(path);
+        const used = new Set<string>();
+        if (hookDep) {
+          j(path.parent?.parent as ASTPath)
+            .find(j.MemberExpression)
+            .filter(
+              (read) =>
+                read.node !== node &&
+                propertyOf(j, read.node) === 'fieldPathId' &&
+                edits.text((read.node as { object: unknown }).object) === edits.text(node.object) &&
+                // Not a nested function's own `props`
+                propsOwner(read.get('object') as ASTPath)?.node === propsOwner(object)?.node &&
+                inHookOf(path, read),
+            )
+            .forEach((read) => {
+              const use = useOf(read, propsKind(object));
+              if ('to' in use) {
+                used.add(use.to);
+              }
+            });
+        }
+        const deps = hookDep ? depsOf(propsKind(object), used) : undefined;
+        if (hookDep && !deps) {
+          flag(node, DEPS_NOTE);
+          return;
+        }
+        if (deps) {
+          const holder = `${edits.text(node.object)}${(node as { optional?: boolean }).optional ? '?.' : '.'}`;
+          const write = (name: string) => `${holder}${name}`;
+          writeDeps(path, deps, write);
+          report({ slug: SLUG, status: 'fixed', node });
+          return;
+        }
         const use = isProps(object) ? useOf(path, propsKind(object)) : { note: NOT_PROPS };
         if ('note' in use) {
           flag(node, use.note);
@@ -771,8 +972,18 @@ export const fieldPath: Transform = {
         )
         .paths();
       const kind = propsKind(pattern);
-      const uses = refs.map((ref) => ({ ref, use: useOf(ref, kind) }));
-      const names = new Set(uses.flatMap(({ use }) => ('to' in use ? [use.to] : [])));
+      // A hook's dependency list takes the props `fieldPathId` stood for, rather than the names the other reads take
+      const depRefs = refs.filter(isHookDep);
+      const reads = refs.filter((ref) => !depRefs.includes(ref)).map((ref) => ({ ref, use: useOf(ref, kind) }));
+      const depsAt = depRefs.map((ref) => {
+        const used = reads.flatMap(({ ref: read, use }) => ('to' in use && inHookOf(ref, read) ? [use.to] : []));
+        return { ref, deps: depsOf(kind, new Set(used)) };
+      });
+      const uses = [...reads, ...depsAt.flatMap(({ ref, deps }) => (deps ? [] : [{ ref, use: { note: DEPS_NOTE } }]))];
+      const names = new Set<string>(uses.flatMap(({ use }) => ('to' in use ? [use.to] : [])));
+      for (const name of depsAt.flatMap(({ deps }) => deps ?? [])) {
+        names.add(name);
+      }
       // A rest element would otherwise collect the props v7 adds, but v6 already gave a `FieldTemplate` its `id`
       const hasRest = patternNode.properties.some((item) => j.RestElement.check(item));
       // v6 already gave a `FieldTemplate` its `id`, the same as `fieldPathId.$id`, so one this pattern binds is the target
@@ -796,7 +1007,7 @@ export const fieldPath: Transform = {
           'beside a rest element in a component of unknown kind; a `FieldTemplate` already got `id` in v6, so taking it out would leave it out of the rest';
         flag(node, note);
       }
-      if (hasRest ? kind !== 'fieldTemplate' : uses.length === 0) {
+      if (hasRest ? kind !== 'fieldTemplate' : uses.length === 0 && depRefs.length === 0) {
         names.add('id');
       }
       if (hasRest && getsFieldPath(kind)) {
@@ -834,8 +1045,12 @@ export const fieldPath: Transform = {
         }
         edits.replace(range, '');
       }
-      if (uses.length === 0) {
+      if (uses.length === 0 && depRefs.length === 0) {
         report({ slug: SLUG, status: 'fixed', node });
+      }
+      for (const { ref, deps } of depsAt) {
+        writeDeps(ref, deps ?? [], (name) => name);
+        report({ slug: SLUG, status: 'fixed', node: ref.node });
       }
       for (const { use } of uses) {
         if ('to' in use) {

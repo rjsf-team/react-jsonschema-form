@@ -565,6 +565,140 @@ describe('field-path', () => {
     expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
   });
 
+  it.each([
+    ['to a helper beside the prop', 'update(onChange, 1, fieldPathId.path)'],
+    ['to an imported helper beside the prop', 'imported(onChange, 1, fieldPathId.path)'],
+    ['to an object’s method beside the prop', 'api.send(onChange, 1, fieldPathId.path)'],
+    ['to the prop’s call', 'onChange.call(null, 1, fieldPathId.path)'],
+    ['to the prop’s apply', 'onChange.apply(null, [1, fieldPathId.path])'],
+    ['to what the prop’s bind returns', 'send(1, fieldPathId.path)'],
+  ])('flags .path passed %s, which may reach onChange', (_, call) => {
+    const source = `${utils('FieldProps')}import { imported } from './util';\nfunction update(cb, v, p) { cb(v, p); }\nfunction F({ fieldPathId, onChange }: FieldProps) {\n  const send = onChange.bind(null);\n  return <input onChange={() => ${call}} />;\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it('flags .path given to an element that also gets the onChange prop', () => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId, onChange }: FieldProps) {\n  return <Input path={fieldPathId.path} onChange={onChange} />;\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it('rewrites fieldPathId in a hook’s dependency list to the names its reads in the hook become', () => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId, onChange }: FieldProps) {\n  const send = useCallback((v) => onChange(v, fieldPathId.path), [onChange, fieldPathId]);\n  return <input id={fieldPathId.$id} onChange={(e) => send(e.target.value)} />;\n}\n`;
+    expect(fix(source).output).toBe(
+      source
+        .replace('{ fieldPathId,', '{ id, fieldPath,')
+        .replace('fieldPathId.path)', 'fieldPath)')
+        .replace('[onChange, fieldPathId]', '[onChange, fieldPath]')
+        .replace('fieldPathId.$id', 'id'),
+    );
+  });
+
+  it('rewrites props.fieldPathId in a hook’s dependency list, and lists what it stood for where the hook reads none', () => {
+    const source = `${utils('FieldProps')}function F(props: FieldProps) {\n  useEffect(() => log(), [props.fieldPathId]);\n  return <input id={props.fieldPathId.$id} />;\n}\n`;
+    expect(fix(source).output).toContain('[props.id, props.fieldPath]');
+  });
+
+  it('flags fieldPathId in a custom hook’s array, which may be data rather than dependencies', () => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId }: FieldProps) {\n  useThing(1, [fieldPathId]);\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it('flags fieldPathId in a hook’s dependency list of a component of unknown kind', () => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId }) {\n  useEffect(() => log(), [fieldPathId]);\n}\n`;
+    expect(fix(source).entries).toEqual([`flagged ${SLUG}`]);
+  });
+
+  it.each([
+    ['destructured', '{ fieldPathId }', '[fieldPathId.path]', '{ fieldPath }', '[fieldPath]'],
+    ['read from props', 'props', '[props.fieldPathId.path]', 'props', '[props.fieldPath]'],
+  ])(
+    'rewrites .path %s in a hook’s dependency list to fieldPath, not a list built each render',
+    (_, param, deps, newParam, newDeps) => {
+      const source = `${utils('FieldProps')}function F(${param}: FieldProps) {\n  useEffect(() => log(), ${deps});\n  return null;\n}\n`;
+      expect(fix(source).output).toBe(source.replace(param, newParam).replace(deps, newDeps));
+    },
+  );
+
+  it('lists only what the hook reads when its function is not the first argument, as useImperativeHandle’s', () => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId }: FieldProps) {\n  useImperativeHandle(ref, () => ({ id: fieldPathId.$id }), [fieldPathId]);\n  return null;\n}\n`;
+    expect(fix(source).output).toContain('[id]);');
+  });
+
+  it.each([
+    [
+      'a FieldTemplate’s own id',
+      `${utils('FieldTemplateProps')}function T({ id, fieldPathId }: FieldTemplateProps) {\n  useEffect(() => log(), [id, fieldPathId]);\n  return null;\n}\n`,
+      '[id, fieldPath]',
+    ],
+    [
+      'props.fieldPath',
+      `${utils('FieldProps')}function F(props: FieldProps) {\n  useEffect(() => log(props.fieldPath), [props.fieldPath, props.fieldPathId]);\n  return null;\n}\n`,
+      '[props.fieldPath, props.id]',
+    ],
+  ])('leaves out of a hook’s dependency list what it already holds, %s', (_, source, deps) => {
+    expect(fix(source).output).toContain(deps);
+  });
+
+  it('lists what props.fieldPathId stood for where only a nested function’s own props reads it in the hook', () => {
+    const source = `${utils('FieldProps')}function F(props: FieldProps) {\n  useEffect(() => { const f = (props) => props.fieldPathId.$id; }, [props.fieldPathId]);\n  return null;\n}\n`;
+    expect(fix(source).output).toContain('[props.id, props.fieldPath]');
+  });
+
+  it('flags props.fieldPathId in a hook’s dependency list of a component of unknown kind', () => {
+    const source = `${utils('FieldProps')}function F(props) {\n  useEffect(() => log(), [props.fieldPathId]);\n}\n`;
+    const result = transformSource(source, { file: 'App.tsx', only: ['field-path'] });
+    expect(result.entries.map(({ note }) => note)).toEqual([expect.stringContaining('dependency list')]);
+  });
+
+  it.each([
+    ['an inline function that passes it on', 'imported((v, p) => onChange(v, p), fieldPathId.path)'],
+    ['a useCallback()’d function that passes it on', 'imported(cb, fieldPathId.path)'],
+    ['a function with the prop bound into it', 'imported(bound, fieldPathId.path)'],
+    ['the props whole', 'imported(props, fieldPathId.path)'],
+  ])('flags .path handed on with %s', (_, call) => {
+    const source = `${utils('FieldProps')}import { imported, handler } from './util';\nfunction F(props: FieldProps) {\n  const { fieldPathId, onChange } = props;\n  const cb = useCallback((v, p) => onChange(v, p), [onChange]);\n  const bound = handler.bind(null, onChange);\n  return <input onChange={() => ${call}} />;\n}\n`;
+    expect(fix(source).entries).toContain(`flagged ${SLUG}`);
+    expect(fix(source).output).toContain('fieldPathId.path');
+  });
+
+  it.each([
+    ['the props', 'function F(props: FieldProps) {\n  const { fieldPathId } = props;\n  return <Input {...props}'],
+    ['a rest that keeps onChange', 'function F({ fieldPathId, ...rest }: FieldProps) {\n  return <Input {...rest}'],
+  ])('flags .path given to an element spread with %s', (_, head) => {
+    const source = `${utils('FieldProps')}${head} path={fieldPathId.path} />;\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it('rewrites .path beside a handler that takes only a value, which can’t pass a path on', () => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId, onChange }: FieldProps) {\n  return <input title={fieldPathId.path.join('.')} onChange={(e) => onChange(e.target.value)} />;\n}\n`;
+    expect(fix(source).output).toContain('title={fieldPathToList(fieldPath).join');
+  });
+
+  it.each([
+    [
+      'a .path beside it',
+      `${utils('FieldProps')}function F({ fieldPathId }: FieldProps) {\n  useEffect(() => log(), [fieldPathId.path, fieldPathId]);\n  return null;\n}\n`,
+      '[fieldPath, id]',
+    ],
+    [
+      'all it stands for',
+      `${utils('FieldProps')}function F(props: FieldProps) {\n  useEffect(() => log(), [props.id, props.fieldPath, props.fieldPathId]);\n  return null;\n}\n`,
+      '[props.id, props.fieldPath]);',
+    ],
+  ])('lists nothing twice in a hook’s dependency list holding %s', (_, source, deps) => {
+    expect(fix(source).output).toContain(deps);
+  });
+
+  it('lists only what the hook reads of props.fieldPathId', () => {
+    const source = `${utils('FieldProps')}function F(props: FieldProps) {\n  useEffect(() => log(props.fieldPathId.$id), [props.fieldPathId]);\n  return null;\n}\n`;
+    expect(fix(source).output).toContain('log(props.id), [props.id]);');
+  });
+
+  it('flags .path in an element handed to a call beside the onChange prop', () => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId, onChange }: FieldProps) {\n  return wrap(onChange, <Input path={fieldPathId.path} />);\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
   it('leaves an onChange outside a known field alone', () => {
     const source = `${CORE}<Form onChange={(e) => props.onChange(e.formData, path, e.errorSchema)} />;\n`;
     expect(fix(source)).toEqual({ output: source, entries: [] });
