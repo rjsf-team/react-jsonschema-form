@@ -63,6 +63,7 @@ export function transformSource(
   const entries: ReportEntry[] = [];
   for (const { name, run } of TRANSFORMS.filter((transform) => !only || only.includes(transform.name))) {
     const edits = createEdits(output);
+    const own: ReportEntry[] = [];
     run({
       j,
       root,
@@ -71,8 +72,11 @@ export function transformSource(
       forms: formNames(j, root, forms),
       importsRjsf: importsRjsf(j, root),
       theme,
-      report: ({ line = 0, ...entry }) => entries.push({ transform: name, file, line, ...entry }),
+      report: ({ line = 0, ...entry }) => own.push({ transform: name, file, line, ...entry }),
     });
+    // Rules report in the order they run; a stable sort puts them back in source order. Each transform's lines count in
+    // the source the one before it wrote, so they are sorted apart
+    entries.push(...own.sort((a, b) => a.line - b.line));
     if (edits.edits.length > 0) {
       // Each transform finds its nodes in the source the one before it wrote
       output = applyEdits(output, edits.edits);

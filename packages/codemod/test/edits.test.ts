@@ -20,6 +20,25 @@ describe('applyEdits()', () => {
       ]),
     ).toThrow('Two edits overlap at offset 2');
   });
+
+  it('merges deletions that overlap', () => {
+    expect(
+      applyEdits('abcdef', [
+        { start: 1, end: 3, text: '' },
+        { start: 2, end: 5, text: '' },
+      ]),
+    ).toBe('af');
+  });
+
+  it('drops an edit inside text another edit deletes', () => {
+    expect(
+      applyEdits('abcdef', [
+        { start: 1, end: 5, text: '' },
+        { start: 2, end: 3, text: 'x' },
+        { start: 4, end: 4, text: 'y' },
+      ]),
+    ).toBe('af');
+  });
 });
 
 describe('createEdits()', () => {
@@ -37,12 +56,12 @@ describe('createEdits()', () => {
     expect(applyEdits(source, edits.edits)).toBe('a // c\n  d');
   });
 
-  it('removes two nodes on one line where the first starts it', () => {
+  it('removes two nodes that fill a line with the line', () => {
     const source = 'a\n  b c\nd';
     const edits = createEdits(source);
     edits.remove({ start: 4, end: 5 });
     edits.remove({ start: 6, end: 7 });
-    expect(applyEdits(source, edits.edits)).toBe('a\n  \nd');
+    expect(applyEdits(source, edits.edits)).toBe('a\nd');
   });
 
   it('removes a comment after a node that starts its line, and keeps one after a node that shares it', () => {
@@ -55,6 +74,62 @@ describe('createEdits()', () => {
     const sharesLine = createEdits(shared);
     sharesLine.remove({ start: 2, end: 3 });
     expect(applyEdits(shared, sharesLine.edits)).toBe('a // about a and b\nc');
+  });
+
+  it.each(['// eslint-disable-next-line x', '/* @ts-expect-error */'])(
+    'keeps a %j after a node that starts its line, since it governs the line after',
+    (directive) => {
+      const source = `a\n  b ${directive}\nc`;
+      const edits = createEdits(source);
+      edits.remove({ start: 4, end: 5 });
+      expect(applyEdits(source, edits.edits)).toBe(`a\n  ${directive}\nc`);
+    },
+  );
+
+  it('keeps the line break and indentation before a node with more after it on its line, which a comment above may end on', () => {
+    const source = 'a // c\n  b />';
+    const edits = createEdits(source);
+    edits.remove({ start: 9, end: 10 });
+    expect(applyEdits(source, edits.edits)).toBe('a // c\n  />');
+  });
+
+  it.each([
+    ['a={1} X Y b={2} />', 'a={1} b={2} />'],
+    ['<F\n  X Y b={2}\n/>', '<F\n  b={2}\n/>'],
+    ['<F a={1}\n  X b={2} />', '<F a={1}\n  b={2} />'],
+    ['<F a X Y />', '<F a />'],
+    ['<F a X>', '<F a>'],
+    ['<F a X Y\n/>', '<F a\n/>'],
+    ['<F\n  X Y\n/>', '<F\n/>'],
+  ])('removes neighbouring nodes from %j, keeping the spacing around them', (source, expected) => {
+    const edits = createEdits(source);
+    for (const name of ['X', 'Y']) {
+      const start = source.search(new RegExp(`(?<=\\s)${name}(?=[\\s/>])`));
+      if (start >= 0) {
+        edits.remove({ start, end: start + 1 });
+      }
+    }
+    expect(applyEdits(source, edits.edits)).toBe(expected);
+  });
+
+  it('says whether a removed node’s line goes, counting a node removed beside it on that line', () => {
+    const edits = createEdits('<F\n  X Y\n  b\n/>');
+    edits.remove({ start: 5, end: 6 });
+    expect(edits.takesLine({ start: 5, end: 6 })).toBe(false);
+    edits.remove({ start: 7, end: 8 });
+    expect(edits.takesLine({ start: 5, end: 6 })).toBe(true);
+    expect(edits.takesLine({ start: 11, end: 12 })).toBe(false);
+  });
+
+  it.each([
+    ['LF', '\n'],
+    ['CRLF', '\r\n'],
+  ])('puts a sibling after a node that follows a blank line without repeating the blank line (%s)', (_, eol) => {
+    const source = `{${eol}  a: 1,${eol}${eol}  b: 2,${eol}}`;
+    const start = source.indexOf('b');
+    const edits = createEdits(source);
+    edits.insertSiblingAfter({ start, end: start + 4 }, 'c: 3', ',');
+    expect(applyEdits(source, edits.edits)).toBe(`{${eol}  a: 1,${eol}${eol}  b: 2,${eol}  c: 3,${eol}}`);
   });
 
   it('rejects a node with no offsets', () => {
