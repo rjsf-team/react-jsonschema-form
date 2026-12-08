@@ -862,6 +862,28 @@ describe('optionsList()', () => {
       };
       expect(optionsList(schema)?.map(({ value }) => value)).toEqual(['a', undefined, 'd', 'f']);
     });
+    it.each([
+      ['a discriminator', { discriminator: { propertyName: 'k' } }, undefined],
+      ['a ui:optionsSchemaSelector', {}, { 'ui:optionsSchemaSelector': 'k' }],
+    ] satisfies [string, RJSFSchema, UiSchema | undefined][])(
+      'should label an untitled constant option that declares the property of %s without pinning it by its constant (#6092)',
+      (_, selector, uiSchema) => {
+        const schema: RJSFSchema = {
+          ...selector,
+          oneOf: [
+            { const: { k: 'a' }, properties: { k: { type: 'string' } } },
+            { const: { k: 'b' }, properties: { k: { type: 'string', title: 'B' } } },
+          ],
+        };
+        expect(optionsList(schema, uiSchema)?.map(({ label, value }) => [label, value])).toEqual([
+          ['{"k":"a"}', undefined],
+          ['B', undefined],
+        ]);
+        const fallbackLabel = vi.fn(() => 'fallback');
+        expect(optionsList(schema, uiSchema, fallbackLabel)?.[0].label).toBe('fallback');
+        expect(fallbackLabel.mock.calls).toEqual([[{ k: 'a' }]]);
+      },
+    );
   });
   describe('ui:enumOrder on constant anyOf and oneOf options (#4298)', () => {
     it('should reorder constant anyOf options, keeping the ui:title each takes from its schema position', () => {
