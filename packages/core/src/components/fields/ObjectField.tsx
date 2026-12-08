@@ -34,6 +34,7 @@ import {
   orderProperties,
   shouldRenderOptionalField,
   fieldPathToList,
+  toConstantOptions,
   toFieldPath,
   fieldPathToId,
   renderedOptionsUiSchema,
@@ -65,7 +66,6 @@ import { additionalPropertyRemoval, EMPTY_UI_SCHEMA } from '../constants.ts';
 import FormDataContext from '../FormDataContext.ts';
 import AdditionalEntryContext from './AdditionalEntryContext.ts';
 import {
-  constantValued,
   declaresProperty,
   getContainerErrorProps,
   getContainerHeading,
@@ -753,7 +753,7 @@ export default function ObjectField<
       let firstOption: EnumOptionsType<S> | undefined;
       if (isConstantSelect<S>(resolvedKeySchema)) {
         const enabledOptions = (
-          constantValued<S>(optionsList<T, S, F>(resolvedKeySchema, resolvedKeyUiSchema)) ?? []
+          toConstantOptions<S>(optionsList<T, S, F>(resolvedKeySchema, resolvedKeyUiSchema)) ?? []
         ).filter((option) => !enumOptionsIsDisabled(option.value, enumDisabled));
         const zeroValue = getDefaultValue<T, S, F>(translateString, type);
         firstOption = enabledOptions.some((option) => deepEquals(option.value, zeroValue))

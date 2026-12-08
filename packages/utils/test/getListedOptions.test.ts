@@ -1,0 +1,142 @@
+import { createSchemaUtils, getListedOptions } from '../src/index.ts';
+import type { RJSFSchema } from '../src/index.ts';
+import { whenB } from './schema/getListedOptionsParityTest.ts';
+import { miniValidator } from './schema/graph/miniValidator.ts';
+
+/** Each option's value and whether it is listed, read from `written` the way `StringField` reads it: the options from
+ * `written` resolved without its `if`
+ */
+function listing(written: RJSFSchema, rootSchema: RJSFSchema = written) {
+  const schemaUtils = createSchemaUtils({ validator: miniValidator() }, rootSchema);
+  const base = schemaUtils.retrieveSchema({ ...written, if: undefined });
+  return getListedOptions(written, base, {}, schemaUtils)?.map(({ option, listed }) => [option.value, listed]);
+}
+
+describe('getListedOptions()', () => {
+  it('returns undefined for a schema offering no constants', () => {
+    expect(listing({ type: 'string', if: { const: 'a' }, then: { minLength: 1 } })).toBeUndefined();
+  });
+  it('lists every option a branch rules out by no keyword it reads', () => {
+    expect(listing(whenB({ minLength: 5 }))).toEqual([
+      ['a', true],
+      ['b', true],
+      ['c', true],
+    ]);
+  });
+  it("leaves out an option its own branch's enum doesn't list, though the branch of another value lists it", () => {
+    const written: RJSFSchema = {
+      type: 'string',
+      enum: ['a', 'b', 'c'],
+      if: { enum: ['a', 'b'] },
+      then: { enum: ['a'] },
+    };
+    expect(listing(written)).toEqual([
+      ['a', true],
+      ['b', false],
+      ['c', true],
+    ]);
+  });
+  it.each<[string, RJSFSchema | boolean, RJSFSchema?]>([
+    ['an anyOf of constants narrowing the oneOf', { anyOf: [{ const: 'a' }, { const: 'c' }] }],
+    [
+      'a lone $ref among its options, read as its definition',
+      { anyOf: [{ $ref: '#/definitions/A' }] },
+      { definitions: { A: { const: 'a' } } },
+    ],
+    ['another const', { const: 'a' }],
+    ['false', false],
+  ])('leaves out an option its own branch rules out by %s', (_, then, root) => {
+    const written = whenB(then);
+    expect(listing(written, { ...written, ...root })).toEqual([
+      ['a', true],
+      ['b', false],
+      ['c', true],
+    ]);
+  });
+  it.each<[string, RJSFSchema]>([
+    ['one that is no constant', { minLength: 1 }],
+    ['a $ref naming no definition', { $ref: '#/definitions/Missing' }],
+  ])('rules nothing out by a branch whose options hold %s', (_, other) => {
+    expect(listing(whenB({ anyOf: [{ const: 'a' }, other] }))).toEqual([
+      ['a', true],
+      ['b', true],
+      ['c', true],
+    ]);
+  });
+  it.each<[string, RJSFSchema]>([
+    ['a const', { not: { const: 'b' } }],
+    ['an enum', { not: { enum: ['b', 'c'] } }],
+    ['an anyOf of constants', { not: { anyOf: [{ const: 'c' }, { enum: ['b'] }] } }],
+    ['true', { not: true }],
+    ['an anyOf one of whose options names it', { not: { anyOf: [{ minLength: 5 }, { const: 'b' }] } }],
+  ])("leaves out an option its branch's not names by %s", (_, then) => {
+    expect(listing(whenB(then))).toContainEqual(['b', false]);
+  });
+  it.each<[string, RJSFSchema]>([
+    ['another keyword beside its const', { not: { const: 'b', minLength: 5 } }],
+    // Not a valid schema, which the evaluator reads as naming no value
+    ['a keyword that is not a list', { not: { enum: 'b' } } as unknown as RJSFSchema],
+  ])("lists an option its branch's not holds %s for", (_, then) => {
+    expect(listing(whenB(then))).toContainEqual(['b', true]);
+  });
+  it('reads a not of its own apart from the branches, leaving out the option it names', () => {
+    expect(listing(whenB({ minLength: 1 }, { not: { const: 'c' } }))).toEqual([
+      ['a', true],
+      ['b', true],
+      ['c', false],
+    ]);
+  });
+  it('reads the not of a schema written as a lone $ref from its definition', () => {
+    const written: RJSFSchema = { $ref: '#/definitions/S' };
+    const rootSchema: RJSFSchema = { definitions: { S: whenB({ minLength: 1 }, { not: { const: 'c' } }) } };
+    expect(listing(written, rootSchema)).toContainEqual(['c', false]);
+  });
+  it('compares object constants by value', () => {
+    const written: RJSFSchema = {
+      type: 'object',
+      enum: [{ k: 'a' }, { k: 'b' }, { k: 'c' }],
+      if: { properties: { k: { enum: ['a', 'b'] } } },
+      then: { enum: [{ k: 'a' }, { k: 'b' }], not: { enum: [{ k: 'b' }] } },
+    };
+    expect(listing(written)).toEqual([
+      [{ k: 'a' }, true],
+      [{ k: 'b' }, false],
+      [{ k: 'c' }, true],
+    ]);
+  });
+  describe('a $ref in a not', () => {
+    // An `ajv-draft-04` id, which `RJSFSchema` doesn't declare
+    const draft04Id = { type: 'string', id: 'x' } as RJSFSchema;
+    const definitions = { B: { const: 'b' }, ToB: { $ref: '#/definitions/B' }, Self: { $ref: '#/definitions/Self' } };
+    it('follows a chain of lone $refs to the definition naming the value', () => {
+      const written = whenB({ not: { $ref: '#/definitions/ToB' } });
+      expect(listing(written, { ...written, definitions })).toContainEqual(['b', false]);
+    });
+    it('reads an escaped pointer', () => {
+      const written = whenB({ not: { $ref: '#/definitions/a~1b~0c' } });
+      expect(listing(written, { ...written, definitions: { 'a/b~c': { const: 'b' } } })).toContainEqual(['b', false]);
+    });
+    it.each([
+      ['a definition holding a $ref to itself', '#/definitions/Self'],
+      ['a pointer that is percent-encoded', '#/definitions/%42'],
+      ['a pointer that is not local', 'other.json#/definitions/B'],
+      ['a pointer naming no definition', '#/definitions/Missing'],
+    ])('reads %s as naming no value', (_, $ref) => {
+      const written = whenB({ not: { $ref } });
+      expect(listing(written, { ...written, definitions })).toContainEqual(['b', true]);
+    });
+    it.each<[string, RJSFSchema]>([
+      ['$id', { $defs: { X: { $id: 'https://example.com/x' } } }],
+      ['id', { $defs: { X: draft04Id } }],
+      ['$id on a property named like a keyword holding values', { properties: { const: { $id: 'x' } } }],
+    ])('follows none below a nested %s, which a lookup on the root cannot resolve against', (_, nested) => {
+      const written = whenB({ not: { $ref: '#/definitions/B' } });
+      expect(listing(written, { ...written, ...nested, definitions })).toContainEqual(['b', true]);
+    });
+    it('still follows one where the $id is only inside a value', () => {
+      const written = whenB({ not: { $ref: '#/definitions/B' } });
+      const rootSchema: RJSFSchema = { ...written, definitions, default: { $id: 'x' }, examples: [{ id: 'y' }] };
+      expect(listing(written, rootSchema)).toContainEqual(['b', false]);
+    });
+  });
+});

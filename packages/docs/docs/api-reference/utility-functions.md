@@ -1560,6 +1560,23 @@ A widget that draws its own label draws it under this id, so the label and the `
 
 - string: The id of the field's label
 
+### getListedOptions\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+
+Reads the constant options of `base` and whether each is listed: whether `written`, resolved with that option as its value, still offers it.
+A select offers each option the branch its own value takes allows, rather than those of the branch the current value takes.
+It lists every option the validator accepts, but reads only `const`, `enum`, `not`, an `anyOf`/`oneOf` of constants, a lone `$ref` and a `false` branch, so an option another keyword, such as `pattern` or `minLength`, rejects is still listed.
+
+#### Parameters
+
+- written: S - The schema as written, before its conditions are resolved for any value
+- base: S - `written` resolved with no data, or without its `if`, which the options are read from
+- uiSchema: UiSchema&lt;T, S, F> - The uiSchema labelling the options, its entries ordered against `base`
+- schemaUtils: Pick&lt;SchemaUtilsType&lt;T, S, F>, 'getRootSchema' | 'retrieveSchema'> - The `SchemaUtils` that resolves `written` for each option's value
+
+#### Returns
+
+- \{ option: EnumOptionsType&lt;S>, listed: boolean }[] | undefined: Each option with whether it is listed, or `undefined` when `base` offers no constants
+
 ### getMatchingPatternProperties\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the subset of a schema's `patternProperties` specifications whose patterns match the given `key`.
@@ -3557,6 +3574,19 @@ Otherwise, throws an error.
 #### Throws
 
 - Error when the schema does not have a constant value
+
+### toConstantOptions\<S extends StrictRJSFSchema = RJSFSchema>()
+
+Values each option of a select by its own constant, which is what the select stores.
+`optionsList()` values a constant declaring the property a discriminator or `ui:optionsSchemaSelector` names by that property instead, which the schema doesn't accept as the field's value.
+
+#### Parameters
+
+- options: EnumOptionsType&lt;S>[] | undefined - The options `optionsList()` read
+
+#### Returns
+
+- EnumOptionsType&lt;S>[] | undefined: The options, each valued by its constant, or `undefined` when there is no list or one isn't a constant
 
 ### toErrorList\<T = unknown>()
 

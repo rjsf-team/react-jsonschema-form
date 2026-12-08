@@ -70,6 +70,7 @@ import getGroupLabelling from './getGroupLabelling.ts';
 import getInheritedOptionUiSchema from './getInheritedOptionUiSchema.ts';
 import getItemUiSchemaForItem from './getItemUiSchemaForItem.ts';
 import getLabelId from './getLabelId.ts';
+import getListedOptions from './getListedOptions.ts';
 import getOptionSelectorSchema from './getOptionSelectorSchema.ts';
 import getOptionSelectorValue from './getOptionSelectorValue.ts';
 import getOptionUiSchema, { selectOptionUiSchema, withoutFieldOptions } from './getOptionUiSchema.ts';
@@ -206,6 +207,7 @@ import templateLabelFor from './templateLabelFor.ts';
 import templateMarksRequired from './templateMarksRequired.ts';
 import titleDrawsOptionalDataControl from './titleDrawsOptionalDataControl.ts';
 import toConstant from './toConstant.ts';
+import toConstantOptions from './toConstantOptions.ts';
 import toErrorList from './toErrorList.ts';
 import toErrorSchema from './toErrorSchema.ts';
 import toInputValue from './toInputValue.ts';
@@ -459,6 +461,7 @@ export {
   getItemUiSchemaForItem,
   getItemsUiSchemaKey,
   getLabelId,
+  getListedOptions,
   getMatchingPatternProperties,
   getOptionalDataControlsType,
   getOptionSelectorSchema,
@@ -559,6 +562,7 @@ export {
   titleDrawsOptionalDataControl,
   titleId,
   toConstant,
+  toConstantOptions,
   toErrorList,
   toErrorSchema,
   numericWidgetStoresString,
