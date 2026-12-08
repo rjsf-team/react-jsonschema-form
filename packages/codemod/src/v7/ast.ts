@@ -40,7 +40,7 @@ export function unwrap(j: JSCodeshift, node: ASTNode): ASTNode {
  * Gives a value as written, or the object or list literal the variable it names is declared with in scope, for a walk
  * that holds nodes rather than paths
  */
-export function createResolve(j: JSCodeshift, root: Collection) {
+export function createResolve(j: JSCodeshift, root: Collection): (node: ASTNode) => ASTNode {
   const identifiers = new Map(
     root
       .find(j.Identifier)
