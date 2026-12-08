@@ -842,6 +842,18 @@ describe('ui-schema', () => {
     });
 
     it.each([
+      [`'ui:options': { field: 'LayoutGridField' }, 'ui:field': 'Other'`, 0],
+      [`'ui:field': 'LayoutGridField', 'ui:field': 'Other'`, 0],
+      [`'ui:field': 'LayoutGridField', 'ui:options': { field: 'LayoutGridField' }`, 1],
+    ])('reads only the field v7 renders, once: %s', (properties, count) => {
+      const source = `${UTILS}const uiSchema = { ${properties} };\n`;
+      const { entries } = transformSource(source, { file: 'uiSchema.tsx', only: ['ui-schema'], theme: 'core' });
+      expect(entries.filter(({ slug }) => slug === 'layout-grid-without-layout-or-field-renders-nothing')).toHaveLength(
+        count,
+      );
+    });
+
+    it.each([
       [
         'a yearsRange before 100',
         'yearsRange: [50, 2030]',

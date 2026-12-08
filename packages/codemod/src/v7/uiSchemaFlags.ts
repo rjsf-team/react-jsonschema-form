@@ -544,10 +544,16 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
       anyOption(option, node);
       fieldOption(option, node);
     }
-    // `ui:field` on the uiSchema, or `field` in its `ui:options`
+    // `ui:field` on the uiSchema, or `field` in its `ui:options`, which the move makes one where no `ui:field` is beside
+    // it; v7 reads only `ui:field`, and of a key written twice JS keeps the last
     const fieldOwner: unknown =
       key === 'ui:field' ? owner : container === 'ui:options' && key === 'field' && holderOf(path)?.parent?.node;
-    if (j.ObjectExpression.check(fieldOwner) && literal(node.value)?.value === 'LayoutGridField') {
+    if (
+      j.ObjectExpression.check(fieldOwner) &&
+      lastProperty(owner, key) === node &&
+      (key === 'ui:field' || !lastProperty(fieldOwner, 'ui:field')) &&
+      literal(node.value)?.value === 'LayoutGridField'
+    ) {
       layoutGrid(fieldOwner, node);
     } else if (GRID_KEYS.has(key)) {
       // An element built in a variable is followed as a cell is, and checked once
