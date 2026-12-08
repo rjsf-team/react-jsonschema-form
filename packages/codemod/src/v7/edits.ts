@@ -159,8 +159,13 @@ export function createEdits(source: string) {
           } else if (first > 0) {
             const [, previous] = rangeOf(items[first - 1]);
             const line = COMMA_ENDING_LINE.exec(source.slice(previous))?.[0];
-            if (line) {
-              removeRange(previous + line.length, end + trailingComma + comment);
+            const after = end + trailingComma + comment;
+            const rest = /^[ \t]*/.exec(source.slice(after))?.[0] ?? '';
+            // A closing bracket on the run's line keeps the line break before it, out of the kept line's comment
+            if (line && !/^(?:\r?\n|$)/.test(source.slice(after + rest.length))) {
+              removeRange(start, after + rest.length);
+            } else if (line) {
+              removeRange(previous + line.length, after);
             } else {
               removeRange(previous, end);
             }

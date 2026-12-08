@@ -215,6 +215,17 @@ describe('createEdits()', () => {
     expect(applyEdits(source, edits.edits)).toBe('{\n  a: 1,\n}');
   });
 
+  it('keeps the line break before a closing brace on the last removed item’s line, out of a comment before it', () => {
+    const source = '{\n  a: 1, // about a\n  b: 2 }';
+    const items = [
+      { start: 4, end: 8 },
+      { start: 23, end: 27 },
+    ];
+    const edits = createEdits(source);
+    edits.removeItems(items, new Set([items[1]]));
+    expect(applyEdits(source, edits.edits)).toBe('{\n  a: 1, // about a\n  }');
+  });
+
   it.each([
     ['{\n  a: 1,\n}', 4, 8],
     ['{ a: 1 }', 2, 6],

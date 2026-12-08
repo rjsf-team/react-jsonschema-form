@@ -202,6 +202,38 @@ describe('ui-schema', () => {
       expect(fix(source)).toEqual({ output: source, entries: [`flagged ${MOVE_OUT} 2`] });
     });
 
+    it.each([
+      ['in a map()', `names.map((name) => ({ name, 'ui:options': { field: 'F' } }))`],
+      ['spread from a list', `[...cells]`],
+    ])('reports ui:options in a grid cell %s, whose name may be a field’s, as possible', (_, row) => {
+      const source = `${UTILS}const cells = [{ name: NAME, 'ui:options': { field: 'F' } }];\nconst uiSchema = { 'ui:row': ${row} };\n`;
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries.length).toBeGreaterThan(0);
+      expect(entries.every((entry) => entry.startsWith(`possible ${MOVE_OUT}`))).toBe(true);
+    });
+
+    it.each([
+      ['a string', `'a'`],
+      ['a template literal', '`a`'],
+    ])('flags ui:options in a cell built apart, whose name is %s', (_, name) => {
+      const source = `${UTILS}export const cell = { name: ${name}, 'ui:options': { field: 'F' } };\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [`flagged ${MOVE_OUT} 2`] });
+    });
+
+    it('reports ui:options beside a name entry built by a call or an import as possible', () => {
+      const source = `${UTILS}import { nameUi } from './nameUi';\nconst a = { name: makeNameUi(), 'ui:options': { field: 'F' } };\nconst b = { name: nameUi, 'ui:options': { field: 'F' } };\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [`possible ${MOVE_OUT} 3`, `possible ${MOVE_OUT} 4`] });
+    });
+
+    it('moves them beside a name entry built in a variable, which is a uiSchema', () => {
+      expect(
+        fix(
+          `${UTILS}const nameUi = { 'ui:title': 'A' };\nconst uiSchema = { name: nameUi, 'ui:options': { field: 'F' } };\n`,
+        ).output,
+      ).toBe(`${UTILS}const nameUi = { 'ui:title': 'A' };\nconst uiSchema = { name: nameUi, 'ui:field': 'F' };\n`);
+    });
+
     it('flags ui:options in a grid cell built in a variable whose name another function declares too', () => {
       const source = `${UTILS}function f() {\n  const cell = { name: NAME, 'ui:options': { field: 'F' } };\n  return { 'ui:row': [cell] };\n}\nfunction g() {\n  const cell = 1;\n}\n`;
       expect(fix(source)).toEqual({ output: source, entries: [`flagged ${MOVE_OUT} 3`] });
@@ -320,6 +352,36 @@ describe('ui-schema', () => {
       expect(entries).toEqual([`fixed ${SPAN} 2`, `flagged ${MOVE_OUT} 2`]);
     });
 
+    it.each([
+      ['spread into props', `const col = { className: 'col-xs-4' };\nconst el = <div {...col} />;`],
+      ['reassigned', `let col = { className: 'col-xs-4' };\ncol = other;`],
+      ['exported', `export const col = { className: 'col-xs-4' };`],
+    ])('flags a column built in a variable %s, which the rewrite would reach too', (_, declared) => {
+      const source = `${UTILS}${declared}\nconst uiSchema = { 'ui:col': col };\n`;
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries).toEqual([`flagged ${SPAN} 2`]);
+    });
+
+    it.each([
+      ['an object method', 'const o = { col() {} };'],
+      ['a class member', 'class C { col = 1; }'],
+      ['an interface member', 'interface P { col: number }'],
+      ['a member access', 'const n = a.col ?? b?.col;'],
+    ])('rewrites a column built in a variable whose name is %s’s too', (_, other) => {
+      expect(
+        fix(`${UTILS}const col = { className: 'col-xs-4' };\nconst uiSchema = { 'ui:col': col };\n${other}\n`),
+      ).toEqual({
+        output: `${UTILS}const col = { span: 4 };\nconst uiSchema = { 'ui:col': col };\n${other}\n`,
+        entries: [`fixed ${SPAN} 2`],
+      });
+    });
+
+    it('flags a Mantine gutter in a variable used outside the grid too', () => {
+      const source = `${UTILS}const row = { gutter: 'md' };\nconst uiSchema = { 'ui:row': row };\nconsole.log(row);\n`;
+      expect(fix(source, 'mantine')).toEqual({ output: source, entries: [`flagged ${GUTTER} 2`] });
+    });
+
     it('rewrites a column class written with as const', () => {
       expect(fix(`${UTILS}const uiSchema = { 'ui:col': { className: 'col-xs-4' as const } };\n`).output).toBe(
         `${UTILS}const uiSchema = { 'ui:col': { span: 4 as const } };\n`,
@@ -410,9 +472,11 @@ describe('ui-schema', () => {
       ['a destructured', 'items: ({ label }: Row) => ({})'],
       ['a cast function’s', 'items: ((item: Row) => ({})) as never'],
       ['a union’s without undefined', 'items: (item: Row | null) => ({})'],
+      ['a looping alias’s', 'items: (item: Loop) => ({})'],
+      ['an alias’s without undefined', 'items: (item: Plain) => ({})'],
     ])('flags %s item annotated without undefined', (_, property) => {
-      const source = `${UTILS}const uiSchema: UiSchema = {\n  ${property},\n};\n`;
-      expect(fix(source)).toEqual({ output: source, entries: [`flagged ${ITEMS} 3`] });
+      const source = `${UTILS}type Loop = Loop2;\ntype Loop2 = Loop;\ntype Plain = Row | null;\nconst uiSchema: UiSchema = {\n  ${property},\n};\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [`flagged ${ITEMS} 6`] });
     });
 
     it.each([
@@ -422,8 +486,14 @@ describe('ui-schema', () => {
       ['given a default', 'items: (item: Row = { label: "" }) => ({})'],
       ['annotated unknown', 'items: (item: unknown) => ({})'],
       ['not a function’s', "items: { 'ui:widget': 'text' }"],
+      ['annotated with a local alias holding undefined', 'items: (item: Maybe<Row>) => ({})'],
+      ['annotated with a local alias of one holding undefined', 'items: (item: MaybeRow) => ({})'],
+      ['annotated with a union holding an alias of undefined', 'items: (item: Row | Nil) => ({})'],
+      ['optional after a this parameter', 'items: function (this: Ctx, item?: Row) {\n    return {};\n  }'],
+      ['annotated with a parenthesized union holding undefined', 'items: (item: (Row | undefined)) => ({})'],
+      ['annotated with a long chain of aliases to undefined', 'items: (item: A1) => ({})'],
     ])('leaves an item %s', (_, property) => {
-      const source = `${UTILS}const uiSchema: UiSchema = {\n  ${property},\n};\n`;
+      const source = `${UTILS}type Maybe<T> = T | undefined;\ntype MaybeRow = Maybe<Row>;\ntype Nil = undefined;\ntype A1 = A2;\ntype A2 = A3;\ntype A3 = A4;\ntype A4 = A5;\ntype A5 = Row | (undefined);\nconst uiSchema: UiSchema = {\n  ${property},\n};\n`;
       expect(fix(source)).toEqual({ output: source, entries: [] });
     });
   });

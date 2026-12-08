@@ -247,9 +247,11 @@ describe('form-props', () => {
     });
 
     it('leaves a colSpan keyed only by types alone', () => {
-      expect(statuses(`${ANTD}<Form formContext={{ colSpan: { string: 8, 'boolean': 4, object: 24 } }} />;\n`)).toEqual(
-        [],
-      );
+      expect(
+        statuses(
+          `${ANTD}<Form formContext={{ colSpan: { string: 8, 'boolean': 4, ['number']: 6, object: 24 } }} />;\n`,
+        ),
+      ).toEqual([]);
     });
 
     it('leaves both alone in a file that neither imports @rjsf/antd nor runs under its theme', () => {

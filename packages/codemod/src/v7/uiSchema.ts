@@ -1,4 +1,4 @@
-import type { ASTNode, ObjectExpression, ObjectProperty } from 'jscodeshift';
+import type { ASTNode, ASTPath, ObjectExpression, ObjectProperty } from 'jscodeshift';
 
 import { bindingOf, isCallOf, keyOf } from './ast.ts';
 import { rangeOf } from './edits.ts';
@@ -18,6 +18,7 @@ const MOVED = new Set(['field', 'fieldReplacesAnyOrOneOf']);
 const ROOT_ONLY = new Set(['definitions', 'globalOptions']);
 const GRID = new Set(['ui:row', 'ui:col', 'ui:columns']);
 const CONDITION = 'ui:condition';
+const SHARED = 'the variable it is in is used outside the layout grid too, which the rewrite would change as well';
 
 /**
  * Rewrites the uiSchema keys whose meaning v7 changed in object literals, in a file that imports from `@rjsf`. Which
@@ -69,13 +70,33 @@ export const uiSchema: Transform = {
       }
       const { optional, typeAnnotation } = param as { optional?: boolean; typeAnnotation?: unknown };
       const type = j.TSTypeAnnotation.check(typeAnnotation) ? typeAnnotation.typeAnnotation : undefined;
-      const types = j.TSUnionType.check(type) ? type.types : [type];
-      const takesUndefined = (member: unknown) =>
-        j.TSUndefinedKeyword.check(member) ||
-        j.TSVoidKeyword.check(member) ||
-        j.TSAnyKeyword.check(member) ||
-        j.TSUnknownKeyword.check(member);
-      return !optional && type !== undefined && !types.some(takesUndefined);
+      return !optional && type !== undefined && !takesUndefined(type);
+    };
+    /** The type aliases declared in the file, by name; one imported or declared as an interface can't be read */
+    const aliases = new Map(
+      root
+        .find(j.TSTypeAliasDeclaration)
+        .nodes()
+        .map((alias) => [alias.id.name, alias.typeAnnotation]),
+    );
+    /** Whether a type holds `undefined`, through parentheses, unions and the file's aliases; `seen` stops `type A = B; type B = A` */
+    const takesUndefined = (type: unknown, seen = new Set<string>()): boolean => {
+      if (j.TSParenthesizedType.check(type)) {
+        return takesUndefined(type.typeAnnotation, seen);
+      }
+      if (j.TSUnionType.check(type)) {
+        return type.types.some((member) => takesUndefined(member, seen));
+      }
+      if (j.TSTypeReference.check(type) && j.Identifier.check(type.typeName) && !seen.has(type.typeName.name)) {
+        const { name } = type.typeName;
+        return takesUndefined(aliases.get(name), new Set([...seen, name]));
+      }
+      return (
+        j.TSUndefinedKeyword.check(type) ||
+        j.TSVoidKeyword.check(type) ||
+        j.TSAnyKeyword.check(type) ||
+        j.TSUnknownKeyword.check(type)
+      );
     };
 
     /** Whether a node's text holds a comment outside the given nodes inside it, which are kept */
@@ -98,7 +119,13 @@ export const uiSchema: Transform = {
       };
     };
 
-    const moveOut = (owner: ObjectExpression, options: ObjectProperty, value: ObjectExpression, inGrid: boolean) => {
+    const moveOut = (
+      owner: ObjectExpression,
+      options: ObjectProperty,
+      value: ObjectExpression,
+      inGrid: boolean,
+      mayBeCell: boolean,
+    ) => {
       const properties = propertiesOf(value);
       for (const { property, key } of properties) {
         if (key && ROOT_ONLY.has(key)) {
@@ -112,6 +139,12 @@ export const uiSchema: Transform = {
       if (inGrid) {
         const note = 'a layout grid cell or element doesn’t read `ui:field`; set it in the field’s own uiSchema';
         flag(MOVE_OUT, options, note);
+        return;
+      }
+      if (mayBeCell) {
+        const note =
+          'its `name` may make it a layout grid cell, which doesn’t read `ui:field`; otherwise move these to `ui:` keys beside it';
+        report({ slug: MOVE_OUT, status: 'possible', node: options, note });
         return;
       }
       const twice = moved.find(({ key }, index) => moved.findIndex((other) => other.key === key) !== index);
@@ -185,7 +218,7 @@ export const uiSchema: Transform = {
       }
     };
 
-    const gutter = (element: ObjectExpression) => {
+    const gutter = (element: ObjectExpression, shared: boolean) => {
       const properties = propertiesOf(element);
       const found = properties.findLast(({ key }) => key === 'gutter');
       if (!found || (theme !== 'mantine' && theme !== null)) {
@@ -216,6 +249,10 @@ export const uiSchema: Transform = {
         flag(GUTTER, property, 'a method has no value to move');
         return;
       }
+      if (shared) {
+        flag(GUTTER, property, SHARED);
+        return;
+      }
       if (property.shorthand) {
         edits.replace(property, `gap: ${edits.text(property.value)}`);
       } else {
@@ -228,7 +265,7 @@ export const uiSchema: Transform = {
      * Core's grid takes a column's width as `span` and adds its own row class, where v6's took Bootstrap 3 classes.
      * `ui:columns` hands its properties to each of its columns, so it is sized as a `ui:col` is.
      */
-    const bootstrapClasses = (element: ObjectExpression, grid: string) => {
+    const bootstrapClasses = (element: ObjectExpression, grid: string, shared: boolean) => {
       if (theme !== 'core' && theme !== null) {
         return;
       }
@@ -299,6 +336,10 @@ export const uiSchema: Transform = {
         flag(SPAN, property, 'a comment beside it would be lost');
         return;
       }
+      if (shared) {
+        flag(SPAN, property, SHARED);
+        return;
+      }
       if (isColumn) {
         // Key and value apart, so a comment between them stays
         edits.replace(property.key, keyLike(property, 'span'));
@@ -330,6 +371,41 @@ export const uiSchema: Transform = {
           ? unwrap(declarator.init)
           : undefined;
       return j.ObjectExpression.check(init) || j.ArrayExpression.check(init) ? init : value;
+    };
+    /** Whether an identifier is a grid key's value, through type assertions */
+    const isGridValue = (path: ASTPath) => {
+      let at = path;
+      while (at.parent && unwrap(at.parent.node) === path.node) {
+        at = at.parent;
+      }
+      const holder: unknown = at.parent?.node;
+      const key = keyOf(j, holder);
+      return j.ObjectProperty.check(holder) && holder.value === at.node && key !== undefined && GRID.has(key);
+    };
+    /** Whether a grid element built in a variable is exported or reached other than as a grid value, where a rewrite lands too */
+    const usedElsewhere = (written: ASTNode) => {
+      const value = unwrap(written);
+      const at = j.Identifier.check(value) ? identifiers.get(value) : undefined;
+      const binding = at && bindingOf(j, at, at.node.name);
+      if (!at || !binding) {
+        return false;
+      }
+      const { name } = at.node;
+      if (j.ExportNamedDeclaration.check(binding.parent?.parent?.parent?.node)) {
+        return true;
+      }
+      return [...identifiers.values()].some((path) => {
+        // A key of an object, class or interface member, or a member access's property, names no variable
+        const holder = path.parent?.node as { computed?: boolean } | undefined;
+        const isName = (path.name === 'key' || path.name === 'property') && !holder?.computed;
+        return (
+          path.node.name === name &&
+          path !== binding &&
+          !isName &&
+          bindingOf(j, path, name) === binding &&
+          !isGridValue(path)
+        );
+      });
     };
     /** The grid elements and cells, found before any `ui:options`, since a cell built in a variable may come first */
     const gridObjects = new Set<unknown>();
@@ -382,8 +458,9 @@ export const uiSchema: Transform = {
           gridObjects.add(value);
           // A condition's own `field` names the field it tests, so only its children are cells
           if (key !== CONDITION) {
-            gutter(value);
-            bootstrapClasses(value, key);
+            const shared = usedElsewhere(written);
+            gutter(value, shared);
+            bootstrapClasses(value, key, shared);
           }
           const children = propertiesOf(value).find(({ key: inner }) => inner === 'children');
           if (j.ObjectProperty.check(children?.property)) {
@@ -403,14 +480,14 @@ export const uiSchema: Transform = {
               'the spread result may hold `field` and `fieldReplacesAnyOrOneOf`, which a typed `ui:options` rejects';
             flag(TYPED, spread, note);
           }
-          // A string `name` gives a cell built apart away, since a uiSchema's `name` entry is an object
-          const named = propertiesOf(owner).some(
-            ({ property, key: inner }) =>
-              inner === 'name' &&
-              j.ObjectProperty.check(property) &&
-              (j.StringLiteral.check(unwrap(property.value)) || j.TemplateLiteral.check(unwrap(property.value))),
+          // A string `name` gives a cell built apart away, since a uiSchema's `name` entry is an object; a `name` built
+          // elsewhere, such as a `map()`'s parameter or a call, may be either
+          const names = propertiesOf(owner).flatMap(({ property, key: inner }) =>
+            inner === 'name' && j.ObjectProperty.check(property) ? [resolve(property.value)] : [],
           );
-          moveOut(owner, node, value, gridObjects.has(owner) || holdsGridKey(owner) || named);
+          const named = names.some((name) => j.StringLiteral.check(name) || j.TemplateLiteral.check(name));
+          const mayBeCell = names.some((name) => !j.ObjectExpression.check(name));
+          moveOut(owner, node, value, gridObjects.has(owner) || holdsGridKey(owner) || named, mayBeCell);
         } else if (isCallOf(j, value, getUiOptionsCalls)) {
           flag(
             TYPED,
@@ -428,7 +505,10 @@ export const uiSchema: Transform = {
         .filter((method) => keyOf(j, method) === 'items'),
     ];
     for (const itemsFunction of itemsFunctions) {
-      const [item] = j.Function.check(itemsFunction) ? itemsFunction.params : [];
+      // A `this` parameter is a type annotation, not the item
+      const [item] = j.Function.check(itemsFunction)
+        ? itemsFunction.params.filter((param) => !(j.Identifier.check(param) && param.name === 'this'))
+        : [];
       if (leavesOutUndefined(item)) {
         const note = 'RJSF passes `undefined` for a new row or a multi-select; add `| undefined` and guard its reads';
         flag(ITEMS, item, note);

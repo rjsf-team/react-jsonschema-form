@@ -1,6 +1,6 @@
 import type { ASTNode, ASTPath, JSCodeshift, JSXAttribute, JSXOpeningElement } from 'jscodeshift';
 
-import { nameOf } from './ast.ts';
+import { keyOf, nameOf } from './ast.ts';
 import { DIRECTIVE } from './edits.ts';
 import { classMap, themedFormState } from './formFactories.ts';
 import { HANDLE, formRefs } from './formRefs.ts';
@@ -57,17 +57,6 @@ const TYPE_SPANS = new Set(['array', 'boolean', 'integer', 'null', 'number', 'ob
 const isNumber = (j: JSCodeshift, node: unknown): boolean =>
   j.NumericLiteral.check(node) ||
   (j.ConditionalExpression.check(node) && isNumber(j, node.consequent) && isNumber(j, node.alternate));
-
-/** A key of an object literal, written as a name or a string */
-function keyOf(j: JSCodeshift, node: unknown): string | undefined {
-  if (!j.ObjectProperty.check(node) || node.computed) {
-    return undefined;
-  }
-  if (j.Identifier.check(node.key)) {
-    return node.key.name;
-  }
-  return j.StringLiteral.check(node.key) ? node.key.value : undefined;
-}
 
 /** Whether `at` is the value of a `formContext` attribute or key, through `as` and `satisfies` */
 function isFormContextValue(j: JSCodeshift, at: ASTPath): boolean {
@@ -389,7 +378,8 @@ export const formProps: Transform = {
               return name === undefined || TYPE_SPANS.has(name) ? [] : [`\`${name}\``];
             })
           : undefined;
-        const spread = j.ObjectExpression.check(value) && value.properties.some((property) => !keyOf(j, property));
+        const spread =
+          j.ObjectExpression.check(value) && value.properties.some((property) => keyOf(j, property) === undefined);
         if (widgets === undefined || widgets.length > 0 || spread) {
           const named = widgets?.length
             ? `its ${widgets.join(', ')} ${widgets.length > 1 ? 'entries' : 'entry'}`
