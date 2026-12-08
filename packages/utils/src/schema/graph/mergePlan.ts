@@ -735,8 +735,8 @@ function joinSchemaConstraints(own: unknown, branch: unknown, merged: unknown): 
   }
   const [ownEntries, branchEntries] = [own[ALL_OF_KEY], branch[ALL_OF_KEY]];
   if (Array.isArray(ownEntries) && Array.isArray(branchEntries)) {
-    const entries = branchEntries.filter((entry) => !ownEntries.some((ownEntry) => deepEquals(ownEntry, entry)));
-    Reflect.set(merged, ALL_OF_KEY, [...entries, ...ownEntries]);
+    const ownOnly = ownEntries.filter((ownEntry) => !branchEntries.some((entry) => deepEquals(ownEntry, entry)));
+    Reflect.set(merged, ALL_OF_KEY, [...branchEntries, ...ownOnly]);
   }
   const [ownRequired, branchRequired, mergedRequired] = [own, branch, merged].map(
     (schema) => schema[DEPENDENT_REQUIRED_KEY],

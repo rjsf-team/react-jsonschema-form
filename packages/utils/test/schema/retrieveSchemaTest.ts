@@ -4918,6 +4918,30 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           expect(nested.properties?.c).toMatchObject({ title: 'Branch', default: 2 });
         });
 
+        it('keeps branch allOf entries in written order beside a shared entry', () => {
+          const entryA = () => ({ title: 'A', default: { theme: 'a' } });
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: {
+              k: string,
+              p: { type: 'object', allOf: [entryA()] },
+            },
+            dependencies: {
+              k: {
+                properties: {
+                  p: { allOf: [entryA(), { title: 'B', default: { theme: 'b' } }] },
+                },
+              },
+            },
+          };
+          const context = { validator: testValidator };
+          const retrieved = retrieveSchema(context, schema, schema, { k: '1', p: {} });
+          const nested = retrieveSchema(context, schemaOf(retrieved.properties?.p), {});
+
+          expect(retrieved.properties?.p).toMatchObject({ allOf: [{ title: 'A' }, { title: 'B' }] });
+          expect(nested).toMatchObject({ title: 'A', default: { theme: 'a' } });
+        });
+
         it.each(branchCases)('keeps both nested not schemas of %s', (_, apply, conditionAnswer) => {
           expect(
             propertyOf({ not: { required: ['a'] } }, { not: { required: ['b'] } }, apply, conditionAnswer),
