@@ -742,16 +742,6 @@ function joinSchemaConstraints(own: unknown, branch: unknown, merged: unknown): 
       ...ownEntries.filter((ownEntry) => !branchEntries.some((entry) => deepEquals(ownEntry, entry))),
     ]);
   }
-  const [ownRequired, branchRequired, mergedRequired] = [own, branch, merged].map(
-    (schema) => schema[DEPENDENT_REQUIRED_KEY],
-  );
-  if (isObject(ownRequired) && isObject(branchRequired) && isObject(mergedRequired)) {
-    for (const key of Object.keys(branchRequired).filter((name) => Object.hasOwn(ownRequired, name))) {
-      if (Array.isArray(ownRequired[key]) && Array.isArray(branchRequired[key])) {
-        Reflect.set(mergedRequired, key, union(ownRequired[key], branchRequired[key]));
-      }
-    }
-  }
   const [ownNot, branchNot] = [own[NOT_KEY], branch[NOT_KEY]];
   if (isObject(ownNot) || typeof ownNot === 'boolean') {
     if ((isObject(branchNot) || typeof branchNot === 'boolean') && !deepEquals(ownNot, branchNot)) {
@@ -760,13 +750,23 @@ function joinSchemaConstraints(own: unknown, branch: unknown, merged: unknown): 
       Reflect.set(merged, NOT_KEY, ownNot);
     }
   }
-  for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, ...DEPENDENT_SCHEMA_KEYWORDS]) {
-    const [holders, others, mergedHolders] = [own, branch, merged].map((schema) => schema[keyword]);
-    if (isObject(holders) && isObject(others) && isObject(mergedHolders)) {
+  for (const keyword of [
+    DEPENDENT_REQUIRED_KEY,
+    PROPERTIES_KEY,
+    PATTERN_PROPERTIES_KEY,
+    ...DEPENDENT_SCHEMA_KEYWORDS,
+  ]) {
+    const [holders, others] = [own, branch].map((schema) => schema[keyword]);
+    if (isObject(holders) && isObject(others)) {
+      const mergedHolders = merged[keyword] as Record<string, unknown>;
       for (const key of Object.keys(others).filter((name) => Object.hasOwn(holders, name))) {
-        if (keyword === DEPENDENCIES_KEY && Array.isArray(holders[key]) && Array.isArray(others[key])) {
+        if (
+          (keyword === DEPENDENT_REQUIRED_KEY || keyword === DEPENDENCIES_KEY) &&
+          Array.isArray(holders[key]) &&
+          Array.isArray(others[key])
+        ) {
           Reflect.set(mergedHolders, key, union(holders[key], others[key]));
-        } else {
+        } else if (keyword !== DEPENDENT_REQUIRED_KEY) {
           joinSchemaConstraints(holders[key], others[key], mergedHolders[key]);
         }
       }
