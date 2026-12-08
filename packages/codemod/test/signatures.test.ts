@@ -546,6 +546,93 @@ describe('signatures', () => {
       expect(fix(source)).toEqual({ output: source, entries: [DEPRECATED] });
     });
 
+    it.each([
+      ['retrieveSchema', 'retrieveSchema({ validator }, schema, root, item);'],
+      ['getFirstMatchingOption', 'getFirstMatchingOption({ validator }, item, options, root);'],
+      ['getDefaultFormState', 'getDefaultFormState({ validator }, { schema, formData: item, rootSchema: root });'],
+      ['getDefaultFormState, v6', 'getDefaultFormState(validator, schema, item, root);'],
+      ['getDefaultFormState, uiSchema', 'getDefaultFormState({ validator }, { schema, rootSchema: root, uiSchema });'],
+      ['isFilesArray', 'isFilesArray({ validator }, schema, uiSchema, root);'],
+    ])(
+      'reports %s passing data as deprecated beside a holder given type arguments, which types that data',
+      (names, call) => {
+        const source = withHolder(
+          `createSchemaUtils, ${names.split(',')[0]}`,
+          'createSchemaUtils<MyData>({ validator }, root)',
+          call,
+        );
+        const { output, entries } = fix(source, 'a.ts');
+        expect(output).not.toContain('schemaUtils.');
+        expect(entries).toContain(DEPRECATED);
+      },
+    );
+
+    it('says why a call passing data isn’t rewritten onto a holder that types it', () => {
+      const source = withHolder(
+        'createSchemaUtils, retrieveSchema',
+        'createSchemaUtils<MyData>({ validator }, root)',
+        'retrieveSchema({ validator }, schema, root, item);',
+      );
+      const { entries } = transformSource(source, { file: 'a.ts', only: ['signatures'] });
+      expect(entries.map(({ note }) => note)).toEqual([
+        '`schemaUtils.retrieveSchema()` takes its `T` from the type `schemaUtils` was given, not from what this call passes',
+      ]);
+    });
+
+    it('treats a holder whose type annotation gives it its data type as given type arguments', () => {
+      const source = withHolder(
+        'createSchemaUtils, retrieveSchema, type SchemaUtilsType',
+        'createSchemaUtils({ validator }, root)',
+        'retrieveSchema({ validator }, schema, root, item);',
+      ).replace('const schemaUtils =', 'const schemaUtils: SchemaUtilsType<MyData> =');
+      expect(fix(source, 'a.ts')).toEqual({ output: source, entries: [DEPRECATED] });
+    });
+
+    it.each([
+      [
+        'annotated `SchemaUtilsType` without type arguments',
+        'createSchemaUtils({ validator }, root)',
+        ': SchemaUtilsType',
+      ],
+      ['given `unknown` for its data type', 'createSchemaUtils<unknown, MySchema>({ validator }, root)', ''],
+      ['given `any` for its data type', 'createSchemaUtils<any>({ validator }, root)', ''],
+      [
+        'annotated with `unknown` for its data type',
+        'createSchemaUtils({ validator }, root)',
+        ': SchemaUtilsType<unknown, MySchema>',
+      ],
+    ])('rewrites a call passing data onto a holder %s, whose data type is still open', (_, holder, annotation) => {
+      const source = withHolder(
+        'createSchemaUtils, retrieveSchema, type SchemaUtilsType',
+        holder,
+        'retrieveSchema({ validator }, schema, root, item);',
+      ).replace('const schemaUtils =', `const schemaUtils${annotation} =`);
+      expect(fix(source, 'a.ts').output.trimEnd().split('\n').at(-1)).toBe('schemaUtils.retrieveSchema(schema, item);');
+    });
+
+    it('rewrites a call passing data onto a holder without type arguments beside one with them', () => {
+      const source = withHolder(
+        'createSchemaUtils, retrieveSchema',
+        'createSchemaUtils<MyData>({ validator }, root);\nconst plainUtils = createSchemaUtils({ validator }, root)',
+        'retrieveSchema({ validator }, schema, root, item);',
+      );
+      expect(fix(source, 'a.ts').output.trimEnd().split('\n').at(-1)).toBe('plainUtils.retrieveSchema(schema, item);');
+    });
+
+    it.each([
+      ['passing no data', 'retrieveSchema({ validator }, schema, root);', 'schemaUtils.retrieveSchema(schema);'],
+      [
+        'passing undefined',
+        'retrieveSchema({ validator }, schema, root, undefined, 1);',
+        'schemaUtils.retrieveSchema(schema, undefined, 1);',
+      ],
+      ['taking no data', 'isSelect({ validator }, schema, root);', 'schemaUtils.isSelect(schema);'],
+    ])('still rewrites a call %s beside a holder given type arguments', (_, call, method) => {
+      const name = call.slice(0, call.indexOf('('));
+      const source = withHolder(`createSchemaUtils, ${name}`, 'createSchemaUtils<MyData>({ validator }, root)', call);
+      expect(fix(source, 'a.ts').output.trimEnd().split('\n').at(-1)).toBe(method);
+    });
+
     it('reports a call with type arguments as deprecated, which the method doesn’t take', () => {
       const source = withHolder(
         'createSchemaUtils, retrieveSchema',

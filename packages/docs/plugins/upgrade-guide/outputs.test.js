@@ -78,6 +78,7 @@ describe('renderOutputs', () => {
         affects: '[setup]',
         deprecated: 'true',
         warning: '[form-data-both-seeds]',
+        codemod: 'form-props',
       }),
       'migration-guides/v7/mui-change.md': entry({ packages: "['@rjsf/mui']", affects: '[appearance]' }),
     };
@@ -146,7 +147,10 @@ describe('renderOutputs', () => {
       all,
       /\n- packages: `@rjsf\/core`\n- uses: `form`\n- schema: `any`\n- affects: `data`, `code`\n- related: \[mui-change\]\(https:\/\/example\.com\/docs\/migration-guides\/v7\/mui-change\.md\)\n- source: https:\/\/example\.com\/docs\/migration-guides\/v7\/data-change\.md\n/,
     );
-    assert.match(all, /\n- affects: `setup`\n- deprecated: `true`\n- warning: `form-data-both-seeds`\n/);
+    assert.match(
+      all,
+      /\n- affects: `setup`\n- deprecated: `true`\n- warning: `form-data-both-seeds`\n- codemod: `form-props`\n/,
+    );
     assert.match(all, /\n#### Detect\n[\s\S]*\n##### A step\n/);
   });
 
@@ -158,16 +162,19 @@ describe('renderOutputs', () => {
     );
     assert.match(
       llms,
-      /\n## Deprecations\n\n.+\n\n- \[A change\]\([^)]+old-prop\.md\): .*deprecated: `true`; warning: `form-data-both-seeds`\. What changed\.\n/,
+      /\n## Deprecations\n\n.+\n\n- \[A change\]\([^)]+old-prop\.md\): .*deprecated: `true`; warning: `form-data-both-seeds`; codemod: `form-props`\. What changed\.\n/,
     );
   });
 
-  it('tells agents in llms.txt what an entry’s `codemod` key names', () => {
-    const llms = /** @type {string} */ (files.get('docs/migration-guides/v7/llms.txt'));
-    assert.match(
-      llms,
-      /An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it/,
-    );
+  it('tells agents in llms.txt and the combined files what an entry’s `codemod` key names', () => {
+    for (const name of ['llms.txt', 'all.md', 'mui.md']) {
+      const text = /** @type {string} */ (files.get(`docs/migration-guides/v7/${name}`));
+      assert.match(
+        text,
+        /An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf\/codemod`, isn't published yet\./,
+        name,
+      );
+    }
   });
 
   it('tells agents in llms.txt and the combined files to rule entries out by what the project lacks', () => {

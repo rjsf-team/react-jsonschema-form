@@ -202,6 +202,21 @@ describe('form-props', () => {
       ],
       ['a colSpan held elsewhere', 'const context = { colSpan: { select: 6 } };', `possible ${COL_SPAN}`],
       [
+        'a colSpan in a variable passed as a formContext',
+        'const formContext = { colSpan: { text: 12 } };\n<Form formContext={formContext} />;',
+        `flagged ${COL_SPAN}`,
+      ],
+      [
+        'a colSpan in a variable of another name passed as a formContext',
+        'const context = { colSpan: { text: 12 } } satisfies object;\n<Form formContext={context as object} />;',
+        `flagged ${COL_SPAN}`,
+      ],
+      [
+        'a colSpan in a variable a shadowing name is passed in place of',
+        'const formContext = { colSpan: { text: 12 } };\nfunction F(formContext) {\n  return <Form formContext={formContext} />;\n}',
+        `possible ${COL_SPAN}`,
+      ],
+      [
         'a colSpan that isn’t a literal, which may be a number',
         '<Form formContext={{ colSpan: spans }} />;',
         `possible ${COL_SPAN}`,
@@ -209,6 +224,16 @@ describe('form-props', () => {
       ['a spread in a colSpan', '<Form formContext={{ colSpan: { ...spans, string: 8 } }} />;', `flagged ${COL_SPAN}`],
       ['labelAlign', "<Form formContext={{ labelAlign: 'left' }} />;", `flagged ${LABEL_ALIGN}`],
       ['labelAlign held elsewhere', "const context = { labelAlign: 'start' };", `possible ${LABEL_ALIGN}`],
+      [
+        'labelAlign in a variable passed as a formContext key',
+        "const formContext = { labelAlign: 'left' } as const;\nconst props = { formContext };",
+        `flagged ${LABEL_ALIGN}`,
+      ],
+      [
+        'labelAlign in a variable named formContext the file doesn’t pass',
+        "const formContext = { labelAlign: 'left' } as const;",
+        `possible ${LABEL_ALIGN}`,
+      ],
     ])('reports %s', (_, code, entry) => {
       expect(statuses(`${ANTD}${code}\n`)).toEqual([entry]);
     });

@@ -23,6 +23,7 @@ const { AFFECTS, SCHEMA, USES, packagesForVersion } = require('./vocabulary.js')
  *   deprecated: boolean;
  *   related: string[];
  *   warning: string[];
+ *   codemod?: string;
  *   frontMatter: string;
  *   body: string;
  * }} Entry
@@ -470,6 +471,7 @@ async function loadEntry(siteDir, filePath, relativePath, parseFrontMatter, erro
     deprecated: frontMatter.deprecated === true,
     related: strings(frontMatter.related),
     warning: strings(frontMatter.warning),
+    codemod: typeof frontMatter.codemod === 'string' ? frontMatter.codemod : undefined,
     frontMatter: rawFrontMatter[1],
     body: fileContent.slice(rawFrontMatter[0].length),
   };

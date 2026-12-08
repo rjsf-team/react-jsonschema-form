@@ -63,6 +63,23 @@ const ROOT_AT: Record<string, number> = {
   sanitizeDataForNewSchema: 1,
 };
 
+/**
+ * Where a standalone function takes data its `T` is inferred from, as a positional argument. A method takes that type
+ * from `createSchemaUtils()` instead, so a holder given type arguments may no longer accept what the call passes
+ */
+const DATA_AT: Record<string, number> = {
+  findFieldInSchema: 4,
+  findSelectedOptionInXxxOf: 5,
+  getClosestMatchingOption: 2,
+  getDefaultFormState: 2,
+  getFirstMatchingOption: 1,
+  getFromSchema: 4,
+  // Its `uiSchema`, a `UiSchema<T>`
+  isFilesArray: 2,
+  omitExtraData: 3,
+  retrieveSchema: 3,
+};
+
 /** The methods that return the form data type, which a method takes from `createSchemaUtils()`, not from its arguments */
 const RETURNS_DATA = new Set(['getDefaultFormState', 'getFromSchema', 'omitExtraData', 'sanitizeDataForNewSchema']);
 
@@ -397,8 +414,32 @@ export const signatures: Transform = {
         const [, rootSchema] = init.arguments;
         const context =
           version === 'unknown' ? undefined : contextOf(init.arguments, version, SCHEMA_FUNCTIONS.createSchemaUtils);
+        /** Whether a type argument list sets `T`, its first, to a type other than `unknown` or `any` */
+        const setsData = (list: unknown) => {
+          const [data] = (list as { params?: unknown[] } | null | undefined)?.params ?? [];
+          return data !== undefined && !j.TSUnknownKeyword.check(data) && !j.TSAnyKeyword.check(data);
+        };
+        const annotation: unknown = (id.typeAnnotation as { typeAnnotation?: unknown } | null | undefined)
+          ?.typeAnnotation;
+        const ofSchemaUtils =
+          j.TSTypeReference.check(annotation) &&
+          j.Identifier.check(annotation.typeName) &&
+          utils.get(annotation.typeName.name) === 'SchemaUtilsType';
+        // An annotation gives `createSchemaUtils()` its `T` as type arguments do; one the file can't read may set it
+        const typed =
+          setsData((init as { typeParameters?: unknown }).typeParameters) ||
+          (annotation !== undefined && (ofSchemaUtils ? setsData(annotation.typeParameters) : true));
         return context && j.Identifier.check(rootSchema) && init.arguments.every((node) => !isParenthesized(node))
-          ? [{ declarator: declarator.node, id, call, context, rootSchema: rootSchema.name }]
+          ? [
+              {
+                declarator: declarator.node,
+                id,
+                call,
+                context,
+                rootSchema: rootSchema.name,
+                typed,
+              },
+            ]
           : [];
       });
     /** Whether the file assigns to the binding of `name` that `declared` is, or to the global where it is none */
@@ -425,6 +466,8 @@ export const signatures: Transform = {
       }).length > 0;
     /** The callees of the deprecated standalone calls rewritten into their methods */
     const toMethods = new Set<ASTNode>();
+    /** Why a call a holder in scope matched wasn't rewritten, by its callee */
+    const heldBack = new Map<ASTNode, string>();
     /**
      * Rewrites a standalone schema function's call into the `SchemaUtilsType` method of a `createSchemaUtils()` result in
      * scope, declared before it, that was given the same context and root schema by the same names. Its v6 arguments go
@@ -441,6 +484,8 @@ export const signatures: Transform = {
       const props =
         name === 'getDefaultFormState' && (version === 'v7' || hasProperty(j, args[1], 'schema')) ? args[1] : undefined;
       let rootSchema: ASTNode | undefined = args[ROOT_AT[name]];
+      // The arguments the function inferred its `T` from
+      let typedArguments: (ASTNode | undefined)[] = [args[DATA_AT[name]]];
       let methodArguments: string[] | undefined;
       if (props) {
         if (args.length !== 2 || !j.ObjectExpression.check(props)) {
@@ -454,6 +499,7 @@ export const signatures: Transform = {
           values.set(property.key.name, property.value);
         }
         rootSchema = values.get('rootSchema');
+        typedArguments = [values.get('formData'), values.get('uiSchema')];
         values.delete('rootSchema');
         // Names and literals only, which no other edit lands inside, since the props are written out again in order
         if (
@@ -487,7 +533,7 @@ export const signatures: Transform = {
         return here !== undefined && here.node === bindingOf(other, bound)?.node && !reassigned(bound, here.node);
       };
       // shortcut: the holder need only come first in the text, so a hoisted function run above it throws at load; check the order they run in if that bites
-      const holder = holders.find(
+      const matches = holders.filter(
         (candidate) =>
           rangeOf(candidate.declarator)[1] <= at &&
           bindingOf(path, candidate.id.name)?.node === candidate.id &&
@@ -496,7 +542,16 @@ export const signatures: Transform = {
           candidate.context.key === context.key &&
           context.names.every((bound) => same(bound, candidate.call)),
       );
+      // The function inferred its `T` from each call, which a holder given one no longer does
+      const passesTyped = typedArguments.some((node) => node !== undefined && !isUndefined(j, node));
+      const holder = matches.find((candidate) => !candidate.typed || !passesTyped);
       if (!holder) {
+        if (matches.length > 0) {
+          heldBack.set(
+            call.callee,
+            `\`${matches[0].id.name}.${name}()\` takes its \`T\` from the type \`${matches[0].id.name}\` was given, not from what this call passes`,
+          );
+        }
         return false;
       }
       edits.replace(call.callee, `${holder.id.name}.${name}`);
@@ -852,7 +907,9 @@ export const signatures: Transform = {
       if (fromUtils && Object.hasOwn(SCHEMA_FUNCTIONS, fromUtils)) {
         schemaFunction(path, fromUtils, SCHEMA_FUNCTIONS[fromUtils]);
         if (Object.hasOwn(ROOT_AT, fromUtils) && !toMethods.has(callee)) {
-          const note = `call \`${fromUtils}()\` on a \`SchemaUtilsType\`, such as \`registry.schemaUtils\` or what \`createSchemaUtils()\` returns`;
+          const note =
+            heldBack.get(callee) ??
+            `call \`${fromUtils}()\` on a \`SchemaUtilsType\`, such as \`registry.schemaUtils\` or what \`createSchemaUtils()\` returns`;
           report({ slug: DEPRECATED, status: 'flagged', node: call, note });
         }
         // v6's fifth argument was `customMergeAllOf`, so no v6 call passes v7's `fieldState`
