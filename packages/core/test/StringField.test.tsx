@@ -1107,6 +1107,23 @@ describe('StringField', () => {
         expectToHaveBeenCalledWithFormData(onSubmit, constant, true);
       },
     );
+    it.each([
+      ['a discriminator', { discriminator: { propertyName: 'k' } }, {}],
+      ['a ui:optionsSchemaSelector', {}, { 'ui:optionsSchemaSelector': 'k' }],
+    ] satisfies [string, RJSFSchema, UiSchema][])(
+      'labels an untitled option declaring the property of %s without pinning it by its constant (#6092)',
+      async (_, selector, uiSchema) => {
+        const option = (k: string): RJSFSchema => ({ const: { k }, properties: { k: { type: 'string' } } });
+        const schema: RJSFSchema = { ...selector, oneOf: [option('a'), option('b')] };
+        const { node, onSubmit, onError } = createFormComponent({ schema, uiSchema });
+        expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['', '{"k":"a"}', '{"k":"b"}']);
+
+        await user.selectOptions(screen.getByRole('combobox'), '{"k":"b"}');
+        await submitForm(node, user);
+        expect(onError).not.toHaveBeenCalled();
+        expectToHaveBeenCalledWithFormData(onSubmit, { k: 'b' }, true);
+      },
+    );
   });
 
   describe('CheckboxWidget confirming a const', () => {
