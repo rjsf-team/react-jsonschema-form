@@ -334,6 +334,56 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             });
           },
         );
+        it('fills it where the data already differs from the const on a key the const names', () => {
+          const differs = { p: { k: 'x' } };
+          expect(fill(ownConst(otherwise), undefined, differs)).toStrictEqual({ p: { k: 'x', other: 'O' } });
+          expect(fill(ancestorConst(otherwise), undefined, differs)).toStrictEqual({ p: { k: 'x', other: 'O' } });
+          expect(fill(ownConst(otherwise), undefined, { p: { k: null } })).toStrictEqual({
+            p: { k: null, other: 'O' },
+          });
+        });
+        it.each<[string, RJSFSchema, Exclude<RJSFSchema['const'], undefined>, unknown, boolean]>([
+          [
+            'a cleared nested key',
+            { type: 'object', properties: { x: { type: ['number', 'null'] } } },
+            { x: 1 },
+            { x: null },
+            true,
+          ],
+          [
+            'an extra nested key',
+            { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } },
+            { x: 1 },
+            { x: 1, y: 2 },
+            true,
+          ],
+          [
+            'a missing nested key',
+            { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } },
+            { x: 1, y: 2 },
+            { x: 1 },
+            false,
+          ],
+          ['a shorter array', { type: 'array', items: { type: 'number' } }, [1, 2], [1], true],
+          [
+            'an array item missing a key',
+            { type: 'array', items: { type: 'object', properties: { x: { type: 'number' } } } },
+            [{ x: 1 }],
+            [{}],
+            false,
+          ],
+        ])(
+          'reads %s of a key the const names as the data differing from it',
+          (_name, kSchema, kConst, kData, fills) => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              required: ['p'],
+              properties: { p: { ...field(otherwise), properties: { k: kSchema }, const: { k: kConst } } },
+            };
+            const { p } = fill(schema, undefined, { p: { k: kData } }) as { p: Record<string, unknown> };
+            expect(p.other).toBe(fills ? 'O' : undefined);
+          },
+        );
         it("keeps it where a ui:initialValue names it, under the field's own const", () => {
           const uiSchema: UiSchema = { p: { 'ui:initialValue': { k: 'a', other: 'I' } } };
           expect(
@@ -387,6 +437,16 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           };
           expect(fill(schema)).toStrictEqual({ s: 'y', p: { k: 'a' } });
         });
+        it.each(['anyOf', 'oneOf'] as const)(
+          "leaves it out where an %s option of the field's declares it too",
+          (xxxOf) => {
+            const schema = ownConst((branch) => ({
+              ...otherwise(branch),
+              [xxxOf]: [{ properties: { other: { type: 'string', default: 'Q' } } }],
+            }));
+            expect(fill(schema)).toStrictEqual({ p: { k: 'a' } });
+          },
+        );
         it.each<[string, RJSFSchema]>([
           ['additionalProperties', { additionalProperties: { type: 'string' } }],
           ['patternProperties', { patternProperties: { '^o': { type: 'string' } } }],

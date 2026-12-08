@@ -3157,17 +3157,19 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
           );
   // The keys the fold computes from a branch it left unmerged, which `branchNullFills()` leaves to them
   const foldedBranchKeys = new Set([...unmergedProperties.keys(), ...allOfProperties.map(({ key }) => key)]);
-  // A key only a `then`, `else` or `dependencies` entry declares, which the object's `const` doesn't name, would make
-  // the object a value the `const` rejects, so it takes no default, as a key only an option declares takes none. One
-  // the data holds, or the defaults name (a `ui:initialValue`, or a default the field declares or inherits), is kept as
-  // beside an option
+  // A key only a `then`, `else` or `dependencies` entry declares, alone or with an option, which the object's `const`
+  // doesn't name, would make the object a value the `const` rejects, so it takes no default, as a key only an option
+  // declares takes none. One the data holds, or the defaults name (a `ui:initialValue`, or a default the field declares
+  // or inherits), is kept as beside an option. Data that already differs from the `const` on a key it names is a value
+  // the `const` rejects either way, so the branch it picks fills its keys as beside no `const`
   const leavesOutBesideConst = (key: string, seeding: DefaultsView<S>) =>
     objectConst !== undefined &&
     !Object.hasOwn(objectConst, key) &&
     !(isObject(defaults) && Object.hasOwn(defaults, key)) &&
     getByPath(formData, key) === undefined &&
     onlyBranchesDeclare(seeding, key) &&
-    !declaredInAllOf(key);
+    !declaredInAllOf(key) &&
+    Object.entries(objectConst).every(([constKey, value]) => leavesConstValue(value, getByPath(formData, constKey)));
   for (const { key, propertySchema, readProperty, hasConst, child, declaredIn, foldContext, skipsBranchDefaults } of [
     ...ownProperties.filter((property) => !leavesOutBesideConst(property.key, view)),
     ...allOfProperties,
@@ -3613,23 +3615,46 @@ function fillFromConst(constValue: unknown, data: unknown): unknown {
   return data;
 }
 
-/** Whether every declaration of the property `key` of the object field `view` sits inside a `then`, `else` or
- * `dependencies` entry of the field's, see `Scope`, so only a branch declares it. A branch every seed of the field sits
+/** Whether `data` leaves the field at `constValue`: only a value it leaves out, at any depth, takes the `const`'s, as an
+ * array item's missing key does, while a cleared `null`, an array of another length or a key the `const` doesn't name is
+ * kept as the user left it, which the `const` rejects
+ *
+ * @param constValue - The value the `const` gives
+ * @param data - The data held for it
+ * @returns - Whether the data agrees with the `const`
+ */
+function leavesConstValue(constValue: unknown, data: unknown): boolean {
+  if (data === undefined) {
+    return true;
+  }
+  if (Array.isArray(constValue) && Array.isArray(data)) {
+    return data.length === constValue.length && constValue.every((item, index) => leavesConstValue(item, data[index]));
+  }
+  if (isPlainObject(constValue) && isPlainObject(data)) {
+    return Object.keys({ ...constValue, ...data }).every((key) =>
+      leavesConstValue(getByPath(constValue, key), getByPath(data, key)),
+    );
+  }
+  return deepEquals(data, constValue);
+}
+
+/** Whether a `then`, `else` or `dependencies` entry of the field's declares the property `key` of the object field
+ * `view`, and every other declaration sits inside such a branch or an `anyOf`/`oneOf` option of the field's, see
+ * `Scope`. A key only options declare is left to the option's own rule. A branch or option every seed of the field sits
  * in is a step of every scope below it, so it doesn't count, while a parent's branch only some of its seeds sit in
  * still adds the key only where it applies. A pattern or `additionalProperties` reading the key declares none of it
  *
  * @param view - The object field's view
  * @param key - The property's key
- * @returns - Whether only the field's branches declare the property
+ * @returns - Whether only the field's branches, and its options beside them, declare the property
  */
 function onlyBranchesDeclare<S extends StrictRJSFSchema>(view: DefaultsView<S>, key: string): boolean {
   const fieldScopes = view.field.seeds.map(({ scope }) => scope ?? []);
   const isFieldStep = (step: string) => fieldScopes.every((scope) => scope.includes(step));
   const declarations = seedsAt(view, PROPERTIES_KEY, key);
-  return (
-    declarations.length > 0 &&
-    declarations.every(({ scope }) => scope?.some((step) => step.startsWith('b') && !isFieldStep(step)))
-  );
+  const sitsIn = (kinds: string, { scope }: (typeof declarations)[number]) =>
+    scope?.some((step) => kinds.includes(step[0]) && !isFieldStep(step)) === true;
+  return declarations.some((seed) => sitsIn('b', seed)) && declarations.every((seed) => sitsIn('bo', seed));
 }
 
 /** Whether an extra key keeps the object data the user gave it over `value`, the value its field computed from that
