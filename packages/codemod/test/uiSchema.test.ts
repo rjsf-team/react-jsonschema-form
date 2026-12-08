@@ -805,7 +805,7 @@ describe('ui-schema', () => {
 
     it.each([
       [`readonly: true`, 'mantine', 'flagged ui-global-options-hold-only-global-options'],
-      [`radius: 'xl'`, 'mantine', 'flagged mantine-global-options-no-longer-reach-mantine-props'],
+      [`radius: 'xl'`, 'mantine', 'possible mantine-global-options-no-longer-reach-mantine-props'],
       [`radius: 'xl'`, null, 'possible ui-global-options-hold-only-global-options'],
     ])(
       'reports %s in ui:globalOptions under %s once, as RJSF reads it, as a Mantine prop or as a key of its own',
@@ -839,6 +839,109 @@ describe('ui-schema', () => {
         const source = `${UTILS}const uiSchema = { ${property} };\n`;
         expect(fix(source).entries.filter((entry) => entry.includes('layout-grid'))).toEqual([]);
       }
+    });
+
+    it.each([
+      [
+        'a yearsRange before 100',
+        'yearsRange: [50, 2030]',
+        'core',
+        'possible alt-date-years-range-before-100-uses-default-years',
+      ],
+      ['an empty title', "title: ''", 'core', 'possible ui-label-false-and-empty-ui-title-change-what-shows'],
+      [
+        'a form-controlled key under Mantine',
+        'readOnly: true',
+        'mantine',
+        'flagged mantine-ignores-form-controlled-ui-options',
+      ],
+    ])('reports %s on a named grid cell, whose keys are its field’s ui:options', (_, option, theme, expected) => {
+      const source = `${UTILS}const uiSchema = { 'ui:row': [{ name: 'a', ${option} }] };\n`;
+      expect(fix(source, theme).entries).toEqual([`${expected} 2`]);
+    });
+
+    it('reports a grid cell built in a variable once, wherever it is placed', () => {
+      const source = `${UTILS}const cell = { name: 'a', title: '' };\nconst empty = { name: '' };\nconst uiSchema = { 'ui:row': [cell, empty], 'ui:col': [cell] };\n`;
+      expect(fix(source).entries).toEqual([
+        'possible ui-label-false-and-empty-ui-title-change-what-shows 2',
+        'flagged layout-grid-without-layout-or-field-renders-nothing 3',
+      ]);
+    });
+
+    it('flags an empty cell in a grid list built in a variable once, wherever the list is placed', () => {
+      const source = `${UTILS}const list = ['', 'a'];\nconst uiSchema = { 'ui:row': list, 'ui:col': { children: list } };\n`;
+      expect(fix(source).entries).toEqual(['flagged layout-grid-without-layout-or-field-renders-nothing 2']);
+    });
+
+    it('flags an antd span on a column built in a variable', () => {
+      const source = `${UTILS}const col = { span: 12, children: ['a'] };\nconst uiSchema = { 'ui:col': col };\n`;
+      expect(fix(source, 'antd').entries).toEqual(['flagged antd-grid-span-counts-twelfths 2']);
+    });
+
+    it('reports a form-controlled key under Mantine on a cell with render as possible, not flagged', () => {
+      const source = `${UTILS}const uiSchema = { 'ui:row': [{ name: 'a', render: Help, readOnly: true }] };\n`;
+      expect(fix(source, 'mantine').entries).toEqual(['possible mantine-ignores-form-controlled-ui-options 2']);
+    });
+
+    it('reports the keys of a cell with render as possible, which reach a field only where its name is one', () => {
+      const source = `${UTILS}const uiSchema = { 'ui:row': [{ name: 'when', render: Help, yearsRange: [50, 2030], title: '' }] };\n`;
+      expect(fix(source).entries).toEqual([
+        'possible alt-date-years-range-before-100-uses-default-years 2',
+        'possible ui-label-false-and-empty-ui-title-change-what-shows 2',
+      ]);
+    });
+
+    it.each([
+      [
+        'an empty template title',
+        "{ name: 'a', title: `` }",
+        'possible ui-label-false-and-empty-ui-title-change-what-shows 2',
+      ],
+      [
+        'a cell whose template name is empty',
+        '{ name: `` }',
+        'flagged layout-grid-without-layout-or-field-renders-nothing 2',
+      ],
+      [
+        'a widget looked up in the form context',
+        "{ name: 'a', widget: '$lookup=Stars' }",
+        'possible unregistered-widget-component-takes-theme-default-label 2',
+      ],
+      [
+        'a widget looked up in the form context by a template',
+        `{ name: 'a', widget: \`$lookup=\${kind}\` }`,
+        'possible unregistered-widget-component-takes-theme-default-label 2',
+      ],
+    ])('reports %s on a grid cell', (_, cell, expected) => {
+      const source = `${UTILS}const uiSchema = { 'ui:row': [${cell}] };\n`;
+      expect(fix(source).entries).toEqual([expected]);
+    });
+
+    it.each([
+      ['undefined'],
+      ['null'],
+      ['`textarea`'],
+      [`\`\${kind}Widget\``],
+      ["wide ? 'textarea' : `text`"],
+      ["'$lookup=Stars'"],
+    ])('leaves a ui:widget of %s alone, which names no component', (widget) => {
+      const source = `${UTILS}const uiSchema = { 'ui:widget': ${widget} };\n`;
+      expect(fix(source).entries).toEqual([]);
+    });
+
+    it('leaves a theme’s global option alone in a JavaScript file, which has no type to change', () => {
+      const source =
+        "import Form from '@rjsf/mui';\nconst uiSchema = { 'ui:globalOptions': { mui: { size: 'small' } } };\n";
+      const { entries } = transformSource(source, { file: 'App.jsx', only: ['ui-schema'], theme: 'mui' });
+      expect(entries).toEqual([]);
+    });
+
+    it.each([
+      ["'ui:options': { layoutGrid: { 'ui:row': ['a'] } }, 'ui:layoutGrid': null"],
+      ["'ui:layoutGrid': { 'ui:row': ['a'] }, 'ui:options': { layoutGrid: null }"],
+    ])('flags a LayoutGridField whose last layout, as getUiOptions() reads them, isn’t an object: %s', (layouts) => {
+      const source = `${UTILS}const uiSchema = { 'ui:field': 'LayoutGridField', ${layouts} };\n`;
+      expect(fix(source).entries).toEqual(['flagged layout-grid-without-layout-or-field-renders-nothing 2']);
     });
 
     it('leaves a theme’s global option alone in a file typed with its UiSchema, as the guide shows', () => {

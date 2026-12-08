@@ -1,4 +1,4 @@
-import type { ASTNode, ASTPath, JSCodeshift } from 'jscodeshift';
+import type { ASTNode, ASTPath, Collection, JSCodeshift } from 'jscodeshift';
 
 import { rangeOf } from './edits.ts';
 
@@ -34,6 +34,31 @@ export function unwrap(j: JSCodeshift, node: ASTNode): ASTNode {
     value = value.expression;
   }
   return value;
+}
+
+/**
+ * Gives a value as written, or the object or list literal the variable it names is declared with in scope, for a walk
+ * that holds nodes rather than paths
+ */
+export function createResolve(j: JSCodeshift, root: Collection) {
+  const identifiers = new Map(
+    root
+      .find(j.Identifier)
+      .paths()
+      .map((path) => [path.node as unknown, path]),
+  );
+  return (node: ASTNode) => {
+    const value = unwrap(j, node);
+    const name = j.Identifier.check(value) ? value.name : undefined;
+    const at = name === undefined ? undefined : identifiers.get(value);
+    const binding = at && name !== undefined ? bindingOf(j, at, name) : undefined;
+    const declarator: unknown = binding?.parent?.node;
+    const init =
+      j.VariableDeclarator.check(declarator) && declarator.id === binding?.node && declarator.init
+        ? unwrap(j, declarator.init)
+        : undefined;
+    return j.ObjectExpression.check(init) || j.ArrayExpression.check(init) ? init : value;
+  };
 }
 
 /** Whether a node is a call of one of the given local names */

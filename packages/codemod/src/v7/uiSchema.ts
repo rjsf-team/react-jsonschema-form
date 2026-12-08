@@ -1,6 +1,14 @@
 import type { ASTNode, ASTPath, ObjectExpression, ObjectProperty } from 'jscodeshift';
 
-import { bindingOf, isCallOf, keyOf, nameOf, propertiesOf as propertiesOfNode, unwrap as unwrapNode } from './ast.ts';
+import {
+  bindingOf,
+  createResolve,
+  isCallOf,
+  keyOf,
+  nameOf,
+  propertiesOf as propertiesOfNode,
+  unwrap as unwrapNode,
+} from './ast.ts';
 import { rangeOf } from './edits.ts';
 import { importedAs } from './importEdits.ts';
 import type { Transform } from './types.ts';
@@ -360,6 +368,7 @@ export const uiSchema: Transform = {
       report({ slug: SPAN, status: 'fixed', node: property, note });
     };
 
+    const resolve = createResolve(j, root);
     // The walk holds nodes, and a name's binding is found from its path
     const identifiers = new Map(
       root
@@ -367,19 +376,6 @@ export const uiSchema: Transform = {
         .paths()
         .map((path) => [path.node as unknown, path]),
     );
-    /** A grid value as written, or the object or list the variable it names is declared with in scope */
-    const resolve = (node: ASTNode) => {
-      const value = unwrap(node);
-      const name = j.Identifier.check(value) ? value.name : undefined;
-      const at = name === undefined ? undefined : identifiers.get(value);
-      const binding = at && name !== undefined ? bindingOf(j, at, name) : undefined;
-      const declarator: unknown = binding?.parent?.node;
-      const init =
-        j.VariableDeclarator.check(declarator) && declarator.id === binding?.node && declarator.init
-          ? unwrap(declarator.init)
-          : undefined;
-      return j.ObjectExpression.check(init) || j.ArrayExpression.check(init) ? init : value;
-    };
     /** Whether an identifier is a grid key's value, through type assertions */
     const isGridValue = (path: ASTPath) => {
       let at = path;

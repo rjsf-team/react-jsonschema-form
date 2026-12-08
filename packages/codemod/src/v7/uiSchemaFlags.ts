@@ -1,7 +1,7 @@
 import type { ASTNode, ASTPath, ObjectExpression, ObjectProperty } from 'jscodeshift';
 
 import type { ReportEntry } from '../report.ts';
-import { keyOf, propertiesOf as propertiesOfNode, unwrap } from './ast.ts';
+import { createResolve, keyOf, propertiesOf as propertiesOfNode, unwrap } from './ast.ts';
 import { importedAs } from './importEdits.ts';
 import type { TransformContext } from './types.ts';
 
@@ -157,8 +157,15 @@ type Status = Exclude<ReportEntry['status'], 'fixed'>;
  * traced: an option counts where it is a `ui:` key, a key of a `ui:options` or a key of a `ui:globalOptions`. A check
  * that depends on the field's schema reports `possible`, since the schema isn't read.
  */
-export function flagUiSchema({ j, root, theme, report }: TransformContext) {
-  const at = (status: Status, slug: string, node: unknown, note: string) => report({ slug, status, node, note });
+export function flagUiSchema({ j, root, file, theme, report }: TransformContext) {
+  /** Set while a `render` cell's keys are checked, which reach a field only where its `name` is a schema field */
+  let renderCell = false;
+  /** Set while a named grid cell's keys are checked, where a `$lookup=` string is resolved */
+  let inCell = false;
+  const at = (status: Status, slug: string, node: unknown, note: string) =>
+    renderCell
+      ? report({ slug, status: 'possible', node, note: `${note}, where the cell’s \`name\` is a schema field` })
+      : report({ slug, status, node, note });
   /** A check of one theme's, which runs under it, and as a lead where the theme isn't known */
   const under = (name: string, status: Status, slug: string, node: unknown, note: string) => {
     if (theme === name) {
@@ -171,6 +178,9 @@ export function flagUiSchema({ j, root, theme, report }: TransformContext) {
     const value = unwrap(j, node);
     if (j.StringLiteral.check(value) || j.NumericLiteral.check(value) || j.BooleanLiteral.check(value)) {
       return { value: value.value };
+    }
+    if (j.TemplateLiteral.check(value) && value.expressions.length === 0) {
+      return { value: value.quasis[0].value.cooked };
     }
     if (j.NullLiteral.check(value)) {
       return { value: null };
@@ -234,18 +244,39 @@ export function flagUiSchema({ j, root, theme, report }: TransformContext) {
     return first < 100 || (!relative && Math.max(start, stop) > 9999);
   };
 
+  const resolve = createResolve(j, root);
+  const checked = new Set<unknown>();
   /** A grid's cells; one with no field to render, no `render` and no grid of its own renders nothing */
   const cells = (node: ASTNode) => {
-    const list = unwrap(j, node);
-    for (const element of j.ArrayExpression.check(list) ? list.elements : []) {
-      const cell = element && unwrap(j, element);
+    const list = resolve(node);
+    // A cell, or the list it is in, built in a variable may be placed more than once, and is checked once
+    const unchecked = [
+      ...new Set((j.ArrayExpression.check(list) ? list.elements : []).map((element) => element && resolve(element))),
+    ].filter((cell): cell is ASTNode => Boolean(cell) && !checked.has(cell));
+    for (const cell of unchecked) {
+      checked.add(cell);
       if (j.ObjectExpression.check(cell)) {
         const rendersSomething = propertiesOf(cell).some(({ key }) => key === 'render' || GRID_KEYS.has(key ?? ''));
         if (!hasUnread(cell) && !rendersSomething && namesNoField(cell, 'name')) {
           at('flagged', LAYOUT_GRID_EMPTY, cell, 'a cell with no `name` or `render` renders nothing');
         }
+        // A named cell's other keys are its field's `ui:options`; beside `render`, only where `name` is a schema field
+        const properties = propertiesOf(cell);
+        const isGrid = properties.some(({ key }) => GRID_KEYS.has(key ?? ''));
+        if (!isGrid && !namesNoField(cell, 'name')) {
+          inCell = true;
+          renderCell = properties.some(({ key }) => key === 'render');
+          for (const { property, key } of properties) {
+            if (key && key !== 'name' && key !== 'render' && j.ObjectProperty.check(property)) {
+              anyOption(key, property);
+              fieldOption(key, property);
+            }
+          }
+          inCell = false;
+          renderCell = false;
+        }
         // A bare `null` is the cell a layout leaves empty on purpose, and core drops a bare `false` or `undefined` unread
-      } else if (cell && NAMELESS_CELLS.has(literal(cell)?.value)) {
+      } else if (NAMELESS_CELLS.has(literal(cell)?.value)) {
         at('flagged', LAYOUT_GRID_EMPTY, cell, 'a cell that names no field renders nothing');
       }
     }
@@ -291,6 +322,20 @@ export function flagUiSchema({ j, root, theme, report }: TransformContext) {
       });
   };
 
+  /** Whether a widget is given by name or not at all: a string however written, `null` or `undefined` */
+  const namesWidget = (node: ASTNode): boolean => {
+    const value = unwrap(j, node);
+    if (j.ConditionalExpression.check(value)) {
+      return namesWidget(value.consequent) && namesWidget(value.alternate);
+    }
+    const read = literal(value);
+    const text = j.TemplateLiteral.check(value) ? value.quasis[0].value.cooked : read?.value;
+    // A grid cell's `$lookup=` string becomes what the form context's `lookupMap` holds, which may be a component
+    if (inCell && typeof text === 'string' && text.startsWith('$lookup=')) {
+      return false;
+    }
+    return read ? read.value == null || typeof read.value === 'string' : j.TemplateLiteral.check(value);
+  };
   /** An option set on a field, by a `ui:` key or in `ui:options` */
   const fieldOption = (option: string, property: ObjectProperty) => {
     const { value } = property;
@@ -312,7 +357,7 @@ export function flagUiSchema({ j, root, theme, report }: TransformContext) {
         }
         break;
       case 'widget':
-        if (!j.StringLiteral.check(unwrap(j, value))) {
+        if (!namesWidget(value)) {
           const note = 'a component not in the Form’s `widgets` now takes the theme’s default label placement';
           at('possible', UNREGISTERED_WIDGET, property, note);
         }
@@ -399,7 +444,8 @@ export function flagUiSchema({ j, root, theme, report }: TransformContext) {
     const owner = Object.keys(THEME_GLOBAL_OPTIONS).find((name) => THEME_GLOBAL_OPTIONS[name].includes(option));
     if (owner && (theme === owner || theme === null)) {
       // The guide's own fix, which a second run finds in place
-      if (!importedAs(j, root, `@rjsf/${owner}`, 'UiSchema')) {
+      // A file that isn't TypeScript has no type to change
+      if (/\.[cm]?tsx?$/.test(file) && !importedAs(j, root, `@rjsf/${owner}`, 'UiSchema')) {
         under(
           owner,
           'flagged',
@@ -414,7 +460,8 @@ export function flagUiSchema({ j, root, theme, report }: TransformContext) {
       at('flagged', GLOBAL_ONLY, property, `RJSF reads \`${option}\` per field only; set it on each field`);
     } else if (theme === 'mantine') {
       const note = `a global option no longer reaches the Mantine components as a prop; a key your own components read needs the Form’s \`globalUiOptionsKeys\` (${CUSTOM_GLOBALS})`;
-      at('flagged', MANTINE_GLOBALS, property, note);
+      // A key may be one your own components read, which a Form in another file may already declare
+      at('possible', MANTINE_GLOBALS, property, note);
     } else {
       const mantine =
         theme === null
@@ -455,13 +502,18 @@ export function flagUiSchema({ j, root, theme, report }: TransformContext) {
     if (hasUnread(uiSchema) || (options && !readable)) {
       return;
     }
-    const layouts = [
-      ...propertiesOf(uiSchema).filter(({ key }) => key === 'ui:layoutGrid'),
-      ...(readable ? propertiesOf(optionsValue).filter(({ key }) => key === 'layoutGrid') : []),
-    ].map(({ property }) => (j.ObjectProperty.check(property) ? unwrap(j, property.value) : undefined));
-    const isLayout = (value: ASTNode | undefined) =>
-      value !== undefined && !j.ArrayExpression.check(value) && !literal(value);
-    if (!layouts.some(isLayout)) {
+    // `getUiOptions()` reads the keys in order and the last layout wins; a key written twice keeps its first place and
+    // its last value, as JS does
+    const order = [...new Set(propertiesOf(uiSchema).map(({ key }) => key))];
+    const written = order.map((key) => {
+      if (key === 'ui:layoutGrid') {
+        return lastProperty(uiSchema, key);
+      }
+      return key === 'ui:options' && readable ? lastProperty(optionsValue, 'layoutGrid') : undefined;
+    });
+    const last = written.findLast((property) => property !== undefined);
+    const layout = j.ObjectProperty.check(last) ? unwrap(j, last.value) : undefined;
+    if (layout === undefined || j.ArrayExpression.check(layout) || literal(layout)) {
       at('flagged', LAYOUT_GRID_EMPTY, field, 'a `LayoutGridField` with no `ui:layoutGrid` object renders nothing');
     }
   };
@@ -474,7 +526,6 @@ export function flagUiSchema({ j, root, theme, report }: TransformContext) {
       return;
     }
     const container = containerOf(path);
-    const value = unwrap(j, node.value);
     if (container === 'ui:globalOptions') {
       anyOption(key, node);
       globalOption(key, node);
@@ -499,16 +550,19 @@ export function flagUiSchema({ j, root, theme, report }: TransformContext) {
     if (j.ObjectExpression.check(fieldOwner) && literal(node.value)?.value === 'LayoutGridField') {
       layoutGrid(fieldOwner, node);
     } else if (GRID_KEYS.has(key)) {
-      cells(value);
-      if (j.ObjectExpression.check(value)) {
-        const children = lastProperty(value, 'children');
+      // An element built in a variable is followed as a cell is, and checked once
+      const element = resolve(node.value);
+      cells(element);
+      if (j.ObjectExpression.check(element) && !checked.has(element)) {
+        checked.add(element);
+        const children = lastProperty(element, 'children');
         if (j.ObjectProperty.check(children)) {
           cells(children.value);
         }
         if (COLUMN.has(key)) {
-          antdSpan(value);
+          antdSpan(element);
         }
-        if (key === CONDITION && !hasUnread(value) && namesNoField(value, 'field')) {
+        if (key === CONDITION && !hasUnread(element) && namesNoField(element, 'field')) {
           at('flagged', LAYOUT_GRID_EMPTY, node, 'a condition with no `field` is never met');
         }
       }
