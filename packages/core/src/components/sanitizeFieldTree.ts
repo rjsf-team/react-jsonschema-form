@@ -4,6 +4,7 @@ import {
   ALL_OF_KEY,
   ANY_OF_KEY,
   CONST_KEY,
+  constIsAjvDataReference,
   constrainsAlikeAsideDefault,
   deepEquals,
   DEFAULT_KEY,
@@ -530,9 +531,16 @@ function offeredValues<S extends StrictRJSFSchema>(layers: readonly S[]): unknow
 
 /** What a field's value is judged by: the keywords whose change can make the value one the field no longer holds */
 function constraintsOf<S extends StrictRJSFSchema>(layers: readonly S[], declaredDefault: unknown) {
+  const constant = layers.findLast((layer) => Object.hasOwn(layer, CONST_KEY))?.const;
+  const isDataReference =
+    isPlainObject(constant) &&
+    constIsAjvDataReference({
+      const: constant,
+      type: layers.findLast((layer) => Object.hasOwn(layer, 'type'))?.type,
+    });
   return {
     type: typeOf(layers),
-    const: keywordOf(layers, CONST_KEY),
+    const: isDataReference ? undefined : constant,
     values: offeredValues(layers),
     maxItems: keywordOf(layers, 'maxItems'),
     declaredDefault,

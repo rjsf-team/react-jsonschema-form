@@ -8,6 +8,7 @@ import type { ValidatorErrorTitleSource } from './applyValidatorErrorTitles.ts';
 import asNumber from './asNumber.ts';
 import callerInputProps from './callerInputProps.ts';
 import callWithDeferredThrow from './callWithDeferredThrow.ts';
+import constIsAjvDataReference from './constIsAjvDataReference.ts';
 import createErrorHandler from './createErrorHandler.ts';
 import createFieldTitleLookup from './createFieldTitleLookup.ts';
 import createRootSchemaGuard from './createRootSchemaGuard.ts';
@@ -398,6 +399,7 @@ export {
   buttonId,
   callerInputProps,
   callWithDeferredThrow,
+  constIsAjvDataReference,
   createErrorHandler,
   createFieldTitleLookup,
   createRootSchemaGuard,
