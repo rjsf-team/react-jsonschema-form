@@ -9,9 +9,9 @@ import Form from '../src/index.ts';
 import type { FormRef, IChangeEvent } from '../src/index.ts';
 import {
   AcceptingParent,
-  createFormComponent,
   createParentLog,
   elementOf,
+  expectToHaveBeenCalledWithFormData,
   handleOf,
   input,
   submitForm,
@@ -44,25 +44,33 @@ describe('sanitize as a diff of the field trees before and after a change', () =
       },
     };
     const email = 'reader@example.com';
-    const { node, onChange, onError, onSubmit } = createFormComponent(
-      { schema, initialFormData: { contact: { verifyEmail: false, email, confirmation: email } } },
-      customizeValidator({ ajvOptionsOverrides: { $data: true } }),
+    const dataValidator = customizeValidator({ ajvOptionsOverrides: { $data: true } });
+    const events: IChangeEvent[] = [];
+    const onError = vi.fn();
+    const onSubmit = vi.fn();
+    const { container } = render(
+      <Form
+        schema={schema}
+        validator={dataValidator}
+        initialFormData={{ contact: { verifyEmail: false, email, confirmation: email } }}
+        onChange={(event) => events.push(event)}
+        onError={onError}
+        onSubmit={onSubmit}
+      />,
     );
 
-    await user.click(input(node, 'root_contact_verifyEmail'));
+    await user.click(input(container, 'root_contact_verifyEmail'));
 
-    expect(onChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ formData: { contact: { verifyEmail: true, email, confirmation: email } } }),
-      'root_contact_verifyEmail',
-    );
-    expect(input(node, 'root_contact_confirmation')).toHaveValue(email);
+    const confirmedData = { contact: { verifyEmail: true, email, confirmation: email } };
+    expect(events[events.length - 1].formData).toEqual(confirmedData);
+    expect(input(container, 'root_contact_confirmation')).toHaveValue(email);
 
-    await submitForm(node, user);
-    expect(onSubmit).toHaveBeenCalledOnce();
+    await submitForm(container, user);
+    expectToHaveBeenCalledWithFormData(onSubmit, confirmedData, true);
 
-    await user.clear(input(node, 'root_contact_confirmation'));
-    await user.type(input(node, 'root_contact_confirmation'), 'other@example.com');
-    await submitForm(node, user);
+    await user.clear(input(container, 'root_contact_confirmation'));
+    await user.type(input(container, 'root_contact_confirmation'), 'other@example.com');
+    await submitForm(container, user);
     expect(onError).toHaveBeenLastCalledWith(
       expect.arrayContaining([expect.objectContaining({ name: 'const', property: '.contact.confirmation' })]),
     );
