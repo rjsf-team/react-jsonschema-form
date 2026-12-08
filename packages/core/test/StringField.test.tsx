@@ -1287,6 +1287,39 @@ describe('StringField', () => {
         formOf(branched, 'x', { 'ui:field': OnlyX });
         expect(offered()).toEqual(['x']);
       });
+      it('labels the options from the uiSchema a custom field hands it with the same schema', () => {
+        function Labelled(props: FieldProps) {
+          const { StringField: Field } = props.registry.fields;
+          return (
+            <Field
+              {...props}
+              uiSchema={{ ...props.uiSchema, 'ui:field': undefined, 'ui:enumNames': ['A', 'B', 'X'] }}
+            />
+          );
+        }
+        formOf(branched, 'a', { 'ui:field': Labelled });
+        expect(offered()).toEqual(['A', 'B']);
+      });
+      // #6103 tracks these: the field never sees an `if` that isn't written on its own schema
+      it.each<[string, RJSFSchema, unknown]>([
+        ['an array item', { type: 'array', items: branched }, ['x']],
+        ['a $ref', { $ref: '#/$defs/P' }, 'x'],
+        [
+          'an allOf',
+          {
+            type: 'string',
+            enum: ['a', 'b', 'x'],
+            allOf: [{ if: { const: 'a' }, then: { enum: ['a', 'b'] }, else: { enum: ['x'] } }],
+          },
+          'x',
+        ],
+      ])('still offers only the options of its value’s branch for an if reached through %s', (_, p, value) => {
+        createFormComponent({
+          schema: { type: 'object', properties: { p }, $defs: { P: branched } },
+          formData: { p: value },
+        });
+        expect(offered()).toEqual(['x']);
+      });
     });
   });
 

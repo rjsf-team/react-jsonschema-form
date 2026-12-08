@@ -175,12 +175,12 @@ export function constantValued<S extends StrictRJSFSchema = RJSFSchema>(options:
     : undefined;
 }
 
-/** Reads the constant options of `base`, `written` resolved with no data, and whether each is listed: whether `written`
+/** Reads the constant options of `base` and whether each is listed: whether `written`
  * resolved with that option as its value still offers it, so a select offers each option the branch its own value takes
  * allows, rather than those of the branch the current value takes
  *
  * @param written - The schema as written, before its conditions are resolved for any value
- * @param base - `written` resolved with no data, which the options are read from
+ * @param base - `written` resolved with no data, or without its `if`, which the options are read from
  * @param uiSchema - The uiSchema labelling the options, its entries ordered against `base`
  * @param schemaUtils - The `SchemaUtils` that resolves `written` for each option's value
  * @returns - Each option with whether it is listed, or `undefined` when `base` offers no constants

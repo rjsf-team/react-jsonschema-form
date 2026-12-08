@@ -50,7 +50,7 @@ function StringField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F ext
     registry,
     uiOptions,
   );
-  const written = useWrittenSchema(fieldPath, schema);
+  const written = useWrittenSchema(fieldPath, schema, uiSchema);
   const writtenSchema = written?.schema as S | undefined;
   const writtenUiSchema = written?.uiSchema as UiSchema<T, S, F> | undefined;
   // Each option is offered by the branch its own value takes rather than the one the value held takes. The `if` is

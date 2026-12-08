@@ -1693,8 +1693,8 @@ function SchemaFieldRender<
     [namedAbove, rendersNamedField, fieldPath, namedFieldAbove],
   );
   const writtenSchema = useMemo(
-    () => ({ fieldPath, schema: _schema, uiSchema: props.uiSchema, fieldSchema }),
-    [fieldPath, _schema, props.uiSchema, fieldSchema],
+    () => ({ fieldPath, schema: _schema, uiSchema: props.uiSchema, fieldSchema, fieldUiSchema }),
+    [fieldPath, _schema, props.uiSchema, fieldSchema, fieldUiSchema],
   );
   const namedFieldPath = useMemo<NamedFieldPath | undefined>(
     () =>
