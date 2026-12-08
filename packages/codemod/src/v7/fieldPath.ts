@@ -552,6 +552,32 @@ export const fieldPath: Transform = {
       if (isMember(j, node) && ['call', 'apply', 'bind'].includes(propertyOf(j, node) ?? '')) {
         return touchesOnChange(at.get('object') as ASTPath, depth + 1);
       }
+      // A class's own handler, as in `onChange={this.handleChange}`
+      if (isMember(j, node) && j.ThisExpression.check(node.object)) {
+        const member = localFunction(at, node);
+        const field: ASTPath | undefined = j.ClassProperty.check(member?.node) ? member?.get('value') : member;
+        return field !== undefined && touchesOnChange(field, depth + 1);
+      }
+      // Held in an object or array, or one of a conditional's or logical expression's possible values
+      const parts: ASTPath[] = [];
+      if (j.ObjectExpression.check(node)) {
+        node.properties.forEach((property, index) => {
+          // An object method is the function itself
+          const field = j.ObjectMethod.check(property) ? [] : [j.SpreadElement.check(property) ? 'argument' : 'value'];
+          parts.push(at.get('properties', index, ...field) as ASTPath);
+        });
+      } else if (j.ArrayExpression.check(node)) {
+        node.elements.forEach((element, index) =>
+          parts.push(at.get('elements', index, ...(j.SpreadElement.check(element) ? ['argument'] : [])) as ASTPath),
+        );
+      } else if (j.ConditionalExpression.check(node)) {
+        parts.push(at.get('consequent') as ASTPath, at.get('alternate') as ASTPath);
+      } else if (j.LogicalExpression.check(node)) {
+        parts.push(at.get('left') as ASTPath, at.get('right') as ASTPath);
+      }
+      if (parts.some((part) => touchesOnChange(part, depth + 1))) {
+        return true;
+      }
       if (j.CallExpression.check(node)) {
         // Another call, such as `useCallback(fn, [])`, is taken as wrapping the function it is given first
         if (propertyOf(j, node.callee) !== 'bind') {
@@ -619,6 +645,75 @@ export const fieldPath: Transform = {
         }
       }
       return false;
+    };
+    /** The function that returns what `at` is part of, carried by arrays, objects and branches, not by calls */
+    const returnedBy = (at: ASTPath): ASTPath | undefined => {
+      let value = at;
+      for (;;) {
+        const up = value.parent as ASTPath | null;
+        const holder: unknown = up?.node;
+        if (!up) {
+          return undefined;
+        }
+        if (j.ReturnStatement.check(holder)) {
+          return j(up).closest(j.Function).paths()[0] as ASTPath | undefined;
+        }
+        if (j.ArrowFunctionExpression.check(holder) && holder.body === value.node) {
+          return up;
+        }
+        const carries =
+          j.ArrayExpression.check(holder) ||
+          j.SpreadElement.check(holder) ||
+          j.ObjectExpression.check(holder) ||
+          (j.ObjectProperty.check(holder) && holder.value === value.node) ||
+          (j.ConditionalExpression.check(holder) && holder.test !== value.node) ||
+          j.LogicalExpression.check(holder) ||
+          isCast(holder);
+        if (!carries) {
+          return undefined;
+        }
+        value = up;
+      }
+    };
+    /**
+     * Whether `at` is part of what a function inside the component returns, where that function is kept for later: one
+     * declared, stored in a variable or class field, or given to `useMemo` or `useCallback`. Where that result goes isn't
+     * followed, so it may reach `onChange`; a read used inside the function, as in `log(fieldPathId.path)`, isn't kept
+     */
+    const inKeptFunction = (at: ASTPath) => {
+      const fn = returnedBy(at);
+      if (!fn) {
+        return false;
+      }
+      let base: unknown = at.node;
+      while (isMember(j, base) || isCast(base)) {
+        base = isMember(j, base) ? base.object : base.expression;
+      }
+      const binding = j.Identifier.check(base) ? bindingOf(j, at, base.name) : undefined;
+      if (!binding && !j.ThisExpression.check(base)) {
+        return false;
+      }
+      // The function that declares what is read, or a class's method, is the component's own
+      const [declaredAt] = binding ? rangeOf(binding.node) : [-1];
+      const [start, end] = rangeOf(fn.node);
+      if ((declaredAt >= start && declaredAt < end) || j.ClassMethod.check(fn.node)) {
+        return false;
+      }
+      const holder: unknown = fn.parent?.node;
+      if (j.FunctionDeclaration.check(fn.node)) {
+        return true;
+      }
+      if (j.VariableDeclarator.check(holder)) {
+        return holder.init === fn.node;
+      }
+      if (j.ClassProperty.check(holder)) {
+        return holder.value === fn.node;
+      }
+      if (!j.CallExpression.check(holder) || holder.arguments[0] !== fn.node) {
+        return false;
+      }
+      const hook = j.Identifier.check(holder.callee) ? holder.callee.name : propertyOf(j, holder.callee);
+      return hook === 'useMemo' || hook === 'useCallback';
     };
     /** Whether a list is written into, as `list[0] = x` or `list.push(x)` do */
     const writesInto = (list: ASTPath) => {
@@ -702,6 +797,11 @@ export const fieldPath: Transform = {
           if (handedWithOnChange(ref.parent as ASTPath) || storedAnd(ref.parent as ASTPath, handedWithOnChange)) {
             return {
               note: 'handed on with the `onChange` prop, which may get it and takes the `fieldPath` string, not a list',
+            };
+          }
+          if (inKeptFunction(ref.parent as ASTPath)) {
+            return {
+              note: 'returned by a function whose result is kept and may reach `onChange`, which takes the `fieldPath` string, not a list',
             };
           }
           const listImport: unknown = importedList ? bindingOf(j, ref, importedList)?.parent?.node : undefined;
@@ -882,6 +982,7 @@ export const fieldPath: Transform = {
         }
         const hookDep = isProps(object) && isHookDep(path);
         const used = new Set<string>();
+        let readFlagged = false;
         if (hookDep) {
           j(path.parent?.parent as ASTPath)
             .find(j.MemberExpression)
@@ -898,8 +999,15 @@ export const fieldPath: Transform = {
               const use = useOf(read, propsKind(object));
               if ('to' in use) {
                 used.add(use.to);
+              } else {
+                readFlagged = true;
               }
             });
+        }
+        // A read left as it was still reads `fieldPathId`, so the list keeps it until that read is done by hand
+        if (readFlagged) {
+          flag(node, 'a read of `fieldPathId` in this hook is flagged; update this dependency with it');
+          return;
         }
         const deps = hookDep ? depsOf(propsKind(object), used) : undefined;
         if (hookDep && !deps) {

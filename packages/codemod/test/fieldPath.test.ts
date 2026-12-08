@@ -776,4 +776,111 @@ describe('field-path', () => {
       'field-path 4',
     ]);
   });
+
+  describe('a .path handed on with onChange inside a value, or through a class member', () => {
+    it.each([
+      ['a context value', 'return <Ctx.Provider value={{ path: fieldPathId.path, onChange }} />;'],
+      ['an object stored first', 'const api = { onChange, path: fieldPathId.path };\n  return <Child api={api} />;'],
+      ['an object argument', 'update({ cb: onChange, path: fieldPathId.path });'],
+      ['an array argument', 'update([onChange, fieldPathId.path]);'],
+      ['a conditional', 'return <Child path={fieldPathId.path} onChange={readonly ? undefined : onChange} />;'],
+      ['a logical expression', 'return <Child path={fieldPathId.path} onChange={!readonly && onChange} />;'],
+      [
+        'an object method',
+        'return <Ctx.Provider value={{ path: fieldPathId.path, handle(v, p) { onChange(v, p); } }} />;',
+      ],
+      ['an array spread', 'const handlers = [onChange];\n  update([...handlers, fieldPathId.path]);'],
+    ])('flags it in %s', (_, body) => {
+      const source = `${utils('FieldProps')}function F({ fieldPathId, onChange, readonly }: FieldProps) {\n  ${body}\n}\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+    });
+
+    it.each([
+      ['a class field', 'handleChange = (value, path) => this.props.onChange(value, path);', 'this.handleChange'],
+      [
+        'a bound method',
+        'handleChange(value, path) {\n    this.props.onChange(value, path);\n  }',
+        'this.handleChange.bind(this)',
+      ],
+    ])('flags it beside %s that calls onChange', (_, member, handler) => {
+      const source = `${utils('FieldProps')}import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  ${member}\n  render() {\n    return <Child path={this.props.fieldPathId.path} onChange={${handler}} />;\n  }\n}\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+    });
+
+    it('still rewrites it beside a class member that takes one value', () => {
+      const { entries } = fix(
+        `${utils('FieldProps')}import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  handleChange = (e) => this.props.onChange(e.target.value);\n  render() {\n    return <Child path={this.props.fieldPathId.path} onChange={this.handleChange} />;\n  }\n}\n`,
+      );
+      expect(entries).toEqual([`fixed ${SLUG}`]);
+    });
+  });
+
+  it('leaves a hook’s props.fieldPathId dependency, and flags it, where a read in the hook is flagged', () => {
+    const source = `${utils('FieldProps')}import { useEffect } from 'react';\nfunction F(props: FieldProps) {\n  useEffect(() => log(props.fieldPathId.name), [props.fieldPathId]);\n  return null;\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`, `flagged ${SLUG}`] });
+  });
+
+  describe('a .path read in a function whose result is kept', () => {
+    it.each([
+      [
+        'useMemo',
+        "const childPath = useMemo(() => [...fieldPathId.path, 'x'], [fieldPathId]);\n  return <input onChange={(e) => onChange(e.target.value, childPath)} />;",
+      ],
+      [
+        'useMemo as a context value',
+        'const value = useMemo(() => ({ path: fieldPathId.path, onChange }), [fieldPathId, onChange]);\n  return <Ctx.Provider value={value} />;',
+      ],
+      [
+        'a getter',
+        'const getPath = () => fieldPathId.path;\n  return <input onChange={(e) => onChange(e.target.value, getPath())} />;',
+      ],
+      [
+        'useCallback',
+        'const getPath = useCallback(() => fieldPathId.path, [fieldPathId]);\n  return <Child getPath={getPath} />;',
+      ],
+      [
+        'a function declaration',
+        'function getPath() {\n    return fieldPathId.path;\n  }\n  return <input onChange={(e) => onChange(e.target.value, getPath())} />;',
+      ],
+    ])('flags it in %s, whose result may reach onChange', (_, body) => {
+      const source = `${utils('FieldProps')}import { useCallback, useMemo } from 'react';\nfunction F({ fieldPathId, onChange }: FieldProps) {\n  ${body}\n}\n`;
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries).toContain(`flagged ${SLUG}`);
+      expect(entries).not.toContain(`fixed ${SLUG}`);
+    });
+
+    it('flags it in a class field, whose result may reach onChange', () => {
+      const source = `${utils('FieldProps')}import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  getPath = () => this.props.fieldPathId.path;\n  render() {\n    return <input onChange={(e) => this.props.onChange(e.target.value, this.getPath())} />;\n  }\n}\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+    });
+
+    it('still rewrites it in the component’s own body and in an inline function', () => {
+      const { entries } = fix(
+        `${utils('FieldProps')}const F = ({ fieldPathId }: FieldProps) => <i title={fieldPathId.path.join('.')} onClick={() => log(fieldPathId.path)} />;\n`,
+      );
+      expect(entries).toEqual([`fixed ${SLUG}`, `fixed ${SLUG}`]);
+    });
+
+    it.each([
+      ['a stored handler', 'const onClick = () => log(fieldPathId.path);'],
+      ['a useMemo that joins it', "const label = useMemo(() => fieldPathId.path.join('.'), [fieldPathId]);"],
+      [
+        'a useCallback that tracks it',
+        'const onClick = useCallback(() => {\n    track(fieldPathId.path);\n  }, [fieldPathId]);',
+      ],
+    ])('still rewrites it used, not returned, in %s', (_, line) => {
+      const { entries } = fix(
+        `${utils('FieldProps')}import { useCallback, useMemo } from 'react';\nfunction F({ fieldPathId }: FieldProps) {\n  ${line}\n  return null;\n}\n`,
+      );
+      expect(entries).not.toContain(`flagged ${SLUG}`);
+    });
+
+    it('still rewrites it used, not returned, in a class field handler', () => {
+      const { entries } = fix(
+        `${utils('FieldProps')}import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  handleClick = () => track(this.props.fieldPathId.path);\n  render() {\n    return <i onClick={this.handleClick} />;\n  }\n}\n`,
+      );
+      expect(entries).toEqual([`fixed ${SLUG}`]);
+    });
+  });
 });
