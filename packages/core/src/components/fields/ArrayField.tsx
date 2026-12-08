@@ -411,9 +411,8 @@ function ArrayAsMultiSelect<
     // Items with a `not` of their own keep it in `itemsSchema`, so items whose empty field resolves to none skip the walk
     // a `$ref` costs
     const writtenItems = itemsSchema.not === undefined ? undefined : alone(schema.items);
-    // `retrieveSchema()` deep-merges a branch's `not` into the items' own, which can make a `const` neither wrote
-    // (#6085) and keeps theirs over the empty one of a `false` branch, so the items are resolved without their own `not`,
-    // which is read apart
+    // `retrieveSchema()` joins two valid `not`s as an `anyOf`, which `names()` reads below. Separately, a `false`
+    // branch resolves to the empty `not`; the items' own `not` is read apart, so the items are resolved without it
     const ownNot: unknown = isObject(writtenItems) ? writtenItems.not : undefined;
     const branchedItems = (ownNot === undefined ? schema.items : { ...(writtenItems as S), not: undefined }) as S;
     // Items reaching their own `not` through a `$ref` they keep, one with siblings or one not followed, leave it merged
