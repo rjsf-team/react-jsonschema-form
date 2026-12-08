@@ -4,6 +4,7 @@ import type { FieldProps, FormContextType, ErrorSchema, RJSFSchema, StrictRJSFSc
 
 import {
   booleanListsConstantOptions,
+  constantValued,
   getBooleanFieldWidget,
   getWidgetErrorProps,
   getWidgetLabelProps,
@@ -71,7 +72,7 @@ function BooleanField<
   // Read from the keyword `SchemaField` picks the widget from, so the widget and the options come from one list
   const enumOptions = booleanListsConstantOptions<S>(schema)
     ? // Without the `enum`, which `optionsList()` would list instead
-      optionsList<T, S, F>({ ...schema, enum: undefined }, uiSchema, yesNoLabel)
+      constantValued<S>(optionsList<T, S, F>({ ...schema, enum: undefined }, uiSchema, yesNoLabel))
     : optionsList<T, S, F>({ enum: schema.enum ?? [true, false] } as S, uiSchema, yesNoLabel);
   const onWidgetChange = useCallback(
     (value: T | undefined, errorSchema?: ErrorSchema, id?: string) => onChange(value, fieldPath, errorSchema, id),

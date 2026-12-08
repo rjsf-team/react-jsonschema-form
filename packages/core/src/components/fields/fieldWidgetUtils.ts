@@ -125,7 +125,8 @@ export const ARRAY_MODE_DEFAULT_WIDGETS: Readonly<Record<'multiSelect' | 'files'
 };
 
 /** Gets the widget `StringField`, and `NumberField` through it, renders a string with: the field's own `ui:widget`, or
- * the default `resolveDefaultWidget()` picks for the schema, along with the `enumOptions` it computed on the way
+ * the default `resolveDefaultWidget()` picks for the schema, along with the `enumOptions` it computed on the way, each
+ * valued by its constant, see `constantValued()`
  *
  * @param schema - The schema of the field
  * @param uiSchema - The uiSchema of the field
@@ -150,7 +151,21 @@ export function resolveStringFieldWidget<
     registry.widgets,
   );
   const { widget = defaultWidget } = uiOptions;
-  return { widget, enumOptions };
+  return { widget, enumOptions: constantValued<S>(enumOptions) };
+}
+
+/** Values each option of a select by its own constant, which is what the select stores. `optionsList()` values a
+ * constant declaring the property a discriminator or `ui:optionsSchemaSelector` names by that property instead, which
+ * the schema doesn't accept as the field's value
+ *
+ * @param options - The options `optionsList()` read
+ * @returns - The options, each valued by its constant, or `undefined` when there is no list or one isn't a constant
+ */
+export function constantValued<S extends StrictRJSFSchema = RJSFSchema>(options: EnumOptionsType<S>[] | undefined) {
+  // A list a selector reads can hold an option that isn't a constant, which `toConstant()` throws for
+  return isConstantOptionList<S>(options?.flatMap(({ schema }) => schema ?? []))
+    ? options?.map((option) => (option.schema ? { ...option, value: toConstant<S>(option.schema) } : option))
+    : undefined;
 }
 
 /** The keyword a field offering `schema`'s options reads its ids and uiSchema from. A field named on an empty list keeps
