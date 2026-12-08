@@ -27,7 +27,7 @@ import type {
 } from '@rjsf/utils';
 
 import isDevelopment from '../isDevelopment.ts';
-import { ARRAY_ITEM_DETAILS_CLASS } from './constants.ts';
+import { revealCollapsedItems } from './arrayItemFocus.ts';
 import { copyAlongPath, getAt, isPathPrefix } from './dataPaths.ts';
 import type { FormProps, FormState } from './Form.tsx';
 import type { FormRef } from './FormRef.ts';
@@ -97,7 +97,7 @@ function isFocusable(element: Node | null | undefined, view: Window & typeof glo
   return (
     element instanceof view.HTMLElement &&
     element.tabIndex >= 0 &&
-    !element.matches(':disabled, input[type="hidden"], [hidden], [hidden] *, a:not([href]):not([tabindex])')
+    !element.matches(':disabled, input[type="hidden"], [hidden], a:not([href]):not([tabindex])')
   );
 }
 
@@ -120,28 +120,21 @@ function takesFocus(element: Node | null | undefined, view: Window & typeof glob
   if (!(root instanceof view.Document || root instanceof view.ShadowRoot)) {
     return false;
   }
-  // Reveal only the array item disclosures RJSF owns, including those around a nested array.
-  const closedItem = `details.${ARRAY_ITEM_DETAILS_CLASS}:not([open])`;
-  const opened: HTMLDetailsElement[] = [];
-  let item: HTMLDetailsElement | null;
-  while ((item = element.closest<HTMLDetailsElement>(closedItem))) {
-    opened.push(item);
-    item.open = true;
-  }
-  let received = false;
-  const onFocus = () => {
-    received = true;
-  };
-  element.addEventListener('focus', onFocus, true);
-  element.focus();
-  element.removeEventListener('focus', onFocus, true);
-  if (received || root.activeElement === element) {
-    return true;
+  const restoreItems = revealCollapsedItems(element);
+  if (!element.closest('[hidden]')) {
+    let received = false;
+    const onFocus = () => {
+      received = true;
+    };
+    element.addEventListener('focus', onFocus, true);
+    element.focus();
+    element.removeEventListener('focus', onFocus, true);
+    if (received || root.activeElement === element) {
+      return true;
+    }
   }
   // A candidate hidden by CSS or made inert can still ignore focus once its disclosures are open.
-  for (const disclosure of opened) {
-    disclosure.open = false;
-  }
+  restoreItems?.();
   return false;
 }
 

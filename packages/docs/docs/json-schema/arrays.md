@@ -330,7 +330,7 @@ An item also opens when it first receives a validation error, unless the item hi
 
 Opening and closing a disclosure keeps its widgets mounted. Changing `showCollapseButton` at runtime or switching an item to a hidden widget changes its markup and remounts the affected field. The form keeps its value, but a custom widget's local state can reset.
 
-To style the disclosure in a theme, target `.rjsf-array-item-details` and its direct `summary` child.
+To style the default disclosure, target `.rjsf-array-item-details` and its direct `summary` child. To replace it, provide an [`ArrayFieldItemCollapseTemplate`](../advanced-customization/custom-templates.md#arrayfielditemcollapsetemplate).
 
 ### `itemLabel` option
 

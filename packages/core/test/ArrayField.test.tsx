@@ -9,6 +9,7 @@ import {
   TranslatableString,
 } from '@rjsf/utils';
 import type {
+  ArrayFieldItemCollapseTemplateProps,
   ArrayFieldTemplateProps,
   ArrayFieldItemButtonsTemplateProps,
   ArrayFieldItemTemplateProps,
@@ -36,7 +37,7 @@ import { flushSync } from 'react-dom';
 import ArrayField from '../src/components/fields/ArrayField.tsx';
 import SchemaField from '../src/components/fields/SchemaField.tsx';
 import CoreArrayFieldItemButtonsTemplate from '../src/components/templates/ArrayFieldItemButtonsTemplate.tsx';
-import Form from '../src/index.ts';
+import Form, { ArrayFieldItemCollapseTemplate, withTheme } from '../src/index.ts';
 import type { IChangeEvent } from '../src/index.ts';
 import {
   AcceptingParent,
@@ -1442,6 +1443,153 @@ describe('ArrayField', () => {
     const initialFormData = ['Alpha', 'Beta'];
     const uiSchema = { 'ui:options': { showCollapseButton: true, autoCollapse: true } };
 
+    function ButtonPanel({
+      children,
+      expanded,
+      label,
+      onExpandedChange,
+      rootProps,
+    }: ArrayFieldItemCollapseTemplateProps) {
+      return (
+        <div {...rootProps}>
+          <button type='button' aria-expanded={expanded} onClick={() => onExpandedChange(!expanded)}>
+            {label}
+          </button>
+          <div hidden={!expanded}>{children}</div>
+        </div>
+      );
+    }
+
+    function NativePanel(props: ArrayFieldItemCollapseTemplateProps) {
+      return (
+        <ArrayFieldItemCollapseTemplate {...props}>
+          <div hidden={!props.expanded}>{props.children}</div>
+        </ArrayFieldItemCollapseTemplate>
+      );
+    }
+
+    it('overrides the theme collapse template for just one array', () => {
+      const ThemedForm = withTheme({ templates: { ArrayFieldItemCollapseTemplate: ButtonPanel } });
+      const options = { ...uiSchema['ui:options'], itemLabel: '.' };
+
+      render(
+        <ThemedForm
+          validator={validator}
+          schema={{ type: 'object', properties: { first: schema, second: schema } }}
+          initialFormData={{ first: ['Alpha'], second: ['Beta'] }}
+          uiSchema={{
+            first: { 'ui:options': options },
+            second: { 'ui:options': { ...options, ArrayFieldItemCollapseTemplate } },
+          }}
+        />,
+      );
+
+      expect(screen.getByRole('button', { name: 'Alpha' })).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByText('Beta', { selector: 'summary' })).toBeVisible();
+    });
+
+    it('keeps edited fields mounted and expanded when a custom panel moves', async () => {
+      const { node, onSubmit } = createFormComponent({
+        schema,
+        initialFormData,
+        uiSchema: { 'ui:options': { ...uiSchema['ui:options'], itemLabel: '.' } },
+        templates: { ArrayFieldItemCollapseTemplate: ButtonPanel },
+      });
+      const first = input(node, 'root_0');
+      const toggle = screen.getByRole('button', { name: 'Alpha' });
+
+      await user.click(toggle);
+      await user.type(first, ' edited');
+      await user.click(toggle);
+
+      expect(first).not.toBeVisible();
+      expect(input(node, 'root_0')).toBe(first);
+
+      await user.click(toggle);
+      await user.click(elementOf(node, '.rjsf-array-item-move-down'));
+
+      expect(input(node, 'root_1')).toBe(first);
+      expect(first).toBeVisible();
+      expect(input(node, 'root_0')).not.toBeVisible();
+
+      await submitForm(node, user);
+
+      expectToHaveBeenCalledWithFormData(onSubmit, ['Beta', 'Alpha edited'], true);
+    });
+
+    it('opens a custom panel and focuses the invalid field on submit', async () => {
+      const { node } = createFormComponent({
+        schema,
+        initialFormData: ['Alpha', 'B'],
+        uiSchema: { 'ui:options': { ...uiSchema['ui:options'], itemLabel: '.' } },
+        templates: { ArrayFieldItemCollapseTemplate: ButtonPanel },
+        noHtml5Validate: true,
+        focusOnFirstError: true,
+      });
+
+      const toggle = screen.getByRole('button', { name: 'B' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+      await submitForm(node, user);
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(input(node, 'root_1')).toBeVisible();
+      expect(input(node, 'root_1')).toHaveFocus();
+      expect(screen.getByRole('button', { name: 'Alpha' })).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('opens a custom panel for native validation', async () => {
+      const { node, onSubmit } = createFormComponent({
+        schema: {
+          type: 'array',
+          items: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+        },
+        initialFormData: [{ name: 'Alpha' }, {}],
+        uiSchema,
+        templates: { ArrayFieldItemCollapseTemplate: ButtonPanel },
+      });
+
+      const field = input(node, 'root_1_name');
+      expect(field.closest('details')).toBeNull();
+      expect(field).not.toBeVisible();
+
+      await submitForm(node, user);
+
+      expect(field).toBeVisible();
+      expect(input(node, 'root_0_name')).not.toBeVisible();
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it('closes both nested panels again when their field does not take focus', () => {
+      const ref = createFormRef();
+      const { node } = createFormComponent({
+        ref,
+        schema: { type: 'array', items: schema },
+        initialFormData: [['Alpha']],
+        uiSchema: {
+          ...uiSchema,
+          items: {
+            'ui:options': { ...uiSchema['ui:options'], itemLabel: '.', ArrayFieldItemCollapseTemplate: ButtonPanel },
+          },
+        },
+      });
+      const outer = elementOf(node, 'details', HTMLDetailsElement);
+      const toggle = screen.getByText('Alpha', { selector: 'button' });
+      const field = input(node, 'root_0_0');
+
+      const focus = vi.spyOn(field, 'focus').mockImplementation(() => {
+        expect(outer.open).toBe(true);
+        expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        expect(field).toBeVisible();
+      });
+
+      act(() => handleOf(ref).focusOnError({ property: '[0][0]', stack: '' }));
+
+      expect(focus).toHaveBeenCalledOnce();
+      expect(outer.open).toBe(false);
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    });
+
     it('keeps items visible when only autoCollapse is set', () => {
       const { node } = createFormComponent({
         schema,
@@ -1522,6 +1670,75 @@ describe('ArrayField', () => {
       expect(input(node, 'root_1')).toBeVisible();
       expect(input(node, 'root_1')).toHaveFocus();
     });
+
+    it('focuses a field when its native disclosure has just closed', () => {
+      const ref = createFormRef();
+      const { node } = createFormComponent({
+        ref,
+        schema,
+        initialFormData,
+        uiSchema: { 'ui:options': { showCollapseButton: true } },
+      });
+      const details = elementOf(node, 'details', HTMLDetailsElement);
+      const field = input(node, 'root_0');
+
+      elementOf(details, 'summary', HTMLElement).click();
+      expect(details.open).toBe(false);
+
+      act(() => handleOf(ref).focusOnError({ property: '[0]', stack: '' }));
+
+      expect(details.open).toBe(true);
+      expect(field).toHaveFocus();
+    });
+
+    it('opens a custom disclosure and its inner panel before focusing the field', () => {
+      const ref = createFormRef();
+      const { node } = createFormComponent({
+        ref,
+        schema,
+        initialFormData,
+        uiSchema,
+        templates: { ArrayFieldItemCollapseTemplate: NativePanel },
+      });
+
+      const field = input(node, 'root_0');
+      expect(field).not.toBeVisible();
+
+      act(() => handleOf(ref).focusOnError({ property: '[0]', stack: '' }));
+
+      expect(field).toBeVisible();
+      expect(field).toHaveFocus();
+    });
+
+    it.each([true, false])(
+      'keeps a just-opened native panel visible when its field accepts focus: %s',
+      (acceptsFocus) => {
+        const ref = createFormRef();
+        const { node } = createFormComponent({
+          ref,
+          schema,
+          initialFormData,
+          uiSchema,
+          templates: { ArrayFieldItemCollapseTemplate: NativePanel },
+        });
+        const field = input(node, 'root_0');
+        const details = elementOf(node, 'details', HTMLDetailsElement);
+        const focus = vi.spyOn(field, 'focus');
+        if (!acceptsFocus) {
+          focus.mockImplementation(() => {});
+        }
+
+        elementOf(details, 'summary', HTMLElement).click();
+        expect(details.open).toBe(true);
+        expect(field).not.toBeVisible();
+
+        act(() => handleOf(ref).focusOnError({ property: '[0]', stack: '' }));
+
+        expect(focus).toHaveBeenCalledOnce();
+        expect(field).toBeVisible();
+        expect(document.activeElement === field).toBe(acceptsFocus);
+      },
+    );
 
     it.each([false, true])('restores nested disclosures when focus fails with the outer item open: %s', (outerOpen) => {
       const ref = createFormRef();
@@ -1665,7 +1882,10 @@ describe('ArrayField', () => {
       const layout = vi.spyOn(details, 'getBoundingClientRect');
       summary.focus();
 
-      expect(field.checkValidity()).toBe(false);
+      act(() => {
+        expect(field.checkValidity()).toBe(false);
+      });
+
       expect(details.open).toBe(true);
       expect(layout).toHaveBeenCalledOnce();
       expect(summary).toHaveFocus();

@@ -7,7 +7,9 @@ import type {
   HTMLAttributes,
   MouseEvent,
   ReactElement,
+  ReactEventHandler,
   ReactNode,
+  RefCallback,
   SyntheticEvent,
 } from 'react';
 import type { JSONSchema7 } from 'json-schema';
@@ -682,6 +684,8 @@ export type DeclaredTemplatesType<
   ArrayFieldDescriptionTemplate: SlotComponent<ArrayFieldDescriptionProps<T, S, F>>;
   /** The template to use while rendering the buttons for an item in an array field */
   ArrayFieldItemButtonsTemplate: SlotComponent<ArrayFieldItemButtonsTemplateProps<T, S, F>>;
+  /** The template for expanding and collapsing an array item */
+  ArrayFieldItemCollapseTemplate: SlotComponent<ArrayFieldItemCollapseTemplateProps<T, S, F>>;
   /** The template to use while rendering an item in an array field */
   ArrayFieldItemTemplate: SlotComponent<ArrayFieldItemTemplateProps<T, S, F>>;
   /** The template to use while rendering the title for an array field */
@@ -1617,6 +1621,30 @@ export interface ArrayFieldItemButtonProps {
   moveUp?: { title: string };
   remove?: { title: string };
 }
+
+/** Props for the control that expands and collapses an array item's fields. */
+export type ArrayFieldItemCollapseTemplateProps<
+  T = unknown,
+  S extends StrictRJSFSchema = RJSFSchema,
+  F extends FormContextType = FormContextType,
+> = RJSFBaseProps<T, S, F> & {
+  /** The id of the item field */
+  id: string;
+  /** The item's name to display on the control */
+  label: string;
+  /** The item's fields, which stay mounted while collapsed */
+  children: ReactNode;
+  /** Whether the fields are visible */
+  expanded: boolean;
+  /** Request that the fields be shown or hidden */
+  onExpandedChange: (expanded: boolean) => void;
+  /** Spread these props on the element containing the control and fields so validation can open the item */
+  rootProps: {
+    className: string;
+    ref: RefCallback<HTMLElement>;
+    onInvalidCapture: ReactEventHandler<HTMLElement>;
+  };
+};
 
 /** The properties used to render the ArrayFieldItemTemplate */
 export type ArrayFieldItemTemplateProps<

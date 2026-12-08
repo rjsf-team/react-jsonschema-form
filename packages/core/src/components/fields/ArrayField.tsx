@@ -1,5 +1,4 @@
 import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
 import {
   getByPath,
   toPath,
@@ -25,6 +24,7 @@ import {
 } from '@rjsf/utils';
 import type {
   ArrayFieldItemButtonProps,
+  ArrayFieldItemCollapseTemplateProps,
   ArrayFieldTemplateProps,
   ErrorSchema,
   FieldPath,
@@ -33,6 +33,7 @@ import type {
   Registry,
   RJSFSchema,
   StrictRJSFSchema,
+  TemplatesType,
   UiSchema,
   UIOptionsType,
 } from '@rjsf/utils';
@@ -40,6 +41,7 @@ import type {
 import useReadFieldData from '../../hooks/useReadFieldData.ts';
 import useSendMove from '../../hooks/useSendMove.ts';
 import useWarnIfFormDataNotPassedThrough from '../../hooks/useWarnIfFormDataNotPassedThrough.ts';
+import { registerItem, revealCollapsedItems } from '../arrayItemFocus.ts';
 import { ARRAY_ITEM_DETAILS_CLASS, EMPTY_UI_SCHEMA } from '../constants.ts';
 import { moveOfItems } from '../keyMove.ts';
 import type { KeyMove } from '../keyMove.ts';
@@ -670,38 +672,46 @@ function useItemNames<T, S extends StrictRJSFSchema, F extends FormContextType>(
   );
 }
 
-function openItem(details: HTMLDetailsElement | null) {
-  details?.toggleAttribute('open', true);
-}
-
-/** Keeps fields mounted when collapsed and preserves open/closed state across moves and re-renders. */
-function ArrayItemDisclosure(props: {
+function ArrayItemDisclosure<T, S extends StrictRJSFSchema, F extends FormContextType>({
+  autoCollapse,
+  hasErrors,
+  template: Template,
+  ...props
+}: Pick<
+  ArrayFieldItemCollapseTemplateProps<T, S, F>,
+  'id' | 'label' | 'children' | 'schema' | 'uiSchema' | 'registry'
+> & {
   autoCollapse?: boolean;
   hasErrors: boolean;
-  label: string;
-  children: ReactNode;
+  template: TemplatesType<T, S, F>['ArrayFieldItemCollapseTemplate'];
 }) {
-  const { autoCollapse, hasErrors, label, children } = props;
-  // Keep the initial prop stable so the browser owns subsequent toggles.
-  // oxlint-disable-next-line react/hook-use-state
-  const [initiallyOpen] = useState(!autoCollapse || hasErrors);
+  const [expanded, setExpanded] = useState(!autoCollapse || hasErrors);
+  const [hadErrors, setHadErrors] = useState(hasErrors);
+  if (hasErrors !== hadErrors) {
+    setHadErrors(hasErrors);
+    if (hasErrors) {
+      setExpanded(true);
+    }
+  }
+
+  const ref = useCallback((node: HTMLElement | null) => registerItem(node, expanded, setExpanded), [expanded]);
 
   return (
-    <details
-      className={ARRAY_ITEM_DETAILS_CLASS}
-      open={initiallyOpen}
-      ref={hasErrors ? openItem : undefined}
-      onInvalidCapture={({ currentTarget }) => {
-        if (!currentTarget.open) {
-          openItem(currentTarget);
-          // WebKit needs the new layout before it can focus the first invalid field.
-          currentTarget.getBoundingClientRect();
-        }
+    <Template
+      {...props}
+      expanded={expanded}
+      onExpandedChange={setExpanded}
+      rootProps={{
+        className: ARRAY_ITEM_DETAILS_CLASS,
+        ref,
+        onInvalidCapture: ({ currentTarget, target }) => {
+          if (revealCollapsedItems(target as HTMLElement)) {
+            // WebKit needs the new layout before it can focus the first invalid field.
+            currentTarget.getBoundingClientRect();
+          }
+        },
       }}
-    >
-      <summary>{label}</summary>
-      {children}
-    </details>
+    />
   );
 }
 
@@ -793,7 +803,7 @@ function ArrayFieldItemInner<
   const fieldPath = toFieldPath(index, parentFieldPath);
   const fieldId = fieldPathToId(fieldPath, globalFormOptions);
   const ItemSchemaField = ArraySchemaField || SchemaField;
-  const { ArrayFieldItemTemplate } = getTemplates<T[], S, F>(registry, uiOptions);
+  const { ArrayFieldItemTemplate, ArrayFieldItemCollapseTemplate } = getTemplates<T[], S, F>(registry, uiOptions);
   const itemFieldProps: FieldProps<T[], S, F> = {
     name,
     title,
@@ -907,8 +917,14 @@ function ArrayFieldItemInner<
       const itemTitle = translateString(TranslatableString.ArrayItemTitle);
       label = (itemTitle && numberedItemLabel(translateString, itemTitle, position)) || title || String(position);
     }
+
     children = (
       <ArrayItemDisclosure
+        template={ArrayFieldItemCollapseTemplate}
+        id={fieldId}
+        schema={itemSchema}
+        uiSchema={itemUiSchema}
+        registry={registry}
         autoCollapse={uiOptions.autoCollapse}
         hasErrors={!itemHideError && toErrorList(itemErrorSchema).length > 0}
         label={label}
@@ -917,6 +933,7 @@ function ArrayFieldItemInner<
       </ArrayItemDisclosure>
     );
   }
+
   const templateProps = {
     children,
     buttonsProps: {
