@@ -296,11 +296,18 @@ export const formProps: Transform = {
     }
     root.find(j.ObjectProperty).forEach(({ node }) => {
       const line = node.loc?.start.line;
-      const key = j.Identifier.check(node.key) ? node.key.name : undefined;
+      let key = j.Identifier.check(node.key) ? node.key.name : undefined;
+      if (j.StringLiteral.check(node.key)) {
+        key = node.key.value;
+      }
+      let { value } = node;
+      while (j.TSAsExpression.check(value) || j.TSSatisfiesExpression.check(value)) {
+        value = value.expression;
+      }
       if (key === '_internalFormWrapper') {
         // The ThemeProps passed to withTheme() carry it too
         report({ slug: 'internal-form-wrapper-removed', status: 'flagged', line });
-      } else if (key === 'constAsDefaults' && node.value.type === 'StringLiteral' && node.value.value === 'skipOneOf') {
+      } else if (key === 'constAsDefaults' && value.type === 'StringLiteral' && value.value === 'skipOneOf') {
         const note = "`constAsDefaults: 'skipOneOf'` is deprecated";
         report({ slug: 'const-as-defaults-skip-one-of-deprecated', status: 'flagged', line, note });
       }

@@ -1,4 +1,4 @@
-import type { ASTPath, CallExpression, ObjectExpression, ObjectProperty } from 'jscodeshift';
+import type { ASTNode, ASTPath, CallExpression, ObjectExpression, ObjectProperty } from 'jscodeshift';
 
 import { formFactoryNames, isCallOf, nameOf } from './forms.ts';
 import { addNamedImport, importedAs } from './importEdits.ts';
@@ -234,7 +234,97 @@ function themeClassMap({ j, root, edits, report }: TransformContext, source: str
     report({ slug: CLASS_MAP, status: 'fixed', line });
   });
   const usesGenerator = isUsed(generator);
-  const usesBase = ['generateTheme', 'Theme'].some((name) => isUsed(exported(name)));
+  // The package's own `Form` is built on its `generateTheme()`, so it has the class map whatever it is passed; beside
+  // core's `withTheme` or `Form`, however imported, the generated templates and widgets may go to a form that has none
+  const takesCore = root
+    .find(j.ImportDeclaration, { source: { value: '@rjsf/core' } })
+    .nodes()
+    .some(
+      (node) =>
+        node.importKind !== 'type' &&
+        (node.specifiers ?? []).some(
+          (specifier) =>
+            specifier.type !== 'ImportSpecifier' || ['withTheme', 'default'].includes(nameOf(specifier.imported) ?? ''),
+        ),
+    );
+  // What the file exports from a generator may go to another file's `withTheme`, which the own `Form` doesn't cover;
+  // a call inside a function or class body isn't exported, as in `memo(() => <Form widgets={generateWidgets()} />)`,
+  // and a name is followed to what it holds, as in `export const theme = { templates, widgets }`
+  const outsideBodies = (path: ASTPath) =>
+    j(path).closest(j.Function).length === 0 && j(path).closest(j.ClassBody).length === 0;
+  const reaches = (value: unknown, hit: (node: unknown) => boolean, seen = new Set<unknown>()): boolean => {
+    if (value === null || value === undefined || seen.has(value)) {
+      return false;
+    }
+    seen.add(value);
+    if (hit(value)) {
+      return true;
+    }
+    if (j.Identifier.check(value)) {
+      return initOf(value).some((init) => reaches(init, hit, seen));
+    }
+    if (j.Function.check(value)) {
+      return false;
+    }
+    const inside = j(value as ASTNode);
+    return (
+      inside
+        .find(j.Node)
+        .filter((path) => outsideBodies(path as ASTPath))
+        .some(({ node }) => hit(node)) ||
+      inside
+        .find(j.Identifier)
+        .filter(outsideBodies)
+        // A key or a member's name, as in `{ widgets: 1 }` or `x.widgets`, isn't a variable of that name
+        .filter(({ node, parent }) => {
+          const on: unknown = parent?.node;
+          const named =
+            (j.ObjectProperty.check(on) && on.key === node) || (j.MemberExpression.check(on) && on.property === node);
+          return !named || Boolean((on as { computed?: boolean }).computed);
+        })
+        .some(({ node }) => initOf(node).some((init) => reaches(init, hit, seen)))
+    );
+  };
+  const formFactory = exported('generateForm');
+  const generates = (value: unknown) =>
+    reaches(value, (node) => isCall(node, templates) || isCall(node, widgets)) &&
+    !reaches(value, (node) => isOwnBase(node) || isCall(node, formFactory));
+  const initOf = (name: unknown) =>
+    root
+      .find(j.VariableDeclarator, { id: { name: nameOf(name as { name?: unknown }) } })
+      .filter(
+        (path) =>
+          j.Program.check(path.parent?.parent?.node) || j.ExportNamedDeclaration.check(path.parent?.parent?.node),
+      )
+      .nodes()
+      .map((node) => node.init);
+  const exportsGenerated = [
+    ...root.find(j.ExportNamedDeclaration).nodes(),
+    ...root.find(j.ExportDefaultDeclaration).nodes(),
+  ].some((node) => {
+    const given = node.declaration;
+    if (j.VariableDeclaration.check(given)) {
+      return given.declarations.some(
+        (declarator) => j.VariableDeclarator.check(declarator) && generates(declarator.init),
+      );
+    }
+    if (given) {
+      return generates(given);
+    }
+    return (
+      j.ExportNamedDeclaration.check(node) &&
+      !node.source &&
+      (node.specifiers ?? []).some((specifier) => j.ExportSpecifier.check(specifier) && generates(specifier.local))
+    );
+  });
+  const ownForm =
+    !takesCore &&
+    (imports.find(j.ImportDefaultSpecifier).length > 0 ||
+      importedAs(j, root, source, 'Form') !== undefined ||
+      (namespace !== undefined &&
+        root.find(j.JSXMemberExpression, { object: { name: namespace }, property: { name: 'Form' } }).length > 0));
+  const usesBase =
+    !exportsGenerated && (ownForm || ['generateTheme', 'Theme', 'generateForm'].some((name) => isUsed(exported(name))));
   // A theme put together some other way than an object literal, such as across several statements
   if (!found && !usesGenerator && !usesBase) {
     const note = `pass \`classMap: generateClassMap()\` from ${source} with the generated templates and widgets`;

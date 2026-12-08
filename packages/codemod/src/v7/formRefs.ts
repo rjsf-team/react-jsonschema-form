@@ -1,4 +1,4 @@
-import type { ASTNode, JSCodeshift, TSTypeQuery } from 'jscodeshift';
+import type { ASTNode, ClassBody, JSCodeshift, TSTypeQuery } from 'jscodeshift';
 
 import { rangeOf } from './edits.ts';
 import { isFormElement, nameOf } from './forms.ts';
@@ -13,6 +13,16 @@ const INSTANCE_MEMBERS: Record<string, [slug: string, note: string]> = {
   formElement: [HANDLE, 'the handle doesn’t expose the DOM element'],
   omitExtraData: ['form-omit-extra-data-method-removed', 'use `SchemaUtils.omitExtraData(schema, formData)`'],
 };
+
+/** React's own hooks that take a dependency list, by the index of that argument; a custom hook's array may be data */
+const DEPS_AT = new Map([
+  ['useEffect', 1],
+  ['useLayoutEffect', 1],
+  ['useInsertionEffect', 1],
+  ['useCallback', 1],
+  ['useMemo', 1],
+  ['useImperativeHandle', 2],
+]);
 
 /** Array, Map and Set methods that change what they are called on, so a call of one under `formData` is a write */
 const MUTATORS = new Set([
@@ -310,6 +320,22 @@ function refKinds(context: TransformContext): Map<string, RefKind> {
 function refTypes(context: TransformContext) {
   const { j, root, edits, report } = context;
   const { declaration, form } = coreForm(context);
+  // A value typed as the instance itself, not as a ref to it, is read without `.current`, which the read rules don't
+  // follow; `FormRef` too, so a second run's report still has it
+  const instanceTypes = new Set([form, importedAs(j, root, '@rjsf/core', 'FormRef')].filter(Boolean));
+  root.find(j.TSTypeReference).forEach((path) => {
+    if (!instanceTypes.has(nameOf(path.node.typeName as { name?: unknown }))) {
+      return;
+    }
+    const outer = (j.TSUnionType.check(path.parent?.node) ? path.parent : path) as typeof path;
+    const holder: unknown = outer.parent?.parent?.node;
+    const holds = j.Identifier.check(holder) || j.ClassProperty.check(holder) || j.TSPropertySignature.check(holder);
+    if (j.TSTypeAnnotation.check(outer.parent?.node) && holds) {
+      const note =
+        'a Form handle typed here is read without `.current`, which isn’t followed; check its `.state`, `.setState` and methods against `FormRef`';
+      report({ slug: HANDLE, status: 'possible', line: path.node.loc?.start.line, note });
+    }
+  });
   if (!declaration || !form) {
     return;
   }
@@ -373,7 +399,9 @@ function refTypes(context: TransformContext) {
       if (rest.length > 0) {
         edits.replaceAfter(data, typeParameters, '>');
       }
-      report({ slug: HANDLE, status: 'fixed', line: node.loc?.start.line });
+      // v6's bare `Form` typed the data as `any`
+      const note = data ? undefined : 'a bare `FormRef` types the form data as `unknown`; give it your data type';
+      report({ slug: HANDLE, status: 'fixed', line: node.loc?.start.line, note });
     });
   }
 }
@@ -442,12 +470,25 @@ export function formRefs(context: TransformContext) {
     const onRef = current === node.object;
     const call: unknown = path.parent?.node;
     const isCalled = (j.CallExpression.check(call) || j.OptionalCallExpression.check(call)) && call.callee === node;
-    // Only tested, as in `if (ref.current.reset)`, `typeof ref.current.reset` or `ref.current.reset && …`
+    // Only tested, as in `if (ref.current.reset)`, `typeof ref.current.reset` or `ref.current.reset && …`, also as
+    // the side of a `&&`, `||` or `??` that is itself only tested, as in `if (ref.current && ref.current.reset)`
+    let operand = path;
+    for (;;) {
+      const up: unknown = operand.parent?.node;
+      if (!j.LogicalExpression.check(up) || (up.operator === '&&' && up.left === operand.node)) {
+        break;
+      }
+      operand = operand.parent;
+    }
+    const test: unknown = operand.parent?.node;
+    // Called through a fallback, as in `(ref.current.reset || noop)()`, is called with no argument too
+    const isCalledVia =
+      (j.CallExpression.check(test) || j.OptionalCallExpression.check(test)) && test.callee === operand.node;
     const isTested =
-      ((j.IfStatement.check(call) || j.ConditionalExpression.check(call)) && call.test === node) ||
-      (j.LogicalExpression.check(call) && call.operator === '&&' && call.left === node) ||
-      j.UnaryExpression.check(call);
-    if (onRef && property === 'reset' && !isCalled && !isTested && !handlers.has(node)) {
+      ((j.IfStatement.check(test) || j.ConditionalExpression.check(test)) && test.test === operand.node) ||
+      (j.LogicalExpression.check(test) && test.operator === '&&' && test.left === operand.node) ||
+      j.UnaryExpression.check(test);
+    if (onRef && property === 'reset' && !isCalled && !isCalledVia && !isTested && !handlers.has(node)) {
       // Whatever calls it passes its own argument, which v7 reads as the data to reset to
       const note = '`reset` passed as a value is called with its caller’s argument; pass `() => ref.current.reset()`';
       report({ slug: RESET, status: 'flagged', line, note });
@@ -504,10 +545,11 @@ export function formRefs(context: TransformContext) {
           edits.text(parent.callee) === 'Object.assign');
       if (property === 'formData' && !written && kindOf(current) === 'form') {
         // From `state` on, which keeps the `.` or `?.` before it, any parentheses closing after `ref.current`, and any
-        // edit inside `ref.current` from overlapping this one; parentheses closing after `state` are kept too
+        // edit inside `ref.current` from overlapping this one; parentheses closing after `state` are kept too, and so
+        // is a comment on either side of the `.` that goes
         const closing = edits
-          .text({ start: rangeOf(state)[1], end: rangeOf(node)[1] })
-          .replace(/\??\.\s*formData$/, '');
+          .text({ start: rangeOf(state)[1], end: rangeOf(node.property)[0] })
+          .replace(/^((?:\s|\)|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*)*)\??\./, '$1');
         edits.replace({ start: rangeOf(state.property)[0], end: rangeOf(node)[1] }, `getFormData()${closing}`);
         report({ slug: HANDLE, status: 'fixed', line });
       } else if (property === 'formData' && !written) {
@@ -523,6 +565,20 @@ export function formRefs(context: TransformContext) {
   });
   // The rules above follow only `ref.current.…`, so a handle held anywhere else is pointed out instead
   const held = 'a Form handle held outside `ref.current` isn’t followed; check what it reads against `FormRef`';
+  // A dependency list only compares what it holds, by the hook's name however React is imported, aliases included
+  const depsAt = new Map([
+    ...DEPS_AT,
+    ...[...DEPS_AT].map(([hook, at]): [string, number] => [importedAs(j, root, 'react', hook) ?? hook, at]),
+  ]);
+  const isHookDeps = (list: unknown, call: unknown) => {
+    if (!j.CallExpression.check(call)) {
+      return false;
+    }
+    const { callee } = call;
+    const member = j.MemberExpression.check(callee) && !callee.computed ? callee.property : undefined;
+    const name = nameOf((j.Identifier.check(callee) ? callee : member) as { name?: unknown } | undefined) ?? '';
+    return call.arguments.indexOf(list as never) === (depsAt.get(name) ?? -1);
+  };
   root.find(j.Node).forEach((path) => {
     const { node } = path;
     // A branch of `?:`, or a side of `&&`, `||` or `??` that may be its value, is handed on with what holds it
@@ -547,7 +603,7 @@ export function formRefs(context: TransformContext) {
       (j.ArrowFunctionExpression.check(on) && on.body === value) ||
       (j.ObjectProperty.check(on) && on.value === value && !j.ObjectPattern.check(at.parent.parent?.node)) ||
       j.ReturnStatement.check(on) ||
-      j.ArrayExpression.check(on) ||
+      (j.ArrayExpression.check(on) && !isHookDeps(on, at.parent.parent?.node)) ||
       (j.JSXExpressionContainer.check(on) && j.JSXAttribute.check(at.parent.parent?.node));
     if (handedOn && isRefCurrent(j, node) && kindOf(node) === 'form') {
       report({ slug: HANDLE, status: 'possible', line: node.loc?.start.line, note: held });
@@ -598,38 +654,54 @@ export function formRefs(context: TransformContext) {
     );
   /**
    * The function a ref callback names in the scope it is passed in, as in `const onRef = useCallback((f) => …)` or
-   * `function onRef(f) {…}` and `ref={onRef}`
+   * `function onRef(f) {…}` and `ref={onRef}`, or a member of the class it is passed in by its name, as in
+   * `setForm = (f) => …` or `setForm(f) {…}` and `ref={this.setForm}`
    */
-  const resolve = (value: unknown, scope: unknown): unknown => {
+  const resolve = (value: unknown, scope: unknown, own: ClassBody | undefined): unknown => {
+    const member = isMember(j, value) && j.ThisExpression.check(value.object) ? propertyOf(j, value) : undefined;
+    if (member) {
+      // The class's own members only, not those of a class nested in one of its methods
+      const found = own?.body.find(
+        (item) =>
+          (j.ClassMethod.check(item) || j.ClassProperty.check(item)) &&
+          !item.static &&
+          nameOf(item.key as { name?: unknown }) === member,
+      );
+      return j.ClassProperty.check(found) ? found.value : found;
+    }
     if (!j.Identifier.check(value)) {
       return value;
     }
-    const declaration: unknown = (
+    const binding = (
       scope as {
         lookup: (name: string) => {
-          getBindings: () => Record<string, { parent?: { node: unknown } }[] | undefined>;
+          getBindings: () => Record<string, { node: unknown; parent?: { node: unknown } }[] | undefined>;
         } | null;
       } | null
     )
       ?.lookup(value.name)
-      ?.getBindings()[value.name]?.[0]?.parent?.node;
+      ?.getBindings()[value.name]?.[0];
+    const declaration: unknown = binding?.parent?.node;
     if (j.FunctionDeclaration.check(declaration)) {
-      return declaration;
+      // A parameter is bound under the function that declares it too, and is a value its caller passes
+      return declaration.id === binding?.node ? declaration : undefined;
     }
     const init = j.VariableDeclarator.check(declaration) ? declaration.init : undefined;
     return j.CallExpression.check(init) ? init.arguments[0] : init;
   };
-  root.find(j.JSXAttribute, { name: { name: 'ref' } }).forEach(({ node, parent, scope }) => {
+  root.find(j.JSXAttribute, { name: { name: 'ref' } }).forEach((path) => {
+    const { node, parent, scope } = path;
     const given = node.value?.type === 'JSXExpressionContainer' ? node.value.expression : undefined;
     if (isSetter(given) && isFormElement(parent.node, context.forms)) {
       report({ slug: HANDLE, status: 'possible', line: node.loc?.start.line, note: held });
       return;
     }
-    const callback = resolve(given, scope);
+    const callback = resolve(given, scope, j(path).closest(j.ClassBody).nodes()[0]);
     if (
       !j.ArrowFunctionExpression.check(callback) &&
       !j.FunctionExpression.check(callback) &&
-      !j.FunctionDeclaration.check(callback)
+      !j.FunctionDeclaration.check(callback) &&
+      !j.ClassMethod.check(callback)
     ) {
       return;
     }

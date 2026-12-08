@@ -26,7 +26,7 @@ dot-directories and symlinked directories are skipped; pass a symlink's target t
   through `edits`, so everything it doesn't change keeps its formatting and comments. The file is parsed again after
   each transform, and one whose edits don't parse is reported and left as it was.
 - A transform only rewrites what it can trace to an `@rjsf/*` import in the same file, or to a component named with
-  `--form`. What it recognises and can't rewrite safely it reports as `flagged`, and a value it can't read as `possible`, and leaves alone. Its own output is left alone too, so a second run changes
+  `--form`. What it recognises and can't rewrite safely it reports as `flagged`, and leaves alone. It reports as `possible`, and leaves alone, code that may be what the entry describes where this file can't tell: it matched a name only, it can't read a value, or the schema or another file decides. Its own output is left alone too, so a second run changes
   nothing.
 
 ## Tests come from the upgrade guide

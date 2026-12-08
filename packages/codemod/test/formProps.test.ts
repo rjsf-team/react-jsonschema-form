@@ -157,6 +157,20 @@ describe('form-props', () => {
     ]);
   });
 
+  it('flags skipOneOf under a quoted key or behind as const', () => {
+    expect(
+      statuses(
+        `${CORE}const a = { 'constAsDefaults': 'skipOneOf' };\nconst b = { constAsDefaults: 'skipOneOf' as const };\n`,
+      ),
+    ).toEqual(['flagged const-as-defaults-skip-one-of-deprecated', 'flagged const-as-defaults-skip-one-of-deprecated']);
+    expect(statuses(`${CORE}const c = { constAsDefaults: 'skipOneOf' satisfies string };\n`)).toEqual([
+      'flagged const-as-defaults-skip-one-of-deprecated',
+    ]);
+    expect(statuses(`${CORE}const d = { constAsDefaults: 'skipOneOf' as const satisfies string };\n`)).toEqual([
+      'flagged const-as-defaults-skip-one-of-deprecated',
+    ]);
+  });
+
   describe('refs', () => {
     it('types useRef and createRef as FormRef, adding it to the import once', () => {
       const { output } = fix(
@@ -222,6 +236,9 @@ describe('form-props', () => {
       ['(ref.current as any).state.formData', '(ref.current as any).getFormData()'],
       ['(ref.current.state).formData', '(ref.current.getFormData())'],
       ['(ref.current?.state)?.formData', '(ref.current?.getFormData())'],
+      ['ref.current.state./* c */formData', 'ref.current.getFormData()/* c */'],
+      ['ref.current.state /* a.b */ .formData', 'ref.current.getFormData() /* a.b */ '],
+      ['ref.current.state /* .//*/ .formData', 'ref.current.getFormData() /* .//*/ '],
     ])('reads %s as %s', (before, after) => {
       expect(fix(`${REF}const d = ${before};\n`).output).toBe(`${REF}const d = ${after};\n`);
     });
@@ -361,6 +378,34 @@ describe('form-props', () => {
     it('resolves a named ref callback in the scope it is passed in, a function declaration included', () => {
       const source = `${CORE}function A() {\n  const onRef = useCallback((f) => { inst = f; }, []);\n  return <div ref={onRef} />;\n}\nfunction B() {\n  const onRef = useRef(null);\n  return <Form ref={onRef} />;\n}\nfunction save(f) { inst = f; }\n<Form ref={save} />;\n`;
       expect(fix(source).entries).toEqual([{ slug: 'form-ref-is-a-formref-handle', status: 'possible', line: 11 }]);
+    });
+
+    it('takes a parameter passed as the ref for a ref, not for the function that declares it', () => {
+      const source = `${CORE}function MyForm(props, ref) {\n  const schema = useSchema(props);\n  return <Form ref={ref} schema={schema} />;\n}\nfunction Other(ref) {\n  log(ref);\n  return <Form ref={ref} />;\n}\n`;
+      expect(fix(source).entries).toEqual([]);
+    });
+
+    it.each([
+      ['a class property', 'setForm = (f) => { this.form = f; };'],
+      ['a method', 'setForm(f) { this.form = f; }'],
+    ])('reports a Form handle stored by %s given as the ref as possible', (_, member) => {
+      const source = `${CORE}class App extends React.Component {\n  formRef = React.createRef();\n  ${member}\n  render() {\n    return <><Form ref={this.setForm} /><Form ref={this.formRef} /><div ref={this.setForm} /></>;\n  }\n}\n`;
+      expect(fix(source).entries).toEqual([{ slug: 'form-ref-is-a-formref-handle', status: 'possible', line: 6 }]);
+    });
+
+    it('reads a ref callback given as this.<name> from the class’s own members, not a nested class’s', () => {
+      const source = `${CORE}class App extends React.Component {\n  render() {\n    class B { setForm(x) { this.y = x; } }\n    return <Form ref={this.setForm} />;\n  }\n  setForm = (f) => {};\n}\n`;
+      expect(fix(source).entries).toEqual([]);
+    });
+
+    it('doesn’t take a static member for the ref callback this.<name> names', () => {
+      const source = `${CORE}class App extends React.Component {\n  static setForm(f) { x = f; }\n  render() {\n    return <Form ref={this.setForm} />;\n  }\n}\n`;
+      expect(fix(source).entries).toEqual([]);
+    });
+
+    it('reads a ref callback given as this.<name> from the class it is passed in', () => {
+      const source = `${CORE}class Other {\n  setForm(el) {}\n}\nclass App extends React.Component {\n  setForm = (f) => { this.form = f; };\n  render() {\n    return <Form ref={this.setForm} />;\n  }\n}\n`;
+      expect(fix(source).entries).toEqual([{ slug: 'form-ref-is-a-formref-handle', status: 'possible', line: 8 }]);
     });
 
     it('reports a Form handle destructured off a ref inside another pattern, or behind a !, as possible', () => {
@@ -562,6 +607,18 @@ const h = ref.current && ok;
       ).toEqual([]);
     });
 
+    it('leaves alone a reset tested after another test, and flags one that a test may give as the value', () => {
+      expect(
+        statuses(
+          `${REF}if (ref.current && ref.current.reset) {}\nref.current && ref.current.reset && ref.current.reset();\nlisten(ok && ref.current.reset);\n`,
+        ),
+      ).toEqual(['flagged form-ref-reset-as-event-handler-seeds-event']);
+    });
+
+    it('leaves alone a reset called through a fallback', () => {
+      expect(statuses(`${REF}(ref.current.reset || noop)();\n`)).toEqual([]);
+    });
+
     it('flags a ref passed to a component not traced to Form, which may pass it on to one', () => {
       const source = `${CORE}import MyForm from './MyForm';\nconst ref = useRef();\n<MyForm ref={ref} />;\nref.current.state.formData;\n`;
       const { output, entries } = fix(source);
@@ -758,6 +815,82 @@ const h = ref.current && ok;
       expect(fix(source)).toEqual({ output: source, entries: [] });
     });
 
+    it.each([
+      [
+        "import Form, { generateWidgets } from '@rjsf/shadcn';\nconst { TextWidget } = generateWidgets();\nexport const A = () => <Form schema={{}} widgets={{ TextWidget }} />;\n",
+      ],
+      [
+        "import { Form, generateTemplates } from '@rjsf/daisyui';\nconst { FieldTemplate } = generateTemplates();\nexport const A = () => <Form schema={{}} templates={{ FieldTemplate }} />;\n",
+      ],
+      [
+        "import * as Daisy from '@rjsf/daisyui';\nconst { TextWidget } = Daisy.generateWidgets();\nexport const A = () => <Daisy.Form schema={{}} widgets={{ TextWidget }} />;\n",
+      ],
+      [
+        "import { Form, generateWidgets } from '@rjsf/daisyui';\nexport const A = memo(() => <Form schema={{}} widgets={generateWidgets()} />);\n",
+      ],
+      [
+        "import { Form, generateWidgets } from '@rjsf/daisyui';\nexport class A extends Component {\n  widgets = generateWidgets();\n  render() {\n    return <Form schema={{}} widgets={this.widgets} />;\n  }\n}\n",
+      ],
+    ])('doesn’t flag a generator used beside the package’s own Form, which has the class map: %j', (source) => {
+      expect(fix(source)).toEqual({ output: source, entries: [] });
+    });
+
+    it.each([
+      ["import * as Core from '@rjsf/core';\n", 'Core.withTheme({ templates, widgets })'],
+      ["import CoreForm from '@rjsf/core';\n", '() => <CoreForm templates={templates} widgets={widgets} />'],
+    ])(
+      'flags generators beside the package’s own Form where core, imported as %j, may take what they return',
+      (core, use) => {
+        expect(
+          statuses(
+            `${core}import { Form, generateTemplates, generateWidgets } from '@rjsf/daisyui';\nconst templates = generateTemplates();\nconst widgets = generateWidgets();\nexport const Themed = ${use};\n`,
+          ),
+        ).toEqual(['flagged themes-from-generators-need-generate-class-map']);
+      },
+    );
+
+    it('flags generators beside the package’s own Form where core’s withTheme may take what they return', () => {
+      expect(
+        statuses(
+          "import { withTheme } from '@rjsf/core';\nimport Form, { generateTemplates, generateWidgets } from '@rjsf/shadcn';\nconst templates = generateTemplates();\nconst widgets = generateWidgets();\nexport const Themed = withTheme({ templates, widgets });\n",
+        ),
+      ).toEqual(['flagged themes-from-generators-need-generate-class-map']);
+    });
+
+    it.each([
+      ['an export const', 'export const templates = generateTemplates();\n'],
+      ['an export of a name', 'const templates = generateTemplates();\nexport { templates };\n'],
+      ['a default export of a name', 'const widgets = generateWidgets();\nexport default widgets;\n'],
+      ['a default export of a call', 'export default generateTemplates();\n'],
+      [
+        'an export of an object holding its names',
+        'const templates = generateTemplates();\nconst widgets = generateWidgets();\nexport const theme = { templates, widgets };\n',
+      ],
+    ])('flags generators beside the package’s own Form whose result the file gives away as %s', (_, code) => {
+      expect(
+        statuses(
+          `import { Form, generateTemplates, generateWidgets } from '@rjsf/daisyui';\n${code}<Form schema={{}} />;\n`,
+        ),
+      ).toEqual(['flagged themes-from-generators-need-generate-class-map']);
+    });
+
+    it('doesn’t take an exported key or member named like a generated variable for that variable', () => {
+      const source =
+        "import { Form, generateWidgets } from '@rjsf/daisyui';\nconst widgets = generateWidgets();\nexport const config = { widgets: 1, size: other.widgets };\n<Form widgets={widgets} />;\n";
+      expect(fix(source)).toEqual({ output: source, entries: [] });
+    });
+
+    it.each([
+      ['generateForm()', 'const F = generateForm();\n'],
+      ['generateTheme()', 'const T = generateTheme();\n'],
+    ])('flags generators whose result the file exports beside %s too', (_, base) => {
+      expect(
+        statuses(
+          `import { generateForm, generateTheme, generateWidgets } from '@rjsf/daisyui';\n${base}export const widgets = { ...generateWidgets(), Mine };\n`,
+        ),
+      ).toEqual(['flagged themes-from-generators-need-generate-class-map']);
+    });
+
     it('adds classMap on its own line to a theme laid out one property per line, keeping a trailing comma', () => {
       const { output } = fix(
         "import { generateTemplates, generateWidgets } from '@rjsf/shadcn';\nconst theme = {\n  templates: generateTemplates(),\n  widgets: generateWidgets(),\n};\n",
@@ -896,5 +1029,58 @@ const h = ref.current && ok;
         ),
       ).toEqual(['flagged themes-from-generators-need-generate-class-map']);
     });
+  });
+
+  it.each([
+    ['a parameter', 'function save(form: Form<D>) {\n  return form.state.formData;\n}\n'],
+    ['a nullable variable', 'let form: Form | null = null;\n'],
+    ['a class property', 'class A {\n  form: Form;\n}\n'],
+    ['a member of an interface', 'interface Props {\n  form: Form | null;\n}\n'],
+  ])('reports %s typed as the Form instance itself as possible, beside its type’s rewrite', (_, code) => {
+    expect(statuses(`${CORE}${code}`)).toEqual([
+      'possible form-ref-is-a-formref-handle',
+      'fixed form-ref-is-a-formref-handle',
+    ]);
+  });
+
+  it('reports nothing for a qualified type name in a file importing core’s Form', () => {
+    expect(statuses(`${CORE}let x: React.Component;\nconst y: Foo.Bar = z;\n<Form />;\n`)).toEqual([]);
+  });
+
+  it('reports a value typed as FormRef once core’s Form is no longer imported', () => {
+    expect(statuses(`import type { FormRef } from '@rjsf/core';\nfunction save(form: FormRef) {}\n`)).toEqual([
+      'possible form-ref-is-a-formref-handle',
+    ]);
+  });
+
+  it('still reports a value typed as the instance on a second run, once its type is FormRef', () => {
+    const { output } = fix(`${CORE}function save(form: Form<D>) {\n  return form.state.formData;\n}\n`);
+    expect(statuses(output)).toEqual(['possible form-ref-is-a-formref-handle']);
+  });
+
+  it('reports nothing more for a Form type held in a ref type', () => {
+    expect(statuses(`${CORE}function f(ref: RefObject<Form>) {}\n`)).toEqual(['fixed form-ref-is-a-formref-handle']);
+  });
+
+  it('notes on a bare Form type that FormRef without a data type reads the data as unknown', () => {
+    const notes = (source: string) =>
+      transformSource(source, { file: 'App.tsx', only: ['form-props'] }).entries.map(({ note }) => note);
+    expect(notes(`${CORE}const a = useRef<Form>(null);\n`)).toEqual([expect.stringContaining('`unknown`')]);
+    expect(notes(`${CORE}const a = useRef<Form<D>>(null);\n`)).toEqual([undefined]);
+  });
+
+  it.each([
+    ['useEffect', 'useEffect(() => {}, [ref.current]);'],
+    ['React.useMemo', 'React.useMemo(() => 1, [ref.current]);'],
+    ['useImperativeHandle', 'useImperativeHandle(outer, () => ({}), [ref.current]);'],
+    ['an aliased useEffect', "import { useEffect as onMount } from 'react';\nonMount(() => {}, [ref.current]);"],
+  ])('leaves a Form ref’s current in %s’s dependency list alone', (_, call) => {
+    expect(statuses(`${CORE}const ref = useRef<FormRef>(null);\n${call}\n<Form ref={ref} />;\n`)).toEqual([]);
+  });
+
+  it('still reports a Form ref’s current in another hook’s array as held', () => {
+    expect(
+      statuses(`${CORE}const ref = useRef<FormRef>(null);\nuseThing(() => {}, [ref.current]);\n<Form ref={ref} />;\n`),
+    ).toEqual(['possible form-ref-is-a-formref-handle']);
   });
 });

@@ -30,6 +30,16 @@ const PENDING = new Set([
   'translatable-string-is-a-const-object',
 ]);
 
+/**
+ * The entries whose codemod handling was decided: rewritten, flagged, or left to the guide. A new entry fails the test
+ * below until it is listed, so whoever adds one decides that with it; see `## Upgrade guide` in contributing.md
+ */
+const TRIAGED_LIST = JSON.parse(readFileSync(join(import.meta.dirname, 'triagedEntries.json'), 'utf8')) as string[];
+const TRIAGED = new Set(TRIAGED_LIST);
+const ENTRIES = readdirSync(GUIDE)
+  .filter((name) => name.endsWith('.md'))
+  .map((name) => name.slice(0, -'.md'.length));
+
 interface Block {
   slug: string;
   meta: string;
@@ -71,6 +81,14 @@ function withImpliedImports({ before, after }: Block) {
 describe('the upgrade guide’s diff blocks', () => {
   it('finds the guide', () => {
     expect(blocks.length).toBeGreaterThan(100);
+  });
+
+  it('has a codemod handling decided for every entry, listed in triagedEntries.json', () => {
+    expect(ENTRIES.filter((slug) => !TRIAGED.has(slug))).toEqual([]);
+    // In order and once each, so two pull requests adding entries rarely touch the same line
+    expect(TRIAGED_LIST).toEqual([...TRIAGED].toSorted());
+    // An entry that was removed or renamed leaves the list
+    expect([...TRIAGED].filter((slug) => !ENTRIES.includes(slug))).toEqual([]);
   });
 
   it('marks a block with `codemod` or nothing', () => {
