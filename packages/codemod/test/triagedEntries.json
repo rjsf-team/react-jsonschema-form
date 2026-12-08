@@ -181,6 +181,7 @@
   "if-checks-a-null-value-as-null",
   "internal-form-wrapper-removed",
   "is-form-data-available-true-for-empty-object",
+  "items-ui-schema-function-item-can-be-undefined",
   "junk-option-id-removed",
   "key-rename-handlers-are-optional",
   "keywords-beside-a-ref-merge-as-an-allof",

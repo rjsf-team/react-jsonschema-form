@@ -518,7 +518,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
           AdditionalItemsHandling.Fallback,
           getPrefixLength<S>(retrieved) > 0 ? idx : -1,
         ),
-        getItemUiSchemaForItem<T, S, F>(branchUiSchema, item as never, idx, formContext, arrayFieldPath, retrieved),
+        getItemUiSchemaForItem<T, S, F>(branchUiSchema, item, idx, formContext, arrayFieldPath, retrieved),
         item,
         [...path, idx],
         false,

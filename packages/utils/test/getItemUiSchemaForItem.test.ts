@@ -4,6 +4,9 @@ import getItemUiSchemaForItem from '../src/getItemUiSchemaForItem.ts';
 import type { FieldPath, RJSFSchema, UiSchema } from '../src/index.ts';
 
 describe('getItemUiSchemaForItem()', () => {
+  it("takes the array's element or undefined as the item (#6112)", () => {
+    expectTypeOf<Parameters<typeof getItemUiSchemaForItem<string[]>>[1]>().toEqualTypeOf<string | undefined>();
+  });
   describe('naming the item when the uiSchema.items function throws', () => {
     const error = new Error('boom');
     const uiSchema: UiSchema = {

@@ -2491,15 +2491,15 @@ export type UiSchema<
      * based on the item's data and index. Beside a `prefixItems` schema it applies to the items past the tuple, as the
      * schema's `items` does.
      * When using a function, it receives the item data, index, and optionally the form context as parameters.
-     * An array rendered as one multi-select widget has no single item, so to render it the function is called with
-     * `undefined` as the item data and `0` as the index.
+     * The item data is `undefined` for a new row with no default. An array rendered as one multi-select widget has no
+     * single item, so to render it the function is called with `undefined` as the item data and `0` as the index.
      * A function that returns `null` or `undefined` leaves that item its default UI.
      */
     items?:
       | UiSchema<ArrayElement<T>, S, F>
       | UiSchema<ArrayElement<T>, S, F>[]
       | Bivariant<
-          [itemData: ArrayElement<T>, index: number, formContext?: F],
+          [itemData: ArrayElement<T> | undefined, index: number, formContext?: F],
           UiSchema<ArrayElement<T>, S, F> | null | undefined
         >;
     /** The uiSchema for each position of a `prefixItems` tuple, positionally */
@@ -2554,7 +2554,7 @@ export type StrictUiSchema<
       | StrictUiSchema<Checks, ArrayElement<T>, S, F>
       | StrictUiSchema<Checks, ArrayElement<T>, S, F>[]
       | Bivariant<
-          [itemData: ArrayElement<T>, index: number, formContext?: F],
+          [itemData: ArrayElement<T> | undefined, index: number, formContext?: F],
           StrictUiSchema<Checks, ArrayElement<T>, S, F> | null | undefined
         >;
     /** As `UiSchema`'s `prefixItems` */
