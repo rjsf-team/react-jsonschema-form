@@ -7,7 +7,16 @@ import { userEvent } from '@testing-library/user-event';
 
 import Form from '../src/index.ts';
 import type { FormRef, IChangeEvent } from '../src/index.ts';
-import { AcceptingParent, createParentLog, elementOf, handleOf, input, TransformingParent } from './testUtils.tsx';
+import {
+  AcceptingParent,
+  createFormComponent,
+  createParentLog,
+  elementOf,
+  handleOf,
+  input,
+  submitForm,
+  TransformingParent,
+} from './testUtils.tsx';
 
 interface ColorListData {
   color?: string;
@@ -18,6 +27,48 @@ interface ColorListData {
 const user = userEvent.setup();
 
 describe('sanitize as a diff of the field trees before and after a change', () => {
+  it('keeps an email confirmation when a conditional activates its Ajv $data constraint', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        contact: {
+          type: 'object',
+          properties: {
+            verifyEmail: { type: 'boolean' },
+            email: { type: 'string' },
+            confirmation: { type: 'string' },
+          },
+          if: { properties: { verifyEmail: { const: true } }, required: ['verifyEmail'] },
+          then: { properties: { confirmation: { const: { $data: '1/email' } } } },
+        },
+      },
+    };
+    const email = 'reader@example.com';
+    const { node, onChange, onError, onSubmit } = createFormComponent(
+      { schema, initialFormData: { contact: { verifyEmail: false, email, confirmation: email } } },
+      customizeValidator({ ajvOptionsOverrides: { $data: true } }),
+    );
+
+    await user.click(input(node, 'root_contact_verifyEmail'));
+
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ formData: { contact: { verifyEmail: true, email, confirmation: email } } }),
+      'root_contact_verifyEmail',
+    );
+    expect(input(node, 'root_contact_confirmation')).toHaveValue(email);
+
+    await submitForm(node, user);
+    expect(onSubmit).toHaveBeenCalledOnce();
+
+    await user.clear(input(node, 'root_contact_confirmation'));
+    await user.type(input(node, 'root_contact_confirmation'), 'other@example.com');
+    await submitForm(node, user);
+    expect(onError).toHaveBeenLastCalledWith(
+      expect.arrayContaining([expect.objectContaining({ name: 'const', property: '.contact.confirmation' })]),
+    );
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
+
   it('judges a value an array write flips the constraints of (#5250)', async () => {
     const schema: RJSFSchema = {
       type: 'object',
