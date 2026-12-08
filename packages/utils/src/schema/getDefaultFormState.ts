@@ -3157,8 +3157,19 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
           );
   // The keys the fold computes from a branch it left unmerged, which `branchNullFills()` leaves to them
   const foldedBranchKeys = new Set([...unmergedProperties.keys(), ...allOfProperties.map(({ key }) => key)]);
+  // A key only a `then`, `else` or `dependencies` entry declares, which the object's `const` doesn't name, would make
+  // the object a value the `const` rejects, so it takes no default, as a key only an option declares takes none. One
+  // the data holds, or the defaults name (a `ui:initialValue`, or a default the field declares or inherits), is kept as
+  // beside an option
+  const leavesOutBesideConst = (key: string, seeding: DefaultsView<S>) =>
+    objectConst !== undefined &&
+    !Object.hasOwn(objectConst, key) &&
+    !(isObject(defaults) && Object.hasOwn(defaults, key)) &&
+    getByPath(formData, key) === undefined &&
+    onlyBranchesDeclare(seeding, key) &&
+    !declaredInAllOf(key);
   for (const { key, propertySchema, readProperty, hasConst, child, declaredIn, foldContext, skipsBranchDefaults } of [
-    ...ownProperties,
+    ...ownProperties.filter((property) => !leavesOutBesideConst(property.key, view)),
     ...allOfProperties,
   ]) {
     // A property stubbed by `stubExistingAdditionalProperties()` from `additionalProperties`/`patternProperties`
@@ -3317,7 +3328,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
       schema,
       props,
       foldReporting,
-      (key) => foldedBranchKeys.has(key) || forbidsAdoptedKey(key),
+      (key) => foldedBranchKeys.has(key) || forbidsAdoptedKey(key) || leavesOutBesideConst(key, retrievedView()),
     ).forEach(({ key, value }) => {
       setOwn(computed, key, value);
       fillOverUndefined(nullFills, rawFormData, key, value);
@@ -3600,6 +3611,25 @@ function fillFromConst(constValue: unknown, data: unknown): unknown {
     return filled;
   }
   return data;
+}
+
+/** Whether every declaration of the property `key` of the object field `view` sits inside a `then`, `else` or
+ * `dependencies` entry of the field's, see `Scope`, so only a branch declares it. A branch every seed of the field sits
+ * in is a step of every scope below it, so it doesn't count, while a parent's branch only some of its seeds sit in
+ * still adds the key only where it applies. A pattern or `additionalProperties` reading the key declares none of it
+ *
+ * @param view - The object field's view
+ * @param key - The property's key
+ * @returns - Whether only the field's branches declare the property
+ */
+function onlyBranchesDeclare<S extends StrictRJSFSchema>(view: DefaultsView<S>, key: string): boolean {
+  const fieldScopes = view.field.seeds.map(({ scope }) => scope ?? []);
+  const isFieldStep = (step: string) => fieldScopes.every((scope) => scope.includes(step));
+  const declarations = seedsAt(view, PROPERTIES_KEY, key);
+  return (
+    declarations.length > 0 &&
+    declarations.every(({ scope }) => scope?.some((step) => step.startsWith('b') && !isFieldStep(step)))
+  );
 }
 
 /** Whether an extra key keeps the object data the user gave it over `value`, the value its field computed from that
