@@ -193,6 +193,12 @@ describe('a then, else, dependencies schema or chosen option met with the field 
         dependentRequired: { x: ['a', 'b'] },
       });
     });
+
+    it('meets a dependencies key one declares as a list and the other as a schema', () => {
+      expect(
+        under({ dependencies: { x: ['a'] } }, { dependencies: { x: { required: ['b'] } } }, { x: 1, b: 1 }),
+      ).toEqual({ dependencies: { x: { required: ['b', 'a'] } } });
+    });
   });
 
   describe("a field's own not and a branch that rejects (#6085)", () => {
