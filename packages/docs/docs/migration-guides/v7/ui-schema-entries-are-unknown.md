@@ -5,7 +5,7 @@ packages: ['@rjsf/utils']
 uses: [typescript, ui-schema, custom-fields, custom-widgets]
 schema: []
 affects: [code]
-related: [bare-ui-schema-rejects-record-data, undeclared-ui-options-are-unknown]
+related: [bare-ui-schema-rejects-record-data, undeclared-ui-options-are-unknown, items-ui-schema-function-item-can-be-undefined]
 ---
 
 ## Detect
@@ -50,13 +50,13 @@ For a spread, annotate the uiSchema the entry comes from with the data it descri
 
 An entry read from a `UiSchema<Record<string, unknown>>` is `unknown`, so check it with `isObject()` before reading its keys.
 
-In a `UiSchema` with no type argument, or whose `T` has no index signature, `additionalProperties` describes data of an unknown type, so a function written inside it, such as an `items` function or an inline `ui:field`, gets `unknown` for that data. Annotate its parameter:
+In a `UiSchema` with no type argument, or whose `T` has no index signature, `additionalProperties` describes data of an unknown type, so a function written inside it, such as an `items` function or an inline `ui:field`, gets `unknown` for that data. Annotate its parameter, allowing `undefined` for an `items` function's item, which a new row or a multi-select passes:
 
 ```diff
  const uiSchema: UiSchema = {
    additionalProperties: {
 -    items: (item) => ({ 'ui:title': item.label }),
-+    items: (item: { label: string }) => ({ 'ui:title': item.label }),
++    items: (item: { label: string } | undefined) => ({ 'ui:title': item?.label ?? 'New item' }),
    },
  };
 ```

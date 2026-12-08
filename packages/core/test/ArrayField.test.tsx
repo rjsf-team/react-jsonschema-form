@@ -5817,7 +5817,7 @@ describe('ArrayField', () => {
       const uiSchema: UiSchema<{ name?: string; visible?: boolean }[]> = {
         items: (itemData) => {
           // Return empty uiSchema for items where visible is false
-          if (!itemData.visible) {
+          if (!itemData?.visible) {
             return {};
           }
           return {

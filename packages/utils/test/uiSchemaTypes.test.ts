@@ -175,6 +175,23 @@ describe('UiSchema type', () => {
     expect(ui.pair?.items).toBeDefined();
   });
 
+  it('types the item an items function takes as possibly undefined, as a new row or a multi-select passes it (#6112)', () => {
+    const ui: Known = {
+      tags: {
+        items: (item) => {
+          expectTypeOf(item).toEqualTypeOf<string | undefined>();
+          return null;
+        },
+      },
+    };
+    // @ts-expect-error: TS18048, the item is possibly undefined
+    const unguarded: Known = { tags: { items: (item) => ({ 'ui:title': item.trim() }) } };
+    // A parameter annotated without `undefined` still compiles, since the function type is bivariant
+    const annotated: Known = { tags: { items: (item: string) => ({ 'ui:title': item }) } };
+
+    expect([ui.tags?.items, unguarded.tags?.items, annotated.tags?.items]).toHaveLength(3);
+  });
+
   it('treats a value that holds no form fields of its own as a leaf', () => {
     const ui: Known = { when: { 'ui:widget': 'alt-date' }, upload: { 'ui:widget': 'file' } };
     const wrong: Known = {
@@ -444,7 +461,14 @@ describe('StrictUiSchema (vocabulary narrowing)', () => {
       'ui:ObjectFieldTemplate': 'MyObjectFieldTemplate',
       'ui:GridTemplate': null,
       bio: { 'ui:options': { FieldTemplate: 'MyFieldTemplate' }, 'ui:FieldTemplate': null },
-      tags: { items: (_, index) => (index === 0 ? null : undefined), 'ui:CyclicSchemaExpandTemplate': 'MyCyclic' },
+      tags: {
+        items: (item, index) => {
+          // A new row or a multi-select passes `undefined` (#6112)
+          expectTypeOf(item).toEqualTypeOf<string | undefined>();
+          return index === 0 ? null : undefined;
+        },
+        'ui:CyclicSchemaExpandTemplate': 'MyCyclic',
+      },
     };
 
     expect(ui['ui:ObjectFieldTemplate']).toBe('MyObjectFieldTemplate');
