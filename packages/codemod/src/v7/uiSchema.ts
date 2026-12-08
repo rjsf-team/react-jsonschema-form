@@ -261,6 +261,13 @@ export const uiSchema: Transform = {
       report({ slug: GUTTER, status: 'fixed', node: property });
     };
 
+    /** A string literal's value, or a template literal's with no placeholders, which is a string as written */
+    const stringOf = (node: unknown) => {
+      if (j.StringLiteral.check(node)) {
+        return node.value;
+      }
+      return j.TemplateLiteral.check(node) && node.expressions.length === 0 ? node.quasis[0].value.cooked : undefined;
+    };
     /**
      * Core's grid takes a column's width as `span` and adds its own row class, where v6's took Bootstrap 3 classes.
      * `ui:columns` hands its properties to each of its columns, so it is sized as a `ui:col` is.
@@ -277,7 +284,8 @@ export const uiSchema: Transform = {
       }
       const { property } = found;
       const value = j.ObjectProperty.check(property) ? unwrap(property.value) : undefined;
-      if (!j.ObjectProperty.check(property) || !j.StringLiteral.check(value)) {
+      const written = stringOf(value);
+      if (!j.ObjectProperty.check(property) || typeof written !== 'string') {
         // Under core or a theme that isn't known, since it is a lead and not a flag
         if (isColumn) {
           const note =
@@ -286,7 +294,7 @@ export const uiSchema: Transform = {
         }
         return;
       }
-      const text = value.value.trim();
+      const text = written.trim();
       const classes = text.split(/\s+/);
       const column = isColumn && /^col-xs-([1-9]\d*)$/.exec(text);
       const width = column ? Number(column[1]) : 0;
@@ -323,16 +331,14 @@ export const uiSchema: Transform = {
         return;
       }
       // Only `as const` still holds for a number; `as string` or `satisfies string` would not, so it goes
-      const { value: written } = property;
+      const { value: whole } = property;
       const asConst =
-        j.TSAsExpression.check(written) &&
-        written.expression === value &&
-        j.TSTypeReference.check(written.typeAnnotation) &&
-        j.Identifier.check(written.typeAnnotation.typeName) &&
-        written.typeAnnotation.typeName.name === 'const';
-      if (
-        isColumn ? !asConst && commentOutside(written, [value]) : commentOutside(spanOf(element, property), [value])
-      ) {
+        j.TSAsExpression.check(whole) &&
+        whole.expression === value &&
+        j.TSTypeReference.check(whole.typeAnnotation) &&
+        j.Identifier.check(whole.typeAnnotation.typeName) &&
+        whole.typeAnnotation.typeName.name === 'const';
+      if (isColumn ? !asConst && commentOutside(whole, [value]) : commentOutside(spanOf(element, property), [value])) {
         flag(SPAN, property, 'a comment beside it would be lost');
         return;
       }
@@ -343,7 +349,7 @@ export const uiSchema: Transform = {
       if (isColumn) {
         // Key and value apart, so a comment between them stays
         edits.replace(property.key, keyLike(property, 'span'));
-        edits.replace(asConst ? value : written, String(width));
+        edits.replace(asConst ? value : whole, String(width));
       } else {
         edits.removeItems(element.properties, new Set([property]));
       }

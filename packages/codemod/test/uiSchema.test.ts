@@ -382,6 +382,19 @@ describe('ui-schema', () => {
       expect(fix(source, 'mantine')).toEqual({ output: source, entries: [`flagged ${GUTTER} 2`] });
     });
 
+    it('rewrites a column and a row class written in backticks with no placeholders', () => {
+      expect(
+        fix(
+          `${UTILS}const uiSchema = { 'ui:row': { className: \`row\`, children: [{ 'ui:col': { className: \`col-xs-4\` } }] } };\n`,
+        ).output,
+      ).toBe(`${UTILS}const uiSchema = { 'ui:row': { children: [{ 'ui:col': { span: 4 } }] } };\n`);
+    });
+
+    it('leaves a column class with a placeholder as a lead', () => {
+      const source = `${UTILS}const uiSchema = { 'ui:col': { className: \`col-xs-\${n}\` } };\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [`possible ${SPAN} 2`] });
+    });
+
     it('rewrites a column class written with as const', () => {
       expect(fix(`${UTILS}const uiSchema = { 'ui:col': { className: 'col-xs-4' as const } };\n`).output).toBe(
         `${UTILS}const uiSchema = { 'ui:col': { span: 4 as const } };\n`,
