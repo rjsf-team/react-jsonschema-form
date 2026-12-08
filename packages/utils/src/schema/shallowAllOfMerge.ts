@@ -294,9 +294,11 @@ function itemsOf(side: JSONSchema7, seesNoOther: boolean) {
   };
 }
 
+const deduplicateBranchSchemas = createDeduplicator(compareSchemaDefinitions);
+
 const branchMerger = createMerger({
   intersectJson: createIntersector(compareSchemaValues),
-  deduplicateJsonSchemaDef: createDeduplicator(compareSchemaDefinitions),
+  deduplicateJsonSchemaDef: deduplicateBranchSchemas,
   // The annotations, and the keywords naming one value such as a `const` or a `format`, are the branch's
   defaultMerger: valueOver,
   unknownMerger: (own: unknown, branch: unknown, key) => {
@@ -306,9 +308,17 @@ const branchMerger = createMerger({
     }
     // The library, written for draft-07, hands over the keywords of the later drafts unread, so each is cast to what
     // its keyword holds: the two forms of `dependencies` here, and a schema below
-    if ((key === 'dependentSchemas' || key === 'dependentRequired') && isObject(own) && isObject(branch)) {
+    if (key === 'dependentSchemas' && isObject(own) && isObject(branch)) {
       type Dependencies = Record<string, JSONSchema7Definition | string[]>;
       return branchMerger.mergeDependencies(own as Dependencies, branch as Dependencies);
+    }
+    // The lists of a key both declare are joined, and a value that is no list, which names no keys, is the branch's
+    if (key === 'dependentRequired' && isObject(own) && isObject(branch)) {
+      const joined = Object.entries(branch).map(([name, names]): [string, unknown] => {
+        const held: unknown = Object.hasOwn(own, name) ? own[name] : undefined;
+        return [name, Array.isArray(held) && Array.isArray(names) ? [...new Set([...held, ...names])] : names];
+      });
+      return { ...own, ...Object.fromEntries(joined) };
     }
     // An `unevaluatedItems` sees what the schema beside it evaluates, so that of a branch on the field itself is laid
     // over the field's, while one declared in a schema of its own, which sees none of the field's items, is met with it
@@ -329,6 +339,8 @@ const branchMerger = createMerger({
     // The lists both hold are merged by the plan, which knows what closes a pair, see `mergeOptionLists()`
     anyOf: branchWins,
     oneOf: branchWins,
+    // The branch's entries first, as the merge of an `allOf` takes the annotations of its first entry declaring them
+    allOf: (own, branch) => deduplicateBranchSchemas([...branch, ...own]),
     multipleOf: commonMultiple,
     // A draft-04 schema holds a boolean here, which is the branch's to say
     exclusiveMaximum: (own, branch) =>

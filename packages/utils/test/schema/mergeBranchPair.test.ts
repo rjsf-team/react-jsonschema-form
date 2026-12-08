@@ -176,9 +176,9 @@ describe('a then, else, dependencies schema or chosen option met with the field 
       return plain(retrieved(schema, { k: '1', p: data }).properties?.p);
     };
 
-    it('keeps the allOf entries of both', () => {
+    it("keeps the allOf entries of both, the branch's first", () => {
       expect(under({ allOf: [{ required: ['a'] }] }, { allOf: [{ required: ['b'] }] }, {})).toEqual({
-        allOf: [{ required: ['a'] }, { required: ['b'] }],
+        allOf: [{ required: ['b'] }, { required: ['a'] }],
       });
     });
 
