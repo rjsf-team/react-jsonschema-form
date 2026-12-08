@@ -1,6 +1,6 @@
 import type { ASTNode, ASTPath, CallExpression, Collection, JSCodeshift } from 'jscodeshift';
 
-import { bindingOf, isCallOf, isFunction, nameOf } from './ast.ts';
+import { bindingOf, isBound, isCallOf, isFunction, nameOf } from './ast.ts';
 import { rangeOf } from './edits.ts';
 import { namedImports } from './importEdits.ts';
 import type { Transform } from './types.ts';
@@ -409,7 +409,7 @@ export const signatures: Transform = {
         ...root.find(j.UpdateExpression, { argument: { type: 'Identifier', name } }).paths(),
         ...root.find(j.ForOfStatement, { left: { type: 'Identifier', name } }).paths(),
         ...root.find(j.ForInStatement, { left: { type: 'Identifier', name } }).paths(),
-      ].some((site) => bindingOf(site, name)?.node === declared);
+      ].some((site) => bindingOf(j, site, name)?.node === declared);
     /** Whether the file writes or deletes a key of what `name` holds, which a holder's snapshot of its context doesn't see */
     // shortcut: matched by name, not binding, so a write through another name or inside a function it is handed to is missed; widen it if apps set a context that way
     const writtenInto = (name: string) =>
@@ -484,18 +484,18 @@ export const signatures: Transform = {
       const [at] = rangeOf(call);
       /** Whether `name` is the same binding at the call and at `other`, or declared at neither, as a global is */
       const same = (bound: string, other: ASTPath) => {
-        const undeclared = (site: ASTPath) => !(site.scope as Scope | null)?.lookup(bound);
+        const undeclared = (site: ASTPath) => !isBound(site, bound);
         if (undeclared(path) || undeclared(other)) {
           return undeclared(path) && undeclared(other) && !reassigned(bound, undefined);
         }
-        const here = bindingOf(path, bound);
-        return here !== undefined && here.node === bindingOf(other, bound)?.node && !reassigned(bound, here.node);
+        const here = bindingOf(j, path, bound);
+        return here !== undefined && here.node === bindingOf(j, other, bound)?.node && !reassigned(bound, here.node);
       };
       // shortcut: the holder need only come first in the text, so a hoisted function run above it throws at load; check the order they run in if that bites
       const matches = holders.filter(
         (candidate) =>
           rangeOf(candidate.declarator)[1] <= at &&
-          bindingOf(path, candidate.id.name)?.node === candidate.id &&
+          bindingOf(j, path, candidate.id.name)?.node === candidate.id &&
           candidate.rootSchema === rootName &&
           same(rootName, candidate.call) &&
           candidate.context.key === context.key &&

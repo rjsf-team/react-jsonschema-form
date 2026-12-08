@@ -739,6 +739,19 @@ describe('field-path', () => {
         'a BaseInputTemplate registered under templates',
         'const B = (props) => props.onChange(1, errors);\nconst templates = { BaseInputTemplate: B };',
       ],
+      ['a lowercase widget typed WidgetProps', 'const w = (props: WidgetProps) => props.onChange(1, errors);'],
+      [
+        'a widget declared inline under widgets',
+        'const widgets = { w: function (props) { props.onChange(1, errors); } };',
+      ],
+      [
+        'a widget registered under a quoted key',
+        "const W = (props) => props.onChange(1, errors);\nconst widgets = { 'my-widget': W };",
+      ],
+      [
+        'a widget registered under a quoted widgets key',
+        "const W = (props) => props.onChange(1, errors);\nconst registry = { 'widgets': { W } };",
+      ],
     ])('flags %s given errors', (_, code) => {
       const source = `${utils('FieldProps', 'FieldTemplateProps', 'Widget', 'WidgetProps', 'BaseInputTemplateProps')}${code}\n`;
       expect(fix(source)).toEqual({ output: source, entries: [RAISED] });
@@ -773,8 +786,12 @@ describe('field-path', () => {
         'given { "__errors": [] }, a clear',
         "const F = ({ onChange, fieldPath }: FieldProps) => onChange(1, fieldPath, { '__errors': [] });",
       ],
+      [
+        'given {} cast',
+        'const F = ({ onChange, fieldPath }: FieldProps) => onChange(1, fieldPath, {} as ErrorSchema);',
+      ],
     ])('leaves an onChange alone %s', (_, code) => {
-      const source = `${utils('FieldProps', 'ArrayFieldTemplateProps', 'WidgetProps')}${code}\n`;
+      const source = `${utils('FieldProps', 'ArrayFieldTemplateProps', 'WidgetProps', 'ErrorSchema')}${code}\n`;
       expect(fix(source)).toEqual({ output: source, entries: [] });
     });
 
@@ -796,8 +813,36 @@ describe('field-path', () => {
         'a field’s raise spreading a child’s',
         "const F = ({ onChange }: FieldProps) => (v, p, es) => onChange(v, p, { ...es, x: { __errors: ['bad'] } });",
       ],
+      [
+        'a field’s child raise handed on cast, as v6’s ArrayField does',
+        'const F = ({ onChange }: FieldProps) => (v, p, es) => onChange(v, p, es as ErrorSchema);',
+      ],
+      [
+        'a field’s child raise as a key’s value',
+        'const F = ({ onChange }: FieldProps) => (name) => (v, p, es, id) => onChange(v, p, { [name]: es }, id);',
+      ],
+      [
+        'a field’s child raise in a branch of a ?:',
+        'const F = ({ onChange }: FieldProps) => (v, p, es) => onChange(v, p, es ? { x: es } : undefined);',
+      ],
+      [
+        'a field’s child raise in the else branch of a ?:',
+        'const F = ({ onChange }: FieldProps) => (v, p, es) => onChange(v, p, es === undefined ? undefined : { x: es });',
+      ],
+      [
+        'a field’s child raise on the right of an &&',
+        'const F = ({ onChange }: FieldProps) => (v, p, es) => onChange(v, p, es !== undefined && { x: es });',
+      ],
+      [
+        'a field’s child raise on the left of an ??',
+        'const F = ({ onChange }: FieldProps) => (v, p, es) => onChange(v, p, es ?? {});',
+      ],
+      [
+        'a field’s child raise held in a variable',
+        'const F = ({ onChange }: FieldProps) => (v, p, es) => {\n  const next = es && { x: es };\n  onChange(v, p, next);\n};',
+      ],
     ])('reports %s as possible, as handing on', (_, code) => {
-      const source = `${utils('FieldProps', 'WidgetProps')}${code}\n`;
+      const source = `${utils('FieldProps', 'WidgetProps', 'ErrorSchema')}${code}\n`;
       expect(fix(source)).toEqual({
         output: source,
         entries: ['possible field-raised-errors-kept-apart-from-validator-errors'],
@@ -813,6 +858,14 @@ describe('field-path', () => {
         'whether an event has a value',
         "<input onChange={(e) => onChange(e.target.value, fieldPath, e.target.value ? undefined : { __errors: ['required'] })} />",
       ],
+      [
+        'messages a callback is given',
+        '<input onBlur={() => check().then((messages) => onChange(1, fieldPath, { __errors: messages }))} />',
+      ],
+      [
+        'a guard on the left of an &&',
+        '<input onBlur={(err) => onChange(1, fieldPath, err && { __errors: [err] })} />',
+      ],
     ])('flags a field’s own raise built from %s, which hands nothing on', (_, element) => {
       const source = `${utils('FieldProps')}const F = ({ onChange, fieldPath }: FieldProps) => ${element};\n`;
       expect(fix(source)).toEqual({ output: source, entries: [RAISED] });
@@ -821,6 +874,14 @@ describe('field-path', () => {
     it('reads the raise where the onChange’s own component puts it, not the nearest component around the call', () => {
       const source = `${utils('FieldProps', 'WidgetProps')}const F = (props: FieldProps) => {\n  const W = (p: WidgetProps) => props.onChange(1, props.fieldPath, undefined);\n  return <W />;\n};\nconst V = ({ onChange }: WidgetProps) => {\n  const G = (p: FieldProps) => onChange(1, undefined, p.id);\n  return <G />;\n};\n`;
       expect(fix(source)).toEqual({ output: source, entries: [] });
+    });
+
+    it('reports a child raise at the end of an && chain as possible, beside the errorSchema prop it hands back', () => {
+      const source = `${utils('FieldProps')}const F = ({ onChange, errorSchema }: FieldProps) => (name) => (v, p, es) =>\n  onChange(v, p, es && errorSchema && { ...errorSchema, [name]: es });\n`;
+      expect(fix(source).entries).toEqual([
+        'flagged onchange-error-schema-is-the-field-own-errors',
+        'possible field-raised-errors-kept-apart-from-validator-errors',
+      ]);
     });
 
     it('reports a field handing on what a child raised as possible, and what it raises itself as flagged', () => {

@@ -132,6 +132,9 @@ export const fieldPath: Transform = {
         ? componentOf(at, value.arguments[0], depth + 1)
         : value;
     };
+    /** An object key's name, quoted or not, as a registry name such as `'my-widget'` must be */
+    const keyName = (key: unknown) =>
+      j.StringLiteral.check(key) ? key.value : nameOf(key as { name?: unknown } | undefined);
     // Components registered in this file under `fields` or `templates`, by the function or class that renders them
     const registered = new Map<unknown, Kind>();
     // And under `widgets`, or as `BaseInputTemplate`, which raise errors through `onChange` but get neither `fieldPathId`
@@ -148,15 +151,17 @@ export const fieldPath: Transform = {
       } else if (j.JSXAttribute.check(owner)) {
         label = owner.name;
       }
-      const group = nameOf(label as { name?: unknown } | undefined);
+      const group = keyName(label);
       if (group !== 'fields' && group !== 'templates' && group !== 'widgets') {
         return;
       }
       for (const property of path.node.properties) {
-        if ((j.ObjectProperty.check(property) || j.ObjectMethod.check(property)) && j.Identifier.check(property.key)) {
-          const kind = group === 'fields' ? 'field' : TEMPLATE_KEYS.get(property.key.name);
+        const isEntry = j.ObjectProperty.check(property) || j.ObjectMethod.check(property);
+        const name = isEntry ? keyName(property.key) : undefined;
+        if (isEntry && name !== undefined) {
+          const kind = group === 'fields' ? 'field' : TEMPLATE_KEYS.get(name);
           const component = componentOf(path, j.ObjectMethod.check(property) ? property : property.value);
-          const widget = group === 'widgets' || (group === 'templates' && property.key.name === 'BaseInputTemplate');
+          const widget = group === 'widgets' || (group === 'templates' && name === 'BaseInputTemplate');
           if (widget && component) {
             widgets.add(component);
           } else if (kind && component) {
@@ -187,6 +192,26 @@ export const fieldPath: Transform = {
       // Only the first parameter is a component's props
       return (
         kindOfType(node.params[0]) ?? (j.VariableDeclarator.check(declarator) ? kindOfType(declarator.id) : undefined)
+      );
+    };
+    /** Whether a function or class is a widget, by its annotation or registration in this file */
+    const isWidget = (at: ASTPath) => {
+      const { node } = at;
+      const declarator: unknown = at.parent?.node;
+      const isWidgetType = (type: unknown) =>
+        typeNames(type).some((name) => WIDGET_TYPES.has(utils.get(name ?? '') ?? ''));
+      if (
+        widgets.has(node) ||
+        (j.CallExpression.check(declarator) && declarator.arguments[0] === node && widgets.has(declarator))
+      ) {
+        return true;
+      }
+      if (j.ClassDeclaration.check(node) || j.ClassExpression.check(node)) {
+        return isWidgetType(node.superTypeParameters);
+      }
+      return (
+        isFunction(j, node) &&
+        (isWidgetType(node.params[0]) || (j.VariableDeclarator.check(declarator) && isWidgetType(declarator.id)))
       );
     };
     const isCast = (node: unknown) =>
@@ -346,7 +371,7 @@ export const fieldPath: Transform = {
         fn.node.kind === 'constructor' &&
         (j.ClassDeclaration.check(cls) || j.ClassExpression.check(cls)) &&
         Boolean(cls.superClass);
-      if (ownKind(fn) || constructs) {
+      if (ownKind(fn) || isWidget(fn) || constructs) {
         return true;
       }
       // A component wrapped where it is declared, as in `const F = memo((props) => …)`
@@ -1254,26 +1279,6 @@ export const fieldPath: Transform = {
           : false;
       });
     };
-    /** Whether a function or class is a widget, by its annotation or registration in this file */
-    const isWidget = (at: ASTPath) => {
-      const { node } = at;
-      const declarator: unknown = at.parent?.node;
-      const isWidgetType = (type: unknown) =>
-        typeNames(type).some((name) => WIDGET_TYPES.has(utils.get(name ?? '') ?? ''));
-      if (
-        widgets.has(node) ||
-        (j.CallExpression.check(declarator) && declarator.arguments[0] === node && widgets.has(declarator))
-      ) {
-        return true;
-      }
-      if (j.ClassDeclaration.check(node) || j.ClassExpression.check(node)) {
-        return isWidgetType(node.superTypeParameters);
-      }
-      return (
-        isFunction(j, node) &&
-        (isWidgetType(node.params[0]) || (j.VariableDeclarator.check(declarator) && isWidgetType(declarator.id)))
-      );
-    };
     /**
      * The field, `FieldTemplate` or widget whose `onChange` prop a call makes, and which argument holds what it raises;
      * by the component whose props hold it, not the nearest one around the call
@@ -1290,7 +1295,8 @@ export const fieldPath: Transform = {
       return isWidget(component) ? { component, at: 1 } : undefined;
     };
     /** Whether a raise is none, as core reads it: `undefined`, `null` or a `void`, or a clear: `{}` or `{ __errors: [] }` */
-    const raisesNothing = (node: unknown) =>
+    const raisesNothing = (node: unknown): boolean =>
+      (isCast(node) && raisesNothing(node.expression)) ||
       (j.Identifier.check(node) && node.name === 'undefined') ||
       j.NullLiteral.check(node) ||
       (j.UnaryExpression.check(node) && node.operator === 'void') ||
@@ -1298,8 +1304,7 @@ export const fieldPath: Transform = {
         node.properties.every(
           (property) =>
             j.ObjectProperty.check(property) &&
-            (j.StringLiteral.check(property.key) ? property.key.value : nameOf(property.key as { name?: unknown })) ===
-              '__errors' &&
+            keyName(property.key) === '__errors' &&
             j.ArrayExpression.check(property.value) &&
             property.value.elements.length === 0,
         ));
@@ -1312,20 +1317,51 @@ export const fieldPath: Transform = {
       return isFunction(j, owner) && owner !== component.node && (owner.params as unknown[]).includes(declared?.node);
     };
     /**
-     * Whether a raise hands on a callback's parameter, as a child's raise is: whole, as `es && { [name]: es }`, or spread,
-     * as `{ ...es, x }`. A raise only built from a parameter, such as an event's message, is the field's own
+     * Whether a raise hands on a callback's parameter, as a child's raise is: whole, spread, as a key's value other than
+     * `__errors`, as the right of `&&`, either side of `||` or `??`, either branch of a `?:`, as in
+     * `es && { ...errorSchema, [name]: es }`, or through a variable set from one. A raise only built from a parameter's
+     * members or messages, such as an event's message, is the field's own
      */
-    const handsOn = (raised: ASTPath, component: ASTPath) => {
+    const handsOn = (raised: ASTPath, component: ASTPath, depth = 0): boolean => {
       const { node } = raised;
-      if (j.LogicalExpression.check(node) && node.operator === '&&') {
-        return isCallbackParam(raised.get('left') as ASTPath, component);
+      if (isCast(node)) {
+        return handsOn(raised.get('expression') as ASTPath, component, depth);
+      }
+      // `&&`'s left side is only the value when it is falsy, which hands nothing on
+      if (j.LogicalExpression.check(node)) {
+        return (
+          (node.operator !== '&&' && handsOn(raised.get('left') as ASTPath, component, depth)) ||
+          handsOn(raised.get('right') as ASTPath, component, depth)
+        );
+      }
+      if (j.ConditionalExpression.check(node)) {
+        return (
+          handsOn(raised.get('consequent') as ASTPath, component, depth) ||
+          handsOn(raised.get('alternate') as ASTPath, component, depth)
+        );
       }
       if (j.ObjectExpression.check(node)) {
-        return node.properties.some(
-          (property, index) =>
-            j.SpreadElement.check(property) &&
-            isCallbackParam(raised.get('properties', index, 'argument') as ASTPath, component),
-        );
+        return node.properties.some((property, index) => {
+          if (j.SpreadElement.check(property)) {
+            return handsOn(raised.get('properties', index, 'argument') as ASTPath, component, depth);
+          }
+          return (
+            j.ObjectProperty.check(property) &&
+            keyName(property.key) !== '__errors' &&
+            handsOn(raised.get('properties', index, 'value') as ASTPath, component, depth)
+          );
+        });
+      }
+      // `const next = es && { x: es }`, built before it is handed on; the depth stops a cycle such as `var a = a`
+      const binding = j.Identifier.check(node) && depth < 4 ? bindingOf(j, raised, node.name) : undefined;
+      const declarator = binding?.parent as ASTPath | undefined;
+      if (
+        declarator !== undefined &&
+        j.VariableDeclarator.check(declarator.node) &&
+        declarator.node.id === binding?.node &&
+        declarator.node.init
+      ) {
+        return handsOn(declarator.get('init') as ASTPath, component, depth + 1);
       }
       return isCallbackParam(raised, component);
     };
