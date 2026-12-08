@@ -44,8 +44,8 @@ function applyEnumOrder<S extends StrictRJSFSchema = RJSFSchema>(
  * any of them is read through a selector
  *
  * An option is labelled with the first of its names. One with no name is labelled by `fallbackLabel`, or with its value
- * (as JSON for an object or array) when there is no `fallbackLabel` or it returns `undefined`, where a constant option
- * whose selector property has no value is labelled by its constant instead:
+ * (as JSON for an object or array) when there is no `fallbackLabel` or it returns `undefined`, where an option of a list
+ * of constants whose selector property has no value is labelled by its constant instead:
  * - An `enum` value's name is its non-empty `ui:enumNames` entry in the `uiSchema`
  * - A `oneOf`/`anyOf` option's name is the `ui:title` of its entry in `uiSchema.anyOf`/`uiSchema.oneOf`, then the
  * `title` of its selector property when there is one, then its own `title`. An empty title is kept as the label
@@ -53,8 +53,9 @@ function applyEnumOrder<S extends StrictRJSFSchema = RJSFSchema>(
  * @param schema - The schema from which to extract the options list
  * @param [uiSchema] - The optional uiSchema from which to get alternate labels for the options
  * @param [fallbackLabel] - Labels an option that has no name. It is called once for each such option, before
- *        `ui:enumOrder` drops any, and for no other option, with the value that labels the option, as above, when it
- *        returns `undefined`
+ *        `ui:enumOrder` drops any, and for no other option. It is called with the value the option is labelled with when
+ *        it returns `undefined`: the option's value, or its constant where it is an option of a list of constants whose
+ *        selector property has no value
  * @returns - The list of options from the schema, or `undefined` when it has none, including when its `anyOf`/`oneOf`
  *        options are not all constants and no selector field names where their values are
  */

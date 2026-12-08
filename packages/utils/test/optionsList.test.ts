@@ -879,6 +879,9 @@ describe('optionsList()', () => {
           ['{"k":"a"}', undefined],
           ['B', undefined],
         ]);
+        const fallbackLabel = vi.fn(() => 'fallback');
+        expect(optionsList(schema, uiSchema, fallbackLabel)?.[0].label).toBe('fallback');
+        expect(fallbackLabel.mock.calls).toEqual([[{ k: 'a' }]]);
       },
     );
   });

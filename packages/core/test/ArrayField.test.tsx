@@ -2369,6 +2369,18 @@ describe('ArrayField', () => {
 
           expect(optionLabels()).toEqual(['a']);
         });
+        it.each(cases)(
+          'labels an untitled option declaring the property without pinning it by its constant under %s (#6092)',
+          (_, items, uiSchema) => {
+            const untitled = (k: string): RJSFSchema => ({ const: { k }, properties: { k: { type: 'string' } } });
+            createFormComponent({
+              schema: langsOf({ ...items, oneOf: [untitled('a'), untitled('b')] }),
+              uiSchema: { langs: { items: uiSchema } },
+            });
+
+            expect(optionLabels()).toEqual(['{"k":"a"}', '{"k":"b"}']);
+          },
+        );
         it.each(cases)('offers the anyOf options beside a oneOf holding true under %s', (_, items, uiSchema) => {
           createFormComponent({
             schema: langsOf({ ...items, anyOf: oneOf, oneOf: [true] }),
