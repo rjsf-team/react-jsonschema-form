@@ -41,6 +41,7 @@
   "boolean-enum-values-labelled-yes-no",
   "bootstrap-3-markup-moved-to-bootstrap3",
   "branch-declared-key-takes-additional-properties",
+  "branch-redeclaration-keeps-own-constraints",
   "callback-errors-no-longer-reach-error-boundary",
   "callback-form-data-and-retrieved-schemas-are-shared",
   "chakra-ui-applies-chakra-option",
