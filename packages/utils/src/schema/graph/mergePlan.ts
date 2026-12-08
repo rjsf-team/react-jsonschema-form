@@ -717,6 +717,8 @@ function scopedPart<S extends StrictRJSFSchema>(part: Part<S>, step: string): Pa
   return { ...part, chains: part.chains.map((chain) => scopedChain(chain, step)) };
 }
 
+const union = (first: unknown[], second: unknown[]) => [...new Set([...first, ...second])];
+
 /** Sets on `merged`, the `mergeSchemas()` of `branch` over `own`, what both constrain, there and in each subschema
  * both declare of a property, a pattern, the extra keys, the items or a dependency's key, at any depth: the two
  * describe one value, which has to hold the keys both require, where `mergeSchemas()` joins the two lists only for a
@@ -731,41 +733,41 @@ function joinSchemaConstraints(own: unknown, branch: unknown, merged: unknown): 
     return;
   }
   if (Array.isArray(own.required) && Array.isArray(branch.required)) {
-    Reflect.set(merged, 'required', [...new Set([...own.required, ...branch.required])]);
+    Reflect.set(merged, 'required', union(own.required, branch.required));
   }
   const [ownEntries, branchEntries] = [own[ALL_OF_KEY], branch[ALL_OF_KEY]];
   if (Array.isArray(ownEntries) && Array.isArray(branchEntries)) {
-    const ownOnly = ownEntries.filter((ownEntry) => !branchEntries.some((entry) => deepEquals(ownEntry, entry)));
-    Reflect.set(merged, ALL_OF_KEY, [...branchEntries, ...ownOnly]);
+    Reflect.set(merged, ALL_OF_KEY, [
+      ...branchEntries,
+      ...ownEntries.filter((ownEntry) => !branchEntries.some((entry) => deepEquals(ownEntry, entry))),
+    ]);
   }
   const [ownRequired, branchRequired, mergedRequired] = [own, branch, merged].map(
     (schema) => schema[DEPENDENT_REQUIRED_KEY],
   );
   if (isObject(ownRequired) && isObject(branchRequired) && isObject(mergedRequired)) {
     for (const key of Object.keys(branchRequired).filter((name) => Object.hasOwn(ownRequired, name))) {
-      const [ownList, branchList] = [ownRequired[key], branchRequired[key]];
-      if (Array.isArray(ownList) && Array.isArray(branchList)) {
-        Reflect.set(mergedRequired, key, [...new Set([...ownList, ...branchList])]);
+      if (Array.isArray(ownRequired[key]) && Array.isArray(branchRequired[key])) {
+        Reflect.set(mergedRequired, key, union(ownRequired[key], branchRequired[key]));
       }
     }
   }
   const [ownNot, branchNot] = [own[NOT_KEY], branch[NOT_KEY]];
-  const ownNotIsSchema = isObject(ownNot) || typeof ownNot === 'boolean';
-  const branchNotIsSchema = isObject(branchNot) || typeof branchNot === 'boolean';
-  if (ownNotIsSchema && branchNotIsSchema && !deepEquals(ownNot, branchNot)) {
-    Reflect.set(merged, NOT_KEY, { anyOf: [ownNot, branchNot] });
-  } else if (ownNotIsSchema && branchNot === undefined) {
-    Reflect.set(merged, NOT_KEY, ownNot);
+  if (isObject(ownNot) || typeof ownNot === 'boolean') {
+    if ((isObject(branchNot) || typeof branchNot === 'boolean') && !deepEquals(ownNot, branchNot)) {
+      Reflect.set(merged, NOT_KEY, { anyOf: [ownNot, branchNot] });
+    } else if (branchNot === undefined) {
+      Reflect.set(merged, NOT_KEY, ownNot);
+    }
   }
   for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, ...DEPENDENT_SCHEMA_KEYWORDS]) {
     const [holders, others, mergedHolders] = [own, branch, merged].map((schema) => schema[keyword]);
     if (isObject(holders) && isObject(others) && isObject(mergedHolders)) {
       for (const key of Object.keys(others).filter((name) => Object.hasOwn(holders, name))) {
-        const [ownEntry, branchEntry] = [holders[key], others[key]];
-        if (keyword === DEPENDENCIES_KEY && Array.isArray(ownEntry) && Array.isArray(branchEntry)) {
-          Reflect.set(mergedHolders, key, [...new Set([...ownEntry, ...branchEntry])]);
+        if (keyword === DEPENDENCIES_KEY && Array.isArray(holders[key]) && Array.isArray(others[key])) {
+          Reflect.set(mergedHolders, key, union(holders[key], others[key]));
         } else {
-          joinSchemaConstraints(ownEntry, branchEntry, mergedHolders[key]);
+          joinSchemaConstraints(holders[key], others[key], mergedHolders[key]);
         }
       }
     }
