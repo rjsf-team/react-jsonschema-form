@@ -8,6 +8,9 @@ const SCHEMA_CONTEXT = 'schema-functions-take-schema-context';
 const DEFAULT_FORM_STATE = 'get-default-form-state-takes-a-props-object';
 const PRECOMPILED = 'precompiled-validator-takes-an-options-object';
 const VALIDATOR_TYPE = 'validator-type-takes-schema-type-first';
+const OMIT_OPTION = 'omit-extra-data-picks-the-option-a-field-shows';
+const OMIT_NOTE =
+  'without a `fieldState`, it keeps the option a field with no selection shows, not the one the data matches best; this matters where `anyOf`/`oneOf` options set `additionalProperties: false`';
 
 const isValidatorPackage = (source: string) => source.startsWith('@rjsf/validator-');
 
@@ -348,6 +351,26 @@ export const signatures: Transform = {
       report({ slug, status: 'fixed', node: call });
     };
 
+    const createSchemaUtils = [...utils].find(([, name]) => name === 'createSchemaUtils')?.[0];
+    /** Whether an expression is a `SchemaUtils`: a `schemaUtils`, as the registry holds it, or what `createSchemaUtils()` gives */
+    const isSchemaUtils = (at: ASTPath): boolean => {
+      const { node } = at;
+      if (j.Identifier.check(node) || (j.MemberExpression.check(node) && !node.computed)) {
+        const name = j.Identifier.check(node) ? node.name : nameOf((node.property as { name?: unknown }) ?? undefined);
+        if (name === 'schemaUtils') {
+          return true;
+        }
+      }
+      if (j.CallExpression.check(node)) {
+        return createSchemaUtils !== undefined && isCallOf(j, node, new Set([createSchemaUtils]));
+      }
+      const declared = (j.Identifier.check(node) ? bindingOf(at, node.name)?.parent : undefined) as ASTPath | undefined;
+      return (
+        j.VariableDeclarator.check(declared?.node) &&
+        Boolean(declared.node.init) &&
+        isSchemaUtils(declared.get('init') as ASTPath)
+      );
+    };
     const reported = new Set<ASTNode>();
     const precompiledValidator = (call: CallExpression) => {
       const args = call.arguments;
@@ -518,6 +541,17 @@ export const signatures: Transform = {
         }
         return;
       }
+      // `SchemaUtils.omitExtraData(schema, formData, fieldState)`, on a `schemaUtils` or what `createSchemaUtils()` gives
+      if (
+        property === 'omitExtraData' &&
+        call.arguments.length < 3 &&
+        !call.arguments.some((node) => j.SpreadElement.check(node))
+      ) {
+        if (isSchemaUtils(path.get('callee', 'object') as ASTPath)) {
+          report({ slug: OMIT_OPTION, status: 'possible', node: call, note: OMIT_NOTE });
+        }
+        return;
+      }
       if (property === 'doesSchemaUtilsDiffer') {
         if (versionOf(path, 2) !== 'v7') {
           const note = '`doesSchemaUtilsDiffer()` takes a `SchemaContext` and the root schema; move the rest into it';
@@ -534,6 +568,11 @@ export const signatures: Transform = {
       const fromValidator = validatorImports.get(local);
       if (fromUtils && Object.hasOwn(SCHEMA_FUNCTIONS, fromUtils)) {
         schemaFunction(path, fromUtils, SCHEMA_FUNCTIONS[fromUtils]);
+        // v6's fifth argument was `customMergeAllOf`, so no v6 call passes v7's `fieldState`
+        const version = fromUtils === 'omitExtraData' ? versionOf(path, SCHEMA_FUNCTIONS.omitExtraData.max) : undefined;
+        if (version === 'v6' || (version === 'v7' && call.arguments.length < 5)) {
+          report({ slug: OMIT_OPTION, status: 'possible', node: call, note: OMIT_NOTE });
+        }
       } else if (fromUtils === 'shouldRenderOptionalField' && call.arguments.length < 5) {
         const note = 'pass the field’s `fieldPath` fifth, and `uiSchema` fourth even when it’s `undefined`';
         report({ slug: 'should-render-optional-field-takes-a-field-path', status: 'flagged', node: call, note });

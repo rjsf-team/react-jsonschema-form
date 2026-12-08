@@ -44,7 +44,9 @@ describe('signatures', () => {
       const names = before.slice(0, before.indexOf('('));
       const { output, entries } = fix(`${VALIDATOR}${utils(names)}${before}\n`);
       expect(output).toBe(`${VALIDATOR}${utils(names)}${after}\n`);
-      expect(entries).toEqual(['fixed schema-functions-take-schema-context']);
+      // A v6 `omitExtraData()` passes no `fieldState`, which is reported apart
+      const omit = names === 'omitExtraData' ? ['possible omit-extra-data-picks-the-option-a-field-shows'] : [];
+      expect(entries).toEqual(['fixed schema-functions-take-schema-context', ...omit]);
     });
 
     it('traces a validator from customizeValidator() and keeps its name as the value', () => {
@@ -232,6 +234,41 @@ describe('signatures', () => {
         'possible schema-functions-take-schema-context',
         'possible schema-functions-take-schema-context',
       ]);
+    });
+  });
+
+  describe('omitExtraData() without a fieldState', () => {
+    const OMIT = 'possible omit-extra-data-picks-the-option-a-field-shows';
+
+    it('reports a v6 call, which passes none, beside its rewrite', () => {
+      const { entries } = fix(`${VALIDATOR}${utils('omitExtraData')}omitExtraData(validator, schema, root, data);\n`);
+      expect(entries).toEqual(['fixed schema-functions-take-schema-context', OMIT]);
+    });
+
+    it.each([
+      ['a v7 call without it', 'omitExtraData({ validator }, schema, root, data);', [OMIT]],
+      ['a v7 call with it', 'omitExtraData({ validator }, schema, root, data, fieldState);', []],
+    ])('reports %s only where it is missing', (_, call, expected) => {
+      expect(fix(`${utils('omitExtraData')}${call}\n`).entries).toEqual(expected);
+    });
+
+    it.each([
+      ['the registry’s schemaUtils', 'registry.schemaUtils.omitExtraData(schema, data);', [OMIT]],
+      ['a destructured schemaUtils', 'schemaUtils.omitExtraData(schema, data);', [OMIT]],
+      [
+        'what createSchemaUtils() gives',
+        'createSchemaUtils({ validator }, schema).omitExtraData(schema, data);',
+        [OMIT],
+      ],
+      [
+        'a variable createSchemaUtils() set',
+        'const u = createSchemaUtils({ validator }, schema);\nu.omitExtraData(schema, data);',
+        [OMIT],
+      ],
+      ['a SchemaUtils given a fieldState', 'schemaUtils.omitExtraData(schema, data, fieldState);', []],
+      ['another object’s method', 'form.omitExtraData(data);', []],
+    ])('reports SchemaUtils.omitExtraData() on %s without a fieldState', (_, call, expected) => {
+      expect(fix(`${utils('createSchemaUtils')}${call}\n`).entries).toEqual(expected);
     });
   });
 
