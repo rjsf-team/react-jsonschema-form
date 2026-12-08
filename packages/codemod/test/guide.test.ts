@@ -42,7 +42,7 @@ const ENTRIES = readdirSync(GUIDE)
   .map((name) => name.slice(0, -'.md'.length));
 
 /** Transforms an entry's `codemod` key may name before they are built; each leaves the list when it lands */
-const PLANNED = new Set(['css-classes', 'flag', 'imports', 'package-json', 'renames', 'ui-schema']);
+const PLANNED = new Set(['css-classes', 'flag', 'imports', 'package-json', 'renames']);
 
 /** The transform each entry's `codemod` frontmatter key names, for the entries that have one */
 const CODEMOD = new Map(

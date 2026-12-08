@@ -10,6 +10,7 @@ const TYPED = 'typed-ui-options-rejects-field-keys';
 const OWN_LABEL = 'custom-field-draws-own-label-and-description';
 const GUTTER = 'mantine-grid-gutter-is-gap';
 const SPAN = 'layout-grid-column-width-is-span';
+const ITEMS = 'items-ui-schema-function-item-can-be-undefined';
 
 /** The keys v7 ignores in `ui:options`, which apply as `ui:` keys of the same object */
 const MOVED = new Set(['field', 'fieldReplacesAnyOrOneOf']);
@@ -21,7 +22,8 @@ const CONDITION = 'ui:condition';
 /**
  * Rewrites the uiSchema keys whose meaning v7 changed in object literals, in a file that imports from `@rjsf`. Which
  * object is a uiSchema isn't traced: a `'ui:options'` or a layout grid's `'ui:row'` key is what tells one. The layout
- * grid's keys depend on the theme, so they are flagged where the theme isn't known.
+ * grid's keys depend on the theme, so they are flagged where the theme isn't known. An `items` function whose item is
+ * annotated without `undefined` is flagged, as RJSF passes it `undefined`.
  */
 export const uiSchema: Transform = {
   name: 'ui-schema',
@@ -59,6 +61,21 @@ export const uiSchema: Transform = {
         value = value.expression;
       }
       return value;
+    };
+    /** Whether a parameter is annotated with a type that leaves out `undefined`, as `(item: Row)` is */
+    const leavesOutUndefined = (param: unknown) => {
+      if (!(j.Identifier.check(param) || j.ObjectPattern.check(param) || j.ArrayPattern.check(param))) {
+        return false;
+      }
+      const { optional, typeAnnotation } = param as { optional?: boolean; typeAnnotation?: unknown };
+      const type = j.TSTypeAnnotation.check(typeAnnotation) ? typeAnnotation.typeAnnotation : undefined;
+      const types = j.TSUnionType.check(type) ? type.types : [type];
+      const takesUndefined = (member: unknown) =>
+        j.TSUndefinedKeyword.check(member) ||
+        j.TSVoidKeyword.check(member) ||
+        j.TSAnyKeyword.check(member) ||
+        j.TSUnknownKeyword.check(member);
+      return !optional && type !== undefined && !types.some(takesUndefined);
     };
 
     /** Whether a node's text holds a comment outside the given nodes inside it, which are kept */
@@ -401,6 +418,20 @@ export const uiSchema: Transform = {
             'the result may hold `field` and `fieldReplacesAnyOrOneOf`, which a typed `ui:options` rejects',
           );
         }
+      }
+    }
+    const itemsFunctions = [
+      ...keyed.filter(({ key }) => key === 'items').map(({ value }) => value),
+      ...root
+        .find(j.ObjectMethod)
+        .nodes()
+        .filter((method) => keyOf(j, method) === 'items'),
+    ];
+    for (const itemsFunction of itemsFunctions) {
+      const [item] = j.Function.check(itemsFunction) ? itemsFunction.params : [];
+      if (leavesOutUndefined(item)) {
+        const note = 'RJSF passes `undefined` for a new row or a multi-select; add `| undefined` and guard its reads';
+        flag(ITEMS, item, note);
       }
     }
   },

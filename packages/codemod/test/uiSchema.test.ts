@@ -19,6 +19,7 @@ const MOVE_OUT = 'ui-options-field-and-reserved-keys-move-out';
 const OWN_LABEL = 'custom-field-draws-own-label-and-description';
 const GUTTER = 'mantine-grid-gutter-is-gap';
 const SPAN = 'layout-grid-column-width-is-span';
+const ITEMS = 'items-ui-schema-function-item-can-be-undefined';
 
 describe('ui-schema', () => {
   describe('field and fieldReplacesAnyOrOneOf in ui:options', () => {
@@ -399,5 +400,31 @@ describe('ui-schema', () => {
       'ui-schema 4',
       'ui-schema 4',
     ]);
+  });
+
+  describe('an items function’s item, which RJSF passes undefined', () => {
+    it.each([
+      ['an arrow function’s', 'items: (item: { label: string }) => ({})'],
+      ['a function expression’s', 'items: function (item: Row) {\n    return {};\n  }'],
+      ['a method’s', 'items(item: Row) {\n    return {};\n  }'],
+      ['a destructured', 'items: ({ label }: Row) => ({})'],
+      ['a cast function’s', 'items: ((item: Row) => ({})) as never'],
+      ['a union’s without undefined', 'items: (item: Row | null) => ({})'],
+    ])('flags %s item annotated without undefined', (_, property) => {
+      const source = `${UTILS}const uiSchema: UiSchema = {\n  ${property},\n};\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [`flagged ${ITEMS} 3`] });
+    });
+
+    it.each([
+      ['unannotated', 'items: (item) => ({})'],
+      ['annotated with undefined', 'items: (item: Row | undefined) => ({})'],
+      ['optional', 'items: (item?: Row) => ({})'],
+      ['given a default', 'items: (item: Row = { label: "" }) => ({})'],
+      ['annotated unknown', 'items: (item: unknown) => ({})'],
+      ['not a function’s', "items: { 'ui:widget': 'text' }"],
+    ])('leaves an item %s', (_, property) => {
+      const source = `${UTILS}const uiSchema: UiSchema = {\n  ${property},\n};\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [] });
+    });
   });
 });
