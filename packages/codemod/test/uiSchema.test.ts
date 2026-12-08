@@ -487,9 +487,10 @@ describe('ui-schema', () => {
       ['a union’s without undefined', 'items: (item: Row | null) => ({})'],
       ['a looping alias’s', 'items: (item: Loop) => ({})'],
       ['an alias’s without undefined', 'items: (item: Plain) => ({})'],
+      ['a generic alias’s given no undefined', 'items: (item: Same<Row | null>) => ({})'],
     ])('flags %s item annotated without undefined', (_, property) => {
-      const source = `${UTILS}type Loop = Loop2;\ntype Loop2 = Loop;\ntype Plain = Row | null;\nconst uiSchema: UiSchema = {\n  ${property},\n};\n`;
-      expect(fix(source)).toEqual({ output: source, entries: [`flagged ${ITEMS} 6`] });
+      const source = `${UTILS}type Loop = Loop2;\ntype Loop2 = Loop;\ntype Plain = Row | null;\ntype Same<T> = T;\nconst uiSchema: UiSchema = {\n  ${property},\n};\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [`flagged ${ITEMS} 7`] });
     });
 
     it.each([
@@ -505,8 +506,9 @@ describe('ui-schema', () => {
       ['optional after a this parameter', 'items: function (this: Ctx, item?: Row) {\n    return {};\n  }'],
       ['annotated with a parenthesized union holding undefined', 'items: (item: (Row | undefined)) => ({})'],
       ['annotated with a long chain of aliases to undefined', 'items: (item: A1) => ({})'],
+      ['annotated with a generic alias given undefined', 'items: (item: Same<Row | undefined>) => ({})'],
     ])('leaves an item %s', (_, property) => {
-      const source = `${UTILS}type Maybe<T> = T | undefined;\ntype MaybeRow = Maybe<Row>;\ntype Nil = undefined;\ntype A1 = A2;\ntype A2 = A3;\ntype A3 = A4;\ntype A4 = A5;\ntype A5 = Row | (undefined);\nconst uiSchema: UiSchema = {\n  ${property},\n};\n`;
+      const source = `${UTILS}type Same<T> = T;\ntype Maybe<T> = T | undefined;\ntype MaybeRow = Maybe<Row>;\ntype Nil = undefined;\ntype A1 = A2;\ntype A2 = A3;\ntype A3 = A4;\ntype A4 = A5;\ntype A5 = Row | (undefined);\nconst uiSchema: UiSchema = {\n  ${property},\n};\n`;
       expect(fix(source)).toEqual({ output: source, entries: [] });
     });
   });

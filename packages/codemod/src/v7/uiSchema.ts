@@ -1,6 +1,6 @@
 import type { ASTNode, ASTPath, ObjectExpression, ObjectProperty } from 'jscodeshift';
 
-import { bindingOf, isCallOf, keyOf } from './ast.ts';
+import { bindingOf, isCallOf, keyOf, nameOf } from './ast.ts';
 import { rangeOf } from './edits.ts';
 import { importedAs } from './importEdits.ts';
 import type { Transform } from './types.ts';
@@ -77,19 +77,33 @@ export const uiSchema: Transform = {
       root
         .find(j.TSTypeAliasDeclaration)
         .nodes()
-        .map((alias) => [alias.id.name, alias.typeAnnotation]),
+        .map((alias) => [alias.id.name, alias]),
     );
-    /** Whether a type holds `undefined`, through parentheses, unions and the file's aliases; `seen` stops `type A = B; type B = A` */
-    const takesUndefined = (type: unknown, seen = new Set<string>()): boolean => {
+    /**
+     * Whether a type holds `undefined`, through parentheses, unions and the file's aliases, a generic one's parameters
+     * standing for whether the arguments given for them do; `seen` stops `type A = B; type B = A`
+     */
+    const takesUndefined = (type: unknown, seen = new Set<string>(), given = new Map<string, boolean>()): boolean => {
       if (j.TSParenthesizedType.check(type)) {
-        return takesUndefined(type.typeAnnotation, seen);
+        return takesUndefined(type.typeAnnotation, seen, given);
       }
       if (j.TSUnionType.check(type)) {
-        return type.types.some((member) => takesUndefined(member, seen));
+        return type.types.some((member) => takesUndefined(member, seen, given));
       }
-      if (j.TSTypeReference.check(type) && j.Identifier.check(type.typeName) && !seen.has(type.typeName.name)) {
-        const { name } = type.typeName;
-        return takesUndefined(aliases.get(name), new Set([...seen, name]));
+      const name = j.TSTypeReference.check(type) && j.Identifier.check(type.typeName) ? type.typeName.name : undefined;
+      if (name !== undefined && given.has(name)) {
+        return given.get(name) === true;
+      }
+      if (j.TSTypeReference.check(type) && name !== undefined && !seen.has(name)) {
+        const alias = aliases.get(name);
+        const args = type.typeParameters?.params ?? [];
+        const params = new Map(
+          (alias?.typeParameters?.params ?? []).map((param, index) => [
+            nameOf(param) ?? '',
+            takesUndefined(args[index] ?? param.default, seen, given),
+          ]),
+        );
+        return takesUndefined(alias?.typeAnnotation, new Set([...seen, name]), params);
       }
       return (
         j.TSUndefinedKeyword.check(type) ||
