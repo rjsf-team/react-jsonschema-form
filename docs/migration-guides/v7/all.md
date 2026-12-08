@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide, every entry
 
-> Every v7 breaking change of every package. 398 entries.
+> Every v7 breaking change of every package. 399 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -11483,6 +11483,68 @@ A schema with only one of the two keywords is unaffected.
 #### Verify
 
 - The node renders one list of options, its defaults and `ui:required` checks follow that list, and your selectors match `__anyof_select`.
+
+### A select of constants read through a selector stores the constant
+
+- packages: `@rjsf/core`
+- uses: `form`
+- schema: `any-of-one-of`
+- affects: `data`, `code`
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/select-of-object-constants-stores-the-constant.md
+
+A select or multi-select of constants under a `discriminator` or `ui:optionsSchemaSelector` stored the value of that property, and now stores the option's constant. Name the constant in `ui:enumDisabled` and `ui:optgroups`.
+
+#### Detect
+
+- In your schema: an array with `uniqueItems: true` whose `items` are a `oneOf` or `anyOf` of constants, where an option is a `const` that declares the property a `discriminator` names.
+- In your schema: a `string`, `number` or `integer` field with such a `oneOf` or `anyOf`.
+- In your schema: a `boolean` field whose `oneOf` options are constants.
+- In your uiSchema: `ui:optionsSchemaSelector` on such a field, on the `items` of such an array, or on the array itself where its uiSchema has no `items`. A `boolean` field read only this, and no `discriminator`.
+- In your uiSchema: a `ui:enumDisabled` or `ui:optgroups` entry for such a field that names the value of that property, such as `'a'`.
+- In your code: what reads the data of such a field, or the `value` of an entry of `options.enumOptions` in a custom widget, and expects the value of that property.
+- In your code: a custom field that renders a select from the `enumOptions` of `resolveDefaultWidget()` or from `optionsList()`.
+- In saved data: such a field holding the value of that property.
+
+```json
+{
+  "type": "array",
+  "uniqueItems": true,
+  "items": {
+    "discriminator": { "propertyName": "k" },
+    "oneOf": [
+      { "title": "A", "const": { "k": "a" }, "properties": { "k": { "const": "a" } } },
+      { "title": "B", "const": { "k": "b" }, "properties": { "k": { "const": "b" } } }
+    ]
+  }
+}
+```
+
+#### Change
+
+Picking an option added the value of the property the selector names, `'a'` above, which the schema rejects, so the form couldn't be submitted. It now adds the option's constant, `{ "k": "a" }` ([#6086](https://github.com/rjsf-team/react-jsonschema-form/issues/6086)). A select of string, number or boolean constants stores the constant the same way, such as `true` where it stored the value of the property. A field whose own schema is such a `oneOf` or `anyOf` of object constants [renders a select](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/typeless-constant-options-render-a-select.md) in v7, which stores the constant too.
+
+`ui:enumDisabled` and `ui:optgroups` match an option by the value it stores, so name the constant:
+
+```diff
+ items: {
+   'ui:optionsSchemaSelector': 'k',
+-  'ui:enumDisabled': ['a'],
++  'ui:enumDisabled': [{ k: 'a' }],
+ }
+```
+
+`ui:enumOrder` does not order options read through a selector, which keep their schema order.
+
+Saved data holding the value of the property matches no option, so the select shows it as unselected. Replace it with the option's constant before passing it as `formData`.
+
+`resolveDefaultWidget()` and `optionsList()` still value such an option by the property the selector names. A custom field that renders a select from them stores the option's constant by reading it from the option's `schema` with `toConstant()`.
+
+#### Verify
+
+- Picking an option submits its constant, and the form passes validation.
+- The options a `ui:enumDisabled` names are disabled, and the options a `ui:optgroups` names are in their groups.
+- A custom widget reads the constant from `options.enumOptions`.
+- Saved data shows its option as selected.
 
 ### setFieldValue fills in the defaults of the value it writes
 
