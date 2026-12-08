@@ -598,6 +598,12 @@ describe('ui-schema', () => {
         'flagged layout-grid-without-layout-or-field-renders-nothing',
       ],
       [
+        'a cell whose render is undefined',
+        `'ui:row': [{ render: undefined }]`,
+        'core',
+        'flagged layout-grid-without-layout-or-field-renders-nothing',
+      ],
+      [
         'a cell with an empty name',
         `'ui:row': [{ name: '' }]`,
         'core',
@@ -841,10 +847,16 @@ describe('ui-schema', () => {
       }
     });
 
+    it('follows a LayoutGridField’s layout held in a variable', () => {
+      const source = `${UTILS}const layout = ['a'];\nconst uiSchema = { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': layout };\n`;
+      expect(fix(source).entries).toEqual(['flagged layout-grid-without-layout-or-field-renders-nothing 3']);
+    });
+
     it.each([
       [`'ui:options': { field: 'LayoutGridField' }, 'ui:field': 'Other'`, 0],
       [`'ui:field': 'LayoutGridField', 'ui:field': 'Other'`, 0],
       [`'ui:field': 'LayoutGridField', 'ui:options': { field: 'LayoutGridField' }`, 1],
+      [`'ui:options': { field: 'LayoutGridField' }, 'ui:options': { label: false }`, 0],
     ])('reads only the field v7 renders, once: %s', (properties, count) => {
       const source = `${UTILS}const uiSchema = { ${properties} };\n`;
       const { entries } = transformSource(source, { file: 'uiSchema.tsx', only: ['ui-schema'], theme: 'core' });

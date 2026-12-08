@@ -256,7 +256,12 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
     for (const cell of unchecked) {
       checked.add(cell);
       if (j.ObjectExpression.check(cell)) {
-        const rendersSomething = propertiesOf(cell).some(({ key }) => key === 'render' || GRID_KEYS.has(key ?? ''));
+        // Core skips a `render` written as a falsy value
+        const renders = propertiesOf(cell).some(({ key, property }) => {
+          const read = j.ObjectProperty.check(property) ? literal(property.value) : undefined;
+          return key === 'render' && !(read && !read.value);
+        });
+        const rendersSomething = renders || propertiesOf(cell).some(({ key }) => GRID_KEYS.has(key ?? ''));
         if (!hasUnread(cell) && !rendersSomething && namesNoField(cell, 'name')) {
           at('flagged', LAYOUT_GRID_EMPTY, cell, 'a cell with no `name` or `render` renders nothing');
         }
@@ -265,7 +270,7 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
         const isGrid = properties.some(({ key }) => GRID_KEYS.has(key ?? ''));
         if (!isGrid && !namesNoField(cell, 'name')) {
           inCell = true;
-          renderCell = properties.some(({ key }) => key === 'render');
+          renderCell = renders;
           for (const { property, key } of properties) {
             if (key && key !== 'name' && key !== 'render' && j.ObjectProperty.check(property)) {
               anyOption(key, property);
@@ -512,7 +517,7 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
       return key === 'ui:options' && readable ? lastProperty(optionsValue, 'layoutGrid') : undefined;
     });
     const last = written.findLast((property) => property !== undefined);
-    const layout = j.ObjectProperty.check(last) ? unwrap(j, last.value) : undefined;
+    const layout = j.ObjectProperty.check(last) ? resolve(last.value) : undefined;
     if (layout === undefined || j.ArrayExpression.check(layout) || literal(layout)) {
       at('flagged', LAYOUT_GRID_EMPTY, field, 'a `LayoutGridField` with no `ui:layoutGrid` object renders nothing');
     }
@@ -546,11 +551,12 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
     }
     // `ui:field` on the uiSchema, or `field` in its `ui:options`, which the move makes one where no `ui:field` is beside
     // it; v7 reads only `ui:field`, and of a key written twice JS keeps the last
-    const fieldOwner: unknown =
-      key === 'ui:field' ? owner : container === 'ui:options' && key === 'field' && holderOf(path)?.parent?.node;
+    const holder = key === 'field' && container === 'ui:options' ? holderOf(path) : undefined;
+    const fieldOwner: unknown = key === 'ui:field' ? owner : holder?.parent?.node;
     if (
       j.ObjectExpression.check(fieldOwner) &&
       lastProperty(owner, key) === node &&
+      (!holder || lastProperty(fieldOwner, 'ui:options') === holder.node) &&
       (key === 'ui:field' || !lastProperty(fieldOwner, 'ui:field')) &&
       literal(node.value)?.value === 'LayoutGridField'
     ) {
