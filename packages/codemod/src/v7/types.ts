@@ -7,6 +7,8 @@ import type { Edits } from './edits.ts';
 export interface TransformContext {
   j: JSCodeshift;
   root: Collection;
+  /** The file's path as the report gives it */
+  file: string;
   /** The changes to the file's source, made at the offsets of the nodes found in `root` */
   edits: Edits;
   /**
@@ -20,7 +22,10 @@ export interface TransformContext {
   importsRjsf: boolean;
   /** The theme that renders this file, or `null` where it can't be told */
   theme: string | null;
-  report: (entry: Pick<ReportEntry, 'slug' | 'status' | 'note'> & { line: number | undefined }) => void;
+  /** Takes the node an entry is about, or its line where an earlier transform hasn't changed the source */
+  report: (
+    entry: Pick<ReportEntry, 'slug' | 'status' | 'note'> & ({ line: number | undefined } | { node: unknown }),
+  ) => void;
 }
 
 export interface Transform {

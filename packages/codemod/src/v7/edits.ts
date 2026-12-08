@@ -78,11 +78,19 @@ export function createEdits(source: string) {
       const [start, end] = rangeOf(node);
       edits.push({ start, end, text });
     },
-    /** Replaces the text from the end of `node` to the end of `through`, which contains it */
+    /** Replaces the text from the end of `node` to the end of `through`, such as the type arguments after a name */
     replaceAfter(node: unknown, through: unknown, text: string) {
       const [, start] = rangeOf(node);
       const [, end] = rangeOf(through);
       edits.push({ start, end, text });
+    },
+    /** A node's text with the edits made so far inside it, for a node whose text is copied elsewhere */
+    editedText(node: unknown) {
+      const [start, end] = rangeOf(node);
+      const inside = [...edits, ...removals()]
+        .filter((edit) => edit.start >= start && edit.end <= end)
+        .map((edit) => ({ ...edit, start: edit.start - start, end: edit.end - start }));
+      return applyEdits(source.slice(start, end), inside);
     },
     insertBefore(node: unknown, text: string) {
       const [start] = rangeOf(node);
@@ -143,25 +151,46 @@ export function createEdits(source: string) {
 
 export type Edits = ReturnType<typeof createEdits>;
 
+/** Maps an offset in what `applyEdits` wrote back to the source, given the edits it applied; inserted text maps to its start */
+export function offsetBefore(applied: readonly Edit[], offset: number): number {
+  let shift = 0;
+  for (const { start, end, text } of applied) {
+    if (offset < start + shift) {
+      break;
+    }
+    if (offset < start + shift + text.length) {
+      return start;
+    }
+    shift += text.length - (end - start);
+  }
+  return offset - shift;
+}
+
 /**
  * Applies edits that don't overlap, in source order; insertions at one offset keep the order they were made in, and go
  * before a replacement that starts there. An edit inside text another edit deletes is dropped, since the text is gone.
  */
-export function applyEdits(source: string, edits: readonly Edit[]): string {
+export function applyEdits(source: string, edits: readonly Edit[], applied: Edit[] = []): string {
   const sorted = edits
     .map((edit, index) => ({ ...edit, index }))
     .sort((a, b) => a.start - b.start || Number(a.end > a.start) - Number(b.end > b.start) || a.index - b.index);
   let output = '';
   let at = 0;
   let deleted = false;
+  let last: Edit | undefined;
   for (const { start, end, text } of sorted) {
     if (start >= at) {
       output += source.slice(at, start) + text;
       at = end;
       deleted = text === '' && end > start;
+      last = { start, end, text };
+      applied.push(last);
     } else if (deleted && text === '') {
       // Neighbouring removals may each take the space between them
       at = Math.max(at, end);
+      if (last) {
+        last.end = at;
+      }
     } else if (!(deleted && end <= at)) {
       throw new Error(`Two edits overlap at offset ${start}`);
     }

@@ -15,7 +15,8 @@ rjsf-codemod v7 src/ --theme mui      # the theme that renders the files
 rjsf-codemod v7 src/ --strict         # exit 1 when a file couldn't be read, parsed or written
 ```
 
-Every fix and flag goes into `rjsf-v7-report.json` in the directory it is run from. A directory's `node_modules`,
+Every fix and flag goes into `rjsf-v7-report.json` in the directory it is run from, with its line in the file as it
+was before the run. A directory's `node_modules`,
 dot-directories and symlinked directories are skipped; pass a symlink's target to include it.
 
 ## How it is built
