@@ -1564,7 +1564,9 @@ A widget that draws its own label draws it under this id, so the label and the `
 
 Reads the constant options of `base` and whether each is listed: whether `written`, resolved with that option as its value, still offers it.
 A select offers each option the branch its own value takes allows, rather than those of the branch the current value takes.
-It lists every option the validator accepts, but reads only `const`, `enum`, `not`, an `anyOf`/`oneOf` of constants, a lone `$ref` and a `false` branch, so an option another keyword, such as `pattern` or `minLength`, rejects is still listed.
+It lists every option the validator accepts, but reads only `const`, `enum`, `not`, an `anyOf`/`oneOf` of constants, a lone `$ref` and a `false` branch, so an option another keyword, such as `pattern` or `minLength`, rejects is still listed, as is one a `const` holding an ajv `$data` reference rejects, unless the option is an object or an array.
+Build `uiSchema` as core's select does, since `optionsList()` reads each option's entry by its position: resolve the field's uiSchema with [`resolveUiSchema()`](#resolveuischemat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype), order its option entries against `base` with [`renderedOptionsUiSchema()`](#renderedoptionsuischemat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype), then merge the `ui:definitions` entries of the options `resolveUiSchema()` didn't reach with [`mergeOptionDefinitions()`](#mergeoptiondefinitionst--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype).
+An option that isn't listed can still be the value the field holds, so keep offering the option of any value the field holds, as core's select does, so the user can see and change it.
 
 #### Parameters
 

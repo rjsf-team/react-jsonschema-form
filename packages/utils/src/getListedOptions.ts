@@ -1,4 +1,6 @@
+import constIsAjvDataReference from './constIsAjvDataReference.ts';
 import deepEquals from './deepEquals.ts';
+import guessType from './guessType.ts';
 import isObject from './isObject.ts';
 import optionsList from './optionsList.ts';
 import { getByPath } from './pathUtils.ts';
@@ -109,7 +111,8 @@ export default function getListedOptions<
       // without the other, and an `enum`, which it reads before either, alone. A branch that leaves no list of constants
       // to read, such as one adding an `anyOf` that isn't of constants, rules no option out
       const read: S[] = [
-        ...(resolved.enum ? [resolved] : []),
+        // An ajv `$data` `enum` names no list of its own
+        ...(Array.isArray(resolved.enum) ? [resolved] : []),
         { ...resolved, enum: undefined, oneOf: undefined, anyOf: defined(resolved.anyOf) },
         { ...resolved, enum: undefined, anyOf: undefined, oneOf: defined(resolved.oneOf) },
       ];
@@ -144,9 +147,15 @@ export default function getListedOptions<
     };
     // A branch also rules a value out without a list: `false`, which resolves to a `not` of `{}`, another `const`,
     // or a `not` naming the value. One rejecting it by any other keyword, such as `minLength`, still offers it, and
-    // so does a `not` holding any other keyword, which the value has to meet as well to be rejected
+    // so does a `not` holding any other keyword, which the value has to meet as well to be rejected. An ajv `$data`
+    // `const` names the value another field holds, which isn't known here; an untyped schema is typed by the option,
+    // since `getSchemaType()` would guess `object` from the `$data` reference itself
     const rejected =
-      (resolved.const !== undefined && !deepEquals(resolved.const, value)) || names(ownNot) || names(resolved.not);
+      (resolved.const !== undefined &&
+        !constIsAjvDataReference<S>({ ...resolved, type: resolved.type ?? guessType(value) }) &&
+        !deepEquals(resolved.const, value)) ||
+      names(ownNot) ||
+      names(resolved.not);
     const listed = !rejected && lists.every((values) => values.has(value) || holds(values));
     return { option, listed };
   });

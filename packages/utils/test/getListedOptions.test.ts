@@ -54,6 +54,27 @@ describe('getListedOptions()', () => {
     ]);
   });
   it.each<[string, RJSFSchema]>([
+    ['const', { const: { $data: '1/other' } }],
+    ['enum', { enum: { $data: '1/other' } } as unknown as RJSFSchema],
+  ])('lists an option whose branch holds an ajv $data %s, which names no constant of its own', (_, then) => {
+    expect(listing(whenB(then))).toEqual([
+      ['a', true],
+      ['b', true],
+      ['c', true],
+    ]);
+  });
+  it('lists an option of an untyped schema whose branch holds an ajv $data const', () => {
+    const written: RJSFSchema = {
+      oneOf: [{ const: 'a' }, { const: 'b' }],
+      if: { const: 'b' },
+      then: { const: { $data: '1/other' } },
+    };
+    expect(listing(written)).toEqual([
+      ['a', true],
+      ['b', true],
+    ]);
+  });
+  it.each<[string, RJSFSchema]>([
     ['one that is no constant', { minLength: 1 }],
     ['a $ref naming no definition', { $ref: '#/definitions/Missing' }],
   ])('rules nothing out by a branch whose options hold %s', (_, other) => {
