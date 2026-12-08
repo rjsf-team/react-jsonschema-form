@@ -32,10 +32,15 @@ With this schema and the form data `{ "k": "1", "p": {} }`, the form rendered on
 }
 ```
 
-Update the snapshots, stored values and validation expectations that relied on the branch alone. To keep only the branch's schema, remove the overlapping entries from the field or property, or move the entries you want into the branch. There is no option that keeps the earlier rendering while leaving both schemas in place, since validation of the schema as written already applied both.
+Update the snapshots, stored values and validation expectations that relied on the branch alone. To keep only the branch's schema, remove the overlapping entries from the field or property, or move the entries you want into the branch.
 
 ## Verify
 
 - The form renders the fields of every `allOf` entry that applies, and fills the defaults your `allOf` defaults behavior selects.
 - Live validation and submission apply the `allOf`, `not`, `dependentRequired` and `dependencies` constraints of both the field or property and the branch.
+- A multi-select whose items and branch each declare a `not` lists every option both accept.
 - `retrieveSchema()` and `getDefaultFormState()` return the schemas and data your tests expect.
+
+## If you can't preserve it
+
+There is no option that keeps the earlier rendering while leaving both schemas in place, since validation of the schema as written already applied both.
