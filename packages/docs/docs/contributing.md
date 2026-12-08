@@ -134,6 +134,14 @@ Link another entry as `./<id>.md` and other docs with relative links to their `.
 
 New features, the reasons behind a change and comparisons of alternatives belong in the reference docs, not in the guide; link them from the entry.
 
+A pull request that adds a v7 entry, or changes what an entry tells the reader to detect or change, also decides what the v7 codemod (`packages/codemod`, [#6067](https://github.com/rjsf-team/react-jsonschema-form/issues/6067)) does about it, and makes that change in the same pull request:
+
+- Where the v6 code has a shape the codemod can rewrite safely, the transform rewrites it and the entry gets a ` ```diff codemod ` block.
+- Where the codemod can find the code and can't rewrite it safely, the transform reports it as `flagged`, or as `possible` as `packages/codemod/README.md` defines it.
+- Where only the schema, the data or the types show the change, the codemod does nothing and the entry stands on its own.
+
+Then add the entry's id to `packages/codemod/test/triagedEntries.json`, in its alphabetical place, whichever of the three it is. The codemod's tests fail on an entry that isn't listed there, and on a listed one that no longer exists. A change to something the codemod copies from another package, such as a list of option names, updates the copy too. The same holds for the upgrade skill's files once they land: a change that one of its loops should cover updates that file.
+
 ## Documentation
 
 We use [Docusaurus](https://docusaurus.io/) to build our documentation. To run documentation locally, run:

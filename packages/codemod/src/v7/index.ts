@@ -1,14 +1,16 @@
 import jscodeshift from 'jscodeshift';
 
 import type { ReportEntry } from '../report.ts';
-import { applyEdits, createEdits } from './edits.ts';
+import { applyEdits, createEdits, offsetBefore, rangeOf } from './edits.ts';
+import type { Edit } from './edits.ts';
 import { formProps } from './formProps.ts';
 import { exportedFormNames, formNames, importsRjsf } from './forms.ts';
 import { parse } from './parse.ts';
+import { signatures } from './signatures.ts';
 import type { Transform } from './types.ts';
 
 /** Every v7 transform, in the order they run */
-export const TRANSFORMS: readonly Transform[] = [formProps];
+export const TRANSFORMS: readonly Transform[] = [formProps, signatures];
 
 export interface TransformOptions {
   /** The file's path as the report gives it; its extension picks the parser */
@@ -61,21 +63,47 @@ export function transformSource(
   const quoted = (value: string, where?: 'attribute') =>
     where === 'attribute' ? `${attributeQuote}${value}${attributeQuote}` : `${quote}${value}${quote}`;
   const entries: ReportEntry[] = [];
+  /** The edits each earlier transform applied, so a later one's lines can be given in the source the user has */
+  const steps: Edit[][] = [];
+  /** The line in the given source of an offset in `output`, counting the line breaks the parser counts */
+  const sourceLine = (at: number) => {
+    let offset = at;
+    for (const applied of steps.toReversed()) {
+      offset = offsetBefore(applied, offset);
+    }
+    return source.slice(0, offset).split(/\r\n?|[\n\u2028\u2029]/).length;
+  };
+  /** A line in `output` maps from its start, which a node later on it may not share once lines were joined */
+  const lineStart = (line: number) =>
+    output
+      .split(/(?<=\r\n|\r(?!\n)|[\n\u2028\u2029])/)
+      .slice(0, line - 1)
+      .join('').length;
   for (const { name, run } of TRANSFORMS.filter((transform) => !only || only.includes(transform.name))) {
     const edits = createEdits(output);
     run({
       j,
       root,
+      file,
       edits,
       quoted,
       forms: formNames(j, root, forms),
       importsRjsf: importsRjsf(j, root),
       theme,
-      report: ({ line = 0, ...entry }) => entries.push({ transform: name, file, line, ...entry }),
+      report: (entry) => {
+        const { line: given = 0, node, ...rest } = entry as typeof entry & { line?: number; node?: unknown };
+        let line = node === undefined ? given : sourceLine(rangeOf(node)[0]);
+        if (node === undefined && steps.length > 0 && line > 0) {
+          line = sourceLine(lineStart(line));
+        }
+        entries.push({ transform: name, file, line, ...rest });
+      },
     });
     if (edits.edits.length > 0) {
       // Each transform finds its nodes in the source the one before it wrote
-      output = applyEdits(output, edits.edits);
+      const applied: Edit[] = [];
+      output = applyEdits(output, edits.edits, applied);
+      steps.push(applied);
       try {
         root = parse(output, file);
       } catch (error) {
@@ -85,5 +113,10 @@ export function transformSource(
       }
     }
   }
-  return { output, entries, exportedForms: exportedFormNames(j, root, formNames(j, root, forms)) };
+  // Every transform's lines are in the source as given, so one stable sort puts all the entries in its order
+  return {
+    output,
+    entries: entries.sort((a, b) => a.line - b.line),
+    exportedForms: exportedFormNames(j, root, formNames(j, root, forms)),
+  };
 }

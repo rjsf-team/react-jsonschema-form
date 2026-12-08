@@ -8,6 +8,8 @@ const GUIDE = join(import.meta.dirname, '../../docs/docs/migration-guides/v7');
 /** The imports a block leaves out, by the identifier that needs each one */
 const IMPLIED_IMPORTS: Record<string, string> = {
   Form: "import Form from '@rjsf/core';",
+  withTheme: "import { withTheme } from '@rjsf/core';",
+  validator: "import validator from '@rjsf/validator-ajv8';",
 };
 
 /** Entries with a marked block that no transform lists in `guideFixtures` yet, until the transform that rewrites them lands */
@@ -16,23 +18,26 @@ const PENDING = new Set([
   'deep-imports-removed',
   'esm-only-packages',
   'experimental-prefix-dropped',
-  'extra-errors-block-submit-by-default',
   'form-get-registry-is-build-registry',
-  'form-ref-is-a-formref-handle',
-  'form-ref-reset-as-event-handler-seeds-event',
   'generic-symbol-object-type-removed',
-  'get-default-form-state-takes-a-props-object',
   'get-default-registry-removed',
   'get-test-registry-moved-to-core-testing',
   'junk-option-id-removed',
   'precompiled-validator-code-must-be-regenerated',
   'rich-description-test-ids-removed',
-  'schema-functions-take-schema-context',
   'theme-components-have-no-import-path',
-  'themes-from-generators-need-generate-class-map',
   'translatable-string-is-a-const-object',
-  'with-theme-returns-a-function-component',
 ]);
+
+/**
+ * The entries whose codemod handling was decided: rewritten, flagged, or left to the guide. A new entry fails the test
+ * below until it is listed, so whoever adds one decides that with it; see `## Upgrade guide` in contributing.md
+ */
+const TRIAGED_LIST = JSON.parse(readFileSync(join(import.meta.dirname, 'triagedEntries.json'), 'utf8')) as string[];
+const TRIAGED = new Set(TRIAGED_LIST);
+const ENTRIES = readdirSync(GUIDE)
+  .filter((name) => name.endsWith('.md'))
+  .map((name) => name.slice(0, -'.md'.length));
 
 interface Block {
   slug: string;
@@ -61,8 +66,11 @@ const blocks: Block[] = readdirSync(GUIDE)
 /** Adds the imports a block's identifiers imply and it doesn't write, which the transforms are scoped by */
 function withImpliedImports({ before, after }: Block) {
   const prefix = Object.entries(IMPLIED_IMPORTS)
+    // Not for a name the block imports or declares itself
     .filter(
-      ([name]) => new RegExp(`\\b${name}\\b`).test(before) && !new RegExp(`import[^;]*\\b${name}\\b`).test(before),
+      ([name]) =>
+        new RegExp(`\\b${name}\\b`).test(before) &&
+        !new RegExp(`(?:import[^;]*|\\b(?:const|let|var|function|class)\\s+)\\b${name}\\b`).test(before),
     )
     .map(([, line]) => `${line}\n`)
     .join('');
@@ -72,6 +80,14 @@ function withImpliedImports({ before, after }: Block) {
 describe('the upgrade guide’s diff blocks', () => {
   it('finds the guide', () => {
     expect(blocks.length).toBeGreaterThan(100);
+  });
+
+  it('has a codemod handling decided for every entry, listed in triagedEntries.json', () => {
+    expect(ENTRIES.filter((slug) => !TRIAGED.has(slug))).toEqual([]);
+    // In order and once each, so two pull requests adding entries rarely touch the same line
+    expect(TRIAGED_LIST).toEqual([...TRIAGED].toSorted());
+    // An entry that was removed or renamed leaves the list
+    expect([...TRIAGED].filter((slug) => !ENTRIES.includes(slug))).toEqual([]);
   });
 
   it('marks a block with `codemod` or nothing', () => {

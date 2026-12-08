@@ -99,7 +99,10 @@ describe('run()', () => {
     run({ paths: ['.'], cwd });
     expect(read('App.tsx')).toContain("liveValidate={/* on */ 'onChange'}");
     expect(read('App.tsx')).toContain('liveOmit={/* off */ undefined}');
-    expect(run({ paths: ['.'], cwd }).entries).toEqual([]);
+    // The spread may carry `extraErrors`, which is reported on every run
+    expect(run({ paths: ['.'], cwd }).entries.map(({ status, slug }) => `${status} ${slug}`)).toEqual([
+      'possible extra-errors-block-submit-by-default',
+    ]);
   });
 
   it('keeps a comment on the prop it rewrites', () => {
@@ -170,6 +173,41 @@ describe('run()', () => {
     expect(run({ paths: ['.'], cwd }).entries.map(({ status }) => status)).toEqual(['fixed']);
   });
 
+  it.each([
+    [
+      'a dropped prop',
+      '    // eslint-disable-next-line @typescript-eslint/no-deprecated\n    removeEmptyOptionalObjects\n',
+      ['fixed 5', 'flagged 5'],
+    ],
+    [
+      'two props removed from one line',
+      '    // @ts-ignore\n    liveValidate={false} liveOmit={false}\n',
+      ['fixed 5', 'fixed 5', 'flagged 5'],
+    ],
+    [
+      'props removed into the next line',
+      '    // @ts-ignore\n    liveValidate={false}\n    liveOmit={false} schema={{}}\n',
+      ['fixed 5', 'flagged 5', 'fixed 6'],
+    ],
+  ])('flags a directive above %s whose line goes', (_, attributes, expected) => {
+    write(
+      'App.tsx',
+      `import Form from '@rjsf/core';\nexport const App = () => (\n  <Form\n${attributes}    schema={{}}\n  />\n);\n`,
+    );
+    expect(run({ paths: ['.'], cwd }).entries.map(({ status, line }) => `${status} ${line}`)).toEqual(expected);
+  });
+
+  it('flags a directive above the last prop, whose line keeps only the closing />', () => {
+    write(
+      'App.tsx',
+      "import Form from '@rjsf/core';\nexport const App = () => (\n  <Form\n    schema={{}}\n    // eslint-disable-next-line @typescript-eslint/no-deprecated\n    removeEmptyOptionalObjects />\n);\n",
+    );
+    expect(run({ paths: ['.'], cwd }).entries.map(({ status, line }) => `${status} ${line}`)).toEqual([
+      'fixed 6',
+      'flagged 6',
+    ]);
+  });
+
   it('quotes a new attribute value as the file quotes its attribute values', () => {
     write(
       'App.tsx',
@@ -210,7 +248,10 @@ describe('run()', () => {
     );
     run({ paths: ['.'], cwd });
     expect(read('App.tsx')).toContain('<Form {...props} liveOmit={undefined} />');
-    expect(run({ paths: ['.'], cwd }).entries).toEqual([]);
+    // The spread may carry `extraErrors`, which is reported on every run
+    expect(run({ paths: ['.'], cwd }).entries.map(({ status, slug }) => `${status} ${slug}`)).toEqual([
+      'possible extra-errors-block-submit-by-default',
+    ]);
   });
 
   describe('which components are a Form', () => {
