@@ -36,6 +36,9 @@ const PROPS_TYPES = new Map<string, Kind>([
   ].map((name) => [name, 'template'] as const),
 ]);
 
+/** `@rjsf/utils`' types of a widget or `BaseInputTemplate`, which raise errors through `onChange`'s second argument */
+const WIDGET_TYPES = new Set(['Widget', 'WidgetProps', 'BaseInputTemplateProps']);
+
 /** The keys of `templates` whose components received `fieldPathId` */
 const TEMPLATE_KEYS = new Map<string, Kind>([
   ['FieldTemplate', 'fieldTemplate'],
@@ -131,6 +134,9 @@ export const fieldPath: Transform = {
     };
     // Components registered in this file under `fields` or `templates`, by the function or class that renders them
     const registered = new Map<unknown, Kind>();
+    // And under `widgets`, or as `BaseInputTemplate`, which raise errors through `onChange` but get neither `fieldPathId`
+    // nor `fieldPath`
+    const widgets = new Set<unknown>();
     root.find(j.ObjectExpression).forEach((path) => {
       const holder: unknown = path.parent?.node;
       const owner: unknown = j.JSXExpressionContainer.check(holder) ? path.parent?.parent?.node : holder;
@@ -143,14 +149,17 @@ export const fieldPath: Transform = {
         label = owner.name;
       }
       const group = nameOf(label as { name?: unknown } | undefined);
-      if (group !== 'fields' && group !== 'templates') {
+      if (group !== 'fields' && group !== 'templates' && group !== 'widgets') {
         return;
       }
       for (const property of path.node.properties) {
         if ((j.ObjectProperty.check(property) || j.ObjectMethod.check(property)) && j.Identifier.check(property.key)) {
           const kind = group === 'fields' ? 'field' : TEMPLATE_KEYS.get(property.key.name);
           const component = componentOf(path, j.ObjectMethod.check(property) ? property : property.value);
-          if (kind && component) {
+          const widget = group === 'widgets' || (group === 'templates' && property.key.name === 'BaseInputTemplate');
+          if (widget && component) {
+            widgets.add(component);
+          } else if (kind && component) {
             registered.set(component, kind);
           }
         }
@@ -409,42 +418,48 @@ export const fieldPath: Transform = {
       "not known to be read from a component's props; from props, use `id` (or `fieldPath` in a field), and from a `Form` event, see change-event-has-no-fieldpathid";
 
     /**
-     * Whether a callee is the `onChange` prop, read from props, destructured from them under any name, or held in a
+     * The props a callee is the `onChange` prop of: read from props, destructured from them under any name, or held in a
      * variable set from one, rather than a class method, a helper's parameter, an import or another object's `onChange`
      */
-    const isPropOnChange = (callee: ASTPath, depth = 0): boolean => {
+    const propOnChangeHolder = (callee: ASTPath, depth = 0): ASTPath | undefined => {
       const { node } = callee;
       if (isCast(node)) {
-        return isPropOnChange(callee.get('expression') as ASTPath, depth);
+        return propOnChangeHolder(callee.get('expression') as ASTPath, depth);
       }
       if (isMember(j, node)) {
         const object = callee.get('object') as ASTPath;
         // `rest.onChange`, the rest of a props pattern
         const rest = j.Identifier.check(object.node) ? bindingOf(j, object, object.node.name)?.parent : undefined;
-        return (
-          propertyOf(j, node) === 'onChange' &&
-          (isPropsObject(object) || (j.RestElement.check(rest?.node) && isPropsPattern(rest.parent as ASTPath)))
-        );
+        if (propertyOf(j, node) !== 'onChange') {
+          return undefined;
+        }
+        if (isPropsObject(object)) {
+          return object;
+        }
+        return j.RestElement.check(rest?.node) && isPropsPattern(rest.parent as ASTPath)
+          ? (rest.parent as ASTPath)
+          : undefined;
       }
       const binding = j.Identifier.check(node) && depth < 4 ? bindingOf(j, callee, node.name) : undefined;
       // `{ onChange = noop }` puts the name in a default
       const value = binding && paramOf(binding);
       const property = value?.parent as ASTPath | undefined;
       if (j.ObjectProperty.check(property?.node) && property.node.value === value?.node) {
-        return (
-          nameOf(property.node.key as { name?: unknown }) === 'onChange' &&
+        return nameOf(property.node.key as { name?: unknown }) === 'onChange' &&
           j.ObjectPattern.check(property.parent?.node) &&
           isPropsPattern(property.parent as ASTPath)
-        );
+          ? (property.parent as ASTPath)
+          : undefined;
       }
       const declarator = binding?.parent as ASTPath | undefined;
       return declarator !== undefined &&
         j.VariableDeclarator.check(declarator.node) &&
         declarator.node.id === binding?.node &&
         Boolean(declarator.node.init)
-        ? isPropOnChange(declarator.get('init') as ASTPath, depth + 1)
-        : false;
+        ? propOnChangeHolder(declarator.get('init') as ASTPath, depth + 1)
+        : undefined;
     };
+    const isPropOnChange = (callee: ASTPath) => propOnChangeHolder(callee) !== undefined;
     const isOnChangeCall = (call: ASTPath) => {
       const { callee } = call.node as { callee: unknown };
       return (
@@ -677,7 +692,7 @@ export const fieldPath: Transform = {
     };
     /**
      * Whether `at` is part of what a function inside the component returns, where that function is kept for later: one
-     * declared, stored in a variable or class field, or given to `useMemo` or `useCallback`. Where that result goes isn't
+     * declared, a class's method, stored in a variable or class field, or given to `useMemo` or `useCallback`. Where that result goes isn't
      * followed, so it may reach `onChange`; a read used inside the function, as in `log(fieldPathId.path)`, isn't kept
      */
     const inKeptFunction = (at: ASTPath) => {
@@ -693,14 +708,15 @@ export const fieldPath: Transform = {
       if (!binding && !j.ThisExpression.check(base)) {
         return false;
       }
-      // The function that declares what is read, or a class's method, is the component's own
+      // The function that declares what is read is the component's own
       const [declaredAt] = binding ? rangeOf(binding.node) : [-1];
       const [start, end] = rangeOf(fn.node);
-      if ((declaredAt >= start && declaredAt < end) || j.ClassMethod.check(fn.node)) {
+      if (declaredAt >= start && declaredAt < end) {
         return false;
       }
       const holder: unknown = fn.parent?.node;
-      if (j.FunctionDeclaration.check(fn.node)) {
+      // A class's method is kept like its field, as `getPath()` beside `getPath = () => …`
+      if (j.FunctionDeclaration.check(fn.node) || j.ClassMethod.check(fn.node)) {
         return true;
       }
       if (j.VariableDeclarator.check(holder)) {
@@ -1238,17 +1254,111 @@ export const fieldPath: Transform = {
           : false;
       });
     };
+    /** Whether a function or class is a widget, by its annotation or registration in this file */
+    const isWidget = (at: ASTPath) => {
+      const { node } = at;
+      const declarator: unknown = at.parent?.node;
+      const isWidgetType = (type: unknown) =>
+        typeNames(type).some((name) => WIDGET_TYPES.has(utils.get(name ?? '') ?? ''));
+      if (
+        widgets.has(node) ||
+        (j.CallExpression.check(declarator) && declarator.arguments[0] === node && widgets.has(declarator))
+      ) {
+        return true;
+      }
+      if (j.ClassDeclaration.check(node) || j.ClassExpression.check(node)) {
+        return isWidgetType(node.superTypeParameters);
+      }
+      return (
+        isFunction(j, node) &&
+        (isWidgetType(node.params[0]) || (j.VariableDeclarator.check(declarator) && isWidgetType(declarator.id)))
+      );
+    };
+    /**
+     * The field, `FieldTemplate` or widget whose `onChange` prop a call makes, and which argument holds what it raises;
+     * by the component whose props hold it, not the nearest one around the call
+     */
+    const raiserOf = (call: ASTPath): { component: ASTPath; at: number } | undefined => {
+      const holder = propOnChangeHolder(call.get('callee') as ASTPath);
+      const component = holder && propsOwner(holder);
+      if (!component) {
+        return undefined;
+      }
+      if (getsFieldPath(ownKind(component))) {
+        return { component, at: 2 };
+      }
+      return isWidget(component) ? { component, at: 1 } : undefined;
+    };
+    /** Whether a raise is none, as core reads it: `undefined`, `null` or a `void`, or a clear: `{}` or `{ __errors: [] }` */
+    const raisesNothing = (node: unknown) =>
+      (j.Identifier.check(node) && node.name === 'undefined') ||
+      j.NullLiteral.check(node) ||
+      (j.UnaryExpression.check(node) && node.operator === 'void') ||
+      (j.ObjectExpression.check(node) &&
+        node.properties.every(
+          (property) =>
+            j.ObjectProperty.check(property) &&
+            (j.StringLiteral.check(property.key) ? property.key.value : nameOf(property.key as { name?: unknown })) ===
+              '__errors' &&
+            j.ArrayExpression.check(property.value) &&
+            property.value.elements.length === 0,
+        ));
+    /** Whether `ref` is a parameter of a callback inside the component, not the component's own */
+    const isCallbackParam = (ref: ASTPath, component: ASTPath) => {
+      const { node } = ref;
+      const binding = j.Identifier.check(node) ? bindingOf(j, ref, node.name) : undefined;
+      const declared = binding && paramOf(binding);
+      const owner: unknown = declared?.parent?.node;
+      return isFunction(j, owner) && owner !== component.node && (owner.params as unknown[]).includes(declared?.node);
+    };
+    /**
+     * Whether a raise hands on a callback's parameter, as a child's raise is: whole, as `es && { [name]: es }`, or spread,
+     * as `{ ...es, x }`. A raise only built from a parameter, such as an event's message, is the field's own
+     */
+    const handsOn = (raised: ASTPath, component: ASTPath) => {
+      const { node } = raised;
+      if (j.LogicalExpression.check(node) && node.operator === '&&') {
+        return isCallbackParam(raised.get('left') as ASTPath, component);
+      }
+      if (j.ObjectExpression.check(node)) {
+        return node.properties.some(
+          (property, index) =>
+            j.SpreadElement.check(property) &&
+            isCallbackParam(raised.get('properties', index, 'argument') as ASTPath, component),
+        );
+      }
+      return isCallbackParam(raised, component);
+    };
     // A field that hands its `errorSchema` prop back to `onChange` now claims every error in it as its own; only in a
     // known field, since an `onChange` elsewhere, such as a `Form`'s, isn't a field's
     root.find(j.CallExpression).forEach((path) => {
       const { node } = path;
-      if (node.arguments.length < 3 || !isOnChangeCall(path)) {
+      if (!isOnChangeCall(path)) {
         return;
       }
-      if (handsBack(path.get('arguments', 2) as ASTPath)) {
+      if (node.arguments.length >= 3 && handsBack(path.get('arguments', 2) as ASTPath)) {
         const note = 'pass only the errors this field raises, not its `errorSchema` prop';
         report({ slug: 'onchange-error-schema-is-the-field-own-errors', status: 'flagged', node, note });
       }
+      const raiser = raiserOf(path);
+      const raised: unknown = raiser && node.arguments[raiser.at];
+      // A spread in or before the raise's place hands on arguments the call was given, which may or may not hold one
+      const spread =
+        raiser !== undefined && node.arguments.slice(0, raiser.at + 1).some((arg) => j.SpreadElement.check(arg));
+      if (!raiser || (!spread && (raised === undefined || raisesNothing(raised)))) {
+        return;
+      }
+      // A child's raise handed on behaves the new way too, but is raised, and so changed, where the child is
+      const onward = spread || handsOn(path.get('arguments', raiser.at) as ASTPath, raiser.component);
+      const note = onward
+        ? 'hands on errors a child raised, which now stay beside the validator’s; check where they are raised'
+        : 'errors raised here now stay beside the validator’s after the next validation, and block submit until the field clears them';
+      report({
+        slug: 'field-raised-errors-kept-apart-from-validator-errors',
+        status: onward ? 'possible' : 'flagged',
+        node,
+        note,
+      });
     });
   },
 };

@@ -3,6 +3,9 @@ import { transformSource } from '../src/v7/index.ts';
 const utils = (...names: string[]) => `import { ${names.join(', ')} } from '@rjsf/utils';\n`;
 const CORE = "import Form from '@rjsf/core';\n";
 
+/** A field's `onChange` given errors is reported so */
+const RAISED = 'flagged field-raised-errors-kept-apart-from-validator-errors';
+
 /** Runs field-path on a file, and checks that a second run changes nothing and fixes nothing */
 function fix(source: string, file = 'App.tsx') {
   const result = transformSource(source, { file, only: ['field-path'] });
@@ -438,29 +441,41 @@ describe('field-path', () => {
     expect(fix(source).entries).toEqual(Array(3).fill('flagged tofieldpathid-and-usedeepcomparememo-removed'));
   });
 
-  it('flags an onChange handed the errorSchema prop, and not one handed errors the field raises', () => {
+  it('flags an onChange handed the errorSchema prop as such, and not one handed errors the field raises', () => {
     const source = `${utils('FieldProps')}const F = ({ onChange, errorSchema, fieldPath }: FieldProps) => {\n  onChange(1, fieldPath, errorSchema);\n  onChange(1, fieldPath, { ...errorSchema, __errors: ['x'] });\n  onChange(1, fieldPath, { __errors: ['x'] });\n};\n`;
-    expect(fix(source).entries).toEqual(Array(2).fill('flagged onchange-error-schema-is-the-field-own-errors'));
+    // Each call raises errors, so each is also flagged as one whose errors v7 keeps apart
+    expect(fix(source).entries).toEqual([
+      'flagged onchange-error-schema-is-the-field-own-errors',
+      RAISED,
+      'flagged onchange-error-schema-is-the-field-own-errors',
+      RAISED,
+      RAISED,
+    ]);
   });
 
   it('flags an onChange handed the errorSchema prop read from props or this.props', () => {
     const source = `${utils('FieldProps')}import { Component } from 'react';\nconst F = (props: FieldProps) => props.onChange(1, props.fieldPath, { ...props.errorSchema });\nclass C extends Component<FieldProps> {\n  h = (v) => this.props.onChange(v, this.props.fieldPath, this.props.errorSchema);\n}\n`;
-    expect(fix(source).entries).toEqual(Array(2).fill('flagged onchange-error-schema-is-the-field-own-errors'));
+    expect(fix(source).entries).toEqual([
+      'flagged onchange-error-schema-is-the-field-own-errors',
+      RAISED,
+      'flagged onchange-error-schema-is-the-field-own-errors',
+      RAISED,
+    ]);
   });
 
   it('flags the errorSchema prop by its binding, not by the name errorSchema', () => {
     const own = `${utils('FieldProps')}function F({ onChange, fieldPath }: FieldProps) {\n  const errorSchema = { __errors: ['x'] };\n  onChange(1, fieldPath, errorSchema);\n}\n`;
-    expect(fix(own)).toEqual({ output: own, entries: [] });
+    expect(fix(own)).toEqual({ output: own, entries: [RAISED] });
     const renamed = `${utils('FieldProps')}const G = ({ onChange, fieldPath, errorSchema: es }: FieldProps) => onChange(1, fieldPath, es);\n`;
     expect(fix(renamed)).toEqual({
       output: renamed,
-      entries: ['flagged onchange-error-schema-is-the-field-own-errors'],
+      entries: ['flagged onchange-error-schema-is-the-field-own-errors', RAISED],
     });
   });
 
-  it('leaves an onChange whose errors only name an errorSchema key alone', () => {
+  it('doesn’t take an onChange whose errors only name an errorSchema key for one handed the prop', () => {
     const source = `${utils('FieldProps')}const F = ({ onChange, fieldPath }: FieldProps) => onChange(1, fieldPath, { errorSchema: e.errorSchema });\n`;
-    expect(fix(source)).toEqual({ output: source, entries: [] });
+    expect(fix(source)).toEqual({ output: source, entries: [RAISED] });
   });
 
   it.each([
@@ -509,14 +524,17 @@ describe('field-path', () => {
     expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
   });
 
-  it('leaves an onChange handed what a helper returns, though the helper reads the errorSchema prop', () => {
+  it('doesn’t take an onChange handed what a helper returns for one handed the errorSchema prop the helper reads', () => {
     const source = `${utils('FieldProps')}function F({ onChange, fieldPath, errorSchema, formData }: FieldProps) {\n  const check = (d) => (errorSchema ? d : d);\n  const next = check(formData);\n  onChange(1, fieldPath, next);\n}\n`;
-    expect(fix(source)).toEqual({ output: source, entries: [] });
+    expect(fix(source)).toEqual({ output: source, entries: [RAISED] });
   });
 
   it('flags an onChange handed a variable built from the errorSchema prop', () => {
     const source = `${utils('FieldProps')}function F({ onChange, fieldPath, errorSchema }: FieldProps) {\n  const next = { ...errorSchema, x: { __errors: ['bad'] } };\n  onChange(1, fieldPath, next);\n}\n`;
-    expect(fix(source)).toEqual({ output: source, entries: ['flagged onchange-error-schema-is-the-field-own-errors'] });
+    expect(fix(source)).toEqual({
+      output: source,
+      entries: ['flagged onchange-error-schema-is-the-field-own-errors', RAISED],
+    });
   });
 
   it.each([
@@ -699,6 +717,119 @@ describe('field-path', () => {
     expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
   });
 
+  describe('errors a field raises', () => {
+    it.each([
+      [
+        'a destructured onChange',
+        "const F = ({ onChange, fieldPath }: FieldProps) => onChange(1, fieldPath, { __errors: ['x'] });",
+      ],
+      [
+        'props.onChange in a callback',
+        'const F = (props: FieldProps) => <input onBlur={() => props.onChange(1, props.fieldPath, errors)} />;',
+      ],
+      ['a FieldTemplate', 'const T = ({ onChange, fieldPath }: FieldTemplateProps) => onChange(1, fieldPath, errors);'],
+      ['a widget typed WidgetProps', 'const W = ({ onChange }: WidgetProps) => onChange(1, errors);'],
+      ['a widget typed Widget', 'const W: Widget = (props) => props.onChange(1, errors, props.id);'],
+      ['a widget registered under widgets', 'const W = (props) => props.onChange(1, errors);\nconst widgets = { W };'],
+      [
+        'a BaseInputTemplate typed BaseInputTemplateProps',
+        'const B = ({ onChange }: BaseInputTemplateProps) => onChange(1, errors);',
+      ],
+      [
+        'a BaseInputTemplate registered under templates',
+        'const B = (props) => props.onChange(1, errors);\nconst templates = { BaseInputTemplate: B };',
+      ],
+    ])('flags %s given errors', (_, code) => {
+      const source = `${utils('FieldProps', 'FieldTemplateProps', 'Widget', 'WidgetProps', 'BaseInputTemplateProps')}${code}\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [RAISED] });
+    });
+
+    it.each([
+      ['given undefined', 'const F = ({ onChange, fieldPath }: FieldProps) => onChange(1, fieldPath, undefined);'],
+      ['given null', 'const F = ({ onChange, fieldPath }: FieldProps) => onChange(1, fieldPath, null);'],
+      ['given void 0', 'const F = ({ onChange, fieldPath }: FieldProps) => onChange(1, fieldPath, void 0);'],
+      ['given {}, a clear', 'const F = ({ onChange, fieldPath }: FieldProps) => onChange(1, fieldPath, {});'],
+      [
+        'given { __errors: [] }, a clear',
+        'const F = ({ onChange, fieldPath }: FieldProps) => onChange(1, fieldPath, { __errors: [] });',
+      ],
+      [
+        'in an untyped component declared inside a field',
+        'const F = (props: FieldProps) => {\n  const Inner = ({ onChange }) => <i onClick={() => onChange(1, 2, errors)} />;\n  return <Inner />;\n};',
+      ],
+      ['in a widget given no errors', 'const W = ({ onChange, id }: WidgetProps) => onChange(1, undefined, id);'],
+      ['in a widget given only a value', 'const W = ({ onChange }: WidgetProps) => onChange(1);'],
+      ['given no errors', 'const F = ({ onChange, fieldPath }: FieldProps) => onChange(1, fieldPath);'],
+      [
+        'in a component of another kind',
+        'const T = ({ onChange }: ArrayFieldTemplateProps) => onChange(1, path, errors);',
+      ],
+      [
+        'in a function the file doesn’t give a kind',
+        'const F = ({ onChange, fieldPath }) => onChange(1, fieldPath, errors);',
+      ],
+      ['not the props’ own', 'const F = ({ fieldPath }: FieldProps) => other.onChange(1, fieldPath, errors);'],
+      [
+        'given { "__errors": [] }, a clear',
+        "const F = ({ onChange, fieldPath }: FieldProps) => onChange(1, fieldPath, { '__errors': [] });",
+      ],
+    ])('leaves an onChange alone %s', (_, code) => {
+      const source = `${utils('FieldProps', 'ArrayFieldTemplateProps', 'WidgetProps')}${code}\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [] });
+    });
+
+    it.each([
+      [
+        'a field’s spread in the raise’s place',
+        'const F = ({ onChange, fieldPath }: FieldProps) => (...a) => onChange(1, fieldPath, ...a);',
+      ],
+      [
+        'a widget’s spread in the raise’s place',
+        'const W = ({ onChange }: WidgetProps) => (v, ...rest) => onChange(v, ...rest);',
+      ],
+      ['a widget’s spread before it', 'const W = ({ onChange }: WidgetProps) => (...args) => onChange(...args);'],
+      [
+        'a field’s raise built from a child’s',
+        'const F = ({ onChange }: FieldProps) => (name) => (v, p, es) => onChange(v, p, es && { [name]: es });',
+      ],
+      [
+        'a field’s raise spreading a child’s',
+        "const F = ({ onChange }: FieldProps) => (v, p, es) => onChange(v, p, { ...es, x: { __errors: ['bad'] } });",
+      ],
+    ])('reports %s as possible, as handing on', (_, code) => {
+      const source = `${utils('FieldProps', 'WidgetProps')}${code}\n`;
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: ['possible field-raised-errors-kept-apart-from-validator-errors'],
+      });
+    });
+
+    it.each([
+      [
+        'an event’s message',
+        '<input onBlur={(e) => onChange(e.target.value, fieldPath, { __errors: [e.target.validationMessage] })} />',
+      ],
+      [
+        'whether an event has a value',
+        "<input onChange={(e) => onChange(e.target.value, fieldPath, e.target.value ? undefined : { __errors: ['required'] })} />",
+      ],
+    ])('flags a field’s own raise built from %s, which hands nothing on', (_, element) => {
+      const source = `${utils('FieldProps')}const F = ({ onChange, fieldPath }: FieldProps) => ${element};\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [RAISED] });
+    });
+
+    it('reads the raise where the onChange’s own component puts it, not the nearest component around the call', () => {
+      const source = `${utils('FieldProps', 'WidgetProps')}const F = (props: FieldProps) => {\n  const W = (p: WidgetProps) => props.onChange(1, props.fieldPath, undefined);\n  return <W />;\n};\nconst V = ({ onChange }: WidgetProps) => {\n  const G = (p: FieldProps) => onChange(1, undefined, p.id);\n  return <G />;\n};\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [] });
+    });
+
+    it('reports a field handing on what a child raised as possible, and what it raises itself as flagged', () => {
+      const source = `${utils('FieldProps')}const F = ({ onChange, fieldPath }: FieldProps) => (\n  <SchemaField\n    onChange={(v, p, es, id) => onChange(v, p, es, id)}\n    onBlur={() => onChange(1, fieldPath, { __errors: ['x'] })}\n  />\n);\n`;
+      const { entries } = fix(source);
+      expect(entries).toEqual(['possible field-raised-errors-kept-apart-from-validator-errors', RAISED]);
+    });
+  });
+
   it('leaves an onChange outside a known field alone', () => {
     const source = `${CORE}<Form onChange={(e) => props.onChange(e.formData, path, e.errorSchema)} />;\n`;
     expect(fix(source)).toEqual({ output: source, entries: [] });
@@ -850,9 +981,19 @@ describe('field-path', () => {
       expect(entries).not.toContain(`fixed ${SLUG}`);
     });
 
-    it('flags it in a class field, whose result may reach onChange', () => {
-      const source = `${utils('FieldProps')}import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  getPath = () => this.props.fieldPathId.path;\n  render() {\n    return <input onChange={(e) => this.props.onChange(e.target.value, this.getPath())} />;\n  }\n}\n`;
+    it.each([
+      ['a class field', 'getPath = () => this.props.fieldPathId.path;'],
+      ['a class method', "getPath() {\n    return [...this.props.fieldPathId.path, 'x'];\n  }"],
+    ])('flags it in %s, whose result may reach onChange', (_, member) => {
+      const source = `${utils('FieldProps')}import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  ${member}\n  render() {\n    return <input onChange={(e) => this.props.onChange(e.target.value, this.getPath())} />;\n  }\n}\n`;
       expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+    });
+
+    it('still rewrites it used, not returned, in a class method', () => {
+      const { entries } = fix(
+        `${utils('FieldProps')}import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  handleClick() {\n    track(this.props.fieldPathId.path);\n  }\n  render() {\n    return <i onClick={() => this.handleClick()} />;\n  }\n}\n`,
+      );
+      expect(entries).toEqual([`fixed ${SLUG}`]);
     });
 
     it('still rewrites it in the component’s own body and in an inline function', () => {
