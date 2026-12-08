@@ -4806,6 +4806,238 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           expect(retrieveSchema({ validator: testValidator }, schema, schema, { k: 'x' })).toMatchObject(merged);
         }
       });
+      describe('a schema a branch redeclares', () => {
+        type ApplyBranch = (branch: RJSFSchema) => RJSFSchema;
+        const branchCases: [string, ApplyBranch, boolean | undefined][] = [
+          ['a dependencies entry', (branch) => ({ dependencies: { k: { properties: { p: branch } } } }), undefined],
+          [
+            'a dependentSchemas entry',
+            (branch) => ({ dependentSchemas: { k: { properties: { p: branch } } } }),
+            undefined,
+          ],
+          ['a then', (branch) => ({ if: { required: ['k'] }, then: { properties: { p: branch } } }), true],
+          ['an else', (branch) => ({ if: { required: ['q'] }, else: { properties: { p: branch } } }), false],
+          ['a chosen oneOf option', (branch) => ({ dependencies: {}, oneOf: [{ properties: { p: branch } }] }), true],
+        ];
+        const propertyOf = (
+          own: RJSFSchema,
+          branch: RJSFSchema,
+          apply: ApplyBranch,
+          conditionAnswer: boolean | undefined,
+        ) => {
+          if (conditionAnswer !== undefined) {
+            testValidator.setReturnValues({ isValid: [conditionAnswer] });
+          }
+          try {
+            const schema: RJSFSchema = {
+              type: 'object',
+              properties: { k: string, p: own },
+              ...apply(branch),
+            };
+            return retrieveSchema({ validator: testValidator }, schema, schema, { k: '1', p: {} }).properties?.p;
+          } finally {
+            if (conditionAnswer !== undefined) {
+              testValidator.reset?.();
+            }
+          }
+        };
+
+        const fieldBranchCases: [string, ApplyBranch, boolean | undefined][] = [
+          ['a dependencies entry', (branch) => ({ dependencies: { k: branch } }), undefined],
+          ['a dependentSchemas entry', (branch) => ({ dependentSchemas: { k: branch } }), undefined],
+          ['a then', (branch) => ({ if: { required: ['k'] }, then: branch }), true],
+        ];
+        const retrievedField = (apply: ApplyBranch, conditionAnswer: boolean | undefined) => {
+          if (conditionAnswer !== undefined) {
+            testValidator.setReturnValues({ isValid: [conditionAnswer] });
+          }
+          try {
+            const schema: RJSFSchema = {
+              type: 'object',
+              properties: { k: string, a: {}, b: {} },
+              not: { required: ['a'] },
+              allOf: [{ properties: { c: {} } }],
+              ...apply({ not: { required: ['b'] } }),
+            };
+            return retrieveSchema({ validator: testValidator }, schema, schema, { k: '1' });
+          } finally {
+            if (conditionAnswer !== undefined) {
+              testValidator.reset?.();
+            }
+          }
+        };
+
+        it.each(fieldBranchCases)(
+          'keeps both not schemas of a field with allOf under %s',
+          (_, apply, conditionAnswer) => {
+            const retrieved = retrievedField(apply, conditionAnswer);
+            expect(retrieved).toMatchObject({ not: { anyOf: [{ required: ['a'] }, { required: ['b'] }] } });
+            for (const data of [
+              { k: '1', a: 1 },
+              { k: '1', b: 1 },
+              { k: '1', a: 1, b: 1 },
+            ]) {
+              expect(check(retrieved, data, retrieved)).toBe(false);
+            }
+          },
+        );
+
+        it.each(branchCases)('keeps both nested allOf lists of %s', (_, apply, conditionAnswer) => {
+          expect(
+            propertyOf({ allOf: [{ required: ['a'] }] }, { allOf: [{ required: ['b'] }] }, apply, conditionAnswer),
+          ).toMatchObject({ allOf: [{ required: ['b'] }, { required: ['a'] }] });
+        });
+
+        it("lets a branch allOf entry's annotations win over the field's own", () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: {
+              k: string,
+              p: {
+                type: 'object',
+                allOf: [{ properties: { c: { type: 'number', title: 'Own', default: 1 } } }],
+              },
+            },
+            dependencies: {
+              k: {
+                properties: {
+                  p: { allOf: [{ properties: { c: { type: 'number', title: 'Branch', default: 2 } } }] },
+                },
+              },
+            },
+          };
+          const context = { validator: testValidator };
+          const retrieved = retrieveSchema(context, schema, schema, { k: '1', p: {} });
+          const nested = retrieveSchema(context, schemaOf(retrieved.properties?.p), {});
+
+          expect(retrieved.properties?.p).toMatchObject({
+            allOf: [
+              { properties: { c: { title: 'Branch', default: 2 } } },
+              { properties: { c: { title: 'Own', default: 1 } } },
+            ],
+          });
+          expect(nested.properties?.c).toMatchObject({ title: 'Branch', default: 2 });
+        });
+
+        it('keeps branch allOf entries in written order beside a shared entry', () => {
+          const entryA = () => ({ title: 'A', default: { theme: 'a' } });
+          const schema: RJSFSchema = {
+            type: 'object',
+            properties: {
+              k: string,
+              p: { type: 'object', allOf: [entryA()] },
+            },
+            dependencies: {
+              k: {
+                properties: {
+                  p: { allOf: [entryA(), { title: 'B', default: { theme: 'b' } }] },
+                },
+              },
+            },
+          };
+          const context = { validator: testValidator };
+          const retrieved = retrieveSchema(context, schema, schema, { k: '1', p: {} });
+          const nested = retrieveSchema(context, schemaOf(retrieved.properties?.p), {});
+
+          expect(retrieved.properties?.p).toMatchObject({ allOf: [{ title: 'A' }, { title: 'B' }] });
+          expect(nested).toMatchObject({ title: 'A', default: { theme: 'a' } });
+        });
+
+        it.each(branchCases)('keeps both nested not schemas of %s', (_, apply, conditionAnswer) => {
+          expect(
+            propertyOf({ not: { required: ['a'] } }, { not: { required: ['b'] } }, apply, conditionAnswer),
+          ).toMatchObject({ not: { anyOf: [{ required: ['a'] }, { required: ['b'] }] } });
+        });
+
+        it.each(branchCases)('keeps the valid not schema of %s when the other is undefined', (_, apply, answer) => {
+          const valid = { required: ['b'] };
+          expect(propertyOf(looseSchema({ not: undefined }), { not: valid }, apply, answer)).toMatchObject({
+            not: valid,
+          });
+          expect(propertyOf({ not: valid }, looseSchema({ not: undefined }), apply, answer)).toMatchObject({
+            not: valid,
+          });
+        });
+
+        it('leaves two undefined not schemas unjoined', () => {
+          expect(
+            propertyOf(looseSchema({ not: undefined }), looseSchema({ not: undefined }), branchCases[0][1], undefined),
+          ).toHaveProperty('not', undefined);
+        });
+
+        it('treats boolean not schemas as valid operands', () => {
+          expect(propertyOf({ not: false }, { not: { required: ['b'] } }, branchCases[0][1], undefined)).toMatchObject({
+            not: { anyOf: [false, { required: ['b'] }] },
+          });
+          expect(
+            propertyOf({ not: true }, looseSchema({ not: undefined }), branchCases[0][1], undefined),
+          ).toMatchObject({ not: true });
+          expect(propertyOf({ not: false }, { not: false }, branchCases[0][1], undefined)).toMatchObject({
+            not: false,
+          });
+        });
+
+        it.each(branchCases)('joins the dependentRequired lists of %s', (_, apply, conditionAnswer) => {
+          expect(
+            propertyOf(
+              { dependentRequired: { x: ['a'] } },
+              { dependentRequired: { x: ['b'] } },
+              apply,
+              conditionAnswer,
+            ),
+          ).toMatchObject({ dependentRequired: { x: ['a', 'b'] } });
+        });
+
+        it('joins the not schemas of a property whose allOf lists join', () => {
+          expect(
+            propertyOf(
+              { allOf: [{ minLength: 1 }], not: { required: ['a'] } },
+              { allOf: [{ minLength: 2 }], not: { required: ['b'] } },
+              branchCases[0][1],
+              undefined,
+            ),
+          ).toMatchObject({
+            allOf: [{ minLength: 2 }, { minLength: 1 }],
+            not: { anyOf: [{ required: ['a'] }, { required: ['b'] }] },
+          });
+        });
+
+        it('does not duplicate identical allOf entries or join identical not schemas', () => {
+          expect(
+            propertyOf(
+              { allOf: [{ required: ['a'] }], not: { required: ['n'] } },
+              { allOf: [{ required: ['a'] }], not: { required: ['n'] } },
+              branchCases[0][1],
+              undefined,
+            ),
+          ).toMatchObject({ allOf: [{ required: ['a'] }], not: { required: ['n'] } });
+        });
+
+        it('joins array entries of nested dependencies', () => {
+          expect(
+            propertyOf({ dependencies: { x: ['a'] } }, { dependencies: { x: ['b'] } }, branchCases[1][1], undefined),
+          ).toMatchObject({ dependencies: { x: ['a', 'b'] } });
+        });
+
+        it('leaves a dependentRequired value that is not a list as the branch writes it', () => {
+          expect(
+            propertyOf(
+              looseSchema({ dependentRequired: { x: 'not a list' } }),
+              { dependentRequired: { x: ['b'] } },
+              branchCases[0][1],
+              undefined,
+            ),
+          ).toMatchObject({ dependentRequired: { x: ['b'] } });
+          expect(
+            propertyOf(
+              { dependentRequired: { x: ['a'] } },
+              looseSchema({ dependentRequired: { x: 'not a list' } }),
+              branchCases[0][1],
+              undefined,
+            ),
+          ).toMatchObject({ dependentRequired: { x: 'not a list' } });
+        });
+      });
       it.each(['items', 'prefixItems'])(
         'joins the required of a %s position of a property naming no type with that of a branch declaring it too',
         (keyword) => {

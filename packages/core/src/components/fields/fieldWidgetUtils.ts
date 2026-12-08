@@ -244,17 +244,10 @@ export function listedOptionsOf<T, S extends StrictRJSFSchema, F extends FormCon
   // A schema with a `not` of its own keeps it in `base`, so one whose empty field resolves to none skips the walk a
   // `$ref` costs
   const writtenOwn = base.not === undefined ? undefined : alone(written);
-  // `retrieveSchema()` deep-merges a branch's `not` into the schema's own, which can make a `const` neither wrote
-  // (#6085) and keeps its own over the empty one of a `false` branch, so `written` is resolved without its own `not`,
-  // which is read apart
+  // `retrieveSchema()` joins two valid `not`s as an `anyOf`, which `names()` reads below. Separately, a `false`
+  // branch resolves to the empty `not`; the schema's own `not` is read apart, so `written` is resolved without it
   const ownNot: unknown = isObject(writtenOwn) ? writtenOwn.not : undefined;
   const branched = ownNot === undefined ? written : { ...(writtenOwn as S), not: undefined };
-  // A schema reaching its own `not` through a `$ref` it keeps, one with siblings or one not followed, leaves it merged
-  // into the branch's, so neither is read, even where no branch changed it: the empty field's can be the merged one.
-  // A kept `$ref` whose definition holds no `not` merges none, so the branch's is read
-  const kept = isObject(writtenOwn) && '$ref' in writtenOwn ? alone({ $ref: writtenOwn.$ref }) : writtenOwn;
-  const readsBranchNot =
-    base.not === undefined || (isObject(kept) && !('$ref' in kept) && (kept === writtenOwn || kept.not === undefined));
   // `retrieveSchema()` leaves a branch's options as written, so a lone `$ref` among them is read as its definition
   const defined = (list: unknown) =>
     Array.isArray(list)
@@ -312,9 +305,7 @@ export function listedOptionsOf<T, S extends StrictRJSFSchema, F extends FormCon
     // or a `not` naming the value. One rejecting it by any other keyword, such as `minLength`, still offers it, and
     // so does a `not` holding any other keyword, which the value has to meet as well to be rejected
     const rejected =
-      (resolved.const !== undefined && !deepEquals(resolved.const, value)) ||
-      names(ownNot) ||
-      (readsBranchNot && names(resolved.not));
+      (resolved.const !== undefined && !deepEquals(resolved.const, value)) || names(ownNot) || names(resolved.not);
     const listed = !rejected && lists.every((values) => values.has(value) || holds(values));
     return { option, listed };
   });

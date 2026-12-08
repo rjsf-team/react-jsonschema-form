@@ -717,24 +717,58 @@ function scopedPart<S extends StrictRJSFSchema>(part: Part<S>, step: string): Pa
   return { ...part, chains: part.chains.map((chain) => scopedChain(chain, step)) };
 }
 
-/** Sets on `merged`, the `mergeSchemas()` of `branch` over `own`, the `required` of both, there and in each subschema
+const union = (first: unknown[], second: unknown[]) => [...new Set([...first, ...second])];
+
+/** Sets on `merged`, the `mergeSchemas()` of `branch` over `own`, what both constrain, there and in each subschema
  * both declare of a property, a pattern, the extra keys, the items or a dependency's key, at any depth: the two
  * describe one value, which has to hold the keys both require, where `mergeSchemas()` joins the two lists only for a
  * schema it reads as an object's, since it also merges values that are no schemas. It builds anew every object both
- * hold, so those are set on in place
+ * hold, so those are set on in place. `mergeSchemas()` replaces arrays and merges two `not`s key by key into one that
+ * rejects only what both reject, so the overlapping `required`, `allOf`, `not` and `dependentRequired` constraints are
+ * conjoined instead. The branch's `allOf` entries go first, since an `allOf` merge keeps the first entry's annotations
+ * and a branch's annotations win
  */
-function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
+function joinSchemaConstraints(own: unknown, branch: unknown, merged: unknown): void {
   if (!isObject(own) || !isObject(branch) || !isObject(merged)) {
     return;
   }
   if (Array.isArray(own.required) && Array.isArray(branch.required)) {
-    Reflect.set(merged, 'required', [...new Set([...own.required, ...branch.required])]);
+    Reflect.set(merged, 'required', union(own.required, branch.required));
   }
-  for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, ...DEPENDENT_SCHEMA_KEYWORDS]) {
-    const [holders, others, mergedHolders] = [own, branch, merged].map((schema) => schema[keyword]);
-    if (isObject(holders) && isObject(others) && isObject(mergedHolders)) {
+  const [ownEntries, branchEntries] = [own[ALL_OF_KEY], branch[ALL_OF_KEY]];
+  if (Array.isArray(ownEntries) && Array.isArray(branchEntries)) {
+    Reflect.set(merged, ALL_OF_KEY, [
+      ...branchEntries,
+      ...ownEntries.filter((ownEntry) => !branchEntries.some((entry) => deepEquals(ownEntry, entry))),
+    ]);
+  }
+  const [ownNot, branchNot] = [own[NOT_KEY], branch[NOT_KEY]];
+  if (isObject(ownNot) || typeof ownNot === 'boolean') {
+    if ((isObject(branchNot) || typeof branchNot === 'boolean') && !deepEquals(ownNot, branchNot)) {
+      Reflect.set(merged, NOT_KEY, { anyOf: [ownNot, branchNot] });
+    } else if (branchNot === undefined) {
+      Reflect.set(merged, NOT_KEY, ownNot);
+    }
+  }
+  for (const keyword of [
+    DEPENDENT_REQUIRED_KEY,
+    PROPERTIES_KEY,
+    PATTERN_PROPERTIES_KEY,
+    ...DEPENDENT_SCHEMA_KEYWORDS,
+  ]) {
+    const [holders, others] = [own, branch].map((schema) => schema[keyword]);
+    if (isObject(holders) && isObject(others)) {
+      const mergedHolders = merged[keyword] as Record<string, unknown>;
       for (const key of Object.keys(others).filter((name) => Object.hasOwn(holders, name))) {
-        joinRequired(holders[key], others[key], mergedHolders[key]);
+        if (
+          (keyword === DEPENDENT_REQUIRED_KEY || keyword === DEPENDENCIES_KEY) &&
+          Array.isArray(holders[key]) &&
+          Array.isArray(others[key])
+        ) {
+          Reflect.set(mergedHolders, key, union(holders[key], others[key]));
+        } else if (keyword !== DEPENDENT_REQUIRED_KEY) {
+          joinSchemaConstraints(holders[key], others[key], mergedHolders[key]);
+        }
       }
     }
   }
@@ -745,7 +779,7 @@ function joinRequired(own: unknown, branch: unknown, merged: unknown): void {
     ADDITIONAL_ITEMS_KEY,
     UNEVALUATED_ITEMS_KEY,
   ]) {
-    joinRequired(own[keyword], branch[keyword], merged[keyword]);
+    joinSchemaConstraints(own[keyword], branch[keyword], merged[keyword]);
   }
 }
 
@@ -802,7 +836,7 @@ function readByOwnExtra(own: object, others: readonly unknown[], merged: object)
         return value;
       }
       const both = mergeSchemas(ownExtra, value);
-      joinRequired(ownExtra, value, both);
+      joinSchemaConstraints(ownExtra, value, both);
       return both;
     };
     let changed = false;
@@ -871,14 +905,14 @@ function keepOwnUnderTrue(own: unknown, branch: unknown, merged: unknown, inPlac
   }
 }
 
-/** Returns a tuple position the field declares as `own` and a branch as `branch` merged by `mergeSchemas()`, with the
- * `required` of both, see `joinRequired()`, or the one declared where only one is. A `true` adds nothing, and a
+/** Returns a tuple position the field declares as `own` and a branch as `branch` merged by `mergeSchemas()`, with what
+ * both constrain, see `joinSchemaConstraints()`, or the one declared where only one is. A `true` adds nothing, and a
  * `false` allows no item there.
  */
 function metPosition(own: unknown, branch: unknown): unknown {
   if (isObject(own) && isObject(branch)) {
     const merged = mergeSchemas(own, branch);
-    joinRequired(own, branch, merged);
+    joinSchemaConstraints(own, branch, merged);
     return merged;
   }
   if (own === false || branch === false) {
@@ -887,8 +921,8 @@ function metPosition(own: unknown, branch: unknown): unknown {
   return own === undefined || own === true ? (branch ?? own) : own;
 }
 
-/** Merges `branch` into `part` with `mergeSchemas()`, the branch's keywords winning but for the `required` lists, see
- * `joinRequired()`, keeping the `RJSF_REF_KEY` of `part` when it has one, so the merged schema is still named after
+/** Merges `branch` into `part` with `mergeSchemas()`, the branch's keywords winning but for the constraints of both, see
+ * `joinSchemaConstraints()`, keeping the `RJSF_REF_KEY` of `part` when it has one, so the merged schema is still named after
  * the field's own `$ref`
  */
 function mergeOver<S extends StrictRJSFSchema>(
@@ -898,7 +932,7 @@ function mergeOver<S extends StrictRJSFSchema>(
   isOption = false,
 ): Part<S> {
   const merged = mergeSchemas(part.schema, branch.schema);
-  joinRequired(part.schema, branch.schema, merged);
+  joinSchemaConstraints(part.schema, branch.schema, merged);
   keepOwnUnderTrue(part.schema, branch.schema, merged, !nested, isOption);
   const schema = markedAs(schemaFrom(part.schema, merged), part.schema);
   const ownRef: unknown = Reflect.get(part.schema, RJSF_REF_KEY);
