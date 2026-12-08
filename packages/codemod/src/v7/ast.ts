@@ -16,6 +16,7 @@ export const isFunction = (j: JSCodeshift, node: unknown): node is { params: AST
   j.FunctionExpression.check(node) ||
   j.FunctionDeclaration.check(node) ||
   j.ClassMethod.check(node) ||
+  j.ClassPrivateMethod.check(node) ||
   j.ObjectMethod.check(node);
 
 interface Member {
