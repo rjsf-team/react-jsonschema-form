@@ -4817,6 +4817,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           ],
           ['a then', (branch) => ({ if: { required: ['k'] }, then: { properties: { p: branch } } }), true],
           ['an else', (branch) => ({ if: { required: ['q'] }, else: { properties: { p: branch } } }), false],
+          ['a chosen oneOf option', (branch) => ({ dependencies: {}, oneOf: [{ properties: { p: branch } }] }), true],
         ];
         const propertyOf = (
           own: RJSFSchema,
