@@ -330,8 +330,7 @@ function ArrayAsMultiSelect<
   // A multi-select has no one item to call an `items` function with, so it is called with none. Memoized since the
   // function returns a new uiSchema each call, which the options below would be read again for
   const itemsUiSchema = useMemo(
-    () =>
-      getItemUiSchemaForItem<T[], S, F>(uiSchema, undefined as never, 0, registry.formContext, fieldPath) ?? uiSchema,
+    () => getItemUiSchemaForItem<T[], S, F>(uiSchema, undefined, 0, registry.formContext, fieldPath) ?? uiSchema,
     [uiSchema, registry.formContext, fieldPath],
   ) as UiSchema<T[], S, F>;
   // Memoized since tracing the entries compares each option with each written one. Matches `SchemaField`'s single
@@ -987,7 +986,7 @@ function NormalArray<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F ext
       const itemErrorSchema = errorSchema?.[index];
 
       // Compute the item UI schema using the helper method
-      const itemUiSchema = getItemUiSchemaForItem<T[], S, F>(uiSchema, itemCast, index, formContext, fieldPath);
+      const itemUiSchema = getItemUiSchemaForItem<T[], S, F>(uiSchema, item, index, formContext, fieldPath);
 
       const itemProps = {
         itemKey: key,
@@ -1121,7 +1120,7 @@ function FixedArray<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
       const rawItemSchema = isSchemaObject<S>(describedItem) ? describedItem : ({} as S);
       // A position reads its `prefixItems` or `items` entry, and an item past the tuple its `items` or `additionalItems`
       // uiSchema, mirroring the keyword that describes it
-      const itemUiSchema = getItemUiSchemaForItem<T[], S, F>(uiSchema, itemCast, index, formContext, fieldPath, schema);
+      const itemUiSchema = getItemUiSchemaForItem<T[], S, F>(uiSchema, item, index, formContext, fieldPath, schema);
       const itemErrorSchema = errorSchema?.[index];
 
       const itemProps = {

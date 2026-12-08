@@ -10,8 +10,8 @@ related: [ui-schema-entries-are-unknown]
 
 ## Detect
 
-- In your code: an `items` function in a `UiSchema` typed by your form data, whose parameter has no type, and which reads a property or calls a method on that parameter.
-- The type checker reports `'item' is possibly 'undefined'.` (TS18048) on that read, naming your parameter.
+- In your code: an `items` function in a `UiSchema` typed by your form data, whose parameter has no type, and which reads a property or calls a method on that parameter, destructures it, or passes it on where the element type is expected.
+- The type checker reports, naming your parameter or property: `'item' is possibly 'undefined'.` (TS18048) on a read or call, `Property 'label' does not exist on type '{ label: string; } | undefined'.` (TS2339) on a destructured parameter, or `Argument of type 'string | undefined' is not assignable to parameter of type 'string'.` (TS2345) where the item is passed on.
 - In your code: an `items` function whose parameter is annotated with the element type without `| undefined`. The type checker reports nothing for it.
 
 ## Change
@@ -19,11 +19,9 @@ related: [ui-schema-entries-are-unknown]
 RJSF calls an `items` function with `undefined` for a row added with no default, and for an array rendered as one multi-select, which has no single item, as [the dynamic uiSchema examples](../../api-reference/dynamic-ui-schema-examples.md#key-behaviors) describe. The function's parameter is now typed `ArrayElement<T> | undefined` to match. Guard the item before reading from it:
 
 ```diff
- const uiSchema: UiSchema<{ tags: { label: string }[] }> = {
-   tags: {
--    items: (item) => ({ label: { 'ui:title': item.label } }),
-+    items: (item) => ({ label: { 'ui:title': item?.label ?? 'New tag' } }),
-   },
+ const uiSchema: UiSchema<{ label: string }[]> = {
+-  items: (item) => ({ label: { 'ui:title': item.label } }),
++  items: (item) => ({ label: { 'ui:title': item?.label ?? 'New item' } }),
  };
 ```
 

@@ -1537,7 +1537,7 @@ If the function throws, the error is logged through [`logOnce()`](#logonce) and 
 #### Parameters
 
 - uiSchema: UiSchema&lt;T, S, F> | undefined - The parent (array) uiSchema, if any
-- item: T - The item's own form data
+- item: ArrayElement&lt;T> | undefined - The item's own form data, or `undefined` for an item that has none, as a multi-select has no one item
 - index: number - The tuple position `uiSchema.items` should apply to, when it is given as an array or a function
 - [formContext]: F - The formContext to pass to the function form of `uiSchema.items`
 - [arrayFieldPath]: FieldPath - The `FieldPath` of the array the item belongs to, used to name the item in the error logged when the function throws, so two arrays whose functions fail the same way at the same index are reported separately. A caller with no path to give, such as a custom `ArrayField`, can omit it, and the error names the index alone rather than a path the caller never supplied
