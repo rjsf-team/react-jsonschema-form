@@ -6,6 +6,7 @@ uses: [custom-theme]
 schema: []
 affects: [code, appearance]
 related: [daisyui-renders-core-components, shadcn-renders-core-templates]
+codemod: form-props
 ---
 
 ## Detect

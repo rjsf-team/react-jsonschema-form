@@ -6,6 +6,7 @@ uses: [form-props]
 schema: [defaults, enums]
 affects: [data]
 related: [all-of-one-value-options-keep-the-data]
+codemod: flag
 ---
 
 ## Detect

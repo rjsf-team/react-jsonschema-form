@@ -6,6 +6,7 @@ uses: [custom-templates, typescript]
 schema: [arrays]
 affects: [code]
 related: []
+codemod: flag
 ---
 
 ## Detect

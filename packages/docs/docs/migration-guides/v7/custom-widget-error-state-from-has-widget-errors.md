@@ -6,6 +6,7 @@ uses: [custom-widgets, custom-theme]
 schema: []
 affects: [code, appearance]
 related: [ui-hide-error-suppresses-theme-error-styling, custom-templates-take-error-state-from-has-errors, display-label-raw-errors-hide-label-deprecated]
+codemod: flag
 ---
 
 ## Detect

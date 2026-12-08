@@ -6,6 +6,7 @@ uses: [custom-templates, custom-widgets]
 schema: []
 affects: [code, setup]
 related: [daisyui-renders-core-components, shadcn-renders-core-templates]
+codemod: flag
 ---
 
 ## Detect

@@ -108,6 +108,7 @@ describe('loadVersions', () => {
             affects: '[data, appearance]',
             deprecated: 'true',
             warning: '[form-data-both-seeds]',
+            codemod: 'form-props',
           }),
           '.DS_Store': '',
           '_partials/note.md': 'A partial.\n',
@@ -263,6 +264,16 @@ describe('loadVersions', () => {
         'deprecated-false.md',
         entry({ deprecated: 'false' }),
         '`deprecated` is `true` or left out',
+      ],
+      'a `codemod` that is a list': [
+        'codemod-list.md',
+        entry({ codemod: '[form-props]' }),
+        '`codemod` names one transform, as a non-empty string, or is left out',
+      ],
+      'an empty `codemod`': [
+        'codemod-empty.md',
+        entry({ codemod: "''" }),
+        '`codemod` names one transform, as a non-empty string, or is left out',
       ],
       'a `warning` that is not a list': [
         'warning-string.md',

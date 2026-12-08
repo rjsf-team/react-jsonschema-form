@@ -6,6 +6,7 @@ uses: [markup]
 schema: []
 affects: [appearance]
 related: [bootstrap-3-markup-moved-to-bootstrap3, daisyui-renders-core-components, shadcn-renders-core-templates]
+codemod: css-classes
 ---
 
 ## Detect

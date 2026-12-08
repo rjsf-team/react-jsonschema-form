@@ -6,6 +6,7 @@ uses: [form-ref, utils-api, typescript]
 schema: []
 affects: [code]
 related: []
+codemod: flag
 ---
 
 ## Detect

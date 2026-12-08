@@ -6,6 +6,7 @@ uses: [custom-widgets]
 schema: []
 affects: [code]
 related: [widget-type-is-a-slot-component]
+codemod: flag
 ---
 
 ## Detect

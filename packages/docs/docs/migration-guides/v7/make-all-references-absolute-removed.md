@@ -6,6 +6,7 @@ uses: [utils-api]
 schema: [refs]
 affects: [code]
 related: [get-root-schema-returns-the-schema-as-passed, deep-imports-removed, ui-definitions-keyed-by-ref-as-written]
+codemod: flag
 ---
 
 ## Detect

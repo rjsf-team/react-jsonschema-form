@@ -1,4 +1,4 @@
-import type { ASTNode, JSCodeshift, JSXAttribute, JSXOpeningElement } from 'jscodeshift';
+import type { ASTNode, ASTPath, JSCodeshift, JSXAttribute, JSXOpeningElement } from 'jscodeshift';
 
 import { DIRECTIVE } from './edits.ts';
 import { classMap, themedFormState } from './formFactories.ts';
@@ -48,6 +48,74 @@ const REMOVED_EXPORTS: Record<string, Record<string, string>> = {
   },
   '@rjsf/core': { FormState: HANDLE },
 };
+
+/** The `colSpan` keys of `@rjsf/antd`'s `formContext` that name a type, which v7 now looks up after a widget's */
+const TYPE_SPANS = new Set(['array', 'boolean', 'integer', 'null', 'number', 'object', 'string']);
+
+/** Whether an expression is a number written out, or a choice between such numbers */
+const isNumber = (j: JSCodeshift, node: unknown): boolean =>
+  j.NumericLiteral.check(node) ||
+  (j.ConditionalExpression.check(node) && isNumber(j, node.consequent) && isNumber(j, node.alternate));
+
+/** A key of an object literal, written as a name or a string */
+function keyOf(j: JSCodeshift, node: unknown): string | undefined {
+  if (!j.ObjectProperty.check(node) || node.computed) {
+    return undefined;
+  }
+  if (j.Identifier.check(node.key)) {
+    return node.key.name;
+  }
+  return j.StringLiteral.check(node.key) ? node.key.value : undefined;
+}
+
+/** Whether `at` is the value of a `formContext` attribute or key, through `as` and `satisfies` */
+function isFormContextValue(j: JSCodeshift, at: ASTPath): boolean {
+  let value: ASTPath | undefined = at;
+  while (j.TSAsExpression.check(value?.parent?.node) || j.TSSatisfiesExpression.check(value?.parent?.node)) {
+    value = value?.parent;
+  }
+  const holder: unknown = value?.parent?.node;
+  const attribute: unknown = value?.parent?.parent?.node;
+  return (
+    (j.JSXExpressionContainer.check(holder) &&
+      j.JSXAttribute.check(attribute) &&
+      attribute.name.name === 'formContext') ||
+    (j.ObjectProperty.check(holder) && holder.value === value?.node && keyOf(j, holder) === 'formContext')
+  );
+}
+
+/**
+ * Whether the object literal holding a property is a `Form`'s `formContext`: written as one, or held in a variable the
+ * file passes as one, as `const formContext = { … }` before `<Form formContext={formContext} />`
+ */
+function inFormContext(j: JSCodeshift, property: ASTPath): boolean {
+  const object = property.parent as ASTPath;
+  if (isFormContextValue(j, object)) {
+    return true;
+  }
+  let value: ASTPath = object;
+  while (j.TSAsExpression.check(value.parent?.node) || j.TSSatisfiesExpression.check(value.parent?.node)) {
+    value = value.parent;
+  }
+  const declarator: unknown = value.parent?.node;
+  if (!j.VariableDeclarator.check(declarator) || declarator.init !== value.node || !j.Identifier.check(declarator.id)) {
+    return false;
+  }
+  const { name } = declarator.id;
+  /** The scope that declares `name` where `at` is, which tells a shadowing name from the variable */
+  // shortcut: ast-types gives block-scoped `const`s their function's scope, so two of one name in a function count as one; check the declaring block if that bites
+  const declaringScope = (at: ASTPath): unknown =>
+    (at.scope as { lookup: (name: string) => unknown } | null)?.lookup(name);
+  const declaredIn = declaringScope(value.parent as ASTPath);
+  let program: ASTPath = value;
+  while (program.parent) {
+    program = program.parent;
+  }
+  return j(program)
+    .find(j.Identifier, { name })
+    .paths()
+    .some((ref) => ref.node !== declarator.id && declaringScope(ref) === declaredIn && isFormContextValue(j, ref));
+}
 
 /** A JSX attribute by name, ignoring spreads */
 function attributeOf(opening: JSXOpeningElement, name: string): JSXAttribute | undefined {
@@ -294,7 +362,10 @@ export const formProps: Transform = {
     if (!importsRjsf) {
       return;
     }
-    root.find(j.ObjectProperty).forEach(({ node }) => {
+    const isAntd =
+      context.theme === 'antd' || root.find(j.ImportDeclaration, { source: { value: '@rjsf/antd' } }).length > 0;
+    root.find(j.ObjectProperty).forEach((path) => {
+      const { node } = path;
       const line = node.loc?.start.line;
       let key = j.Identifier.check(node.key) ? node.key.name : undefined;
       if (j.StringLiteral.check(node.key)) {
@@ -304,7 +375,42 @@ export const formProps: Transform = {
       while (j.TSAsExpression.check(value) || j.TSSatisfiesExpression.check(value)) {
         value = value.expression;
       }
-      if (key === '_internalFormWrapper') {
+      // A key of that name outside a `formContext` may be one all the same, held in a variable first; called only for
+      // the antd keys, since it scans the file for the variable's uses
+      const antdStatus = () => (inFormContext(j, path) ? 'flagged' : 'possible');
+      // A destructuring pattern reads the key, which the theme's lookup doesn't change
+      const isAntdKey = isAntd && !node.computed && !j.ObjectPattern.check(path.parent?.node);
+      // A number spans every property alike, with no widget entry to look up
+      if (isAntdKey && key === 'colSpan' && !isNumber(j, value)) {
+        const widgets = j.ObjectExpression.check(value)
+          ? value.properties.flatMap((property) => {
+              const name = keyOf(j, property);
+              return name === undefined || TYPE_SPANS.has(name) ? [] : [`\`${name}\``];
+            })
+          : undefined;
+        const spread = j.ObjectExpression.check(value) && value.properties.some((property) => !keyOf(j, property));
+        if (widgets === undefined || widgets.length > 0 || spread) {
+          const named = widgets?.length
+            ? `its ${widgets.join(', ')} ${widgets.length > 1 ? 'entries' : 'entry'}`
+            : 'a widget or field entry';
+          const note = `${named} now spans every property that renders that widget or field, ahead of its type`;
+          // A value the file can't read may be a number, which spans every property as before
+          const status = widgets === undefined ? 'possible' : antdStatus();
+          report({ slug: 'antd-col-span-keyed-by-rendered-widget', status, line, note });
+        }
+      } else if (isAntdKey && key === 'labelAlign') {
+        const note =
+          'the theme now passes `labelAlign` to every field’s `Form.Item`, so labels in a horizontal form move; antd 6 deprecates `left` and `right` for `start` and `end`';
+        report({ slug: 'antd-label-align-aligns-field-labels', status: antdStatus(), line, note });
+      } else if (
+        key === 'mergeDefaultsIntoFormData' &&
+        value.type === 'StringLiteral' &&
+        value.value === 'useDefaultIfFormDataUndefined'
+      ) {
+        const note =
+          '`setFieldValue(path, undefined)` and an `undefined` in the seed now take the field’s `default`; `useFormDataIfPresent` leaves them empty';
+        report({ slug: 'set-field-value-fills-in-defaults', status: 'flagged', line, note });
+      } else if (key === '_internalFormWrapper') {
         // The ThemeProps passed to withTheme() carry it too
         report({ slug: 'internal-form-wrapper-removed', status: 'flagged', line });
       } else if (key === 'constAsDefaults' && value.type === 'StringLiteral' && value.value === 'skipOneOf') {

@@ -13,6 +13,7 @@ related:
     any-of-one-of-field-labelled-once-by-its-template,
     label-and-title-ids-move-to-spans,
   ]
+codemod: flag
 ---
 
 ## Detect

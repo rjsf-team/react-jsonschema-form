@@ -6,6 +6,7 @@ uses: [form]
 schema: []
 affects: [setup]
 related: []
+codemod: package-json
 ---
 
 ## Detect

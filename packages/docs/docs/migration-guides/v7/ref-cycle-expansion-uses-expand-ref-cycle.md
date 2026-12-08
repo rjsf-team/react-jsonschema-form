@@ -6,6 +6,7 @@ uses: [custom-fields, markup]
 schema: [refs]
 affects: [code, experience]
 related: [sanitize-keeps-or-drops-values-by-field-tree, ui-required-and-omit-extra-data-read-option-on-screen]
+codemod: flag
 ---
 
 ## Detect

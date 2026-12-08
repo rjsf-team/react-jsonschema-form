@@ -6,6 +6,7 @@ uses: [ui-schema]
 schema: []
 affects: [setup, appearance]
 related: [rich-description-test-ids-removed, file-info-is-plain-text]
+codemod: ui-schema
 ---
 
 ## Detect

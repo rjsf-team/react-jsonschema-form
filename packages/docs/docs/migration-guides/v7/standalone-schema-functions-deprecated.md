@@ -6,6 +6,7 @@ uses: [utils-api]
 affects: [code]
 deprecated: true
 related: [schema-functions-take-schema-context, get-default-form-state-takes-a-props-object]
+codemod: signatures
 ---
 
 ## Detect
@@ -40,6 +41,18 @@ Outside a form, create the `SchemaUtilsType` with `createSchemaUtils()`, once fo
 +const schemaUtils = createSchemaUtils(context, rootSchema);
 +const retrieved = schemaUtils.retrieveSchema(schema, formData);
 +const defaults = schemaUtils.getDefaultFormState(schema, formData, false, undefined, uiSchema);
+```
+
+Where a `SchemaUtilsType` that `createSchemaUtils()` made from the same `SchemaContext` and root schema is already in scope, call its method.
+
+```diff codemod
+-import { createSchemaUtils, retrieveSchema } from '@rjsf/utils';
++import { createSchemaUtils } from '@rjsf/utils';
+
+ const context = { validator };
+ const schemaUtils = createSchemaUtils(context, rootSchema);
+-const retrieved = retrieveSchema(context, schema, rootSchema, formData);
++const retrieved = schemaUtils.retrieveSchema(schema, formData);
 ```
 
 Every method keeps the function's other parameters in the function's order. `getDefaultFormState()` is the exception: the function takes them as one props object, and the method takes them one by one, as `schema`, `formData`, `includeUndefinedValues`, `initialDefaultsGenerated`, `uiSchema`, `uiSchemaDefinitions` and `fieldState`.

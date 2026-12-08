@@ -6,6 +6,7 @@ uses: [custom-fields, custom-widgets, custom-templates]
 schema: []
 affects: [code]
 related: [form-get-registry-is-build-registry]
+codemod: renames
 ---
 
 ## Detect

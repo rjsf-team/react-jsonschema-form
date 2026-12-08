@@ -6,6 +6,7 @@ uses: [custom-templates, utils-api]
 schema: []
 affects: [code]
 related: [schema-utils-type-gains-can-expand, utils-exports-only-what-rjsf-packages-use]
+codemod: renames
 ---
 
 ## Detect

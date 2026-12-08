@@ -6,6 +6,7 @@ uses: [utils-api]
 schema: []
 affects: [code]
 related: []
+codemod: signatures
 ---
 
 ## Detect

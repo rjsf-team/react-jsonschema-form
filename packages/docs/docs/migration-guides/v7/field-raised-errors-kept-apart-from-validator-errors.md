@@ -6,6 +6,7 @@ uses: [custom-widgets, custom-fields]
 schema: []
 affects: [experience, code]
 related: [onchange-error-schema-is-the-field-own-errors]
+codemod: field-path
 ---
 
 ## Detect

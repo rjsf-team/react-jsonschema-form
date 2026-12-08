@@ -6,6 +6,7 @@ uses: [custom-fields, custom-widgets, custom-templates]
 schema: []
 affects: [code, experience]
 related: [field-raised-errors-kept-apart-from-validator-errors, array-field-no-longer-passes-error-schema-on-item-moves]
+codemod: field-path
 ---
 
 ## Detect

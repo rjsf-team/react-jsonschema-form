@@ -6,6 +6,7 @@ uses: [custom-validator]
 schema: []
 affects: [setup]
 related: [deep-imports-removed]
+codemod: imports
 ---
 
 ## Detect

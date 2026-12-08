@@ -6,6 +6,7 @@ uses: [typescript]
 schema: []
 affects: [setup]
 related: [on-submit-event-is-a-submit-event]
+codemod: package-json
 ---
 
 ## Detect

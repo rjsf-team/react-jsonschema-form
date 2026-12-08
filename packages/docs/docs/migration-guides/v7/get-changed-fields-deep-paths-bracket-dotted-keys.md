@@ -6,6 +6,7 @@ uses: [utils-api]
 schema: []
 affects: [code]
 related: [error-property-writes-dotted-keys-in-brackets]
+codemod: flag
 ---
 
 ## Detect

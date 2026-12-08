@@ -6,6 +6,7 @@ uses: [form]
 schema: []
 affects: [setup]
 related: [mantine-grid-gutter-is-gap]
+codemod: package-json
 ---
 
 ## Detect
