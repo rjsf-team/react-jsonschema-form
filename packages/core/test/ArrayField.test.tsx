@@ -1590,6 +1590,83 @@ describe('ArrayField', () => {
       expect(toggle).toHaveAttribute('aria-expanded', 'false');
     });
 
+    it.each([
+      ['native', ArrayFieldItemCollapseTemplate],
+      ['custom', ButtonPanel],
+    ] as const)('keeps an invalid %s panel open when its field cannot take focus', async (_, Template) => {
+      const { node } = createFormComponent({
+        schema,
+        initialFormData: ['Alpha', 'B'],
+        uiSchema,
+        templates: { ArrayFieldItemCollapseTemplate: Template },
+        noHtml5Validate: true,
+        focusOnFirstError: true,
+      });
+      const field = input(node, 'root_1');
+      const focus = vi.spyOn(field, 'focus').mockImplementation(() => {});
+
+      await submitForm(node, user);
+
+      expect(focus).toHaveBeenCalledOnce();
+      expect(field).toBeVisible();
+      expect(input(node, 'root_0')).not.toBeVisible();
+    });
+
+    it('restores a panel the user closed after seeing its error when the field cannot take focus', async () => {
+      const { node } = createFormComponent({
+        schema,
+        initialFormData: ['B'],
+        uiSchema: { 'ui:options': { ...uiSchema['ui:options'], itemLabel: '.' } },
+        templates: { ArrayFieldItemCollapseTemplate: ButtonPanel },
+        noHtml5Validate: true,
+        focusOnFirstError: true,
+      });
+      const toggle = screen.getByRole('button', { name: 'B' });
+
+      await submitForm(node, user);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+      await user.click(toggle);
+      const focus = vi.spyOn(input(node, 'root_0'), 'focus').mockImplementation(() => {});
+      await submitForm(node, user);
+
+      expect(focus).toHaveBeenCalledOnce();
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it.each(['form', 'field wrapper'])('leaves a native panel closed when the %s is hidden', (hidden) => {
+      const ref = createFormRef();
+      const { node } = createFormComponent({ ref, schema, initialFormData, uiSchema });
+      const panel = elementOf(node, 'details', HTMLDetailsElement);
+      const open = vi.spyOn(panel, 'open', 'set');
+      const wrapper = hidden === 'form' ? node : elementOf(panel, ':has(> input)');
+      wrapper.setAttribute('hidden', '');
+
+      act(() => handleOf(ref).focusOnError({ property: '[0]', stack: '' }));
+
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('leaves a nested native panel closed when a field wrapper inside it is hidden', () => {
+      const ref = createFormRef();
+      const { node } = createFormComponent({
+        ref,
+        schema: { type: 'array', items: schema },
+        initialFormData: [['Alpha']],
+        uiSchema: {
+          'ui:options': { ...uiSchema['ui:options'], ArrayFieldItemCollapseTemplate: ButtonPanel },
+          items: uiSchema,
+        },
+      });
+      const panel = elementOf(node, 'details', HTMLDetailsElement);
+      const open = vi.spyOn(panel, 'open', 'set');
+      elementOf(panel, ':has(> input)').setAttribute('hidden', '');
+
+      act(() => handleOf(ref).focusOnError({ property: '[0][0]', stack: '' }));
+
+      expect(open).not.toHaveBeenCalled();
+    });
+
     it('keeps items visible when only autoCollapse is set', () => {
       const { node } = createFormComponent({
         schema,
@@ -1598,6 +1675,17 @@ describe('ArrayField', () => {
       });
 
       expect(node.querySelector('summary')).toBeNull();
+      expect(input(node, 'root_0')).toBeVisible();
+    });
+
+    it('starts open when autoCollapse is a string in a JSON uiSchema', () => {
+      const { node } = createFormComponent({
+        schema,
+        initialFormData,
+        uiSchema: JSON.parse('{"ui:options":{"showCollapseButton":true,"autoCollapse":"false"}}'),
+      });
+
+      expect(elementOf(node, 'details', HTMLDetailsElement).open).toBe(true);
       expect(input(node, 'root_0')).toBeVisible();
     });
 

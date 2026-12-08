@@ -45,6 +45,7 @@ import { registerItem, revealCollapsedItems } from '../arrayItemFocus.ts';
 import { ARRAY_ITEM_DETAILS_CLASS, EMPTY_UI_SCHEMA } from '../constants.ts';
 import { moveOfItems } from '../keyMove.ts';
 import type { KeyMove } from '../keyMove.ts';
+import NativeCollapseTemplate from '../templates/ArrayFieldItemCollapseTemplate.tsx';
 import { rendersTypeSelector } from './FallbackField.tsx';
 import {
   ARRAY_MODE_DEFAULT_WIDGETS,
@@ -588,6 +589,23 @@ function itemButtonOptions<T, S extends StrictRJSFSchema, F extends FormContextT
   return { orderable, removable, copyable };
 }
 
+/** Whether Copy can ever show on an array's items, whatever their number. Copy shows only while an item can be added,
+ * so this asks the rule the array's own Add and Copy buttons follow, `isAddable` and `belowMaxItems`, about the fewest
+ * items there can be with one to copy, `itemsBeforeCopy`
+ */
+function canEverCopy<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schema: S,
+  uiOptions: UIOptionsType<T[], S, F>,
+  itemsBeforeCopy: number,
+  isTuple: boolean,
+) {
+  return (
+    itemButtonOptions(uiOptions).copyable &&
+    isAddable<T, S, F>(schema, uiOptions, isTuple) &&
+    belowMaxItems(schema, itemsBeforeCopy)
+  );
+}
+
 /** The title of one of an item's buttons, or undefined when the item has no name or the button can't show. Memoized per
  * button, so that a change to whether one button shows doesn't re-translate the others.
  */
@@ -630,23 +648,26 @@ function useItemNames<T, S extends StrictRJSFSchema, F extends FormContextType>(
 ): (string | undefined)[] | undefined {
   const { itemLabel } = uiOptions;
   const showCollapseButton = uiOptions.showCollapseButton === true;
+  // A uiSchema from JSON isn't type-checked, so a value other than a path leaves the items unnamed rather than throwing
+  const labelled = typeof itemLabel === 'string' && itemLabel !== '';
+  const isTuple = fixedItemCount !== undefined;
+  const canCopy = useMemo(
+    () => labelled && canEverCopy<T, S, F>(schema, uiOptions, Math.max(fixedItemCount ?? 0, 1), isTuple),
+    [labelled, isTuple, fixedItemCount, schema, uiOptions],
+  );
+  const { orderable, removable } = itemButtonOptions(uiOptions);
+  const hasButtons = orderable || removable || canCopy || showCollapseButton;
   const path = useMemo(() => {
-    if (typeof itemLabel !== 'string' || !itemLabel) {
+    if (!labelled || !hasButtons) {
       return undefined;
     }
     if (itemLabel === '.') {
       return [];
     }
+    // Only `'.'` names an item by its own value, so a path of nothing but separators, such as `'[]'`, names nothing
     const segments = toPath(itemLabel);
-    return segments.length ? segments : undefined;
-  }, [itemLabel]);
-  const { orderable, removable, copyable } = itemButtonOptions(uiOptions);
-  const canCopy =
-    path !== undefined &&
-    copyable &&
-    isAddable<T, S, F>(schema, uiOptions, fixedItemCount !== undefined) &&
-    belowMaxItems(schema, Math.max(1, fixedItemCount ?? 0));
-  const hasButtons = orderable || removable || canCopy || showCollapseButton;
+    return segments.length > 0 ? segments : undefined;
+  }, [labelled, hasButtons, itemLabel]);
   const firstNamedIndex = getFirstNamedIndex(showCollapseButton, fixedItemCount, canCopy);
   // Serialized, so that the numbering below reruns only when a name or the items' order changes, not on every edit to
   // another field
@@ -674,7 +695,7 @@ function useItemNames<T, S extends StrictRJSFSchema, F extends FormContextType>(
 
 function ArrayItemDisclosure<T, S extends StrictRJSFSchema, F extends FormContextType>({
   autoCollapse,
-  hasErrors,
+  errorSchema,
   template: Template,
   ...props
 }: Pick<
@@ -682,10 +703,11 @@ function ArrayItemDisclosure<T, S extends StrictRJSFSchema, F extends FormContex
   'id' | 'label' | 'children' | 'schema' | 'uiSchema' | 'registry'
 > & {
   autoCollapse?: boolean;
-  hasErrors: boolean;
+  errorSchema?: ErrorSchema;
   template: TemplatesType<T, S, F>['ArrayFieldItemCollapseTemplate'];
 }) {
-  const [expanded, setExpanded] = useState(!autoCollapse || hasErrors);
+  const hasErrors = useMemo(() => !!errorSchema && toErrorList(errorSchema).length > 0, [errorSchema]);
+  const [expanded, setExpanded] = useState(autoCollapse !== true || hasErrors);
   const [hadErrors, setHadErrors] = useState(hasErrors);
   if (hasErrors !== hadErrors) {
     setHadErrors(hasErrors);
@@ -694,7 +716,11 @@ function ArrayItemDisclosure<T, S extends StrictRJSFSchema, F extends FormContex
     }
   }
 
-  const ref = useCallback((node: HTMLElement | null) => registerItem(node, expanded, setExpanded), [expanded]);
+  const customTemplate = Template !== NativeCollapseTemplate;
+  const ref = useCallback(
+    (node: HTMLElement | null) => registerItem(node, { customTemplate, expanded, hasErrors, setExpanded }),
+    [customTemplate, expanded, hasErrors],
+  );
 
   return (
     <Template
@@ -926,7 +952,7 @@ function ArrayFieldItemInner<
         uiSchema={itemUiSchema}
         registry={registry}
         autoCollapse={uiOptions.autoCollapse}
-        hasErrors={!itemHideError && toErrorList(itemErrorSchema).length > 0}
+        errorSchema={itemHideError ? undefined : itemErrorSchema}
         label={label}
       >
         {children}

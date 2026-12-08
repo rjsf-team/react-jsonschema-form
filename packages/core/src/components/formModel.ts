@@ -110,9 +110,10 @@ function isFocusable(element: Node | null | undefined, view: Window & typeof glo
  *
  * @param element - The element to focus
  * @param view - The window of the form
+ * @param reveal - Whether to open collapsed array items for a validation error
  * @returns - True if `element` received focus
  */
-function takesFocus(element: Node | null | undefined, view: Window & typeof globalThis): boolean {
+function takesFocus(element: Node | null | undefined, view: Window & typeof globalThis, reveal: boolean): boolean {
   if (!isFocusable(element, view)) {
     return false;
   }
@@ -120,7 +121,7 @@ function takesFocus(element: Node | null | undefined, view: Window & typeof glob
   if (!(root instanceof view.Document || root instanceof view.ShadowRoot)) {
     return false;
   }
-  const restoreItems = revealCollapsedItems(element);
+  const restoreItems = reveal ? revealCollapsedItems(element) : undefined;
   if (!element.closest('[hidden]')) {
     let received = false;
     const onFocus = () => {
@@ -175,6 +176,7 @@ function findElement<E extends Element>(elements: NodeListOf<E>, matches: (eleme
  * @param view - The window of the form
  * @param entersContainer - Whether a container is searched too, for focus on its way into the field after a rename of
  *   its key rather than an error about the container itself
+ * @param focus - Tries to focus one candidate
  */
 function focusForId(
   formElement: Element,
@@ -184,6 +186,7 @@ function focusForId(
   tried: ReadonlySet<Node | null | undefined>,
   view: Window & typeof globalThis,
   entersContainer: boolean,
+  focus: (element: Element) => boolean,
 ): void {
   const partPrefix = partId(elementId, '');
   const addId = buttonId(elementId, 'add');
@@ -195,7 +198,7 @@ function focusForId(
         ({ id }) => id === addId || (id.startsWith(childPrefix) && !id.startsWith(partPrefix)),
       );
     if (entersContainer || !isContainer()) {
-      findElement(exact.querySelectorAll('*'), (element) => !tried.has(element) && takesFocus(element, view));
+      findElement(exact.querySelectorAll('*'), (element) => !tried.has(element) && focus(element));
     }
     return;
   }
@@ -210,7 +213,7 @@ function focusForId(
         element.id.startsWith(partPrefix) &&
         (entersContainer || element.id !== addId) &&
         !tried.has(element) &&
-        takesFocus(element, view),
+        focus(element),
     );
     return;
   }
@@ -221,7 +224,7 @@ function focusForId(
       // Comparing the key input with itself gives 0, so it is passed over too
       keyInput.compareDocumentPosition(element) === view.Node.DOCUMENT_POSITION_FOLLOWING &&
       !tried.has(element) &&
-      takesFocus(element, view),
+      focus(element),
   );
 }
 
@@ -449,7 +452,9 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
     const named = formElement instanceof view.HTMLFormElement ? formElement.elements.namedItem(elementId) : null;
     const namedControls = named instanceof view.RadioNodeList ? Array.from(named) : [named];
     const candidates = new Set([exact, ...namedControls]);
-    if (![...candidates].some((element) => takesFocus(element, view))) {
+    // A rename restores focus during the commit and leaves collapsed items as the user last saw them.
+    const focus = (element: Node | null | undefined) => takesFocus(element, view, !entersContainer);
+    if (![...candidates].some(focus)) {
       focusForId(
         formElement,
         exact,
@@ -458,6 +463,7 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
         candidates,
         view,
         entersContainer,
+        focus,
       );
     }
   };

@@ -16,11 +16,11 @@ const ROOT = join(__dirname, '..', '..');
  */
 const PACKAGES = {
   '@rjsf/core': {
-    installed: '60.75 kB',
-    canaries: [{ label: 'Form', import: 'Form', limit: '60.5 kB' }],
+    installed: '61 kB',
+    canaries: [{ label: 'Form', import: 'Form', limit: '60.75 kB' }],
   },
   '@rjsf/utils': {
-    installed: '85.5 kB',
+    installed: '85.75 kB',
     own: '78.75 kB',
     canaries: [{ label: 'getUiOptions', import: '{ getUiOptions }', limit: '1.1 kB' }],
   },

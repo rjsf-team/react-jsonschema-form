@@ -61,6 +61,7 @@
   "closest-matching-option-scores-extra-keys",
   "closest-matching-option-scores-option-conditions",
   "compile-schema-validators-is-a-subpath",
+  "complete-template-sets-require-array-item-collapse-template",
   "component-props-are-read-only",
   "const-as-defaults-skip-one-of-deprecated",
   "constant-options-replace-a-value-outside-them-with-the-default",

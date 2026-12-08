@@ -324,9 +324,11 @@ const uiSchema: UiSchema = {
 };
 ```
 
-With this configuration, an address whose `name` is `'Home'` appears as **Home**. Without an [`itemLabel`](#itemlabel-option), the control identifies each item by its position. Set `autoCollapse` to start both existing and newly added items closed. An item that already has errors to show starts open. Leave `autoCollapse` off to start every item open. Both options default to `false`.
+With this configuration, an address whose `name` is `'Home'` appears as **Home**. Without an [`itemLabel`](#itemlabel-option), the control uses the translated item label and its position, for example **Item (1)**. Set `autoCollapse` to `true` to start both existing and newly added items closed. An item that already has errors to show starts open. Leave `autoCollapse` off if a widget inside the item should receive autofocus on initial render. Both options default to `false`.
 
-An item also opens when it first receives a validation error, unless the item hides its errors with `ui:hideError`. With `liveValidate="onChange"`, typing in one item can open another item that has an error. If you use `noHtml5Validate`, an invalid item you close after submitting can stay closed on the next submit. Set `focusOnFirstError={true}` to reopen the item containing the first error and focus its field.
+An item also opens when it first receives a validation error, unless the item hides its errors with `ui:hideError`. Hiding errors on a child field alone still lets the item open. With `liveValidate="onChange"`, typing in one item can open another item that has an error. Calling `form.checkValidity()` fires an `invalid` event on each invalid control and can open its item before submit.
+
+If you use `noHtml5Validate`, an invalid item you close after submitting can stay closed on the next submit. Set `focusOnFirstError={true}` to reopen the item containing the first error and focus its field.
 
 Opening and closing a disclosure keeps its widgets mounted. Changing `showCollapseButton` at runtime or switching an item to a hidden widget changes its markup and remounts the affected field. The form keeps its value, but a custom widget's local state can reset.
 

@@ -7,6 +7,14 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 # 7.0.0-beta.4
 
+## @rjsf/bootstrap3
+
+- Show an expand or collapse arrow beside each collapsible array item's label ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
+
+## @rjsf/chakra-ui
+
+- Keep the array item's heading and toolbar aligned when the user expands or collapses the item ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
+
 ## @rjsf/core
 
 - **BREAKING CHANGE:** Fix `Form` rendering the items past an array field's tuple from what a `then`, `else` or `dependencies` schema declares for them alone, so a branch reopened a tuple the field closes; they now take what both declare. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-tuple-meets-field-tuple-by-position) ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022))
@@ -42,6 +50,14 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - **BREAKING CHANGE:** Fix `dependencies`/`dependentSchemas`, `then`/`else` or a chosen `anyOf`/`oneOf` option redeclaring a field dropping its own `allOf`, `not` and `dependentRequired`; a multi-select offers the options both `not`s accept. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/branch-redeclaration-keeps-own-constraints) ([#6047](https://github.com/rjsf-team/react-jsonschema-form/pull/6047), [#6046](https://github.com/rjsf-team/react-jsonschema-form/issues/6046))
 - Add `showCollapseButton` to let users collapse individual array items while keeping their values. Set `autoCollapse` to start items closed. Forms and themes can replace the default control with `ArrayFieldItemCollapseTemplate` ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
 
+## @rjsf/daisyui
+
+- Keep the array item's toolbar at the right edge when its collapse control is shown ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
+
+## @rjsf/react-bootstrap
+
+- Keep the array item's heading and buttons aligned in both the expanded and collapsed states ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
+
 ## @rjsf/utils
 
 - **BREAKING CHANGE:** Fix `retrieveSchema()` and `getDefaultFormState()` letting a branch's `additionalItems`, or `items` beside `prefixItems`, replace a field's own where either is `true` or `false`; the two are now met, and a met tuple ends at a `false` position. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-tuple-meets-field-tuple-by-position) ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022))
@@ -69,6 +85,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - **BREAKING CHANGE:** Fix `retrieveSchema()` dropping a field's or a property's own `allOf`, `not` or `dependentRequired` constraints, or nested `dependencies`/`dependentSchemas` constraints where both entries have the same form, when a `dependencies`/`dependentSchemas` entry, a `then`/`else` or the chosen `anyOf`/`oneOf` option redeclares it; the kept own `allOf` entries now render their properties and fill their defaults under `allOf: 'populateDefaults'`. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/branch-redeclaration-keeps-own-constraints) ([#6047](https://github.com/rjsf-team/react-jsonschema-form/pull/6047), [#6046](https://github.com/rjsf-team/react-jsonschema-form/issues/6046))
 - **BREAKING CHANGE:** Fix `UiSchema`'s `items` function typing its item as always present, though a new row with no default and a multi-select pass `undefined`; it is now possibly `undefined`. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/items-ui-schema-function-item-can-be-undefined) ([#6118](https://github.com/rjsf-team/react-jsonschema-form/pull/6118), [#6112](https://github.com/rjsf-team/react-jsonschema-form/issues/6112))
 - Add `showCollapseButton` and `autoCollapse` to the array options accepted by `UiSchema` and expose `hasDisclosure` to array item templates. Export `ArrayFieldItemCollapseTemplateProps` for custom collapse controls ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
+- **BREAKING CHANGE:** Custom themes that construct a complete `TemplatesType` must include `ArrayFieldItemCollapseTemplate`. Partial overrides passed to `Form` inherit the default. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/complete-template-sets-require-array-item-collapse-template) ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929))
 
 ## @rjsf/validator-ajv8
 
