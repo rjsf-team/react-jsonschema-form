@@ -43,4 +43,4 @@ Update the snapshots, stored values and validation expectations that relied on t
 
 ## If you can't preserve it
 
-There is no option that keeps the earlier rendering while leaving both schemas in place, since validation of the schema as written already applied both.
+There is no option that keeps the earlier rendering while leaving both schemas in place. Submitting already applied both constraints, because it validates the schema as written. Live validation checks the retrieved schema, so it applies both only from this release on.

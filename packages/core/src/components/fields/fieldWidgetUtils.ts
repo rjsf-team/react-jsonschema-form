@@ -248,12 +248,6 @@ export function listedOptionsOf<T, S extends StrictRJSFSchema, F extends FormCon
   // branch resolves to the empty `not`; the schema's own `not` is read apart, so `written` is resolved without it
   const ownNot: unknown = isObject(writtenOwn) ? writtenOwn.not : undefined;
   const branched = ownNot === undefined ? written : { ...(writtenOwn as S), not: undefined };
-  // A schema reaching its own `not` through a `$ref` it keeps, one with siblings or one not followed, leaves it merged
-  // into the branch's, so neither is read, even where no branch changed it: the empty field's can be the merged one.
-  // A kept `$ref` whose definition holds no `not` merges none, so the branch's is read
-  const kept = isObject(writtenOwn) && '$ref' in writtenOwn ? alone({ $ref: writtenOwn.$ref }) : writtenOwn;
-  const readsBranchNot =
-    base.not === undefined || (isObject(kept) && !('$ref' in kept) && (kept === writtenOwn || kept.not === undefined));
   // `retrieveSchema()` leaves a branch's options as written, so a lone `$ref` among them is read as its definition
   const defined = (list: unknown) =>
     Array.isArray(list)
@@ -311,9 +305,7 @@ export function listedOptionsOf<T, S extends StrictRJSFSchema, F extends FormCon
     // or a `not` naming the value. One rejecting it by any other keyword, such as `minLength`, still offers it, and
     // so does a `not` holding any other keyword, which the value has to meet as well to be rejected
     const rejected =
-      (resolved.const !== undefined && !deepEquals(resolved.const, value)) ||
-      names(ownNot) ||
-      (readsBranchNot && names(resolved.not));
+      (resolved.const !== undefined && !deepEquals(resolved.const, value)) || names(ownNot) || names(resolved.not);
     const listed = !rejected && lists.every((values) => values.has(value) || holds(values));
     return { option, listed };
   });
