@@ -7,6 +7,7 @@ schema: []
 affects: [code]
 related: [form-props-need-stable-references]
 warning: [removed-form-prop]
+codemod: form-props
 ---
 
 ## Detect

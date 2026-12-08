@@ -6,6 +6,7 @@ uses: [custom-fields, custom-widgets, custom-templates]
 schema: []
 affects: [setup, code]
 related: [form-get-registry-is-build-registry, test-registry-is-frozen]
+codemod: imports
 ---
 
 ## Detect
@@ -17,7 +18,7 @@ related: [form-get-registry-is-build-registry, test-registry-is-frozen]
 
 Update the import:
 
-```diff
+```diff codemod
 -import { getTestRegistry } from '@rjsf/core';
 +import { getTestRegistry } from '@rjsf/core/testing';
 ```

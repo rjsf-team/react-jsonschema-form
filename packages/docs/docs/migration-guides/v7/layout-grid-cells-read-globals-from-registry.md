@@ -6,6 +6,7 @@ uses: [ui-schema, custom-widgets, custom-templates]
 schema: []
 affects: [code, appearance]
 related: [ui-global-options-hold-only-global-options, get-ui-options-returns-field-options-alone]
+codemod: flag
 ---
 
 ## Detect

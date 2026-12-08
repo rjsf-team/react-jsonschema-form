@@ -490,9 +490,12 @@ Each of the schema's options is matched once, to the option itself or an equal c
 Only the option's own `title` and `description` may differ: a copy changed anywhere below them, such as one translating its properties' titles, counts as added too, since nothing tells a change of a label from a change of what the option accepts. Translate the titles inside an option through its entry in `uiSchema.anyOf` or `uiSchema.oneOf` instead.
 The form fills defaults, checks `ui:required` and omits extra data by the options the schema lists.
 Where the data matches none of them, it fills the defaults of the option `getClosestMatchingOption()` picks among them before the field renders, even when the field hides that option, so give a field that hides options data matching one it shows.
-An option the field adds to them is rendered and can be selected, but its data is treated as data of the schema's option the data matches, so that option's defaults are filled and `omitExtraData` drops the keys only the added option declares.
+While the field shows an option it adds to them, the form leaves the field's data to the field: it fills no listed option's defaults into it, and `omitExtraData` keeps it as it is.
+A switch from that option to another leaves the data the field sends for it.
+Two things stay from before the field showed that option: a default the first render filled under the listed option the data matched, until the user switches to another option, and the data of a listed option the user switched away from.
+Validation still runs against the schema, which doesn't describe the added option, and `ui:required` is checked by the listed option the data matches.
 In development the form logs a warning naming the field and the option.
-To offer another option, list it in the schema the form is given.
+To have the form fill and omit inside the option too, list it in the schema the form is given.
 
 With no selection, the option shown is the one `getClosestMatchingOption()` picks for the data.
 A selection holds for the data the form last rendered under it and for the data the form's own changes inside the option leave at the field, whatever those edits made of it, so a switch or an edit `transformChange` refuses keeps it too.

@@ -6,6 +6,7 @@ uses: [custom-validator]
 schema: []
 affects: [setup]
 related: [deep-imports-removed]
+codemod: imports
 ---
 
 ## Detect
@@ -17,7 +18,7 @@ related: [deep-imports-removed]
 
 Each validator exports `compileSchemaValidators` from a subpath of its own:
 
-```diff
+```diff codemod
 -import compileSchemaValidators from '@rjsf/validator-ajv8/lib/compileSchemaValidators';
 +import compileSchemaValidators from '@rjsf/validator-ajv8/compileSchemaValidators';
 ```

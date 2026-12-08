@@ -6,6 +6,7 @@ uses: [ui-schema]
 schema: []
 affects: [appearance]
 related: [theme-global-options-use-theme-types, ui-global-options-hold-only-global-options]
+codemod: ui-schema
 ---
 
 ## Detect

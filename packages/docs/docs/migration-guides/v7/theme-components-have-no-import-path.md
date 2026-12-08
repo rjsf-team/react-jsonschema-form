@@ -6,6 +6,7 @@ uses: [custom-widgets, custom-templates]
 schema: []
 affects: [setup, code]
 related: [deep-imports-removed]
+codemod: imports
 ---
 
 ## Detect
@@ -17,7 +18,7 @@ related: [deep-imports-removed]
 
 Read the component from the theme's `Widgets` or `Templates` export:
 
-```diff
+```diff codemod
 -import SelectWidget from '@rjsf/mui/lib/SelectWidget/SelectWidget.js';
 +import { Widgets } from '@rjsf/mui';
 +

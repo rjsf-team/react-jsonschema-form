@@ -6,6 +6,7 @@ uses: [form-props]
 schema: []
 affects: [appearance]
 related: [antd-custom-object-properties-set-rendered-as]
+codemod: form-props
 ---
 
 ## Detect

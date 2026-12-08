@@ -6,6 +6,7 @@ uses: [custom-templates]
 schema: []
 affects: [appearance, code]
 related: []
+codemod: flag
 ---
 
 ## Detect

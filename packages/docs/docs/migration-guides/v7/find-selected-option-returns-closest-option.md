@@ -6,6 +6,7 @@ uses: [utils-api]
 schema: [any-of-one-of]
 affects: [code]
 related: [schema-functions-take-schema-context]
+codemod: flag
 ---
 
 ## Detect

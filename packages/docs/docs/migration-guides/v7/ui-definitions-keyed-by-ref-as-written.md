@@ -6,6 +6,7 @@ uses: [ui-schema]
 schema: [refs]
 affects: [code, appearance]
 related: [get-root-schema-returns-the-schema-as-passed]
+codemod: ui-schema
 ---
 
 ## Detect

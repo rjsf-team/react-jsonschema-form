@@ -6,6 +6,7 @@ uses: [custom-widgets, custom-templates, utils-api]
 schema: []
 affects: [code]
 related: [ui-options-field-and-reserved-keys-move-out, ui-global-options-hold-only-global-options]
+codemod: flag
 ---
 
 ## Detect

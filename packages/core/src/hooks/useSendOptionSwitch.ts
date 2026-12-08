@@ -127,6 +127,9 @@ export default function useSendOptionSwitch(fieldPath: FieldPath) {
     ) => {
       const { oldOption, newOption } = optionSwitch;
       const oldIndex = storedIndexAt(storedIndexesOf(listed, optionSwitch.options), optionSwitch.oldIndex);
+      // The form can't judge keys against an option the schema doesn't list, so it puts none back for the switch from
+      // one: the data the field sends is what the switch leaves, as everything else inside such an option is the field's
+      const isOutside = listed !== undefined && oldIndex >= listed.length;
       const kept = schema.properties ?? {};
       // An item only keeps its errors while it still holds what it held: one an option's `default` replaced is another
       // value under the same index
@@ -179,7 +182,7 @@ export default function useSendOptionSwitch(fieldPath: FieldPath) {
           newOwnKeyOf: (key) => (gone.has(key) ? undefined : key),
           clearedKeys,
           dropsOwnErrors: true,
-          ...(oldIndex >= 0 && { switchedFrom: { index: oldIndex, held: heldBefore } }),
+          ...(oldIndex >= 0 && { switchedFrom: { index: oldIndex, held: isOutside ? undefined : heldBefore } }),
         },
         () => send(value),
       );

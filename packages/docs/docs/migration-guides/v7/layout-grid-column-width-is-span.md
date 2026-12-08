@@ -6,6 +6,7 @@ uses: [ui-schema]
 schema: []
 affects: [appearance]
 related: [bootstrap-3-markup-moved-to-bootstrap3]
+codemod: ui-schema
 ---
 
 ## Detect

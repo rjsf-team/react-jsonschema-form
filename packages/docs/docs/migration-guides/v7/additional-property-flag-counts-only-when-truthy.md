@@ -6,6 +6,7 @@ uses: [custom-fields, custom-templates, utils-api]
 schema: [additional-properties]
 affects: [appearance, code, experience]
 related: [rjsf-marked-schema-has-no-index-signature]
+codemod: renames
 ---
 
 ## Detect

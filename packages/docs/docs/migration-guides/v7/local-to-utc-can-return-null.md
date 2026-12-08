@@ -6,6 +6,7 @@ uses: [utils-api, typescript]
 schema: [dates]
 affects: [code]
 related: []
+codemod: flag
 ---
 
 ## Detect

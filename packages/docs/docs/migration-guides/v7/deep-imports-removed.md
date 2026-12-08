@@ -6,6 +6,7 @@ uses: [tooling, utils-api]
 schema: []
 affects: [setup, code]
 related: [label-is-exported-as-fieldlabel, compile-schema-validators-is-a-subpath, theme-components-have-no-import-path, utils-default-state-internals-not-exported, esm-only-packages]
+codemod: imports
 ---
 
 ## Detect
@@ -27,9 +28,9 @@ These still resolve:
 
 Most deep imports name something the package root exports too, so import it from there:
 
-```diff
+```diff codemod
 -import SchemaField from '@rjsf/core/lib/components/fields/SchemaField.js';
--import { getUiOptions } from '@rjsf/utils/lib/getUiOptions.js';
+-import getUiOptions from '@rjsf/utils/lib/getUiOptions.js';
 +import { SchemaField } from '@rjsf/core';
 +import { getUiOptions } from '@rjsf/utils';
 ```

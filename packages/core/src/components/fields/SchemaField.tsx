@@ -106,6 +106,7 @@ import TemplateWarnEntryContext, { definitionRecordOf, useTemplateWarnEntry } fr
 import type { DefinitionRecord, TemplateWarnEntry } from './TemplateWarnEntryContext.ts';
 import useSchemaFieldPresentation from './useSchemaFieldPresentation.ts';
 import type { ShownOptionField } from './useSchemaFieldPresentation.ts';
+import WrittenSchemaContext from './WrittenSchemaContext.ts';
 
 /** The map of component type to FieldName */
 const COMPONENT_TYPES: Record<string, string> = {
@@ -1691,6 +1692,10 @@ function SchemaFieldRender<
       namedAbove || rendersNamedField ? { fieldPath, framedAbove: false, optionsRendered: false } : namedFieldAbove,
     [namedAbove, rendersNamedField, fieldPath, namedFieldAbove],
   );
+  const writtenSchema = useMemo(
+    () => ({ fieldPath, schema: _schema, uiSchema: props.uiSchema, fieldSchema, fieldUiSchema }),
+    [fieldPath, _schema, props.uiSchema, fieldSchema, fieldUiSchema],
+  );
   const namedFieldPath = useMemo<NamedFieldPath | undefined>(
     () =>
       rendersNamedField
@@ -1896,7 +1901,9 @@ function SchemaFieldRender<
   const field = (
     <NamedFieldContext value={namedFieldPath}>
       <ShownOptionContext value={fieldShownOption}>
-        <PresentationContext value={isContainer ? undefined : presentationBelow}>{fieldComponent}</PresentationContext>
+        <PresentationContext value={isContainer ? undefined : presentationBelow}>
+          <WrittenSchemaContext value={writtenSchema}>{fieldComponent}</WrittenSchemaContext>
+        </PresentationContext>
       </ShownOptionContext>
     </NamedFieldContext>
   );

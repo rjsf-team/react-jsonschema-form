@@ -231,11 +231,6 @@ describe('getValidationSchemas()', () => {
       { $ref: '#/properties/v/oneOf/0' },
       { type: 'object', properties: { a: { $ref: '#/properties/v/oneOf/0/properties/a' } } },
       { $ref: '#/properties/v/oneOf/1' },
-      {
-        type: 'object',
-        properties: { b: { $ref: '#/properties/v/oneOf/1/properties/b' } },
-        additionalProperties: true,
-      },
     ]);
   });
 
@@ -254,7 +249,7 @@ describe('getValidationSchemas()', () => {
     };
     const rootSchema: RJSFSchema = { type: 'object', properties: { v: { oneOf: [option, strict] } } };
     // Scoring reads an option where it sits rather than the copy retrieved with the data's keys stubbed into it, so
-    // one scored form serves whatever keys the data holds, and the strict option gets one plain and one relaxed
+    // one scored form serves whatever keys the data holds
     const name = { $ref: '#/properties/v/oneOf/1/properties/name' };
     expect(listed(rootSchema)).toEqual([
       rootSchema,
@@ -266,7 +261,6 @@ describe('getValidationSchemas()', () => {
       },
       { $ref: '#/properties/v/oneOf/1' },
       { type: 'object', properties: { name }, additionalProperties: false },
-      { type: 'object', properties: { name }, additionalProperties: true },
     ]);
   });
   it('lists an option with no names of its own by pointer alone, which it is scored by whatever its keys hold', () => {
@@ -319,7 +313,7 @@ describe('getValidationSchemas()', () => {
     expect(kinds).toEqual([{ $ref: '#/definitions/S/oneOf/0/properties/kind' }]);
   });
 
-  it("lists the condition each option of a dependency's oneOf is matched on", () => {
+  it("lists the declaration each option of a dependency's oneOf is matched on by the dependency's value", () => {
     const schema: RJSFSchema = {
       definitions: { refOption: { properties: { pet: { const: 'cat' } } } },
       properties: { pet: { type: 'string' } },
@@ -329,8 +323,8 @@ describe('getValidationSchemas()', () => {
     };
     expect(listed(schema)).toEqual(
       expect.arrayContaining([
-        { type: 'object', properties: { pet: { $ref: '#/dependencies/pet/oneOf/0/properties/pet' } } },
-        { type: 'object', properties: { pet: { $ref: '#/definitions/refOption/properties/pet' } } },
+        { $ref: '#/dependencies/pet/oneOf/0/properties/pet' },
+        { $ref: '#/definitions/refOption/properties/pet' },
       ]),
     );
   });
@@ -345,8 +339,8 @@ describe('getValidationSchemas()', () => {
     };
     expect(listed(schema)).toEqual(
       expect.arrayContaining([
-        { type: 'object', properties: { pet: { $ref: '#/dependentSchemas/pet/oneOf/0/properties/pet' } } },
-        { type: 'object', properties: { pet: { $ref: '#/definitions/refOption/properties/pet' } } },
+        { $ref: '#/dependentSchemas/pet/oneOf/0/properties/pet' },
+        { $ref: '#/definitions/refOption/properties/pet' },
       ]),
     );
   });
@@ -360,10 +354,7 @@ describe('getValidationSchemas()', () => {
           owner: { properties: { pet: { type: 'string' } }, [keyword]: { pet: { $ref: '#/definitions/pets' } } },
         },
       };
-      expect(listed(schema)).toContainEqual({
-        type: 'object',
-        properties: { pet: { $ref: '#/definitions/pets/oneOf/0/properties/pet' } },
-      });
+      expect(listed(schema)).toContainEqual({ $ref: '#/definitions/pets/oneOf/0/properties/pet' });
     },
   );
 

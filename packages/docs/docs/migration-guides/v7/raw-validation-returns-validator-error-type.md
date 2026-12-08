@@ -6,6 +6,7 @@ uses: [typescript, custom-validator]
 schema: []
 affects: [code]
 related: []
+codemod: signatures
 ---
 
 ## Detect

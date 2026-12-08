@@ -6,6 +6,7 @@ uses: [custom-fields, custom-widgets, custom-templates]
 schema: []
 affects: [code]
 related: [get-test-registry-moved-to-core-testing, get-default-registry-removed]
+codemod: renames
 ---
 
 ## Detect
@@ -17,7 +18,7 @@ related: [get-test-registry-moved-to-core-testing, get-default-registry-removed]
 
 `getRegistry()` was a `static` on the `Form` class. It is now `buildRegistry()`, exported from `@rjsf/core`, and it takes the same arguments:
 
-```diff
+```diff codemod
 -import Form from '@rjsf/core';
 +import { buildRegistry } from '@rjsf/core';
 

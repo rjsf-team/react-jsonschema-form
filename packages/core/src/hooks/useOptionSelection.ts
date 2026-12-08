@@ -3,6 +3,7 @@ import { deepEquals, isObject, logOnce } from '@rjsf/utils';
 import type { FieldPath, FormContextType, Registry, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import ShownOptionContext from '../components/fields/ShownOptionContext.ts';
+import type { ShownBelow } from '../components/fields/ShownOptionContext.ts';
 import TemplateWarnEntryContext from '../components/fields/TemplateWarnEntryContext.ts';
 import { heldOption, optionListKey, optionsMayDisagreeAbout, shownOption } from '../components/uiState.ts';
 import type { UiState } from '../components/uiState.ts';
@@ -42,10 +43,10 @@ interface ShownOptionState extends OptionSelectionState {
    * shown pins too, or one no other option names, as a user clearing or retyping it leaves, keeps the option
    */
   editOwnProperty: (property: string | number | undefined) => void;
-  /** Has `keepSelection()` record the index `read` gives, the option a custom field below shows, until the cleanup it
-   * returns runs
+  /** Has `keepSelection()` record the option `read` gives, the one a custom field below shows, with the options it
+   * offers, until the cleanup it returns runs
    */
-  reportShown: (read: () => number) => () => void;
+  reportShown: (read: () => ShownBelow) => () => void;
 }
 
 const noSubscription = () => () => undefined;
@@ -119,7 +120,7 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
   discriminatorField?: string,
   listKey?: string,
   listed?: readonly unknown[],
-  reportAbove?: (read: () => number) => () => void,
+  reportAbove?: (read: () => ShownBelow) => () => void,
 ): ShownOptionState {
   const { schemaUtils } = registry;
   const rootSchema = schemaUtils.getRootSchema();
@@ -157,7 +158,8 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     if (switched && list !== undefined && (!listed || (from !== undefined && from >= listed.length))) {
       const count = (listed?.length ?? 0) + (options?.length ?? 0);
       const at = storedIndexAt(storedIndexes, selectedOption);
-      uiState.keep(fieldPath, list, at, formData, pick, count, discriminatorField);
+      const offers = listed && at >= listed.length ? storedIndexes : undefined;
+      uiState.keep(fieldPath, list, at, formData, pick, count, discriminatorField, offers);
     }
   }, [
     switched,
@@ -172,14 +174,23 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     storedIndexes,
     discriminatorField,
   ]);
+  // An option the field shows that `SchemaField`'s list doesn't hold is recorded as the render commits too, so the
+  // form leaves its data to the field before any pick or edit names it, as for data the form loaded
+  const outside = listed && selectedOption >= 0 ? storedIndexAt(storedIndexes, selectedOption) : -1;
+  const isOutside = listed !== undefined && outside >= listed.length;
+  useEffect(() => {
+    if (isOutside && list !== undefined) {
+      uiState.keep(fieldPath, list, outside, formData, pick, undefined, discriminatorField, storedIndexes);
+    }
+  }, [isOutside, outside, list, uiState, fieldPath, formData, pick, discriminatorField, storedIndexes]);
   // What the last committed render showed, which the handlers record: they run after it, and read it rather than close
   // over it so that a field's children keep the handlers they were given while the data changes
   const shown = useRef({ index: selectedOption, data: formData, options, storedIndexes, pick });
   useInsertionEffect(() => {
     shown.current = { index: selectedOption, data: formData, options, storedIndexes, pick };
   }, [selectedOption, formData, options, storedIndexes, pick]);
-  const shownBelow = useRef<() => number>(undefined);
-  const reportShown = useCallback((read: () => number) => {
+  const shownBelow = useRef<() => ShownBelow>(undefined);
+  const reportShown = useCallback((read: () => ShownBelow) => {
     shownBelow.current = read;
     return () => {
       if (shownBelow.current === read) {
@@ -188,7 +199,11 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
     };
   }, []);
   useInsertionEffect(
-    () => reportAbove?.(() => storedIndexAt(shown.current.storedIndexes, shown.current.index)),
+    () =>
+      reportAbove?.(() => {
+        const { storedIndexes: offers, index } = shown.current;
+        return { at: storedIndexAt(offers, index), offers };
+      }),
     [reportAbove],
   );
   const selectOption = useCallback(
@@ -197,23 +212,26 @@ export function useShownOption<T, S extends StrictRJSFSchema, F extends FormCont
         return;
       }
       const at = storedIndexAt(shown.current.storedIndexes, index);
-      uiState.select(fieldPath, list, at, holdsFor ?? [shown.current.data], discriminatorField);
+      const offers = listed && at >= listed.length ? shown.current.storedIndexes : undefined;
+      uiState.select(fieldPath, list, at, holdsFor ?? [shown.current.data], discriminatorField, offers);
     },
-    [list, uiState, fieldPath, discriminatorField],
+    [list, listed, uiState, fieldPath, discriminatorField],
   );
   const keepSelection = useCallback(() => {
     if (list !== undefined) {
       const { current } = shown;
       const below = shownBelow.current?.();
+      const at = below?.at;
       // A reported index is the option the field below shows, even one it offers beyond the schema's list
       uiState.keep(
         fieldPath,
         list,
-        below ?? current.index,
+        at ?? current.index,
         current.data,
         current.pick,
-        below === undefined ? current.options?.length : undefined,
+        at === undefined ? current.options?.length : undefined,
         discriminatorField,
+        at !== undefined && current.options !== undefined && at >= current.options.length ? below?.offers : undefined,
       );
     }
   }, [list, uiState, fieldPath, discriminatorField]);
@@ -300,8 +318,8 @@ export default function useOptionSelection<
     // A field showing none of the options has none to report, which `SchemaField` would record as a cleared selection
     above || !options?.length ? undefined : beside?.reportShown,
   );
-  // The form fills, omits and requires by the schema's options alone, so an option the field adds to them, which it
-  // still renders and selects, is one the developer has to hear about
+  // The form can't describe an option the field adds to the schema's, so it leaves the field's data alone while the
+  // field shows it, which is something the developer has to hear about
   const listedCount = above ? undefined : beside?.options.length;
   const unlisted =
     isDevelopment && listedCount !== undefined ? (own.storedIndexes?.findIndex((at) => at >= listedCount) ?? -1) : -1;
@@ -311,7 +329,7 @@ export default function useOptionSelection<
   useEffect(() => {
     if (unlisted >= 0) {
       logOnce(
-        `Form: the \`anyOf\`/\`oneOf\` field ${entryLabelForLog(fieldPath, registry.globalFormOptions, extraKeyDepths)} renders an option at index ${unlisted} that its schema doesn't list. Defaults, \`ui:required\` and \`omitExtraData\` follow the schema's options, so list the option in the schema. An option counts as listed when it is a listed option, a copy of one, or a copy with another \`title\` or \`description\` of its own, each listed option counting once; a copy changed anywhere else, such as in a property's \`title\`, counts as added.`,
+        `Form: the \`anyOf\`/\`oneOf\` field ${entryLabelForLog(fieldPath, registry.globalFormOptions, extraKeyDepths)} renders an option at index ${unlisted} that its schema doesn't list. While the field shows it, the form fills no listed option's defaults into the field and omits nothing in it, and the schema can't validate it, so list the option in the schema. An option counts as listed when it is a listed option, a copy of one, or a copy with another \`title\` or \`description\` of its own, each listed option counting once; a copy changed anywhere else, such as in a property's \`title\`, counts as added.`,
       );
     }
   }, [unlisted, fieldPath, registry.globalFormOptions, extraKeyDepths]);

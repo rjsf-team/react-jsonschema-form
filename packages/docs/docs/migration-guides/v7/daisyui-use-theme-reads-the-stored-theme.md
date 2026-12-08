@@ -6,6 +6,7 @@ uses: [custom-theme]
 schema: []
 affects: [appearance, code]
 related: [daisyui-theme-context-removed]
+codemod: flag
 ---
 
 ## Detect

@@ -6,6 +6,7 @@ uses: [ui-schema, typescript, custom-theme]
 schema: []
 affects: [code, appearance]
 related: [custom-global-options-declare-global-ui-options-keys, mantine-global-options-no-longer-reach-mantine-props, ui-global-options-hold-only-global-options]
+codemod: ui-schema
 ---
 
 ## Detect

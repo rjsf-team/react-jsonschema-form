@@ -6,6 +6,7 @@ uses: [custom-theme]
 schema: []
 affects: [code]
 related: [with-theme-returns-a-themed-form]
+codemod: form-props
 ---
 
 ## Detect
@@ -19,7 +20,9 @@ related: [with-theme-returns-a-themed-form]
 
 Wrap it in a lazy initializer:
 
-```diff
+```diff codemod
+ import { withTheme } from '@rjsf/core';
+
 -const [ThemedForm, setThemedForm] = useState(withTheme(theme));
 +const [ThemedForm, setThemedForm] = useState(() => withTheme(theme));
 -setThemedForm(withTheme(otherTheme));

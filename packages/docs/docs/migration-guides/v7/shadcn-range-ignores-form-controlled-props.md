@@ -6,6 +6,7 @@ uses: [ui-schema]
 schema: [numbers]
 affects: [data, experience]
 related: [mantine-ignores-form-controlled-ui-options, mui-ignores-form-controlled-props-in-ui-options-mui]
+codemod: ui-schema
 ---
 
 ## Detect

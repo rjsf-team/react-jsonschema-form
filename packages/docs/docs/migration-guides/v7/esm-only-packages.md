@@ -6,6 +6,7 @@ uses: [tooling]
 schema: []
 affects: [setup]
 related: [umd-bundles-removed, deep-imports-removed]
+codemod: imports
 ---
 
 ## Detect
@@ -19,7 +20,7 @@ Each package now publishes per-file modules and declarations in `lib/` only. The
 
 Point every alias, mapping and import at the package root:
 
-```diff
+```diff codemod
 -import Form from '@rjsf/core/dist/index.cjs';
 +import Form from '@rjsf/core';
 ```

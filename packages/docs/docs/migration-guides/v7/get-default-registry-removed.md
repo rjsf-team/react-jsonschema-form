@@ -6,6 +6,7 @@ uses: [custom-fields, custom-widgets, custom-templates]
 schema: []
 affects: [code]
 related: [form-get-registry-is-build-registry]
+codemod: renames
 ---
 
 ## Detect
@@ -17,7 +18,7 @@ related: [form-get-registry-is-build-registry]
 
 `getDefaultRegistry()` returned the core fields, widgets and templates with placeholder `rootSchema`, `formContext`, `translateString` and `globalFormOptions` values that `Form` overwrote anyway. Use `generateTheme()` for all three dictionaries:
 
-```diff
+```diff codemod
 -import { getDefaultRegistry } from '@rjsf/core';
 +import { generateTheme } from '@rjsf/core';
 
@@ -27,7 +28,7 @@ related: [form-get-registry-is-build-registry]
 
 Use the individual generator for the one dictionary you need:
 
-```diff
+```diff codemod
 -import { getDefaultRegistry } from '@rjsf/core';
 +import { generateFields } from '@rjsf/core';
 

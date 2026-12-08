@@ -1,0 +1,57 @@
+{
+  "name": "@rjsf/codemod",
+  "version": "7.0.0-beta.3",
+  "private": true,
+  "main": "lib/index.js",
+  "typings": "lib/index.d.ts",
+  "type": "module",
+  "description": "Codemods for upgrading an app to a new major version of react-jsonschema-form",
+  "bin": {
+    "rjsf-codemod": "./lib/cli.js"
+  },
+  "exports": {
+    ".": {
+      "@rjsf/source": "./src/index.ts",
+      "default": "./lib/index.js"
+    }
+  },
+  "files": [
+    "lib",
+    "src"
+  ],
+  "engineStrict": false,
+  "engines": {
+    "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
+  },
+  "scripts": {
+    "build": "tsdown -c ../../tsdown.base.mts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "jscodeshift": "^17.4.0"
+  },
+  "devDependencies": {
+    "@types/jscodeshift": "^17.3.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "author": "Heath Chiavettone",
+  "contributors": [],
+  "keywords": [
+    "react-jsonschema-form",
+    "rjsf",
+    "codemod",
+    "jscodeshift",
+    "migration"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rjsf-team/react-jsonschema-form.git"
+  },
+  "license": "Apache-2.0",
+  "funding": {
+    "type": "opencollective",
+    "url": "https://opencollective.com/react-jsonschema-form"
+  }
+}

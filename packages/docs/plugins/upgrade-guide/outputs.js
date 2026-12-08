@@ -19,6 +19,9 @@ const APPLIES_RULE = `First list the \`uses\` and \`schema\` values your project
 const ORDER_RULE =
   'Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`.';
 
+const CODEMOD_RULE =
+  "An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet.";
+
 /**
  * @typedef {import('./resolve.js').ResolvedVersion} ResolvedVersion
  * @typedef {import('./resolve.js').ResolvedEntry} ResolvedEntry
@@ -74,7 +77,7 @@ function renderLlmsTxt(version, site) {
     '',
     `> Every breaking change in react-jsonschema-form ${version.name}, one Markdown entry per action to take. ${APPLIES_RULE} ${ORDER_RULE}`,
     '',
-    `Each entry's frontmatter has \`packages\`, \`uses\`, \`schema\` (left out or empty, shown as \`any\` below, when the change doesn't depend on your schema), \`affects\` (what the change touches in your app, most important first) and, for something that still works in ${version.name} and goes in a later major version, \`deprecated: true\`. An entry whose v6 code RJSF can recognize at run time has \`warning\`, the IDs of the console warnings it logs; \`setWarningOptions({ throwOn: ['migration'] })\` from \`@rjsf/utils\`, called in a test setup file or a development entry point, makes each of them throw an \`RJSFWarningError\` with that \`id\`. Its body has a \`## Detect\` section (what to search your code for), \`## Change\` (what to do) and \`## Verify\` (what passing looks like). People filter the same entries at ${absolute(site, version.page)}.`,
+    `Each entry's frontmatter has \`packages\`, \`uses\`, \`schema\` (left out or empty, shown as \`any\` below, when the change doesn't depend on your schema), \`affects\` (what the change touches in your app, most important first) and, for something that still works in ${version.name} and goes in a later major version, \`deprecated: true\`. An entry whose v6 code RJSF can recognize at run time has \`warning\`, the IDs of the console warnings it logs; \`setWarningOptions({ throwOn: ['migration'] })\` from \`@rjsf/utils\`, called in a test setup file or a development entry point, makes each of them throw an \`RJSFWarningError\` with that \`id\`. ${CODEMOD_RULE} Its body has a \`## Detect\` section (what to search your code for), \`## Change\` (what to do) and \`## Verify\` (what passing looks like). People filter the same entries at ${absolute(site, version.page)}.`,
     '',
     'The `uses` values:',
     '',
@@ -125,6 +128,7 @@ function facts(entry) {
     `affects: ${codeList(entry.affects)}`,
     ...(entry.deprecated ? ['deprecated: `true`'] : []),
     ...(entry.warning.length ? [`warning: ${codeList(entry.warning)}`] : []),
+    ...(entry.codemod ? [`codemod: \`${entry.codemod}\``] : []),
   ];
 }
 
@@ -167,7 +171,7 @@ function renderCombined(version, packageId, entries, site) {
       ];
   lines.push(
     '',
-    `${APPLIES_RULE} ${ORDER_RULE} The index of every entry and combined file is ${absolute(site, `${version.route}llms.txt`)}.`,
+    `${APPLIES_RULE} ${ORDER_RULE} ${CODEMOD_RULE} The index of every entry and combined file is ${absolute(site, `${version.route}llms.txt`)}.`,
   );
   for (const { heading, entries: listed } of byHeading(entries)) {
     lines.push('', `## ${heading.heading}`, '', heading.line);

@@ -6,6 +6,7 @@ uses: [form-props, markup]
 schema: [type-lists, additional-properties]
 affects: [experience, appearance]
 related: [type-list-starting-with-null-renders-its-first-other-type, untyped-additional-property-renders-its-constraints]
+codemod: form-props
 ---
 
 ## Detect

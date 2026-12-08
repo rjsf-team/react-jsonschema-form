@@ -6,6 +6,7 @@ uses: [utils-api]
 schema: []
 affects: [code]
 related: []
+codemod: renames
 ---
 
 ## Detect
@@ -17,7 +18,7 @@ related: []
 
 `JUNK_OPTION_ID` is removed: nothing in RJSF reads it any more. Its value was `'_$junk_option_schema_id$_'`. If your code still needs that string, write it out:
 
-```diff
+```diff codemod
 -import { JUNK_OPTION_ID } from '@rjsf/utils';
 +const JUNK_OPTION_ID = '_$junk_option_schema_id$_';
 ```

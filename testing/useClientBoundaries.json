@@ -11,6 +11,7 @@
   "core/src/components/fields/SelectorsAboveContext.ts",
   "core/src/components/fields/ShownOptionContext.ts",
   "core/src/components/fields/TemplateWarnEntryContext.ts",
+  "core/src/components/fields/WrittenSchemaContext.ts",
   "antd/src/Form.tsx",
   "antd/src/templates/ErrorList/index.tsx",
   "antd/src/templates/FieldTemplate/index.tsx",

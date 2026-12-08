@@ -6,6 +6,7 @@ uses: [markup]
 schema: []
 affects: [code]
 related: [markdown-needs-markdown-template]
+codemod: renames
 ---
 
 ## Detect
@@ -17,7 +18,7 @@ related: [markdown-needs-markdown-template]
 
 Markdown now renders through the `MarkdownTemplate`, see [Markdown renders only through a registered MarkdownTemplate](./markdown-needs-markdown-template.md). The test id lives on that renderer:
 
-```diff
+```diff codemod
 -import { RichDescription } from '@rjsf/core';
 +import MarkdownTemplate from '@rjsf/core/markdown';
 

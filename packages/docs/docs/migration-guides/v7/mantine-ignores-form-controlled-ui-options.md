@@ -6,6 +6,7 @@ uses: [ui-schema]
 schema: []
 affects: [code, data]
 related: [shadcn-range-ignores-form-controlled-props, mui-ignores-form-controlled-props-in-ui-options-mui]
+codemod: ui-schema
 ---
 
 ## Detect

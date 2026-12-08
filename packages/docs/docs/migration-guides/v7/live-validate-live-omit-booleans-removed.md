@@ -7,6 +7,7 @@ schema: []
 affects: [code]
 related: []
 warning: [live-validate-boolean]
+codemod: form-props
 ---
 
 ## Detect
@@ -18,7 +19,7 @@ warning: [live-validate-boolean]
 
 The `boolean` options for `FormProps.liveValidate` and `FormProps.liveOmit`, deprecated in a prior release, have been removed. Use `'onChange'` in place of `true`, or omit the prop (or pass `undefined`) in place of `false`:
 
-```diff
+```diff codemod
 -<Form liveValidate liveOmit={false} schema={schema} validator={validator} />
 +<Form liveValidate='onChange' schema={schema} validator={validator} />
 ```

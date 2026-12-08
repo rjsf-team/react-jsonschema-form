@@ -7,6 +7,7 @@ schema: []
 affects: [code]
 related: [get-default-form-state-takes-a-props-object, schema-utils-type-adds-constrains-alike-and-get-filled-default, custom-merge-all-of-applies-in-every-schema-function, utils-default-state-internals-not-exported, standalone-schema-functions-deprecated]
 warning: [create-schema-utils-validator-arg]
+codemod: signatures
 ---
 
 ## Detect
@@ -66,9 +67,11 @@ Double-check `retrieveSchema()`: a v6 call passing `resolveAnyOfOrOneOfRefs` pas
 
 `createSchemaUtils()` and `SchemaUtilsType.doesSchemaUtilsDiffer()` take a `SchemaContext` and the `rootSchema`:
 
-```diff
+```diff codemod
+ import { createSchemaUtils } from '@rjsf/utils';
+
 -const schemaUtils = createSchemaUtils(validator, rootSchema, defaultFormStateBehavior, customMergeAllOf);
-+const schemaUtils = createSchemaUtils({ validator, defaultFormStateBehavior, customMergeAllOf }, rootSchema);
++const schemaUtils = createSchemaUtils({ validator, customMergeAllOf, defaultFormStateBehavior }, rootSchema);
 ```
 
 [`setWarningOptions()`](../../api-reference/utility-functions.md#setwarningoptions) can make the `create-schema-utils-validator-arg` warning throw.

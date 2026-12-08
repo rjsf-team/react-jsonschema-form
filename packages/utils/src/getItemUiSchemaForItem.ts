@@ -2,7 +2,7 @@ import { ITEMS_KEY } from './constants.ts';
 import { toFieldPath } from './fieldPath.ts';
 import getStaticItemsUiSchema, { getItemsUiSchemaKey } from './getStaticItemsUiSchema.ts';
 import logOnce from './logOnce.ts';
-import type { FieldPath, FormContextType, RJSFSchema, StrictRJSFSchema, UiSchema } from './types.ts';
+import type { ArrayElement, FieldPath, FormContextType, RJSFSchema, StrictRJSFSchema, UiSchema } from './types.ts';
 
 /** Returns the `uiSchema` that applies to the array item at `index`, given that item's actual `formData`. Unlike
  * `getStaticItemsUiSchema()` (used when only the tuple position is known, e.g. for a `minItems` filler or a newly
@@ -12,7 +12,7 @@ import type { FieldPath, FormContextType, RJSFSchema, StrictRJSFSchema, UiSchema
  * `ArrayField` shows the user in that case.
  *
  * @param [uiSchema] - The parent (array) uiSchema, if any
- * @param item - The item's own form data
+ * @param item - The item's own form data, or `undefined` for an item that has none, as a multi-select has no one item
  * @param index - The tuple position `uiSchema.items` should apply to, when it is given as an array or a function
  * @param [formContext] - The formContext to pass to the function form of `uiSchema.items`
  * @param [arrayFieldPath] - The `FieldPath` of the array the item belongs to, used to name the item in the error
@@ -29,7 +29,7 @@ export default function getItemUiSchemaForItem<
   F extends FormContextType = FormContextType,
 >(
   uiSchema: UiSchema<T, S, F> | undefined,
-  item: T,
+  item: ArrayElement<T> | undefined,
   index: number,
   formContext?: F,
   arrayFieldPath?: FieldPath,
@@ -38,7 +38,7 @@ export default function getItemUiSchemaForItem<
   if (typeof uiSchema?.items === 'function' && (!schema || getItemsUiSchemaKey<S>(schema, index) === ITEMS_KEY)) {
     try {
       // Callers' `uiSchema = {}` default parameters catch `undefined` but not `null`
-      return (uiSchema.items(item as never, index, formContext) ?? undefined) as UiSchema<T, S, F>;
+      return (uiSchema.items(item, index, formContext) ?? undefined) as UiSchema<T, S, F>;
     } catch (e) {
       // Without an `arrayFieldPath` there is no array to name, and `toFieldPath(index)` would read as `[0]`, which is
       // a real path: the root array's own item. Naming the index alone keeps the message from claiming to be about a

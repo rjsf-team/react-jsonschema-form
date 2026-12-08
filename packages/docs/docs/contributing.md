@@ -117,6 +117,7 @@ The frontmatter says who the entry is for:
 - `affects`: what the change touches in the reader's app, most important first, from `setup` (dependencies, peer versions, Node and React, CSS or subpath imports), `code` (imports, props, options and signatures, custom widgets, templates and fields), `data` (defaults, the `anyOf`/`oneOf` option picked, the data and errors a form submits and validates), `appearance` (class names, elements and nesting that CSS rules, selectors and DOM snapshots rely on) and `experience` (label and button text, accessible names, focus, keyboard use and when errors appear). The first value decides the heading the entry is listed under on the filtered page and in the agent files.
 - `deprecated`: optionally `true`, only for something that still works in this version and goes in a later major. The entry is listed under the Deprecations heading, right after Installation and build, instead of its `affects` heading.
 - `warning`: optionally, the IDs of the `migration` warnings RJSF logs when it meets the v6 code the entry describes, as `logOnce()` names them. The entry's page, the filtered page, `llms.txt` and the Markdown copies show them, so a reader who makes them throw with `setWarningOptions()` can go from the `id` to the entry. A test in `@rjsf/utils` fails for an ID that isn't a `migration` warning, and for a `migration` warning no entry names.
+- `codemod`: optionally, the v7 codemod transform that rewrites or reports the code the entry describes, such as `form-props`. Leave it out where the codemod does nothing about the entry. The codemod's tests fail on a name that isn't one of its transforms, built or planned, and on an entry with a ` ```diff codemod ` block that has none.
 - `related`: optionally, ids of entries that must be read with this one. The entry's row on the filtered page and its own page link them under "Also read".
 
 `packages/docs/plugins/upgrade-guide/vocabulary.js` is the single list of allowed `packages`, `uses`, `schema` and `affects` values, with what each one means; add a value there rather than inventing one in an entry.
@@ -124,7 +125,7 @@ The frontmatter says who the entry is for:
 The body has no `#` title (the frontmatter `title` is the page title) and these `##` sections, in this order:
 
 - `## Detect`: concrete things to search for or observe (export, type or prop names, `ui:` keys, schema keywords, import paths, CSS classes, a visible symptom) and where each one shows. When the type checker reports the change, quote its exact error text.
-- `## Change`: what to do, with a before/after `diff` when code has to change. Never "as above": each entry stands alone.
+- `## Change`: what to do, with a before/after `diff` when code has to change. Never "as above": each entry stands alone. A block fenced as ` ```diff codemod ` is a test fixture for the v7 codemod ([#6067](https://github.com/rjsf-team/react-jsonschema-form/issues/6067)): each side must parse on its own as TSX, and the `+` side must be exactly what the codemod writes for the `-` side. The codemod must also leave the `+` side as it is, and the block must import from an `@rjsf` package or use `Form` without importing or declaring it, in which case the test imports it, since the codemod skips a file that imports from none. Leave the mark off a snippet that doesn't parse on its own or a change that needs judgement.
 - `## Verify`: what passing looks like, and the consequences of the change to check.
 - `## If you can't preserve it`: optional, only when the old behavior can't be kept.
 
@@ -133,6 +134,14 @@ Write plain reference prose in short declarative sentences, as the rest of the d
 Link another entry as `./<id>.md` and other docs with relative links to their `.md` or `.mdx` file under `packages/docs/docs`, which must be a published page: not a draft, and not a `_` or `.` file or in a `_` or `.` directory. Never link the `vN.x upgrade guide` page itself. `pnpm --filter ./packages/docs build` checks every entry against these rules. It also checks every link into the guide from the root `CHANGELOG.md` and from each published package's `README.md` and `src`, such as a warning's message: however the link spells the page's URL, an anchor of the filtered page or an entry's page must name an entry or an `_anchors.json` key. It fails listing every problem it finds. It also writes the guide's `llms.txt`, a Markdown copy of each entry, and one combined file per theme and validator for agents.
 
 New features, the reasons behind a change and comparisons of alternatives belong in the reference docs, not in the guide; link them from the entry.
+
+A pull request that adds a v7 entry, or changes what an entry tells the reader to detect or change, also decides what the v7 codemod (`packages/codemod`, [#6067](https://github.com/rjsf-team/react-jsonschema-form/issues/6067)) does about it, and makes that change in the same pull request:
+
+- Where the v6 code has a shape the codemod can rewrite safely, the transform rewrites it and the entry gets a ` ```diff codemod ` block.
+- Where the codemod can find the code and can't rewrite it safely, the transform reports it as `flagged`, or as `possible` as `packages/codemod/README.md` defines it.
+- Where only the schema, the data or the types show the change, the codemod does nothing and the entry stands on its own.
+
+Set the entry's `codemod` key for the first two, and leave it out for the third. Then add the entry's id to `packages/codemod/test/triagedEntries.json`, in its alphabetical place, whichever of the three it is. The codemod's tests fail on an entry that isn't listed there, and on a listed one that no longer exists. A change to something the codemod copies from another package, such as a list of option names, updates the copy too. The same holds for the upgrade skill's files once they land: a change that one of its loops should cover updates that file.
 
 ## Documentation
 

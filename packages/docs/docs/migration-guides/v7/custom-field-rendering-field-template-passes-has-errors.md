@@ -6,6 +6,7 @@ uses: [custom-fields]
 schema: []
 affects: [code, appearance]
 related: [custom-templates-take-error-state-from-has-errors, layout-grid-discriminated-cell-renders-a-field-wrapper]
+codemod: flag
 ---
 
 ## Detect
