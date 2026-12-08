@@ -2053,6 +2053,10 @@ describe('ArrayField', () => {
           { anyOf: [{ const: 'a' }, { const: 'b' }], if: { const: 'a' }, else: { oneOf: [{ const: 'a' }] } },
         ],
         [
+          'a oneOf narrowing the enum',
+          { type: 'string', enum: ['a', 'b'], if: { const: 'a' }, else: { oneOf: [{ const: 'a' }] } },
+        ],
+        [
           'a oneOf of $refs narrowing the anyOf',
           { anyOf: refs('A', 'B'), if: { const: 'a' }, else: { oneOf: refs('A') } },
         ],

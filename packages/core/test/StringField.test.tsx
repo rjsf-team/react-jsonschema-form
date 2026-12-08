@@ -1264,6 +1264,19 @@ describe('StringField', () => {
         );
         expect(offered()).toEqual(['A', 'X']);
       });
+      it('offers only the enum options the branch’s oneOf of constants accepts', () => {
+        formOf(
+          {
+            type: 'string',
+            enum: ['a', 'b', 'x'],
+            if: { const: 'a' },
+            then: { oneOf: [{ const: 'a' }, { const: 'b' }] },
+            else: { oneOf: [{ const: 'x' }] },
+          },
+          'x',
+        );
+        expect(offered()).toEqual(['a', 'x']);
+      });
       it('offers the object constant of each branch, whose if no data takes a branch for', () => {
         const constant = (k: string): RJSFSchema => ({ const: { k }, title: k.toUpperCase() });
         formOf(
@@ -1297,10 +1310,11 @@ describe('StringField', () => {
             />
           );
         }
+        // Holding `x` labels its one option `A` (#6103): the fallback reads `ui:enumNames` against `x`'s branch
         formOf(branched, 'a', { 'ui:field': Labelled });
         expect(offered()).toEqual(['A', 'B']);
       });
-      // #6103 tracks these: the field never sees an `if` that isn't written on its own schema
+      // #6103 tracks these: each hands the field a schema already resolved for its value
       it.each<[string, RJSFSchema, unknown]>([
         ['an array item', { type: 'array', items: branched }, ['x']],
         ['a $ref', { $ref: '#/$defs/P' }, 'x'],
@@ -1313,12 +1327,20 @@ describe('StringField', () => {
           },
           'x',
         ],
+        ['an anyOf option', { anyOf: [branched, { type: 'number' }] }, 'x'],
       ])('still offers only the options of its value’s branch for an if reached through %s', (_, p, value) => {
         createFormComponent({
           schema: { type: 'object', properties: { p }, $defs: { P: branched } },
           formData: { p: value },
         });
-        expect(offered()).toEqual(['x']);
+        // An `anyOf` renders its option selector before the field's own select
+        const select = screen.getAllByRole('combobox').at(-1)!;
+        expect(
+          within(select)
+            .getAllByRole('option')
+            .map((option) => option.textContent)
+            .filter(Boolean),
+        ).toEqual(['x']);
       });
     });
   });

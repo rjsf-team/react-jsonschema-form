@@ -272,14 +272,13 @@ export function listedOptionsOf<T, S extends StrictRJSFSchema, F extends FormCon
     let lists = valuesListed.get(resolved);
     if (!lists) {
       // A branch can narrow an `anyOf` with a `oneOf`, which `optionsList()` reads only the first of, so each is read
-      // without the other. An `enum` is read alone. A branch that leaves no list of constants to read, such as one
-      // adding an `anyOf` that isn't of constants, rules no option out
-      const read: S[] = resolved.enum
-        ? [resolved]
-        : [
-            { ...resolved, oneOf: undefined, anyOf: defined(resolved.anyOf) },
-            { ...resolved, anyOf: undefined, oneOf: defined(resolved.oneOf) },
-          ];
+      // without the other, and an `enum`, which it reads before either, alone. A branch that leaves no list of constants
+      // to read, such as one adding an `anyOf` that isn't of constants, rules no option out
+      const read: S[] = [
+        ...(resolved.enum ? [resolved] : []),
+        { ...resolved, enum: undefined, oneOf: undefined, anyOf: defined(resolved.anyOf) },
+        { ...resolved, enum: undefined, anyOf: undefined, oneOf: defined(resolved.oneOf) },
+      ];
       lists = read.flatMap((only) => {
         const values = constantValued<S>(optionsList<T, S, F>(only, uiSchema))?.map((each) => each.value);
         return values ? [new Set(values)] : [];
