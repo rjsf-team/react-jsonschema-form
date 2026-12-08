@@ -16,7 +16,7 @@ const INSTANCE_MEMBERS: Record<string, [slug: string, note: string]> = {
 };
 
 /** React's own hooks that take a dependency list, by the index of that argument; a custom hook's array may be data */
-const DEPS_AT = new Map([
+export const DEPS_AT = new Map([
   ['useEffect', 1],
   ['useLayoutEffect', 1],
   ['useInsertionEffect', 1],

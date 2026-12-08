@@ -2,20 +2,11 @@ import type { ASTNode, ASTPath } from 'jscodeshift';
 
 import { bindingOf, isBound, isCallOf, isFunction, isMember, nameOf, propertyOf } from './ast.ts';
 import { rangeOf } from './edits.ts';
-import { isRefCurrent, MUTATORS } from './formRefs.ts';
+import { DEPS_AT, isRefCurrent, MUTATORS } from './formRefs.ts';
 import { isFormElement } from './forms.ts';
 import { addNamedImport, namedImports } from './importEdits.ts';
 import type { Transform } from './types.ts';
 
-/** React's hooks that take a dependency list, by the argument it is */
-const DEPS_AT = new Map([
-  ['useEffect', 1],
-  ['useLayoutEffect', 1],
-  ['useInsertionEffect', 1],
-  ['useCallback', 1],
-  ['useMemo', 1],
-  ['useImperativeHandle', 2],
-]);
 const SLUG = 'fieldpathid-prop-is-fieldpath-and-id';
 
 /**
