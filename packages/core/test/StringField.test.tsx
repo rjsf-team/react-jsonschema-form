@@ -8,7 +8,7 @@ import type {
   UiSchema,
   WidgetProps,
 } from '@rjsf/utils';
-import { fireEvent, act, screen } from '@testing-library/react';
+import { fireEvent, act, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 import StringField from '../src/components/fields/StringField.tsx';
@@ -1022,6 +1022,91 @@ describe('StringField', () => {
 
       expectToHaveBeenCalledWithFormData(onChange, ['a', 'c'], 'root');
     });
+    describe('of object constants declaring the property a selector names (#6086)', () => {
+      const option = (k: string): RJSFSchema => ({ const: { k }, title: k, properties: { k: { const: k } } });
+      const oneOf = [option('a'), option('b')];
+      const cases: [string, RJSFSchema, UiSchema][] = [
+        ['a ui:optionsSchemaSelector', { oneOf }, { 'ui:optionsSchemaSelector': 'k' }],
+        ['a discriminator', { discriminator: { propertyName: 'k' }, oneOf }, {}],
+      ];
+
+      it.each(cases)(
+        'stores the constant of the option picked under %s, which is valid',
+        async (_, schema, uiSchema) => {
+          const { node, onChange, onSubmit, onError } = createFormComponent({ schema, uiSchema });
+          const select = screen.getByRole('combobox');
+
+          await user.selectOptions(select, 'a');
+          expectToHaveBeenCalledWithFormData(onChange, { k: 'a' }, 'root');
+          expect(getSelectedOptionValue(select as HTMLSelectElement)).toEqual('a');
+
+          await submitForm(node, user);
+          expect(onError).not.toHaveBeenCalled();
+          expectToHaveBeenCalledWithFormData(onSubmit, { k: 'a' }, true);
+        },
+      );
+      it.each(cases)('disables the option a ui:enumDisabled names by its constant under %s', (_, schema, uiSchema) => {
+        createFormComponent({ schema, uiSchema: { ...uiSchema, 'ui:enumDisabled': [{ k: 'a' }] } });
+
+        expect(screen.getByRole('option', { name: 'a' })).toBeDisabled();
+        expect(screen.getByRole('option', { name: 'b' })).toBeEnabled();
+      });
+      it.each(cases)('groups the option a ui:optgroups names by its constant under %s', (_, schema, uiSchema) => {
+        createFormComponent({ schema, uiSchema: { ...uiSchema, 'ui:optgroups': { G: [{ k: 'b' }] } } });
+
+        expect(
+          within(screen.getByRole('group', { name: 'G' }))
+            .getAllByRole('option')
+            .map((o) => o.textContent),
+        ).toEqual(['b']);
+      });
+    });
+    it('stores the number constant of the option a number select picks under a discriminator (#6086)', async () => {
+      const option = (n: number, k: string): RJSFSchema => ({ const: n, title: k, properties: { k: { const: k } } });
+      const schema: RJSFSchema = {
+        type: 'number',
+        discriminator: { propertyName: 'k' },
+        oneOf: [option(1, 'a'), option(2, 'b')],
+      };
+      const { node, onChange, onSubmit, onError } = createFormComponent({ schema });
+
+      await user.selectOptions(screen.getByRole('combobox'), 'b');
+      expectToHaveBeenCalledWithFormData(onChange, 2, 'root');
+
+      await submitForm(node, user);
+      expect(onError).not.toHaveBeenCalled();
+      expectToHaveBeenCalledWithFormData(onSubmit, 2, true);
+    });
+    it.each([
+      [
+        'declares the discriminator property without pinning it',
+        { title: 'a', const: { k: 'a' }, properties: { k: { type: 'string' } } },
+        { k: 'a' },
+      ],
+      [
+        'does not hold the discriminator property it pins',
+        { title: 'a', const: { id: 1 }, properties: { k: { const: 'A' } } },
+        { id: 1 },
+      ],
+    ] satisfies [string, RJSFSchema, unknown][])(
+      'stores the constant of an option picked under a discriminator that %s (#6092)',
+      async (_, option, constant) => {
+        const schema: RJSFSchema = {
+          discriminator: { propertyName: 'k' },
+          oneOf: [option, { title: 'z', const: { k: 'z' } }],
+        };
+        const { node, onChange, onSubmit, onError } = createFormComponent({ schema });
+        const select = screen.getByRole('combobox');
+
+        await user.selectOptions(select, 'a');
+        expectToHaveBeenCalledWithFormData(onChange, constant, 'root');
+        expect(getSelectedOptionValue(select as HTMLSelectElement)).toEqual('a');
+
+        await submitForm(node, user);
+        expect(onError).not.toHaveBeenCalled();
+        expectToHaveBeenCalledWithFormData(onSubmit, constant, true);
+      },
+    );
   });
 
   describe('CheckboxWidget confirming a const', () => {

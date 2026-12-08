@@ -6152,6 +6152,24 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
     });
 
     describe('selects over object or array constants', () => {
+      it.each([
+        [
+          'declares the discriminator property without pinning it',
+          { title: 'a', const: { k: 'a' }, properties: { k: { type: 'string' } } },
+          { k: 'a' },
+        ],
+        [
+          'does not hold the discriminator property it pins',
+          { title: 'A', const: { id: 1 }, properties: { k: { const: 'A' } } },
+          { id: 1 },
+        ],
+      ] satisfies [string, RJSFSchema, unknown][])(
+        'keeps the constant of an option under a discriminator that %s (#6092)',
+        (_, option, formData) => {
+          const schema: RJSFSchema = { discriminator: { propertyName: 'k' }, oneOf: [option, { const: { k: 'z' } }] };
+          expect(getDefaultFormState({ validator: testValidator }, { schema, formData })).toEqual(formData);
+        },
+      );
       it('keeps the value getDefaultBasedOnSchemaType() is handed for constants written as $refs', () => {
         const schema: RJSFSchema = {
           type: 'object',

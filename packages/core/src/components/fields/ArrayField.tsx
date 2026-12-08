@@ -4,7 +4,6 @@ import {
   toPath,
   deepEquals,
   enumOptionsIsSelected,
-  getDiscriminatorFieldFromSchema,
   getItemSchema,
   getItemUiSchemaForItem,
   getOpenPrefixLength,
@@ -48,6 +47,7 @@ import type { KeyMove } from '../keyMove.ts';
 import { rendersTypeSelector } from './FallbackField.tsx';
 import {
   ARRAY_MODE_DEFAULT_WIDGETS,
+  constantValued,
   displaysLabel,
   getArrayFieldMode,
   getContainerErrorProps,
@@ -356,7 +356,6 @@ function ArrayAsMultiSelect<
   const listedOptions = useMemo(() => {
     // Constants taking the same branch share their resolved schema, whose lists are read once for all of them
     const valuesListed = new Map<S, Set<unknown>[]>();
-    const { optionsSchemaSelector } = getUiOptions<T[], S, F>(orderedItemsUiSchema);
     // A `$ref` below a nested `$id`, or an `ajv-draft-04` `id`, resolves against it, which a lookup on the root can't
     // follow. A keyword holding values holds no schema, so an `$id` in a value changes nothing; under a keyword naming
     // its schemas, the keys are names, so one named like such a keyword is still read
@@ -432,33 +431,29 @@ function ArrayAsMultiSelect<
             return isObject(definition) ? definition : each;
           })
         : list;
-    return optionsList<T[], S, F>(itemsSchema, orderedItemsUiSchema)?.map((option) => {
+    return constantValued<S>(optionsList<T[], S, F>(itemsSchema, orderedItemsUiSchema))?.map((option) => {
       const { value } = option;
       // A value that isn't an object is found by `has()` or `includes()`, so only an object is compared deeply
       const holds = (values: Iterable<unknown>) =>
         typeof value === 'object' && [...values].some((each) => deepEquals(each, value));
       // `schemaUtils` is typed for the array's data; the items schema is resolved for one item's value
       const resolved = schemaUtils.retrieveSchema(branchedItems, value as T[]);
-      const selects = !resolved.enum && (optionsSchemaSelector ?? getDiscriminatorFieldFromSchema<S>(resolved));
       let lists = valuesListed.get(resolved);
       if (!lists) {
         // A branch can narrow an `anyOf` with a `oneOf`, which `optionsList()` reads only the first of, so each is read
-        // without the other. An `enum` is read alone, and so is the list `optionsList()` picks under a selector, since
-        // that list holds the items' values themselves, where a selector reads its own from a list beside it. A branch
-        // that leaves no list to read, such as one adding an `anyOf` that isn't of constants, or one a selector reads
-        // no value from, rules no option out
-        // shortcut: one list under a selector, whose values aren't the items' (#6086), so no `const` or `not` rules one
-        // out either; split the list and read those too once they are
-        const read: S[] =
-          resolved.enum || selects
-            ? [resolved]
-            : [
-                { ...resolved, oneOf: undefined, anyOf: defined(resolved.anyOf) },
-                { ...resolved, anyOf: undefined, oneOf: defined(resolved.oneOf) },
-              ];
+        // without the other. An `enum` is read alone. A branch that leaves no list of constants to read, such as one
+        // adding an `anyOf` that isn't of constants, rules no option out
+        const read: S[] = resolved.enum
+          ? [resolved]
+          : [
+              { ...resolved, oneOf: undefined, anyOf: defined(resolved.anyOf) },
+              { ...resolved, anyOf: undefined, oneOf: defined(resolved.oneOf) },
+            ];
         lists = read.flatMap((only) => {
-          const values = optionsList<T[], S, F>(only, orderedItemsUiSchema)?.map((each) => each.value);
-          return values && !values.includes(undefined) ? [new Set(values)] : [];
+          const values = constantValued<S>(optionsList<T[], S, F>(only, orderedItemsUiSchema))?.map(
+            (each) => each.value,
+          );
+          return values ? [new Set(values)] : [];
         });
         valuesListed.set(resolved, lists);
       }
@@ -489,10 +484,9 @@ function ArrayAsMultiSelect<
       // or a `not` naming the value. One rejecting it by any other keyword, such as `minLength`, still offers it, and
       // so does a `not` holding any other keyword, which the value has to meet as well to be rejected
       const rejected =
-        !selects &&
-        ((resolved.const !== undefined && !deepEquals(resolved.const, value)) ||
-          names(ownNot) ||
-          (readsBranchNot && names(resolved.not)));
+        (resolved.const !== undefined && !deepEquals(resolved.const, value)) ||
+        names(ownNot) ||
+        (readsBranchNot && names(resolved.not));
       const listed = !rejected && lists.every((values) => values.has(value) || holds(values));
       return { option, listed };
     });

@@ -4925,13 +4925,15 @@ function formDataMatching<T, S extends StrictRJSFSchema, F extends FormContextTy
     const getOptionsList = optionsList<T, S, F>(selectSchema);
     // An empty option list has no value to check the data against, so the data is kept, as it is without the list. An
     // option of object data that declares the discriminator is valued by that property, as `optionsList()` values it
-    // and `LayoutMultiSchemaField` matches a pick by
+    // and `LayoutMultiSchemaField` matches a pick by, though its own constant is what a select stores for it
     const selectorField = getDiscriminatorFieldFromSchema<S>(selectSchema);
     const selected = selectorField && isObjectData(formData) ? getByPath(formData, selectorField) : undefined;
     if (getOptionsList?.length !== 0) {
       validFormData = getOptionsList?.some(
         (option) =>
-          deepEquals(option.value, formData) || (selected !== undefined && deepEquals(option.value, selected)),
+          deepEquals(option.value, formData) ||
+          (selected !== undefined && deepEquals(option.value, selected)) ||
+          (option.schema !== undefined && deepEquals(toConstant<S>(option.schema), formData)),
       )
         ? formData
         : undefined;
