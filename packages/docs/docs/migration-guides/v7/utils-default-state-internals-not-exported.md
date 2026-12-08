@@ -6,6 +6,7 @@ uses: [utils-api]
 schema: []
 affects: [setup, code]
 related: [deep-imports-removed, standalone-schema-functions-deprecated]
+codemod: imports
 ---
 
 ## Detect

@@ -41,7 +41,7 @@ A package's public API is its root's exports plus the subpaths its `exports` lis
 ## Changelog and upgrade guide
 
 - Follow `## Changelog` and `## Upgrade guide` in `packages/docs/docs/contributing.md`.
-- When you add or edit a v7 upgrade-guide entry, or change an API, prop, option or export a v7 entry covers, decide in the same change what the codemod (`packages/codemod`) does about it: rewrite, flag, or nothing. Update the transform and its tests to match, and list a new entry in `packages/codemod/test/triagedEntries.json`. The end of `## Upgrade guide` has the rule.
+- When you add or edit a v7 upgrade-guide entry, or change an API, prop, option or export a v7 entry covers, decide in the same change what the codemod (`packages/codemod`) does about it: rewrite, flag, or nothing. Update the transform and its tests to match, set the entry's `codemod:` key to the transform where it rewrites or flags, and list a new entry in `packages/codemod/test/triagedEntries.json`. The end of `## Upgrade guide` has the rule.
 - Append an entry as the last bullet under each relevant package's heading (e.g. `## @rjsf/daisyui`) — after the existing bullets, not inserted above or among them.
 
 ## Testing

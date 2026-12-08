@@ -6,6 +6,7 @@ uses: [form-ref]
 schema: []
 affects: [code]
 related: [omit-extra-data-submit-keeps-the-omitted-data]
+codemod: form-props
 ---
 
 ## Detect

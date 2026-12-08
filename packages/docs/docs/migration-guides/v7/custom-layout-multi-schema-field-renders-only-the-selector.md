@@ -6,6 +6,7 @@ uses: [custom-fields]
 schema: [any-of-one-of]
 affects: [code]
 related: [layout-grid-discriminated-cell-renders-a-field-wrapper, anyof-oneof-field-options-are-already-retrieved]
+codemod: flag
 ---
 
 ## Detect

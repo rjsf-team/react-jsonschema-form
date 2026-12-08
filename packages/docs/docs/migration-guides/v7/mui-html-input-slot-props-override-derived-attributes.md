@@ -6,6 +6,7 @@ uses: [ui-schema, custom-widgets]
 schema: []
 affects: [code, experience]
 related: [custom-base-input-template-forwards-input-mode-and-pattern]
+codemod: ui-schema
 ---
 
 ## Detect

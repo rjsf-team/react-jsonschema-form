@@ -6,6 +6,7 @@ uses: [custom-fields]
 schema: [arrays]
 affects: [code, experience]
 related: [array-field-no-longer-passes-error-schema-on-item-moves]
+codemod: flag
 ---
 
 ## Detect

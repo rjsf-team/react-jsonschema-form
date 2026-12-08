@@ -171,6 +171,70 @@ describe('form-props', () => {
     ]);
   });
 
+  it('flags a mergeDefaultsIntoFormData that fills in an undefined set from code, and leaves the default alone', () => {
+    expect(
+      statuses(
+        `${CORE}<Form defaultFormStateBehavior={{ mergeDefaultsIntoFormData: 'useDefaultIfFormDataUndefined' }} />;\nconst b = { mergeDefaultsIntoFormData: 'useFormDataIfPresent' };\n`,
+      ),
+    ).toEqual(['flagged set-field-value-fills-in-defaults']);
+  });
+
+  describe('@rjsf/antd’s formContext', () => {
+    const ANTD = "import Form from '@rjsf/antd';\n";
+    const COL_SPAN = 'antd-col-span-keyed-by-rendered-widget';
+    const LABEL_ALIGN = 'antd-label-align-aligns-field-labels';
+
+    it.each([
+      [
+        'a widget entry in a Form’s formContext',
+        '<Form formContext={{ colSpan: { text: 12, string: 8 } }} />;',
+        `flagged ${COL_SPAN}`,
+      ],
+      [
+        'one under a formContext key',
+        'const props = { formContext: { colSpan: { email: 6 } } };',
+        `flagged ${COL_SPAN}`,
+      ],
+      [
+        'one behind as const',
+        'const props = { formContext: { colSpan: { email: 6 } } as const };',
+        `flagged ${COL_SPAN}`,
+      ],
+      ['a colSpan held elsewhere', 'const context = { colSpan: { select: 6 } };', `possible ${COL_SPAN}`],
+      [
+        'a colSpan that isn’t a literal, which may be a number',
+        '<Form formContext={{ colSpan: spans }} />;',
+        `possible ${COL_SPAN}`,
+      ],
+      ['a spread in a colSpan', '<Form formContext={{ colSpan: { ...spans, string: 8 } }} />;', `flagged ${COL_SPAN}`],
+      ['labelAlign', "<Form formContext={{ labelAlign: 'left' }} />;", `flagged ${LABEL_ALIGN}`],
+      ['labelAlign held elsewhere', "const context = { labelAlign: 'start' };", `possible ${LABEL_ALIGN}`],
+    ])('reports %s', (_, code, entry) => {
+      expect(statuses(`${ANTD}${code}\n`)).toEqual([entry]);
+    });
+
+    it.each(['12', 'wide ? 24 : 12'])('leaves a colSpan of %s, a number, alone', (span) => {
+      expect(statuses(`${ANTD}<Form formContext={{ colSpan: ${span} }} />;\n`)).toEqual([]);
+    });
+
+    it('leaves a colSpan and labelAlign destructured from a formContext alone', () => {
+      expect(statuses(`${ANTD}const { colSpan, labelAlign = 'left' } = registry.formContext;\n`)).toEqual([]);
+    });
+
+    it('leaves a colSpan keyed only by types alone', () => {
+      expect(statuses(`${ANTD}<Form formContext={{ colSpan: { string: 8, 'boolean': 4, object: 24 } }} />;\n`)).toEqual(
+        [],
+      );
+    });
+
+    it('leaves both alone in a file that neither imports @rjsf/antd nor runs under its theme', () => {
+      const code = "<Form formContext={{ colSpan: { text: 12 }, labelAlign: 'left' }} />;\n";
+      expect(statuses(`${CORE}${code}`)).toEqual([]);
+      const { entries } = transformSource(`${CORE}${code}`, { file: 'App.tsx', only: ['form-props'], theme: 'antd' });
+      expect(entries.map(({ slug }) => slug)).toEqual([COL_SPAN, LABEL_ALIGN]);
+    });
+  });
+
   describe('refs', () => {
     it('types useRef and createRef as FormRef, adding it to the import once', () => {
       const { output } = fix(

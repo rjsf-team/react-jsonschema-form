@@ -6,6 +6,7 @@ uses: [custom-templates]
 schema: []
 affects: [code]
 related: [custom-widget-error-state-from-has-widget-errors, field-template-props-requires-key-name, custom-field-rendering-field-template-passes-has-errors, layout-grid-discriminated-cell-renders-a-field-wrapper, field-template-reads-the-presentation-plan]
+codemod: flag
 ---
 
 ## Detect

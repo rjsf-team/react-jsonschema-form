@@ -6,6 +6,7 @@ uses: [custom-theme, custom-widgets, markup]
 schema: [dates]
 affects: [appearance]
 related: []
+codemod: flag
 ---
 
 ## Detect

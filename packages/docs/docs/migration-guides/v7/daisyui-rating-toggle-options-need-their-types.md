@@ -6,6 +6,7 @@ uses: [ui-schema]
 schema: []
 affects: [appearance]
 related: []
+codemod: ui-schema
 ---
 
 ## Detect

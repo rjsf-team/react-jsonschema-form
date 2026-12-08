@@ -6,6 +6,7 @@ uses: [form]
 schema: []
 affects: [setup, code]
 related: []
+codemod: imports
 ---
 
 ## Detect

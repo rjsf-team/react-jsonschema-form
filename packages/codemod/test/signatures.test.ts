@@ -3,6 +3,9 @@ import { transformSource } from '../src/v7/index.ts';
 const VALIDATOR = "import validator from '@rjsf/validator-ajv8';\n";
 const utils = (...names: string[]) => `import { ${names.join(', ')} } from '@rjsf/utils';\n`;
 
+/** Every standalone schema function's call not rewritten into its method is reported so */
+const DEPRECATED = 'flagged standalone-schema-functions-deprecated';
+
 /** Runs signatures on a file, and checks that a second run changes nothing and fixes nothing */
 function fix(source: string, file = 'App.tsx') {
   const result = transformSource(source, { file, only: ['signatures'] });
@@ -46,7 +49,9 @@ describe('signatures', () => {
       expect(output).toBe(`${VALIDATOR}${utils(names)}${after}\n`);
       // A v6 `omitExtraData()` passes no `fieldState`, which is reported apart
       const omit = names === 'omitExtraData' ? ['possible omit-extra-data-picks-the-option-a-field-shows'] : [];
-      expect(entries).toEqual(['fixed schema-functions-take-schema-context', ...omit]);
+      // `createSchemaUtils()` is the one that isn't deprecated
+      const deprecated = names === 'createSchemaUtils' ? [] : [DEPRECATED];
+      expect(entries).toEqual(['fixed schema-functions-take-schema-context', ...deprecated, ...omit]);
     });
 
     it('traces a validator from customizeValidator() and keeps its name as the value', () => {
@@ -76,16 +81,19 @@ describe('signatures', () => {
       ['a spread', 'isSelect({ ...base }, s, root, merge);'],
     ])('flags a call with more arguments than v7 takes whose first argument is %s', (_, call) => {
       const source = `${utils('isSelect')}${call}\n`;
-      expect(fix(source)).toEqual({ output: source, entries: ['flagged schema-functions-take-schema-context'] });
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: ['flagged schema-functions-take-schema-context', DEPRECATED],
+      });
     });
 
     it.each([
       ['an object literal', 'isSelect({ validator }, schema, root);'],
       ['a variable holding one', 'const context = { validator };\nisSelect(context, schema, root);'],
       ['a SchemaContext', 'function f(context: SchemaContext) {\n  return isSelect(context, schema, root);\n}'],
-    ])('leaves a call alone whose first argument is %s', (_, call) => {
+    ])('leaves a call alone whose first argument is %s, but for its deprecation', (_, call) => {
       const source = `${VALIDATOR}${utils('isSelect')}${call}\n`;
-      expect(fix(source)).toEqual({ output: source, entries: [] });
+      expect(fix(source)).toEqual({ output: source, entries: [DEPRECATED] });
     });
 
     it.each([
@@ -112,14 +120,21 @@ describe('signatures', () => {
       ['undefined', 'isSelect(undefined, schema, root, merge);'],
     ])('flags a call whose first argument is %s', (_, call) => {
       const source = `${utils('isSelect')}import { customizeValidator } from '@rjsf/validator-ajv8';\n${call}\n`;
-      expect(fix(source)).toEqual({ output: source, entries: ['flagged schema-functions-take-schema-context'] });
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: ['flagged schema-functions-take-schema-context', DEPRECATED],
+      });
     });
 
     it('flags a call whose first argument is a parameter shadowing the traced validator', () => {
       const source = `${VALIDATOR}${utils('isSelect')}const b = { computeSkipPopulate: (validator, s, root) => isSelect(validator, s, root) };\n`;
       expect(fix(source)).toEqual({
         output: source,
-        entries: ['flagged schema-functions-take-schema-context', 'possible schema-functions-take-schema-context'],
+        entries: [
+          'flagged schema-functions-take-schema-context',
+          DEPRECATED,
+          'possible schema-functions-take-schema-context',
+        ],
       });
     });
 
@@ -127,7 +142,11 @@ describe('signatures', () => {
       const source = `${VALIDATOR}${utils('isSelect')}const b = { computeSkipPopulate: useCallback((validator, s, root) => isSelect(validator, s.items, root, merge), []) };\n`;
       expect(fix(source)).toEqual({
         output: source,
-        entries: ['flagged schema-functions-take-schema-context', 'possible schema-functions-take-schema-context'],
+        entries: [
+          'flagged schema-functions-take-schema-context',
+          DEPRECATED,
+          'possible schema-functions-take-schema-context',
+        ],
       });
     });
 
@@ -143,6 +162,7 @@ describe('signatures', () => {
         expect(output).toBe(source);
         expect(entries).toEqual([
           'flagged schema-functions-take-schema-context',
+          DEPRECATED,
           'possible schema-functions-take-schema-context',
         ]);
       },
@@ -171,13 +191,16 @@ describe('signatures', () => {
       const source = `${utils('isSelect')}const b = { computeSkipPopulate: (ctx: SchemaContext, s, root) => isSelect(ctx, s.items, root) };\n`;
       expect(fix(source, 'a.ts')).toEqual({
         output: source,
-        entries: ['possible schema-functions-take-schema-context'],
+        entries: [DEPRECATED, 'possible schema-functions-take-schema-context'],
       });
     });
 
     it('flags a call whose first argument is an inner variable shadowing the traced validator', () => {
       const source = `${VALIDATOR}${utils('isSelect')}function f() {\n  const validator = getContext();\n  return isSelect(validator, s);\n}\n`;
-      expect(fix(source)).toEqual({ output: source, entries: ['flagged schema-functions-take-schema-context'] });
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: ['flagged schema-functions-take-schema-context', DEPRECATED],
+      });
     });
 
     it('leaves a call through a local that shadows the import alone', () => {
@@ -197,7 +220,10 @@ describe('signatures', () => {
 
     it('flags a v6 call with a parenthesized argument, whose parentheses its edits would split', () => {
       const source = `${VALIDATOR}${utils('isSelect')}isSelect(validator, (schema), root, merge);\n`;
-      expect(fix(source)).toEqual({ output: source, entries: ['flagged schema-functions-take-schema-context'] });
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: ['flagged schema-functions-take-schema-context', DEPRECATED],
+      });
     });
 
     it('rewrites a call nested in the arguments of another', () => {
@@ -242,12 +268,12 @@ describe('signatures', () => {
 
     it('reports a v6 call, which passes none, beside its rewrite', () => {
       const { entries } = fix(`${VALIDATOR}${utils('omitExtraData')}omitExtraData(validator, schema, root, data);\n`);
-      expect(entries).toEqual(['fixed schema-functions-take-schema-context', OMIT]);
+      expect(entries).toEqual(['fixed schema-functions-take-schema-context', DEPRECATED, OMIT]);
     });
 
     it.each([
-      ['a v7 call without it', 'omitExtraData({ validator }, schema, root, data);', [OMIT]],
-      ['a v7 call with it', 'omitExtraData({ validator }, schema, root, data, fieldState);', []],
+      ['a v7 call without it', 'omitExtraData({ validator }, schema, root, data);', [DEPRECATED, OMIT]],
+      ['a v7 call with it', 'omitExtraData({ validator }, schema, root, data, fieldState);', [DEPRECATED]],
     ])('reports %s only where it is missing', (_, call, expected) => {
       expect(fix(`${utils('omitExtraData')}${call}\n`).entries).toEqual(expected);
     });
@@ -290,27 +316,36 @@ describe('signatures', () => {
     ])('rewrites %s', (before, after) => {
       const { output, entries } = fix(`${VALIDATOR}${utils('getDefaultFormState')}${before}\n`);
       expect(output.trimEnd().split('\n').at(-1)).toBe(after);
-      expect(entries).toEqual(['fixed get-default-form-state-takes-a-props-object']);
+      expect(entries).toEqual(['fixed get-default-form-state-takes-a-props-object', DEPRECATED]);
     });
 
     it('flags a call with an untraced first argument and a schema written out second', () => {
       const source = `${utils('getDefaultFormState')}getDefaultFormState(props.validator, { type: 'string' });\n`;
-      expect(fix(source)).toEqual({ output: source, entries: ['flagged get-default-form-state-takes-a-props-object'] });
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: ['flagged get-default-form-state-takes-a-props-object', DEPRECATED],
+      });
     });
 
     it('flags a call with an untraced first argument and a schema spread second', () => {
       const source = `${utils('getDefaultFormState')}getDefaultFormState(props.validator, { ...base, type: 'object' });\n`;
-      expect(fix(source)).toEqual({ output: source, entries: ['flagged get-default-form-state-takes-a-props-object'] });
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: ['flagged get-default-form-state-takes-a-props-object', DEPRECATED],
+      });
     });
 
-    it('leaves a call alone whose second argument is the props object', () => {
+    it('leaves a call alone whose second argument is the props object, but for its deprecation', () => {
       const source = `${utils('getDefaultFormState')}getDefaultFormState(context, { schema });\n`;
-      expect(fix(source)).toEqual({ output: source, entries: [] });
+      expect(fix(source)).toEqual({ output: source, entries: [DEPRECATED] });
     });
 
     it('flags a call with a traced validator and a spread second argument, which may hold the props', () => {
       const source = `${VALIDATOR}${utils('getDefaultFormState')}getDefaultFormState(validator, { ...state });\n`;
-      expect(fix(source)).toEqual({ output: source, entries: ['flagged get-default-form-state-takes-a-props-object'] });
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: ['flagged get-default-form-state-takes-a-props-object', DEPRECATED],
+      });
     });
 
     it('wraps only a traced validator beside the props object, as a half-migrated call has them', () => {
@@ -325,7 +360,305 @@ describe('signatures', () => {
       ['validator', VALIDATOR],
     ])('flags a call with %s, the props object second and more arguments than v7 takes', (first, head) => {
       const source = `${head}${utils('getDefaultFormState')}getDefaultFormState(${first}, { schema }, extra);\n`;
-      expect(fix(source)).toEqual({ output: source, entries: ['flagged get-default-form-state-takes-a-props-object'] });
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: ['flagged get-default-form-state-takes-a-props-object', DEPRECATED],
+      });
+    });
+  });
+
+  describe('standalone schema functions', () => {
+    /** A file that makes a `schemaUtils` from `holder`, then makes `call` */
+    const withHolder = (names: string, holder: string, call: string) =>
+      `${VALIDATOR}${utils(names)}const schemaUtils = ${holder};\n${call}\n`;
+
+    it.each([
+      [
+        'a v7 call',
+        'createSchemaUtils, retrieveSchema',
+        'createSchemaUtils({ validator }, root)',
+        'retrieveSchema({ validator }, schema, root, data);',
+        'schemaUtils.retrieveSchema(schema, data);',
+      ],
+      [
+        'a v6 call beside a v6 holder',
+        'createSchemaUtils, isSelect',
+        'createSchemaUtils(validator, root)',
+        'isSelect(validator, schema, root);',
+        'schemaUtils.isSelect(schema);',
+      ],
+      [
+        'a v6 call whose customMergeAllOf the holder takes too',
+        'createSchemaUtils, retrieveSchema',
+        'createSchemaUtils(validator, root, undefined, merge)',
+        'retrieveSchema(validator, schema, root, data, merge);',
+        'schemaUtils.retrieveSchema(schema, data);',
+      ],
+      [
+        'a context held in a variable',
+        'createSchemaUtils, isSelect',
+        'createSchemaUtils(context, root)',
+        'isSelect(context, schema, root);',
+        'schemaUtils.isSelect(schema);',
+      ],
+      [
+        'a root schema between other arguments',
+        'createSchemaUtils, getFirstMatchingOption',
+        'createSchemaUtils({ validator }, root)',
+        "getFirstMatchingOption({ validator }, data, options, root, 'kind');",
+        "schemaUtils.getFirstMatchingOption(data, options, 'kind');",
+      ],
+      [
+        'a root schema last',
+        'createSchemaUtils, isFilesArray',
+        'createSchemaUtils({ validator }, root)',
+        'isFilesArray({ validator }, schema, uiSchema, root);',
+        'schemaUtils.isFilesArray(schema, uiSchema);',
+      ],
+      [
+        'a v7 getDefaultFormState()',
+        'createSchemaUtils, getDefaultFormState',
+        'createSchemaUtils({ validator }, root)',
+        'getDefaultFormState({ validator }, { schema, formData: data, rootSchema: root, includeUndefinedValues: true });',
+        'schemaUtils.getDefaultFormState(schema, data, true);',
+      ],
+      [
+        'a v7 getDefaultFormState() that skips a prop',
+        'createSchemaUtils, getDefaultFormState',
+        'createSchemaUtils({ validator }, root)',
+        'getDefaultFormState({ validator }, { schema, rootSchema: root, uiSchema });',
+        'schemaUtils.getDefaultFormState(schema, undefined, undefined, undefined, uiSchema);',
+      ],
+      [
+        'a v6 getDefaultFormState()',
+        'createSchemaUtils, getDefaultFormState',
+        'createSchemaUtils(validator, root)',
+        'getDefaultFormState(validator, schema, data, root, false, undefined, undefined, true);',
+        'schemaUtils.getDefaultFormState(schema, data, false, true);',
+      ],
+    ])(
+      'rewrites %s into the method of a createSchemaUtils() result given the same',
+      (_, names, holder, call, method) => {
+        const source = withHolder(names, holder, call).replace(
+          'const schemaUtils',
+          'const context = { validator };\nconst schemaUtils',
+        );
+        const { output, entries } = fix(source);
+        expect(output.trimEnd().split('\n').at(-1)).toBe(method);
+        expect(entries).toContain('fixed standalone-schema-functions-deprecated');
+        expect(entries).not.toContain(DEPRECATED);
+        // The function's import is no longer used, so it goes
+        expect(output).toContain("import { createSchemaUtils } from '@rjsf/utils';");
+      },
+    );
+
+    it.each([
+      ['getDefaultFormState', 'getDefaultFormState({ validator }, { schema, formData: data, rootSchema: root })', true],
+      ['getFromSchema', 'getFromSchema({ validator }, root, schema, path, fallback)', true],
+      ['omitExtraData', 'omitExtraData({ validator }, schema, root, data, fieldState)', true],
+      ['sanitizeDataForNewSchema', 'sanitizeDataForNewSchema({ validator }, root, next, previous, data)', true],
+      ['retrieveSchema', 'retrieveSchema({ validator }, schema, root, data)', false],
+    ])(
+      'notes on a rewritten %s whether its method returns the data type createSchemaUtils() was given',
+      (name, call, notes) => {
+        const source = withHolder(
+          `createSchemaUtils, ${name}`,
+          'createSchemaUtils({ validator }, root)',
+          `const d = ${call};`,
+        );
+        const fixed = transformSource(source, { file: 'App.tsx', only: ['signatures'] }).entries.find(
+          ({ slug, status }) => slug === 'standalone-schema-functions-deprecated' && status === 'fixed',
+        );
+        expect(fixed).toBeDefined();
+        expect(fixed?.note?.includes('`unknown` without one') ?? false).toBe(notes);
+      },
+    );
+
+    it.each([
+      ['another root schema', 'createSchemaUtils({ validator }, root)', 'isSelect({ validator }, schema, other);'],
+      ['another context', 'createSchemaUtils({ validator }, root)', 'isSelect({ validator: v }, schema, root);'],
+      [
+        'a customMergeAllOf the holder doesn’t take',
+        'createSchemaUtils({ validator }, root)',
+        'isSelect({ validator, customMergeAllOf }, schema, root);',
+      ],
+      [
+        'a context that sets a key to something other than a name',
+        'createSchemaUtils({ validator: props.validator }, root)',
+        'isSelect({ validator: props.validator }, schema, root);',
+      ],
+      [
+        'a holder declared after it',
+        'createSchemaUtils({ validator }, root)',
+        'isSelect({ validator }, schema, root);',
+        true,
+      ],
+    ])('reports a call as deprecated beside %s', (_, holder, call, after = false) => {
+      const source = after
+        ? `${VALIDATOR}${utils('createSchemaUtils, isSelect')}${call}\nconst schemaUtils = ${holder};\n`
+        : withHolder('createSchemaUtils, isSelect', holder, call);
+      const { output, entries } = fix(source);
+      expect(output).toBe(source);
+      expect(entries).toEqual([DEPRECATED]);
+    });
+
+    it('reports a call as deprecated where its root schema is another binding of the same name', () => {
+      const source = withHolder(
+        'createSchemaUtils, isSelect',
+        'createSchemaUtils({ validator }, root)',
+        'function f(root) {\n  return isSelect({ validator }, schema, root);\n}',
+      );
+      expect(fix(source)).toEqual({ output: source, entries: [DEPRECATED] });
+    });
+
+    it.each([
+      ['its root schema', 'let root = a;\n', 'root = b;\nisSelect({ validator }, schema, root);'],
+      [
+        'its context',
+        'let context = { validator };\n',
+        'context = { validator, customMergeAllOf };\nisSelect(context, schema, root);',
+      ],
+      ['a global root schema', '', 'root = b;\nisSelect({ validator }, schema, root);'],
+      ['its root schema by a for…of', 'let root;\n', 'for (root of roots) { isSelect({ validator }, schema, root); }'],
+      [
+        'a key of its context',
+        'const context = { validator };\n',
+        'context.customMergeAllOf = merge;\nisSelect(context, schema, root);',
+      ],
+      [
+        'a key of its context, by Object.assign()',
+        'const context = { validator };\n',
+        'Object.assign(context, { customMergeAllOf });\nisSelect(context, schema, root);',
+      ],
+      [
+        'a key of its context, by delete',
+        'const context = { validator, customMergeAllOf };\n',
+        'delete context.customMergeAllOf;\nisSelect(context, schema, root);',
+      ],
+    ])('reports a call as deprecated where %s is reassigned after the holder takes it', (_, before, call) => {
+      const holder = call.includes('(context')
+        ? 'createSchemaUtils(context, root)'
+        : 'createSchemaUtils({ validator }, root)';
+      const source = withHolder('createSchemaUtils, isSelect', holder, call).replace(
+        'const schemaUtils',
+        `${before}const schemaUtils`,
+      );
+      expect(fix(source)).toEqual({ output: source, entries: [DEPRECATED] });
+    });
+
+    it('reports a call with type arguments as deprecated, which the method doesn’t take', () => {
+      const source = withHolder(
+        'createSchemaUtils, retrieveSchema',
+        'createSchemaUtils({ validator }, root)',
+        'retrieveSchema<MyData>({ validator }, schema, root, data);',
+      );
+      expect(fix(source)).toEqual({ output: source, entries: [DEPRECATED] });
+    });
+
+    it('rewrites a half-migrated getDefaultFormState() in one run', () => {
+      const { output, entries } = fix(
+        withHolder(
+          'createSchemaUtils, getDefaultFormState',
+          'createSchemaUtils({ validator }, root)',
+          'getDefaultFormState(validator, { schema, rootSchema: root });',
+        ),
+      );
+      expect(output.trimEnd().split('\n').at(-1)).toBe('schemaUtils.getDefaultFormState(schema);');
+      expect(entries).toEqual([
+        'fixed standalone-schema-functions-deprecated',
+        'fixed get-default-form-state-takes-a-props-object',
+      ]);
+    });
+
+    it('reports a call as deprecated beside a holder held in a `let`', () => {
+      const source = withHolder(
+        'createSchemaUtils, isSelect',
+        'createSchemaUtils({ validator }, root)',
+        'isSelect({ validator }, schema, root);',
+      ).replace('const schemaUtils', 'let schemaUtils');
+      expect(fix(source)).toEqual({ output: source, entries: [DEPRECATED] });
+    });
+
+    it('rewrites a v6 call it can’t match as before, and reports it as deprecated', () => {
+      const source = `${VALIDATOR}${utils('isSelect')}isSelect(validator, schema, root);\n`;
+      expect(fix(source).entries).toEqual(['fixed schema-functions-take-schema-context', DEPRECATED]);
+    });
+
+    it('keeps the import where a call of it is left', () => {
+      const source = withHolder(
+        'createSchemaUtils, isSelect',
+        'createSchemaUtils({ validator }, root)',
+        'isSelect({ validator }, schema, root);\nisSelect({ validator }, schema, other);',
+      );
+      const { output } = fix(source);
+      expect(output).toContain("import { createSchemaUtils, isSelect } from '@rjsf/utils';");
+      expect(output).toContain('schemaUtils.isSelect(schema);\nisSelect({ validator }, schema, other);');
+    });
+
+    it('keeps an import written one name per line so', () => {
+      const source = withHolder(
+        'createSchemaUtils, isSelect',
+        'createSchemaUtils({ validator }, root)',
+        'isSelect({ validator }, schema, root);',
+      ).replace('{ createSchemaUtils, isSelect }', '{\n  createSchemaUtils,\n  isSelect,\n  retrieveSchema,\n}');
+      expect(fix(source).output).toContain("import {\n  createSchemaUtils,\n  retrieveSchema,\n} from '@rjsf/utils';");
+    });
+
+    it('drops every argument of a call written over lines with a trailing comma', () => {
+      const source = withHolder(
+        'createSchemaUtils, sanitizeDataForNewSchema',
+        'createSchemaUtils({ validator }, root)',
+        'sanitizeDataForNewSchema(\n  { validator },\n  root,\n);',
+      );
+      expect(fix(source).output).toContain('schemaUtils.sanitizeDataForNewSchema();\n');
+    });
+
+    it('removes the import where only a method or property key shares its name', () => {
+      const source = withHolder(
+        'createSchemaUtils, isSelect',
+        'createSchemaUtils({ validator }, root)',
+        'isSelect({ validator }, schema, root);\nconst o = { isSelect() {} };\nclass C { isSelect = 1; }',
+      );
+      expect(fix(source).output).toContain("import { createSchemaUtils } from '@rjsf/utils';");
+    });
+
+    it('removes the import declaration that held only the rewritten functions', () => {
+      const source = `${VALIDATOR}import { createSchemaUtils } from '@rjsf/utils';\nimport { isSelect } from '@rjsf/utils';\nconst schemaUtils = createSchemaUtils({ validator }, root);\nisSelect({ validator }, schema, root);\n`;
+      expect(fix(source).output).toBe(
+        `${VALIDATOR}import { createSchemaUtils } from '@rjsf/utils';\nconst schemaUtils = createSchemaUtils({ validator }, root);\nschemaUtils.isSelect(schema);\n`,
+      );
+    });
+  });
+
+  describe('getChakra()', () => {
+    const CHAKRA = "import { getChakra } from '@rjsf/chakra-ui';\nimport { getUiOptions } from '@rjsf/utils';\n";
+
+    it.each([
+      ['getChakra(uiSchema);', 'flagged'],
+      ['getChakra(props.uiSchema);', 'flagged'],
+      ['getChakra({ uiSchema });', 'flagged'],
+      ["getChakra({ 'ui:options': { chakra } });", 'flagged'],
+      ['getChakra(schemaUi);', 'possible'],
+    ])('reports %s, whose argument may be a uiSchema, as %s', (call, status) => {
+      const source = `${CHAKRA}${call}\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [`${status} chakra-ui-get-chakra-takes-options`] });
+    });
+
+    it.each([
+      'getChakra();',
+      'getChakra(options);',
+      'getChakra(props.options);',
+      'getChakra({ chakra: { color: "red" } });',
+      'getChakra(getUiOptions(uiSchema, registry.globalUiOptions));',
+    ])('leaves %s alone, which passes the options', (call) => {
+      const source = `${CHAKRA}${call}\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [] });
+    });
+
+    it('leaves a getChakra() that isn’t the theme’s alone', () => {
+      const source =
+        "import { getChakra } from './chakra';\nimport { getUiOptions } from '@rjsf/utils';\ngetChakra(uiSchema);\n";
+      expect(fix(source)).toEqual({ output: source, entries: [] });
     });
   });
 

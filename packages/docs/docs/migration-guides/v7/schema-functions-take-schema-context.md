@@ -7,6 +7,7 @@ schema: []
 affects: [code]
 related: [get-default-form-state-takes-a-props-object, schema-utils-type-adds-constrains-alike-and-get-filled-default, custom-merge-all-of-applies-in-every-schema-function, utils-default-state-internals-not-exported, standalone-schema-functions-deprecated]
 warning: [create-schema-utils-validator-arg]
+codemod: signatures
 ---
 
 ## Detect

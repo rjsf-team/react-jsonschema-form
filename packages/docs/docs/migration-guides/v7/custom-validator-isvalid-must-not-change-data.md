@@ -6,6 +6,7 @@ uses: [custom-validator]
 schema: []
 affects: [code]
 related: [validator-ajv8-isvalid-validates-a-copy, get-closest-matching-option-always-returns-an-option]
+codemod: flag
 ---
 
 ## Detect

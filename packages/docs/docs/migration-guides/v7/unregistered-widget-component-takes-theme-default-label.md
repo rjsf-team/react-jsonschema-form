@@ -6,6 +6,7 @@ uses: [custom-widgets]
 schema: []
 affects: [appearance, experience, code]
 related: [mantine-custom-widgets-draw-errors-by-their-key, widget-reads-the-presentation-plan]
+codemod: ui-schema
 ---
 
 ## Detect

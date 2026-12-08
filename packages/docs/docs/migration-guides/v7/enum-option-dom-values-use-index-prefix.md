@@ -6,6 +6,7 @@ uses: [ui-schema, markup]
 schema: [enums]
 affects: [code, data]
 related: [enum-option-value-encoder-removed]
+codemod: ui-schema
 ---
 
 ## Detect

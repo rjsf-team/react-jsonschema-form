@@ -6,6 +6,7 @@ uses: [form-props]
 schema: [additional-properties]
 affects: [data]
 related: []
+codemod: form-props
 ---
 
 ## Detect

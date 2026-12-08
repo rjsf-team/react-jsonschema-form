@@ -54,7 +54,18 @@ const { AFFECTS, SCHEMA, USES, packagesForVersion } = require('./vocabulary.js')
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_ID_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 260;
-const FIELDS = ['title', 'description', 'packages', 'uses', 'schema', 'affects', 'deprecated', 'related', 'warning'];
+const FIELDS = [
+  'title',
+  'description',
+  'packages',
+  'uses',
+  'schema',
+  'affects',
+  'deprecated',
+  'related',
+  'warning',
+  'codemod',
+];
 /** Docusaurus shows a frontmatter `title` as written, so Markdown in it would show literally. `_` is let through for
  * identifiers such as `ADDITIONAL_PROPERTY_FLAG`. */
 const TITLE_MARKDOWN = /[`*[<]|(?<!\w)__\S(?:.*?\S)?__(?!\w)/;
@@ -504,6 +515,13 @@ function validateFrontMatterTypes(frontMatter, at, errors) {
   }
   if (frontMatter.deprecated !== undefined && frontMatter.deprecated !== true) {
     errors.push(`${at}: \`deprecated\` is \`true\` or left out.`);
+  }
+  // Only the shape: which transforms exist is the codemod package's to check, so the docs don't depend on it
+  if (
+    frontMatter.codemod !== undefined &&
+    (typeof frontMatter.codemod !== 'string' || frontMatter.codemod.trim() === '')
+  ) {
+    errors.push(`${at}: \`codemod\` names one transform, as a non-empty string, or is left out.`);
   }
 }
 

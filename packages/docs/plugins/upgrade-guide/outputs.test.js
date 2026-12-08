@@ -162,6 +162,14 @@ describe('renderOutputs', () => {
     );
   });
 
+  it('tells agents in llms.txt what an entry’s `codemod` key names', () => {
+    const llms = /** @type {string} */ (files.get('docs/migration-guides/v7/llms.txt'));
+    assert.match(
+      llms,
+      /An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it/,
+    );
+  });
+
   it('tells agents in llms.txt and the combined files to rule entries out by what the project lacks', () => {
     for (const name of ['llms.txt', 'all.md', 'mui.md']) {
       const text = /** @type {string} */ (files.get(`docs/migration-guides/v7/${name}`));

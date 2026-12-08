@@ -6,6 +6,7 @@ uses: [custom-templates]
 schema: [arrays]
 affects: [code, appearance]
 related: [field-template-reads-the-presentation-plan]
+codemod: flag
 ---
 
 ## Detect

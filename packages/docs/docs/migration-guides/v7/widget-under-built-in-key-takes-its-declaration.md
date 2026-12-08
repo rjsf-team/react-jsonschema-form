@@ -6,6 +6,7 @@ uses: [custom-widgets]
 schema: []
 affects: [code, experience, appearance]
 related: [label-and-title-ids-move-to-spans, widget-reads-the-presentation-plan]
+codemod: flag
 ---
 
 ## Detect

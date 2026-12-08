@@ -11,6 +11,7 @@ related:
     widget-under-built-in-key-takes-its-declaration,
     any-of-one-of-field-labelled-once-by-its-template,
   ]
+codemod: flag
 ---
 
 ## Detect

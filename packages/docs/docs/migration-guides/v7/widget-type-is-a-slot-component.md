@@ -6,6 +6,7 @@ uses: [typescript, custom-widgets]
 schema: []
 affects: [code]
 related: [widget-default-props-options-not-merged, templates-read-from-props-are-slot-components]
+codemod: flag
 ---
 
 ## Detect

@@ -6,6 +6,7 @@ uses: [custom-validator, markup]
 schema: []
 affects: [code, experience]
 related: [precompiled-validator-takes-an-options-object]
+codemod: flag
 ---
 
 ## Detect

@@ -6,6 +6,7 @@ uses: [form-ref, form-props]
 schema: [defaults]
 affects: [data]
 related: [cleared-field-takes-a-changed-fields-default]
+codemod: form-props
 ---
 
 ## Detect

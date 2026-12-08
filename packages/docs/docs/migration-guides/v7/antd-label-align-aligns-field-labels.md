@@ -6,6 +6,7 @@ uses: [form-props]
 schema: []
 affects: [appearance]
 related: [antd-object-and-array-headings-start, antd-requires-antd-6-7]
+codemod: form-props
 ---
 
 ## Detect

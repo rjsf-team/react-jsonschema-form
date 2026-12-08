@@ -6,6 +6,7 @@ uses: [custom-fields, markup]
 schema: [type-lists]
 affects: [appearance, code, experience]
 related: [custom-field-rendering-schemafield-gets-default-field, named-custom-field-applies-once-per-data-path]
+codemod: flag
 ---
 
 ## Detect

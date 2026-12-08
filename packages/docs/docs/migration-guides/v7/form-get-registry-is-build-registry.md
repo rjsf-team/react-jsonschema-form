@@ -6,6 +6,7 @@ uses: [custom-fields, custom-widgets, custom-templates]
 schema: []
 affects: [code]
 related: [get-test-registry-moved-to-core-testing, get-default-registry-removed]
+codemod: renames
 ---
 
 ## Detect

@@ -6,6 +6,7 @@ uses: [custom-fields, utils-api]
 schema: []
 affects: [code]
 related: [removed-option-scoring-and-root-schema-utils, root-field-has-no-optional-data-controls]
+codemod: signatures
 ---
 
 ## Detect

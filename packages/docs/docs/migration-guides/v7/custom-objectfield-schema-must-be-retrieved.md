@@ -5,6 +5,7 @@ packages: ['@rjsf/core']
 uses: [custom-fields]
 schema: [refs, defaults, additional-properties]
 affects: [code]
+codemod: flag
 ---
 
 ## Detect

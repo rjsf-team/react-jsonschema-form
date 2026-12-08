@@ -7,6 +7,7 @@ schema: []
 affects: [code]
 deprecated: true
 related: [mantine-requires-mantine-9-6-3]
+codemod: ui-schema
 ---
 
 ## Detect

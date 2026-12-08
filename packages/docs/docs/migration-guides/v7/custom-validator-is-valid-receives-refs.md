@@ -5,6 +5,7 @@ packages: ['@rjsf/utils']
 uses: [custom-validator]
 schema: []
 affects: [code]
+codemod: flag
 ---
 
 ## Detect

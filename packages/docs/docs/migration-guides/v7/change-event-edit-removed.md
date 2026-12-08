@@ -6,6 +6,7 @@ uses: [form-props, typescript]
 schema: []
 affects: [code]
 related: [change-event-members-are-readonly, form-data-type-defaults-to-unknown]
+codemod: flag
 ---
 
 ## Detect

@@ -7,6 +7,7 @@ schema: []
 affects: [code]
 related: [schema-functions-take-schema-context]
 warning: [removed-form-prop]
+codemod: renames
 ---
 
 ## Detect

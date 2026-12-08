@@ -39,6 +39,19 @@ const ENTRIES = readdirSync(GUIDE)
   .filter((name) => name.endsWith('.md'))
   .map((name) => name.slice(0, -'.md'.length));
 
+/** Transforms an entry's `codemod` key may name before they are built; each leaves the list when it lands */
+const PLANNED = new Set(['css-classes', 'field-path', 'flag', 'imports', 'package-json', 'renames', 'ui-schema']);
+
+/** The transform each entry's `codemod` frontmatter key names, for the entries that have one */
+const CODEMOD = new Map(
+  ENTRIES.flatMap((slug) => {
+    const frontMatter = /^---\n([\s\S]*?)\n---$/m.exec(readFileSync(join(GUIDE, `${slug}.md`), 'utf8'))?.[1] ?? '';
+    // YAML takes the name quoted or bare, as the docs plugin does
+    const name = /^codemod: *(['"]?)(.*?)\1 *$/m.exec(frontMatter)?.[2];
+    return name === undefined ? [] : [[slug, name] as const];
+  }),
+);
+
 interface Block {
   slug: string;
   meta: string;
@@ -88,6 +101,24 @@ describe('the upgrade guide’s diff blocks', () => {
     expect(TRIAGED_LIST).toEqual([...TRIAGED].toSorted());
     // An entry that was removed or renamed leaves the list
     expect([...TRIAGED].filter((slug) => !ENTRIES.includes(slug))).toEqual([]);
+  });
+
+  it('names a transform, built or planned, in every `codemod` key', () => {
+    const built = new Set(TRANSFORMS.map(({ name }) => name));
+    expect([...CODEMOD].filter(([, name]) => !built.has(name) && !PLANNED.has(name))).toEqual([]);
+    // A planned transform that is now built leaves the list
+    expect([...PLANNED].filter((name) => built.has(name))).toEqual([]);
+  });
+
+  it('gives an entry a transform is tested against, or that has a marked block, a `codemod` key', () => {
+    expect(
+      TRANSFORMS.flatMap(({ name, guideFixtures }) =>
+        guideFixtures.filter((slug) => CODEMOD.get(slug) !== name).map((slug) => `${slug}: ${name}`),
+      ),
+    ).toEqual([]);
+    expect([
+      ...new Set(blocks.filter(({ meta, slug }) => meta === 'codemod' && !CODEMOD.has(slug)).map(({ slug }) => slug)),
+    ]).toEqual([]);
   });
 
   it('marks a block with `codemod` or nothing', () => {

@@ -6,6 +6,7 @@ uses: [utils-api]
 schema: [any-of-one-of, additional-properties]
 affects: [data]
 related: [ui-required-and-omit-extra-data-read-option-on-screen]
+codemod: signatures
 ---
 
 ## Detect

@@ -6,6 +6,7 @@ uses: [utils-api, custom-fields]
 schema: [refs]
 affects: [code]
 related: [retrieved-schemas-carry-rjsf-provenance-key]
+codemod: flag
 ---
 
 ## Detect

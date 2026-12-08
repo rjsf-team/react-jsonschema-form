@@ -15,6 +15,7 @@ related:
     custom-templates-take-error-state-from-has-errors,
     registry-requires-presentation-and-class-map,
   ]
+codemod: flag
 ---
 
 ## Detect

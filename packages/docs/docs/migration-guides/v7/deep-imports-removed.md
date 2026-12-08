@@ -6,6 +6,7 @@ uses: [tooling, utils-api]
 schema: []
 affects: [setup, code]
 related: [label-is-exported-as-fieldlabel, compile-schema-validators-is-a-subpath, theme-components-have-no-import-path, utils-default-state-internals-not-exported, esm-only-packages]
+codemod: imports
 ---
 
 ## Detect
