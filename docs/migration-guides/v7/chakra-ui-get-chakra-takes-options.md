@@ -6,6 +6,7 @@ uses: [custom-widgets, custom-templates, typescript]
 schema: []
 affects: [code]
 related: [chakra-ui-applies-chakra-option, chakra-ui-chakra-option-takes-style-props-only]
+codemod: signatures
 ---
 
 ## Detect

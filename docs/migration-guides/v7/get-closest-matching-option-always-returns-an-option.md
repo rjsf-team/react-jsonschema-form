@@ -6,6 +6,7 @@ uses: [utils-api]
 schema: [any-of-one-of]
 affects: [code, data]
 related: [selected-option-stays-while-you-type, custom-validator-isvalid-must-not-change-data, closest-matching-option-scores-option-conditions]
+codemod: flag
 ---
 
 ## Detect

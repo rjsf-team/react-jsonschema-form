@@ -6,6 +6,7 @@ uses: [custom-fields, custom-widgets, custom-templates]
 schema: []
 affects: [code]
 related: [get-test-registry-moved-to-core-testing, registry-members-are-read-only]
+codemod: flag
 ---
 
 ## Detect

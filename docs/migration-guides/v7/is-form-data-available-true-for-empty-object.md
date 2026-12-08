@@ -6,6 +6,7 @@ uses: [utils-api]
 schema: []
 affects: [code]
 related: [optional-object-holding-empty-object-renders-open]
+codemod: flag
 ---
 
 ## Detect

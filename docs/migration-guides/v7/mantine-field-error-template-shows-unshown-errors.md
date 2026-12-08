@@ -12,6 +12,7 @@ related:
     mantine-markup-uses-rjsf-ids,
     mantine-custom-widgets-draw-errors-by-their-key,
   ]
+codemod: flag
 ---
 
 ## Detect

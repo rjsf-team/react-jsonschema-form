@@ -6,6 +6,7 @@ uses: [custom-widgets, custom-templates, typescript]
 schema: []
 affects: [code]
 related: [ui-global-options-hold-only-global-options, theme-global-options-use-theme-types]
+codemod: ui-schema
 ---
 
 ## Detect

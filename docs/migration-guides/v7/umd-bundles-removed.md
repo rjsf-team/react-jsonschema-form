@@ -6,6 +6,7 @@ uses: [tooling]
 schema: []
 affects: [setup]
 related: [esm-only-packages]
+codemod: package-json
 ---
 
 ## Detect

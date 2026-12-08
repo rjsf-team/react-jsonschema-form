@@ -6,6 +6,7 @@ uses: [form]
 schema: []
 affects: [setup]
 related: [react-dom-peer-of-core, form-in-hidden-activity-drops-changes]
+codemod: package-json
 ---
 
 ## Detect

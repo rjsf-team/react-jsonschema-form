@@ -6,6 +6,7 @@ uses: [custom-widgets, custom-templates]
 schema: []
 affects: [setup, code]
 related: [deep-imports-removed]
+codemod: imports
 ---
 
 ## Detect

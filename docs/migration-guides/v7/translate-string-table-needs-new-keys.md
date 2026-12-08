@@ -6,6 +6,7 @@ uses: [form-props]
 schema: []
 affects: [experience, code]
 related: [alt-date-parts-named-by-field-label, daisyui-date-picker-trigger-and-popup-markup-changed, shadcn-select-names-its-combobox-and-fills-placeholders, translatable-string-is-a-const-object, number-input-title-tooltip-and-name, forbidden-extra-key-row-shows-error, custom-select-widget-applies-aria-props, required-array-widget-needs-min-items, markdown-needs-markdown-template]
+codemod: form-props
 ---
 
 ## Detect

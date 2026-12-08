@@ -6,6 +6,7 @@ uses: [tooling]
 schema: []
 affects: [setup]
 related: [umd-bundles-removed, deep-imports-removed]
+codemod: imports
 ---
 
 ## Detect

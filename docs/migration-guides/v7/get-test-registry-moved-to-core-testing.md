@@ -6,6 +6,7 @@ uses: [custom-fields, custom-widgets, custom-templates]
 schema: []
 affects: [setup, code]
 related: [form-get-registry-is-build-registry, test-registry-is-frozen]
+codemod: imports
 ---
 
 ## Detect

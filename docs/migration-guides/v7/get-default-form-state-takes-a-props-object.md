@@ -6,6 +6,7 @@ uses: [utils-api]
 schema: []
 affects: [code]
 related: [schema-functions-take-schema-context, standalone-schema-functions-deprecated]
+codemod: signatures
 ---
 
 ## Detect

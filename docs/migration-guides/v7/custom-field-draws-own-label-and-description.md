@@ -11,6 +11,7 @@ related:
     widget-reads-the-presentation-plan,
     mantine-field-error-template-shows-unshown-errors,
   ]
+codemod: ui-schema
 ---
 
 ## Detect

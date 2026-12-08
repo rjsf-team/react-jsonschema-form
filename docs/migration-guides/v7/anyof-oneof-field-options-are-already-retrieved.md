@@ -6,6 +6,7 @@ uses: [custom-fields]
 schema: [any-of-one-of]
 affects: [code]
 related: [custom-layout-multi-schema-field-renders-only-the-selector]
+codemod: flag
 ---
 
 ## Detect

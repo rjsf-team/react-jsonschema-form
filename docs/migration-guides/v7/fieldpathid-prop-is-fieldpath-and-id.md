@@ -6,6 +6,7 @@ uses: [custom-fields, custom-templates, typescript]
 schema: []
 affects: [code]
 related: [tofieldpathid-and-usedeepcomparememo-removed, change-event-has-no-fieldpathid, ids-cant-collide-or-split-an-id-list, onchange-error-schema-is-the-field-own-errors]
+codemod: field-path
 ---
 
 ## Detect

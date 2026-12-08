@@ -2,7 +2,7 @@
 
 > Every v7 breaking change of every package. 401 entries.
 
-First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
+First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
 ## Installation and build
 
@@ -14,6 +14,7 @@ Update dependencies, peer versions, Node and React, and any CSS or subpath impor
 - uses: `form`
 - schema: `any`
 - affects: `setup`
+- codemod: `package-json`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/antd-requires-antd-6-7.md
 
 `@rjsf/antd` no longer supports `antd` 5, and earlier 6.x releases crash or misread `labelAlign`. Upgrade `antd` to 6.7 or later.
@@ -92,6 +93,7 @@ A layout grid written for the Bootstrap 3 grid keeps its `className: 'row'` and 
 - uses: `tooling`
 - schema: `any`
 - affects: `setup`
+- codemod: `package-json`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/chakra-ui-drops-chakra-react-select-peer.md
 
 `@rjsf/chakra-ui` no longer lists `chakra-react-select` as a peer dependency, since its `SelectWidget` now uses Chakra's own `Select`. Drop the package if you installed it only for RJSF, or declare it directly if your code imports it.
@@ -155,6 +157,7 @@ If your own code uses it, keep it and declare it as a direct dependency of your 
 - uses: `custom-validator`
 - schema: `any`
 - affects: `setup`
+- codemod: `imports`
 - related: [deep-imports-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/deep-imports-removed.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/compile-schema-validators-is-a-subpath.md
 
@@ -259,6 +262,7 @@ The CSS build succeeds, and primary and secondary buttons show your daisyUI them
 - uses: `tooling`, `utils-api`
 - schema: `any`
 - affects: `setup`, `code`
+- codemod: `imports`
 - related: [label-is-exported-as-fieldlabel](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/label-is-exported-as-fieldlabel.md), [compile-schema-validators-is-a-subpath](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/compile-schema-validators-is-a-subpath.md), [theme-components-have-no-import-path](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/theme-components-have-no-import-path.md), [utils-default-state-internals-not-exported](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/utils-default-state-internals-not-exported.md), [esm-only-packages](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/esm-only-packages.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/deep-imports-removed.md
 
@@ -312,6 +316,7 @@ These have no import path any more:
 - uses: `tooling`
 - schema: `any`
 - affects: `setup`
+- codemod: `imports`
 - related: [umd-bundles-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/umd-bundles-removed.md), [deep-imports-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/deep-imports-removed.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/esm-only-packages.md
 
@@ -348,6 +353,7 @@ Deep imports through `lib/` don't resolve either, see [imports from a package's 
 - uses: `custom-fields`, `custom-widgets`, `custom-templates`
 - schema: `any`
 - affects: `setup`, `code`
+- codemod: `imports`
 - related: [form-get-registry-is-build-registry](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-get-registry-is-build-registry.md), [test-registry-is-frozen](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/test-registry-is-frozen.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-test-registry-moved-to-core-testing.md
 
@@ -388,6 +394,7 @@ The registry it returns is frozen, see [the registry from getTestRegistry is fro
 - uses: `form`
 - schema: `any`
 - affects: `setup`
+- codemod: `package-json`
 - related: [mantine-grid-gutter-is-gap](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-grid-gutter-is-gap.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-requires-mantine-9-6-3.md
 
@@ -412,6 +419,7 @@ Upgrade your Mantine packages to 9.6.3 or later, and React to 19.2 or later. Man
 - uses: `ui-schema`
 - schema: `any`
 - affects: `setup`, `appearance`
+- codemod: `ui-schema`
 - related: [rich-description-test-ids-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/rich-description-test-ids-removed.md), [file-info-is-plain-text](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/file-info-is-plain-text.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/markdown-needs-markdown-template.md
 
@@ -453,6 +461,7 @@ Install `markdown-to-jsx` and register the template:
 - uses: `form`
 - schema: `any`
 - affects: `setup`
+- codemod: `package-json`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mui-requires-material-9.md
 
 `@rjsf/mui` no longer supports `@mui/material` and `@mui/icons-material` 7. Upgrade both to version 9.
@@ -482,6 +491,7 @@ Upgrade both packages to version 9:
 - uses: `tooling`
 - schema: `any`
 - affects: `setup`
+- codemod: `package-json`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/node-22-18-or-later-required.md
 
 Version 7 supports only Node `^22.18.0 || ^24.11.0 || >=26.0.0`, dropping Node 20, 23, 25 and 24 before 24.11.0. Move your install, build and test environments to a supported release.
@@ -510,6 +520,7 @@ Version 7 supports only the active Node.js LTS lines: `^22.18.0 || ^24.11.0 || >
 - uses: `custom-validator`, `tooling`
 - schema: `any`
 - affects: `setup`, `code`
+- codemod: `renames`
 - related: [validator-ata-precompiled-documents-inline-their-refs](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/validator-ata-precompiled-documents-inline-their-refs.md), [custom-validator-is-valid-receives-refs](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-validator-is-valid-receives-refs.md), [compile-schema-validators-is-a-subpath](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/compile-schema-validators-is-a-subpath.md), [utils-exports-only-what-rjsf-packages-use](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/utils-exports-only-what-rjsf-packages-use.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/precompiled-validator-code-must-be-regenerated.md
 
@@ -562,6 +573,7 @@ An option your `customMergeAllOf` rewrites can't be precompiled, as in 6.11.0. V
 - uses: `form`
 - schema: `any`
 - affects: `setup`
+- codemod: `imports`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/primereact-theme-removed.md
 
 `@rjsf/primereact` has no v7 release because PrimeReact 11 requires a paid subscription. Switch to another theme, or port the v6 theme into your own code.
@@ -588,6 +600,7 @@ Pick another theme and replace the dependency and its imports. If you have a Pri
 - uses: `form`
 - schema: `any`
 - affects: `setup`
+- codemod: `package-json`
 - related: [react-dom-peer-of-core](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/react-dom-peer-of-core.md), [form-in-hidden-activity-drops-changes](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-in-hidden-activity-drops-changes.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/react-19-2-required.md
 
@@ -617,6 +630,7 @@ RJSF is no longer actively supporting React versions below 19.2. React 19 is off
 - uses: `tooling`
 - schema: `any`
 - affects: `setup`
+- codemod: `package-json`
 - related: [react-19-2-required](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/react-19-2-required.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/react-dom-peer-of-core.md
 
@@ -646,6 +660,7 @@ RJSF is no longer actively supporting React versions below 19.2. React 19 is off
 - uses: `form`
 - schema: `any`
 - affects: `setup`, `code`
+- codemod: `imports`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/semantic-ui-theme-removed.md
 
 `@rjsf/semantic-ui` has no v7 release because Semantic UI React does not support React 19 and is unmaintained. Switch to another theme.
@@ -670,6 +685,7 @@ Pick another theme and replace the dependency and its imports.
 - uses: `tooling`, `markup`
 - schema: `any`
 - affects: `setup`, `appearance`
+- codemod: `imports`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/shadcn-prebuilt-stylesheets-removed.md
 
 The prebuilt `dist/<theme>.css` stylesheets of `@rjsf/shadcn` are gone, and the theme is now styled by your app's Tailwind build. Add `@source` for `node_modules/@rjsf/shadcn/lib` to your Tailwind CSS and take colors from your shadcn setup.
@@ -706,6 +722,7 @@ If you imported a prebuilt theme for its colors, generate the same variables wit
 - uses: `tooling`
 - schema: `any`
 - affects: `setup`
+- codemod: `package-json`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/snapshot-tests-no-longer-requires-jest-dom.md
 
 `@rjsf/snapshot-tests` no longer lists `@testing-library/jest-dom` as a peer dependency, so npm no longer installs it for you. If your tests use jest-dom matchers, declare it as a direct dev dependency.
@@ -735,6 +752,7 @@ If you imported a prebuilt theme for its colors, generate the same variables wit
 - uses: `custom-widgets`, `custom-templates`
 - schema: `any`
 - affects: `setup`, `code`
+- codemod: `imports`
 - related: [deep-imports-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/deep-imports-removed.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/theme-components-have-no-import-path.md
 
@@ -769,6 +787,7 @@ Inside a custom field, widget or template, use `registry.widgets` or `registry.t
 - uses: `typescript`
 - schema: `any`
 - affects: `setup`
+- codemod: `package-json`
 - related: [on-submit-event-is-a-submit-event](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/on-submit-event-is-a-submit-event.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/types-react-19-2-18-required.md
 
@@ -798,6 +817,7 @@ Inside a custom field, widget or template, use `registry.widgets` or `registry.t
 - uses: `tooling`
 - schema: `any`
 - affects: `setup`
+- codemod: `package-json`
 - related: [esm-only-packages](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/esm-only-packages.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/umd-bundles-removed.md
 
@@ -831,6 +851,7 @@ Or install the packages and build your page with a bundler.
 - uses: `utils-api`
 - schema: `any`
 - affects: `setup`, `code`
+- codemod: `imports`
 - related: [deep-imports-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/deep-imports-removed.md), [standalone-schema-functions-deprecated](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/standalone-schema-functions-deprecated.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/utils-default-state-internals-not-exported.md
 
@@ -863,6 +884,7 @@ Still works in this version; goes in a later major version.
 - schema: `any-of-one-of`, `enums`, `defaults`
 - affects: `code`, `data`
 - deprecated: `true`
+- codemod: `form-props`
 - related: [list-of-choices-with-no-default-starts-empty](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/list-of-choices-with-no-default-starts-empty.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/const-as-defaults-skip-one-of-deprecated.md
 
@@ -895,6 +917,7 @@ Remove it, unless the form relies on it leaving out a `oneOf` of one constant, o
 - schema: `any`
 - affects: `code`
 - deprecated: `true`
+- codemod: `flag`
 - related: [field-template-reads-the-presentation-plan](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-template-reads-the-presentation-plan.md), [widget-reads-the-presentation-plan](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/widget-reads-the-presentation-plan.md), [custom-field-draws-own-label-and-description](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-field-draws-own-label-and-description.md), [custom-widget-error-state-from-has-widget-errors](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-widget-error-state-from-has-widget-errors.md), [custom-templates-take-error-state-from-has-errors](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-templates-take-error-state-from-has-errors.md), [registry-requires-presentation-and-class-map](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/registry-requires-presentation-and-class-map.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/display-label-raw-errors-hide-label-deprecated.md
 
@@ -945,6 +968,7 @@ How a widget or template takes its error state from the plan is in [A custom wid
 - schema: `any`
 - affects: `code`
 - deprecated: `true`
+- codemod: `ui-schema`
 - related: [mantine-requires-mantine-9-6-3](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-requires-mantine-9-6-3.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-grid-gutter-is-gap.md
 
@@ -975,6 +999,7 @@ Mantine 9 renamed `Grid`'s `gutter` prop to `gap`, and `GridTemplate` maps `gutt
 - schema: `any`
 - affects: `code`
 - deprecated: `true`
+- codemod: `signatures`
 - related: [schema-functions-take-schema-context](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-functions-take-schema-context.md), [get-default-form-state-takes-a-props-object](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-default-form-state-takes-a-props-object.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/standalone-schema-functions-deprecated.md
 
@@ -1012,6 +1037,18 @@ Outside a form, create the `SchemaUtilsType` with `createSchemaUtils()`, once fo
 +const schemaUtils = createSchemaUtils(context, rootSchema);
 +const retrieved = schemaUtils.retrieveSchema(schema, formData);
 +const defaults = schemaUtils.getDefaultFormState(schema, formData, false, undefined, uiSchema);
+```
+
+Where a `SchemaUtilsType` that `createSchemaUtils()` made from the same `SchemaContext` and root schema is already in scope, call its method.
+
+```diff codemod
+-import { createSchemaUtils, retrieveSchema } from '@rjsf/utils';
++import { createSchemaUtils } from '@rjsf/utils';
+
+ const context = { validator };
+ const schemaUtils = createSchemaUtils(context, rootSchema);
+-const retrieved = retrieveSchema(context, schema, rootSchema, formData);
++const retrieved = schemaUtils.retrieveSchema(schema, formData);
 ```
 
 Every method keeps the function's other parameters in the function's order. `getDefaultFormState()` is the exception: the function takes them as one props object, and the method takes them one by one, as `schema`, `formData`, `includeUndefinedValues`, `initialDefaultsGenerated`, `uiSchema`, `uiSchemaDefinitions` and `fieldState`.
@@ -1174,6 +1211,7 @@ const onChangeOverride = (event: ChangeEvent<HTMLInputElement>) => setSomething(
 - uses: `custom-fields`
 - schema: `any-of-one-of`
 - affects: `code`
+- codemod: `flag`
 - related: [custom-layout-multi-schema-field-renders-only-the-selector](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-layout-multi-schema-field-renders-only-the-selector.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/anyof-oneof-field-options-are-already-retrieved.md
 
@@ -1236,6 +1274,7 @@ Leave `ui:orderable` on and leave the arrows out of your own `ArrayFieldItemButt
 - uses: `custom-templates`
 - schema: `arrays`
 - affects: `code`, `appearance`
+- codemod: `flag`
 - related: [field-template-reads-the-presentation-plan](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-template-reads-the-presentation-plan.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/array-field-item-display-label-follows-plan.md
 
@@ -1352,6 +1391,7 @@ An SVG element's event, such as the `MouseEvent<SVGSVGElement>` of an icon's own
 - uses: `custom-templates`, `typescript`
 - schema: `arrays`
 - affects: `code`
+- codemod: `flag`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/array-item-templates-lose-total-items.md
 
 `ArrayFieldItemTemplate` and `ArrayFieldItemButtonsTemplate` used to get the number of items as `totalItems`, and no longer do. Tell the last item by `buttonsProps.hasMoveDown`, or pass the count from a custom `ArrayFieldTemplate`.
@@ -1726,6 +1766,7 @@ Set such props on your own widget or template instead.
 - uses: `custom-widgets`, `custom-templates`, `typescript`
 - schema: `any`
 - affects: `code`
+- codemod: `signatures`
 - related: [chakra-ui-applies-chakra-option](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/chakra-ui-applies-chakra-option.md), [chakra-ui-chakra-option-takes-style-props-only](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/chakra-ui-chakra-option-takes-style-props-only.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/chakra-ui-get-chakra-takes-options.md
 
@@ -1806,6 +1847,7 @@ A `FormRef` stand-in needs a `getStatus()` method that returns `{ dirty, dirtyFi
 - uses: `form-props`, `typescript`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - related: [change-event-members-are-readonly](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/change-event-members-are-readonly.md), [form-data-type-defaults-to-unknown](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-data-type-defaults-to-unknown.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/change-event-edit-removed.md
 
@@ -1874,6 +1916,7 @@ A write at the root itself can empty an object root: `setFieldValue('', undefine
 - uses: `form-props`
 - schema: `any`
 - affects: `code`
+- codemod: `field-path`
 - related: [fieldpathid-prop-is-fieldpath-and-id](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/fieldpathid-prop-is-fieldpath-and-id.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/change-event-has-no-fieldpathid.md
 
@@ -2014,6 +2057,7 @@ The props are read-only, not deeply immutable. The objects behind them are share
 - uses: `custom-fields`
 - schema: `any-of-one-of`
 - affects: `code`
+- codemod: `flag`
 - related: [selected-option-stays-while-you-type](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/selected-option-stays-while-you-type.md), [anyof-oneof-field-options-are-already-retrieved](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/anyof-oneof-field-options-are-already-retrieved.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-anyof-oneof-field-uses-option-selection.md
 
@@ -2048,6 +2092,7 @@ The `options` it receives are already retrieved; see [AnyOfField and OneOfField 
 - uses: `custom-fields`
 - schema: `arrays`
 - affects: `code`, `experience`
+- codemod: `flag`
 - related: [array-field-no-longer-passes-error-schema-on-item-moves](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/array-field-no-longer-passes-error-schema-on-item-moves.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-array-schema-field-raw-errors-are-the-item-errors.md
 
@@ -2092,6 +2137,7 @@ Nothing warns about the change.
 - uses: `custom-templates`, `custom-theme`
 - schema: `numbers`
 - affects: `code`, `experience`
+- codemod: `flag`
 - related: [number-fields-render-text-input](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/number-fields-render-text-input.md), [number-input-title-tooltip-and-name](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/number-input-title-tooltip-and-name.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-base-input-template-forwards-input-mode-and-pattern.md
 
@@ -2125,6 +2171,7 @@ Nothing warns about the change.
 - uses: `custom-fields`
 - schema: `any`
 - affects: `code`, `appearance`
+- codemod: `ui-schema`
 - related: [display-label-raw-errors-hide-label-deprecated](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/display-label-raw-errors-hide-label-deprecated.md), [widget-reads-the-presentation-plan](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/widget-reads-the-presentation-plan.md), [mantine-field-error-template-shows-unshown-errors](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-field-error-template-shows-unshown-errors.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-field-draws-own-label-and-description.md
 
@@ -2181,6 +2228,7 @@ One that renders `SchemaField` under its own `id` leaves the label and descripti
 - schema: `any`
 - affects: `code`
 - warning: `form-data-not-passed-through`
+- codemod: `flag`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-field-passes-form-data-to-array-object-field.md
 
 `ArrayField` and `ObjectField` now add, remove, rename and reorder by reading the form value at their `fieldPath`, so a transformed `formData` breaks them. Pass `formData` through unchanged, or render a part at its own `fieldPath` or through `SchemaField`.
@@ -2213,6 +2261,7 @@ The same goes for a field that hands it part of its own data under its own `fiel
 - uses: `custom-fields`
 - schema: `any`
 - affects: `code`, `appearance`
+- codemod: `flag`
 - related: [custom-templates-take-error-state-from-has-errors](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-templates-take-error-state-from-has-errors.md), [layout-grid-discriminated-cell-renders-a-field-wrapper](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/layout-grid-discriminated-cell-renders-a-field-wrapper.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-field-rendering-field-template-passes-has-errors.md
 
@@ -2254,6 +2303,7 @@ A `ui:field` component that renders `SchemaField` for its own data and hands it 
 - uses: `custom-fields`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - related: [named-custom-field-applies-once-per-data-path](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/named-custom-field-applies-once-per-data-path.md), [custom-field-fallbackfield-value-field-draws-label](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-field-fallbackfield-value-field-draws-label.md), [custom-field-draws-own-label-and-description](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-field-draws-own-label-and-description.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-field-rendering-schemafield-gets-default-field.md
 
@@ -2290,6 +2340,7 @@ Each `Form` starts with no field named, so a `Form` rendered inside a custom fie
 - uses: `custom-templates`
 - schema: `additional-properties`
 - affects: `code`
+- codemod: `flag`
 - related: [property-names-enum-key-renders-as-a-dropdown](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/property-names-enum-key-renders-as-a-dropdown.md), [custom-templates-take-error-state-from-has-errors](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-templates-take-error-state-from-has-errors.md), [field-template-props-requires-key-name](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-template-props-requires-key-name.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-field-template-forwards-property-names-enum.md
 
@@ -2346,6 +2397,7 @@ A custom `WrapIfAdditionalTemplate` hands the prop to the new `AdditionalPropert
 - uses: `custom-widgets`, `custom-templates`, `typescript`
 - schema: `any`
 - affects: `code`
+- codemod: `ui-schema`
 - related: [ui-global-options-hold-only-global-options](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-global-options-hold-only-global-options.md), [theme-global-options-use-theme-types](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/theme-global-options-use-theme-types.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-global-options-declare-global-ui-options-keys.md
 
@@ -2391,6 +2443,7 @@ A custom component hands [`getUiOptions()`](https://rjsf-team.github.io/react-js
 - uses: `custom-templates`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-grid-template-receives-field-id.md
 
 `LayoutGridField` now passes every `GridTemplate` a `fieldId`, and a row's `span` no longer reaches it. Take `fieldId` off the props a custom `GridTemplate` spreads onto an element.
@@ -2428,6 +2481,7 @@ A row's `span` only ever sized a column, so `LayoutGridField` now warns about it
 - uses: `custom-fields`
 - schema: `any-of-one-of`
 - affects: `code`
+- codemod: `flag`
 - related: [layout-grid-discriminated-cell-renders-a-field-wrapper](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/layout-grid-discriminated-cell-renders-a-field-wrapper.md), [anyof-oneof-field-options-are-already-retrieved](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/anyof-oneof-field-options-are-already-retrieved.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-layout-multi-schema-field-renders-only-the-selector.md
 
@@ -2466,6 +2520,7 @@ Named outside a grid, `LayoutMultiSchemaField` no longer throws. Without `ui:fie
 - uses: `custom-fields`
 - schema: `refs`, `defaults`, `additional-properties`
 - affects: `code`
+- codemod: `flag`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-objectfield-schema-must-be-retrieved.md
 
 `ObjectField` used to retrieve its schema again for the data, and now renders the schema it is handed as it stands. A custom field that hands it a schema it didn't get from `SchemaField` retrieves it first with `registry.schemaUtils.retrieveSchema()`.
@@ -2530,6 +2585,7 @@ Where no element has a field's id, focus-on-error focuses the first input or but
 - uses: `custom-widgets`, `custom-fields`
 - schema: `dates`, `enums`
 - affects: `code`, `experience`
+- codemod: `flag`
 - related: [alt-date-parts-named-by-field-label](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/alt-date-parts-named-by-field-label.md), [presentation-declares-description-order](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/presentation-declares-description-order.md), [alt-date-unset-part-is-undefined](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/alt-date-unset-part-is-undefined.md), [widget-reads-the-presentation-plan](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/widget-reads-the-presentation-plan.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-select-widget-applies-aria-props.md
 
@@ -2633,6 +2689,7 @@ A template written inline takes `never` from the same entry, so annotate its `pr
 - uses: `custom-templates`
 - schema: `additional-properties`
 - affects: `code`
+- codemod: `flag`
 - related: [forbidden-extra-key-row-shows-error](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/forbidden-extra-key-row-shows-error.md), [custom-templates-take-error-state-from-has-errors](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-templates-take-error-state-from-has-errors.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-templates-forward-key-not-allowed.md
 
@@ -2677,6 +2734,7 @@ A custom `WrapIfAdditionalTemplate` that spreads the rest of its props leaves `k
 - uses: `custom-templates`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - related: [custom-widget-error-state-from-has-widget-errors](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-widget-error-state-from-has-widget-errors.md), [field-template-props-requires-key-name](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-template-props-requires-key-name.md), [custom-field-rendering-field-template-passes-has-errors](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-field-rendering-field-template-passes-has-errors.md), [layout-grid-discriminated-cell-renders-a-field-wrapper](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/layout-grid-discriminated-cell-renders-a-field-wrapper.md), [field-template-reads-the-presentation-plan](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-template-reads-the-presentation-plan.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-templates-take-error-state-from-has-errors.md
 
@@ -2722,6 +2780,7 @@ A discriminated layout grid cell's template is now handed `classNames` and `styl
 - uses: `custom-validator`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-validator-is-valid-receives-refs.md
 
 `isValid()` used to receive a copy of each condition or option, and now receives a `$ref` such as `{ $ref: '#/if' }` into the `rootSchema` passed beside it. Resolve that `$ref` against `rootSchema`, as `rootSchemaIdOf()` and `withRootIdRefPrefix()` do.
@@ -2776,6 +2835,7 @@ isValid(schema, formData, rootSchema) {
 - uses: `custom-validator`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - related: [validator-ajv8-isvalid-validates-a-copy](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/validator-ajv8-isvalid-validates-a-copy.md), [get-closest-matching-option-always-returns-an-option](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-closest-matching-option-always-returns-an-option.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-validator-isvalid-must-not-change-data.md
 
@@ -2809,6 +2869,7 @@ isValid(schema, formData, rootSchema) {
 - uses: `custom-widgets`, `custom-theme`
 - schema: `any`
 - affects: `code`, `appearance`
+- codemod: `flag`
 - related: [ui-hide-error-suppresses-theme-error-styling](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-hide-error-suppresses-theme-error-styling.md), [custom-templates-take-error-state-from-has-errors](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-templates-take-error-state-from-has-errors.md), [display-label-raw-errors-hide-label-deprecated](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/display-label-raw-errors-hide-label-deprecated.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-widget-error-state-from-has-widget-errors.md
 
@@ -2842,6 +2903,7 @@ Because `hasWidgetErrors()` follows the plan's `aria-invalid`, an `anyOf`/`oneOf
 - uses: `custom-templates`
 - schema: `additional-properties`
 - affects: `code`
+- codemod: `flag`
 - related: [field-template-props-requires-key-name](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-template-props-requires-key-name.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-wrap-if-additional-template-reads-key-name.md
 
@@ -2980,6 +3042,7 @@ Your group widget is found by `getByRole('radiogroup', { name })` or `getByRole(
 - uses: `custom-theme`
 - schema: `any`
 - affects: `code`, `setup`
+- codemod: `flag`
 - related: [daisyui-use-theme-reads-the-stored-theme](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-use-theme-reads-the-stored-theme.md), [deep-imports-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/deep-imports-removed.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-theme-context-removed.md
 
@@ -3057,6 +3120,7 @@ A field with a `ui:style`, plain or an additional property, shows that style on 
 - uses: `ui-schema`, `markup`
 - schema: `enums`
 - affects: `code`, `data`
+- codemod: `ui-schema`
 - related: [enum-option-value-encoder-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/enum-option-value-encoder-removed.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/enum-option-dom-values-use-index-prefix.md
 
@@ -3091,6 +3155,7 @@ Update code that parses these DOM values itself to expect the prefix, or decode 
 - uses: `custom-widgets`, `utils-api`
 - schema: `enums`
 - affects: `code`, `data`
+- codemod: `flag`
 - related: [enum-option-value-encoder-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/enum-option-value-encoder-removed.md), [enum-option-value-is-unknown](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/enum-option-value-is-unknown.md), [enum-option-dom-values-use-index-prefix](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/enum-option-dom-values-use-index-prefix.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/enum-option-helpers-match-options-by-encoded-value.md
 
@@ -3133,6 +3198,7 @@ A single-select widget of your own that checks selection passes `false`:
 - uses: `custom-widgets`, `utils-api`
 - schema: `enums`
 - affects: `code`
+- codemod: `flag`
 - related: [enum-option-dom-values-use-index-prefix](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/enum-option-dom-values-use-index-prefix.md), [enum-option-value-is-unknown](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/enum-option-value-is-unknown.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/enum-option-value-encoder-removed.md
 
@@ -3303,6 +3369,7 @@ A typed error schema has to key the items by index too; see [A typed ErrorSchema
 - schema: `any`
 - affects: `code`
 - warning: `removed-form-prop`
+- codemod: `form-props`
 - related: [form-props-need-stable-references](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-props-need-stable-references.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/experimental-component-update-strategy-removed.md
 
@@ -3345,6 +3412,7 @@ A typed error schema has to key the items by index too; see [A typed ErrorSchema
 - schema: `any`
 - affects: `code`
 - warning: `removed-form-prop`
+- codemod: `renames`
 - related: [schema-functions-take-schema-context](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-functions-take-schema-context.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/experimental-prefix-dropped.md
 
@@ -3467,6 +3535,7 @@ A `FieldTemplate` that forwards props one by one also forwards `hasErrors` ([Cus
 - uses: `custom-templates`, `typescript`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-template-raw-help-can-be-an-element.md
 
 `rawHelp` used to be a `string` and `undefined` for an element `ui:help`; it is now `string | ReactElement`. Narrow it before using it as a string, and destructure it out before spreading props onto a DOM node.
@@ -3498,6 +3567,7 @@ Destructure `rawHelp` out of the props you spread onto a DOM node. React warns a
 - uses: `custom-templates`
 - schema: `any`
 - affects: `code`, `appearance`
+- codemod: `flag`
 - related: [display-label-raw-errors-hide-label-deprecated](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/display-label-raw-errors-hide-label-deprecated.md), [array-field-item-display-label-follows-plan](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/array-field-item-display-label-follows-plan.md), [required-array-widget-needs-min-items](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/required-array-widget-needs-min-items.md), [any-of-one-of-field-labelled-once-by-its-template](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/any-of-one-of-field-labelled-once-by-its-template.md), [label-and-title-ids-move-to-spans](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/label-and-title-ids-move-to-spans.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-template-reads-the-presentation-plan.md
 
@@ -3558,6 +3628,7 @@ A template drawing the label gives it the `for` that [`templateLabelFor()`](http
 - uses: `custom-fields`, `custom-templates`, `typescript`
 - schema: `any`
 - affects: `code`
+- codemod: `field-path`
 - related: [tofieldpathid-and-usedeepcomparememo-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/tofieldpathid-and-usedeepcomparememo-removed.md), [change-event-has-no-fieldpathid](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/change-event-has-no-fieldpathid.md), [ids-cant-collide-or-split-an-id-list](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ids-cant-collide-or-split-an-id-list.md), [onchange-error-schema-is-the-field-own-errors](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/onchange-error-schema-is-the-field-own-errors.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/fieldpathid-prop-is-fieldpath-and-id.md
 
@@ -3614,6 +3685,7 @@ Drop the `childFieldPathId` prop you passed to `ObjectField` or `ArrayField`. Th
 - uses: `utils-api`
 - schema: `any-of-one-of`
 - affects: `code`
+- codemod: `flag`
 - related: [schema-functions-take-schema-context](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-functions-take-schema-context.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/find-selected-option-returns-closest-option.md
 
@@ -3818,6 +3890,7 @@ The type checker reports no `is of type 'unknown'` error on form data. Nothing c
 - uses: `custom-fields`, `custom-widgets`, `custom-templates`
 - schema: `any`
 - affects: `code`
+- codemod: `renames`
 - related: [get-test-registry-moved-to-core-testing](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-test-registry-moved-to-core-testing.md), [get-default-registry-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-default-registry-removed.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-get-registry-is-build-registry.md
 
@@ -3855,6 +3928,7 @@ To build a registry for a test, use `getTestRegistry()` from `@rjsf/core/testing
 - uses: `form-ref`
 - schema: `any`
 - affects: `code`
+- codemod: `form-props`
 - related: [omit-extra-data-submit-keeps-the-omitted-data](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/omit-extra-data-submit-keeps-the-omitted-data.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-omit-extra-data-method-removed.md
 
@@ -3920,6 +3994,7 @@ A changed prop now takes effect at once, where v6 ignored it until another prop 
 - uses: `form-ref`, `typescript`
 - schema: `any`
 - affects: `code`
+- codemod: `form-props`
 - related: [reset-goes-back-to-the-seed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/reset-goes-back-to-the-seed.md), [form-ref-validate-takes-only-the-data](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-ref-validate-takes-only-the-data.md), [form-ref-needs-form-data-type](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-ref-needs-form-data-type.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-ref-is-a-formref-handle.md
 
@@ -4018,6 +4093,7 @@ If your ref is still typed as the `Form` class, or reads other members through i
 - uses: `form-ref`
 - schema: `any`
 - affects: `code`
+- codemod: `form-props`
 - related: [form-ref-is-a-formref-handle](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-ref-is-a-formref-handle.md), [schema-functions-take-schema-context](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-functions-take-schema-context.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-ref-validate-takes-only-the-data.md
 
@@ -4057,6 +4133,7 @@ To hand `customValidate` the same defaults the form would, pass the trailing `ge
 - schema: `any`
 - affects: `code`
 - warning: `form-data-both-seeds`
+- codemod: `form-props`
 - related: [form-data-shows-each-new-value-you-pass](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-data-shows-each-new-value-you-pass.md), [refuse-or-rewrite-edits-in-transform-change](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md), [defaults-are-filled-in-without-onchange](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/defaults-are-filled-in-without-onchange.md), [reset-goes-back-to-the-seed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/reset-goes-back-to-the-seed.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-takes-initial-form-data-or-form-data.md
 
@@ -4187,6 +4264,7 @@ A value of an `interface` type no longer fits a `GenericObjectType`, such as the
 - uses: `typescript`
 - schema: `any`
 - affects: `code`
+- codemod: `renames`
 - related: [generic-object-type-values-are-unknown](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/generic-object-type-values-are-unknown.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/generic-symbol-object-type-removed.md
 
@@ -4220,6 +4298,7 @@ A value of an `interface` type no longer fits a `GenericObjectType`, such as the
 - uses: `utils-api`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - related: [error-property-writes-dotted-keys-in-brackets](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/error-property-writes-dotted-keys-in-brackets.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-changed-fields-deep-paths-bracket-dotted-keys.md
 
@@ -4259,6 +4338,7 @@ Split a deep path with [`propertyToPath()`](https://rjsf-team.github.io/react-js
 - uses: `utils-api`
 - schema: `any-of-one-of`
 - affects: `code`, `data`
+- codemod: `flag`
 - related: [selected-option-stays-while-you-type](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/selected-option-stays-while-you-type.md), [custom-validator-isvalid-must-not-change-data](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-validator-isvalid-must-not-change-data.md), [closest-matching-option-scores-option-conditions](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/closest-matching-option-scores-option-conditions.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-closest-matching-option-always-returns-an-option.md
 
@@ -4296,6 +4376,7 @@ Within one call, a pick is reused without looking at the data again, so a valida
 - uses: `utils-api`
 - schema: `any`
 - affects: `code`
+- codemod: `signatures`
 - related: [schema-functions-take-schema-context](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-functions-take-schema-context.md), [standalone-schema-functions-deprecated](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/standalone-schema-functions-deprecated.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-default-form-state-takes-a-props-object.md
 
@@ -4331,6 +4412,7 @@ The type checker accepts the call, and it returns the same defaults as before.
 - uses: `custom-fields`, `custom-widgets`, `custom-templates`
 - schema: `any`
 - affects: `code`
+- codemod: `renames`
 - related: [form-get-registry-is-build-registry](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-get-registry-is-build-registry.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-default-registry-removed.md
 
@@ -4425,6 +4507,7 @@ A `$ref` the rewrite left as written, because a validator would resolve the rewr
 - uses: `custom-widgets`, `custom-templates`, `utils-api`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - related: [ui-options-field-and-reserved-keys-move-out](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-options-field-and-reserved-keys-move-out.md), [ui-global-options-hold-only-global-options](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-global-options-hold-only-global-options.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-ui-options-returns-field-options-alone.md
 
@@ -4522,6 +4605,7 @@ A custom `GridTemplate` is also handed a `fieldId` it must take off before sprea
 - schema: `any`
 - affects: `code`
 - warning: `removed-form-prop`
+- codemod: `form-props`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/internal-form-wrapper-removed.md
 
 The private `_internalFormWrapper` prop of `Form` and its `ThemeProps` entry are removed. Use the public `tagName` prop to render another element in place of the form element.
@@ -4558,6 +4642,7 @@ The prop existed so `@rjsf/semantic-ui` could wrap the `<form>` element in its o
 - uses: `utils-api`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - related: [optional-object-holding-empty-object-renders-open](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/optional-object-holding-empty-object-renders-open.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/is-form-data-available-true-for-empty-object.md
 
@@ -4623,6 +4708,7 @@ A parameter annotated with the element type alone, as `(item: { label: string })
 - uses: `utils-api`
 - schema: `any`
 - affects: `code`
+- codemod: `renames`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/junk-option-id-removed.md
 
 `JUNK_OPTION_ID` is no longer exported from `@rjsf/utils`, since nothing in RJSF reads it. Remove the import, or write out its value `'_$junk_option_schema_id$_'` if your code still needs the string.
@@ -4651,6 +4737,7 @@ The import is gone and the type checker reports no missing export.
 - uses: `typescript`, `custom-templates`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/key-rename-handlers-are-optional.md
 
 `onKeyRename`, `onKeyRenameBlur` and `onRemoveProperty` on `FieldTemplateProps` and `WrapIfAdditionalTemplateProps` were required and are now optional. Call them with `?.`.
@@ -4680,6 +4767,7 @@ The `onKeyRename`, `onKeyRenameBlur` and `onRemoveProperty` a `FieldTemplate` or
 - uses: `custom-templates`
 - schema: `any`
 - affects: `code`, `appearance`
+- codemod: `imports`
 - related: [deep-imports-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/deep-imports-removed.md), [field-template-keeps-core-layout-classes](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-template-keeps-core-layout-classes.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/label-is-exported-as-fieldlabel.md
 
@@ -4791,6 +4879,7 @@ A widget or `WrapIfAdditionalTemplate` is handed no `fieldPath`. One that needs 
 - uses: `ui-schema`, `custom-widgets`, `custom-templates`
 - schema: `any`
 - affects: `code`, `appearance`
+- codemod: `flag`
 - related: [ui-global-options-hold-only-global-options](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-global-options-hold-only-global-options.md), [get-ui-options-returns-field-options-alone](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-ui-options-returns-field-options-alone.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/layout-grid-cells-read-globals-from-registry.md
 
@@ -4864,6 +4953,7 @@ See [`oneOf`, `anyOf`, and `allOf`](https://rjsf-team.github.io/react-jsonschema
 - schema: `any`
 - affects: `code`
 - warning: `live-validate-boolean`
+- codemod: `form-props`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/live-validate-live-omit-booleans-removed.md
 
 The deprecated boolean values for the `liveValidate` and `liveOmit` Form props have been removed. Use `'onChange'` in place of `true`, and omit the prop or pass `undefined` in place of `false`.
@@ -4893,6 +4983,7 @@ The `boolean` options for `FormProps.liveValidate` and `FormProps.liveOmit`, dep
 - uses: `utils-api`, `typescript`
 - schema: `dates`
 - affects: `code`
+- codemod: `flag`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/local-to-utc-can-return-null.md
 
 `localToUTC()` now takes `unknown` and is typed to return `string | null | undefined`, where it was inferred as `string | undefined`. Map `null` to the value you store, for example with `?? undefined`.
@@ -4922,6 +5013,7 @@ The `boolean` options for `FormProps.liveValidate` and `FormProps.liveOmit`, dep
 - uses: `custom-validator`, `markup`
 - schema: `any`
 - affects: `code`, `experience`
+- codemod: `flag`
 - related: [precompiled-validator-takes-an-options-object](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/precompiled-validator-takes-an-options-object.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/localizer-gets-quoted-property-names.md
 
@@ -4958,6 +5050,7 @@ A localizer that looks a property up by its param, such as in a map of labels, s
 - uses: `utils-api`
 - schema: `refs`
 - affects: `code`
+- codemod: `flag`
 - related: [get-root-schema-returns-the-schema-as-passed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-root-schema-returns-the-schema-as-passed.md), [deep-imports-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/deep-imports-removed.md), [ui-definitions-keyed-by-ref-as-written](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-definitions-keyed-by-ref-as-written.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/make-all-references-absolute-removed.md
 
@@ -5029,6 +5122,7 @@ Each part is handed the options of Mantine's `Select` (`searchable`, `allowDesel
 - uses: `ui-schema`
 - schema: `any`
 - affects: `code`, `appearance`
+- codemod: `ui-schema`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-color-widget-reads-color-format.md
 
 `@rjsf/mantine`'s `ColorWidget` used to read `ui:options.format` for `ColorInput`'s format and now reads `colorFormat`, ignoring `format`. Rename `format` to `colorFormat` on every color field.
@@ -5095,6 +5189,7 @@ Trigger a validation error on each field your custom widget or template draws: t
 - uses: `ui-schema`
 - schema: `any`
 - affects: `code`, `appearance`
+- codemod: `ui-schema`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-file-widget-passes-empty-files.md
 
 `@rjsf/mantine`'s `FileWidget` used to hand `FileInput` the stored data URLs and now hands it an empty `File` for each stored file. If a `valueComponent` reads file names or contents, write your own `FileWidget` with `useFileWidgetProps()`.
@@ -5120,6 +5215,7 @@ Trigger a validation error on each field your custom widget or template draws: t
 - uses: `ui-schema`
 - schema: `any`
 - affects: `code`, `data`
+- codemod: `ui-schema`
 - related: [shadcn-range-ignores-form-controlled-props](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/shadcn-range-ignores-form-controlled-props.md), [mui-ignores-form-controlled-props-in-ui-options-mui](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mui-ignores-form-controlled-props-in-ui-options-mui.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-ignores-form-controlled-ui-options.md
 
@@ -5166,6 +5262,7 @@ Each field you moved off these options keeps the behaviour you set, and the form
 - uses: `custom-widgets`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - related: [number-fields-render-text-input](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/number-fields-render-text-input.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-on-change-override-receives-the-change-event.md
 
@@ -5199,6 +5296,7 @@ An `onChangeOverride` bypasses `onChange` entirely, so `ui:emptyValue`, which `@
 - uses: `utils-api`
 - schema: `any`
 - affects: `code`
+- codemod: `signatures`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/merge-objects-requires-object-first-argument.md
 
 `mergeObjects()` and `mergeSchemas()` used to treat an `undefined` or `null` first argument as `{}`, and now throw a `TypeError` when the second has keys. Pass `maybeObject ?? {}`.
@@ -5228,6 +5326,7 @@ Their signatures always asked for an object, so this affects only code that call
 - uses: `ui-schema`, `custom-widgets`
 - schema: `any`
 - affects: `code`, `experience`
+- codemod: `ui-schema`
 - related: [custom-base-input-template-forwards-input-mode-and-pattern](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-base-input-template-forwards-input-mode-and-pattern.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mui-html-input-slot-props-override-derived-attributes.md
 
@@ -5262,6 +5361,7 @@ Their signatures always asked for an object, so this affects only code that call
 - uses: `ui-schema`
 - schema: `any`
 - affects: `code`, `data`
+- codemod: `ui-schema`
 - related: [shadcn-range-ignores-form-controlled-props](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/shadcn-range-ignores-form-controlled-props.md), [mantine-ignores-form-controlled-ui-options](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-ignores-form-controlled-ui-options.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mui-ignores-form-controlled-props-in-ui-options-mui.md
 
@@ -5374,6 +5474,7 @@ To render a different custom field for an option, name it on the option alone an
 - uses: `custom-templates`, `utils-api`
 - schema: `any`
 - affects: `code`
+- codemod: `renames`
 - related: [schema-utils-type-gains-can-expand](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-utils-type-gains-can-expand.md), [utils-exports-only-what-rjsf-packages-use](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/utils-exports-only-what-rjsf-packages-use.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/object-field-template-calls-schema-utils-can-expand.md
 
@@ -5407,6 +5508,7 @@ Do the same in your template:
 - uses: `typescript`, `custom-templates`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/object-field-template-property-type-is-generic.md
 
 `ObjectFieldTemplatePropertyType` is now generic over `<T, S, F>` and types `content` as `ReactElement<Pick<FieldProps<T, S, F>, 'schema' | 'uiSchema'>>`. Fix explicit type arguments and any code that read `content.props` as `any`.
@@ -5501,6 +5603,7 @@ The `event` parameter passed to `onSubmit` is now typed as `SubmitEvent<HTMLForm
 - uses: `custom-fields`, `custom-widgets`, `custom-templates`
 - schema: `any`
 - affects: `code`, `experience`
+- codemod: `field-path`
 - related: [field-raised-errors-kept-apart-from-validator-errors](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-raised-errors-kept-apart-from-validator-errors.md), [array-field-no-longer-passes-error-schema-on-item-moves](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/array-field-no-longer-passes-error-schema-on-item-moves.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/onchange-error-schema-is-the-field-own-errors.md
 
@@ -5585,6 +5688,7 @@ Form stores edits synchronously, so a `FormRef` call wrapped in `startTransition
 - uses: `utils-api`
 - schema: `any-of-one-of`
 - affects: `code`, `experience`
+- codemod: `flag`
 - related: [property-names-like-proto-are-read-as-own-keys](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/property-names-like-proto-are-read-as-own-keys.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/options-list-returns-undefined-for-non-constant-options.md
 
@@ -5625,6 +5729,7 @@ An option with no title and an object or array value is labelled with its JSON i
 - uses: `typescript`, `custom-templates`, `custom-theme`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - related: [templates-prop-checks-template-props](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/templates-prop-checks-template-props.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/partial-templates-type-for-template-sets.md
 
@@ -5665,6 +5770,7 @@ To leave out other templates, omit them from the new `DeclaredTemplatesType`, th
 - uses: `form-ref`, `utils-api`, `typescript`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/path-schema-helpers-removed.md
 
 The deprecated `getUsedFormData`, `getFieldNames`, `toPathSchema` and `PathSchema` are removed from `Form`, `@rjsf/utils` and `SchemaUtils`. There is no direct replacement, so rewrite that code without them.
@@ -5730,6 +5836,7 @@ No v7 API returns a path schema or the list of field names, so code that depende
 - uses: `custom-validator`
 - schema: `any`
 - affects: `code`
+- codemod: `signatures`
 - related: [precompiled-validator-returns-its-class](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/precompiled-validator-returns-its-class.md), [localizer-gets-quoted-property-names](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/localizer-gets-quoted-property-names.md), [schema-functions-take-schema-context](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-functions-take-schema-context.md), [validator-type-takes-schema-type-first](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/validator-type-takes-schema-type-first.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/precompiled-validator-takes-an-options-object.md
 
@@ -5830,6 +5937,7 @@ A screen reader, or `toHaveAccessibleDescription()`, announces the description, 
 - uses: `typescript`, `custom-validator`
 - schema: `any`
 - affects: `code`
+- codemod: `signatures`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/raw-validation-returns-validator-error-type.md
 
 `rawValidation()` no longer takes a type argument: each validator returns its engine's error type, and a bare `ValidatorType` returns `unknown[]`. Drop the type argument and type a stored result as `RawValidationResult<E>`.
@@ -5870,6 +5978,7 @@ A custom validator that hands back another validator's `rawValidation()` drops i
 - uses: `custom-fields`, `markup`
 - schema: `refs`
 - affects: `code`, `experience`
+- codemod: `flag`
 - related: [sanitize-keeps-or-drops-values-by-field-tree](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/sanitize-keeps-or-drops-values-by-field-tree.md), [ui-required-and-omit-extra-data-read-option-on-screen](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-required-and-omit-extra-data-read-option-on-screen.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ref-cycle-expansion-uses-expand-ref-cycle.md
 
@@ -6035,6 +6144,7 @@ The type checker accepts your registry literal. With every `classMap` key filled
 - schema: `any`
 - affects: `code`, `data`
 - warning: `removed-form-prop`
+- codemod: `form-props`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/remove-empty-optional-objects-removed.md
 
 The no-op `removeEmptyOptionalObjects` Form prop and the `removeOptionalEmptyObjects()` export of `@rjsf/utils` are removed. Use `omitExtraData` instead, which now prunes empty optional objects.
@@ -6069,6 +6179,7 @@ These APIs, deprecated in prior releases, have been removed:
 - uses: `utils-api`
 - schema: `any`
 - affects: `code`
+- codemod: `renames`
 - related: [should-render-optional-field-takes-a-field-path](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/should-render-optional-field-takes-a-field-path.md), [utils-exports-only-what-rjsf-packages-use](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/utils-exports-only-what-rjsf-packages-use.md), [sanitize-keeps-or-drops-values-by-field-tree](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/sanitize-keeps-or-drops-values-by-field-tree.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/removed-option-scoring-and-root-schema-utils.md
 
@@ -6111,6 +6222,7 @@ Replace each call.
 - uses: `utils-api`, `custom-fields`
 - schema: `refs`
 - affects: `code`
+- codemod: `flag`
 - related: [retrieved-schemas-carry-rjsf-provenance-key](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/retrieved-schemas-carry-rjsf-provenance-key.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/retrieve-schema-leaves-nested-refs-unresolved.md
 
@@ -6232,6 +6344,7 @@ Code that retrieved a result again to unroll one more level of a recursion gets 
 - uses: `markup`
 - schema: `any`
 - affects: `code`
+- codemod: `renames`
 - related: [markdown-needs-markdown-template](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/markdown-needs-markdown-template.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/rich-description-test-ids-removed.md
 
@@ -6447,6 +6560,7 @@ A schema you hand `retrieveSchema()` that the root does not hold, such as one a 
 - uses: `utils-api`
 - schema: `any`
 - affects: `code`, `data`
+- codemod: `flag`
 - related: [sanitize-keeps-or-drops-values-by-field-tree](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/sanitize-keeps-or-drops-values-by-field-tree.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/sanitize-data-for-new-schema-removes-discarded-keys.md
 
@@ -6501,6 +6615,7 @@ If you need the objects for a schema's optional object properties, fill them in 
 - uses: `custom-templates`
 - schema: `any`
 - affects: `code`
+- codemod: `signatures`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-examples-is-a-memo-component.md
 
 `@rjsf/core` exports `SchemaExamples` wrapped in `memo()`, so calling it as a function throws on first render. Render it as an element, `<SchemaExamples id={id} schema={schema} />`.
@@ -6530,6 +6645,7 @@ The template renders without the `SchemaExamples is not a function` error, and a
 - schema: `any`
 - affects: `code`
 - warning: `create-schema-utils-validator-arg`
+- codemod: `signatures`
 - related: [get-default-form-state-takes-a-props-object](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-default-form-state-takes-a-props-object.md), [schema-utils-type-adds-constrains-alike-and-get-filled-default](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-utils-type-adds-constrains-alike-and-get-filled-default.md), [custom-merge-all-of-applies-in-every-schema-function](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-merge-all-of-applies-in-every-schema-function.md), [utils-default-state-internals-not-exported](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/utils-default-state-internals-not-exported.md), [standalone-schema-functions-deprecated](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/standalone-schema-functions-deprecated.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-functions-take-schema-context.md
 
@@ -6703,6 +6819,7 @@ Add both methods. They answer with the form's own `SchemaContext`, which now car
 - uses: `custom-fields`, `utils-api`
 - schema: `any`
 - affects: `code`
+- codemod: `signatures`
 - related: [removed-option-scoring-and-root-schema-utils](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/removed-option-scoring-and-root-schema-utils.md), [root-field-has-no-optional-data-controls](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/root-field-has-no-optional-data-controls.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/should-render-optional-field-takes-a-field-path.md
 
@@ -6874,6 +6991,7 @@ Render the template with only its own props. A React `ComponentType` annotation 
 - uses: `custom-fields`, `custom-widgets`, `custom-templates`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - related: [get-test-registry-moved-to-core-testing](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-test-registry-moved-to-core-testing.md), [registry-members-are-read-only](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/registry-members-are-read-only.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/test-registry-is-frozen.md
 
@@ -6908,6 +7026,7 @@ The tests that used to mutate the registry pass, and no test throws on assigning
 - uses: `custom-templates`, `custom-widgets`
 - schema: `any`
 - affects: `code`, `setup`
+- codemod: `flag`
 - related: [daisyui-renders-core-components](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-renders-core-components.md), [shadcn-renders-core-templates](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/shadcn-renders-core-templates.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/theme-copies-of-core-templates-removed.md
 
@@ -6941,6 +7060,7 @@ The core component takes the theme's classes from the `classMap` in the registry
 - uses: `ui-schema`, `typescript`, `custom-theme`
 - schema: `any`
 - affects: `code`, `appearance`
+- codemod: `ui-schema`
 - related: [custom-global-options-declare-global-ui-options-keys](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-global-options-declare-global-ui-options-keys.md), [mantine-global-options-no-longer-reach-mantine-props](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-global-options-no-longer-reach-mantine-props.md), [ui-global-options-hold-only-global-options](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-global-options-hold-only-global-options.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/theme-global-options-use-theme-types.md
 
@@ -6987,6 +7107,7 @@ A theme's type rejects a `UserExtensions` key its widgets read as an option of t
 - uses: `custom-theme`
 - schema: `any`
 - affects: `code`, `appearance`
+- codemod: `form-props`
 - related: [daisyui-renders-core-components](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-renders-core-components.md), [shadcn-renders-core-templates](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/shadcn-renders-core-templates.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/themes-from-generators-need-generate-class-map.md
 
@@ -7021,6 +7142,7 @@ Under `@rjsf/shadcn`, import `generateClassMap` from `@rjsf/shadcn` the same way
 - uses: `utils-api`, `typescript`
 - schema: `any`
 - affects: `code`
+- codemod: `field-path`
 - related: [fieldpathid-prop-is-fieldpath-and-id](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/fieldpathid-prop-is-fieldpath-and-id.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/tofieldpathid-and-usedeepcomparememo-removed.md
 
@@ -7065,6 +7187,7 @@ Type a value you held as `FieldPathId` as `FieldPath` for the data address or `s
 - uses: `typescript`, `form-props`
 - schema: `any`
 - affects: `code`
+- codemod: `renames`
 - related: [file-info-is-plain-text](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/file-info-is-plain-text.md), [translate-string-table-needs-new-keys](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/translate-string-table-needs-new-keys.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/translatable-string-invalid-object-field-removed.md
 
@@ -7098,6 +7221,7 @@ An incomplete `ui:order` no longer renders an error, so no string names it. Remo
 - uses: `typescript`
 - schema: `any`
 - affects: `code`
+- codemod: `renames`
 - related: [translate-string-table-needs-new-keys](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/translate-string-table-needs-new-keys.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/translatable-string-is-a-const-object.md
 
@@ -7214,6 +7338,7 @@ If you leave `T` at its default (`unknown`) and never annotate an error schema, 
 - uses: `typescript`, `ui-schema`
 - schema: `any`
 - affects: `code`
+- codemod: `ui-schema`
 - related: [ui-options-field-and-reserved-keys-move-out](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-options-field-and-reserved-keys-move-out.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/typed-ui-options-rejects-field-keys.md
 
@@ -7244,6 +7369,7 @@ For a literal, move the keys out of `ui:options`, as [Move field, fieldReplacesA
 - uses: `ui-schema`
 - schema: `refs`
 - affects: `code`, `appearance`
+- codemod: `ui-schema`
 - related: [get-root-schema-returns-the-schema-as-passed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-root-schema-returns-the-schema-as-passed.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-definitions-keyed-by-ref-as-written.md
 
@@ -7278,6 +7404,7 @@ The field renders with the entry's settings; in the example `root_a` is a `<text
 - schema: `any`
 - affects: `code`, `appearance`, `experience`
 - warning: `global-option-not-read`
+- codemod: `ui-schema`
 - related: [custom-global-options-declare-global-ui-options-keys](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-global-options-declare-global-ui-options-keys.md), [layout-grid-cells-read-globals-from-registry](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/layout-grid-cells-read-globals-from-registry.md), [theme-global-options-use-theme-types](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/theme-global-options-use-theme-types.md), [get-ui-options-returns-field-options-alone](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-ui-options-returns-field-options-alone.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-global-options-hold-only-global-options.md
 
@@ -7324,6 +7451,7 @@ Keys your own components read need declaring; see [Custom keys in ui:globalOptio
 - schema: `any`
 - affects: `code`, `appearance`
 - warning: `ui-options-key-ignored`
+- codemod: `ui-schema`
 - related: [typed-ui-options-rejects-field-keys](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/typed-ui-options-rejects-field-keys.md), [get-ui-options-returns-field-options-alone](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-ui-options-returns-field-options-alone.md), [custom-field-draws-own-label-and-description](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-field-draws-own-label-and-description.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-options-field-and-reserved-keys-move-out.md
 
@@ -7410,6 +7538,7 @@ Rename your option, in the uiSchema and in the widget that reads it:
 - schema: `any`
 - affects: `code`, `experience`
 - warning: `ui-root-field-id-removed`
+- codemod: `ui-schema`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-root-field-id-removed.md
 
 The deprecated `ui:rootFieldId` uiSchema key has been removed. Pass the `idPrefix` prop to `Form` instead.
@@ -7439,6 +7568,7 @@ The deprecated `ui:rootFieldId` uiSchema key has been removed. Pass the `idPrefi
 - uses: `typescript`, `ui-schema`
 - schema: `refs`
 - affects: `code`
+- codemod: `signatures`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-schema-definitions-drops-form-data-type.md
 
 `UiSchemaDefinitions` no longer takes the form data type and types every entry as `UiSchema<unknown, S, F>`. Drop the form data argument from every `UiSchemaDefinitions<...>` you write.
@@ -7865,6 +7995,7 @@ The type checker accepts every `UseAltDateWidgetResult` you build.
 - uses: `utils-api`
 - schema: `any`
 - affects: `code`
+- codemod: `renames`
 - related: [schema-functions-take-schema-context](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-functions-take-schema-context.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/utils-exports-only-what-rjsf-packages-use.md
 
@@ -7980,6 +8111,7 @@ Bundle any `$ref` into another document into the root before precompiling, and f
 - uses: `utils-api`, `tooling`
 - schema: `any`
 - affects: `code`, `setup`
+- codemod: `flag`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/validator-default-export-is-a-client-module.md
 
 The default export of each validator package now comes from a `'use client'` module, so in server code it is a client reference and calling it throws. Validate on the server with a validator of your own from `customizeValidator()`.
@@ -8017,6 +8149,7 @@ Passing the default `validator` from a server component to `Form` needs no chang
 - uses: `custom-validator`, `typescript`
 - schema: `any`
 - affects: `code`
+- codemod: `signatures`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/validator-type-takes-schema-type-first.md
 
 `ValidatorType` and `customizeValidator()` used to take the form data type first, and now take `<S, F>` with the data type on `validateFormData<T>()`. Drop the form data type argument.
@@ -8052,6 +8185,7 @@ Passing the default `validator` from a server component to `Form` needs no chang
 - uses: `custom-widgets`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - related: [widget-type-is-a-slot-component](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/widget-type-is-a-slot-component.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/widget-default-props-options-not-merged.md
 
@@ -8088,6 +8222,7 @@ See [Custom widget options](https://rjsf-team.github.io/react-jsonschema-form/do
 - uses: `custom-widgets`
 - schema: `any`
 - affects: `code`, `appearance`, `experience`
+- codemod: `flag`
 - related: [display-label-raw-errors-hide-label-deprecated](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/display-label-raw-errors-hide-label-deprecated.md), [widget-under-built-in-key-takes-its-declaration](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/widget-under-built-in-key-takes-its-declaration.md), [any-of-one-of-field-labelled-once-by-its-template](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/any-of-one-of-field-labelled-once-by-its-template.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/widget-reads-the-presentation-plan.md
 
@@ -8142,6 +8277,7 @@ A widget you register under a built-in key such as `RadioWidget` or `AltDateWidg
 - uses: `typescript`, `custom-widgets`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - related: [widget-default-props-options-not-merged](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/widget-default-props-options-not-merged.md), [templates-read-from-props-are-slot-components](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/templates-read-from-props-are-slot-components.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/widget-type-is-a-slot-component.md
 
@@ -8176,6 +8312,7 @@ A `SlotComponent` doesn't satisfy a `ComponentType` annotation, so annotate such
 - uses: `custom-widgets`
 - schema: `any`
 - affects: `code`, `experience`, `appearance`
+- codemod: `flag`
 - related: [label-and-title-ids-move-to-spans](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/label-and-title-ids-move-to-spans.md), [widget-reads-the-presentation-plan](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/widget-reads-the-presentation-plan.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/widget-under-built-in-key-takes-its-declaration.md
 
@@ -8275,6 +8412,7 @@ The `value` of `useFileWidgetProps()` was `string | string[] | undefined | null`
 - uses: `custom-theme`
 - schema: `any`
 - affects: `code`
+- codemod: `form-props`
 - related: [with-theme-returns-a-themed-form](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/with-theme-returns-a-themed-form.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/with-theme-returns-a-function-component.md
 
@@ -8312,6 +8450,7 @@ Its return type changed too; see [withTheme() returns a ThemedForm](https://rjsf
 - uses: `custom-theme`, `typescript`
 - schema: `any`
 - affects: `code`
+- codemod: `flag`
 - related: [with-theme-returns-a-function-component](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/with-theme-returns-a-function-component.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/with-theme-returns-a-themed-form.md
 
@@ -8401,6 +8540,7 @@ Code that reads the data gets `null` where it got no value, and a `dependencies`
 - uses: `form-props`
 - schema: `defaults`, `enums`
 - affects: `data`
+- codemod: `flag`
 - related: [all-of-one-value-options-keep-the-data](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/all-of-one-value-options-keep-the-data.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/all-of-const-takes-precedence-under-const-as-defaults-always.md
 
@@ -8591,6 +8731,7 @@ Update the tests and stored values that expect the earlier starting data. To kee
 - uses: `ui-schema`
 - schema: `dates`
 - affects: `data`, `experience`
+- codemod: `ui-schema`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/alt-date-years-range-before-100-uses-default-years.md
 
 An `AltDateWidget` given a `yearsRange` reaching before 100 or after 9999 used to offer it as given, and now shows the default years from 1900. Start the range at 100 or later.
@@ -8679,6 +8820,7 @@ Update the tests and stored values that expect the earlier starting data. To sta
 - uses: `form-props`
 - schema: `defaults`
 - affects: `data`
+- codemod: `flag`
 - related: [sanitize-keeps-or-drops-values-by-field-tree](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/sanitize-keeps-or-drops-values-by-field-tree.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ancestor-wins-default-applies-where-the-property-type-holds-it.md
 
@@ -9222,6 +9364,7 @@ Update assertions to the new shape:
 - uses: `ui-schema`
 - schema: `arrays`
 - affects: `data`, `experience`
+- codemod: `ui-schema`
 - related: [daisyui-renders-core-components](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-renders-core-components.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-file-widget-ignores-multiple-option.md
 
@@ -9762,6 +9905,7 @@ Update the snapshots and assertions that hold the old titles.
 - schema: `any`
 - affects: `data`, `code`
 - warning: `removed-form-prop`
+- codemod: `form-props`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/extra-errors-block-submit-by-default.md
 
 `extraErrorsBlockSubmit` is replaced by `extraErrorsAreWarnings`, and `extraErrors` now block submit by default like validation errors. Set `extraErrorsAreWarnings` for the old non-blocking behaviour, and drop `extraErrorsBlockSubmit`.
@@ -9790,6 +9934,8 @@ If you set `extraErrorsBlockSubmit` to get blocking behaviour, remove it, since 
 -<Form schema={schema} validator={validator} extraErrors={extraErrors} extraErrorsBlockSubmit />
 +<Form schema={schema} validator={validator} extraErrors={extraErrors} />
 ```
+
+The v7 codemod, once published, writes `extraErrorsAreWarnings={false}` in its place instead of removing it, so that a second run doesn't read the bare `extraErrors` as a form that wants the old default. `={false}` is the default spelled out, so you can drop it once the upgrade is done.
 
 Every submit re-merges whatever `extraErrors` currently holds. If you set it from a failed server response and leave it populated, resubmitting re-blocks on those stale errors and calls `onError` again. Clear `extraErrors` (back to `{}`, for example) when the user edits the form or before they resubmit, as you would a schema validation error.
 
@@ -9955,6 +10101,7 @@ Make ref calls while the form is shown. A value that arrives while it is hidden,
 - schema: `any`
 - affects: `data`, `code`
 - warning: `reset-seeded-with-event`
+- codemod: `form-props`
 - related: [reset-goes-back-to-the-seed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/reset-goes-back-to-the-seed.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-ref-reset-as-event-handler-seeds-event.md
 
@@ -10715,6 +10862,7 @@ Update tests and submit handlers that expect the object to be gone.
 - uses: `utils-api`
 - schema: `any-of-one-of`, `additional-properties`
 - affects: `data`
+- codemod: `signatures`
 - related: [ui-required-and-omit-extra-data-read-option-on-screen](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-required-and-omit-extra-data-read-option-on-screen.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/omit-extra-data-picks-the-option-a-field-shows.md
 
@@ -10853,6 +11001,7 @@ To keep the keys, declare them in the branch's object, or give that object `addi
 - uses: `form-props`
 - schema: `additional-properties`
 - affects: `data`
+- codemod: `form-props`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/omit-extra-data-submit-keeps-the-omitted-data.md
 
 With `omitExtraData`, a submit now passes the data with its extra fields removed to `onSubmit` and also keeps that trimmed data as the form's data. Stop expecting the extra fields to remain in the form after a submit.
@@ -11636,6 +11785,7 @@ Saved data holding the value of the property matches no option, so the select sh
 - uses: `form-ref`, `form-props`
 - schema: `defaults`
 - affects: `data`
+- codemod: `form-props`
 - related: [cleared-field-takes-a-changed-fields-default](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/cleared-field-takes-a-changed-fields-default.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/set-field-value-fills-in-defaults.md
 
@@ -11669,6 +11819,7 @@ A form that has to leave a field empty from code can keep `mergeDefaultsIntoForm
 - uses: `ui-schema`
 - schema: `numbers`
 - affects: `data`, `experience`
+- codemod: `ui-schema`
 - related: [mantine-ignores-form-controlled-ui-options](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-ignores-form-controlled-ui-options.md), [mui-ignores-form-controlled-props-in-ui-options-mui](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mui-ignores-form-controlled-props-in-ui-options-mui.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/shadcn-range-ignores-form-controlled-props.md
 
@@ -12521,6 +12672,7 @@ No code has to change. Update tests, snapshots and styles, and remove an entry w
 - uses: `custom-fields`, `custom-templates`, `utils-api`
 - schema: `additional-properties`
 - affects: `appearance`, `code`, `experience`
+- codemod: `renames`
 - related: [rjsf-marked-schema-has-no-index-signature](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/rjsf-marked-schema-has-no-index-signature.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/additional-property-flag-counts-only-when-truthy.md
 
@@ -12562,6 +12714,7 @@ A custom template that tests `ADDITIONAL_PROPERTY_FLAG in schema` still draws a 
 - uses: `form-props`
 - schema: `any`
 - affects: `appearance`
+- codemod: `form-props`
 - related: [antd-custom-object-properties-set-rendered-as](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/antd-custom-object-properties-set-rendered-as.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/antd-col-span-keyed-by-rendered-widget.md
 
@@ -12601,6 +12754,7 @@ Check each widget entry in the record, and change or remove it where it now span
 - schema: `any`
 - affects: `appearance`
 - warning: `antd-span-own-width`
+- codemod: `ui-schema`
 - related: [antd-grid-span-counts-twelfths](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/antd-grid-span-counts-twelfths.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/antd-grid-column-own-width-drops-span.md
 
@@ -12636,6 +12790,7 @@ To size the column by `span` instead, remove the `flex` prop or style, and halve
 - schema: `any`
 - affects: `appearance`
 - warning: `antd-span-twelfths`
+- codemod: `ui-schema`
 - related: [antd-grid-column-own-width-drops-span](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/antd-grid-column-own-width-drops-span.md), [layout-grid-row-without-template-uses-12-tracks](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/layout-grid-row-without-template-uses-12-tracks.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/antd-grid-span-counts-twelfths.md
 
@@ -12677,6 +12832,7 @@ antd's breakpoint props, such as `xs` or `md`, still take antd's 24ths. See [`sp
 - uses: `form-props`
 - schema: `any`
 - affects: `appearance`
+- codemod: `form-props`
 - related: [antd-object-and-array-headings-start](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/antd-object-and-array-headings-start.md), [antd-requires-antd-6-7](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/antd-requires-antd-6-7.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/antd-label-align-aligns-field-labels.md
 
@@ -12817,6 +12973,7 @@ To keep the checkboxes, give `items` the `enum` itself:
 - uses: `ui-schema`
 - schema: `any`
 - affects: `appearance`
+- codemod: `ui-schema`
 - related: [chakra-ui-get-chakra-takes-options](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/chakra-ui-get-chakra-takes-options.md), [chakra-ui-chakra-option-takes-style-props-only](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/chakra-ui-chakra-option-takes-style-props-only.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/chakra-ui-applies-chakra-option.md
 
@@ -12896,6 +13053,7 @@ Your selectors reach the focused control by the field's id, and snapshots show t
 - uses: `markup`
 - schema: `any`
 - affects: `appearance`
+- codemod: `css-classes`
 - related: [bootstrap-3-markup-moved-to-bootstrap3](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/bootstrap-3-markup-moved-to-bootstrap3.md), [daisyui-renders-core-components](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-renders-core-components.md), [shadcn-renders-core-templates](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/shadcn-renders-core-templates.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/core-marker-classes-carry-rjsf-prefix.md
 
@@ -12949,6 +13107,7 @@ Update snapshots after renaming selectors.
 - uses: `custom-fields`, `markup`
 - schema: `type-lists`
 - affects: `appearance`, `code`, `experience`
+- codemod: `flag`
 - related: [custom-field-rendering-schemafield-gets-default-field](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-field-rendering-schemafield-gets-default-field.md), [named-custom-field-applies-once-per-data-path](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/named-custom-field-applies-once-per-data-path.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-field-fallbackfield-value-field-draws-label.md
 
@@ -13044,6 +13203,7 @@ Object and array containers also became named groups; see [Object and array cont
 - uses: `ui-schema`
 - schema: `any`
 - affects: `appearance`
+- codemod: `ui-schema`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-rating-toggle-options-need-their-types.md
 
 daisyUI's `RatingWidget` and `ToggleWidget` now read `size` and `color` only as strings, and draw the gradient only for `colorGradient: true`. Write `size` and `color` as strings and `colorGradient` as a boolean.
@@ -13186,6 +13346,7 @@ Move selectors and assertions to the wrapper above `.field-template`.
 - uses: `custom-theme`
 - schema: `any`
 - affects: `appearance`, `code`
+- codemod: `flag`
 - related: [daisyui-theme-context-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-theme-context-removed.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-use-theme-reads-the-stored-theme.md
 
@@ -13229,6 +13390,7 @@ Give providers that should show different themes their own `data-theme` on a wra
 - uses: `custom-theme`, `custom-widgets`, `markup`
 - schema: `dates`
 - affects: `appearance`
+- codemod: `flag`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/date-element-has-no-default-class.md
 
 `DateElement` in `@rjsf/utils` no longer defaults its `className` to `form-control`, so date selects rendered without one lose that class. A theme that wants it passes `className='form-control'`.
@@ -13318,6 +13480,7 @@ Update the tests and CSS to expect plain text. To keep a bold file name, registe
 - uses: `custom-templates`
 - schema: `any`
 - affects: `appearance`, `code`
+- codemod: `flag`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/icon-button-draws-five-icons.md
 
 Core's `IconButton` now draws an inline SVG only for `plus`, `copy`, `arrow-up`, `arrow-down` and `remove`, and no icon for any other name. Pass any other icon as an element.
@@ -13524,6 +13687,7 @@ To keep showing `Comp`, name no property:
 - uses: `ui-schema`
 - schema: `any`
 - affects: `appearance`
+- codemod: `ui-schema`
 - related: [bootstrap-3-markup-moved-to-bootstrap3](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/bootstrap-3-markup-moved-to-bootstrap3.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/layout-grid-column-width-is-span.md
 
@@ -13643,6 +13807,7 @@ So that a column's `span` lays out the same in every theme, such a row now lays 
 - schema: `any`
 - affects: `appearance`, `code`
 - warning: `layout-grid-renders-nothing`
+- codemod: `ui-schema`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/layout-grid-without-layout-or-field-renders-nothing.md
 
 A `LayoutGridField` without a valid `ui:layoutGrid`, a cell naming no field, or a `ui:condition` with no `field` used to render every field or its children. Each now renders nothing and logs a warning; fix the layout.
@@ -13679,6 +13844,7 @@ To keep those fields, give the `LayoutGridField` its `ui:layoutGrid`, or drop it
 - uses: `custom-widgets`, `custom-fields`, `markup`
 - schema: `any`
 - affects: `appearance`, `code`
+- codemod: `flag`
 - related: [custom-field-draws-own-label-and-description](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-field-draws-own-label-and-description.md), [widget-under-built-in-key-takes-its-declaration](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/widget-under-built-in-key-takes-its-declaration.md), [mantine-markup-uses-rjsf-ids](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-markup-uses-rjsf-ids.md), [mantine-custom-widgets-draw-errors-by-their-key](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-custom-widgets-draw-errors-by-their-key.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-field-error-template-shows-unshown-errors.md
 
@@ -13718,6 +13884,7 @@ Each field's errors show once, beneath it, a rating field's and a custom widget'
 - uses: `ui-schema`
 - schema: `any`
 - affects: `appearance`
+- codemod: `ui-schema`
 - related: [theme-global-options-use-theme-types](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/theme-global-options-use-theme-types.md), [ui-global-options-hold-only-global-options](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-global-options-hold-only-global-options.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-global-options-no-longer-reach-mantine-props.md
 
@@ -14693,6 +14860,7 @@ To keep a child's errors styled under a parent that hides them, set `ui:hideErro
 - uses: `ui-schema`
 - schema: `any`
 - affects: `appearance`
+- codemod: `ui-schema`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-label-false-and-empty-ui-title-change-what-shows.md
 
 Under `@rjsf/antd`, `ui:label: false` now hides the description with the label, and an empty `ui:title` or `ui:description` on an object no longer hides the schema's. Set `ui:label: false` to hide both, or draw the part you keep yourself.
@@ -14730,6 +14898,7 @@ An empty `ui:title` or `ui:description` on an object no longer hides its heading
 - uses: `custom-widgets`
 - schema: `any`
 - affects: `appearance`, `experience`, `code`
+- codemod: `ui-schema`
 - related: [mantine-custom-widgets-draw-errors-by-their-key](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-custom-widgets-draw-errors-by-their-key.md), [widget-reads-the-presentation-plan](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/widget-reads-the-presentation-plan.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/unregistered-widget-component-takes-theme-default-label.md
 
@@ -15234,6 +15403,7 @@ Update tests to click once per level they need, and update snapshots and field-i
 - uses: `form-props`, `markup`
 - schema: `type-lists`, `additional-properties`
 - affects: `experience`, `appearance`
+- codemod: `form-props`
 - related: [type-list-starting-with-null-renders-its-first-other-type](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/type-list-starting-with-null-renders-its-first-other-type.md), [untyped-additional-property-renders-its-constraints](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/untyped-additional-property-renders-its-constraints.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/fallback-ui-renders-type-lists-with-a-type-selector.md
 
@@ -15288,6 +15458,7 @@ The selector now also offers `integer` and `null` beside the five types it offer
 - uses: `custom-widgets`, `custom-fields`
 - schema: `any`
 - affects: `experience`, `code`
+- codemod: `field-path`
 - related: [onchange-error-schema-is-the-field-own-errors](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/onchange-error-schema-is-the-field-own-errors.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-raised-errors-kept-apart-from-validator-errors.md
 
@@ -16134,6 +16305,7 @@ Style `[aria-disabled='true']`, or read the new `pending` prop, to show it:
 - uses: `form-props`
 - schema: `any`
 - affects: `experience`, `code`
+- codemod: `form-props`
 - related: [alt-date-parts-named-by-field-label](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/alt-date-parts-named-by-field-label.md), [daisyui-date-picker-trigger-and-popup-markup-changed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-date-picker-trigger-and-popup-markup-changed.md), [shadcn-select-names-its-combobox-and-fills-placeholders](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/shadcn-select-names-its-combobox-and-fills-placeholders.md), [translatable-string-is-a-const-object](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/translatable-string-is-a-const-object.md), [number-input-title-tooltip-and-name](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/number-input-title-tooltip-and-name.md), [forbidden-extra-key-row-shows-error](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/forbidden-extra-key-row-shows-error.md), [custom-select-widget-applies-aria-props](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-select-widget-applies-aria-props.md), [required-array-widget-needs-min-items](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/required-array-widget-needs-min-items.md), [markdown-needs-markdown-template](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/markdown-needs-markdown-template.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/translate-string-table-needs-new-keys.md
 

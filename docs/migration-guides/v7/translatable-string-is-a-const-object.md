@@ -6,6 +6,7 @@ uses: [typescript]
 schema: []
 affects: [code]
 related: [translate-string-table-needs-new-keys]
+codemod: renames
 ---
 
 ## Detect

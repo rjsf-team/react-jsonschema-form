@@ -6,6 +6,7 @@ uses: [custom-widgets, utils-api]
 schema: [enums]
 affects: [code, data]
 related: [enum-option-value-encoder-removed, enum-option-value-is-unknown, enum-option-dom-values-use-index-prefix]
+codemod: flag
 ---
 
 ## Detect

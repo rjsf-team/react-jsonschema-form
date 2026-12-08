@@ -7,6 +7,7 @@ schema: []
 affects: [code]
 related: []
 warning: [live-validate-boolean]
+codemod: form-props
 ---
 
 ## Detect

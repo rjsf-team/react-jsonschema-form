@@ -6,6 +6,7 @@ uses: [tooling]
 schema: []
 affects: [setup]
 related: [react-19-2-required]
+codemod: package-json
 ---
 
 ## Detect

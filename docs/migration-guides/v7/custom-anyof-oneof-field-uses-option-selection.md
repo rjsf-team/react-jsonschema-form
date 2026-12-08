@@ -6,6 +6,7 @@ uses: [custom-fields]
 schema: [any-of-one-of]
 affects: [code]
 related: [selected-option-stays-while-you-type, anyof-oneof-field-options-are-already-retrieved]
+codemod: flag
 ---
 
 ## Detect

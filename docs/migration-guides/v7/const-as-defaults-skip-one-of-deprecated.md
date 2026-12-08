@@ -7,6 +7,7 @@ schema: [any-of-one-of, enums, defaults]
 affects: [code, data]
 deprecated: true
 related: [list-of-choices-with-no-default-starts-empty]
+codemod: form-props
 ---
 
 ## Detect

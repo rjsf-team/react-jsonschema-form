@@ -6,6 +6,7 @@ uses: [custom-validator, tooling]
 schema: []
 affects: [setup, code]
 related: [validator-ata-precompiled-documents-inline-their-refs, custom-validator-is-valid-receives-refs, compile-schema-validators-is-a-subpath, utils-exports-only-what-rjsf-packages-use]
+codemod: renames
 ---
 
 ## Detect

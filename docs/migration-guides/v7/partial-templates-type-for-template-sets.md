@@ -6,6 +6,7 @@ uses: [typescript, custom-templates, custom-theme]
 schema: []
 affects: [code]
 related: [templates-prop-checks-template-props]
+codemod: flag
 ---
 
 ## Detect

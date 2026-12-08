@@ -6,6 +6,7 @@ uses: [form-ref, typescript]
 schema: []
 affects: [code]
 related: [reset-goes-back-to-the-seed, form-ref-validate-takes-only-the-data, form-ref-needs-form-data-type]
+codemod: form-props
 ---
 
 ## Detect

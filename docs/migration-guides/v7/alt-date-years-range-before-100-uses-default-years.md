@@ -6,6 +6,7 @@ uses: [ui-schema]
 schema: [dates]
 affects: [data, experience]
 related: []
+codemod: ui-schema
 ---
 
 ## Detect

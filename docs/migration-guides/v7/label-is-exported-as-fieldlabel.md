@@ -6,6 +6,7 @@ uses: [custom-templates]
 schema: []
 affects: [code, appearance]
 related: [deep-imports-removed, field-template-keeps-core-layout-classes]
+codemod: imports
 ---
 
 ## Detect

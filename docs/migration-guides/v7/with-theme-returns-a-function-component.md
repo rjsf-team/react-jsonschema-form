@@ -6,6 +6,7 @@ uses: [custom-theme]
 schema: []
 affects: [code]
 related: [with-theme-returns-a-themed-form]
+codemod: form-props
 ---
 
 ## Detect

@@ -6,6 +6,7 @@ uses: [custom-templates, custom-theme]
 schema: [numbers]
 affects: [code, experience]
 related: [number-fields-render-text-input, number-input-title-tooltip-and-name]
+codemod: flag
 ---
 
 ## Detect

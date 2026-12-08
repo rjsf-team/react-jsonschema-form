@@ -6,6 +6,7 @@ uses: [custom-templates]
 schema: [additional-properties]
 affects: [code]
 related: [forbidden-extra-key-row-shows-error, custom-templates-take-error-state-from-has-errors]
+codemod: flag
 ---
 
 ## Detect

@@ -7,6 +7,7 @@ schema: []
 affects: [code, experience]
 related: []
 warning: [ui-root-field-id-removed]
+codemod: ui-schema
 ---
 
 ## Detect

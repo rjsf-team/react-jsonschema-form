@@ -6,6 +6,7 @@ uses: [tooling, markup]
 schema: []
 affects: [setup, appearance]
 related: []
+codemod: imports
 ---
 
 ## Detect

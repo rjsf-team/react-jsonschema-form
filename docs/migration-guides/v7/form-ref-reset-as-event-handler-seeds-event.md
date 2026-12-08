@@ -7,6 +7,7 @@ schema: []
 affects: [data, code]
 related: [reset-goes-back-to-the-seed]
 warning: [reset-seeded-with-event]
+codemod: form-props
 ---
 
 ## Detect

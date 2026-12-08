@@ -7,6 +7,7 @@ schema: []
 affects: [code]
 related: []
 warning: [form-data-not-passed-through]
+codemod: flag
 ---
 
 ## Detect

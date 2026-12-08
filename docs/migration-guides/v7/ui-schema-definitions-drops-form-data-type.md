@@ -6,6 +6,7 @@ uses: [typescript, ui-schema]
 schema: [refs]
 affects: [code]
 related: []
+codemod: signatures
 ---
 
 ## Detect

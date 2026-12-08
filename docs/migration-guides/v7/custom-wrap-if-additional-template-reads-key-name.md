@@ -6,6 +6,7 @@ uses: [custom-templates]
 schema: [additional-properties]
 affects: [code]
 related: [field-template-props-requires-key-name]
+codemod: flag
 ---
 
 ## Detect

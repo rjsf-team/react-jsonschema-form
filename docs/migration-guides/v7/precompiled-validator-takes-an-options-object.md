@@ -6,6 +6,7 @@ uses: [custom-validator]
 schema: []
 affects: [code]
 related: [precompiled-validator-returns-its-class, localizer-gets-quoted-property-names, schema-functions-take-schema-context, validator-type-takes-schema-type-first]
+codemod: signatures
 ---
 
 ## Detect

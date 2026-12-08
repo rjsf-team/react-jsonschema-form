@@ -6,6 +6,7 @@ uses: [custom-widgets, custom-fields]
 schema: [dates, enums]
 affects: [code, experience]
 related: [alt-date-parts-named-by-field-label, presentation-declares-description-order, alt-date-unset-part-is-undefined, widget-reads-the-presentation-plan]
+codemod: flag
 ---
 
 ## Detect

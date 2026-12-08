@@ -6,6 +6,7 @@ uses: [custom-theme]
 schema: []
 affects: [code, setup]
 related: [daisyui-use-theme-reads-the-stored-theme, deep-imports-removed]
+codemod: flag
 ---
 
 ## Detect

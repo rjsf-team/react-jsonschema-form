@@ -6,6 +6,7 @@ uses: [utils-api, tooling]
 schema: []
 affects: [code, setup]
 related: []
+codemod: flag
 ---
 
 ## Detect

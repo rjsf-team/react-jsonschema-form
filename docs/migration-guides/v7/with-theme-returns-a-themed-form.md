@@ -6,6 +6,7 @@ uses: [custom-theme, typescript]
 schema: []
 affects: [code]
 related: [with-theme-returns-a-function-component]
+codemod: flag
 ---
 
 ## Detect

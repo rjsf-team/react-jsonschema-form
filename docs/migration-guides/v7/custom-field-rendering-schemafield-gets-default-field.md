@@ -6,6 +6,7 @@ uses: [custom-fields]
 schema: []
 affects: [code]
 related: [named-custom-field-applies-once-per-data-path, custom-field-fallbackfield-value-field-draws-label, custom-field-draws-own-label-and-description]
+codemod: flag
 ---
 
 ## Detect

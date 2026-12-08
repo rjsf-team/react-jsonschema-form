@@ -7,6 +7,7 @@ schema: []
 affects: [code]
 related: [form-data-shows-each-new-value-you-pass, refuse-or-rewrite-edits-in-transform-change, defaults-are-filled-in-without-onchange, reset-goes-back-to-the-seed]
 warning: [form-data-both-seeds]
+codemod: form-props
 ---
 
 ## Detect

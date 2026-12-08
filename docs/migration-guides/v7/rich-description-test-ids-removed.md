@@ -6,6 +6,7 @@ uses: [markup]
 schema: []
 affects: [code]
 related: [markdown-needs-markdown-template]
+codemod: renames
 ---
 
 ## Detect

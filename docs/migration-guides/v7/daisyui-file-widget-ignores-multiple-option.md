@@ -6,6 +6,7 @@ uses: [ui-schema]
 schema: [arrays]
 affects: [data, experience]
 related: [daisyui-renders-core-components]
+codemod: ui-schema
 ---
 
 ## Detect

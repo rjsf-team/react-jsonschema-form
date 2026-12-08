@@ -6,6 +6,7 @@ uses: [utils-api]
 schema: []
 affects: [code]
 related: [schema-functions-take-schema-context]
+codemod: renames
 ---
 
 ## Detect

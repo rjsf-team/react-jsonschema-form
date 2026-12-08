@@ -11,6 +11,7 @@ related:
     custom-templates-take-error-state-from-has-errors,
     field-template-props-requires-key-name,
   ]
+codemod: flag
 ---
 
 ## Detect

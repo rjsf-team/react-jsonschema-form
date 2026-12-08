@@ -6,6 +6,7 @@ uses: [typescript, ui-schema]
 schema: []
 affects: [code]
 related: [ui-options-field-and-reserved-keys-move-out]
+codemod: ui-schema
 ---
 
 ## Detect

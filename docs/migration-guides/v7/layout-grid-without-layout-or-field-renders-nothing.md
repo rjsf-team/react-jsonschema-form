@@ -7,6 +7,7 @@ schema: []
 affects: [appearance, code]
 related: []
 warning: [layout-grid-renders-nothing]
+codemod: ui-schema
 ---
 
 ## Detect

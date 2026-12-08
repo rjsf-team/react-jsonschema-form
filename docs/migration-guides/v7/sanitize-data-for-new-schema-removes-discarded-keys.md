@@ -6,6 +6,7 @@ uses: [utils-api]
 schema: []
 affects: [code, data]
 related: [sanitize-keeps-or-drops-values-by-field-tree]
+codemod: flag
 ---
 
 ## Detect

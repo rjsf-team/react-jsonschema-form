@@ -6,6 +6,7 @@ uses: [utils-api, typescript]
 schema: []
 affects: [code]
 related: [fieldpathid-prop-is-fieldpath-and-id]
+codemod: field-path
 ---
 
 ## Detect

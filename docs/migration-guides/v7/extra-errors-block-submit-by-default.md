@@ -7,6 +7,7 @@ schema: []
 affects: [data, code]
 related: []
 warning: [removed-form-prop]
+codemod: form-props
 ---
 
 ## Detect
@@ -33,6 +34,8 @@ If you set `extraErrorsBlockSubmit` to get blocking behaviour, remove it, since 
 -<Form schema={schema} validator={validator} extraErrors={extraErrors} extraErrorsBlockSubmit />
 +<Form schema={schema} validator={validator} extraErrors={extraErrors} />
 ```
+
+The v7 codemod, once published, writes `extraErrorsAreWarnings={false}` in its place instead of removing it, so that a second run doesn't read the bare `extraErrors` as a form that wants the old default. `={false}` is the default spelled out, so you can drop it once the upgrade is done.
 
 Every submit re-merges whatever `extraErrors` currently holds. If you set it from a failed server response and leave it populated, resubmitting re-blocks on those stale errors and calls `onError` again. Clear `extraErrors` (back to `{}`, for example) when the user edits the form or before they resubmit, as you would a schema validation error.
 

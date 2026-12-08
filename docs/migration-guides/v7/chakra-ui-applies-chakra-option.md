@@ -6,6 +6,7 @@ uses: [ui-schema]
 schema: []
 affects: [appearance]
 related: [chakra-ui-get-chakra-takes-options, chakra-ui-chakra-option-takes-style-props-only]
+codemod: ui-schema
 ---
 
 ## Detect

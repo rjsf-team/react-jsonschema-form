@@ -6,6 +6,7 @@ uses: [typescript]
 schema: []
 affects: [code]
 related: [generic-object-type-values-are-unknown]
+codemod: renames
 ---
 
 ## Detect

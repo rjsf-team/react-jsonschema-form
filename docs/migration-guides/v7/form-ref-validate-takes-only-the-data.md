@@ -6,6 +6,7 @@ uses: [form-ref]
 schema: []
 affects: [code]
 related: [form-ref-is-a-formref-handle, schema-functions-take-schema-context]
+codemod: form-props
 ---
 
 ## Detect

@@ -5,6 +5,7 @@ packages: ['@rjsf/utils']
 uses: [typescript, form-props]
 affects: [code]
 related: [file-info-is-plain-text, translate-string-table-needs-new-keys]
+codemod: renames
 ---
 
 ## Detect

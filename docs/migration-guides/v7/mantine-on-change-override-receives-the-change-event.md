@@ -6,6 +6,7 @@ uses: [custom-widgets]
 schema: []
 affects: [code]
 related: [number-fields-render-text-input]
+codemod: flag
 ---
 
 ## Detect

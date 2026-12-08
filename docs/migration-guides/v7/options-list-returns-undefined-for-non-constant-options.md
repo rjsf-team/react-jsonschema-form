@@ -6,6 +6,7 @@ uses: [utils-api]
 schema: [any-of-one-of]
 affects: [code, experience]
 related: [property-names-like-proto-are-read-as-own-keys]
+codemod: flag
 ---
 
 ## Detect
