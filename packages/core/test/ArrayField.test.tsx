@@ -2159,10 +2159,8 @@ describe('ArrayField', () => {
 
         expect(optionLabels()).toEqual(['{"lang":"en","region":"US"}', '{"lang":"fr","region":"US"}']);
       });
-      // shortcut: a known limit offering less than the validator, which accepts every option here: `retrieveSchema()`
-      // deep-merges the `not`s a branch and a `dependencies` entry add into a constant neither wrote (#6085), so
-      // `{"lang":"en","region":"US"}` is left out. Update this once #6085 or #6105 reads them apart
-      it('leaves out the object option two added nots merge into a constant naming (#6085)', () => {
+      // Neither `not`'s `const` equals an object holding both keys, so the validator accepts every option
+      it('offers every object option where two added nots reject none of them', () => {
         createFormComponent({
           schema: langsOf({
             enum: [{ lang: 'en', region: 'US' }, { lang: 'en' }, { lang: 'fr', region: 'US' }],
@@ -2172,7 +2170,7 @@ describe('ArrayField', () => {
           }),
         });
 
-        expect(optionLabels()).toEqual(['{"lang":"en"}', '{"lang":"fr","region":"US"}']);
+        expect(optionLabels()).toEqual(['{"lang":"en","region":"US"}', '{"lang":"en"}', '{"lang":"fr","region":"US"}']);
       });
       // Where the items reach their own `not` through a `$ref` they keep, it can't be read apart from a branch's, so no
       // `not` is read: `{"lang":"en"}` and `b`, which the validator rejects, are offered beside what it accepts. Under an
