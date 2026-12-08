@@ -720,8 +720,107 @@ function scopedPart<S extends StrictRJSFSchema>(part: Part<S>, step: string): Pa
  * one, so the merged schema is still named after the field's own `$ref`. `nested` says `branch` is declared in a
  * schema of its own, such as a parent's `then`, rather than on the field itself
  */
-function mergeOver<S extends StrictRJSFSchema>(part: Part<S>, branch: Part<S>, nested = false): Part<S> {
+function readByOwnExtra(own: object, others: readonly unknown[], merged: object): void {
+  if (!Object.hasOwn(own, ADDITIONAL_PROPERTIES_KEY)) {
+    return;
+  }
+  const ownExtra: unknown = Reflect.get(own, ADDITIONAL_PROPERTIES_KEY);
+  const closes = others.some(
+    (other) =>
+      isObject(other) && (other[ADDITIONAL_PROPERTIES_KEY] === false || other[UNEVALUATED_PROPERTIES_KEY] === false),
+  );
+  const [ownNames, ownPatterns] = [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY].map((keyword) => {
+    const holders: unknown = Reflect.get(own, keyword);
+    return isObject(holders) ? Object.keys(holders) : [];
+  });
+  const matches = (pattern: string, key: string) => patternRegExp(pattern).test(key);
+  for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY]) {
+    const mergedHolders: unknown = Reflect.get(merged, keyword);
+    const isProperty = keyword === PROPERTIES_KEY;
+    const ownReads = (name: string) =>
+      isProperty
+        ? ownPatterns.some((pattern) => matches(pattern, name))
+        : ownPatterns.length > 0 || ownNames.some((key) => matches(name, key));
+    // What `merged` holds at `name` once `own`'s `additionalProperties` reads it, undefined where the name is left out
+    const readByOwn = (name: string, value: unknown): unknown => {
+      if ((isProperty ? ownNames : ownPatterns).includes(name)) {
+        return value;
+      }
+      if (value === true) {
+        // A pattern of `own`'s reading a property's name takes the key past `own`'s `additionalProperties`, however
+        // that reads other keys, so the name stays to render the key by that pattern
+        if (isProperty && ownReads(name)) {
+          return value;
+        }
+        if (ownExtra === false || (!isProperty && !closes)) {
+          return undefined;
+        }
+        return ownReads(name) ? value : ownExtra;
+      }
+      if (!isProperty || !isObject(value) || !isObject(ownExtra) || ownReads(name)) {
+        return value;
+      }
+      return mergeBranchPair(ownExtra, value, true);
+    };
+    let changed = false;
+    const kept = Object.entries(isObject(mergedHolders) ? mergedHolders : {}).flatMap(([name, value]) => {
+      const read = readByOwn(name, value);
+      changed ||= read !== value;
+      return read === undefined ? [] : [[name, read]];
+    });
+    // A new object, since the merge may have handed out another schema's own where `own` holds none
+    if (changed && (kept.length > 0 || Object.hasOwn(own, keyword))) {
+      Reflect.set(merged, keyword, Object.fromEntries(kept));
+    } else if (changed) {
+      Reflect.deleteProperty(merged, keyword);
+    }
+  }
+}
+
+/** Reads as `readByOwnExtra()` does the properties and patterns `merged`, the `mergeBranchPair()` of `branch` over
+ * `own`, holds that `own` doesn't declare, there and in each subschema both declare at the same place, at any depth: a
+ * property, a pattern, a dependency's key, the extra keys or the items
+ */
+function readBranchKeysByOwnExtra(own: unknown, branch: unknown, merged: unknown): void {
+  if (!isObject(own) || !isObject(branch) || !isObject(merged)) {
+    return;
+  }
+  for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, ...DEPENDENT_SCHEMA_KEYWORDS]) {
+    const [holders, others, mergedHolders] = [own, branch, merged].map((schema) => schema[keyword]);
+    if (isObject(holders) && isObject(others) && isObject(mergedHolders)) {
+      for (const key of Object.keys(others).filter((name) => Object.hasOwn(holders, name))) {
+        readBranchKeysByOwnExtra(holders[key], others[key], mergedHolders[key]);
+      }
+    }
+  }
+  readByOwnExtra(own, [branch], merged);
+  for (const keyword of [
+    ADDITIONAL_PROPERTIES_KEY,
+    UNEVALUATED_PROPERTIES_KEY,
+    ITEMS_KEY,
+    ADDITIONAL_ITEMS_KEY,
+    UNEVALUATED_ITEMS_KEY,
+  ]) {
+    readBranchKeysByOwnExtra(own[keyword], branch[keyword], merged[keyword]);
+  }
+}
+
+/** Merges `branch` into `part` as `mergeBranchPair()` meets the two, keeping the `RJSF_REF_KEY` of `part` when it has
+ * one, so the merged schema is still named after the field's own `$ref`. A property or pattern only `branch` declares
+ * is read as `readBranchKeysByOwnExtra()` reads it, unless `isOption` says `branch` is a chosen `anyOf`/`oneOf` option,
+ * whose fields the form renders by the option alone. `nested` says `branch` is declared in a schema of its own, such
+ * as a parent's `then`, rather than on the field itself
+ */
+function mergeOver<S extends StrictRJSFSchema>(
+  part: Part<S>,
+  branch: Part<S>,
+  nested = false,
+  isOption = false,
+): Part<S> {
   const merged = mergeBranchPair(part.schema, branch.schema, nested);
+  if (!isOption) {
+    readBranchKeysByOwnExtra(part.schema, branch.schema, merged);
+  }
   const schema = markedAs(schemaFrom(part.schema, merged), part.schema);
   const ownRef: unknown = Reflect.get(part.schema, RJSF_REF_KEY);
   if (ownRef !== undefined) {

@@ -320,6 +320,15 @@ const branchMerger = createMerger({
       });
       return { ...own, ...Object.fromEntries(joined) };
     }
+    // A branch's `true` here adds nothing to what the form renders the keys or items by, so the field's stays, but where
+    // a branch on the field itself lets in the keys the field's `false` rejects
+    if (
+      (key === 'unevaluatedItems' || key === 'unevaluatedProperties') &&
+      branch === true &&
+      (key === 'unevaluatedItems' || nestedBranch || own !== false)
+    ) {
+      return own;
+    }
     // An `unevaluatedItems` sees what the schema beside it evaluates, so that of a branch on the field itself is laid
     // over the field's, while one declared in a schema of its own, which sees none of the field's items, is met with it
     const meets =
