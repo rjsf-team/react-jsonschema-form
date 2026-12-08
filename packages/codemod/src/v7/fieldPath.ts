@@ -1,4 +1,4 @@
-import type { ASTNode, ASTPath } from 'jscodeshift';
+import type { ASTNode, ASTPath, Identifier } from 'jscodeshift';
 
 import { bindingOf, isBound, isCallOf, isFunction, isMember, nameOf, propertyOf } from './ast.ts';
 import { rangeOf } from './edits.ts';
@@ -70,6 +70,20 @@ const REMOVED_EXPORTS = new Set(['toFieldPathId', 'FieldPathId', 'useDeepCompare
 
 /** React's calls that wrap a component as it is declared */
 const WRAPPERS = new Set(['memo', 'forwardRef']);
+
+/** A list's methods that return a new list from it */
+const LIST_METHODS = new Set([
+  'concat',
+  'filter',
+  'flat',
+  'flatMap',
+  'map',
+  'slice',
+  'toReversed',
+  'toSorted',
+  'toSpliced',
+  'with',
+]);
 
 /**
  * What a read of `fieldPathId` becomes: the node to replace and the name it becomes, through `fieldPathToList()` where
@@ -580,10 +594,18 @@ export const fieldPath: Transform = {
       if (isPropOnChange(at) || isPropsObject(at) || isRestWithOnChange(at)) {
         return true;
       }
-      // One taking a single value, such as an input's `(e) => onChange(e.target.value)`, can't pass a path on
+      // One taking a single value, such as an input's `(e) => onChange(e.target.value)`, `({ target }) => …` or
+      // `({ ...e }) => …`, can't pass a path on; `({ value, path }) => …` takes two. TypeScript's `this` isn't one
       if (isFunction(j, node)) {
+        const names = node.params
+          .flatMap((_, index) => boundBy(at.get('params', index) as ASTPath))
+          .filter(({ node: name }) => name.name !== 'this');
         return (
-          (node.params.length > 1 || node.params.some((param) => j.RestElement.check(param))) && reachesOnChange(at)
+          (names.length > 1 ||
+            names.some(
+              (name) => j.RestElement.check(name.parent?.node) && !j.ObjectPattern.check(name.parent?.parent?.node),
+            )) &&
+          reachesOnChange(at)
         );
       }
       if (depth >= 4) {
@@ -675,33 +697,58 @@ export const fieldPath: Transform = {
       for (let node: ASTPath | null = at; node?.parent && !isFunction(j, node.node); node = node.parent as ASTPath) {
         const declarator: unknown = node.parent.node;
         if (j.VariableDeclarator.check(declarator) && declarator.init === node.node) {
-          const { id } = declarator;
-          return (
-            j.Identifier.check(id) &&
-            readsOf(((node.parent as ASTPath).scope as { path: ASTPath }).path, id.name).some(
+          const declared = node.parent as ASTPath;
+          return boundBy(declared.get('id') as ASTPath).some(({ node: id }) =>
+            readsOf((declared.scope as { path: ASTPath }).path, id.name).some(
               (read) => read.node !== id && bindingOf(j, read, id.name)?.node === id && test(read),
-            )
+            ),
           );
         }
       }
       return false;
     };
-    /** The function that returns what `at` is part of, carried by arrays, objects and branches, not by calls */
-    const returnedBy = (at: ASTPath): ASTPath | undefined => {
+    /**
+     * The functions that return what `at` is part of, carried by arrays, objects, branches, a list method that returns
+     * a new list, `concat()`'s arguments and a variable that is returned, not by other calls
+     */
+    const returnedBy = (at: ASTPath, depth = 0): ASTPath[] => {
       let value = at;
       for (;;) {
         const up = value.parent as ASTPath | null;
         const holder: unknown = up?.node;
         if (!up) {
-          return undefined;
+          return [];
         }
         if (j.ReturnStatement.check(holder)) {
-          return j(up).closest(j.Function).paths()[0] as ASTPath | undefined;
+          return j(up).closest(j.Function).paths().slice(0, 1) as ASTPath[];
         }
         if (j.ArrowFunctionExpression.check(holder) && holder.body === value.node) {
-          return up;
+          return [up];
         }
+        if (j.VariableDeclarator.check(holder) && holder.init === value.node) {
+          const scope = (up.scope as { path: ASTPath }).path;
+          return depth < 4
+            ? boundBy(up.get('id') as ASTPath)
+                .flatMap(({ node: id }) =>
+                  readsOf(scope, id.name)
+                    .paths()
+                    .filter((read) => read.node !== id && bindingOf(j, read, id.name)?.node === id),
+                )
+                .flatMap((read) => returnedBy(read, depth + 1))
+            : [];
+        }
+        const call: unknown = up.parent?.node;
+        const listCall =
+          isMember(j, holder) &&
+          holder.object === value.node &&
+          LIST_METHODS.has(propertyOf(j, holder) ?? '') &&
+          j.CallExpression.check(call) &&
+          call.callee === holder;
         const carries =
+          listCall ||
+          (j.CallExpression.check(holder) &&
+            propertyOf(j, holder.callee) === 'concat' &&
+            holder.arguments.includes(value.node as never)) ||
           j.ArrayExpression.check(holder) ||
           j.SpreadElement.check(holder) ||
           j.ObjectExpression.check(holder) ||
@@ -710,9 +757,9 @@ export const fieldPath: Transform = {
           j.LogicalExpression.check(holder) ||
           isCast(holder);
         if (!carries) {
-          return undefined;
+          return [];
         }
-        value = up;
+        value = listCall ? (up.parent as ASTPath) : up;
       }
     };
     /**
@@ -721,10 +768,6 @@ export const fieldPath: Transform = {
      * followed, so it may reach `onChange`; a read used inside the function, as in `log(fieldPathId.path)`, isn't kept
      */
     const inKeptFunction = (at: ASTPath) => {
-      const fn = returnedBy(at);
-      if (!fn) {
-        return false;
-      }
       let base: unknown = at.node;
       while (isMember(j, base) || isCast(base)) {
         base = isMember(j, base) ? base.object : base.expression;
@@ -735,26 +778,28 @@ export const fieldPath: Transform = {
       }
       // The function that declares what is read is the component's own
       const [declaredAt] = binding ? rangeOf(binding.node) : [-1];
-      const [start, end] = rangeOf(fn.node);
-      if (declaredAt >= start && declaredAt < end) {
-        return false;
-      }
-      const holder: unknown = fn.parent?.node;
-      // A class's method is kept like its field, as `getPath()` beside `getPath = () => …`
-      if (j.FunctionDeclaration.check(fn.node) || j.ClassMethod.check(fn.node)) {
-        return true;
-      }
-      if (j.VariableDeclarator.check(holder)) {
-        return holder.init === fn.node;
-      }
-      if (j.ClassProperty.check(holder)) {
-        return holder.value === fn.node;
-      }
-      if (!j.CallExpression.check(holder) || holder.arguments[0] !== fn.node) {
-        return false;
-      }
-      const hook = j.Identifier.check(holder.callee) ? holder.callee.name : propertyOf(j, holder.callee);
-      return hook === 'useMemo' || hook === 'useCallback';
+      return returnedBy(at).some((fn) => {
+        const [start, end] = rangeOf(fn.node);
+        if (declaredAt >= start && declaredAt < end) {
+          return false;
+        }
+        const holder: unknown = fn.parent?.node;
+        // A class's method is kept like its field, as `getPath()` beside `getPath = () => …`
+        if (j.FunctionDeclaration.check(fn.node) || j.ClassMethod.check(fn.node)) {
+          return true;
+        }
+        if (j.VariableDeclarator.check(holder)) {
+          return holder.init === fn.node;
+        }
+        if (j.ClassProperty.check(holder)) {
+          return holder.value === fn.node;
+        }
+        if (!j.CallExpression.check(holder) || holder.arguments[0] !== fn.node) {
+          return false;
+        }
+        const hook = j.Identifier.check(holder.callee) ? holder.callee.name : propertyOf(j, holder.callee);
+        return hook === 'useMemo' || hook === 'useCallback';
+      });
     };
     /** Whether a list is written into, as `list[0] = x` or `list.push(x)` do */
     const writesInto = (list: ASTPath) => {
@@ -994,6 +1039,14 @@ export const fieldPath: Transform = {
       j(scope)
         .find(j.Identifier, { type: 'Identifier', name })
         .filter((ref) => !isKey(ref));
+    /** The names a parameter or declarator binds: itself, or those its pattern does, as `[path]` or `{ value, path }` */
+    const boundBy = (pattern: ASTPath) =>
+      [pattern, ...j(pattern).find(j.Identifier, { type: 'Identifier' }).paths()].filter(
+        (name): name is ASTPath<Identifier> =>
+          j.Identifier.check(name.node) &&
+          name.node.type === 'Identifier' &&
+          bindingOf(j, name, name.node.name)?.node === name.node,
+      );
     // A read inside a `childFieldPathId` goes with the attribute, which is removed below
     const inChildFieldPathId = (path: ASTPath) =>
       j(path)
