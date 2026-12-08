@@ -20,6 +20,10 @@ describe('optionsList()', () => {
   it('returns undefined when schema does not have any options', () => {
     expect(optionsList({})).toBeUndefined();
   });
+  it('reads the anyOf beside an ajv $data enum, which names no list of its own', () => {
+    const schema = { enum: { $data: '1/other' }, anyOf: [{ const: 'a' }, { const: 'b' }] } as unknown as RJSFSchema;
+    expect(optionsList(schema)?.map(({ value }) => value)).toEqual(['a', 'b']);
+  });
   describe('enums', () => {
     it('should generate options for an enum schema', () => {
       const enumSchema: RJSFSchema = {

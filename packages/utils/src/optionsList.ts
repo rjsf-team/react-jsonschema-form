@@ -70,7 +70,8 @@ export default function optionsList<
 ): EnumOptionsType<S>[] | undefined {
   const unnamedLabel = (value: unknown) => fallbackLabel?.(value) ?? enumOptionValueLabel(value);
   const uiOptions = getUiOptions<T, S, F>(uiSchema);
-  if (schema.enum) {
+  // An ajv `$data` `enum` names no list of its own
+  if (Array.isArray(schema.enum)) {
     const { enumNames, enumOrder } = uiOptions;
     const options: EnumOptionsType<S>[] = schema.enum.map((value, i) => {
       // A map is keyed by strings, which can't name an object or array value
