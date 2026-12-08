@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/chakra-ui
 
-> Every v7 breaking change that applies to a user of `@rjsf/chakra-ui`: the entries for `@rjsf/chakra-ui` and for `*`, `@rjsf/core` and `@rjsf/utils`. 319 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/chakra-ui`: the entries for `@rjsf/chakra-ui` and for `*`, `@rjsf/core` and `@rjsf/utils`. 320 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -3981,6 +3981,42 @@ Check the keys yourself where you need to tell an empty object from a filled one
 - Your code takes the same branch for `{}` as before.
 - The built-in Optional Data Controls follow the new result; see [An optional object holding an empty object renders open](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/optional-object-holding-empty-object-renders-open.md).
 
+### The item an items uiSchema function takes can be undefined
+
+- packages: `@rjsf/utils`
+- uses: `typescript`, `ui-schema`
+- schema: `any`
+- affects: `code`
+- related: [ui-schema-entries-are-unknown](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-schema-entries-are-unknown.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/items-ui-schema-function-item-can-be-undefined.md
+
+The item an `items` function in a typed `UiSchema` takes used to be typed as always present, and is now possibly `undefined`, as RJSF passes for a new row or a multi-select. Guard the item before reading from it.
+
+#### Detect
+
+- In your code: an `items` function in a `UiSchema` typed by your form data, whose parameter has no type, and which reads a property or calls a method on that parameter, destructures it, or passes it on where the element type is expected.
+- The type checker reports, naming your parameter or property: `'item' is possibly 'undefined'.` (TS18048) on a read or call, `Property 'label' does not exist on type '{ label: string; } | undefined'.` (TS2339) on a destructured parameter, or `Argument of type 'string | undefined' is not assignable to parameter of type 'string'.` (TS2345) where the item is passed on.
+- In your code: an `items` function whose parameter is annotated with the element type without `| undefined`. The type checker reports nothing for it.
+
+#### Change
+
+RJSF calls an `items` function with `undefined` for a row added with no default, and for an array rendered as one multi-select, which has no single item, as [the dynamic uiSchema examples](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/dynamic-ui-schema-examples#key-behaviors) describe. The function's parameter is now typed `ArrayElement<T> | undefined` to match. Guard the item before reading from it:
+
+```diff
+ const uiSchema: UiSchema<{ label: string }[]> = {
+-  items: (item) => ({ label: { 'ui:title': item.label } }),
++  items: (item) => ({ label: { 'ui:title': item?.label ?? 'New item' } }),
+ };
+```
+
+A parameter annotated with the element type alone, as `(item: { label: string }) => …`, still compiles, and still throws when RJSF passes `undefined`. Add `| undefined` to the annotation and guard the reads.
+
+#### Verify
+
+- The type checker accepts your `items` functions.
+- Adding a row to the array renders it without error.
+- An array rendered as one multi-select, such as `checkboxes`, renders without error.
+
 ### The junk option id constant is no longer exported from @rjsf/utils
 
 - packages: `@rjsf/utils`
@@ -6320,7 +6356,7 @@ The deprecated `ui:rootFieldId` uiSchema key has been removed. Pass the `idPrefi
 - uses: `typescript`, `ui-schema`, `custom-fields`, `custom-widgets`
 - schema: `any`
 - affects: `code`
-- related: [bare-ui-schema-rejects-record-data](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/bare-ui-schema-rejects-record-data.md), [undeclared-ui-options-are-unknown](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/undeclared-ui-options-are-unknown.md)
+- related: [bare-ui-schema-rejects-record-data](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/bare-ui-schema-rejects-record-data.md), [undeclared-ui-options-are-unknown](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/undeclared-ui-options-are-unknown.md), [items-ui-schema-function-item-can-be-undefined](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/items-ui-schema-function-item-can-be-undefined.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-schema-entries-are-unknown.md
 
 An entry read from an untyped `UiSchema`, from a field typed `any` or from `additionalProperties` used to be `any` and is now `unknown`. Cast the uiSchema to one typed by the data it describes, or narrow the entry before reading it.
@@ -6367,13 +6403,13 @@ For a spread, annotate the uiSchema the entry comes from with the data it descri
 
 An entry read from a `UiSchema<Record<string, unknown>>` is `unknown`, so check it with `isObject()` before reading its keys.
 
-In a `UiSchema` with no type argument, or whose `T` has no index signature, `additionalProperties` describes data of an unknown type, so a function written inside it, such as an `items` function or an inline `ui:field`, gets `unknown` for that data. Annotate its parameter:
+In a `UiSchema` with no type argument, or whose `T` has no index signature, `additionalProperties` describes data of an unknown type, so a function written inside it, such as an `items` function or an inline `ui:field`, gets `unknown` for that data. Annotate its parameter, allowing `undefined` for an `items` function's item, which a new row or a multi-select passes:
 
 ```diff
  const uiSchema: UiSchema = {
    additionalProperties: {
 -    items: (item) => ({ 'ui:title': item.label }),
-+    items: (item: { label: string }) => ({ 'ui:title': item.label }),
++    items: (item: { label: string } | undefined) => ({ 'ui:title': item?.label ?? 'New item' }),
    },
  };
 ```
