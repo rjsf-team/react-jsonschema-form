@@ -1,15 +1,15 @@
 import { createSchemaUtils, getListedOptions } from '../src/index.ts';
-import type { RJSFSchema } from '../src/index.ts';
+import type { RJSFSchema, UiSchema } from '../src/index.ts';
 import { whenB } from './schema/getListedOptionsParityTest.ts';
 import { miniValidator } from './schema/graph/miniValidator.ts';
 
 /** Each option's value and whether it is listed, read from `written` the way `StringField` reads it: the options from
  * `written` resolved without its `if`
  */
-function listing(written: RJSFSchema, rootSchema: RJSFSchema = written) {
+function listing(written: RJSFSchema, rootSchema: RJSFSchema = written, uiSchema: UiSchema = {}) {
   const schemaUtils = createSchemaUtils({ validator: miniValidator() }, rootSchema);
   const base = schemaUtils.retrieveSchema({ ...written, if: undefined });
-  return getListedOptions(written, base, {}, schemaUtils)?.map(({ option, listed }) => [option.value, listed]);
+  return getListedOptions(written, base, uiSchema, schemaUtils)?.map(({ option, listed }) => [option.value, listed]);
 }
 
 describe('getListedOptions()', () => {
@@ -62,6 +62,24 @@ describe('getListedOptions()', () => {
       ['b', true],
       ['c', true],
     ]);
+  });
+  it.each<[string, RJSFSchema]>([
+    ['typed by the field', whenB({ anyOf: [{ const: { $data: '1/other' } }, { const: 'a' }] })],
+    ['typed by its own type', whenB({ anyOf: [{ type: 'string', const: { $data: '1/other' } }, { const: 'a' }] })],
+    [
+      'typed by the option',
+      {
+        oneOf: [{ const: 'a' }, { const: 'b' }],
+        if: { const: 'b' },
+        then: { anyOf: [{ const: { $data: '1/other' } }, { const: 'a' }] },
+      },
+    ],
+  ])('lists an option whose branch narrows the options with an ajv $data const %s', (_, written) => {
+    expect(listing(written)?.every(([, listed]) => listed)).toBe(true);
+  });
+  it("reads a branch's ajv $data const option that the field's ui:enumOrder leaves out", () => {
+    const written = whenB({ anyOf: [{ const: { $data: '1/other' } }, { const: 'a' }] });
+    expect(listing(written, written, { 'ui:enumOrder': ['a', 'b', 'c'] })?.every(([, listed]) => listed)).toBe(true);
   });
   it('lists an option of an untyped schema whose branch holds an ajv $data const', () => {
     const written: RJSFSchema = {

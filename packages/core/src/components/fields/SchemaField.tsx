@@ -191,7 +191,8 @@ function showsEnum<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schema: S,
   fields: Registry<T, S, F>['fields'],
 ) {
-  return Boolean(schema.enum) && !(field === fields.BooleanField && booleanListsConstantOptions<S>(schema));
+  // An ajv `$data` `enum` lists no values to show
+  return Array.isArray(schema.enum) && !(field === fields.BooleanField && booleanListsConstantOptions<S>(schema));
 }
 
 /** Whether a field's widget is known to list its options, which only a select and radios are. A checkbox, a hidden field

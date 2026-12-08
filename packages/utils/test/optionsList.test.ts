@@ -24,6 +24,28 @@ describe('optionsList()', () => {
     const schema = { enum: { $data: '1/other' }, anyOf: [{ const: 'a' }, { const: 'b' }] } as unknown as RJSFSchema;
     expect(optionsList(schema)?.map(({ value }) => value)).toEqual(['a', 'b']);
   });
+  it.each<[string, RJSFSchema]>([
+    ['typed by the field', { type: 'string', anyOf: [{ const: { $data: '1/other' } }, { const: 'a' }] }],
+    ['typed by its own type', { oneOf: [{ type: 'string', const: { $data: '1/other' } }, { const: 'a' }] }],
+  ])('leaves out an option whose const is an ajv $data reference, %s', (_, schema) => {
+    expect(optionsList(schema)?.map(({ value }) => value)).toEqual(['a']);
+  });
+  it('keeps an option whose const is an ajv $data reference where another is read through a selector', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      discriminator: { propertyName: 'kind' },
+      oneOf: [
+        { properties: { kind: { const: 'a' } }, const: { kind: 'a' } },
+        { type: 'string', const: { $data: '1/other' } },
+      ],
+    };
+    expect(optionsList(schema)?.map(({ value }) => value)).toEqual(['a', { $data: '1/other' }]);
+  });
+  it('keeps an untyped object const holding $data, which no type tells from a reference', () => {
+    expect(optionsList({ anyOf: [{ const: { $data: '1/other' } }] })?.map(({ value }) => value)).toEqual([
+      { $data: '1/other' },
+    ]);
+  });
   describe('enums', () => {
     it('should generate options for an enum schema', () => {
       const enumSchema: RJSFSchema = {

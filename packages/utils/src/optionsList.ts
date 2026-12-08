@@ -1,4 +1,5 @@
 import { PROPERTIES_KEY } from './constants.ts';
+import constIsAjvDataReference from './constIsAjvDataReference.ts';
 import enumOptionClaimer from './enumOptionClaimer.ts';
 import enumOptionValueLabel from './enumOptionValueLabel.ts';
 import getDiscriminatorFieldFromSchema from './getDiscriminatorFieldFromSchema.ts';
@@ -40,8 +41,9 @@ function applyEnumOrder<S extends StrictRJSFSchema = RJSFSchema>(
  * from every option when they aren't all constants, and otherwise from each constant option that declares it: its
  * `default`, else its `const`, else the only entry of its `enum`
  *
- * Options that are all constants are reordered by the `ui:enumOrder` of the `uiSchema` as `enum` values are, unless
- * any of them is read through a selector
+ * Options that are all constants are reordered by the `ui:enumOrder` of the `uiSchema` as `enum` values are, and leave
+ * out an option whose `const` is an ajv `$data` reference, unless any of them is read through a selector. An ajv `$data`
+ * `enum` lists nothing, so its `anyOf`/`oneOf` is read instead
  *
  * An option is labelled with the first of its names. One with no name is labelled by `fallbackLabel`, or with its value
  * (as JSON for an object or array) when there is no `fallbackLabel` or it returns `undefined`, where an option of a list
@@ -125,11 +127,18 @@ export default function optionsList<
   });
   // Constant options are each one value, as `enum` values are, so the order names them the same way. It is applied
   // after the labels are read, since `uiSchema.anyOf`/`uiSchema.oneOf` match options by their position in the schema.
-  // Options none of which is read through a selector got this far only because they are all constants.
-  // shortcut: not applied once an option is read through a selector, since `LayoutMultiSchemaField` reads an option's
-  // uiSchema at its position in this list; drop the `readsSelector` check once it looks the option up by its position
-  // in the schema instead
+  // Options none of which is read through a selector got this far only because they are all constants. An ajv `$data`
+  // `const` names the value another field holds, which is no option to offer; an untyped option is typed by the field,
+  // since `getSchemaType()` would guess `object` from the reference itself.
+  // shortcut: neither the order nor the `$data` filter is applied once an option is read through a selector, since
+  // `LayoutMultiSchemaField` reads an option at its position in this list; drop the `readsSelector` check once it looks
+  // the option up by its position in the schema instead
   return options && !altSchemas?.some((option) => readsSelector(option as S))
-    ? applyEnumOrder(options, enumOrder)
+    ? applyEnumOrder(
+        options.filter(
+          ({ schema: option }) => !constIsAjvDataReference<S>({ ...option, type: option.type ?? schema.type }),
+        ),
+        enumOrder,
+      )
     : options;
 }

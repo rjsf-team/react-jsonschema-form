@@ -1,5 +1,6 @@
 import constIsAjvDataReference from './constIsAjvDataReference.ts';
 import deepEquals from './deepEquals.ts';
+import getXxxOfKey from './getXxxOfKey.ts';
 import guessType from './guessType.ts';
 import isObject from './isObject.ts';
 import optionsList from './optionsList.ts';
@@ -35,7 +36,7 @@ export default function getListedOptions<
   schemaUtils: Pick<SchemaUtilsType<T, S, F>, 'getRootSchema' | 'retrieveSchema'>,
 ): { option: EnumOptionsType<S>; listed: boolean }[] | undefined {
   // Constants taking the same branch share their resolved schema, whose lists are read once for all of them
-  const valuesListed = new Map<S, Set<unknown>[]>();
+  const valuesListed = new Map<S, { values: Set<unknown>; schemas: S[] }[]>();
   const rootSchema = schemaUtils.getRootSchema();
   // A `$ref` below a nested `$id`, or an `ajv-draft-04` `id`, resolves against it, which a lookup on the root can't
   // follow. A keyword holding values holds no schema, so an `$id` in a value changes nothing; under a keyword naming
@@ -105,6 +106,10 @@ export default function getListedOptions<
     const holds = (values: Iterable<unknown>) =>
       typeof value === 'object' && [...values].some((each) => deepEquals(each, value));
     const resolved = schemaUtils.retrieveSchema(branched, value as T);
+    // An ajv `$data` `const` names the value another field holds, which isn't known here. An untyped schema is typed
+    // by the field, else by the option, since `getSchemaType()` would guess `object` from the reference itself
+    const namesOtherField = (schema: S) =>
+      constIsAjvDataReference<S>({ ...schema, type: schema.type ?? resolved.type ?? guessType(value) });
     let lists = valuesListed.get(resolved);
     if (!lists) {
       // A branch can narrow an `anyOf` with a `oneOf`, which `optionsList()` reads only the first of, so each is read
@@ -118,7 +123,10 @@ export default function getListedOptions<
       ];
       lists = read.flatMap((only) => {
         const values = toConstantOptions<S>(optionsList<T, S, F>(only, uiSchema))?.map((each) => each.value);
-        return values ? [new Set(values)] : [];
+        // `optionsList()` leaves out an option whose `const` is an ajv `$data` reference, so they are read as written
+        const key = Array.isArray(only.enum) ? undefined : getXxxOfKey<S>(only);
+        const asWritten: unknown[] = key ? (only[key] as unknown[]) : [];
+        return values ? [{ values: new Set(values), schemas: asWritten.filter(isObject) as S[] }] : [];
       });
       valuesListed.set(resolved, lists);
     }
@@ -147,16 +155,15 @@ export default function getListedOptions<
     };
     // A branch also rules a value out without a list: `false`, which resolves to a `not` of `{}`, another `const`,
     // or a `not` naming the value. One rejecting it by any other keyword, such as `minLength`, still offers it, and
-    // so does a `not` holding any other keyword, which the value has to meet as well to be rejected. An ajv `$data`
-    // `const` names the value another field holds, which isn't known here; an untyped schema is typed by the option,
-    // since `getSchemaType()` would guess `object` from the `$data` reference itself
+    // so does a `not` holding any other keyword, which the value has to meet as well to be rejected
     const rejected =
-      (resolved.const !== undefined &&
-        !constIsAjvDataReference<S>({ ...resolved, type: resolved.type ?? guessType(value) }) &&
-        !deepEquals(resolved.const, value)) ||
+      (resolved.const !== undefined && !namesOtherField(resolved) && !deepEquals(resolved.const, value)) ||
       names(ownNot) ||
       names(resolved.not);
-    const listed = !rejected && lists.every((values) => values.has(value) || holds(values));
+    // A list holding such a `const` names a value that isn't known here either, so it rules no option out
+    const listed =
+      !rejected &&
+      lists.every(({ values, schemas }) => schemas.some(namesOtherField) || values.has(value) || holds(values));
     return { option, listed };
   });
 }

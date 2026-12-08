@@ -79,7 +79,11 @@ function BooleanField<
   const enumOptions = booleanListsConstantOptions<S>(schema)
     ? // Without the `enum`, which `optionsList()` would list instead
       toConstantOptions<S>(optionsList<T, S, F>({ ...schema, enum: undefined }, uiSchema, yesNoLabel))
-    : optionsList<T, S, F>({ enum: schema.enum ?? [true, false] } as S, uiSchema, yesNoLabel);
+    : optionsList<T, S, F>(
+        { enum: Array.isArray(schema.enum) ? schema.enum : [true, false] } as S,
+        uiSchema,
+        yesNoLabel,
+      );
   const onWidgetChange = useCallback(
     (value: T | undefined, errorSchema?: ErrorSchema, id?: string) => onChange(value, fieldPath, errorSchema, id),
     [onChange, fieldPath],
