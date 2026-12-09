@@ -17,18 +17,13 @@ const IMPLIED_IMPORTS: Record<string, string> = {
 
 /** Entries with a marked block that no transform lists in `guideFixtures` yet, until the transform that rewrites them lands */
 const PENDING = new Set([
-  'compile-schema-validators-is-a-subpath',
-  'deep-imports-removed',
-  'esm-only-packages',
   'experimental-prefix-dropped',
   'form-get-registry-is-build-registry',
   'generic-symbol-object-type-removed',
   'get-default-registry-removed',
-  'get-test-registry-moved-to-core-testing',
   'junk-option-id-removed',
   'precompiled-validator-code-must-be-regenerated',
   'rich-description-test-ids-removed',
-  'theme-components-have-no-import-path',
   'translatable-string-is-a-const-object',
 ]);
 
@@ -43,7 +38,7 @@ const ENTRIES = readdirSync(GUIDE)
   .map((name) => name.slice(0, -'.md'.length));
 
 /** Transforms an entry's `codemod` key may name before they are built; each leaves the list when it lands */
-const PLANNED = new Set(['css-classes', 'imports', 'package-json', 'renames']);
+const PLANNED = new Set(['css-classes', 'package-json', 'renames']);
 
 /** The transform each entry's `codemod` frontmatter key names, for the entries that have one */
 const CODEMOD = new Map(
