@@ -1899,7 +1899,9 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // shortcut: an array's own `const` beside its own `ui:initialValue` isn't handed down, only an object's; add it if a
   // row needs it
   const ancestorConst =
-    givenConst === undefined ? (fieldConst.object ?? props.parentConst ?? props.ancestorConst) : undefined;
+    givenConst === undefined
+      ? (fieldConst.object ?? (uiInitialValue === undefined ? undefined : props.parentConst) ?? props.ancestorConst)
+      : undefined;
   // A declared default reaches the field where it declares one, inherits one an ancestor declared, or takes the value
   // an ancestor's `const` gives it. Its own `const` is a constraint rather than a default
   const reachesDefault =
@@ -2051,6 +2053,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
               uiSchema: optionsUiSchema,
               parentDefaults: defaults,
               parentConst,
+              ancestorConst,
               inheritsDeclared: reachesDefault,
               onHandDown: optionHandDown,
               fieldStartsFalse,
@@ -3601,10 +3604,13 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
   // compared to: a key it names that the object leaves out, or holds as `undefined`, or an extra key the object keeps,
   // differs. A held-back key the object still differs without is added in its place, as beside no `const`
   if (heldBack.size > 0) {
-    const differs = !deepEqualsUndefinedAsMissing(
-      comparedConst,
-      Object.fromEntries(Object.entries(computed).filter(([key]) => !heldBack.has(key))),
-    );
+    // A fold leaving the object's `const` out on purpose has no value to compare to it, as for an option's keys
+    const differs =
+      !props.leavesOutObjectConst &&
+      !deepEqualsUndefinedAsMissing(
+        comparedConst,
+        Object.fromEntries(Object.entries(computed).filter(([key]) => !heldBack.has(key))),
+      );
     if (differs) {
       addsHeldBack.forEach((add) => add());
     }

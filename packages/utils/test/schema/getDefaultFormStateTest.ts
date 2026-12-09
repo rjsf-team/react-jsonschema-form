@@ -867,6 +867,37 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             const p = { k: 'a', z: [{}], other: 'O' };
             expect(twoPasses(schema, { p: { 'ui:initialValue': { k: 'a', z: [{}] } } })).toStrictEqual([{ p }, { p }]);
           });
+          it("leaves it out of a property of an object offering options under an ancestor's const beside a ui:initialValue on that object", () => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              const: { o: { kind: 'y', p: { k: 'a' } } },
+              properties: {
+                o: {
+                  type: 'object',
+                  properties: { p: field(otherwise) },
+                  oneOf: [{ properties: { kind: { const: 'x' } } }, { properties: { kind: { const: 'y' } } }],
+                },
+              },
+            };
+            const o = { p: { k: 'a' }, kind: 'y' };
+            expect(twoPasses(schema, { o: { 'ui:initialValue': { kind: 'y', p: { k: 'a' } } } })).toStrictEqual([
+              { o },
+              { o },
+            ]);
+          });
+          it('leaves an optional object behind the optional data controls where only its own const and a branch would fill it', () => {
+            const uiSchema: UiSchema = { 'ui:globalOptions': { enableOptionalDataFieldForType: ['object'] } };
+            const schema: RJSFSchema = {
+              type: 'object',
+              properties: {
+                p: {
+                  ...field((branch) => ({ if: { properties: { k: { const: 'a' } } }, then: branch })),
+                  const: { k: 'a' },
+                },
+              },
+            };
+            expect(getDefaultFormState({ validator: testValidator }, { schema, uiSchema })).toStrictEqual({});
+          });
         });
       });
       it('gives a declared key and an extra key the const alike', () => {
