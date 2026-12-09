@@ -2075,30 +2075,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
                 defaultsReplace(rawFormData, props.requiredAsRoot === true, defaultFormStateBehavior)))
               ? unpickedStart<T, S, F>(context, view, props, choice.listedConstants)
               : undefined;
-          const startedOption = unpickedValue === undefined ? foldedOption : unpickedValue;
-          // Under the object's own `const`, or the value an ancestor's gives it, a key of the option's value the `const`
-          // doesn't name and the data doesn't hold is left out: its default would make the object a value the
-          // `const` rejects. A key the `ui:initialValue` names is kept, as beside no options. Where the object already
-          // differs from the `const` without those keys, it is a value the `const` rejects either way, so they are kept,
-          // as beside no options. A `ui:initialValue` puts an ancestor's `const` out of the fill's reach, but the object
-          // must still be its value to pass, so it is still compared to
-          const maskedConst =
-            uiInitialValue === undefined ? props.ancestorConst : (props.parentConst ?? props.ancestorConst);
-          const inheritedConst = (preferParentDefaults && parentConst) || maskedConst;
-          const objectConst: unknown = foldsOptionUnderConst
-            ? constSchema[CONST_KEY]
-            : isObjectData(inheritedConst) && inheritedConst;
-          const keptValue =
-            objectConst && isObjectData(startedOption)
-              ? withoutKeysOutside(startedOption, [objectConst, rawFormData, uiInitialValue])
-              : startedOption;
-          // A fold leaving the object's `const` out on purpose has no value to compare to it
-          const optionValue =
-            keptValue === startedOption ||
-            props.leavesOutObjectConst ||
-            deepEqualsUndefinedAsMissing(objectConst, withNullFills(keptValue, rawFormData, props.nullFills))
-              ? keptValue
-              : startedOption;
+          const optionValue = unpickedValue === undefined ? foldedOption : unpickedValue;
           // Data the field takes is its own even where the option it renders through holds none of it, as an option with
           // no value, or one that is no object or takes no object, holds none of object data. Its defaults are merged
           // beneath the data, as an object field's are
@@ -3671,22 +3648,6 @@ function inDataOrder(
     }
   }
   return ordered;
-}
-
-/** Returns `value` without the keys none of `keeping` holds as its own
- *
- * @param value - The object value
- * @param keeping - The objects whose keys are kept
- * @returns - The value with only those keys, `value` itself where it holds no other
- */
-function withoutKeysOutside(value: GenericObjectType, keeping: readonly unknown[]): GenericObjectType {
-  const kept: GenericObjectType = {};
-  for (const [key, entry] of Object.entries(value)) {
-    if (keeping.some((keys) => isObject(keys) && Object.hasOwn(keys, key))) {
-      setOwn(kept, key, entry);
-    }
-  }
-  return Object.keys(kept).length === Object.keys(value).length ? value : kept;
 }
 
 /** Returns `data` with what it lacks of `constValue` filled in: a missing, `undefined`, `null` or `NaN` value takes the

@@ -223,6 +223,26 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           fill({ type: 'object', const: { o: { a: 1 } }, properties: { o: { ...ownDefault, oneOf: undefined } } }),
         ).toStrictEqual({ o: { a: 1 } });
       });
+      it("keeps a key the data holds as undefined beside a const that doesn't name it, without its default, beside options or not (#6116)", () => {
+        const declared: RJSFSchema = {
+          type: 'object',
+          properties: { a: { type: 'number' }, q: { type: 'string', default: 'd' } },
+        };
+        const optioned: RJSFSchema = {
+          type: 'object',
+          properties: { a: { type: 'number' } },
+          oneOf: [{ properties: { q: { type: 'string', default: 'd' } } }],
+        };
+        for (const o of [declared, optioned]) {
+          for (const schema of [
+            { type: 'object', const: { o: { a: 1 } }, properties: { o } },
+            { type: 'object', properties: { o: { ...o, const: { a: 1 } } } },
+          ] satisfies RJSFSchema[]) {
+            const filled = fill(schema, undefined, { o: { a: 1, q: undefined } });
+            expect(filled).toStrictEqual({ o: { a: 1, q: undefined } });
+          }
+        }
+      });
       it("takes neither a field's own default nor that of an object between it and the const for a key the const doesn't name (#6116)", () => {
         const schema: RJSFSchema = {
           type: 'object',
