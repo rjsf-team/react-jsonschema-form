@@ -45,7 +45,7 @@ The value an ancestor's `const` gives a nested field also takes the place of the
 }
 ```
 
-A nested object with `anyOf` or `oneOf` starts in the option the `const`'s value matches, without the defaults of keys only that option declares, unless the object's data or `ui:initialValue` already differs from the `const`. With this schema, the form started as `{ "o": { "kind": "x", "p": 1 } }` and now starts as `{ "o": { "kind": "y" } }`:
+A nested object with `anyOf` or `oneOf` starts in the option the `const`'s value matches, without the defaults of keys only that option declares, unless the object already differs from the `const` through its data, its `ui:initialValue` or the defaults of its other keys. With this schema, the form started as `{ "o": { "kind": "x", "p": 1 } }` and now starts as `{ "o": { "kind": "y" } }`:
 
 ```json
 {

@@ -3655,7 +3655,7 @@ function inDataOrder(
  *
  * @param value - The object value
  * @param keeping - The objects whose keys are kept
- * @returns - The value with only those keys
+ * @returns - The value with only those keys, `value` itself where it holds no other
  */
 function withoutKeysOutside(value: GenericObjectType, keeping: readonly unknown[]): GenericObjectType {
   const kept: GenericObjectType = {};
@@ -3664,7 +3664,7 @@ function withoutKeysOutside(value: GenericObjectType, keeping: readonly unknown[
       setOwn(kept, key, entry);
     }
   }
-  return kept;
+  return Object.keys(kept).length === Object.keys(value).length ? value : kept;
 }
 
 /** Returns `data` with what it lacks of `constValue` filled in: a missing, `undefined`, `null` or `NaN` value takes the
