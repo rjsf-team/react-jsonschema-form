@@ -19409,8 +19409,8 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
       });
 
       it.each([
-        { branch: 'then', expected: { r: { m: { q: 1 } } } },
-        { branch: 'else', expected: { r: { m: { q: 1 } } } },
+        { branch: 'then', expected: { r: { k: 'x', m: { q: 1 } } } },
+        { branch: 'else', expected: { r: { k: 'x', m: { q: 1 } } } },
       ])(
         "leaves out the keys the `$branch` of an unmerged `allOf` entry adds beneath a key of an object `const` that doesn't name them (#6116)",
         ({ branch, expected }) => {
@@ -19419,7 +19419,7 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             properties: {
               r: {
                 type: 'object',
-                const: { m: { q: 1 } },
+                const: { k: 'x', m: { q: 1 } },
                 properties: { k: { type: 'string', default: 'x' } },
                 allOf: [
                   {

@@ -5,7 +5,7 @@ packages: ['@rjsf/core', '@rjsf/utils']
 uses: [form, form-props]
 schema: [defaults, enums]
 affects: [data]
-related: [object-const-wins-over-defaults-beneath-it]
+related: [object-const-wins-over-defaults-beneath-it, optional-object-filled-only-by-const-starts-behind-add]
 ---
 
 ## Detect
@@ -43,3 +43,4 @@ To start the form with the key's default, pass it in `formData`:
 
 - An object under a `const` starts with only the keys the `const` names, unless its data or `ui:initialValue` names others.
 - `constAsDefaults: 'never'` still turns the `const` off, so every key starts with its default.
+- Under the Optional Data Controls, an optional object whose only other value was the default of a key its `const` doesn't name now starts behind its Add button.
