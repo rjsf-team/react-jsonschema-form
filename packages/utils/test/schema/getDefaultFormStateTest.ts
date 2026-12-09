@@ -364,6 +364,13 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             { x: 1 },
             false,
           ],
+          [
+            'a nested key held as undefined',
+            { type: 'object', properties: { x: { type: 'number' } } },
+            { x: 1 },
+            { x: undefined },
+            true,
+          ],
           ['a shorter array', { type: 'array', items: { type: 'number' } }, [1, 2], [1], true],
           [
             'an array item missing a key',
@@ -402,6 +409,34 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             });
           },
         );
+        it('fills it where the data holds a key the const names as undefined, unless mergeDefaultsIntoFormData replaces it', () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            required: ['p'],
+            properties: {
+              p: { ...field(otherwise), properties: { k, z: { type: 'number' } }, const: { k: 'a', z: 1 } },
+            },
+          };
+          const cleared = { p: { k: 'a', z: undefined } };
+          expect(fill(schema, undefined, cleared)).toStrictEqual({ p: { k: 'a', z: undefined, other: 'O' } });
+          expect(fill(schema, { mergeDefaultsIntoFormData: 'useDefaultIfFormDataUndefined' }, cleared)).toStrictEqual({
+            p: { k: 'a', z: 1 },
+          });
+        });
+        it('fills it once the form has generated its defaults where the user removed an extra key the const names from an object that takes extra keys', () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            required: ['p'],
+            properties: {
+              p: { ...field(otherwise), patternProperties: { '^x': { type: 'number' } }, const: { k: 'a', xu: 1 } },
+            },
+          };
+          const generated = (formData: unknown) =>
+            getDefaultFormState({ validator: testValidator }, { schema, formData, initialDefaultsGenerated: true });
+          expect(fill(schema)).toStrictEqual({ p: { k: 'a', xu: 1 } });
+          expect(generated({ p: { k: 'a', xu: 1 } })).toStrictEqual({ p: { k: 'a', xu: 1 } });
+          expect(generated({ p: { k: 'a' } })).toStrictEqual({ p: { k: 'a', other: 'O' } });
+        });
         it("keeps it where a ui:initialValue names it, under the field's own const", () => {
           const uiSchema: UiSchema = { p: { 'ui:initialValue': { k: 'a', other: 'I' } } };
           expect(

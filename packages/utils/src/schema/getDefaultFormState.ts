@@ -3192,8 +3192,9 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
   // from the `const` on a key it names is a value the `const` rejects either way, so the branch it picks fills its keys as
   // beside no `const`. A key the closing fill below repairs is compared as that fill leaves it, and one the data lacks as
   // the first pass starts it, from its own `ui:initialValue` or the object's defaults, so the next pass agrees
-  // shortcut: reads no `ui:initialValue` from `ui:definitions`, a nested key or `additionalProperties`, nor a default
-  // nested below a property's own or in one of its `anyOf`/`oneOf` options; #6119 tracks it
+  // shortcut: reads no `ui:initialValue` from `ui:definitions`, a nested key or `additionalProperties`, nor a start the
+  // fold gives a property other than its own `const` or `default`: one nested below it, in its `allOf`, `then`/`else` or
+  // an `anyOf`/`oneOf` option, a single-value `enum`, or the `false` a required boolean starts at; #6119 tracks it
   // The object's own `ui:initialValue` is its defaults on the first pass, so a key of the `const` that it and the data
   // leave out starts at its property's own `const`, where `constAsDefaults` fills it, or its own default, or missing,
   // which the `const` rejects, rather than filled by the `const`
@@ -3221,15 +3222,21 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     return start === undefined && startsFromInitialValue ? declaredDefault(key) : start;
   };
   // Beside the object's `ui:initialValue`, closed or open, no pass fills what a key no property declares leaves out of
-  // the `const`'s value, nor a later pass the key itself, so such a key agrees only where it equals it
+  // the `const`'s value, nor a later pass the key itself. With or without one, no later pass fills such a key the closing
+  // fill doesn't repair. Either way such a key agrees only where it equals it
+  // Only the closing fill, or a `mergeDefaultsIntoFormData` that says so, replaces a value the data holds as `undefined`
+  const keepsUndefined = !defaultReplacesUndefined(defaultFormStateBehavior);
   let agreesWithConst: boolean | undefined;
   const startsAtConst = (constValue: GenericObjectType) => {
     agreesWithConst ??= Object.entries(constValue).every(([key, value]) => {
-      if (givesInitialValue && !isComputed(key)) {
+      if (keepsUndefined && !closingKeys?.has(key) && holdsUndefined(formData, key)) {
+        return false;
+      }
+      if (!isComputed(key) && (givesInitialValue || (initialDefaultsGenerated && !closingKeys?.has(key)))) {
         return deepEquals(initialDefaultsGenerated ? getByPath(formData, key) : startsAt(key), value);
       }
       const start = startsAt(key);
-      return start === undefined ? !startsFromInitialValue : leavesConstValue(value, start);
+      return start === undefined ? !startsFromInitialValue : leavesConstValue(value, start, keepsUndefined);
     });
     return agreesWithConst;
   };
@@ -3663,25 +3670,42 @@ function fillFromConst(constValue: unknown, data: unknown): unknown {
 
 /** Whether `data` leaves the field at `constValue`: only a value it leaves out, at any depth, takes the `const`'s, as an
  * array item's missing key does, while a cleared `null`, an array of another length or a key the `const` doesn't name is
- * kept as the user left it, which the `const` rejects
+ * kept as the user left it, which the `const` rejects, as is a key the `const` names held as `undefined` where
+ * `keepsUndefined`
  *
  * @param constValue - The value the `const` gives
  * @param data - The data held for it
+ * @param keepsUndefined - Whether no default replaces a value the data holds as `undefined`
  * @returns - Whether the data agrees with the `const`
  */
-function leavesConstValue(constValue: unknown, data: unknown): boolean {
+function leavesConstValue(constValue: unknown, data: unknown, keepsUndefined: boolean): boolean {
   if (data === undefined) {
     return true;
   }
   if (Array.isArray(constValue) && Array.isArray(data)) {
-    return data.length === constValue.length && constValue.every((item, index) => leavesConstValue(item, data[index]));
+    return (
+      data.length === constValue.length &&
+      constValue.every((item, index) => leavesConstValue(item, data[index], keepsUndefined))
+    );
   }
   if (isPlainObject(constValue) && isPlainObject(data)) {
-    return Object.keys({ ...constValue, ...data }).every((key) =>
-      leavesConstValue(getByPath(constValue, key), getByPath(data, key)),
+    return Object.keys({ ...constValue, ...data }).every(
+      (key) =>
+        !(keepsUndefined && Object.hasOwn(constValue, key) && holdsUndefined(data, key)) &&
+        leavesConstValue(getByPath(constValue, key), getByPath(data, key), keepsUndefined),
     );
   }
   return deepEquals(data, constValue);
+}
+
+/** Whether `data` holds `key` as `undefined`, rather than leaving it out
+ *
+ * @param data - The object data
+ * @param key - The key
+ * @returns - Whether the data holds the key as `undefined`
+ */
+function holdsUndefined(data: GenericObjectType, key: string): boolean {
+  return Object.hasOwn(data, key) && data[key] === undefined;
 }
 
 /** Whether a `then`, `else` or `dependencies` entry of the field's declares the property `key` of the object field
