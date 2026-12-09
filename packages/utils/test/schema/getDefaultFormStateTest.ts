@@ -707,6 +707,21 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             });
             expect(fill(schema, { allOf: 'skipDefaults' })).toStrictEqual({ p: { k: 'a' } });
           });
+          it.each<[string, UiSchema]>([
+            ['the root', { 'ui:initialValue': { p: { k: 'a' } } }],
+            ['the field', { p: { 'ui:initialValue': { k: 'a' } } }],
+          ])(
+            "leaves it out under an ancestor's const beside a ui:initialValue on %s that equals it",
+            (_name, uiSchema) => {
+              const p = { k: 'a' };
+              expect(twoPasses(ancestorConst(otherwise), uiSchema)).toStrictEqual([{ p }, { p }]);
+            },
+          );
+          it("leaves it out on every pass under an ancestor's const beside an empty ui:initialValue on the field", () => {
+            const [first, next] = twoPasses(ancestorConst(otherwise), { p: { 'ui:initialValue': {} } });
+            expect(first).not.toHaveProperty('p.other');
+            expect(next).not.toHaveProperty('p.other');
+          });
           it('keeps it as undefined where the data holds it so, as any key', () => {
             expect(fill(ownConst(otherwise), undefined, { p: { k: 'a', other: undefined } })).toStrictEqual({
               p: { k: 'a', other: undefined },

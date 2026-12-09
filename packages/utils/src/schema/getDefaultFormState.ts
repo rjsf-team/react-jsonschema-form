@@ -817,6 +817,10 @@ interface FoldProps<T, S extends StrictRJSFSchema, F extends FormContextType> ex
    * `nestedDefaultsPrecedence: 'ancestorWins'`, whatever that setting says
    */
   parentConst?: unknown;
+  /** The value an ancestor's object `const` gives the field where a `ui:initialValue` on the way takes the place of
+   * `parentConst`. It fills nothing: it only decides whether the object holds back a key only a branch declares
+   */
+  ancestorConst?: unknown;
   rawFormData?: unknown;
   /** The children of the field computed so far, which a pass of the field's dependency fixed point reuses when they
    * would be computed from the same inputs again
@@ -1735,6 +1739,7 @@ function foldChild<T, S extends StrictRJSFSchema, F extends FormContextType>(
     props.nullFills?.isAbsent,
     props.leavesOutObjectConst,
     props.inheritsDeclared,
+    props.ancestorConst,
   ];
   const data = props.rawFormData;
   const inputs = inputsOf(data);
@@ -2874,6 +2879,9 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
   // out, it still closes the object to the keys it names, so a default of the object's for those keys is still seeded,
   // as the value it starts with
   const objectConst = ownObjectConst ?? (isObjectData(givenConst) ? givenConst : undefined);
+  // The object `const` a key only a branch declares is held back beside: also an ancestor's that a `ui:initialValue`
+  // put out of `givenConst`'s reach, whose value the object must still be to pass
+  const comparedConst = objectConst ?? [props.parentConst, props.ancestorConst].find(isObjectData);
   // `ObjectField` asks whether the user can add a key of the field as it renders it, retrieved for the data, its `allOf`
   // and `if` merged. An option's `const` is not its parent's: the field that renders the option's extra keys, its
   // parent's or, where the option offers options of its own, the option's, asks it of the parent with the option's
@@ -2961,6 +2969,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     parentDefaults: getByPath(defaults, key),
     inheritsDeclared: reachesDefault,
     parentConst: getByPath(givenConst, key),
+    ancestorConst: givenConst === undefined ? getByPath(comparedConst, key) : undefined,
     rawFormData: getByPath(formData, key),
     required: requiredKeys?.includes(key),
     shouldMergeDefaultsIntoFormData,
@@ -3197,8 +3206,8 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
   // in its place until the rest of the object is computed: where that already differs from the `const`, the object is a
   // value the `const` rejects either way, so the branch fills its keys as beside no `const`
   const holdsBack = (key: string, seeding: DefaultsView<S>) =>
-    objectConst !== undefined &&
-    !Object.hasOwn(objectConst, key) &&
+    comparedConst !== undefined &&
+    !Object.hasOwn(comparedConst, key) &&
     !(isObject(defaults) && Object.hasOwn(defaults, key)) &&
     getByPath(formData, key) === undefined &&
     onlyBranchesDeclare(seeding, key) &&
@@ -3571,9 +3580,9 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
   // The object as computed without the keys held back is the value the form starts with, so it is what the `const` is
   // compared to: a key it names that the object leaves out, or holds as `undefined`, or an extra key the object keeps,
   // differs. A held-back key the object still differs without is added in its place, as beside no `const`
-  if (objectConst !== undefined && heldBack.size > 0) {
+  if (comparedConst !== undefined && heldBack.size > 0) {
     const differs = !holdsConstValue(
-      objectConst,
+      comparedConst,
       Object.fromEntries(Object.entries(computed).filter(([key]) => !heldBack.has(key))),
     );
     for (const [key, adds] of heldBack) {
