@@ -47,9 +47,10 @@ export function transformSource(
   const j = jscodeshift;
   let output = source;
   let root = parse(output, file);
-  /** What the transforms are told about the file, worked out again only once a transform's edits are parsed */
-  const scope = () => ({ forms: formNames(j, root, forms), importsRjsf: importsRjsf(j, root) });
-  let scoped = scope();
+  // Read from the source as given, since a transform may remove the file's only @rjsf import
+  const rjsf = importsRjsf(j, root);
+  /** The forms the transforms are told about, worked out again only once a transform's edits are parsed */
+  let formsIn = formNames(j, root, forms);
   // Counted on the file's own string literals, since an apostrophe in JSX text or a comment says nothing about them
   const literals = root.find(j.StringLiteral).paths();
   const quoteOf = (counted: typeof literals, fallback: string) => {
@@ -94,7 +95,8 @@ export function transformSource(
       file,
       edits,
       quoted,
-      ...scoped,
+      forms: formsIn,
+      importsRjsf: rjsf,
       theme,
       report: (entry) => {
         const { line: given = 0, node, ...rest } = entry as typeof entry & { line?: number; node?: unknown };
@@ -117,13 +119,13 @@ export function transformSource(
           cause: error,
         });
       }
-      scoped = scope();
+      formsIn = formNames(j, root, forms);
     }
   }
   // Every transform's lines are in the source as given, so one stable sort puts all the entries in its order
   return {
     output,
     entries: entries.sort((a, b) => a.line - b.line),
-    exportedForms: exportedFormNames(j, root, scoped.forms),
+    exportedForms: exportedFormNames(j, root, formsIn),
   };
 }
