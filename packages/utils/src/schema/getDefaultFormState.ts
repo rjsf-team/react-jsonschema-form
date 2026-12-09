@@ -3208,14 +3208,13 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     getByPath(formData, key) === undefined;
   const heldBack = new Set<string>();
   const addsHeldBack: (() => void)[] = [];
-  // A held-back key that is never added is left out, or, where the key would be listed with no value, listed so
-  const holdBack = (key: string, listsUndefined = false) => {
-    setOwn(computed, key, listsUndefined ? undefined : HELD_BACK);
+  const holdBack = (key: string) => {
+    setOwn(computed, key, HELD_BACK);
     heldBack.add(key);
   };
-  const addOrHoldBack = (key: string, add: () => void, listsUndefined?: boolean) => {
+  const addOrHoldBack = (key: string, add: () => void) => {
     if (holdsBack(key)) {
-      holdBack(key, listsUndefined);
+      holdBack(key);
       addsHeldBack.push(add);
     } else {
       add();
@@ -3375,9 +3374,8 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
       onNullFill?.();
     }
   };
-  const listsUndefined = includeUndefinedValues === true || includeUndefinedValues === 'excludeObjectChildren';
   for (const property of [...ownProperties, ...allOfProperties]) {
-    addOrHoldBack(property.key, () => addProperty(property), listsUndefined);
+    addOrHoldBack(property.key, () => addProperty(property));
   }
   // An `allOf` or `if` the field's plan left unmerged still brings its properties into the field rendered for it
   if (

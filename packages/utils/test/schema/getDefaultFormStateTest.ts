@@ -295,8 +295,21 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             }
           }
         }
+        // As does a field of another type
+        const either: RJSFSchema = {
+          type: 'object',
+          properties: { f: { anyOf: [{ type: 'string' }, { type: 'number' }] } },
+        };
+        for (const uiSchema of [
+          { f: { 'ui:initialValue': 'hi' } },
+          { f: { 'ui:initialValue': 'hi', anyOf: [{}, {}] } },
+        ]) {
+          expect(getDefaultFormState({ validator: testValidator }, { schema: either, uiSchema })).toStrictEqual({
+            f: 'hi',
+          });
+        }
       });
-      it("lists a key the const doesn't name with no value under includeUndefinedValues, as beside no const (#6116)", () => {
+      it("leaves out a key the const doesn't name under includeUndefinedValues too, as a validator rejects it listed as undefined (#6116)", () => {
         const schema: RJSFSchema = {
           type: 'object',
           const: { a: 1 },
@@ -309,7 +322,7 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               undefined,
               includeUndefinedValues,
             ),
-          ).toStrictEqual({ a: 1, b: undefined });
+          ).toStrictEqual({ a: 1 });
         }
         expect(fill(schema)).toStrictEqual({ a: 1 });
       });
@@ -2154,6 +2167,11 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           };
           expect(utils(schema).getDefaultFormState(schema, undefined, false, false, uiSchema)).toStrictEqual({
             x: { b: 's', a: 1 },
+            z: { b: 's' },
+          });
+          // Where the data already differs from the `const`, the keys it doesn't name are folded, `y` collapsed among them
+          expect(utils(schema).getDefaultFormState(schema, { x: { b: 't' } }, false, false, uiSchema)).toStrictEqual({
+            x: { b: 't', a: 1 },
             z: { b: 's' },
           });
         });
