@@ -538,6 +538,14 @@ describe('BooleanField', () => {
     expect(labels).toEqual(['Yes', 'No']);
   });
 
+  it('offers yes and no on radio widgets for an ajv $data enum, which lists nothing', () => {
+    const { node } = createFormComponent({
+      schema: { type: 'boolean', enum: { $data: '1/other' } } as unknown as RJSFSchema,
+      uiSchema: { 'ui:widget': 'radio' },
+    });
+    expect(radioTexts(node)).toEqual(['Yes', 'No']);
+  });
+
   it('should support enum option ordering for radio widgets', () => {
     const { node } = createFormComponent({
       schema: {

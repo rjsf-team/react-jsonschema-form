@@ -5,6 +5,7 @@ import getDefaultFormStateTest from './getDefaultFormStateTest.ts';
 import getDisplayLabelTest from './getDisplayLabelTest.ts';
 import getFirstMatchingOptionTest from './getFirstMatchingOptionTest.ts';
 import getFromSchemaTest from './getFromSchemaTest.ts';
+import getListedOptionsParityTest from './getListedOptionsParityTest.ts';
 import isFilesArrayTest from './isFilesArrayTest.ts';
 import isMultiSelectTest from './isMultiSelectTest.ts';
 import isSelectTest from './isSelectTest.ts';
@@ -22,6 +23,7 @@ export {
   getClosestMatchingOptionTest,
   getFirstMatchingOptionTest,
   getFromSchemaTest,
+  getListedOptionsParityTest,
   isFilesArrayTest,
   isMultiSelectTest,
   isSelectTest,
