@@ -30,7 +30,10 @@ dot-directories and symlinked directories are skipped; pass a symlink's target t
   `--form`. What it recognises and can't rewrite safely it reports as `flagged`, and leaves alone. It reports as `possible`, and leaves alone, code that may be what the entry describes where this file can't tell: it matched a name only, it can't read a value, or the schema or another file decides. Its own output is left alone too, so a second run changes
   nothing.
 - A uiSchema is told by its `ui:` keys, in a file that imports from `@rjsf`, so a uiSchema in a file that imports
-  nothing from `@rjsf`, such as an untyped `uiSchema.js`, is left alone.
+  nothing from `@rjsf`, such as an untyped `uiSchema.js`, is left alone. A uiSchema check that depends on the field's
+  schema reports `possible`, since schemas aren't read, as does one whose guide fix usually sits in another file, such
+  as the Form's `templates`. One that depends on the theme runs only under it, or as `possible` where the theme isn't
+  known.
 
 ## Tests come from the upgrade guide
 

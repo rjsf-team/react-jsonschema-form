@@ -189,7 +189,7 @@ export function createEdits(source: string) {
      */
     insertSiblingAfter(node: unknown, siblings: string | readonly string[], separator = '') {
       const [start, end] = rangeOf(node);
-      // One line break and the indentation after it, so a blank line before the node doesn't repeat before the sibling
+      // One line break and the indentation after it, so a blank line before the node doesn't repeat between siblings
       const space = (spaceBefore(start) || ' ').replace(/^\s*?(?=\r?\n[^\r\n]*$)/, '');
       const text = [siblings].flat().join(`${separator}${space}`);
       // On its own line, the sibling goes after the rest of the node's line, so a comment there stays with the node
