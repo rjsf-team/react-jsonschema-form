@@ -439,7 +439,7 @@ class SchemaUtils<
   /** Returns a function returning the title the form labels the field at a data path with, see
    * `createFieldTitleLookup()`
    *
-   * @param [formData] - The validated data, which picks the branches and options the form renders
+   * @param [formData] - The data the form shows, which picks the branches and options the form renders
    * @param [uiSchema] - The form's uiSchema
    * @param [formContext] - The form's `formContext`, passed to the function form of `uiSchema.items`
    * @param [fieldState] - The option each field shows

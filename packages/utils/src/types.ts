@@ -2950,11 +2950,11 @@ export interface SchemaUtilsType<
    * one validation, see `createFieldTitleLookup()`. A form hands it to its validator, which reads the titles with a
    * `SchemaContext` of its own otherwise, see `ValidatorType.validateFormData()`.
    *
-   * @param [formData] - The validated data, which picks the branches and options the form renders
+   * @param [formData] - The data the form shows, which picks the branches and options the form renders
    * @param [uiSchema] - The form's uiSchema
    * @param [formContext] - The form's `formContext`, passed to the function form of `uiSchema.items`
-   * @param [fieldState] - The option each field shows. Without it, a field is read under the option its data matches
-   *        best
+   * @param [fieldState] - The option each field shows. Without it, or where the field shows an option outside its
+   *        list, a field is read under the option its data matches best
    * @returns - A function returning the title of the field at a data path, such as `['arr', '0', 'name']`, or
    *          `undefined` when the form labels it with none or renders no field at the path
    */
