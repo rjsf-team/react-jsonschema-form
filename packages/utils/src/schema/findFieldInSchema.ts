@@ -79,6 +79,7 @@ export interface RetrievedParent<S extends StrictRJSFSchema = RJSFSchema> {
  * @param rootSchema - The root schema that will be forwarded to all the APIs
  * @param rawParent - The field's schema
  * @param data - The form data of the field, which picks its branches and option
+ * @param [shownIndex] - Returns the index of the option the form shows, see `findSelectedOption()`
  * @returns - The field, retrieved for its data
  */
 export function retrieveParent<T, S extends StrictRJSFSchema, F extends FormContextType>(
@@ -86,13 +87,14 @@ export function retrieveParent<T, S extends StrictRJSFSchema, F extends FormCont
   rootSchema: S,
   rawParent: S,
   data: T | undefined,
+  shownIndex?: (retrieved: S, options: readonly unknown[]) => number,
 ): RetrievedParent<S> {
   const schema = retrieveSchema<T, S, F>(context, rawParent, rootSchema, data);
   let picked: { value: ReturnType<RetrievedParent<S>['selected']> } | undefined;
   const selected = () => {
     if (picked === undefined) {
       const xxxOf = getXxxOfKey<S>(schema);
-      const found = xxxOf && findSelectedOption<T, S, F>(context, rootSchema, schema, xxxOf, data);
+      const found = xxxOf && findSelectedOption<T, S, F>(context, rootSchema, schema, xxxOf, data, shownIndex);
       picked = { value: xxxOf && found ? { xxxOf, ...found } : undefined };
     }
     return picked.value;

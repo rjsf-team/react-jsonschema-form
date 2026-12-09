@@ -98,6 +98,12 @@ describe('createSchemaUtils()', () => {
     expect(errorSchema).toEqual({ nick: { __errors: ["must have required property 'nick'"] } });
   });
 
+  it('getFieldTitleLookup()', () => {
+    const titled: RJSFSchema = { type: 'object', properties: { nick: { type: 'string', title: 'Nick' } } };
+    const titleOf = createSchemaUtils({ validator: testValidator }, titled).getFieldTitleLookup({});
+    expect(titleOf(['nick'])).toEqual('Nick');
+  });
+
   describe('2020-12 schema', () => {
     const rootSchema2020: RJSFSchema = {
       [SCHEMA_KEY]: JSON_SCHEMA_DRAFT_2020_12,

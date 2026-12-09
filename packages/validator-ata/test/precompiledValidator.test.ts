@@ -609,3 +609,33 @@ describe('an option whose patternProperties or additionalProperties take keys fr
     expect(() => validator.isValid(stubbed, { s_a: 'x' }, schema)).toThrow(/No precompiled validator function/);
   });
 });
+
+describe('validateFormData() and the titles its errors name their fields by', () => {
+  const schema: RJSFSchema = {
+    type: 'object',
+    properties: { foo: { type: 'string', title: 'Foo title', minLength: 3 } },
+  };
+
+  it('names an error by the title the caller reads for its field', () => {
+    const validator = new ATAPrecompiledValidator(loadModule(compileSchemaValidatorsCode(schema)), schema);
+    // `Form` reads these with its own `SchemaUtils`, so they follow its settings and the option each field shows
+    const getFieldTitle = vi.fn((path: string[]) => `Form's ${path.join('.')}`);
+    const { errors } = validator.validateFormData(
+      { foo: 'x' },
+      schema,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      getFieldTitle,
+    );
+    expect(errors.map(({ title }) => title)).toEqual(["Form's foo"]);
+    expect(errors.map(({ stack }) => stack.startsWith("'Form's foo' "))).toEqual([true]);
+    expect(getFieldTitle).toHaveBeenCalledWith(['foo']);
+  });
+
+  it('reads the title itself when the caller supplies none', () => {
+    const validator = new ATAPrecompiledValidator(loadModule(compileSchemaValidatorsCode(schema)), schema);
+    expect(validator.validateFormData({ foo: 'x' }, schema).errors.map(({ title }) => title)).toEqual(['Foo title']);
+  });
+});
