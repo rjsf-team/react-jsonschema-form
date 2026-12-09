@@ -1,10 +1,21 @@
 import type { ASTPath, JSCodeshift } from 'jscodeshift';
 
-import { bindingOf, declaratorOf, isFunction, isMember, keyOf, nameOf, propertyOf, typeNames, unwrap } from './ast.ts';
+import {
+  bindingOf,
+  declaratorOf,
+  isFunction,
+  isMember,
+  keyOf,
+  nameOf,
+  propertyOf,
+  typeNames,
+  typeReferences,
+  unwrap,
+} from './ast.ts';
 import { formEvents } from './formEvents.ts';
 import { isRefCurrent } from './formRefs.ts';
 import { formFactoryNames } from './forms.ts';
-import { importOf } from './importEdits.ts';
+import { importOf, typeImportOf } from './importEdits.ts';
 import type { Transform, TransformContext } from './types.ts';
 
 const ENCODER = 'enum-option-value-encoder-removed';
@@ -69,7 +80,7 @@ const THEME_KEPT: Record<string, Record<string, (name: string) => boolean>> = {
         'WrapIfAdditionalTemplate',
         'ArrayFieldTemplate',
         'ArrayFieldItemButtonsTemplate',
-        'TitleField',
+        'TitleFieldTemplate',
         'ArrayFieldTitleTemplate',
         'GridTemplate',
       ].includes(name),
@@ -89,7 +100,7 @@ const THEME_KEPT: Record<string, Record<string, (name: string) => boolean>> = {
     Templates: (name) =>
       ![
         'FieldTemplate',
-        'DescriptionField',
+        'DescriptionFieldTemplate',
         'FieldErrorTemplate',
         'FieldHelpTemplate',
         'MultiSchemaFieldTemplate',
@@ -424,7 +435,8 @@ function shapes({ j, root, file, forms, report }: TransformContext) {
     if (
       from &&
       isPackage(from.source, '@rjsf/core') &&
-      (from.imported === 'IconButton' || /IconButton(\.[jt]sx?)?$/.test(from.source))
+      // The module's other exports, such as `RemoveButton`, set their own `icon` over the one given
+      (from.imported === 'IconButton' || (from.imported === 'default' && /IconButton(\.[jt]sx?)?$/.test(from.source)))
     ) {
       const icon = attribute('icon');
       const value: unknown = icon && attributeValue(j, icon.value);
@@ -589,6 +601,7 @@ function shapes({ j, root, file, forms, report }: TransformContext) {
       if (
         use.node === path.node.local ||
         (isMember(j, parent) && !parent.computed && parent.property === use.node) ||
+        (j.ObjectProperty.check(parent) && !parent.computed && parent.key === use.node && parent.value !== use.node) ||
         bindingOf(j, use, name)?.node !== path.node.local
       ) {
         return false;
@@ -653,8 +666,7 @@ function themeCopies(
 
 function types({ j, root, report }: TransformContext) {
   const utilsType = (path: ASTPath, typeName: unknown) => {
-    const name = j.Identifier.check(typeName) ? typeName.name : undefined;
-    const from = name === undefined ? undefined : importOf(j, path, name);
+    const from = typeImportOf(j, path, typeName);
     return from && isPackage(from.source, '@rjsf/utils') ? from.imported : undefined;
   };
   root.find(j.TSIndexedAccessType).forEach((path) => {
@@ -687,11 +699,12 @@ function types({ j, root, report }: TransformContext) {
 
 /** A custom validator's `isValid`, which v7 hands `$ref`s and expects to leave the data as it was */
 function validators({ j, root, report }: TransformContext) {
+  const isValidator = (path: ASTPath, typeName: unknown) => {
+    const from = typeImportOf(j, path, typeName);
+    return from !== undefined && isPackage(from.source, '@rjsf/utils') && from.imported === 'ValidatorType';
+  };
   const isValidatorType = (path: ASTPath, node: unknown) =>
-    typeNames(j, node).some((name) => {
-      const from = name === undefined ? undefined : importOf(j, path, name);
-      return from !== undefined && isPackage(from.source, '@rjsf/utils') && from.imported === 'ValidatorType';
-    });
+    typeReferences(j, node).some(({ typeName }) => isValidator(path, typeName));
   const check = (member: unknown) => {
     const fn: unknown =
       j.ObjectProperty.check(member) || j.ClassProperty.check(member) ? unwrap(j, member.value as never) : member;
@@ -717,13 +730,9 @@ function validators({ j, root, report }: TransformContext) {
   const classes = [...root.find(j.ClassDeclaration).paths(), ...root.find(j.ClassExpression).paths()];
   for (const path of classes) {
     const implemented = (path.node as { implements?: unknown[] }).implements ?? [];
-    const implementsValidator = implemented.some((item) => {
-      const name = j.TSExpressionWithTypeArguments.check(item)
-        ? nameOf(item.expression as { name?: unknown })
-        : undefined;
-      const from = name === undefined ? undefined : importOf(j, path, name);
-      return from !== undefined && isPackage(from.source, '@rjsf/utils') && from.imported === 'ValidatorType';
-    });
+    const implementsValidator = implemented.some(
+      (item) => j.TSExpressionWithTypeArguments.check(item) && isValidator(path, item.expression),
+    );
     if (implementsValidator) {
       check(isValidOf(path.node.body.body));
     }

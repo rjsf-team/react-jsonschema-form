@@ -88,3 +88,15 @@ export function importOf(
   }
   return j.ImportDefaultSpecifier.check(specifier) ? { source, imported: 'default' } : undefined;
 }
+
+/** What a type's name refers to where `path` is: `X` bound by an import, or `NS.X` read through a namespace import */
+export function typeImportOf(j: JSCodeshift, path: ASTPath, typeName: unknown) {
+  if (j.Identifier.check(typeName)) {
+    return importOf(j, path, typeName.name);
+  }
+  if (j.TSQualifiedName.check(typeName) && j.Identifier.check(typeName.left) && j.Identifier.check(typeName.right)) {
+    const from = importOf(j, path, typeName.left.name);
+    return from?.imported === '*' ? { source: from.source, imported: typeName.right.name } : undefined;
+  }
+  return undefined;
+}

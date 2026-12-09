@@ -378,6 +378,8 @@ describe('flag', () => {
             "<IconButton icon={'plus'} />;",
             '<IconButton icon={name} />;',
             '<IconButton icon={<Star />} />;',
+            "import { RemoveButton } from '@rjsf/core/lib/components/templates/ButtonTemplates/IconButton';",
+            '<RemoveButton icon="trash" />;',
           ].join('\n'),
         ),
       ).toEqual(['flagged icon-button-draws-five-icons 2', 'possible icon-button-draws-five-icons 4']);
@@ -406,6 +408,7 @@ describe('flag', () => {
             'const { TextareaWidget, SelectWidget } = Widgets;',
             'use(generateTemplates().DescriptionFieldTemplate);',
             'use(Shadcn.FieldTemplate, Shadcn.BaseInputTemplate);',
+            'use(Templates.TitleFieldTemplate, Shadcn.DescriptionFieldTemplate);',
           ].join('\n'),
         ),
       ).toEqual([
@@ -413,6 +416,7 @@ describe('flag', () => {
         'flagged theme-copies-of-core-templates-removed 4',
         'flagged theme-copies-of-core-templates-removed 5',
         'flagged theme-copies-of-core-templates-removed 6',
+        'flagged theme-copies-of-core-templates-removed 7',
       ]);
     });
 
@@ -508,6 +512,18 @@ describe('flag', () => {
         'possible validator-default-export-is-a-client-module 1',
       ]);
       expect(reports("'use client';\nimport validator from '@rjsf/validator-ajv8';\n")).toEqual([]);
+      // An object key of the same name isn't a use
+      expect(
+        reports(
+          [
+            "import validator from '@rjsf/validator-ajv8';",
+            'export async function save() {',
+            "  'use server';",
+            '  return { validator: 1 };',
+            '}',
+          ].join('\n'),
+        ),
+      ).toEqual([]);
       // Used in a callback inside a Server Action
       expect(
         reports(
@@ -620,6 +636,27 @@ describe('flag', () => {
         'possible custom-validator-isvalid-must-not-change-data 5',
         'flagged custom-validator-is-valid-receives-refs 6',
         'possible custom-validator-isvalid-must-not-change-data 6',
+      ]);
+    });
+
+    it('reads the types it checks through a namespace import', () => {
+      expect(
+        reports(
+          [
+            "import type * as U from '@rjsf/utils';",
+            "import type * as Core from '@rjsf/core';",
+            'class V implements U.ValidatorType { isValid(schema, data) { return true; } }',
+            "type X = U.Widget['MergedWidget'];",
+            "type Y = Omit<U.TemplatesType, 'x'>;",
+            'function h(event: Core.IChangeEvent) { return event.edit; }',
+          ].join('\n'),
+        ),
+      ).toEqual([
+        'flagged custom-validator-is-valid-receives-refs 3',
+        'possible custom-validator-isvalid-must-not-change-data 3',
+        'flagged widget-type-is-a-slot-component 4',
+        'flagged partial-templates-type-for-template-sets 5',
+        'flagged change-event-edit-removed 6',
       ]);
     });
   });

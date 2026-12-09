@@ -1,8 +1,8 @@
 import type { ASTPath, Collection, JSCodeshift } from 'jscodeshift';
 
-import { bindingOf, declarationOf, isFunction, isMember, nameOf, propertyOf, typeNames } from './ast.ts';
+import { bindingOf, declarationOf, isFunction, isMember, nameOf, propertyOf, typeReferences } from './ast.ts';
 import { isFormElement } from './forms.ts';
-import { importOf } from './importEdits.ts';
+import { typeImportOf } from './importEdits.ts';
 
 /**
  * Finds where a file holds a `Form` event or state: a value typed `IChangeEvent` or `FormState`, the parameter of a
@@ -11,8 +11,8 @@ import { importOf } from './importEdits.ts';
 export function formEvents(j: JSCodeshift, root: Collection, forms: ReadonlySet<string>) {
   /** Whether a type annotation refers to `IChangeEvent` or `FormState`, imported from `@rjsf/core` where `at` is */
   const isEventType = (at: ASTPath, node: unknown) =>
-    typeNames(j, node).some((name) => {
-      const from = name === undefined ? undefined : importOf(j, at, name);
+    typeReferences(j, node).some(({ typeName }) => {
+      const from = typeImportOf(j, at, typeName);
       return (
         (from?.source === '@rjsf/core' || from?.source.startsWith('@rjsf/core/')) &&
         (from.imported === 'IChangeEvent' || from.imported === 'FormState')
