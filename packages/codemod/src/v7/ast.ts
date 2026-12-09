@@ -168,3 +168,23 @@ export const typeReferences = (j: JSCodeshift, node: unknown): TSTypeReference[]
 /** The names of the types a type annotation is or refers to inside it */
 export const typeNames = (j: JSCodeshift, node: unknown) =>
   typeReferences(j, node).map(({ typeName }) => nameOf(j.Identifier.check(typeName) ? typeName : undefined));
+
+/** The places a call's result is read: the call itself, or each read of the `const` or `let` it is stored in */
+export function usesOf(j: JSCodeshift, call: ASTPath): ASTPath[] {
+  // `retrieveSchema(…) as RJSFSchema` is read as the call
+  let at = call;
+  while (at.parent && unwrap(j, at.parent.node) !== at.parent.node) {
+    at = at.parent as ASTPath;
+  }
+  const declarator: unknown = at.parent?.node;
+  if (!(j.VariableDeclarator.check(declarator) && declarator.init === at.node && j.Identifier.check(declarator.id))) {
+    return [at];
+  }
+  const { name } = declarator.id;
+  const { id } = declarator;
+  return j(call.scope?.path as ASTPath)
+    .find(j.Identifier, { name })
+    .filter((path) => path.node !== id && bindingOf(j, path, name)?.node === id)
+    .filter((path) => !(isMember(j, path.parent?.node) && path.parent.node.property === path.node))
+    .paths();
+}

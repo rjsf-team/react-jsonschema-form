@@ -1,0 +1,637 @@
+import type { ASTPath, JSXOpeningElement } from 'jscodeshift';
+
+import { bindingOf, declarationOf, isMember, keyOf, nameOf, propertyOf, unwrap, usesOf } from './ast.ts';
+import { componentRoles, groupOf, propReads } from './components.ts';
+import type { Role } from './components.ts';
+import { isFormElement } from './forms.ts';
+import { importOf } from './importEdits.ts';
+import type { TransformContext } from './types.ts';
+
+const DEPRECATED = 'display-label-raw-errors-hide-label-deprecated';
+const WIDGET_ERRORS = 'custom-widget-error-state-from-has-widget-errors';
+const WIDGET_PLAN = 'widget-reads-the-presentation-plan';
+const BUILT_IN = 'widget-under-built-in-key-takes-its-declaration';
+const SELECT_ARIA = 'custom-select-widget-applies-aria-props';
+const DEFAULT_PROPS = 'widget-default-props-options-not-merged';
+const ITEM_LABEL = 'array-field-item-display-label-follows-plan';
+const TOTAL_ITEMS = 'array-item-templates-lose-total-items';
+const ARRAY_SCHEMA = 'custom-array-schema-field-raw-errors-are-the-item-errors';
+const RAW_HELP = 'field-template-raw-help-can-be-an-element';
+const TEMPLATE_PLAN = 'field-template-reads-the-presentation-plan';
+const ERROR_STATE = 'custom-templates-take-error-state-from-has-errors';
+const KEY_NOT_ALLOWED = 'custom-templates-forward-key-not-allowed';
+const PROPERTY_NAMES = 'custom-field-template-forwards-property-names-enum';
+const KEY_NAME = 'custom-wrap-if-additional-template-reads-key-name';
+const KEY_RENAME = 'key-rename-handlers-are-optional';
+const UI_OPTIONS = 'get-ui-options-returns-field-options-alone';
+const GRID_GLOBALS = 'layout-grid-cells-read-globals-from-registry';
+const GRID_FIELD_ID = 'custom-grid-template-receives-field-id';
+const BASE_INPUT = 'custom-base-input-template-forwards-input-mode-and-pattern';
+const MANTINE_OVERRIDE = 'mantine-on-change-override-receives-the-change-event';
+const MANTINE_ERRORS = 'mantine-field-error-template-shows-unshown-errors';
+const OPTIONS_RETRIEVED = 'anyof-oneof-field-options-are-already-retrieved';
+const OPTION_SELECTION = 'custom-anyof-oneof-field-uses-option-selection';
+const FALLBACK = 'custom-field-fallbackfield-value-field-draws-label';
+const FORM_DATA = 'custom-field-passes-form-data-to-array-object-field';
+const FIELD_HAS_ERRORS = 'custom-field-rendering-field-template-passes-has-errors';
+const DEFAULT_FIELD = 'custom-field-rendering-schemafield-gets-default-field';
+const LAYOUT_MULTI = 'custom-layout-multi-schema-field-renders-only-the-selector';
+const OBJECT_SCHEMA = 'custom-objectfield-schema-must-be-retrieved';
+
+const DEPRECATED_NOTE: Record<string, string> = {
+  displayLabel: '`displayLabel` is deprecated; read what to draw from `templateDrawsLabel()` and the presentation plan',
+  rawErrors: '`rawErrors` is deprecated; use `hasErrors`, or `errorSchema` for the messages',
+  hideLabel: '`hideLabel` is deprecated; read what to draw from the presentation plan',
+};
+
+/** Widgets keyed by a name v7 declares, which now take that declaration's label and description handling */
+const BUILT_IN_WIDGETS = new Set([
+  'RadioWidget',
+  'CheckboxesWidget',
+  'RatingWidget',
+  'AltDateWidget',
+  'AltDateTimeWidget',
+]);
+
+/** Themes whose input components draw the `*` from `required` beside the label v7 already draws */
+const REQUIRED_THEMES = new Set(['mui', 'chakra-ui', 'fluentui-rc', 'mantine']);
+
+const KEY_HANDLERS = ['onKeyRename', 'onKeyRenameBlur', 'onRemoveProperty'];
+
+/** Whether a function or class name is capitalised, as React requires of a component */
+const isCapitalised = (name: string | undefined) => name !== undefined && /^[A-Z]/.test(name);
+
+/** Reports the uses of custom fields, widgets and templates v7 reads differently */
+export function flagComponents({ j, root, forms, theme, report }: TransformContext) {
+  const { registrations, roleOf } = componentRoles(j, root);
+
+  for (const { role, property } of registrations.filter((registration) => groupOf(registration.role) === 'widgets')) {
+    const key = role.replace(/^widgets\./, '');
+    if (BUILT_IN_WIDGETS.has(key) || (key === 'RangeWidget' && theme === 'antd')) {
+      const note = `under \`${key}\` your widget now takes the label and description handling v7 declares for it`;
+      report({ slug: BUILT_IN, status: 'flagged', node: property.node, note });
+    } else if (key === 'RangeWidget' && theme === null) {
+      const note = 'the theme isn’t known; under `@rjsf/antd` your widget takes the declaration of its `RangeWidget`';
+      report({ slug: BUILT_IN, status: 'possible', node: property.node, note });
+    }
+    if (key === 'SelectWidget' || key === 'RadioWidget') {
+      const note = 'apply `widgetAriaProps()` so its control keeps an accessible name, as the theme’s own does';
+      report({ slug: SELECT_ARIA, status: 'flagged', node: property.node, note });
+    }
+  }
+
+  /** The role of the field, widget or template a JSX element renders, read from where its component comes from */
+  const renderedRole = (path: ASTPath<JSXOpeningElement>): Role | undefined => {
+    const { name } = path.node;
+    if (j.JSXMemberExpression.check(name)) {
+      const holder = name.object;
+      const group = j.JSXMemberExpression.check(holder) ? holder.property.name : nameOf(holder);
+      return group && ['fields', 'templates', 'widgets'].includes(group) ? `${group}.${name.property.name}` : undefined;
+    }
+    const local = j.JSXIdentifier.check(name) ? name.name : undefined;
+    const binding = local === undefined ? undefined : bindingOf(j, path, local);
+    if (!binding || local === undefined) {
+      return undefined;
+    }
+    const from = importOf(j, path, local);
+    if (from) {
+      return from.source.startsWith('@rjsf/') ? `imported.${from.imported}` : undefined;
+    }
+    const declarator: unknown = binding.parent?.node;
+    // `const Template = getTemplate('FieldTemplate', registry, options)`
+    if (j.VariableDeclarator.check(declarator) && declarator.id === binding.node) {
+      const init = unwrap(j, declarator.init as never);
+      const callee: unknown = j.CallExpression.check(init) ? init.callee : undefined;
+      const first: unknown = j.CallExpression.check(init) ? init.arguments[0] : undefined;
+      if (j.Identifier.check(callee) && j.StringLiteral.check(first)) {
+        const getTemplate = importOf(j, path, callee.name);
+        return getTemplate?.imported === 'getTemplate' ? `templates.${first.value}` : undefined;
+      }
+      // `const ArrayField = registry.fields.ArrayField`
+      const key = propertyOf(j, init);
+      const group = isMember(j, init) ? propertyOf(j, init.object) : undefined;
+      return key && group && ['fields', 'templates', 'widgets'].includes(group) ? `${group}.${key}` : undefined;
+    }
+    // `const { ArrayField } = registry.fields`, `const { fields: { ArrayField } } = registry`
+    const property = binding.parent as ASTPath | null;
+    const pattern = property?.parent as ASTPath | null;
+    const key = property ? keyOf(j, property.node) : undefined;
+    if (!key || !pattern || !j.ObjectPattern.check(pattern.node)) {
+      return undefined;
+    }
+    const outer: unknown = pattern.parent?.node;
+    let group: string | undefined;
+    if (j.ObjectProperty.check(outer) && outer.value === pattern.node) {
+      group = keyOf(j, outer);
+    } else if (j.VariableDeclarator.check(outer) && outer.id === pattern.node) {
+      const init = unwrap(j, outer.init as never);
+      group = j.Identifier.check(init) ? init.name : propertyOf(j, init);
+    }
+    return group && ['fields', 'templates', 'widgets'].includes(group) ? `${group}.${key}` : undefined;
+  };
+  const attribute = (node: JSXOpeningElement, name: string) =>
+    node.attributes?.find((item) => j.JSXAttribute.check(item) && item.name.name === name) as
+      | { value?: unknown }
+      | undefined;
+  const spreads = (node: JSXOpeningElement) => node.attributes?.some((item) => j.JSXSpreadAttribute.check(item));
+  const valueOf = (item: { value?: unknown } | undefined): unknown =>
+    j.JSXExpressionContainer.check(item?.value) ? unwrap(j, item.value.expression) : item?.value;
+  /** Whether an element is given a prop of the component it sits in as it was, traced from that component's props */
+  const isOwn = (element: ASTPath, name: string) => {
+    const value = valueOf(attribute(element.node as JSXOpeningElement, name));
+    for (let at = element.parent as ASTPath | null; at; at = at.parent as ASTPath | null) {
+      const isComponent =
+        j.Function.check(at.node) || j.ClassDeclaration.check(at.node) || j.ClassExpression.check(at.node);
+      if (isComponent && propReads(j, at, name).some((read) => unwrap(j, read.node) === value)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // What a JSX element renders, wherever it is: these are taken from the registry, which is what custom fields do
+  root.find(j.JSXOpeningElement).forEach((path) => {
+    const { node } = path;
+    const role = renderedRole(path);
+    if (role === 'fields.FallbackField' && !attribute(node, 'presentation') && !spreads(node)) {
+      const note = 'pass it a `presentation`, or it draws its own label beside yours';
+      report({ slug: FALLBACK, status: 'flagged', node, note });
+    }
+    if ((role === 'fields.ArrayField' || role === 'fields.ObjectField') && attribute(node, 'formData')) {
+      if (!isOwn(path, 'formData')) {
+        const note = 'v7 reads the data at the field’s `fieldPath`, not this copy; sort or filter in a template';
+        report({ slug: FORM_DATA, status: 'flagged', node, note });
+      }
+    }
+    if (role === 'fields.ObjectField' && attribute(node, 'schema') && !isOwn(path, 'schema')) {
+      const note =
+        'pass it a schema `retrieveSchema()` has resolved, or `$ref`, `allOf` and `if` properties render nothing';
+      report({ slug: OBJECT_SCHEMA, status: 'possible', node, note });
+    }
+    if (role === 'fields.AnyOfField' || role === 'fields.OneOfField') {
+      const options = valueOf(attribute(node, 'options'));
+      if (['anyOf', 'oneOf'].includes(propertyOf(j, options) ?? '')) {
+        const note = 'its `options` are already retrieved; pass the ones it was given';
+        report({ slug: OPTIONS_RETRIEVED, status: 'flagged', node, note });
+      }
+    }
+    if (attribute(node, 'onChangeOverride')) {
+      const from = j.JSXIdentifier.check(node.name) ? importOf(j, path, node.name.name) : undefined;
+      if (
+        (from && /^@rjsf\/mantine(\/|$)/.test(from.source)) ||
+        (theme === 'mantine' && role === 'templates.BaseInputTemplate')
+      ) {
+        const note = 'the override now gets the change event, not the text; read `event.target.value`';
+        report({ slug: MANTINE_OVERRIDE, status: 'flagged', node, note });
+      } else if (theme === null && role === 'templates.BaseInputTemplate') {
+        const note = 'the theme isn’t known; under `@rjsf/mantine` the override gets the change event, not the text';
+        report({ slug: MANTINE_OVERRIDE, status: 'possible', node, note });
+      }
+    }
+  });
+
+  // `uiSchema['ui:globalOptions']`, which a layout grid cell no longer holds
+  root.find(j.MemberExpression).forEach(({ node }) => {
+    if (node.computed && j.StringLiteral.check(node.property) && node.property.value === 'ui:globalOptions') {
+      const note = 'a layout grid cell reads globals from `registry.globalUiOptions`, not its `uiSchema`';
+      report({ slug: GRID_GLOBALS, status: 'possible', node, note });
+    }
+  });
+
+  // `getUiOptions(uiSchema).required`
+  root.find(j.CallExpression).forEach((path) => {
+    const { callee } = path.node;
+    const from = j.Identifier.check(callee) ? importOf(j, path, callee.name) : undefined;
+    if (from?.source === '@rjsf/utils' && from.imported === 'getUiOptions') {
+      for (const use of usesOf(j, path)) {
+        uiOptionsRead(use);
+      }
+    } else if (propertyOf(j, callee) === 'getDisplayLabel') {
+      report({ slug: DEPRECATED, status: 'possible', node: path.node, note: 'use `templateDrawsLabel()`' });
+    }
+  });
+  root.find(j.ImportSpecifier).forEach((path) => {
+    const declaration: unknown = path.parent?.node;
+    if (
+      j.ImportDeclaration.check(declaration) &&
+      declaration.source.value === '@rjsf/utils' &&
+      nameOf(path.node.imported) === 'getDisplayLabel'
+    ) {
+      report({ slug: DEPRECATED, status: 'flagged', node: path.node, note: 'use `templateDrawsLabel()`' });
+    }
+  });
+  function uiOptionsRead(use: ASTPath) {
+    const parent: unknown = use.parent?.node;
+    // `getUiOptions(uiSchema).required`, or `const { required } = getUiOptions(uiSchema)`
+    const reads =
+      j.VariableDeclarator.check(parent) && parent.init === use.node && j.ObjectPattern.check(parent.id)
+        ? parent.id.properties.map((property) => ({ key: keyOf(j, property), node: property }))
+        : [
+            {
+              key: isMember(j, parent) && parent.object === use.node ? propertyOf(j, parent) : undefined,
+              node: parent,
+            },
+          ];
+    for (const { key, node } of reads) {
+      if (key === 'required' || key === 'definitions' || key === 'globalOptions') {
+        const note = `the options no longer hold \`${key}\`; read it from the props or the registry`;
+        report({ slug: UI_OPTIONS, status: 'flagged', node, note });
+      }
+    }
+  }
+
+  // `MyWidget.defaultProps = { options: … }`
+  root.find(j.AssignmentExpression).forEach((path) => {
+    const { left, right } = path.node;
+    const value = unwrap(j, right);
+    const target = isMember(j, left) && propertyOf(j, left) === 'defaultProps' ? left.object : undefined;
+    if (!j.Identifier.check(target) || !j.ObjectExpression.check(value)) {
+      return;
+    }
+    const options = value.properties.find((property) => keyOf(j, property) === 'options');
+    const declared = declarationOf(j, path, target.name);
+    const init = declared && j.VariableDeclarator.check(declared.node) ? (declared.get('init') as ASTPath) : declared;
+    if (options && init) {
+      const isWidget = groupOf(roleAt(init)) === 'widgets';
+      const note =
+        'v7 no longer merges `defaultProps.options` into the options it passes; read a default in the widget';
+      report({ slug: DEFAULT_PROPS, status: isWidget ? 'flagged' : 'possible', node: options, note });
+    }
+  });
+  /** The role of a component as written, or of the function `memo()` or `forwardRef()` is given */
+  function roleAt(at: ASTPath): Role | undefined {
+    const inner = j.CallExpression.check(at.node) ? (at.get('arguments', 0) as ASTPath) : undefined;
+    return roleOf(at) ?? (inner ? roleOf(inner) : undefined);
+  }
+
+  /** The role of a function `memo()` or `forwardRef()` wraps where it is declared, as `const W = memo((props) => …)` */
+  function wrappedRole(at: ASTPath): Role | undefined {
+    const call = at.parent as ASTPath | null;
+    return call && j.CallExpression.check(call.node) && call.node.arguments[0] === at.node ? roleOf(call) : undefined;
+  }
+  function componentName(at: ASTPath): string | undefined {
+    const { node } = at;
+    const own = nameOf((node as { id?: { name?: unknown } | null }).id);
+    if (own) {
+      return own;
+    }
+    let holder = at.parent as ASTPath | null;
+    if (holder && j.CallExpression.check(holder.node)) {
+      holder = holder.parent as ASTPath | null;
+    }
+    return holder && j.VariableDeclarator.check(holder.node) ? nameOf(holder.node.id as { name?: unknown }) : undefined;
+  }
+  function hasProps(at: ASTPath) {
+    const { node } = at;
+    return j.ClassDeclaration.check(node) || j.ClassExpression.check(node)
+      ? Boolean(node.superClass)
+      : (node as { params?: unknown[] }).params?.length === 1;
+  }
+
+  /** A read reported once, under the entry about the component it is in, else under the deprecation */
+  function readsOf(component: ASTPath, prop: string, check: (read: ASTPath) => boolean) {
+    for (const read of propReads(j, component, prop)) {
+      if (!check(read)) {
+        const note = DEPRECATED_NOTE[prop];
+        if (note) {
+          report({ slug: DEPRECATED, status: 'flagged', node: read.node, note });
+        }
+      }
+    }
+  }
+  /** Whether a read tests a value for being there, as `rawErrors.length`, `!rawErrors` or `rawErrors ? … : …` */
+  const isTested = (read: ASTPath) => {
+    const parent: unknown = read.parent?.node;
+    return (
+      (isMember(j, parent) && parent.object === read.node && propertyOf(j, parent) === 'length') ||
+      (j.UnaryExpression.check(parent) && parent.operator === '!') ||
+      (j.LogicalExpression.check(parent) && parent.left === read.node) ||
+      ((j.IfStatement.check(parent) || j.ConditionalExpression.check(parent)) && parent.test === read.node)
+    );
+  };
+  /** The calls of a component's own `onKeyRename`, `onKeyRenameBlur` or `onRemoveProperty` that don't guard it */
+  function keyHandlerCalls(component: ASTPath, status: 'flagged' | 'possible') {
+    for (const handler of KEY_HANDLERS) {
+      const reads = propReads(j, component, handler);
+      // `if (onKeyRename) onKeyRename(key)` and `onKeyRename && onKeyRename(key)` already guard it
+      const guarded = reads.some(isTested);
+      for (const read of guarded ? [] : reads) {
+        const parent: unknown = read.parent?.node;
+        if (j.CallExpression.check(parent) && !j.OptionalCallExpression.check(parent) && parent.callee === read.node) {
+          const note = `\`${handler}\` may be \`undefined\` now; call it as \`${handler}?.(…)\``;
+          report({ slug: KEY_RENAME, status, node: parent, note });
+        }
+      }
+    }
+  }
+  /** The elements a component renders whose role is one of these */
+  const renders = (component: ASTPath, roles: readonly Role[]) =>
+    j(component)
+      .find(j.JSXOpeningElement)
+      .paths()
+      .filter((path) => {
+        const role = renderedRole(path);
+        return role !== undefined && roles.includes(role);
+      });
+
+  function ofRole(component: ASTPath, role: Role) {
+    const group = groupOf(role);
+    const isWidget = group === 'widgets' || role === 'templates.BaseInputTemplate';
+    if (isWidget) {
+      readsOf(component, 'rawErrors', (read) => {
+        if (isTested(read)) {
+          const note = 'take the error state from `hasWidgetErrors()`, which follows `ui:hideError`';
+          report({ slug: WIDGET_ERRORS, status: 'flagged', node: read.node, note });
+          return true;
+        }
+        return false;
+      });
+      readsOf(component, 'hideLabel', (read) => {
+        const note = 'read what to draw from the presentation plan, which `hideLabel` no longer tells';
+        report({ slug: WIDGET_PLAN, status: 'flagged', node: read.node, note });
+        return true;
+      });
+      readsOf(component, 'displayLabel', () => false);
+      if (role === 'widgets.SelectWidget') {
+        for (const read of propReads(j, component, 'aria-describedby')) {
+          const note = '`AltDateWidget` no longer passes `aria-describedby`; apply `widgetAriaProps()`';
+          report({ slug: WIDGET_PLAN, status: 'flagged', node: read.node, note });
+        }
+      }
+      if (theme === null || REQUIRED_THEMES.has(theme)) {
+        for (const read of propReads(j, component, 'required')) {
+          const holder: unknown = read.parent?.node;
+          const owner: unknown = read.parent?.parent?.node;
+          if (j.JSXExpressionContainer.check(holder) && j.JSXAttribute.check(owner) && owner.name.name === 'required') {
+            const note = 'a component that draws its label draws a second `*`; pass `required` only to the input';
+            report({ slug: WIDGET_PLAN, status: 'possible', node: owner, note });
+          }
+        }
+      }
+      for (const read of propReads(j, component, 'options')) {
+        uiOptionsRead(read);
+      }
+      if (role === 'templates.BaseInputTemplate') {
+        baseInputSpreads(component);
+      }
+      return;
+    }
+    if (group === 'fields') {
+      readsOf(component, 'rawErrors', (read) => {
+        if (role === 'fields.ArraySchemaField') {
+          const note = 'its `rawErrors` are the item’s errors now, not the array’s';
+          report({ slug: ARRAY_SCHEMA, status: 'flagged', node: read.node, note });
+          return true;
+        }
+        return false;
+      });
+      readsOf(component, 'displayLabel', () => false);
+      readsOf(component, 'hideLabel', () => false);
+      const fieldTemplates = renders(component, ['templates.FieldTemplate']);
+      for (const element of fieldTemplates) {
+        if (role === 'fields.LayoutMultiSchemaField') {
+          const note = 'it renders only the selector now; its `SchemaField` draws the field’s template';
+          report({ slug: LAYOUT_MULTI, status: 'flagged', node: element.node, note });
+        } else if (!attribute(element.node, 'hasErrors') && !spreads(element.node)) {
+          const note = 'pass `hasErrors`, which the template now reads for its error state';
+          report({ slug: FIELD_HAS_ERRORS, status: 'flagged', node: element.node, note });
+        }
+      }
+      if (role === 'fields.AnyOfField' || role === 'fields.OneOfField') {
+        const holdsState =
+          j(component)
+            .find(j.CallExpression)
+            .some(({ node }) =>
+              ['useState', 'useRef', 'useReducer'].includes(
+                (j.Identifier.check(node.callee) ? node.callee.name : propertyOf(j, node.callee)) ?? '',
+              ),
+            ) ||
+          j(component)
+            .find(j.MemberExpression)
+            .some(({ node }) => j.ThisExpression.check(node.object) && propertyOf(j, node) === 'state');
+        if (holdsState) {
+          const note = 'take the selected option from `useOptionSelection()`, which keeps it with the form data';
+          report({ slug: OPTION_SELECTION, status: 'possible', node: component.node, note });
+        }
+      }
+      for (const element of renders(component, ['fields.SchemaField'])) {
+        const uiSchema = valueOf(attribute(element.node, 'uiSchema'));
+        if (j.ObjectExpression.check(uiSchema) && uiSchema.properties.some((item) => keyOf(j, item) === 'ui:field')) {
+          const note = 'v7 picks the field for a `fieldPath` once; a `ui:field` here may not apply';
+          report({ slug: DEFAULT_FIELD, status: 'possible', node: element.node, note });
+        }
+      }
+      j(component)
+        .find(j.JSXOpeningElement)
+        .forEach((element) => {
+          if (isFormElement(element.node, forms)) {
+            const note = 'a `Form` inside a field shares its `fieldPath`s; render its fields through `SchemaField`';
+            report({ slug: DEFAULT_FIELD, status: 'possible', node: element.node, note });
+          }
+        });
+      if (theme === 'mantine' || theme === null) {
+        j(component)
+          .find(j.JSXOpeningElement)
+          .forEach((element) => {
+            const rendered = renderedRole(element);
+            const isWidgetElement = groupOf(rendered) === 'widgets' || (rendered ?? '').endsWith('Widget');
+            if (
+              isWidgetElement &&
+              attribute(element.node, 'rawErrors') &&
+              !attribute(element.node, 'presentation') &&
+              !attribute(element.node, 'hideError')
+            ) {
+              const note = 'pass the widget your `presentation`, or Mantine shows its errors a second time';
+              report({ slug: MANTINE_ERRORS, status: 'possible', node: element.node, note });
+            }
+          });
+      }
+      return;
+    }
+    const key = role.replace(/^templates\./, '');
+    if (key === 'FieldTemplate') {
+      fieldTemplate(component);
+    } else if (['ArrayFieldTemplate', 'ObjectFieldTemplate', 'ContainerFieldTemplate'].includes(key)) {
+      readsOf(component, 'rawErrors', (read) => errorState(read));
+    } else if (key === 'ArrayFieldItemTemplate' || key === 'ArrayFieldItemButtonsTemplate') {
+      for (const read of propReads(j, component, 'totalItems')) {
+        const note = 'v7 no longer passes `totalItems`; read `canMoveDown` and the buttons’ props';
+        report({ slug: TOTAL_ITEMS, status: 'flagged', node: read.node, note });
+      }
+      if (key === 'ArrayFieldItemTemplate') {
+        readsOf(component, 'displayLabel', (read) => {
+          const note = 'it follows the presentation plan now; place the buttons from `hasToolbar` and the plan';
+          report({ slug: ITEM_LABEL, status: 'flagged', node: read.node, note });
+          return true;
+        });
+      }
+    } else if (key === 'WrapIfAdditionalTemplate') {
+      keyHandlerCalls(component, 'flagged');
+      for (const read of propReads(j, component, 'label')) {
+        const holder: unknown = read.parent?.node;
+        const owner: unknown = read.parent?.parent?.node;
+        if (
+          j.JSXExpressionContainer.check(holder) &&
+          j.JSXAttribute.check(owner) &&
+          j.JSXIdentifier.check(owner.name) &&
+          ['defaultValue', 'value'].includes(owner.name.name)
+        ) {
+          const note = 'the key input’s value is `keyName`; `label` may carry a title or `(deprecated)`';
+          report({ slug: KEY_NAME, status: 'flagged', node: owner, note });
+        }
+      }
+    } else if (key === 'GridTemplate') {
+      gridSpreads(component);
+    }
+  }
+
+  function errorState(read: ASTPath) {
+    const note = 'take the error state from `hasErrors`, which follows `ui:hideError`';
+    report({ slug: ERROR_STATE, status: 'flagged', node: read.node, note });
+    return true;
+  }
+
+  function fieldTemplate(component: ASTPath) {
+    readsOf(component, 'rawErrors', (read) => errorState(read));
+    readsOf(component, 'hideLabel', () => false);
+    readsOf(component, 'displayLabel', (read) => {
+      const note = 'read what to draw from the presentation plan, as `templateDrawsLabel()` does';
+      report({ slug: TEMPLATE_PLAN, status: 'possible', node: read.node, note });
+      return true;
+    });
+    for (const read of propReads(j, component, 'rawHelp')) {
+      const parent: unknown = read.parent?.node;
+      const asString =
+        (isMember(j, parent) && parent.object === read.node) ||
+        j.TemplateLiteral.check(parent) ||
+        (j.BinaryExpression.check(parent) && parent.operator === '+');
+      if (asString) {
+        const note = '`rawHelp` may be an element now; check its type before reading it as a string';
+        report({ slug: RAW_HELP, status: 'flagged', node: read.node, note });
+      }
+    }
+    for (const read of propReads(j, component, 'uiSchema')) {
+      const parent: unknown = read.parent?.node;
+      const key =
+        isMember(j, parent) && parent.computed && j.StringLiteral.check(parent.property)
+          ? parent.property.value
+          : undefined;
+      if (key === 'ui:description' || key === 'ui:help') {
+        const note = 'read what to draw from the presentation plan, not the uiSchema';
+        report({ slug: TEMPLATE_PLAN, status: 'possible', node: parent, note });
+      }
+    }
+    for (const read of propReads(j, component, 'id')) {
+      const owner: unknown = read.parent?.parent?.node;
+      const element: unknown = read.parent?.parent?.parent?.node;
+      if (
+        j.JSXAttribute.check(owner) &&
+        owner.name.name === 'htmlFor' &&
+        j.JSXOpeningElement.check(element) &&
+        j.JSXIdentifier.check(element.name) &&
+        element.name.name === 'label'
+      ) {
+        const note =
+          'v7 draws the label through `FieldLabel`, which points it at the control; check yours isn’t a second';
+        report({ slug: TEMPLATE_PLAN, status: 'possible', node: owner, note });
+      }
+    }
+    keyHandlerCalls(component, 'flagged');
+    for (const element of renders(component, ['templates.WrapIfAdditionalTemplate']).filter(
+      (at) => !spreads(at.node),
+    )) {
+      const missing: [string, string][] = [
+        ['hasErrors', ERROR_STATE],
+        ['keyNotAllowed', KEY_NOT_ALLOWED],
+        ['propertyNamesEnum', PROPERTY_NAMES],
+      ];
+      for (const [prop, slug] of missing) {
+        if (!attribute(element.node, prop)) {
+          report({ slug, status: 'flagged', node: element.node, note: `pass \`${prop}\` on, or spread the props` });
+        }
+      }
+    }
+  }
+
+  function unknownComponent(component: ASTPath) {
+    for (const prop of ['displayLabel', 'rawErrors', 'hideLabel']) {
+      for (const read of propReads(j, component, prop)) {
+        report({ slug: DEPRECATED, status: 'possible', node: read.node, note: DEPRECATED_NOTE[prop] });
+      }
+    }
+    for (const read of propReads(j, component, 'totalItems')) {
+      const note = 'v7 passes no `totalItems` to the array item templates';
+      report({ slug: TOTAL_ITEMS, status: 'possible', node: read.node, note });
+    }
+    keyHandlerCalls(component, 'possible');
+  }
+
+  /** Spreads of `getInputProps()` onto a component, which may not pass `inputMode` and `pattern` to its `<input>` */
+  function baseInputSpreads(component: ASTPath) {
+    j(component)
+      .find(j.JSXSpreadAttribute)
+      .forEach((spread) => {
+        const element: unknown = spread.parent?.node;
+        const name = j.JSXOpeningElement.check(element) && j.JSXIdentifier.check(element.name) ? element.name.name : '';
+        let value: unknown = unwrap(j, spread.node.argument);
+        if (j.Identifier.check(value)) {
+          const declared = declarationOf(j, spread, value.name);
+          value = declared && j.VariableDeclarator.check(declared.node) ? declared.node.init : undefined;
+        }
+        const callee: unknown = j.CallExpression.check(value) ? value.callee : undefined;
+        const from = j.Identifier.check(callee) ? importOf(j, spread, callee.name) : undefined;
+        if (
+          isCapitalised(name) &&
+          from?.source === '@rjsf/utils' &&
+          (from.imported === 'getInputProps' || from.imported === 'getBaseInputProps')
+        ) {
+          const note = `check that \`${name}\` passes \`inputMode\` and \`pattern\` on to its \`<input>\``;
+          report({ slug: BASE_INPUT, status: 'possible', node: spread.node, note });
+        }
+      });
+  }
+
+  /** A `GridTemplate` spreading its props, or a rest of them, onto a DOM element, which gets `fieldId` now */
+  function gridSpreads(component: ASTPath) {
+    j(component)
+      .find(j.JSXSpreadAttribute)
+      .forEach((spread) => {
+        const element: unknown = spread.parent?.node;
+        const isDom =
+          j.JSXOpeningElement.check(element) && j.JSXIdentifier.check(element.name) && /^[a-z]/.test(element.name.name);
+        const { argument } = spread.node;
+        const binding = j.Identifier.check(argument) ? bindingOf(j, spread, argument.name) : undefined;
+        const param = (component.node as { params?: unknown[] }).params?.[0];
+        // A rest of the props that hasn't taken `fieldId` out, as `const { children, ...rest } = props`
+        const pattern = j.RestElement.check(binding?.parent?.node) ? (binding?.parent?.parent as ASTPath) : undefined;
+        const declarator: unknown = pattern?.parent?.node;
+        const fromProps =
+          pattern?.node === param ||
+          (j.VariableDeclarator.check(declarator) &&
+            j.Identifier.check(declarator.init) &&
+            bindingOf(j, pattern as ASTPath, declarator.init.name)?.node === param);
+        const isRest =
+          pattern !== undefined &&
+          fromProps &&
+          !(pattern.node as { properties: unknown[] }).properties.some((property) => keyOf(j, property) === 'fieldId');
+        if (isDom && binding && (binding.node === param || isRest)) {
+          const note = 'it gets `fieldId` now, which React warns about on a DOM element; take it out of the spread';
+          report({ slug: GRID_FIELD_ID, status: 'flagged', node: spread.node, note });
+        }
+      });
+  }
+
+  const components = [
+    ...root.find(j.Function).paths(),
+    ...root.find(j.ClassDeclaration).paths(),
+    ...root.find(j.ClassExpression).paths(),
+  ] as ASTPath[];
+  for (const component of components) {
+    const role = roleAt(component) ?? wrappedRole(component);
+    if (role) {
+      ofRole(component, role);
+    } else if (isCapitalised(componentName(component)) && hasProps(component)) {
+      unknownComponent(component);
+    }
+  }
+}

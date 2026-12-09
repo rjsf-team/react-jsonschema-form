@@ -11,7 +11,9 @@ import {
   isCallOf,
   typeReferences,
   unwrap,
+  usesOf,
 } from './ast.ts';
+import { flagComponents } from './flagComponents.ts';
 import { formEvents } from './formEvents.ts';
 import { attributeOf } from './formProps.ts';
 import { isRefCurrent } from './formRefs.ts';
@@ -154,6 +156,7 @@ export const flag: Transform = {
     shapes(context);
     types(context);
     validators(context);
+    flagComponents(context);
   },
 };
 
@@ -204,26 +207,6 @@ function removedImports({ j, root, report }: TransformContext) {
     const from = typeImportOf(j, path, path.node);
     check(from?.source ?? '', from?.imported, path.node);
   });
-}
-
-/** The places a call's result is read: the call itself, or each read of the `const` or `let` it is stored in */
-function usesOf(j: JSCodeshift, call: ASTPath): ASTPath[] {
-  // `retrieveSchema(…) as RJSFSchema` is read as the call
-  let at = call;
-  while (at.parent && unwrap(j, at.parent.node) !== at.parent.node) {
-    at = at.parent as ASTPath;
-  }
-  const declarator: unknown = at.parent?.node;
-  if (!(j.VariableDeclarator.check(declarator) && declarator.init === at.node && j.Identifier.check(declarator.id))) {
-    return [at];
-  }
-  const { name } = declarator.id;
-  const { id } = declarator;
-  return j(call.scope?.path as ASTPath)
-    .find(j.Identifier, { name })
-    .filter((path) => path.node !== id && bindingOf(j, path, name)?.node === id)
-    .filter((path) => !(isMember(j, path.parent?.node) && path.parent.node.property === path.node))
-    .paths();
 }
 
 function calls({ j, root, report }: TransformContext) {
