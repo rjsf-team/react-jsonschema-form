@@ -1895,6 +1895,11 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // ancestor gives it, unless a `ui:initialValue` takes the place of either, so the defaults beneath it that the first
   // pass gave its keys aren't taken back by the `const` once the defaults were generated
   const givenConst = constDefault && uiInitialValue === undefined ? constSchema[CONST_KEY] : heldParentConst;
+  // What the field hands its children as `FoldProps.ancestorConst`, where a `ui:initialValue` keeps `givenConst` from them
+  // shortcut: an array's own `const` beside its own `ui:initialValue` isn't handed down, only an object's; add it if a
+  // row needs it
+  const ancestorConst =
+    givenConst === undefined ? (fieldConst.object ?? props.parentConst ?? props.ancestorConst) : undefined;
   // A declared default reaches the field where it declares one, inherits one an ancestor declared, or takes the value
   // an ancestor's `const` gives it. Its own `const` is a constraint rather than a default
   const reachesDefault =
@@ -2198,6 +2203,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
     fieldConst,
     givenConst,
     reachesDefault,
+    ancestorConst,
   );
 
   let defaultsWithFormData = defaultBasedOnSchemaType ?? defaults;
@@ -2859,6 +2865,7 @@ function itemField<S extends StrictRJSFSchema>(
  * @param [fieldConst] - The object's `const`, as `foldView()` worked it out, read here for a call of its own
  * @param [givenConst] - The `const` whose value the object hands its properties, see `FoldProps.parentConst`
  * @param [reachesDefault=false] - Whether a declared default reaches `defaults`, which its properties inherit
+ * @param [ancestorConst] - What the field hands its children as `FoldProps.ancestorConst`
  * @returns - The defaults of the object's properties
  */
 function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType>(
@@ -2869,6 +2876,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
   fieldConst?: FieldConst<S>,
   givenConst?: unknown,
   reachesDefault = false,
+  ancestorConst?: unknown,
 ): unknown {
   const { defaultFormStateBehavior } = context;
   const {
@@ -2894,8 +2902,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
   const objectConst = ownObjectConst ?? (isObjectData(givenConst) ? givenConst : undefined);
   // The object `const` a key only a branch declares is held back beside: also an ancestor's that a `ui:initialValue`
   // put out of `givenConst`'s reach, whose value the object must still be to pass
-  const inheritedConst = isObjectData(props.parentConst) ? props.parentConst : props.ancestorConst;
-  const comparedConst = objectConst ?? (isObjectData(inheritedConst) ? inheritedConst : undefined);
+  const comparedConst = objectConst ?? (isObjectData(ancestorConst) ? ancestorConst : undefined);
   // `ObjectField` asks whether the user can add a key of the field as it renders it, retrieved for the data, its `allOf`
   // and `if` merged. An option's `const` is not its parent's: the field that renders the option's extra keys, its
   // parent's or, where the option offers options of its own, the option's, asks it of the parent with the option's
@@ -2983,7 +2990,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     parentDefaults: getByPath(defaults, key),
     inheritsDeclared: reachesDefault,
     parentConst: getByPath(givenConst, key),
-    ancestorConst: givenConst === undefined ? getByPath(comparedConst, key) : undefined,
+    ancestorConst: getByPath(ancestorConst, key),
     rawFormData: getByPath(formData, key),
     required: requiredKeys?.includes(key),
     shouldMergeDefaultsIntoFormData,
@@ -3850,6 +3857,7 @@ function withItemsResolved<S extends StrictRJSFSchema>(
  * @param initialDefaults - The defaults computed for the array so far
  * @param [givenConst] - The `const` whose value the array hands its items, see `FoldProps.parentConst`
  * @param [reachesDefault=false] - Whether a declared default reaches `initialDefaults`, which its items inherit
+ * @param [ancestorConst] - What the field hands its children as `FoldProps.ancestorConst`
  * @returns - The defaults of the array's items
  */
 function arrayDefaults<T, S extends StrictRJSFSchema, F extends FormContextType>(
@@ -3859,6 +3867,7 @@ function arrayDefaults<T, S extends StrictRJSFSchema, F extends FormContextType>
   initialDefaults: unknown,
   givenConst?: unknown,
   reachesDefault = false,
+  ancestorConst?: unknown,
 ): unknown {
   const { defaultFormStateBehavior } = context;
   const {
@@ -3901,13 +3910,8 @@ function arrayDefaults<T, S extends StrictRJSFSchema, F extends FormContextType>
       }
     };
   };
-  // The value an ancestor's `const` gives the array where a `ui:initialValue` keeps it out of `givenConst`, which a row
-  // is still compared to, see `FoldProps.ancestorConst`
-  // shortcut: the array's own `const` beside its own `ui:initialValue` isn't handed down this way; hand it down if a row
-  // needs it
-  const comparedConst = givenConst === undefined ? (props.parentConst ?? props.ancestorConst) : undefined;
   const itemProps = (idx: number) => ({
-    ancestorConst: getByPath(comparedConst, idx),
+    ancestorConst: getByPath(ancestorConst, idx),
     required,
     shouldMergeDefaultsIntoFormData,
     initialDefaultsGenerated,
@@ -4140,6 +4144,7 @@ function foldedTypeOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
  * @param [fieldConst] - The field's `const`, as `foldView()` worked it out
  * @param [givenConst] - The `const` whose value the field hands its children, see `FoldProps.parentConst`
  * @param [reachesDefault=false] - Whether a declared default reaches `defaults`, see `FoldProps.inheritsDeclared`
+ * @param [ancestorConst] - What the field hands its children as `FoldProps.ancestorConst`
  * @returns - The default value based on the schema type if they are defined for object or array schemas.
  */
 function typeDefaults<T, S extends StrictRJSFSchema, F extends FormContextType>(
@@ -4151,6 +4156,7 @@ function typeDefaults<T, S extends StrictRJSFSchema, F extends FormContextType>(
   fieldConst?: FieldConst<S>,
   givenConst?: unknown,
   reachesDefault = false,
+  ancestorConst?: unknown,
 ): unknown {
   switch (type) {
     // A value already picked is kept as it is, since the form data is merged over the defaults key by key, which would
@@ -4161,10 +4167,19 @@ function typeDefaults<T, S extends StrictRJSFSchema, F extends FormContextType>(
     }
     // We need to recurse for object schema inner default values.
     case 'object': {
-      return objectDefaults<T, S, F>(context, view, props, defaults, fieldConst, givenConst, reachesDefault);
+      return objectDefaults<T, S, F>(
+        context,
+        view,
+        props,
+        defaults,
+        fieldConst,
+        givenConst,
+        reachesDefault,
+        ancestorConst,
+      );
     }
     case 'array': {
-      return arrayDefaults<T, S, F>(context, view, props, defaults, givenConst, reachesDefault);
+      return arrayDefaults<T, S, F>(context, view, props, defaults, givenConst, reachesDefault, ancestorConst);
     }
     case 'boolean': {
       // The option of a list left unpicked is no value of the field, which fills itself, see `unpickedStart()`. The
