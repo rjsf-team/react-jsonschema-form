@@ -313,7 +313,7 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
         const schema: RJSFSchema = {
           type: 'object',
           const: { a: 1 },
-          properties: { a: { type: 'number' }, b: { type: 'string', default: 'B' } },
+          properties: { a: { type: 'number' }, b: { type: 'string', default: 'B' }, c: { type: 'string' } },
         };
         for (const includeUndefinedValues of [true, 'excludeObjectChildren'] as const) {
           expect(
