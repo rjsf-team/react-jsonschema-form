@@ -242,6 +242,7 @@
   "number-input-title-tooltip-and-name",
   "number-pattern-blocks-submit-of-non-numeric-data",
   "object-and-array-groups-have-role-group",
+  "object-const-leaves-out-keys-it-doesnt-name",
   "object-const-wins-over-defaults-beneath-it",
   "object-field-template-calls-schema-utils-can-expand",
   "object-field-template-property-type-is-generic",

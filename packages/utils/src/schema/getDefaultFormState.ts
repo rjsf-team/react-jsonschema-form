@@ -2078,11 +2078,10 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
           const startedOption = unpickedValue === undefined ? foldedOption : unpickedValue;
           // Under the object's own `const`, or the value an ancestor's gives it, a key only the option declares, which the
           // `const` doesn't name and the data doesn't hold, is left out: its default would make the object a value the
-          // `const` rejects. A key the `ui:initialValue` names is kept, and under an ancestor's `const` so is a key of the
-          // defaults the field inherits or declares, as beside no options. Where the object already differs from the
-          // `const` without those keys, it is a value the `const` rejects either way, so they are kept, as a branch's are.
-          // A `ui:initialValue` puts an ancestor's `const` out of the fill's reach, but the object must still be its value
-          // to pass, so it is still compared to, as for a key only a branch declares
+          // `const` rejects. A key the `ui:initialValue` names is kept, as beside no options. Where the object already
+          // differs from the `const` without those keys, it is a value the `const` rejects either way, so they are kept,
+          // as beside no options. A `ui:initialValue` puts an ancestor's `const` out of the fill's reach, but the object
+          // must still be its value to pass, so it is still compared to
           const maskedConst =
             uiInitialValue === undefined ? props.ancestorConst : (props.parentConst ?? props.ancestorConst);
           const inheritedConst = (preferParentDefaults && parentConst) || maskedConst;
@@ -2091,13 +2090,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
             : isObjectData(inheritedConst) && inheritedConst;
           const keptValue =
             objectConst && isObjectData(startedOption)
-              ? withoutKeysOutside(startedOption, [
-                  objectConst,
-                  schema.properties,
-                  rawFormData,
-                  uiInitialValue,
-                  ...(foldsOptionUnderConst ? [] : [defaults, schema.default]),
-                ])
+              ? withoutKeysOutside(startedOption, [objectConst, rawFormData, uiInitialValue])
               : startedOption;
           // A fold leaving the object's `const` out on purpose has no value to compare to it
           const optionValue =
@@ -2905,8 +2898,8 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
   // out, it still closes the object to the keys it names, so a default of the object's for those keys is still seeded,
   // as the value it starts with
   const objectConst = ownObjectConst ?? (isObjectData(givenConst) ? givenConst : undefined);
-  // The object `const` a key only a branch declares is held back beside: also an ancestor's that a `ui:initialValue`
-  // put out of `givenConst`'s reach, whose value the object must still be to pass
+  // The object `const` a key it doesn't name is held back beside: also an ancestor's that a `ui:initialValue` put out of
+  // `givenConst`'s reach, whose value the object must still be to pass
   const comparedConst = objectConst ?? (isObjectData(ancestorConst) ? ancestorConst : undefined);
   // `ObjectField` asks whether the user can add a key of the field as it renders it, retrieved for the data, its `allOf`
   // and `if` merged. An option's `const` is not its parent's: the field that renders the option's extra keys, its
@@ -3224,20 +3217,17 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     const keyDefault = readsInitialValue ? ownValue(ownDefault) : ownDefault;
     return shouldMergeDefaultsIntoFormData ? fillFromConst(keyDefault, getByPath(formData, key)) : keyDefault;
   };
-  // A key only a `then`, `else` or `dependencies` entry or an `anyOf`/`oneOf` option declares, which the object's `const`
-  // doesn't name, would make the object a value the `const` rejects, so it takes no default. One the data holds, or the
-  // defaults name (the object's `ui:initialValue`, or a default the field declares or inherits), is kept; the key's own
-  // `ui:initialValue` is not. Such a key is held back in its place until the rest of the object is computed: where that
-  // already differs from the `const`, the object is a value the `const` rejects either way, so its keys are filled as
-  // beside no `const`. Holding back an option's key too keeps it out of the comparison, so neither kind of key counts
-  // as the difference that adds the other
-  const holdsBack = (key: string, seeding: DefaultsView<S>) =>
+  // A key the object's `const` doesn't name would make the object a value the `const` rejects, so it takes no default,
+  // whoever declares it, as a key an option declares takes none. One the data holds, or the object's own
+  // `ui:initialValue` names, is kept; the key's own `ui:initialValue` is not. Such a key is held back in its place until
+  // the rest of the object is computed: where that already differs from the `const`, the object is a value the `const`
+  // rejects either way, so its keys are filled as beside no `const`
+  const initialValue: unknown = initialDefaultsGenerated ? undefined : getUiOptions<T, S, F>(uiSchema).initialValue;
+  const holdsBack = (key: string) =>
     comparedConst !== undefined &&
     !Object.hasOwn(comparedConst, key) &&
-    !(isObject(defaults) && Object.hasOwn(defaults, key)) &&
-    getByPath(formData, key) === undefined &&
-    onlyBranchesOrOptionsDeclare(seeding, key) &&
-    !declaredInAllOf(key);
+    !(isObject(initialValue) && Object.hasOwn(initialValue, key)) &&
+    getByPath(formData, key) === undefined;
   const heldBack = new Set<string>();
   const addsHeldBack: (() => void)[] = [];
   const holdBack = (key: string) => {
@@ -3398,15 +3388,14 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
       onNullFill?.();
     }
   };
-  for (const property of ownProperties) {
-    if (holdsBack(property.key, view)) {
+  for (const property of [...ownProperties, ...allOfProperties]) {
+    if (holdsBack(property.key)) {
       holdBack(property.key);
       addsHeldBack.push(() => addProperty(property));
     } else {
       addProperty(property);
     }
   }
-  allOfProperties.forEach(addProperty);
   // An `allOf` or `if` the field's plan left unmerged still brings its properties into the field rendered for it
   if (
     !view.field.retrieves &&
@@ -3427,7 +3416,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
       if (foldedBranchKeys.has(key) || forbidsAdoptedKey(key)) {
         return true;
       }
-      if (holdsBack(key, retrievedView())) {
+      if (holdsBack(key)) {
         heldBranchKeys.add(key);
         holdBack(key);
         return true;
@@ -3496,7 +3485,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     );
     const keys = new Set([...formDataRequired, ...seeded.filter((key) => !isComputed(key))]);
     const seeding = extraKeySeeding();
-    [...keys].filter(isPinned).forEach((key) => {
+    const addExtraKey = (key: string) => {
       const child = extraKeyChild(seeding, key);
       if (child === undefined) {
         return;
@@ -3529,7 +3518,15 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
         'populateAllDefaults',
         value !== undefined && Object.hasOwn(objectConst ?? {}, key),
       );
-    });
+    };
+    for (const key of [...keys].filter(isPinned)) {
+      if (holdsBack(key)) {
+        holdBack(key);
+        addsHeldBack.push(() => addExtraKey(key));
+      } else {
+        addExtraKey(key);
+      }
+    }
   }
   // Once the form has generated its defaults, the additional properties the data holds keep the values the user left
   // them (#3759), except for the `null` the field of a `null` schema holds, which is filled in for them as it is for
@@ -3725,26 +3722,6 @@ function fillFromConst(constValue: unknown, data: unknown): unknown {
 
 /** Stands in the place of a key `objectDefaults()` holds back beside an object `const`, until it decides the key */
 const HELD_BACK = Symbol('heldBack');
-
-/** Whether the property `key` of the object field `view` is declared, and every declaration sits inside a `then`,
- * `else` or `dependencies` entry or an `anyOf`/`oneOf` option of the field's, see `Scope`. A branch or option every seed
- * of the field sits in is a step of every scope below it, so it doesn't count, while a parent's branch only some of its
- * seeds sit in still adds the key only where it applies. A pattern or `additionalProperties` reading the key declares
- * none of it
- *
- * @param view - The object field's view
- * @param key - The property's key
- * @returns - Whether only the field's branches and options declare the property
- */
-function onlyBranchesOrOptionsDeclare<S extends StrictRJSFSchema>(view: DefaultsView<S>, key: string): boolean {
-  const fieldScopes = view.field.seeds.map(({ scope }) => scope ?? []);
-  const isFieldStep = (step: string) => fieldScopes.every((scope) => scope.includes(step));
-  const declarations = seedsAt(view, PROPERTIES_KEY, key);
-  return (
-    declarations.length > 0 &&
-    declarations.every(({ scope }) => scope?.some((step) => 'bo'.includes(step[0]) && !isFieldStep(step)) === true)
-  );
-}
 
 /** Whether an extra key keeps the object data the user gave it over `value`, the value its field computed from that
  * data: object data its schema can't take is still the user's, whether the key is stubbed among the properties or

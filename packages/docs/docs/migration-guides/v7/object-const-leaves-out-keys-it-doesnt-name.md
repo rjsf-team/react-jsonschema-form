@@ -1,0 +1,45 @@
+---
+title: An object const leaves out the defaults of keys it doesn't name
+description: "A key an object `const` doesn't name used to start with its `default`, giving data the `const` rejects; it now starts without it unless the data or the object's `ui:initialValue` holds it. Pass the key's value in `formData` to start with it."
+packages: ['@rjsf/core', '@rjsf/utils']
+uses: [form, form-props]
+schema: [defaults, enums]
+affects: [data]
+related: [object-const-wins-over-defaults-beneath-it]
+---
+
+## Detect
+
+- In your schema, an object `const`, on the field or an ancestor, beside a key it doesn't name that has a `default`: a declared property's, an `allOf` entry's, an `additionalProperties` default, a `default` of the object itself or of an object between it and the `const`, or a `null` or `false` the form fills in for a key it requires.
+- In your tests or stored values, the starting data of such a form.
+
+## Change
+
+An object `const` is the object's whole value. A key it doesn't name used to start with its default all the same, so the form started with data the `const` rejects. Such a key now starts without it, whoever declares the key and wherever its default comes from. With this schema, the form started as `{ "p": { "k": "a", "other": "O" } }` and now starts as `{ "p": { "k": "a" } }`:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "p": {
+      "type": "object",
+      "const": { "k": "a" },
+      "properties": { "k": { "type": "string" }, "other": { "type": "string", "default": "O" } }
+    }
+  }
+}
+```
+
+A key the form data holds, or the object's own `ui:initialValue` names, is still kept. Where the object already differs from the `const` through those, the `const` rejects it either way, so its other keys start with their defaults as beside no `const`.
+
+To start the form with the key's default, pass it in `formData`:
+
+```diff
+- <Form schema={schema} validator={validator} />
++ <Form schema={schema} validator={validator} formData={{ p: { k: 'a', other: 'O' } }} />
+```
+
+## Verify
+
+- An object under a `const` starts with only the keys the `const` names, unless its data or `ui:initialValue` names others.
+- `constAsDefaults: 'never'` still turns the `const` off, so every key starts with its default.
