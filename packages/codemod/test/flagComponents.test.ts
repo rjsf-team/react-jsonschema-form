@@ -69,7 +69,39 @@ describe('flag: custom components', () => {
         'flagged display-label-raw-errors-hide-label-deprecated 4',
         'flagged widget-reads-the-presentation-plan 5',
         'flagged display-label-raw-errors-hide-label-deprecated 5',
-        'flagged get-ui-options-returns-field-options-alone 5',
+        'possible get-ui-options-returns-field-options-alone 5',
+      ]);
+    });
+
+    it('reports a guarded rawErrors test once, and leaves required on a DOM input', () => {
+      expect(
+        reports(
+          [
+            UTILS,
+            'export const W = ({ rawErrors, required }: WidgetProps) => (',
+            "  <input required={required} className={rawErrors && rawErrors.length > 0 ? 'err' : ''} />",
+            ');',
+          ],
+          null,
+        ),
+      ).toEqual(['flagged custom-widget-error-state-from-has-widget-errors 3']);
+    });
+
+    it('reports a negated rawErrors guard once, and takes rawErrors ?? [] for a default, not a test', () => {
+      expect(
+        reports([
+          UTILS,
+          "export const W = ({ rawErrors }: WidgetProps) => <div className={!rawErrors || rawErrors.length === 0 ? '' : 'err'} />;",
+          'export function T({ rawErrors, onKeyRename, children }: FieldTemplateProps) {',
+          '  const rename = onKeyRename ?? noop;',
+          '  onKeyRename(x);',
+          '  return <div>{children}{(rawErrors ?? []).map((e) => <li key={e}>{e}</li>)}</div>;',
+          '}',
+        ]),
+      ).toEqual([
+        'flagged custom-widget-error-state-from-has-widget-errors 2',
+        'flagged key-rename-handlers-are-optional 5',
+        'flagged display-label-raw-errors-hide-label-deprecated 6',
       ]);
     });
 
@@ -132,6 +164,24 @@ describe('flag: custom components', () => {
   });
 
   describe('fields', () => {
+    it('reads the ObjectField and ArrayField imported from @rjsf/core', () => {
+      expect(
+        reports([
+          "import { ObjectField, ArrayField } from '@rjsf/core';",
+          UTILS,
+          'export function DefField(props: FieldProps) {',
+          '  return <ObjectField {...props} schema={props.registry.rootSchema.definitions.address} />;',
+          '}',
+          'export function SortedField(props: FieldProps) {',
+          '  return <ArrayField {...props} formData={[...props.formData].sort()} />;',
+          '}',
+        ]),
+      ).toEqual([
+        'possible custom-objectfield-schema-must-be-retrieved 4',
+        'flagged custom-field-passes-form-data-to-array-object-field 7',
+      ]);
+    });
+
     it('flags rawErrors in an ArraySchemaField, and the deprecated reads in another field', () => {
       expect(
         reports([
@@ -283,6 +333,32 @@ describe('flag: custom components', () => {
       ]);
     });
 
+    it('reports a FieldTemplate’s rawErrors list as deprecated, and a * drawn from required', () => {
+      expect(
+        reports([
+          UTILS,
+          'function Template({ rawErrors = [], required, label, children }: FieldTemplateProps) {',
+          "  return <div><label>{label}{required ? '*' : null}</label>{children}{rawErrors.map((e) => <li>{e}</li>)}</div>;",
+          '}',
+        ]),
+      ).toEqual([
+        'flagged display-label-raw-errors-hide-label-deprecated 3',
+        'possible field-template-reads-the-presentation-plan 3',
+      ]);
+    });
+
+    it('reads a FieldTemplate from a theme’s Templates', () => {
+      expect(
+        reports([
+          "import { Templates } from '@rjsf/mui';",
+          UTILS,
+          'export function F(props: FieldProps) {',
+          '  return <Templates.FieldTemplate id={props.id} />;',
+          '}',
+        ]),
+      ).toEqual(['flagged custom-field-rendering-field-template-passes-has-errors 4']);
+    });
+
     it('flags a WrapIfAdditionalTemplate given its props one by one, once for each it misses', () => {
       expect(
         reports([
@@ -336,7 +412,7 @@ describe('flag: custom components', () => {
           "import Form from '@rjsf/core';",
           'const Item = ({ totalItems, displayLabel, index }) => <div>{index === totalItems - 1 && displayLabel}</div>;',
           'const Buttons = (props) => <div>{props.totalItems}</div>;',
-          'const Object = ({ rawErrors }) => <div>{rawErrors}</div>;',
+          'const Object = ({ rawErrors }) => <div className={rawErrors.length ? "bad" : ""}>{rawErrors}</div>;',
           '<Form templates={{ ArrayFieldItemTemplate: Item, ArrayFieldItemButtonsTemplate: Buttons, ObjectFieldTemplate: Object }} />;',
         ]),
       ).toEqual([
@@ -344,6 +420,7 @@ describe('flag: custom components', () => {
         'flagged array-field-item-display-label-follows-plan 2',
         'flagged array-item-templates-lose-total-items 3',
         'flagged custom-templates-take-error-state-from-has-errors 4',
+        'flagged display-label-raw-errors-hide-label-deprecated 4',
       ]);
     });
 
@@ -421,18 +498,18 @@ describe('flag: custom components', () => {
   });
 
   describe('utils', () => {
-    it('flags required, definitions and globalOptions read from getUiOptions(), and getDisplayLabel', () => {
+    it('flags definitions and globalOptions read from getUiOptions(), required given globals, and getDisplayLabel', () => {
       expect(
         reports([
           "import { getDisplayLabel, getUiOptions } from '@rjsf/utils';",
-          'const options = getUiOptions(uiSchema);',
+          'const options = getUiOptions(uiSchema, globals);',
           'use(options.required, options.title);',
-          'use(getUiOptions(uiSchema).globalOptions);',
+          'use(getUiOptions(uiSchema).globalOptions, getUiOptions(uiSchema).required);',
           'schemaUtils.getDisplayLabel(schema, uiSchema);',
         ]),
       ).toEqual([
         'flagged display-label-raw-errors-hide-label-deprecated 1',
-        'flagged get-ui-options-returns-field-options-alone 3',
+        'possible get-ui-options-returns-field-options-alone 3',
         'flagged get-ui-options-returns-field-options-alone 4',
         'possible display-label-raw-errors-hide-label-deprecated 5',
       ]);
@@ -443,7 +520,7 @@ describe('flag: custom components', () => {
         reports([
           "import { getUiOptions } from '@rjsf/utils/lib/getUiOptions';",
           "import { getDisplayLabel } from '@rjsf/utils/lib/schema/getDisplayLabel';",
-          'use(getUiOptions(uiSchema).required);',
+          'use(getUiOptions(uiSchema).definitions);',
         ]),
       ).toEqual([
         'flagged display-label-raw-errors-hide-label-deprecated 2',
@@ -455,18 +532,22 @@ describe('flag: custom components', () => {
       expect(
         reports([
           "import { getUiOptions } from '@rjsf/utils';",
-          'const { required, title, globalOptions } = getUiOptions(uiSchema);',
+          'const { required, title, globalOptions } = getUiOptions(uiSchema, registry.globalUiOptions);',
         ]),
       ).toEqual([
-        'flagged get-ui-options-returns-field-options-alone 2',
+        'possible get-ui-options-returns-field-options-alone 2',
         'flagged get-ui-options-returns-field-options-alone 2',
       ]);
     });
 
-    it('reports a read of ui:globalOptions from a uiSchema', () => {
-      expect(reports(["import Form from '@rjsf/core';", "use(uiSchema['ui:globalOptions']);"])).toEqual([
-        'possible layout-grid-cells-read-globals-from-registry 2',
-      ]);
+    it('reports a read of ui:globalOptions from a uiSchema, and leaves a write of it', () => {
+      expect(
+        reports([
+          "import Form from '@rjsf/core';",
+          "use(uiSchema['ui:globalOptions']);",
+          "uiSchema['ui:globalOptions'] = { label: false };",
+        ]),
+      ).toEqual(['possible layout-grid-cells-read-globals-from-registry 2']);
     });
   });
 });

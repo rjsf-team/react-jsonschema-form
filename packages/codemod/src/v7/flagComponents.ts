@@ -131,7 +131,12 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     const { name } = path.node;
     if (j.JSXMemberExpression.check(name)) {
       const holder = name.object;
-      const group = j.JSXMemberExpression.check(holder) ? holder.property.name : nameOf(holder);
+      // `<Templates.FieldTemplate>` through a theme's `Templates` or `Widgets`
+      const set = j.JSXIdentifier.check(holder) ? importOf(j, path, holder.name) : undefined;
+      let group = j.JSXMemberExpression.check(holder) ? holder.property.name : nameOf(holder);
+      if (set?.source.startsWith('@rjsf/')) {
+        group = set.imported.toLowerCase();
+      }
       return group && GROUPS.has(group) ? `${group}.${name.property.name}` : undefined;
     }
     const local = j.JSXIdentifier.check(name) ? name.name : undefined;
@@ -141,7 +146,12 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     }
     const from = importOf(j, path, local);
     if (from) {
-      return from.source.startsWith('@rjsf/') ? `imported.${from.imported}` : undefined;
+      // `@rjsf/core` exports its fields and templates under their registry keys, as `ObjectField`
+      const kind = /(Field|Template|Widget)$/.exec(from.imported)?.[1];
+      if (!from.source.startsWith('@rjsf/')) {
+        return undefined;
+      }
+      return kind ? `${kind.toLowerCase()}s.${from.imported}` : `imported.${from.imported}`;
     }
     const declarator: unknown = binding.parent?.node;
     // `const Template = getTemplate('FieldTemplate', registry, options)`
@@ -236,8 +246,16 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
   });
 
   // `uiSchema['ui:globalOptions']`, which a layout grid cell no longer holds
-  root.find(j.MemberExpression).forEach(({ node }) => {
-    if (node.computed && j.StringLiteral.check(node.property) && node.property.value === 'ui:globalOptions') {
+  root.find(j.MemberExpression).forEach((path) => {
+    const { node } = path;
+    // Setting the globals on the root uiSchema is how they are set, in v7 too
+    const isWritten = j.AssignmentExpression.check(path.parent?.node) && path.parent.node.left === node;
+    if (
+      !isWritten &&
+      node.computed &&
+      j.StringLiteral.check(node.property) &&
+      node.property.value === 'ui:globalOptions'
+    ) {
       const note = 'a layout grid cell reads globals from `registry.globalUiOptions`, not its `uiSchema`';
       report({ slug: GRID_GLOBALS, status: 'possible', node, note });
     }
@@ -249,7 +267,7 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     const from = j.Identifier.check(callee) ? importOf(j, path, callee.name) : undefined;
     if (from && isPackage(from.source, '@rjsf/utils') && from.imported === 'getUiOptions') {
       for (const use of usesOf(j, path)) {
-        uiOptionsRead(use);
+        uiOptionsRead(use, path.node.arguments.length > 1);
       }
     } else if (propertyOf(j, callee) === 'getDisplayLabel') {
       report({ slug: DEPRECATED, status: 'possible', node: path.node, note: 'use `templateDrawsLabel()`' });
@@ -265,7 +283,8 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
       report({ slug: DEPRECATED, status: 'flagged', node: path.node, note: 'use `templateDrawsLabel()`' });
     }
   });
-  function uiOptionsRead(use: ASTPath) {
+  /** `withGlobals`: whether the options were read with the global options, the only `required` v7 leaves out */
+  function uiOptionsRead(use: ASTPath, withGlobals: boolean) {
     const parent: unknown = use.parent?.node;
     // `getUiOptions(uiSchema).required`, or `const { required } = getUiOptions(uiSchema)`
     const reads =
@@ -278,9 +297,12 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
             },
           ];
     for (const { key, node } of reads) {
-      if (key === 'required' || key === 'definitions' || key === 'globalOptions') {
-        const note = `the options no longer hold \`${key}\`; read it from the props or the registry`;
+      if (key === 'definitions' || key === 'globalOptions') {
+        const note = `the options no longer hold \`${key}\`; read it from the registry`;
         report({ slug: UI_OPTIONS, status: 'flagged', node, note });
+      } else if (key === 'required' && withGlobals) {
+        const note = 'the options no longer hold a global `required`, only the field’s own `ui:required`';
+        report({ slug: UI_OPTIONS, status: 'possible', node, note });
       }
     }
   }
@@ -347,9 +369,37 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     return (
       (isMember(j, parent) && parent.object === read.node && propertyOf(j, parent) === 'length') ||
       (j.UnaryExpression.check(parent) && parent.operator === '!') ||
-      (j.LogicalExpression.check(parent) && parent.left === read.node) ||
+      // `rawErrors ?? []` gives a default rather than testing it
+      (j.LogicalExpression.check(parent) && parent.left === read.node && parent.operator !== '??') ||
       ((j.IfStatement.check(parent) || j.ConditionalExpression.check(parent)) && parent.test === read.node)
     );
+  };
+  /** Whether a read only guards another read of the prop, as the first `rawErrors` in `!rawErrors || rawErrors.length` */
+  const guardsAnother = (component: ASTPath, prop: string, read: ASTPath) => {
+    const negation: unknown = read.parent?.node;
+    const guard = j.UnaryExpression.check(negation) && negation.operator === '!' ? (read.parent as ASTPath) : read;
+    const logical: unknown = guard.parent?.node;
+    if (!(j.LogicalExpression.check(logical) && logical.left === guard.node)) {
+      return false;
+    }
+    return propReads(j, component, prop).some((other) => {
+      for (let at = other.parent as ASTPath | null; at && other.node !== read.node; at = at.parent as ASTPath | null) {
+        if (at.node === logical) {
+          return true;
+        }
+      }
+      return false;
+    });
+  };
+  /** A `rawErrors` read that tests for errors, reported once per test, under the entry for the component's kind */
+  const errorTest = (component: ASTPath, read: ASTPath, place: (read: ASTPath) => void) => {
+    if (!isTested(read)) {
+      return false;
+    }
+    if (!guardsAnother(component, 'rawErrors', read)) {
+      place(read);
+    }
+    return true;
   };
   /** The calls of a component's own `onKeyRename`, `onKeyRenameBlur` or `onRemoveProperty` that don't guard it */
   function keyHandlerCalls(component: ASTPath, status: 'flagged' | 'possible') {
@@ -380,14 +430,12 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     const group = groupOf(role);
     const isWidget = group === 'widgets' || role === 'templates.BaseInputTemplate';
     if (isWidget) {
-      readsOf(component, 'rawErrors', (read) => {
-        if (isTested(read)) {
+      readsOf(component, 'rawErrors', (read) =>
+        errorTest(component, read, () => {
           const note = 'take the error state from `hasWidgetErrors()`, which follows `ui:hideError`';
           report({ slug: WIDGET_ERRORS, status: 'flagged', node: read.node, note });
-          return true;
-        }
-        return false;
-      });
+        }),
+      );
       readsOf(component, 'hideLabel', (read) => {
         const note = 'read what to draw from the presentation plan, which `hideLabel` no longer tells';
         report({ slug: WIDGET_PLAN, status: 'flagged', node: read.node, note });
@@ -404,14 +452,25 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
         for (const read of propReads(j, component, 'required')) {
           const holder: unknown = read.parent?.node;
           const owner: unknown = read.parent?.parent?.node;
-          if (j.JSXExpressionContainer.check(holder) && j.JSXAttribute.check(owner) && owner.name.name === 'required') {
+          const element: unknown = read.parent?.parent?.parent?.node;
+          // A DOM element such as `<input>` draws no label
+          const isDom =
+            j.JSXOpeningElement.check(element) &&
+            j.JSXIdentifier.check(element.name) &&
+            !isCapitalised(element.name.name);
+          if (
+            j.JSXExpressionContainer.check(holder) &&
+            j.JSXAttribute.check(owner) &&
+            owner.name.name === 'required' &&
+            !isDom
+          ) {
             const note = 'a component that draws its label draws a second `*`; pass `required` only to the input';
             report({ slug: WIDGET_PLAN, status: 'possible', node: owner, note });
           }
         }
       }
       for (const read of propReads(j, component, 'options')) {
-        uiOptionsRead(read);
+        uiOptionsRead(read, true);
       }
       if (role === 'templates.BaseInputTemplate') {
         baseInputSpreads(component);
@@ -494,7 +553,7 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     if (key === 'FieldTemplate') {
       fieldTemplate(component);
     } else if (['ArrayFieldTemplate', 'ObjectFieldTemplate', 'ContainerFieldTemplate'].includes(key)) {
-      readsOf(component, 'rawErrors', errorState);
+      readsOf(component, 'rawErrors', (read) => errorTest(component, read, errorState));
     } else if (key === 'ArrayFieldItemTemplate' || key === 'ArrayFieldItemButtonsTemplate') {
       for (const read of propReads(j, component, 'totalItems')) {
         const note = 'v7 no longer passes `totalItems`; read `canMoveDown` and the buttons’ props';
@@ -530,17 +589,21 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
   function errorState(read: ASTPath) {
     const note = 'take the error state from `hasErrors`, which follows `ui:hideError`';
     report({ slug: ERROR_STATE, status: 'flagged', node: read.node, note });
-    return true;
   }
 
   function fieldTemplate(component: ASTPath) {
-    readsOf(component, 'rawErrors', errorState);
+    readsOf(component, 'rawErrors', (read) => errorTest(component, read, errorState));
     readsOf(component, 'hideLabel', () => false);
     readsOf(component, 'displayLabel', (read) => {
       const note = 'read what to draw from the presentation plan, as `templateDrawsLabel()` does';
       report({ slug: TEMPLATE_PLAN, status: 'possible', node: read.node, note });
       return true;
     });
+    // `required ? '*' : null`
+    for (const read of propReads(j, component, 'required').filter(isTested)) {
+      const note = 'mark the label from `templateMarksRequired()`, which follows the presentation plan';
+      report({ slug: TEMPLATE_PLAN, status: 'possible', node: read.node, note });
+    }
     for (const read of propReads(j, component, 'rawHelp')) {
       const parent: unknown = read.parent?.node;
       const asString =
