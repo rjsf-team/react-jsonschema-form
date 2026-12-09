@@ -457,27 +457,110 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             ).toStrictEqual(first);
           },
         );
-        it("leaves it out where the object's ui:initialValue leaves out a key the const names whose property defaults to the const's value", () => {
+        it.each<[string, RJSFSchema]>([
+          ['defaults to', { type: 'number', default: 1 }],
+          ['is its own const for', { type: 'number', const: 1 }],
+        ])(
+          "leaves it out where the object's ui:initialValue leaves out a key the const names whose property %s the const's value",
+          (_name, z) => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              required: ['p'],
+              properties: {
+                p: { ...field(otherwise), properties: { k: { type: 'string' }, z }, const: { k: 'a', z: 1 } },
+              },
+            };
+            const uiSchema: UiSchema = { p: { 'ui:initialValue': { k: 'a' } } };
+            const first = getDefaultFormState({ validator: testValidator }, { schema, uiSchema });
+            expect(first).toStrictEqual({ p: { k: 'a', z: 1 } });
+            expect(
+              getDefaultFormState(
+                { validator: testValidator },
+                { schema, uiSchema, formData: first, initialDefaultsGenerated: true },
+              ),
+            ).toStrictEqual(first);
+          },
+        );
+        it.each<[string, RJSFSchema, DefaultFormStateBehavior?]>([
+          ['under constAsDefaults: never', { type: 'number', const: 1 }, { constAsDefaults: 'never' }],
+        ])(
+          "fills it on the first pass where the object's ui:initialValue leaves out a key the const names whose property's own const starts nothing %s",
+          (_name, z, behavior) => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              required: ['p'],
+              properties: {
+                p: { ...field(otherwise), properties: { k: { type: 'string' }, z }, const: { k: 'a', z: 1 } },
+              },
+            };
+            const uiSchema: UiSchema = { p: { 'ui:initialValue': { k: 'a' } } };
+            const context = { validator: testValidator, defaultFormStateBehavior: behavior };
+            const first = getDefaultFormState(context, { schema, uiSchema });
+            expect(first).toStrictEqual({ p: { k: 'a', other: 'O' } });
+            expect(
+              getDefaultFormState(context, { schema, uiSchema, formData: first, initialDefaultsGenerated: true }),
+            ).toStrictEqual(first);
+          },
+        );
+        it("fills it on the first pass where the object's ui:initialValue leaves out a key the const names whose property's own const is an ajv $data reference", () => {
           const schema: RJSFSchema = {
             type: 'object',
             required: ['p'],
             properties: {
               p: {
                 ...field(otherwise),
-                properties: { k: { type: 'string' }, z: { type: 'number', default: 1 } },
+                properties: { k: { type: 'string' }, z: { type: 'number', const: { $data: '1/k' } } as RJSFSchema },
                 const: { k: 'a', z: 1 },
               },
             },
           };
           const uiSchema: UiSchema = { p: { 'ui:initialValue': { k: 'a' } } };
-          const first = getDefaultFormState({ validator: testValidator }, { schema, uiSchema });
-          expect(first).toStrictEqual({ p: { k: 'a', z: 1 } });
+          expect(getDefaultFormState({ validator: testValidator }, { schema, uiSchema })).toStrictEqual({
+            p: { k: 'a', other: 'O' },
+          });
+        });
+        it.each<[string, RJSFSchema]>([
+          ['a closed', {}],
+          ['an open', { additionalProperties: true }],
+        ])(
+          "fills it where the object's ui:initialValue gives only part of a key the const names that no property of %s object declares",
+          (_name, extraKeys) => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              required: ['p'],
+              properties: {
+                p: {
+                  ...field(otherwise),
+                  ...extraKeys,
+                  properties: { k: { type: 'string' } },
+                  const: { k: 'a', z: { y: 1, w: 2 } },
+                },
+              },
+            };
+            const uiSchema: UiSchema = { p: { 'ui:initialValue': { k: 'a', z: { y: 1 } } } };
+            const first = getDefaultFormState({ validator: testValidator }, { schema, uiSchema });
+            expect(first).toStrictEqual({ p: { k: 'a', other: 'O', z: { y: 1 } } });
+            expect(
+              getDefaultFormState(
+                { validator: testValidator },
+                { schema, uiSchema, formData: first, initialDefaultsGenerated: true },
+              ),
+            ).toStrictEqual(first);
+          },
+        );
+        it("fills it once the form has generated its defaults where the object's ui:initialValue and the data leave out a key the const names that no property declares", () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            required: ['p'],
+            properties: { p: { ...field(otherwise), properties: { k: { type: 'string' } }, const: { k: 'a', z: 1 } } },
+          };
+          const uiSchema: UiSchema = { p: { 'ui:initialValue': { k: 'a' } } };
           expect(
             getDefaultFormState(
               { validator: testValidator },
-              { schema, uiSchema, formData: first, initialDefaultsGenerated: true },
+              { schema, uiSchema, formData: { p: { k: 'a' } }, initialDefaultsGenerated: true },
             ),
-          ).toStrictEqual(first);
+          ).toStrictEqual({ p: { k: 'a', other: 'O' } });
         });
         it("fills it on the first pass where the object's ui:initialValue starts an extra key the const names at another value", () => {
           const schema: RJSFSchema = {

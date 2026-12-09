@@ -3166,7 +3166,8 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
   // it on the first pass, the one it is the default of, as a declared key is. Only a key the defaults hold has a value
   // to seed
   const closingConst = takesExtraKeys ? undefined : objectConst;
-  const readsInitialValue = closingConst && getUiOptions<T, S, F>(uiSchema).initialValue !== undefined;
+  const givesInitialValue = getUiOptions<T, S, F>(uiSchema).initialValue !== undefined;
+  const readsInitialValue = closingConst && givesInitialValue;
   const constDefaults =
     closingConst && isObject(defaults) && !(readsInitialValue && initialDefaultsGenerated) ? defaults : undefined;
   // Where the `const` closes the object, nothing else seeds an extra key: `additionalProperties` is falsy there
@@ -3192,15 +3193,17 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
   // beside no `const`. A key the closing fill below repairs is compared as that fill leaves it, and one the data lacks as
   // the first pass starts it, from its own `ui:initialValue` or the object's defaults, so the next pass agrees
   // shortcut: reads no `ui:initialValue` from `ui:definitions`, a nested key or `additionalProperties`, nor a default
-  // nested below a property's own; #6119 tracks it
+  // nested below a property's own or in one of its `anyOf`/`oneOf` options; #6119 tracks it
   // The object's own `ui:initialValue` is its defaults on the first pass, so a key of the `const` that it and the data
-  // leave out starts at its property's own default, or missing, which the `const` rejects, rather than filled by the
-  // `const`
-  const startsFromInitialValue =
-    !initialDefaultsGenerated && getUiOptions<T, S, F>(uiSchema).initialValue !== undefined;
+  // leave out starts at its property's own `const`, where `constAsDefaults` fills it, or its own default, or missing,
+  // which the `const` rejects, rather than filled by the `const`
+  const startsFromInitialValue = !initialDefaultsGenerated && givesInitialValue;
   const declaredDefault = (key: string): unknown => {
     const property = [...ownProperties, ...allOfProperties].find((candidate) => candidate.key === key)?.readProperty;
-    return isObject(property) ? property.default : undefined;
+    if (!isObject(property)) {
+      return undefined;
+    }
+    return constIsDefault<S>(property, defaultFormStateBehavior) ? property.const : property.default;
   };
   const startsAt = (key: string): unknown => {
     if (closingKeys?.has(key)) {
@@ -3217,9 +3220,14 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     const start: unknown = ownInitialValue === undefined ? getByPath(defaults, key) : ownInitialValue;
     return start === undefined && startsFromInitialValue ? declaredDefault(key) : start;
   };
+  // Beside the object's `ui:initialValue`, closed or open, no pass fills what a key no property declares leaves out of
+  // the `const`'s value, nor a later pass the key itself, so such a key agrees only where it equals it
   let agreesWithConst: boolean | undefined;
   const startsAtConst = (constValue: GenericObjectType) => {
     agreesWithConst ??= Object.entries(constValue).every(([key, value]) => {
+      if (givesInitialValue && !isComputed(key)) {
+        return deepEquals(initialDefaultsGenerated ? getByPath(formData, key) : startsAt(key), value);
+      }
       const start = startsAt(key);
       return start === undefined ? !startsFromInitialValue : leavesConstValue(value, start);
     });
