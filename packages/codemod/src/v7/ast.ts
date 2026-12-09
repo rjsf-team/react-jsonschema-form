@@ -41,6 +41,29 @@ interface Scope {
 /** Whether `name` is declared anywhere in scope where `path` is */
 export const isBound = (path: ASTPath, name: string) => Boolean((path.scope as Scope | null)?.lookup(name));
 
+/** The outermost pattern a name sits in, as `{ a }` in `const { a } = …`, or the name itself */
+export function patternOf(j: JSCodeshift, path: ASTPath): ASTPath {
+  let at = path;
+  while (
+    at.parent &&
+    (j.ObjectProperty.check(at.parent.node) ||
+      j.ObjectPattern.check(at.parent.node) ||
+      j.ArrayPattern.check(at.parent.node) ||
+      j.AssignmentPattern.check(at.parent.node) ||
+      j.RestElement.check(at.parent.node))
+  ) {
+    at = at.parent as ASTPath;
+  }
+  return at;
+}
+
+/** The declarator a name is declared in, directly or below a pattern, as `const { a } = …` */
+export function declaratorOf(j: JSCodeshift, path: ASTPath): ASTPath | undefined {
+  const at = patternOf(j, path);
+  const declarator = at.parent as ASTPath | null;
+  return j.VariableDeclarator.check(declarator?.node) && declarator.node.id === at.node ? declarator : undefined;
+}
+
 /**
  * The declaration `name` refers to where `path` is, as its identifier's path, or none where its scope declares it more
  * than once, since ast-types puts a block's `const` in the function's scope and can't tell which one applies, or where
@@ -49,22 +72,11 @@ export const isBound = (path: ASTPath, name: string) => Boolean((path.scope as S
 export function bindingOf(j: JSCodeshift, path: ASTPath, name: string): ASTPath | undefined {
   const bindings = (path.scope as Scope | null)?.lookup(name)?.getBindings()[name];
   const binding = bindings?.length === 1 ? bindings[0] : undefined;
-  // A name a pattern declares, as `const { a } = …`, sits below its declarator
-  let declarator = binding?.parent as ASTPath | null | undefined;
-  while (
-    declarator &&
-    (j.ObjectProperty.check(declarator.node) ||
-      j.ObjectPattern.check(declarator.node) ||
-      j.ArrayPattern.check(declarator.node) ||
-      j.AssignmentPattern.check(declarator.node) ||
-      j.RestElement.check(declarator.node))
-  ) {
-    declarator = declarator.parent as ASTPath | null;
-  }
+  const declarator = binding && declaratorOf(j, binding);
   const declaration: unknown = declarator?.parent?.node;
   const block: unknown = declarator?.parent?.parent?.node;
   if (
-    j.VariableDeclarator.check(declarator?.node) &&
+    declarator &&
     j.VariableDeclaration.check(declaration) &&
     declaration.kind !== 'var' &&
     (j.BlockStatement.check(block) ||

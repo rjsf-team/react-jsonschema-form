@@ -1,6 +1,16 @@
 import type { ASTNode, ASTPath, Identifier } from 'jscodeshift';
 
-import { bindingOf, isBound, isCallOf, isFunction, isMember, nameOf, propertyOf } from './ast.ts';
+import {
+  bindingOf,
+  declaratorOf,
+  isBound,
+  isCallOf,
+  isFunction,
+  isMember,
+  nameOf,
+  patternOf,
+  propertyOf,
+} from './ast.ts';
 import { rangeOf } from './edits.ts';
 import { DEPS_AT, isRefCurrent, MUTATORS } from './formRefs.ts';
 import { isFormElement } from './forms.ts';
@@ -576,6 +586,13 @@ export const fieldPath: Transform = {
           if (resolved) {
             return resolved.node === binding.node;
           }
+          // A declaration, as `const { onChange } = …` or a nested function's `({ onChange }) => …`, can't write an outer
+          // name
+          const pattern = patternOf(j, target);
+          const declaring: unknown = pattern.parent?.node;
+          if (declaratorOf(j, target) || (isFunction(j, declaring) && declaring.params.includes(pattern.node))) {
+            return false;
+          }
           // An unresolved write inside the declaring scope may be this name's: `bindingOf()` drops a block's `const`
           // the write is outside of; one in another function can't be
           const [start, end] = rangeOf((binding.scope as { path: ASTPath }).path.node);
@@ -587,7 +604,7 @@ export const fieldPath: Transform = {
      * Whether a props rest may be written through other than by name, as `Object.assign(rest, { onChange })`,
      * `<Child handlers={rest} />`, `() => rest`, `[rest].forEach(…)` or `(x ? rest : other).onChange = …` let: any use
      * but a member read, a hook dependency, a spread into a new object, a destructure, or a copy to a name whose `onChange` isn't written
-     * and that stays put in turn; props aren't, since React freezes them in development
+     * and that stays put in turn, within three copies; props aren't, since React freezes them in development
      */
     const restEscapes = (rest: ASTPath<Identifier>, depth = 0): boolean =>
       readsOfBinding(rest).some((read) => {
@@ -611,7 +628,8 @@ export const fieldPath: Transform = {
         return (
           !j.Identifier.check(copy.node) ||
           isReassigned(copy) ||
-          (depth < 3 && restEscapes(copy as ASTPath<Identifier>, depth + 1))
+          depth >= 3 ||
+          restEscapes(copy as ASTPath<Identifier>, depth + 1)
         );
       });
     /** The outermost cast around `at`, as `(onChange as Handler) = …` writes through */

@@ -549,6 +549,10 @@ describe('field-path', () => {
       'function F({ fieldPathId, ...rest }: FieldProps) {\n  const r = rest;\n  const s = r;\n  s.onChange = (v, p) => store.set(p, v);\n  return rest.onChange(1, fieldPathId.path);\n}',
     ],
     [
+      'a rest copied through more names than are followed',
+      'function F({ fieldPathId, ...rest }: FieldProps) {\n  const a = rest;\n  const b = a;\n  const c = b;\n  const d = c;\n  const e2 = d;\n  e2.onChange = (v, p) => store.set(p, v);\n  return rest.onChange(1, fieldPathId.path);\n}',
+    ],
+    [
       'a rest assigned to a name',
       'function F({ fieldPathId, ...rest }: FieldProps) {\n  let r;\n  r = rest;\n  r.onChange = (v, p) => store.set(p, v);\n  return rest.onChange(1, fieldPathId.path);\n}',
     ],
@@ -651,6 +655,26 @@ describe('field-path', () => {
 
   it('rewrites .path given to the prop when another function declares onChange twice and writes it', () => {
     const source = `${utils('FieldProps')}function g(a) {\n  if (a) {\n    const [onChange] = a;\n  } else {\n    const [onChange] = b;\n  }\n}\nfunction F({ fieldPathId, onChange }: FieldProps) {\n  return onChange(1, fieldPathId.path);\n}\n`;
+    expect(fix(source)).toEqual({
+      output: source
+        .replace('{ fieldPathId, onChange }', '{ fieldPath, onChange }')
+        .replace('fieldPathId.path', 'fieldPath'),
+      entries: [`fixed ${SLUG}`],
+    });
+  });
+
+  it('rewrites .path given to the prop when a nested function destructures its own onChange twice', () => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId, onChange }: FieldProps) {\n  const run = (a) => {\n    if (a) {\n      const { onChange } = x;\n      onChange();\n    } else {\n      const { onChange } = y;\n      onChange();\n    }\n  };\n  return <input onBlur={run} onChange={(e) => onChange(e.target.value, fieldPathId.path)} />;\n}\n`;
+    expect(fix(source)).toEqual({
+      output: source
+        .replace('{ fieldPathId, onChange }', '{ fieldPath, onChange }')
+        .replace('fieldPathId.path', 'fieldPath'),
+      entries: [`fixed ${SLUG}`],
+    });
+  });
+
+  it('rewrites .path given to the prop when a nested function takes its own onChange beside a block one', () => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId, onChange }: FieldProps) {\n  const run = ({ onChange }) => {\n    if (a) {\n      const { onChange } = x;\n      onChange();\n    }\n  };\n  return <input onBlur={run} onChange={(e) => onChange(e.target.value, fieldPathId.path)} />;\n}\n`;
     expect(fix(source)).toEqual({
       output: source
         .replace('{ fieldPathId, onChange }', '{ fieldPath, onChange }')
