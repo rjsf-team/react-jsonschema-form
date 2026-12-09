@@ -74,6 +74,43 @@ describe('imports', () => {
       );
     });
 
+    it.each([
+      ['core’s Form', "import Form from '@rjsf/core/lib/components/Form';", "import Form from '@rjsf/core';"],
+      ['a theme’s Form', "import MuiForm from '@rjsf/mui/lib/MuiForm';", "import MuiForm from '@rjsf/mui';"],
+      [
+        'a template v7 exports under another name',
+        "import ErrorList from '@rjsf/core/lib/components/templates/ErrorList';",
+        "import { ErrorListTemplate as ErrorList } from '@rjsf/core';",
+      ],
+      [
+        'a default import beside a named one',
+        "import Form, { FormProps } from '@rjsf/core/lib/components/Form';",
+        "import Form, { FormProps } from '@rjsf/core';",
+      ],
+    ])('rewrites %s to the export v7 names it by', (_, before, after) => {
+      expect(fix(`${before}\n`)).toEqual({ output: `${after}\n`, entries: ['fixed deep-imports-removed'] });
+    });
+
+    it('imports a deep default as a default, not into the root’s named import', () => {
+      expect(
+        fix("import { withTheme } from '@rjsf/core';\nimport Form from '@rjsf/core/lib/components/Form';\n").output,
+      ).toBe("import { withTheme } from '@rjsf/core';\nimport Form from '@rjsf/core';\n");
+    });
+
+    it('keeps a type-only default import apart from the names beside it', () => {
+      expect(
+        fix(
+          "import type Form from '@rjsf/core/lib/components/Form';\nimport { withTheme } from '@rjsf/core/lib/withTheme';\n",
+        ).output,
+      ).toBe("import type Form from '@rjsf/core';\nimport { withTheme } from '@rjsf/core';\n");
+    });
+
+    it('re-exports a deep default as the root’s', () => {
+      expect(fix("export { default as Form } from '@rjsf/core/lib/components/Form';\n").output).toBe(
+        "export { default as Form } from '@rjsf/core';\n",
+      );
+    });
+
     it('imports Label as FieldLabel, keeping its local name', () => {
       expect(fix("import Label from '@rjsf/core/lib/components/templates/FieldTemplate/Label.js';\n")).toEqual({
         output: "import { FieldLabel as Label } from '@rjsf/core';\n",
@@ -82,7 +119,7 @@ describe('imports', () => {
     });
 
     it.each([
-      ['a name v7 doesn’t export', "import MuiForm from '@rjsf/mui/lib/MuiForm';", 'flagged deep-imports-removed'],
+      ['a name v7 doesn’t export', "import { Unknown } from '@rjsf/utils/lib/types';", 'flagged deep-imports-removed'],
       [
         'a namespace import',
         "import * as Fields from '@rjsf/core/lib/components/fields';",
@@ -175,6 +212,51 @@ describe('imports', () => {
     it('flags a component when the file already uses the dictionary’s name', () => {
       const source = "import SelectWidget from '@rjsf/mui/lib/SelectWidget';\nconst Widgets = {};\n";
       expect(fix(source)).toEqual({ output: source, entries: ['flagged theme-components-have-no-import-path'] });
+    });
+
+    it.each(['interface Widgets {}', 'export type Widgets = string;', 'enum Widgets { A }', 'namespace Widgets {}'])(
+      'flags a component when `%s` takes its dictionary’s name',
+      (declaration) => {
+        const source = `import SelectWidget from '@rjsf/mui/lib/SelectWidget';\n${declaration}\n`;
+        expect(fix(source)).toEqual({ output: source, entries: ['flagged theme-components-have-no-import-path'] });
+      },
+    );
+
+    it.each([
+      ['for its type only', "import type { Widgets } from '@rjsf/mui';"],
+      ['with a type-only specifier', "import { type Widgets } from '@rjsf/mui';"],
+    ])('flags a component when the file imports the dictionary %s', (_, dictionary) => {
+      const source = `${dictionary}\nimport SelectWidget from '@rjsf/mui/lib/SelectWidget';\n`;
+      expect(fix(source)).toEqual({ output: source, entries: ['flagged theme-components-have-no-import-path'] });
+    });
+
+    it('flags a component when code runs between the imports, before the destructure', () => {
+      const source = [
+        "import SelectWidget from '@rjsf/mui/lib/SelectWidget';",
+        'const widgets = { SelectWidget };',
+        "import React from 'react';",
+        '',
+      ].join('\n');
+      expect(fix(source)).toEqual({ output: source, entries: ['flagged theme-components-have-no-import-path'] });
+    });
+
+    it('flags a component whose dictionary only a `declare module` block imports', () => {
+      const source = [
+        "declare module 'x' {",
+        "  import { Widgets } from '@rjsf/mui';",
+        '}',
+        "import SelectWidget from '@rjsf/mui/lib/SelectWidget';",
+        '',
+      ].join('\n');
+      expect(fix(source)).toEqual({ output: source, entries: ['flagged theme-components-have-no-import-path'] });
+    });
+
+    it('flags a component in a declaration file, which can’t destructure', () => {
+      const source = "import SelectWidget from '@rjsf/mui/lib/SelectWidget';\nexport type P = typeof SelectWidget;\n";
+      expect(fix(source, 'types.d.ts')).toEqual({
+        output: source,
+        entries: ['flagged theme-components-have-no-import-path'],
+      });
     });
   });
 

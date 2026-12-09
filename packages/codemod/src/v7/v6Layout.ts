@@ -5,6 +5,8 @@ export interface PackageLayout {
   defaults?: Record<string, string>;
   /** Each v7 entry point to the names it exports, `default` left out */
   modules: Record<string, string[]>;
+  /** Each v7 entry point's exports, `default` included, whose component is named otherwise, to that name */
+  renamed?: Record<string, Record<string, string>>;
   /** A theme's `Widgets`, `Templates` and `Templates.ButtonTemplates` keys, to the name of each one's component */
   Widgets?: Record<string, string>;
   Templates?: Record<string, string>;
@@ -61,6 +63,7 @@ export const V6_LAYOUT: Record<string, PackageLayout> = {
         'generateWidgets',
       ],
     },
+    renamed: { '@rjsf/antd': { default: 'Form', UiSchema: 'AntdUiSchema' } },
     Templates: {
       ArrayFieldItemTemplate: 'ArrayFieldItemTemplate',
       ArrayFieldTemplate: 'ArrayFieldTemplate',
@@ -201,6 +204,7 @@ export const V6_LAYOUT: Record<string, PackageLayout> = {
         'getChakra',
       ],
     },
+    renamed: { '@rjsf/chakra-ui': { default: 'Form', UiSchema: 'ChakraUiSchema' } },
     Templates: {
       ArrayFieldItemTemplate: 'ArrayFieldItemTemplate',
       ArrayFieldTemplate: 'ArrayFieldTemplate',
@@ -420,6 +424,17 @@ export const V6_LAYOUT: Record<string, PackageLayout> = {
       '@rjsf/core/markdown': [],
       '@rjsf/core/testing': ['getTestRegistry'],
     },
+    renamed: {
+      '@rjsf/core': {
+        default: 'Form',
+        DescriptionFieldTemplate: 'DescriptionField',
+        ErrorListTemplate: 'ErrorList',
+        FieldLabelProps: 'LabelProps',
+        MultiSchemaField: 'AnyOfField',
+        TitleFieldTemplate: 'TitleField',
+        UnsupportedFieldTemplate: 'UnsupportedField',
+      },
+    },
   },
   '@rjsf/daisyui': {
     defaults: {
@@ -520,6 +535,7 @@ export const V6_LAYOUT: Record<string, PackageLayout> = {
         'useTheme',
       ],
     },
+    renamed: { '@rjsf/daisyui': { default: 'DaisyUIForm', UiSchema: 'DaisyUiSchema' } },
     Templates: {
       ArrayFieldItemButtonsTemplate: 'ArrayFieldItemButtonsTemplate',
       ArrayFieldTemplate: 'ArrayFieldTemplate',
@@ -612,6 +628,7 @@ export const V6_LAYOUT: Record<string, PackageLayout> = {
         'generateWidgets',
       ],
     },
+    renamed: { '@rjsf/fluentui-rc': { default: 'FluentForm' } },
     Templates: {
       ArrayFieldItemTemplate: 'ArrayFieldItemTemplate',
       ArrayFieldTemplate: 'ArrayFieldTemplate',
@@ -704,6 +721,7 @@ export const V6_LAYOUT: Record<string, PackageLayout> = {
         'generateWidgets',
       ],
     },
+    renamed: { '@rjsf/mantine': { default: 'Form', UiSchema: 'MantineUiSchema' } },
     Templates: {
       ArrayFieldItemTemplate: 'ArrayFieldItemTemplate',
       ArrayFieldTemplate: 'ArrayFieldTemplate',
@@ -823,6 +841,7 @@ export const V6_LAYOUT: Record<string, PackageLayout> = {
         'generateWidgets',
       ],
     },
+    renamed: { '@rjsf/mui': { default: 'MuiForm', UiSchema: 'MuiUiSchema' } },
     Templates: {
       ArrayFieldItemTemplate: 'ArrayFieldItemTemplate',
       ArrayFieldTemplate: 'ArrayFieldTemplate',
@@ -930,6 +949,7 @@ export const V6_LAYOUT: Record<string, PackageLayout> = {
         'generateWidgets',
       ],
     },
+    renamed: { '@rjsf/react-bootstrap': { default: 'Form' } },
     Templates: {
       ArrayFieldItemTemplate: 'ArrayFieldItemTemplate',
       ArrayFieldTemplate: 'ArrayFieldTemplate',
@@ -1038,6 +1058,7 @@ export const V6_LAYOUT: Record<string, PackageLayout> = {
         'generateWidgets',
       ],
     },
+    renamed: { '@rjsf/shadcn': { default: 'Form' } },
     Templates: {
       BaseInputTemplate: 'BaseInputTemplate',
       CyclicSchemaExpandTemplate: 'CyclicSchemaExpandTemplate',

@@ -11,6 +11,11 @@ describe('the v6 layout table', () => {
       ...Object.entries(layout.modules).flatMap(([module, names]) =>
         names.filter((name) => !current[pkg]?.modules[module]?.includes(name)).map((name) => `${module} ${name}`),
       ),
+      ...Object.entries(layout.renamed ?? {}).flatMap(([module, names]) =>
+        Object.entries(names)
+          .filter(([exported, component]) => current[pkg]?.renamed?.[module]?.[exported] !== component)
+          .map(([exported]) => `${module} ${exported}`),
+      ),
       ...GROUPS.flatMap((group) =>
         Object.entries(layout[group] ?? {})
           .filter(([key, component]) => current[pkg]?.[group]?.[key] !== component)

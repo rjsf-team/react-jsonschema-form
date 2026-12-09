@@ -7,7 +7,7 @@ import jscodeshift from 'jscodeshift';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { API } from 'typescript/unstable/sync';
+import { API, SymbolFlags } from 'typescript/unstable/sync';
 import type { Checker, Symbol as TsSymbol } from 'typescript/unstable/sync';
 
 import { nameOf } from '../src/v7/ast.ts';
@@ -30,7 +30,10 @@ const libPath = (file: string) => file.replace(/\.tsx?$/, '').replace(/(?:^|\/)i
 function readV6Defaults(): Record<string, Record<string, string>> {
   const files = git('ls-tree', '-r', '--name-only', V6_TAG, 'packages')
     .split('\n')
-    .filter((file) => /^packages\/[^/]+\/src\/.*\.tsx?$/.test(file) && !file.endsWith('.d.ts'));
+    .filter(
+      (file) =>
+        /^packages\/[^/]+\/src\/.*\.tsx?$/.test(file) && !file.endsWith('.d.ts') && !SKIPPED_V6.has(file.split('/')[1]),
+    );
   const sources = new Map(files.map((file) => [file, git('show', `${V6_TAG}:${file}`)]));
   const resolve = (from: string, specifier: string) => {
     const base = join(from, '..', specifier).replace(/\.(?:js|tsx?)$/, '');
@@ -65,7 +68,7 @@ function readV6Defaults(): Record<string, Record<string, string>> {
   const layout: Record<string, Record<string, string>> = {};
   for (const file of files) {
     const [, pkg, path] = /^packages\/([^/]+)\/src\/(.*)$/.exec(file) ?? [];
-    const name = SKIPPED_V6.has(pkg) || libPath(path) === '' ? undefined : defaultName(file);
+    const name = libPath(path) === '' ? undefined : defaultName(file);
     if (name !== undefined) {
       (layout[`@rjsf/${pkg}`] ??= {})[libPath(path)] = name;
     }
@@ -97,6 +100,23 @@ function dictionary(checker: Checker, symbol: TsSymbol): Record<string, string> 
         return component && property.name !== 'ButtonTemplates' ? [[property.name, component] as const] : [];
       })
     : [];
+  return Object.fromEntries(entries.toSorted(([a], [b]) => a.localeCompare(b)));
+}
+
+/** A module's exports that hold a function or class of another name, `default` included, to that name */
+function componentNames(checker: Checker, module: TsSymbol): Record<string, string> {
+  const entries = checker.getExportsOfModule(module).flatMap((exported) => {
+    // SymbolFlags is a bit set
+    // oxlint-disable-next-line no-bitwise
+    const symbol = exported.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
+    // `export default Form;` takes the name it exports, as the default may be a wrapper such as `memo(Form)`; another
+    // export takes its function or class's own name, which an instance such as `customizeValidator()` lacks
+    const declaration = (exported.name === 'default' ? exported : symbol).declarations[0]?.resolve() as
+      | { name?: { text?: string }; expression?: { text?: string } }
+      | undefined;
+    const name = exported.name === 'default' ? declaration?.expression?.text : declaration?.name?.text;
+    return name && name !== exported.name ? [[exported.name, name] as const] : [];
+  });
   return Object.fromEntries(entries.toSorted(([a], [b]) => a.localeCompare(b)));
 }
 
@@ -135,7 +155,12 @@ export function readV7Exports(): Record<string, PackageLayout> {
           throw new Error(`No program holds ${file}`);
         }
         const { checker } = project;
-        entry.modules[subpath === '.' ? name : `${name}${subpath.slice(1)}`] = exportNames(checker, module);
+        const moduleName = subpath === '.' ? name : `${name}${subpath.slice(1)}`;
+        entry.modules[moduleName] = exportNames(checker, module);
+        const renamed = componentNames(checker, module);
+        if (Object.keys(renamed).length > 0) {
+          (entry.renamed ??= {})[moduleName] = renamed;
+        }
         const groups = subpath === '.' ? checker.getExportsOfModule(module) : [];
         for (const exported of groups) {
           const group = GROUPS.find((key) => key === exported.name);
@@ -164,6 +189,8 @@ export interface PackageLayout {
   defaults?: Record<string, string>;
   /** Each v7 entry point to the names it exports, \`default\` left out */
   modules: Record<string, string[]>;
+  /** Each v7 entry point's exports, \`default\` included, whose component is named otherwise, to that name */
+  renamed?: Record<string, Record<string, string>>;
   /** A theme's \`Widgets\`, \`Templates\` and \`Templates.ButtonTemplates\` keys, to the name of each one's component */
   Widgets?: Record<string, string>;
   Templates?: Record<string, string>;

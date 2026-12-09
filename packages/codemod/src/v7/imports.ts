@@ -1,6 +1,6 @@
-import type { ExportAllDeclaration, ExportNamedDeclaration, ImportDeclaration } from 'jscodeshift';
+import type { ASTPath, ExportAllDeclaration, ExportNamedDeclaration, ImportDeclaration, Program } from 'jscodeshift';
 
-import { nameOf } from './ast.ts';
+import { isBound, nameOf } from './ast.ts';
 import { addNamedImport } from './importEdits.ts';
 import type { Transform } from './types.ts';
 import { V6_LAYOUT } from './v6Layout.ts';
@@ -33,7 +33,7 @@ const GROUPS = [
 ] as const;
 
 /** Where a v6 path's export is in v7: a module's export, or a key of a theme's dictionary */
-type Target = { module: string; name: string } | { pkg: string; object: string; member: string; key: string };
+type Target = { module: string; name: string } | { object: string; member: string; key: string };
 
 /** A path through a package's `lib/` or `dist/`, which v7's `exports` no longer resolve */
 const DEEP_PATH = /^(@rjsf\/[^/]+)\/(lib|dist)(?:\/(.*))?$/;
@@ -57,8 +57,14 @@ function slugOfPath(path: string): string | undefined {
 const NOTES: Record<string, string> = {
   [SHADCN_CSS]:
     'remove the stylesheet and add `@source "../node_modules/@rjsf/shadcn/lib";` to your Tailwind CSS, adjusting the path',
-  [REMOVED_THEMES['@rjsf/primereact']]: 'pick another theme and replace the dependency and its imports',
-  [REMOVED_THEMES['@rjsf/semantic-ui']]: 'pick another theme and replace the dependency and its imports',
+  ...Object.fromEntries(
+    Object.values(REMOVED_THEMES).map((slug) => [
+      slug,
+      'pick another theme and replace the dependency and its imports',
+    ]),
+  ),
+  [INTERNALS]:
+    'call `schemaUtils.getDefaultFormState()`, or `schemaUtils.getClosestMatchingOption()` for `calculateIndexScore()`',
   [DIST]: 'point it at the package root; v7 publishes no `dist/` build',
   [DEEP]: 'v7 resolves only a package’s root and the subpaths its `exports` list',
 };
@@ -68,12 +74,13 @@ export const imports: Transform = {
   name: 'imports',
   guideFixtures: [COMPILE, DEEP, DIST, TEST_REGISTRY, THEME_COMPONENT],
   run(context) {
-    const { j, root, edits, report, quoted } = context;
+    const { j, root, edits, report, quoted, file } = context;
     const sources = new Set<unknown>();
-    /** The named imports to add to each module, by the deep declarations they come from */
-    const wanted = new Map<string, { text: string; imported: string; local: string; typeOnly: boolean }[]>();
-    /** The first deep declaration each module's new import can take the place of */
-    const hosts = new Map<string, ImportDeclaration>();
+    /** The named imports to add to each module, and the first deep declaration its new import can take the place of */
+    const wanted = new Map<
+      string,
+      { host: ImportDeclaration; entries: { text: string; imported: string; local: string; typeOnly: boolean }[] }
+    >();
     const deepImports: ImportDeclaration[] = [];
     /** Each theme dictionary's destructure, by the expression it reads */
     const destructures = new Map<string, string[]>();
@@ -81,7 +88,30 @@ export const imports: Transform = {
       const raw = edits.text(node.source);
       return `${raw[0]}${value}${raw[0]}`;
     };
-    const rootImports = root.find(j.ImportDeclaration).nodes();
+    // The file's own imports and exports are its top-level statements; one in a `declare module` block is that block's
+    const program = root.get('program') as ASTPath<Program>;
+    const statements = program.node.body;
+    const rootImports = statements.filter((statement) => j.ImportDeclaration.check(statement));
+    const lastImport = statements.findLastIndex((statement) => j.ImportDeclaration.check(statement));
+    /** Whether code runs between the imports, before the destructure that goes after the last of them */
+    const codeAmongImports = statements
+      .slice(0, lastImport)
+      .some(
+        (statement) =>
+          !j.ImportDeclaration.check(statement) &&
+          !j.ExportAllDeclaration.check(statement) &&
+          !/^TS(?:Module|Interface|TypeAlias)Declaration$/.test(statement.type) &&
+          !(j.ExportNamedDeclaration.check(statement) && statement.source),
+      );
+    /** Whether a top-level type, interface, enum or namespace is named `name`, which ast-types' scope doesn't bind */
+    const declaresType = (name: string) =>
+      statements.some((statement) => {
+        const declaration = j.ExportNamedDeclaration.check(statement) ? statement.declaration : statement;
+        return (
+          /^TS(?:Interface|TypeAlias|Enum|Module)Declaration$/.test(declaration?.type ?? '') &&
+          nameOf((declaration as { id?: { name?: unknown } }).id) === name
+        );
+      });
     /** The `@rjsf/core` imports `getTestRegistry` was moved out of, which another name can't be added to */
     const movedFrom = new Set<ImportDeclaration>();
     /** The theme each dictionary name a rewrite imports is imported from, so two themes don't both import `Widgets` */
@@ -93,15 +123,30 @@ export const imports: Transform = {
           !movedFrom.has(declaration) &&
           !(declaration.specifiers ?? []).some((specifier) => specifier.type === 'ImportNamespaceSpecifier'),
       );
+    /** The local name the file's top-level imports give `module`'s export `name`, `default` included */
     const importedLocal = (module: string, name: string) =>
-      rootImports
-        .filter((declaration) => declaration.source.value === module)
-        .flatMap((declaration) => declaration.specifiers ?? [])
-        .find((specifier) => specifier.type === 'ImportSpecifier' && nameOf(specifier.imported) === name)?.local;
-    const programScope = root.find(j.Program).paths()[0]?.scope as
-      | { getBindings: () => Record<string, unknown[] | undefined> }
-      | undefined;
-    const bound = (name: string) => Boolean(programScope?.getBindings()[name]?.length);
+      nameOf(
+        rootImports
+          .filter((declaration) => declaration.source.value === module)
+          .flatMap((declaration) => declaration.specifiers ?? [])
+          .find(
+            (specifier) =>
+              (specifier.type === 'ImportDefaultSpecifier' && name === 'default') ||
+              (specifier.type === 'ImportSpecifier' && nameOf(specifier.imported) === name),
+          )?.local,
+      );
+    /** Whether the file imports `name` from `module` for its type only, which a destructure can't read */
+    const typeImported = (module: string, name: string) =>
+      rootImports.some(
+        (declaration) =>
+          declaration.source.value === module &&
+          (declaration.specifiers ?? []).some(
+            (specifier) =>
+              specifier.type === 'ImportSpecifier' &&
+              nameOf(specifier.imported) === name &&
+              (declaration.importKind === 'type' || (specifier as { importKind?: string }).importKind === 'type'),
+          ),
+      );
 
     const targetOf = (pkg: string, path: string, name: string | undefined): Target | undefined => {
       const layout = V6_LAYOUT[pkg];
@@ -117,25 +162,31 @@ export const imports: Transform = {
       if (module) {
         return { module, name: v7Name };
       }
+      // An export whose component is named as v6's was, such as `ErrorListTemplate` or a theme's default `Form`
+      const renamed = Object.entries(layout.renamed ?? {}).flatMap(([entry, names]) =>
+        Object.keys(names)
+          .filter((exported) => names[exported] === v7Name)
+          .map((exported) => ({ module: entry, name: exported })),
+      );
+      if (renamed[0]) {
+        return renamed[0];
+      }
       for (const [group, object, member] of GROUPS) {
         const keys = layout[group] ?? {};
         const key = Object.keys(keys).find((entry) => entry === name || keys[entry] === name);
         if (key) {
-          return { pkg, object, member, key };
+          return { object, member, key };
         }
       }
       return undefined;
     };
 
     const want = (module: string, imported: string, local: string, typeOnly: boolean, from: ImportDeclaration) => {
-      const list = wanted.get(module) ?? [];
-      if (!list.some((entry) => entry.imported === imported && entry.local === local)) {
-        list.push({ text: imported === local ? imported : `${imported} as ${local}`, imported, local, typeOnly });
+      const { host, entries } = wanted.get(module) ?? { host: from, entries: [] };
+      if (!entries.some((entry) => entry.imported === imported && entry.local === local)) {
+        entries.push({ text: imported === local ? imported : `${imported} as ${local}`, imported, local, typeOnly });
       }
-      wanted.set(module, list);
-      if (!hosts.has(module)) {
-        hosts.set(module, from);
-      }
+      wanted.set(module, { host, entries });
     };
 
     const flag = (node: unknown, slug: string, note = NOTES[slug]) => report({ slug, status: 'flagged', node, note });
@@ -161,32 +212,45 @@ export const imports: Transform = {
       const missing = resolved.filter(({ target }) => !target);
       const groups = resolved.flatMap(({ target }) => (target && 'key' in target ? [target] : []));
       const taken = groups.find(
-        (group) =>
-          !importedLocal(group.pkg, group.object) &&
-          (bound(group.object) || (claimed.get(group.object) ?? group.pkg) !== group.pkg),
+        ({ object }) =>
+          typeImported(pkg, object) ||
+          (!importedLocal(pkg, object) &&
+            (isBound(program, object) || declaresType(object) || (claimed.get(object) ?? pkg) !== pkg)),
       );
       if (taken) {
         flag(declaration, THEME_COMPONENT, `\`${taken.object}\` already names something else in this file`);
         return;
       }
-      const typeGroup = resolved.some(({ specifier, target }) => target && 'key' in target && typeOnly(specifier));
-      if (typeGroup && missing.length === 0) {
+      if (missing.length > 0) {
+        const names = missing.map(({ name }) => (name ? `\`${name}\`` : 'a namespace import')).join(', ');
+        if (resolved.some(({ name }) => name !== undefined && INTERNAL_NAMES.has(name))) {
+          flag(declaration, INTERNALS);
+        } else {
+          flag(declaration, DEEP, `${names} has no v7 export to import instead; ${NOTES[DEEP]}`);
+        }
+        return;
+      }
+      if (groups.length > 0 && codeAmongImports) {
+        flag(
+          declaration,
+          THEME_COMPONENT,
+          'code between the imports could read the component before the `const` that reads it from its dictionary, which goes after the last import',
+        );
+        return;
+      }
+      if (groups.length > 0 && /\.d\.[cm]?ts$/.test(file)) {
+        flag(
+          declaration,
+          THEME_COMPONENT,
+          'a theme component is read from its dictionary, which a declaration file can’t do',
+        );
+        return;
+      }
+      if (resolved.some(({ specifier, target }) => target && 'key' in target && typeOnly(specifier))) {
         flag(
           declaration,
           THEME_COMPONENT,
           'a theme component is read from its dictionary, which a type import can’t do',
-        );
-        return;
-      }
-      if (missing.length > 0) {
-        const internal = resolved.some(({ name }) => name !== undefined && INTERNAL_NAMES.has(name));
-        const names = missing.map(({ name }) => (name ? `\`${name}\`` : 'a namespace import')).join(', ');
-        flag(
-          declaration,
-          internal ? INTERNALS : DEEP,
-          internal
-            ? 'call `schemaUtils.getDefaultFormState()`, or `schemaUtils.getClosestMatchingOption()` for `calculateIndexScore()`'
-            : `${names || 'it'} has no v7 export to import instead; ${NOTES[DEEP]}`,
         );
         return;
       }
@@ -195,15 +259,15 @@ export const imports: Transform = {
         if (target && 'module' in target) {
           want(target.module, target.name, local, typeOnly(specifier), declaration);
         } else if (target) {
-          const object = nameOf(importedLocal(target.pkg, target.object)) ?? target.object;
+          const object = importedLocal(pkg, target.object) ?? target.object;
           const reader = `${object}${target.member}`;
           destructures.set(reader, [
             ...(destructures.get(reader) ?? []),
             target.key === local ? local : `${target.key}: ${local}`,
           ]);
-          if (!importedLocal(target.pkg, target.object)) {
-            claimed.set(target.object, target.pkg);
-            want(target.pkg, target.object, target.object, false, declaration);
+          if (!importedLocal(pkg, target.object)) {
+            claimed.set(target.object, pkg);
+            want(pkg, target.object, target.object, false, declaration);
           }
         }
       }
@@ -281,12 +345,12 @@ export const imports: Transform = {
       report({ slug: TEST_REGISTRY, status: 'fixed', node: moved, note });
       movedFrom.add(declaration);
       const module = '@rjsf/core/testing';
-      const text = edits.text(moved);
-      const target = importOf(module);
       if (specifiers.length === 1) {
         edits.replace(declaration.source, sourceText(declaration, module));
         return;
       }
+      const text = edits.text(moved);
+      const target = importOf(module);
       const named = specifiers.filter((specifier) => specifier.type === 'ImportSpecifier');
       if (named.length === 1) {
         const keyword = declaration.importKind === 'type' ? 'import type' : 'import';
@@ -302,13 +366,14 @@ export const imports: Transform = {
       }
     }
 
-    const declarations: (ImportDeclaration | ExportNamedDeclaration | ExportAllDeclaration)[] = [
-      ...rootImports,
-      ...root.find(j.ExportNamedDeclaration).nodes(),
-      ...root.find(j.ExportAllDeclaration).nodes(),
-    ];
-    for (const declaration of declarations) {
-      visit(declaration);
+    for (const statement of statements) {
+      if (
+        j.ImportDeclaration.check(statement) ||
+        j.ExportNamedDeclaration.check(statement) ||
+        j.ExportAllDeclaration.check(statement)
+      ) {
+        visit(statement);
+      }
     }
 
     function visit(declaration: ImportDeclaration | ExportNamedDeclaration | ExportAllDeclaration) {
@@ -332,12 +397,12 @@ export const imports: Transform = {
         flag(declaration, slug);
         return;
       }
-      const [, pkg, kind, rest = ''] = deep;
+      const [, pkg, , rest = ''] = deep;
       const libPath = rest.replace(/\.js$/, '').replace(/(?:^|\/)index$/, '');
       const subpath = `${pkg}/${libPath}`;
-      if (kind === 'dist' || libPath === '') {
+      if (slug === DIST || libPath === '') {
         edits.replace(source, sourceText(declaration, pkg));
-        report({ slug: kind === 'dist' ? DIST : DEEP, status: 'fixed', node: declaration });
+        report({ slug, status: 'fixed', node: declaration });
       } else if (libPath === 'compileSchemaValidators' && V6_LAYOUT[pkg]?.modules[subpath]) {
         edits.replace(source, sourceText(declaration, subpath));
         report({ slug: COMPILE, status: 'fixed', node: declaration });
@@ -356,28 +421,39 @@ export const imports: Transform = {
       }
     });
 
-    // A module the file already imports takes the names there, unless that import can't take a named one
-    for (const [module, list] of wanted) {
-      const existing = importOf(module);
-      const left = list.filter(
-        ({ text, imported, local, typeOnly }) =>
-          nameOf(importedLocal(module, imported)) !== local &&
-          !(existing && existing.importKind !== 'type' && addNamedImport(edits, existing, text, typeOnly)),
-      );
-      wanted.set(module, left);
-    }
+    // A module the file already imports takes the names there, unless that import can't take a named one; the rest
+    // go in a new import in place of the first deep declaration they came from
     const replaced = new Map<ImportDeclaration, string[]>();
-    for (const [module, list] of [...wanted].filter(([, entries]) => entries.length > 0)) {
-      const allTypes = list.every(({ typeOnly }) => typeOnly);
-      const names = list
-        .toSorted((a, b) => a.imported.localeCompare(b.imported))
-        .map(({ text, typeOnly }) => (typeOnly && !allTypes ? `type ${text}` : text));
-      const host = hosts.get(module);
-      if (host) {
-        replaced.set(host, [
-          ...(replaced.get(host) ?? []),
-          `${allTypes ? 'import type' : 'import'} { ${names.join(', ')} } from ${sourceText(host, module)};`,
-        ]);
+    for (const [module, { host, entries }] of wanted) {
+      const existing = importOf(module);
+      const left = entries.filter(
+        ({ text, imported, local, typeOnly }) =>
+          importedLocal(module, imported) !== local &&
+          !(
+            imported !== 'default' &&
+            existing &&
+            existing.importKind !== 'type' &&
+            addNamedImport(edits, existing, text, typeOnly)
+          ),
+      );
+      const clause = left.find(({ imported }) => imported === 'default');
+      // `import type A, { B }` isn't valid, and `import A, { B }` would load a module a type-only `A` never did
+      const groups =
+        clause?.typeOnly && left.length > 1 ? [[clause], left.filter((entry) => entry !== clause)] : [left];
+      for (const group of groups) {
+        const head = group.find(({ imported }) => imported === 'default');
+        const named = group.filter((entry) => entry !== head);
+        const allTypes = group.every(({ typeOnly }) => typeOnly);
+        const names = named
+          .toSorted((a, b) => a.imported.localeCompare(b.imported))
+          .map(({ text, typeOnly }) => (typeOnly && !allTypes ? `type ${text}` : text));
+        const bindings = [head?.local, names.length > 0 ? `{ ${names.join(', ')} }` : undefined].filter(Boolean);
+        if (bindings.length > 0) {
+          replaced.set(host, [
+            ...(replaced.get(host) ?? []),
+            `${allTypes ? 'import type' : 'import'} ${bindings.join(', ')} from ${sourceText(host, module)};`,
+          ]);
+        }
       }
     }
     for (const declaration of deepImports) {
