@@ -4,7 +4,7 @@ import { bindingOf, declarationOf, isMember, keyOf, nameOf, propertyOf, unwrap, 
 import { componentRoles, groupOf, propReads } from './components.ts';
 import type { Role } from './components.ts';
 import { isFormElement } from './forms.ts';
-import { importOf } from './importEdits.ts';
+import { importOf, isPackage } from './importEdits.ts';
 import type { TransformContext } from './types.ts';
 
 const DEPRECATED = 'display-label-raw-errors-hide-label-deprecated';
@@ -99,7 +99,18 @@ const isCapitalised = (name: string | undefined) => name !== undefined && /^[A-Z
 export function flagComponents({ j, root, forms, theme, report }: TransformContext) {
   const { registrations, roleOf } = componentRoles(j, root);
 
-  for (const { role, property } of registrations.filter((registration) => groupOf(registration.role) === 'widgets')) {
+  /** Whether a registration is of a widget an `@rjsf` package exports, as a theme's own `Widgets.SelectWidget` */
+  const isRjsfWidget = (property: ASTPath) => {
+    const { node } = property;
+    let base: unknown = j.ObjectProperty.check(node) ? unwrap(j, node.value) : undefined;
+    while (isMember(j, base)) {
+      base = base.object;
+    }
+    return j.Identifier.check(base) && importOf(j, property, base.name)?.source.startsWith('@rjsf/') === true;
+  };
+  for (const { role, property } of registrations.filter(
+    (registration) => groupOf(registration.role) === 'widgets' && !isRjsfWidget(registration.property),
+  )) {
     const key = role.replace(/^widgets\./, '');
     if (BUILT_IN_WIDGETS.has(key) || (key === 'RangeWidget' && theme === 'antd')) {
       const note = `under \`${key}\` your widget now takes the label and description handling v7 declares for it`;
@@ -139,7 +150,9 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
       const first: unknown = j.CallExpression.check(init) ? init.arguments[0] : undefined;
       if (j.Identifier.check(callee) && j.StringLiteral.check(first)) {
         const getTemplate = importOf(j, path, callee.name);
-        return getTemplate?.imported === 'getTemplate' ? `templates.${first.value}` : undefined;
+        return getTemplate?.imported === 'getTemplate' && isPackage(getTemplate.source, '@rjsf/utils')
+          ? `templates.${first.value}`
+          : undefined;
       }
       // `const ArrayField = registry.fields.ArrayField`
       const key = propertyOf(j, init);
@@ -236,7 +249,7 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
   root.find(j.CallExpression).forEach((path) => {
     const { callee } = path.node;
     const from = j.Identifier.check(callee) ? importOf(j, path, callee.name) : undefined;
-    if (from?.source === '@rjsf/utils' && from.imported === 'getUiOptions') {
+    if (from && isPackage(from.source, '@rjsf/utils') && from.imported === 'getUiOptions') {
       for (const use of usesOf(j, path)) {
         uiOptionsRead(use);
       }
@@ -248,7 +261,7 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     const declaration: unknown = path.parent?.node;
     if (
       j.ImportDeclaration.check(declaration) &&
-      declaration.source.value === '@rjsf/utils' &&
+      isPackage(String(declaration.source.value), '@rjsf/utils') &&
       nameOf(path.node.imported) === 'getDisplayLabel'
     ) {
       report({ slug: DEPRECATED, status: 'flagged', node: path.node, note: 'use `templateDrawsLabel()`' });
@@ -616,7 +629,8 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
         const from = j.Identifier.check(callee) ? importOf(j, spread, callee.name) : undefined;
         if (
           isCapitalised(name) &&
-          from?.source === '@rjsf/utils' &&
+          from &&
+          isPackage(from.source, '@rjsf/utils') &&
           (from.imported === 'getInputProps' || from.imported === 'getBaseInputProps')
         ) {
           const note = `check that \`${name}\` passes \`inputMode\` and \`pattern\` on to its \`<input>\``;

@@ -35,6 +35,16 @@ describe('flag: custom components', () => {
       expect(reports(["import Form from '@rjsf/core';", '<Form widgets={{ RangeWidget: Slider }} />;'])).toEqual([]);
     });
 
+    it('leaves a widget an @rjsf package exports registered under a built-in key', () => {
+      expect(
+        reports([
+          "import Form from '@rjsf/core';",
+          "import { Widgets } from '@rjsf/mui';",
+          '<Form widgets={{ SelectWidget: Widgets.SelectWidget, RadioWidget: Widgets.RadioWidget }} />;',
+        ]),
+      ).toEqual([]);
+    });
+
     it('takes the keys of a presentation for declarations, not widgets', () => {
       expect(
         reports([
@@ -180,6 +190,16 @@ describe('flag: custom components', () => {
         'flagged custom-field-rendering-field-template-passes-has-errors 5',
         'flagged custom-layout-multi-schema-field-renders-only-the-selector 7',
       ]);
+    });
+
+    it('leaves a getTemplate() that isn’t @rjsf/utils’', () => {
+      expect(
+        reports([
+          "import type { FieldProps } from '@rjsf/utils';",
+          "import { getTemplate } from './templates';",
+          "function Mine(props: FieldProps) { const FieldTemplate = getTemplate('FieldTemplate'); return <FieldTemplate />; }",
+        ]),
+      ).toEqual([]);
     });
 
     it('reports an AnyOfField that holds its own selection, a Form inside a field, and a SchemaField given a ui:field', () => {
@@ -415,6 +435,19 @@ describe('flag: custom components', () => {
         'flagged get-ui-options-returns-field-options-alone 3',
         'flagged get-ui-options-returns-field-options-alone 4',
         'possible display-label-raw-errors-hide-label-deprecated 5',
+      ]);
+    });
+
+    it('reads getUiOptions() and getDisplayLabel imported from a deep path', () => {
+      expect(
+        reports([
+          "import { getUiOptions } from '@rjsf/utils/lib/getUiOptions';",
+          "import { getDisplayLabel } from '@rjsf/utils/lib/schema/getDisplayLabel';",
+          'use(getUiOptions(uiSchema).required);',
+        ]),
+      ).toEqual([
+        'flagged display-label-raw-errors-hide-label-deprecated 2',
+        'flagged get-ui-options-returns-field-options-alone 3',
       ]);
     });
 
