@@ -6,6 +6,18 @@ import { rangeOf } from './edits.ts';
 export const nameOf = (node: { name?: unknown } | null | undefined): string | undefined =>
   typeof node?.name === 'string' ? node.name : undefined;
 
+/** The name of a property's key as written, for one that isn't computed from an expression */
+export function keyOf(j: JSCodeshift, property: unknown): string | undefined {
+  if (!(j.ObjectProperty.check(property) || j.ObjectMethod.check(property))) {
+    return undefined;
+  }
+  const { key, computed } = property;
+  if (j.StringLiteral.check(key) || j.NumericLiteral.check(key)) {
+    return String(key.value);
+  }
+  return !computed && j.Identifier.check(key) ? key.name : undefined;
+}
+
 /** Whether a node is a call of one of the given local names */
 export const isCallOf = (j: JSCodeshift, node: unknown, callees: ReadonlySet<string>) =>
   j.CallExpression.check(node) && j.Identifier.check(node.callee) && callees.has(node.callee.name);
