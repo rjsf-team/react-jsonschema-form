@@ -681,6 +681,153 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
         ])('leaves it out where the field reads it by its own %s too', (_name, reads) => {
           expect(fill(ownConst((branch) => ({ ...otherwise(branch), ...reads })))).toStrictEqual({ p: { k: 'a' } });
         });
+        describe('decides from the values the object starts with (#6119)', () => {
+          const twoPasses = (schema: RJSFSchema, uiSchema: UiSchema, behavior?: DefaultFormStateBehavior) => {
+            const context = { validator: testValidator, defaultFormStateBehavior: behavior };
+            const first = getDefaultFormState(context, { schema, uiSchema });
+            const next = getDefaultFormState(context, {
+              schema,
+              uiSchema,
+              formData: first,
+              initialDefaultsGenerated: true,
+            });
+            return [first, next];
+          };
+          const withConst = (pSchema: RJSFSchema, pConst: Exclude<RJSFSchema['const'], undefined>): RJSFSchema => ({
+            type: 'object',
+            required: ['p'],
+            properties: { p: { ...field(otherwise), ...pSchema, const: pConst } },
+          });
+          it("fills the null of a null field an allOf entry's unmerged branch declares where the data already differs", () => {
+            const nullBranch: RJSFSchema = { properties: { n: { type: 'null' }, m: { type: 'null' } } };
+            const inAllOf: Branched = (branch) => ({ allOf: [otherwise(branch)] });
+            const schema = ownConst(inAllOf, nullBranch);
+            expect(fill(schema, { allOf: 'skipDefaults' }, { p: { k: 'x' } })).toStrictEqual({
+              p: { k: 'x', n: null, m: null },
+            });
+            expect(fill(schema, { allOf: 'skipDefaults' })).toStrictEqual({ p: { k: 'a' } });
+          });
+          it('keeps it as undefined where the data holds it so, as any key', () => {
+            expect(fill(ownConst(otherwise), undefined, { p: { k: 'a', other: undefined } })).toStrictEqual({
+              p: { k: 'a', other: undefined },
+            });
+          });
+          it("fills it where the data holds a key the field declares that the const doesn't name", () => {
+            const schema = withConst({ properties: { k, z: { type: 'string' } } }, { k: 'a' });
+            expect(fill(schema, undefined, { p: { k: 'a', z: 'q' } })).toStrictEqual({
+              p: { k: 'a', z: 'q', other: 'O' },
+            });
+          });
+          it.each<[DefaultFormStateBehavior['constAsDefaults'], GenericObjectType]>([
+            ['always', { k: 'a' }],
+            ['skipOneOf', { k: 'a', x: 'q', other: 'O' }],
+          ])(
+            'reads an extra key the data holds as constAsDefaults: %s leaves it beside the const',
+            (constAsDefaults, p) => {
+              const schema = withConst({ properties: { k }, additionalProperties: { type: 'string' } }, { k: 'a' });
+              expect(fill(schema, { constAsDefaults }, { p: { k: 'a', x: 'q' } })).toStrictEqual({ p });
+            },
+          );
+          it.each<[DefaultFormStateBehavior['constAsDefaults'], GenericObjectType]>([
+            ['always', { k: 'a', xu: 1 }],
+            ['skipOneOf', { k: 'a', xv: 3, xu: 1, other: 'O' }],
+          ])(
+            'reads an extra key outside the const on an object taking extra keys by pattern, constAsDefaults: %s',
+            (constAsDefaults, p) => {
+              const schema = withConst(
+                { properties: { k }, patternProperties: { '^x': { type: 'number' } } },
+                { k: 'a', xu: 1 },
+              );
+              expect(fill(schema, { constAsDefaults }, { p: { k: 'a', xv: 3 } })).toStrictEqual({ p });
+            },
+          );
+          it.each<[string, RJSFSchema, UiSchema, GenericObjectType]>([
+            [
+              "ui:definitions by the key's $ref",
+              {
+                definitions: { K: { type: 'string' } },
+                properties: {
+                  p: { ...field(otherwise), properties: { k: { $ref: '#/definitions/K' } }, const: { k: 'a' } },
+                },
+              },
+              { 'ui:definitions': { '#/definitions/K': { 'ui:initialValue': 'x' } } },
+              { k: 'x', other: 'O' },
+            ],
+            [
+              'a nested key',
+              {
+                properties: {
+                  p: {
+                    ...field(otherwise),
+                    properties: { k: { type: 'object', properties: { y: { type: 'number' } } } },
+                    const: { k: { y: 1 } },
+                  },
+                },
+              },
+              { p: { k: { y: { 'ui:initialValue': 5 } } } },
+              { k: { y: 5 }, other: 'O' },
+            ],
+            [
+              'the extra keys of an open object',
+              {
+                properties: {
+                  p: { ...field(otherwise), additionalProperties: { type: 'number' }, const: { k: 'a', z: 1 } },
+                },
+              },
+              { p: { additionalProperties: { 'ui:initialValue': 5 } } },
+              { k: 'a', z: 5, other: 'O' },
+            ],
+          ])(
+            'fills it on every pass where a ui:initialValue from %s starts a key the const names at another value',
+            (_name, rest, uiSchema, p) => {
+              const schema: RJSFSchema = { type: 'object', required: ['p'], ...rest };
+              expect(twoPasses(schema, uiSchema)).toStrictEqual([{ p }, { p }]);
+            },
+          );
+          it.each<[string, RJSFSchema, Exclude<RJSFSchema['const'], undefined>, RJSFSchema?]>([
+            [
+              'a default nested below it',
+              { type: 'object', properties: { y: { type: 'number', default: 1 } } },
+              { y: 1 },
+            ],
+            ['a default in an anyOf option', { anyOf: [{ type: 'number', default: 1 }] }, 1],
+            ['a const in its allOf', { type: 'number', allOf: [{ const: 1 }] }, 1],
+            ['the false a required boolean starts at', { type: 'boolean' }, false, { required: ['k', 'z'] }],
+          ])(
+            "leaves it out on every pass where the object's ui:initialValue leaves out a key the const names that its property starts at the const's value through %s",
+            (_name, z, zConst, extra) => {
+              const schema = withConst({ properties: { k, z }, ...extra }, { k: 'a', z: zConst });
+              const p = { k: 'a', z: zConst };
+              expect(twoPasses(schema, { p: { 'ui:initialValue': { k: 'a' } } })).toStrictEqual([{ p }, { p }]);
+            },
+          );
+          it.each(['anyOf', 'oneOf'] as const)(
+            "fills a key only an %s option declares where the data already differs from the const, under the field's own const and an ancestor's",
+            (xxxOf) => {
+              const optioned = (): RJSFSchema => ({
+                [xxxOf]: [{ properties: { other: { type: 'string', default: 'Q' } } }],
+              });
+              const differs = { p: { k: 'x' } };
+              expect(fill(ownConst(optioned), undefined, differs)).toStrictEqual({ p: { k: 'x', other: 'Q' } });
+              expect(fill(ancestorConst(optioned), undefined, differs)).toStrictEqual({ p: { k: 'x', other: 'Q' } });
+              expect(fill(ownConst(optioned))).toStrictEqual({ p: { k: 'a' } });
+              expect(fill(ancestorConst(optioned))).toStrictEqual({ p: { k: 'a' } });
+            },
+          );
+          it("fills it where the object's ui:initialValue leaves an array item short of a key the const names", () => {
+            const schema = withConst(
+              {
+                properties: {
+                  k,
+                  z: { type: 'array', items: { type: 'object', properties: { x: { type: 'number' } } } },
+                },
+              },
+              { k: 'a', z: [{ x: 1 }] },
+            );
+            const p = { k: 'a', z: [{}], other: 'O' };
+            expect(twoPasses(schema, { p: { 'ui:initialValue': { k: 'a', z: [{}] } } })).toStrictEqual([{ p }, { p }]);
+          });
+        });
       });
       it('gives a declared key and an extra key the const alike', () => {
         const mixed: RJSFSchema = {
@@ -1960,8 +2107,13 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             properties: { x: { type: 'object', additionalProperties: true, const: { a: 1 } } },
           };
           const extraKey = initialValue({ a: 5, z: 1 });
+          // The ui:initialValue already differs from the const, so the shown option fills its keys too, as a branch
+          // does (#6119)
           expect(utils(open).getDefaultFormState(open, undefined, false, false, extraKey)).toStrictEqual({
-            x: { a: 5, z: 1 },
+            x: { a: 5, z: 1, b: 'q' },
+          });
+          expect(utils(open).getDefaultFormState(open, undefined, false, false, initialValue({ a: 1 }))).toStrictEqual({
+            x: { a: 1 },
           });
           expect(
             utils(withoutOptions).getDefaultFormState(withoutOptions, undefined, false, false, extraKey),
