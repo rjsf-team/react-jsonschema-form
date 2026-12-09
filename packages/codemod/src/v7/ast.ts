@@ -1,4 +1,4 @@
-import type { ASTNode, ASTPath, Collection, JSCodeshift } from 'jscodeshift';
+import type { ASTNode, ASTPath, Collection, JSCodeshift, TSTypeReference } from 'jscodeshift';
 
 import { rangeOf } from './edits.ts';
 
@@ -155,7 +155,7 @@ export function declarationOf(j: JSCodeshift, at: ASTPath, name: string): ASTPat
 }
 
 /** The type references a type annotation is or holds */
-export const typeReferences = (j: JSCodeshift, node: unknown) =>
+export const typeReferences = (j: JSCodeshift, node: unknown): TSTypeReference[] =>
   node
     ? [
         ...(j.TSTypeReference.check(node) ? [node] : []),
