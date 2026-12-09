@@ -2068,20 +2068,25 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
           const startedOption = unpickedValue === undefined ? foldedOption : unpickedValue;
           // Under the object's own `const`, or the value an ancestor's gives it, a key only the option declares, which the
           // `const` doesn't name and the data doesn't hold, is left out: its default would make the object a value the
-          // `const` rejects. A key the `ui:initialValue` names is kept, since that value stands in the `const`'s place, and
-          // under an ancestor's `const`, which a `ui:initialValue` puts out of reach, so is a key of the defaults the field
-          // inherits or declares, as beside no options. Where the object already differs from the `const` without those
-          // keys, it is a value the `const` rejects either way, so they are kept, as a branch's are
+          // `const` rejects. A key the `ui:initialValue` names is kept, and under an ancestor's `const` so is a key of the
+          // defaults the field inherits or declares, as beside no options. Where the object already differs from the
+          // `const` without those keys, it is a value the `const` rejects either way, so they are kept, as a branch's are.
+          // A `ui:initialValue` puts an ancestor's `const` out of the fill's reach, but the object must still be its value
+          // to pass, so it is still compared to, as for a key only a branch declares
+          const maskedConst =
+            uiInitialValue === undefined ? props.ancestorConst : (props.parentConst ?? props.ancestorConst);
+          const inheritedConst = (preferParentDefaults && parentConst) || maskedConst;
           const objectConst: unknown = foldsOptionUnderConst
             ? constSchema[CONST_KEY]
-            : preferParentDefaults && isObjectData(parentConst) && parentConst;
+            : isObjectData(inheritedConst) && inheritedConst;
           const keptValue =
             objectConst && isObjectData(startedOption)
               ? withoutKeysOutside(startedOption, [
                   objectConst,
                   schema.properties,
                   rawFormData,
-                  ...(foldsOptionUnderConst ? [initialValue] : [defaults, schema.default]),
+                  uiInitialValue,
+                  ...(foldsOptionUnderConst ? [] : [defaults, schema.default]),
                 ])
               : startedOption;
           // A fold leaving the object's `const` out on purpose has no value to compare to it

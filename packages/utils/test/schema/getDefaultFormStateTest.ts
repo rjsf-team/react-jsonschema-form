@@ -717,6 +717,19 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               expect(twoPasses(ancestorConst(otherwise), uiSchema)).toStrictEqual([{ p }, { p }]);
             },
           );
+          it.each<[string, UiSchema]>([
+            ['the root', { 'ui:initialValue': { p: { k: 'a' } } }],
+            ['the field', { p: { 'ui:initialValue': { k: 'a' } } }],
+          ])(
+            "leaves out a key only an option declares under an ancestor's const beside a ui:initialValue on %s that equals it, as a branch's",
+            (_name, uiSchema) => {
+              const optioned = (): RJSFSchema => ({
+                oneOf: [{ properties: { other: { type: 'string', default: 'Q' } } }],
+              });
+              const p = { k: 'a' };
+              expect(twoPasses(ancestorConst(optioned), uiSchema)).toStrictEqual([{ p }, { p }]);
+            },
+          );
           it("leaves it out on every pass under an ancestor's const beside an empty ui:initialValue on the field", () => {
             const [first, next] = twoPasses(ancestorConst(otherwise), { p: { 'ui:initialValue': {} } });
             expect(first).not.toHaveProperty('p.other');
