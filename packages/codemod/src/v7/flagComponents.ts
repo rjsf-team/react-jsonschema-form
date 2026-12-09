@@ -38,6 +38,40 @@ const DEFAULT_FIELD = 'custom-field-rendering-schemafield-gets-default-field';
 const LAYOUT_MULTI = 'custom-layout-multi-schema-field-renders-only-the-selector';
 const OBJECT_SCHEMA = 'custom-objectfield-schema-must-be-retrieved';
 
+/** The guide entries this pass reports */
+export const COMPONENT_SLUGS = [
+  DEPRECATED,
+  WIDGET_ERRORS,
+  WIDGET_PLAN,
+  BUILT_IN,
+  SELECT_ARIA,
+  DEFAULT_PROPS,
+  ITEM_LABEL,
+  TOTAL_ITEMS,
+  ARRAY_SCHEMA,
+  RAW_HELP,
+  TEMPLATE_PLAN,
+  ERROR_STATE,
+  KEY_NOT_ALLOWED,
+  PROPERTY_NAMES,
+  KEY_NAME,
+  KEY_RENAME,
+  UI_OPTIONS,
+  GRID_GLOBALS,
+  GRID_FIELD_ID,
+  BASE_INPUT,
+  MANTINE_OVERRIDE,
+  MANTINE_ERRORS,
+  OPTIONS_RETRIEVED,
+  OPTION_SELECTION,
+  FALLBACK,
+  FORM_DATA,
+  FIELD_HAS_ERRORS,
+  DEFAULT_FIELD,
+  LAYOUT_MULTI,
+  OBJECT_SCHEMA,
+];
+
 const DEPRECATED_NOTE: Record<string, string> = {
   displayLabel: '`displayLabel` is deprecated; read what to draw from `templateDrawsLabel()` and the presentation plan',
   rawErrors: '`rawErrors` is deprecated; use `hasErrors`, or `errorSchema` for the messages',

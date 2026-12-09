@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { themeFromPackages } from '../src/theme.ts';
+import { FLAG_SLUGS } from '../src/v7/flag.ts';
 import { TRANSFORMS, transformSource } from '../src/v7/index.ts';
 
 const GUIDE = join(import.meta.dirname, '../../docs/docs/migration-guides/v7');
@@ -129,6 +130,14 @@ describe('the upgrade guide’s diff blocks', () => {
     expect([
       ...new Set(blocks.filter(({ meta, slug }) => meta === 'codemod' && !CODEMOD.has(slug)).map(({ slug }) => slug)),
     ]).toEqual([]);
+  });
+
+  // `flag` has no blocks to be tested against, so its list of what it reports stands in for them
+  it('has flag report exactly the entries keyed `codemod: flag`', () => {
+    expect(new Set(FLAG_SLUGS)).toEqual(
+      new Set([...CODEMOD].filter(([, name]) => name === 'flag').map(([slug]) => slug)),
+    );
+    expect(FLAG_SLUGS).toHaveLength(new Set(FLAG_SLUGS).size);
   });
 
   it('marks a block with `codemod` or nothing', () => {

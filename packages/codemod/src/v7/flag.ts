@@ -13,7 +13,7 @@ import {
   unwrap,
   usesOf,
 } from './ast.ts';
-import { flagComponents } from './flagComponents.ts';
+import { COMPONENT_SLUGS, flagComponents } from './flagComponents.ts';
 import { formEvents } from './formEvents.ts';
 import { attributeOf } from './formProps.ts';
 import { isRefCurrent } from './formRefs.ts';
@@ -51,6 +51,41 @@ const PROPERTY_TYPE = 'object-field-template-property-type-is-generic';
 const RECEIVES_REFS = 'custom-validator-is-valid-receives-refs';
 const KEEPS_DATA = 'custom-validator-isvalid-must-not-change-data';
 const EDIT = 'change-event-edit-removed';
+
+/** The guide entries `flag` reports, its own and the custom components' */
+export const FLAG_SLUGS = [
+  ENCODER,
+  ABSOLUTE,
+  PATH_SCHEMA,
+  THEME_CONTEXT,
+  USE_THEME,
+  CLOSEST,
+  SELECTED,
+  CHANGED,
+  EMPTY_OBJECT,
+  UTC,
+  SANITIZE,
+  ENUM_HELPERS,
+  OPTIONS_LIST,
+  NESTED_REFS,
+  REF_CYCLE,
+  FROZEN,
+  ICON,
+  DATE_CLASS,
+  THEME_COPIES,
+  CLIENT_MODULE,
+  LOCALIZER,
+  CONST_ALWAYS,
+  ANCESTOR_WINS,
+  THEMED_FORM,
+  SLOT,
+  OMIT_TEMPLATES,
+  PROPERTY_TYPE,
+  RECEIVES_REFS,
+  KEEPS_DATA,
+  EDIT,
+  ...COMPONENT_SLUGS,
+];
 
 /** `@rjsf/utils` exports v7 removed, imported from the root or a deep path, by the entry and what to use instead */
 const REMOVED: Record<string, [slug: string, note: string]> = {
