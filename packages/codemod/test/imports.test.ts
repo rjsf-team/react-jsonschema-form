@@ -111,6 +111,54 @@ describe('imports', () => {
       );
     });
 
+    it('reads `{ default as X }` as the default import', () => {
+      expect(fix("import { default as SF } from '@rjsf/core/lib/components/fields/SchemaField';\n").output).toBe(
+        "import { SchemaField as SF } from '@rjsf/core';\n",
+      );
+    });
+
+    it('reports a moved getTestRegistry and a re-exported Label under their own entries', () => {
+      expect(
+        fix(
+          [
+            "import getTestRegistry from '@rjsf/core/lib/getTestRegistry';",
+            "export { default as Label } from '@rjsf/core/lib/components/templates/FieldTemplate/Label';",
+            '',
+          ].join('\n'),
+        ),
+      ).toEqual({
+        output: [
+          "import { getTestRegistry } from '@rjsf/core/testing';",
+          "export { FieldLabel as Label } from '@rjsf/core';",
+          '',
+        ].join('\n'),
+        entries: ['fixed get-test-registry-moved-to-core-testing', 'fixed label-is-exported-as-fieldlabel'],
+      });
+    });
+
+    it('describes what has no v7 export, naming the entry that covers a removed name', () => {
+      const notes = (source: string) =>
+        transformSource(source, { file: 'App.tsx', only: ['imports'] }).entries.map(({ note }) => note);
+      expect(notes("import X from '@rjsf/utils/lib/types';")).toEqual([
+        expect.stringMatching(/^a default import of a v6 file with no default export has no v7 export/),
+      ]);
+      expect(
+        notes(
+          "import getWidget from '@rjsf/utils/lib/getWidget';\nexport { getDefaultRegistry } from '@rjsf/core/lib/getDefaultRegistry';",
+        ),
+      ).toEqual([
+        expect.stringMatching(
+          /^`getWidget` has no v7 export: see the `utils-exports-only-what-rjsf-packages-use` entry/,
+        ),
+        expect.stringMatching(/^`getDefaultRegistry` has no v7 export: see the `get-default-registry-removed` entry/),
+      ]);
+      expect(notes("import type { Experimental_CustomMergeAllOf } from '@rjsf/utils/lib/types';")).toEqual([
+        expect.stringMatching(
+          /^`Experimental_CustomMergeAllOf` has no v7 export: see the `experimental-prefix-dropped` entry/,
+        ),
+      ]);
+    });
+
     it('imports Label as FieldLabel, keeping its local name', () => {
       expect(fix("import Label from '@rjsf/core/lib/components/templates/FieldTemplate/Label.js';\n")).toEqual({
         output: "import { FieldLabel as Label } from '@rjsf/core';\n",
@@ -268,6 +316,23 @@ describe('imports', () => {
         'import compile from "@rjsf/validator-ata/compileSchemaValidators";',
         'fixed compile-schema-validators-is-a-subpath',
       ],
+      [
+        "import SelectWidget from '@rjsf/mui/dist/SelectWidget/SelectWidget.cjs';",
+        "import { Widgets } from '@rjsf/mui';\n\nconst { SelectWidget } = Widgets;",
+        'fixed theme-components-have-no-import-path',
+      ],
+      [
+        "import getUiOptions from '@rjsf/utils/dist/getUiOptions.cjs';",
+        "import { getUiOptions } from '@rjsf/utils';",
+        'fixed esm-only-packages',
+      ],
+      [
+        "import { compileSchemaValidators } from '@rjsf/validator-ajv8/dist/compileSchemaValidators';",
+        "import { compileSchemaValidators } from '@rjsf/validator-ajv8/compileSchemaValidators';",
+        'fixed compile-schema-validators-is-a-subpath',
+      ],
+      ["export * from '@rjsf/utils/lib';", "export * from '@rjsf/utils';", 'fixed deep-imports-removed'],
+      ["export * from '@rjsf/mui/dist/index.cjs';", "export * from '@rjsf/mui';", 'fixed esm-only-packages'],
     ])('rewrites %s', (before, after, entry) => {
       expect(fix(`${before}\n`)).toEqual({ output: `${after}\n`, entries: [entry] });
     });
@@ -338,12 +403,68 @@ describe('imports', () => {
       });
     });
 
+    it.each([
+      [
+        "import Form, { getTestRegistry } from '@rjsf/core/lib/index.js';",
+        "import Form from '@rjsf/core';\nimport { getTestRegistry } from '@rjsf/core/testing';",
+        'fixed deep-imports-removed',
+      ],
+      [
+        "import { getTestRegistry } from '@rjsf/core/dist/index.cjs';",
+        "import { getTestRegistry } from '@rjsf/core/testing';",
+        'fixed esm-only-packages',
+      ],
+      [
+        "export { getTestRegistry } from '@rjsf/core/lib';",
+        "export { getTestRegistry } from '@rjsf/core/testing';",
+        'fixed deep-imports-removed',
+      ],
+      [
+        "import { SchemaField, getTestRegistry } from '@rjsf/core/dist';",
+        "import { SchemaField } from '@rjsf/core';\nimport { getTestRegistry } from '@rjsf/core/testing';",
+        'fixed esm-only-packages',
+      ],
+    ])('moves it out of a path to the root, %s', (before, after, entry) => {
+      expect(fix(`${before}\n`)).toEqual({
+        output: `${after}\n`,
+        entries: ['fixed get-test-registry-moved-to-core-testing', entry],
+      });
+    });
+
+    it.each([
+      ["export * from '@rjsf/core';", "export * from '@rjsf/core';", []],
+      ["export * from '@rjsf/core/lib';", "export * from '@rjsf/core';", ['fixed deep-imports-removed']],
+      ["export * as core from '@rjsf/core';", "export * as core from '@rjsf/core';", []],
+    ])('flags `%s`, which no longer re-exports it', (before, after, fixed) => {
+      expect(fix(`${before}\n`)).toEqual({
+        output: `${after}\n`,
+        entries: ['flagged get-test-registry-moved-to-core-testing', ...fixed],
+      });
+    });
+
     it('adds it to the file’s @rjsf/core/testing import', () => {
       const before =
         "import { getTestRegistry, SchemaField } from '@rjsf/core';\nimport {} from '@rjsf/core/testing';\n";
       expect(fix(before).output).toBe(
         "import { SchemaField } from '@rjsf/core';\nimport { getTestRegistry } from '@rjsf/core/testing';\n",
       );
+    });
+
+    it.each([
+      [
+        "import { getTestRegistry, SchemaField } from '@rjsf/core';\nimport type { X } from '@rjsf/core/testing';",
+        "import { SchemaField } from '@rjsf/core';\nimport { getTestRegistry } from '@rjsf/core/testing';\nimport type { X } from '@rjsf/core/testing';",
+      ],
+      [
+        "import type { getTestRegistry, SchemaField } from '@rjsf/core/lib';\nimport { y } from '@rjsf/core/testing';",
+        "import type { SchemaField } from '@rjsf/core';\nimport { type getTestRegistry, y } from '@rjsf/core/testing';",
+      ],
+      [
+        "import type { getTestRegistry, SchemaField } from '@rjsf/core';",
+        "import type { SchemaField } from '@rjsf/core';\nimport type { getTestRegistry } from '@rjsf/core/testing';",
+      ],
+    ])('keeps it a value or type import as it was, %s', (before, after) => {
+      expect(fix(`${before}\n`).output).toBe(`${after}\n`);
     });
   });
 });

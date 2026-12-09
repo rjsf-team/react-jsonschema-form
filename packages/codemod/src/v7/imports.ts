@@ -25,6 +25,53 @@ const INTERNAL_NAMES = new Set([
   'getDefaultBasedOnSchemaType',
   'getObjectDefaults',
 ]);
+/** The entries that cover exports v7 removed or renamed, to those exports */
+const REMOVED_BY_ENTRY: Record<string, string[]> = {
+  'utils-exports-only-what-rjsf-packages-use': [
+    'canExpand',
+    'ariaDescribedByIds',
+    'dataURItoBlob',
+    'dateRangeOptions',
+    'getDateElementProps',
+    'parseDateString',
+    'toDateString',
+    'pad',
+    'findSchemaDefinition',
+    'getInputProps',
+    'getTemplate',
+    'getWidget',
+    'hashForSchema',
+    'hashString',
+    'sortedJSONStringify',
+    'mergeDefaultsWithFormData',
+    'replaceStringParameters',
+    'schemaParser',
+    'withIdRefPrefix',
+    'isValueEmpty',
+  ],
+  'get-default-registry-removed': ['getDefaultRegistry'],
+  'tofieldpathid-and-usedeepcomparememo-removed': ['toFieldPathId', 'FieldPathId', 'useDeepCompareMemo'],
+  'path-schema-helpers-removed': ['getUsedFormData', 'getFieldNames', 'toPathSchema', 'PathSchema'],
+  'make-all-references-absolute-removed': ['makeAllReferencesAbsolute'],
+  'enum-option-value-encoder-removed': ['enumOptionValueEncoder'],
+  'remove-empty-optional-objects-removed': ['removeOptionalEmptyObjects'],
+  'removed-option-scoring-and-root-schema-utils': [
+    'getOptionMatchingSimpleDiscriminator',
+    'isRootSchema',
+    'relaxOptionsForScoring',
+    'schemaHasNestedConditional',
+  ],
+  'junk-option-id-removed': ['JUNK_OPTION_ID'],
+  'generic-symbol-object-type-removed': ['GenericSymbolObjectType'],
+  'experimental-prefix-dropped': [
+    'Experimental_ArrayMinItems',
+    'Experimental_CustomMergeAllOf',
+    'Experimental_DefaultFormStateBehavior',
+  ],
+};
+const REMOVED_NAMES: Record<string, string> = Object.fromEntries(
+  Object.entries(REMOVED_BY_ENTRY).flatMap(([slug, names]) => names.map((name) => [name, slug])),
+);
 /** A theme's dictionary, and the expression a component is read from it by */
 const GROUPS = [
   ['Widgets', 'Widgets', ''],
@@ -66,6 +113,9 @@ const NOTES: Record<string, string> = {
   [INTERNALS]:
     'call `schemaUtils.getDefaultFormState()`, or `schemaUtils.getClosestMatchingOption()` for `calculateIndexScore()`',
   [DIST]: 'point it at the package root; v7 publishes no `dist/` build',
+  [LABEL]:
+    "`FieldLabel` no longer adds `control-label`: pass `className={joinClassNames('rjsf-field-label', registry.classMap.fieldLabel)}`",
+  [TEST_REGISTRY]: 'add `@rjsf/validator-ajv8` to your dev dependencies, which `@rjsf/core/testing` needs',
   [DEEP]: 'v7 resolves only a package’s root and the subpaths its `exports` list',
 };
 
@@ -191,14 +241,35 @@ export const imports: Transform = {
 
     const flag = (node: unknown, slug: string, note = NOTES[slug]) => report({ slug, status: 'flagged', node, note });
 
+    /** Why a name has no v7 export, naming the entry that covers it when it has one */
+    const missingNote = (names: string, verb: string, name?: string) =>
+      name && REMOVED_NAMES[name]
+        ? `\`${name}\` has no v7 export: see the \`${REMOVED_NAMES[name]}\` entry; ${NOTES[DEEP]}`
+        : `${names} has no v7 export to ${verb} instead; ${NOTES[DEEP]}`;
+
+    /** Reports a rewrite of a deep path, under the entry of a target that needs more than the new path */
+    const reportFixed = (node: unknown, targets: Target[], slug: string) => {
+      const modules = targets.flatMap((target) => ('module' in target ? [target] : []));
+      const entries = [
+        ...(modules.some(({ name }) => name === 'FieldLabel') ? [LABEL] : []),
+        ...(modules.some(({ module }) => module === '@rjsf/core/testing') ? [TEST_REGISTRY] : []),
+      ];
+      if (entries.length === 0) {
+        report({ slug, status: 'fixed', node });
+      }
+      for (const entry of entries) {
+        report({ slug: entry, status: 'fixed', node, note: NOTES[entry] });
+      }
+    };
+
     /** Rewrites a deep `lib/` import whose every name v7 exports, or reports it */
-    function deepImport(declaration: ImportDeclaration, pkg: string, path: string) {
+    function deepImport(declaration: ImportDeclaration, pkg: string, path: string, slug: string) {
       const specifiers = declaration.specifiers ?? [];
       // ast-types leaves out a specifier's own `type`, as in `import { type A }`
       const typeOnly = (specifier: unknown) =>
         declaration.importKind === 'type' || (specifier as { importKind?: string }).importKind === 'type';
       if (specifiers.length === 0) {
-        flag(declaration, DEEP, `import what you need from the package root; ${NOTES[DEEP]}`);
+        flag(declaration, slug, `import what you need from the package root; ${NOTES[DEEP]}`);
         return;
       }
       const resolved = specifiers.map((specifier) => {
@@ -206,7 +277,9 @@ export const imports: Transform = {
           return { specifier, name: undefined, target: undefined };
         }
         const name =
-          specifier.type === 'ImportDefaultSpecifier' ? V6_LAYOUT[pkg]?.defaults?.[path] : nameOf(specifier.imported);
+          specifier.type === 'ImportDefaultSpecifier' || nameOf(specifier.imported) === 'default'
+            ? V6_LAYOUT[pkg]?.defaults?.[path]
+            : nameOf(specifier.imported);
         return { specifier, name, target: targetOf(pkg, path, name) };
       });
       const missing = resolved.filter(({ target }) => !target);
@@ -222,11 +295,20 @@ export const imports: Transform = {
         return;
       }
       if (missing.length > 0) {
-        const names = missing.map(({ name }) => (name ? `\`${name}\`` : 'a namespace import')).join(', ');
+        const names = missing
+          .map(({ specifier, name }) => {
+            if (name) {
+              return `\`${name}\``;
+            }
+            return specifier.type === 'ImportNamespaceSpecifier'
+              ? 'a namespace import'
+              : 'a default import of a v6 file with no default export';
+          })
+          .join(', ');
         if (resolved.some(({ name }) => name !== undefined && INTERNAL_NAMES.has(name))) {
           flag(declaration, INTERNALS);
         } else {
-          flag(declaration, DEEP, `${names} has no v7 export to import instead; ${NOTES[DEEP]}`);
+          flag(declaration, slug, missingNote(names, 'import', missing.length === 1 ? missing[0].name : undefined));
         }
         return;
       }
@@ -272,31 +354,27 @@ export const imports: Transform = {
         }
       }
       deepImports.push(declaration);
-      const label = resolved.some(({ target }) => target && 'module' in target && target.name === 'FieldLabel');
-      if (label) {
-        report({
-          slug: LABEL,
-          status: 'fixed',
-          node: declaration,
-          note: "`FieldLabel` no longer adds `control-label`: pass `className={joinClassNames('rjsf-field-label', registry.classMap.fieldLabel)}`",
-        });
-      } else {
-        report({ slug: groups.length > 0 ? THEME_COMPONENT : DEEP, status: 'fixed', node: declaration });
-      }
+      reportFixed(
+        declaration,
+        resolved.flatMap(({ target }) => (target ? [target] : [])),
+        groups.length > 0 ? THEME_COMPONENT : slug,
+      );
     }
 
     /** Rewrites a deep `lib/` re-export whose every name a v7 module exports, or reports it */
-    function deepExport(declaration: ExportNamedDeclaration, pkg: string, path: string) {
+    function deepExport(declaration: ExportNamedDeclaration, pkg: string, path: string, slug: string) {
       const lines = new Map<string, string[]>();
+      const targets: Target[] = [];
       for (const specifier of declaration.specifiers ?? []) {
         const local = specifier.type === 'ExportSpecifier' ? nameOf(specifier.local) : undefined;
         const exported = specifier.type === 'ExportSpecifier' ? (nameOf(specifier.exported) ?? local) : undefined;
         const name = local === 'default' ? V6_LAYOUT[pkg]?.defaults?.[path] : local;
         const target = targetOf(pkg, path, name);
         if (!target || !('module' in target) || exported === undefined) {
-          flag(declaration, DEEP, `\`${exported ?? name}\` has no v7 export to re-export instead; ${NOTES[DEEP]}`);
+          flag(declaration, slug, missingNote(`\`${exported ?? name}\``, 're-export', name));
           return;
         }
+        targets.push(target);
         const list = lines.get(target.module) ?? [];
         const type = (specifier as { exportKind?: string }).exportKind === 'type' ? 'type ' : '';
         list.push(`${type}${target.name === exported ? exported : `${target.name} as ${exported}`}`);
@@ -309,51 +387,55 @@ export const imports: Transform = {
           .map(([module, names]) => `${keyword} { ${names.join(', ')} } from ${sourceText(declaration, module)};`)
           .join('\n'),
       );
-      report({ slug: DEEP, status: 'fixed', node: declaration });
+      reportFixed(declaration, targets, slug);
     }
 
-    /** Moves a re-export of `getTestRegistry` from `@rjsf/core` to `@rjsf/core/testing` */
+    /**
+     * Moves a re-export of `getTestRegistry` from `@rjsf/core` to `@rjsf/core/testing`, saying whether that rewrote the
+     * declaration's source
+     */
     function testRegistryExport(declaration: ExportNamedDeclaration) {
       const specifiers = declaration.specifiers ?? [];
       const reexport = specifiers.find(
         (specifier) => specifier.type === 'ExportSpecifier' && nameOf(specifier.local) === 'getTestRegistry',
       );
       if (!reexport) {
-        return;
+        return false;
       }
-      report({ slug: TEST_REGISTRY, status: 'fixed', node: reexport });
+      report({ slug: TEST_REGISTRY, status: 'fixed', node: reexport, note: NOTES[TEST_REGISTRY] });
       const module = sourceText(declaration, '@rjsf/core/testing');
       if (specifiers.length === 1) {
         edits.replace(declaration.source, module);
-        return;
+        return true;
       }
       const keyword = declaration.exportKind === 'type' ? 'export type' : 'export';
       edits.removeItems(specifiers, new Set([reexport]));
       edits.insertAfter(declaration, `\n${keyword} { ${edits.text(reexport)} } from ${module};`);
+      return false;
     }
 
-    /** Moves `getTestRegistry` from `@rjsf/core` to `@rjsf/core/testing` */
+    /** Moves `getTestRegistry` from `@rjsf/core` to `@rjsf/core/testing`, saying whether that rewrote the source */
     function testRegistry(declaration: ImportDeclaration) {
       const specifiers = declaration.specifiers ?? [];
       const moved = specifiers.find(
         (specifier) => specifier.type === 'ImportSpecifier' && nameOf(specifier.imported) === 'getTestRegistry',
       );
       if (!moved) {
-        return;
+        return false;
       }
-      const note = 'add `@rjsf/validator-ajv8` to your dev dependencies, which `@rjsf/core/testing` needs';
-      report({ slug: TEST_REGISTRY, status: 'fixed', node: moved, note });
+      report({ slug: TEST_REGISTRY, status: 'fixed', node: moved, note: NOTES[TEST_REGISTRY] });
       movedFrom.add(declaration);
       const module = '@rjsf/core/testing';
       if (specifiers.length === 1) {
         edits.replace(declaration.source, sourceText(declaration, module));
-        return;
+        return true;
       }
       const text = edits.text(moved);
       const target = importOf(module);
       const named = specifiers.filter((specifier) => specifier.type === 'ImportSpecifier');
+      const typeOnly = declaration.importKind === 'type';
+      const keyword = typeOnly ? 'import type' : 'import';
       if (named.length === 1) {
-        const keyword = declaration.importKind === 'type' ? 'import type' : 'import';
         edits.replace(
           declaration,
           `${keyword} ${edits.text(specifiers[0])} from ${sourceText(declaration, '@rjsf/core')};`,
@@ -361,9 +443,31 @@ export const imports: Transform = {
       } else {
         edits.removeItems(named, new Set([moved]));
       }
-      if (!target || !addNamedImport(edits, target, text)) {
-        edits.insertAfter(declaration, `\nimport { ${text} } from ${quoted(module)};`);
+      // A value import can't go into an `import type`, which would leave `getTestRegistry()` uncallable
+      if (!target || (target.importKind === 'type' && !typeOnly) || !addNamedImport(edits, target, text, typeOnly)) {
+        edits.insertAfter(declaration, `\n${keyword} { ${text} } from ${quoted(module)};`);
       }
+      return named.length === 1;
+    }
+
+    /** Moves `getTestRegistry` out of a declaration of `@rjsf/core`'s root, saying whether that rewrote its source */
+    function coreRoot(declaration: ImportDeclaration | ExportNamedDeclaration | ExportAllDeclaration) {
+      if (j.ImportDeclaration.check(declaration)) {
+        return testRegistry(declaration);
+      }
+      // `export * as T` reaches this as a named export, though it re-exports the whole module as `export *` does
+      if (
+        j.ExportNamedDeclaration.check(declaration) &&
+        !(declaration.specifiers ?? []).some((specifier) => specifier.type === 'ExportNamespaceSpecifier')
+      ) {
+        return testRegistryExport(declaration);
+      }
+      flag(
+        declaration,
+        TEST_REGISTRY,
+        "`@rjsf/core` no longer exports `getTestRegistry`: add `export { getTestRegistry } from '@rjsf/core/testing'` if this module's users need it",
+      );
+      return false;
     }
 
     for (const statement of statements) {
@@ -385,31 +489,35 @@ export const imports: Transform = {
       const { value } = source;
       const slug = slugOfPath(value);
       const deep = DEEP_PATH.exec(value);
-      if (j.ImportDeclaration.check(declaration) && value === '@rjsf/core') {
-        testRegistry(declaration);
-      } else if (j.ExportNamedDeclaration.check(declaration) && value === '@rjsf/core') {
-        testRegistryExport(declaration);
-      }
       if (!slug) {
+        if (value === '@rjsf/core') {
+          coreRoot(declaration);
+        }
         return;
       }
-      if (!deep || (slug !== DIST && slug !== DEEP) || j.ExportAllDeclaration.check(declaration)) {
+      if (!deep || (slug !== DIST && slug !== DEEP)) {
         flag(declaration, slug);
         return;
       }
-      const [, pkg, , rest = ''] = deep;
-      const libPath = rest.replace(/\.js$/, '').replace(/(?:^|\/)index$/, '');
+      const [, pkg, folder, rest = ''] = deep;
+      // v6's `dist/*.cjs` was the per-file build of `lib/*.js`; its other `dist/` files were the whole package
+      const perFile = folder === 'lib' || /\.cjs$|^compileSchemaValidators$/.test(rest);
+      const libPath = perFile ? rest.replace(/\.c?js$/, '').replace(/(?:^|\/)index$/, '') : '';
       const subpath = `${pkg}/${libPath}`;
-      if (slug === DIST || libPath === '') {
-        edits.replace(source, sourceText(declaration, pkg));
+      if (libPath === '') {
+        if (!(pkg === '@rjsf/core' && coreRoot(declaration))) {
+          edits.replace(source, sourceText(declaration, pkg));
+        }
         report({ slug, status: 'fixed', node: declaration });
+      } else if (j.ExportAllDeclaration.check(declaration)) {
+        flag(declaration, slug);
       } else if (libPath === 'compileSchemaValidators' && V6_LAYOUT[pkg]?.modules[subpath]) {
         edits.replace(source, sourceText(declaration, subpath));
         report({ slug: COMPILE, status: 'fixed', node: declaration });
       } else if (j.ImportDeclaration.check(declaration)) {
-        deepImport(declaration, pkg, libPath);
-      } else if (j.ExportNamedDeclaration.check(declaration)) {
-        deepExport(declaration, pkg, libPath);
+        deepImport(declaration, pkg, libPath, slug);
+      } else {
+        deepExport(declaration, pkg, libPath, slug);
       }
     }
 
