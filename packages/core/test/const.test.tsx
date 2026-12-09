@@ -72,4 +72,26 @@ describe('const', () => {
     expect(errorListMessages(node)).toEqual([]);
     expectToHaveBeenCalledWithFormData(onSubmit, { x: { a: 2 } }, true);
   });
+
+  it('should submit an object const without the default of a key only the branch its value picks declares (#6110)', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      required: ['p'],
+      properties: {
+        p: {
+          type: 'object',
+          const: { k: 'a' },
+          properties: { k: { type: 'string' } },
+          if: { properties: { k: { const: 'b' } } },
+          else: { properties: { other: { type: 'string', default: 'O' } } },
+        },
+      },
+    };
+    const { node, onSubmit } = createFormComponent({ schema });
+
+    await submitForm(node, user);
+
+    expect(errorListMessages(node)).toEqual([]);
+    expectToHaveBeenCalledWithFormData(onSubmit, { p: { k: 'a' } }, true);
+  });
 });
