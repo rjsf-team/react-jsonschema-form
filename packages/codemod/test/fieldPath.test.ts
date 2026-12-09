@@ -1055,6 +1055,62 @@ describe('field-path', () => {
         'return <Child path={fieldPathId.path} onChange={(v, p) => update([onChange], v, p)} />;',
       ],
       [
+        'a debounced copy of the prop',
+        'const send = debounce(onChange, 300);\n  return <input onChange={(e) => send(e.target.value, fieldPathId.path)} />;',
+      ],
+      [
+        'a handler that calls a debounced copy of the prop',
+        'const send = debounce(onChange, 300);\n  return <Child path={fieldPathId.path} onChange={(v, p) => send(v, p)} />;',
+      ],
+      [
+        'a debounced copy of the prop in useCallback()',
+        'const send = useCallback(debounce(onChange, 300), [onChange]);\n  return <input onChange={(e) => send(e.target.value, fieldPathId.path)} />;',
+      ],
+      [
+        'a ref made from the prop',
+        'const onChangeRef = useRef(onChange);\n  return <input onChange={(e) => onChangeRef.current(e.target.value, fieldPathId.path)} />;',
+      ],
+      [
+        'a handler that calls a ref given the prop later',
+        'const onChangeRef = useRef(null);\n  onChangeRef.current = onChange;\n  return <Child path={fieldPathId.path} onChange={(v, p) => onChangeRef.current(v, p)} />;',
+      ],
+      [
+        'a ref given the prop later, handed on whole',
+        'const onChangeRef = useRef(null);\n  onChangeRef.current ??= onChange;\n  return <Child path={fieldPathId.path} onChangeRef={onChangeRef} />;',
+      ],
+      [
+        "a custom hook's ref of the prop",
+        'const onChangeRef = useLatest(onChange);\n  return <Child path={fieldPathId.path} onChange={(v, p) => onChangeRef.current(v, p)} />;',
+      ],
+      [
+        'a handler that hands on a copy assigned after its declaration',
+        'let send;\n  send = onChange.bind(null);\n  return <Child path={fieldPathId.path} onChange={(v, p) => update(send, v, p)} />;',
+      ],
+      [
+        'a handler that hands on a debounced copy of the prop',
+        'const send = debounce(onChange, 300);\n  return <Child path={fieldPathId.path} onChange={(v, p) => update(send, v, p)} />;',
+      ],
+      [
+        'a handler that hands on a ref of the prop',
+        'const onChangeRef = useRef(onChange);\n  return <Child path={fieldPathId.path} onChange={(v, p) => update(onChangeRef, v, p)} />;',
+      ],
+      [
+        'a ref of a copy bound to a value',
+        "const onChangeRef = useRef(onChange.bind(null, 'x'));\n  return <Child path={fieldPathId.path} onChange={(p) => onChangeRef.current(p)} />;",
+      ],
+      [
+        'a debounced copy bound to a value',
+        "const send = debounce(onChange.bind(null, 'x'), 300);\n  return <Child path={fieldPathId.path} onChange={(p) => send(p)} />;",
+      ],
+      [
+        'a .call() of a copy bound to a value',
+        "const send = onChange.bind(null, 'x');\n  return <Child path={fieldPathId.path} onChange={(p) => send.call(null, p)} />;",
+      ],
+      [
+        'an .apply() of a copy bound to a value',
+        "const send = onChange.bind(null, 'x');\n  return <Child path={fieldPathId.path} onChange={(p) => send.apply(null, [p])} />;",
+      ],
+      [
         'a handler that calls a bound copy of the prop',
         'const send = onChange.bind(null);\n  return <Child path={fieldPathId.path} onChange={(v, p) => send(v, p)} />;',
       ],
@@ -1140,6 +1196,62 @@ describe('field-path', () => {
         'this.#handleChange',
       ],
       ['a bound class field a handler calls', 'send = this.props.onChange.bind(null);', '(v, p) => this.send(v, p)'],
+      ['a class field bound to a value', "send = this.props.onChange.bind(null, 'x');", '(p) => this.send(p)'],
+      [
+        'a handler the constructor sets',
+        'constructor(props) {\n    super(props);\n    this.send = (v, p) => props.onChange(v, p);\n  }',
+        'this.send',
+      ],
+      [
+        'a ref member componentDidMount gives the prop',
+        'ref = createRef();\n  componentDidMount() {\n    this.ref.current = this.props.onChange;\n  }',
+        '(v, p) => this.ref.current(v, p)',
+      ],
+      [
+        'a ref member made from the prop',
+        'ref = { current: this.props.onChange };',
+        '(v, p) => this.ref.current(v, p)',
+      ],
+      [
+        'a bound copy componentDidMount sets',
+        'componentDidMount() {\n    this.send = this.props.onChange.bind(null);\n  }\n  componentWillUnmount() {\n    this.send = null;\n  }',
+        '(v, p) => this.send(v, p)',
+      ],
+      [
+        'a placeholder field the constructor sets',
+        'send = null;\n  constructor(props) {\n    super(props);\n    this.send = props.onChange.bind(null);\n  }',
+        '(v, p) => this.send(v, p)',
+      ],
+      [
+        'a bound copy the constructor sets',
+        'send;\n  constructor(props) {\n    super(props);\n    this.send = props.onChange.bind(null);\n  }',
+        '(v, p) => this.send(v, p)',
+      ],
+      [
+        'a bound copy componentDidMount sets before another method replaces it',
+        'componentDidMount() {\n    this.send = this.props.onChange.bind(null);\n  }\n  componentWillUnmount() {\n    this.send = noop;\n  }',
+        '(v, p) => this.send(v, p)',
+      ],
+      [
+        'a bound copy the constructor sets with ??=',
+        'constructor(props) {\n    super(props);\n    this.send ??= props.onChange.bind(null);\n  }',
+        '(v, p) => this.send(v, p)',
+      ],
+      [
+        'a bound copy the constructor sets beside an object method’s own this.send',
+        'constructor(props) {\n    super(props);\n    this.send = props.onChange.bind(null);\n    this.other = { init() {\n      this.send = noop;\n    } };\n  }',
+        '(v, p) => this.send(v, p)',
+      ],
+      [
+        'a debounced copy the constructor sets',
+        'constructor(props) {\n    super(props);\n    this.send = debounce(props.onChange, 300);\n  }',
+        '(v, p) => this.send(v, p)',
+      ],
+      [
+        'a copy the constructor binds to a value after clearing it',
+        "constructor(props) {\n    super(props);\n    this.send = null;\n    this.send = props.onChange.bind(null, 'x');\n  }",
+        '(p) => this.send.call(null, p)',
+      ],
       [
         'a debounced class field taking one object',
         'send = debounce((c) => this.props.onChange(c.value, c.path), 100);',
@@ -1200,6 +1312,62 @@ describe('field-path', () => {
     it('flags it passed to a private method that calls onChange', () => {
       const source = `${utils('FieldProps')}import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  #send(value, path) {\n    this.props.onChange(value, path);\n  }\n  render() {\n    return <input onChange={(e) => this.#send(e.target.value, this.props.fieldPathId.path)} />;\n  }\n}\n`;
       expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+    });
+
+    it('flags it handed to a debounced copy of props.onChange', () => {
+      const source = `${utils('FieldProps')}function F(props: FieldProps) {\n  const send = debounce(props.onChange, 300);\n  return <input onChange={(e) => send(e.target.value, props.fieldPathId.path)} />;\n}\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+    });
+
+    it.each([
+      [
+        'a useCallback() that gives the prop one value',
+        'const send = useCallback((e) => onChange(e.target.value), [onChange]);\n  return <Child path={fieldPathId.path} onChange={send} />;',
+      ],
+      [
+        'a value memoised on the prop',
+        'const label = useMemo(format, [onChange]);\n  return <Child path={fieldPathId.path} label={label} />;',
+      ],
+      [
+        'a bound copy given one value through .apply()',
+        'const send = onChange.bind(null);\n  return <Child path={fieldPathId.path} onChange={(v) => send.apply(null, [v])} />;',
+      ],
+      [
+        'a ref that never holds the prop',
+        'const otherRef = useRef(null);\n  return <Child path={fieldPathId.path} onChange={(v, p) => otherRef.current(v, p)} />;',
+      ],
+    ])('still rewrites it beside %s', (_, body) => {
+      const { entries } = fix(
+        `${utils('FieldProps')}function F({ fieldPathId, onChange }: FieldProps) {\n  ${body}\n}\n`,
+      );
+      expect(entries).toEqual([`fixed ${SLUG}`]);
+    });
+
+    it.each([
+      [
+        'a member only an object method’s own this sets to the prop',
+        'componentDidMount() {\n    this.send = noop;\n    this.other = { init() {\n      this.send = this.props.onChange.bind(null);\n    } };\n  }\n  componentWillUnmount() {\n    this.send = noop;\n  }',
+      ],
+      [
+        'a ref member that never holds the prop',
+        'ref = createRef();\n  other = createRef();\n  componentDidMount() {\n    this.ref.current = noop;\n    this.other.current = this.props.onChange;\n  }\n  send = (v, p) => this.ref.current(v, p);',
+      ],
+      [
+        'members set from each other',
+        'componentDidMount() {\n    this.send = this.other;\n    this.send = noop;\n    this.other = this.send;\n    this.other = noop;\n  }',
+      ],
+    ])('still rewrites it beside %s', (_, members) => {
+      const { entries } = fix(
+        `${utils('FieldProps')}import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  ${members}\n  render() {\n    return <Child path={this.props.fieldPathId.path} onChange={(v, p) => this.send(v, p)} />;\n  }\n}\n`,
+      );
+      expect(entries).toEqual([`fixed ${SLUG}`]);
+    });
+
+    it('still rewrites it beside a one-value call of a bound class field', () => {
+      const { entries } = fix(
+        `${utils('FieldProps')}import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  send = this.props.onChange.bind(null);\n  render() {\n    return <Child path={this.props.fieldPathId.path} onChange={(v) => this.send(v)} />;\n  }\n}\n`,
+      );
+      expect(entries).toEqual([`fixed ${SLUG}`]);
     });
 
     it('still rewrites it beside a class member that takes one value', () => {
