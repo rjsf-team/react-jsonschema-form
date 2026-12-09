@@ -8,20 +8,30 @@ interface Disclosure {
 }
 
 const disclosures = new WeakMap<HTMLElement, Disclosure>();
+const afterExpansion = new WeakMap<HTMLElement, () => void>();
 
 export function registerItem(root: HTMLElement | null, disclosure: Disclosure) {
   if (!root) {
     return undefined;
   }
   disclosures.set(root, disclosure);
+  if (disclosure.expanded) {
+    const focus = afterExpansion.get(root);
+    afterExpansion.delete(root);
+    focus?.();
+  }
   return () => {
     disclosures.delete(root);
   };
 }
 
-/** Reveal enclosing items before focusing a field. Restore prior visibility if the field cannot take focus. */
-export function revealCollapsedItems(element: HTMLElement) {
-  const changes: ((expand: boolean) => void)[] = [];
+/** Opens enclosing items for native validation or runs a field's focus search once their content has committed. */
+export function revealCollapsedItems(
+  element: HTMLElement,
+  afterOpen?: (restore: (focused?: HTMLElement) => void) => void,
+) {
+  const changes: ((expand: boolean, focused?: HTMLElement) => void)[] = [];
+  let lastToExpand: HTMLElement | undefined;
   let hidden = false;
   for (let item: HTMLElement | null = element; item; item = item.parentElement) {
     const disclosure = disclosures.get(item);
@@ -37,9 +47,15 @@ export function revealCollapsedItems(element: HTMLElement) {
       hidden = false;
       if (needsOpening) {
         const root = item;
-        changes.push((expand) => {
+        if (!disclosure.expanded) {
+          lastToExpand = root;
+        }
+        changes.push((expand, focused) => {
           // Validation may have opened this item for a new error while the focus attempt was in progress.
-          if (!expand && !disclosure.hasErrors && disclosures.get(root)?.hasErrors) {
+          if (
+            !expand &&
+            (root.contains(focused ?? null) || (!disclosure.hasErrors && disclosures.get(root)?.hasErrors))
+          ) {
             return;
           }
           const open = expand || wasOpen;
@@ -59,7 +75,21 @@ export function revealCollapsedItems(element: HTMLElement) {
     return undefined;
   }
 
-  const update = (expand: boolean) => flushSync(() => changes.forEach((change) => change(expand)));
+  const update = (expand: boolean, focused?: HTMLElement) => changes.forEach((change) => change(expand, focused));
+  if (!afterOpen) {
+    // Native constraint validation focuses the input as soon as its invalid event returns.
+    flushSync(() => update(true));
+    return true;
+  }
+
+  const resume = () => afterOpen((focused) => update(false, focused));
+  if (lastToExpand) {
+    // Refs attach from the inside out. The outermost item sees the committed nested panels.
+    afterExpansion.set(lastToExpand, resume);
+  }
   update(true);
-  return () => update(false);
+  if (!lastToExpand) {
+    resume();
+  }
+  return true;
 }

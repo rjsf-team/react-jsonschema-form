@@ -673,7 +673,7 @@ function useItemNames<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // another field
   const namesKey = useMemo(
     () =>
-      hasButtons && path
+      path
         ? JSON.stringify(
             keyedItems.map(({ order, item }, index) => [
               index < firstNamedIndex ? null : (itemNameFrom(path.length === 0 ? item : getByPath(item, path)) ?? null),
@@ -681,7 +681,7 @@ function useItemNames<T, S extends StrictRJSFSchema, F extends FormContextType>(
             ]),
           )
         : undefined,
-    [keyedItems, path, hasButtons, firstNamedIndex],
+    [keyedItems, path, firstNamedIndex],
   );
   const { translateString } = registry;
   return useMemo(

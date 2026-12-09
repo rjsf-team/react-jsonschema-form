@@ -1538,6 +1538,187 @@ describe('ArrayField', () => {
       expect(screen.getByRole('button', { name: 'Alpha' })).toHaveAttribute('aria-expanded', 'false');
     });
 
+    it('focuses the invalid field when an effect validates a form with a custom collapse template', () => {
+      const ref = createFormRef();
+      const onError = vi.fn();
+      const report = vi.spyOn(console, 'error');
+
+      function ValidatesOnMount() {
+        useEffect(() => {
+          handleOf(ref).validateForm();
+        }, []);
+
+        return (
+          <Form
+            ref={ref}
+            schema={schema}
+            validator={validator}
+            initialFormData={['Alpha', 'B']}
+            uiSchema={uiSchema}
+            templates={{ ArrayFieldItemCollapseTemplate: ButtonPanel }}
+            focusOnFirstError
+            onError={onError}
+          />
+        );
+      }
+
+      const { container } = render(<ValidatesOnMount />);
+
+      expect(onError).toHaveBeenCalledOnce();
+      expect(input(container, 'root_0')).not.toBeVisible();
+      const invalid = input(container, 'root_1');
+      expect(invalid).toHaveFocus();
+
+      invalid.blur();
+      act(() => {
+        handleOf(ref).validateForm();
+      });
+
+      expect(invalid).toHaveFocus();
+      expect(onError).toHaveBeenCalledTimes(2);
+      expect(report.mock.calls.flat().join(' ')).not.toContain('flushSync');
+      report.mockRestore();
+    });
+
+    it('preserves focus moved by onError while a custom panel opens', async () => {
+      const { node, container } = createFormComponent({
+        schema,
+        initialFormData: ['Alpha', 'B'],
+        uiSchema,
+        templates: { ArrayFieldItemCollapseTemplate: ButtonPanel },
+        noHtml5Validate: true,
+        focusOnFirstError: true,
+        onError: () => form.focus(),
+      });
+      const form = elementOf(container, 'form', HTMLFormElement);
+      form.tabIndex = -1;
+
+      await submitForm(node, user);
+
+      expect(input(node, 'root_1')).toBeVisible();
+      expect(form).toHaveFocus();
+    });
+
+    it('respects focus moved within a shadow root while a custom panel opens', () => {
+      const ref = createFormRef();
+      const host = document.body.appendChild(document.createElement('div'));
+      const root = host.attachShadow({ mode: 'open' });
+      const container = root.appendChild(document.createElement('div'));
+      const summary = root.appendChild(document.createElement('button'));
+      const trigger = root.appendChild(document.createElement('button'));
+      const { unmount } = render(
+        <Form
+          ref={ref}
+          schema={schema}
+          validator={validator}
+          initialFormData={['B']}
+          uiSchema={uiSchema}
+          templates={{ ArrayFieldItemCollapseTemplate: ButtonPanel }}
+          focusOnFirstError
+          onError={() => summary.focus()}
+        />,
+        { container },
+      );
+
+      trigger.focus();
+      act(() => {
+        handleOf(ref).validateForm();
+      });
+
+      expect(root.activeElement).toBe(summary);
+      expect(input(container, 'root_0')).toBeVisible();
+
+      unmount();
+      host.remove();
+    });
+
+    it('honors the last focus request when two custom panels open together', () => {
+      const ref = createFormRef();
+      const { node } = createFormComponent({
+        ref,
+        schema,
+        initialFormData,
+        uiSchema,
+        templates: { ArrayFieldItemCollapseTemplate: ButtonPanel },
+      });
+
+      act(() => {
+        handleOf(ref).focusOnError({ property: '[1]', stack: '' });
+        handleOf(ref).focusOnError({ property: '[0]', stack: '' });
+      });
+
+      expect(input(node, 'root_0')).toHaveFocus();
+    });
+
+    it('restores the first panel when a named focus candidate in another panel accepts focus', () => {
+      const ref = createFormRef();
+
+      function GroupMember({ id, value }: WidgetProps) {
+        return (
+          <input
+            id={id}
+            name='root_0'
+            defaultValue={String(value)}
+            style={value === 'Alpha' ? { display: 'none' } : {}}
+          />
+        );
+      }
+
+      const { node } = createFormComponent({
+        ref,
+        schema,
+        initialFormData,
+        uiSchema: { ...uiSchema, items: { 'ui:widget': GroupMember } },
+        templates: { ArrayFieldItemCollapseTemplate: ButtonPanel },
+      });
+      const first = input(node, 'root_0');
+      vi.spyOn(first, 'focus').mockImplementation(() => {});
+
+      act(() => handleOf(ref).focusOnError({ property: '[0]', stack: '' }));
+
+      expect(first).not.toBeVisible();
+      expect(input(node, 'root_1')).toHaveFocus();
+      expect(node.querySelector('[aria-expanded]')).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('opens a collapsed panel once when its first focus candidate ignores focus', () => {
+      const ref = createFormRef();
+      const renders: boolean[] = [];
+
+      function Panel(props: ArrayFieldItemCollapseTemplateProps) {
+        useLayoutEffect(() => {
+          renders.push(props.expanded);
+        }, [props.expanded]);
+        return <ButtonPanel {...props} />;
+      }
+
+      function Choice({ id }: WidgetProps) {
+        return (
+          <span id={id}>
+            <button type='button' style={{ display: 'none' }}>
+              Hidden choice
+            </button>
+            <button type='button'>Visible choice</button>
+          </span>
+        );
+      }
+
+      const { node } = createFormComponent({
+        ref,
+        schema,
+        initialFormData: ['Alpha'],
+        uiSchema: { ...uiSchema, items: { 'ui:widget': Choice } },
+        templates: { ArrayFieldItemCollapseTemplate: Panel },
+      });
+      // A CSS-hidden button ignores focus in the browser. jsdom has no layout.
+      vi.spyOn(elementOf(node, 'button[style]', HTMLButtonElement), 'focus').mockImplementation(() => {});
+
+      act(() => handleOf(ref).focusOnError({ property: '[0]', stack: '' }));
+
+      expect(screen.getByRole('button', { name: 'Visible choice' })).toHaveFocus();
+      expect(renders).toEqual([false, true]);
+    });
+
     it('opens a custom panel for native validation', async () => {
       const { node, onSubmit } = createFormComponent({
         schema: {
@@ -4748,6 +4929,17 @@ describe('ArrayField', () => {
       expect([...node.querySelectorAll('.rjsf-array-item-copy')].map((button) => button.getAttribute('title'))).toEqual(
         ['Copy x (1)', 'Copy x (2)'],
       );
+    });
+
+    it('uses the same shared name for the collapse control and the toolbar of a tuple item', () => {
+      const { node } = createFormComponent({
+        schema: { type: 'array', items: [{ type: 'string' }], additionalItems: { type: 'string' } },
+        initialFormData: ['a', 'a'],
+        uiSchema: { 'ui:options': { itemLabel: '.', showCollapseButton: true, removable: true } },
+      });
+
+      expect([...node.querySelectorAll('summary')].map((summary) => summary.textContent)).toEqual(['a (1)', 'a (2)']);
+      expect(node.querySelector('.rjsf-array-item-remove')).toHaveAttribute('title', 'Remove a (2)');
     });
 
     it('names the additional items of a fixed-items array', () => {

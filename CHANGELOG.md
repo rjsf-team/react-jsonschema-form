@@ -9,11 +9,11 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 ## @rjsf/bootstrap3
 
-- Show an expand or collapse arrow beside each collapsible array item's label ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
+- Add `showCollapseButton` support to array items, with an expand or collapse arrow beside each item's label ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
 
 ## @rjsf/chakra-ui
 
-- Keep the array item's heading and toolbar aligned when the user expands or collapses the item ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
+- Add `showCollapseButton` support to array items, keeping each item's heading and toolbar aligned as it opens and closes ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
 
 ## @rjsf/core
 
@@ -54,11 +54,11 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 ## @rjsf/daisyui
 
-- Keep the array item's toolbar at the right edge when its collapse control is shown ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
+- Add `showCollapseButton` support to array items, keeping each item's toolbar at the right edge ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
 
 ## @rjsf/react-bootstrap
 
-- Keep the array item's heading and buttons aligned in both the expanded and collapsed states ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
+- Add `showCollapseButton` support to array items, keeping each item's heading and buttons aligned as it opens and closes ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
 
 ## @rjsf/utils
 

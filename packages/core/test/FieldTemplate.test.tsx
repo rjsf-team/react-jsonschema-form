@@ -228,6 +228,19 @@ describe('FieldTemplate', () => {
       expect(getComputedStyle(item).getPropertyValue('--rjsf-control-row')).toBe('4');
     });
 
+    it('keeps the spacing and Clear button alignment of a field inside an item disclosure', () => {
+      const { node } = createFormComponent({
+        schema: { type: 'array', items: { type: 'string' } },
+        uiSchema: { 'ui:options': { showCollapseButton: true }, items: { 'ui:allowClearTextInputs': true } },
+        initialFormData: ['Home'],
+      });
+
+      const field = node.querySelector('details[open] > .rjsf-field')!;
+      const clear = field.querySelector('button.rjsf-btn-clear')!;
+      expect(getComputedStyle(field).marginBlockEnd).toBe('0px');
+      expect(getComputedStyle(clear).justifySelf).toBe('start');
+    });
+
     it("puts an additional property's key input past the value's label and description", () => {
       const { node } = createFormComponent({
         schema: { type: 'object', additionalProperties: { type: 'string', title: 'Value', description: 'About it' } },
