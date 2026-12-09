@@ -1951,6 +1951,7 @@ describe('ArrayField', () => {
       const details = elementOf(node, 'details', HTMLDetailsElement);
       const field = input(node, 'root_0');
 
+      // Close the item before its queued toggle event reaches React.
       elementOf(details, 'summary', HTMLElement).click();
       expect(details.open).toBe(false);
 
@@ -1997,6 +1998,7 @@ describe('ArrayField', () => {
           focus.mockImplementation(() => {});
         }
 
+        // A synchronous click opens the details before the toggle handler reveals the custom panel.
         elementOf(details, 'summary', HTMLElement).click();
         expect(details.open).toBe(true);
         expect(field).not.toBeVisible();
@@ -2149,6 +2151,7 @@ describe('ArrayField', () => {
       const details = elementOf(node, 'details', HTMLDetailsElement);
       const summary = elementOf(details, 'summary', HTMLElement);
       const layout = vi.spyOn(details, 'getBoundingClientRect');
+      // Focus the summary without opening the item before validation.
       summary.focus();
 
       act(() => {

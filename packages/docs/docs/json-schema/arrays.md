@@ -359,6 +359,8 @@ An item also opens when it first receives a validation error, unless the item hi
 
 If you use `noHtml5Validate`, an invalid item you close after submitting can stay closed on the next submit. Set `focusOnFirstError={true}` to reopen the item containing the first error and focus its field.
 
+If a custom collapse template hides its fields with `hidden`, trigger native validation from a user event, such as a button click. Calling `requestSubmit()` from a layout effect or ref callback can leave the field hidden when the browser tries to focus it.
+
 Opening and closing a disclosure keeps its widgets mounted. Changing `showCollapseButton` at runtime or switching an item to a hidden widget changes its markup and remounts the affected field. The form keeps its value, but a custom widget's local state can reset.
 
 To style the default disclosure, target `.rjsf-array-item-details` and its direct `summary` child. To replace it, provide an [`ArrayFieldItemCollapseTemplate`](../advanced-customization/custom-templates.md#arrayfielditemcollapsetemplate).

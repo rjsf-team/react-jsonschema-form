@@ -119,6 +119,28 @@ describe('Bootstrap 3 markup', () => {
     expect(summary).toHaveStyle({ display: 'list-item' });
   });
 
+  it('keeps the disclosure marker stylesheet in the same shadow root as the items', () => {
+    const root = document.createElement('div').attachShadow({ mode: 'open' });
+    const container = root.appendChild(document.createElement('div'));
+    render(
+      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated package under test
+      <Form
+        schema={{ type: 'array', items: { type: 'string' } }}
+        uiSchema={{ 'ui:options': { showCollapseButton: true } }}
+        initialFormData={['Home', 'Office']}
+        validator={validator}
+      />,
+      { container },
+    );
+
+    const markerStyles = Array.from(root.querySelectorAll('style')).filter((style) =>
+      style.textContent.includes('.rjsf-bootstrap3-disclosure'),
+    );
+    expect(container.querySelectorAll('summary')).toHaveLength(2);
+    expect(markerStyles).toHaveLength(1);
+    expect(markerStyles[0]).toHaveTextContent('display: list-item');
+  });
+
   it("adds a Form's arrayItem and arrayItemToolbox classes beside the grid classes", () => {
     const schema: RJSFSchema = { type: 'array', items: { type: 'string' } };
     const { container } = render(

@@ -15,5 +15,5 @@ export function additionalPropertyRemoval(): unknown {
  */
 export const EMPTY_UI_SCHEMA: Readonly<Record<string, never>> = Object.freeze({});
 
-/** Marks an array item's disclosure so the form can reveal its fields when focusing a validation error. */
+/** CSS class for styling the disclosure root. The form uses `rootProps.ref` to reveal invalid fields. */
 export const ARRAY_ITEM_DETAILS_CLASS = 'rjsf-array-item-details';

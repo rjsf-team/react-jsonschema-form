@@ -260,7 +260,7 @@ When `hasDisclosure` is `true`, both `displayLabel` and `hasDescription` are `fa
 
 When an array enables [`showCollapseButton`](../json-schema/arrays.md#collapsing-array-items), core wraps each item's fields in a `<details>` element. A theme or form can replace that control through `templates.ArrayFieldItemCollapseTemplate`. To override it for one array, set `ui:ArrayFieldItemCollapseTemplate` on the array's `uiSchema`.
 
-This example uses a button to show or hide the fields. Spread `rootProps` on their common wrapper so validation can open the item and focus an invalid field. Keep `children` mounted while the item is closed to preserve widget state.
+This example uses a button to show or hide the fields. Spread `rootProps` on the same DOM element in both states. The form uses that element to finish focusing the invalid field after the item opens. Keep `children` mounted while the item is closed to preserve widget state.
 
 ```tsx
 import { useId } from 'react';
