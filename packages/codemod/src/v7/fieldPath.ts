@@ -1,4 +1,4 @@
-import type { ASTNode, ASTPath, CallExpression, Identifier } from 'jscodeshift';
+import type { ASTNode, ASTPath, Identifier } from 'jscodeshift';
 
 import { bindingOf, isBound, isCallOf, isFunction, isMember, nameOf, propertyOf } from './ast.ts';
 import { rangeOf } from './edits.ts';
@@ -90,6 +90,23 @@ const LIST_METHODS = new Set([
   'toSorted',
   'toSpliced',
   'with',
+]);
+
+/** A list's members that give a number, a segment or a string, never a list that could reach `onChange` */
+const SCALAR_READS = new Set([
+  'at',
+  'every',
+  'find',
+  'findIndex',
+  'findLast',
+  'findLastIndex',
+  'includes',
+  'indexOf',
+  'join',
+  'lastIndexOf',
+  'length',
+  'some',
+  'toString',
 ]);
 
 /**
@@ -540,268 +557,6 @@ export const fieldPath: Transform = {
       return undefined;
     };
     const callsPropOnChange = (call: ASTPath) => isPropOnChange(call.get('callee') as ASTPath);
-    // Members whose several `this.x = …` values are being weighed, as `this.a = this.b; this.b = this.a` would loop
-    const settling = new Set<unknown>();
-    /** The function or class member a call's callee names in this file: a declared function, or `this`'s member */
-    const localFunction = (call: ASTPath, callee: unknown): ASTPath | undefined => {
-      if (isMember(j, callee) && j.ThisExpression.check(callee.object)) {
-        const name = callee.computed ? undefined : memberName(callee.property);
-        const body = j(call).closest(j.ClassBody).paths()[0];
-        const index =
-          name === undefined
-            ? -1
-            : (body?.node.body.findIndex((item) => memberName((item as { key?: unknown }).key) === name) ?? -1);
-        const member = index === -1 ? undefined : (body?.get('body', index) as ASTPath);
-        // `null` or `undefined` holds a member's place until something sets it
-        const isPlaceholder = (value: unknown) =>
-          value == null || j.NullLiteral.check(value) || (j.Identifier.check(value) && value.name === 'undefined');
-        if (member && !(j.ClassProperty.check(member.node) && isPlaceholder(member.node.value))) {
-          return member;
-        }
-        // A member the class body gives no value, set as `this.send = …` in the constructor or another method
-        if (name === undefined || !body) {
-          return undefined;
-        }
-        // `this` is the class's only up to the first function that isn't an arrow, which must be the class's own member
-        const ownThis = (at: ASTPath) => {
-          let up = at.parent as ASTPath | null;
-          while (
-            up &&
-            !j.ClassProperty.check(up.node) &&
-            !(isFunction(j, up.node) && !j.ArrowFunctionExpression.check(up.node))
-          ) {
-            up = up.parent as ASTPath | null;
-          }
-          return up?.parent?.node === body.node;
-        };
-        const values = j(body)
-          .find(j.AssignmentExpression)
-          .filter(
-            (assigned) =>
-              STORES.has(assigned.node.operator) &&
-              isMember(j, assigned.node.left) &&
-              j.ThisExpression.check(assigned.node.left.object) &&
-              !assigned.node.left.computed &&
-              memberName(assigned.node.left.property) === name &&
-              !isPlaceholder(assigned.node.right) &&
-              ownThis(assigned),
-          )
-          .paths()
-          .map((assigned) => assigned.get('right') as ASTPath);
-        // Of several, as `componentWillUnmount()`'s `this.send = noop` after `componentDidMount()`'s bound copy, the
-        // one that reaches the prop
-        const key = values[0]?.node;
-        if (values.length < 2 || settling.has(key)) {
-          return values.at(-1);
-        }
-        settling.add(key);
-        try {
-          return values.findLast((value) => touchesOnChange(value)) ?? values.at(-1);
-        } finally {
-          settling.delete(key);
-        }
-      }
-      if (!j.Identifier.check(callee)) {
-        return undefined;
-      }
-      const declared = declarationOf(call, callee.name);
-      const { node: declaration } = declared ?? {};
-      if (j.FunctionDeclaration.check(declaration)) {
-        return declared;
-      }
-      // `useCallback((v, p) => …, [])`, or another call wrapping the function it gives, is searched whole
-      const init: unknown = j.VariableDeclarator.check(declaration) ? declaration.init : undefined;
-      return isFunction(j, init) || (j.CallExpression.check(init) && isFunction(j, init.arguments[0]))
-        ? (declared?.get('init') as ASTPath)
-        : undefined;
-    };
-    const searching = new Set<unknown>();
-    /** Whether a call hands the `onChange` prop on, as `update(onChange, v)` does */
-    const handsOnOnChange = (call: ASTPath<CallExpression>) =>
-      call.node.arguments.some((_, index) => holdsOnChange(call.get('arguments', index) as ASTPath));
-    /**
-     * Whether a value is the `onChange` prop, the props or a rest that keeps it, or an object, array or branch holding
-     * one of those, as `{ onChange }`, `[onChange]` or `{ ...props }` do; a function that calls it isn't counted
-     */
-    const holdsOnChange = (at: ASTPath, depth = 0): boolean => {
-      const { node } = at;
-      if (isCast(node)) {
-        return holdsOnChange(at.get('expression') as ASTPath, depth);
-      }
-      // `onChange.bind(null)` is a copy of the prop
-      if (j.CallExpression.check(node) && propertyOf(j, node.callee) === 'bind') {
-        return isPropOnChange(at.get('callee', 'object') as ASTPath);
-      }
-      // `const handlers = { onChange }` holds it under a name
-      const declared = j.Identifier.check(node) && depth < 4 ? declarationOf(at, node.name) : undefined;
-      // A wrapper or ref of the prop, as `debounce(onChange)` or `useRef(onChange)` give or `ref.current = onChange`
-      // sets, which touchesOnChange() follows; a function that calls it, or a call wrapping one, still isn't counted
-      const value: unknown = j.VariableDeclarator.check(declared?.node) ? declared.node.init : node;
-      const wraps =
-        (j.CallExpression.check(node) || j.VariableDeclarator.check(declared?.node)) &&
-        (value == null || (j.CallExpression.check(value) && !isFunction(j, value.arguments[0])));
-      return (
-        (wraps && touchesOnChange(at, depth)) ||
-        isPropOnChange(at) ||
-        isPropsObject(at) ||
-        isRestWithOnChange(at) ||
-        (j.VariableDeclarator.check(declared?.node) &&
-          Boolean(declared.node.init) &&
-          holdsOnChange(declared.get('init') as ASTPath, depth + 1)) ||
-        (depth < 4 && partsOf(at).some((part) => holdsOnChange(part, depth + 1)))
-      );
-    };
-    /** The values an object or array holds, or a conditional's or logical expression's possible values */
-    const partsOf = (at: ASTPath): ASTPath[] => {
-      const { node } = at;
-      const parts: ASTPath[] = [];
-      if (j.ObjectExpression.check(node)) {
-        node.properties.forEach((property, index) => {
-          // An object method is the function itself
-          const field = j.ObjectMethod.check(property) ? [] : [j.SpreadElement.check(property) ? 'argument' : 'value'];
-          parts.push(at.get('properties', index, ...field) as ASTPath);
-        });
-      } else if (j.ArrayExpression.check(node)) {
-        node.elements.forEach((element, index) =>
-          parts.push(at.get('elements', index, ...(j.SpreadElement.check(element) ? ['argument'] : [])) as ASTPath),
-        );
-      } else if (j.ConditionalExpression.check(node)) {
-        parts.push(at.get('consequent') as ASTPath, at.get('alternate') as ASTPath);
-      } else if (j.LogicalExpression.check(node)) {
-        parts.push(at.get('left') as ASTPath, at.get('right') as ASTPath);
-      }
-      return parts;
-    };
-    /** Whether a call calls what the prop's `.bind()` returns, as `onChange.bind(null)(v)` does */
-    const callsBoundOnChange = (call: ASTPath<CallExpression>) => {
-      const { callee } = call.node;
-      return (
-        j.CallExpression.check(callee) &&
-        propertyOf(j, callee.callee) === 'bind' &&
-        isPropOnChange(call.get('callee', 'callee', 'object') as ASTPath)
-      );
-    };
-    /**
-     * Whether a call `onChangeCalls()` found may pass a path on: one handing the prop on, or one giving it more than one
-     * value or a spread, past `.call()`'s and `.bind()`'s `this` and through `.apply()`'s list
-     */
-    const passesPath = (call: ASTPath<CallExpression>) => {
-      if (handsOnOnChange(call)) {
-        return true;
-      }
-      const { callee, arguments: args } = call.node;
-      const method = isOnChangeCall(call) ? undefined : propertyOf(j, callee);
-      // A spread in `this`'s place may hold the values too
-      if ((method === 'call' || method === 'apply') && j.SpreadElement.check(args[0])) {
-        return true;
-      }
-      let values: unknown[] = method === 'call' ? args.slice(1) : args;
-      if (method === 'apply') {
-        const [, list] = args;
-        if (list !== undefined && !j.ArrayExpression.check(list)) {
-          return true;
-        }
-        values = list?.elements ?? [];
-      }
-      // `const send = onChange.bind(null, value)` binds values `send(p)` and `send.call(null, p)` don't show, as a
-      // class field's or the constructor's `this.send = …` does for `this.send(p)`
-      const named: unknown = (method === 'call' || method === 'apply') && isMember(j, callee) ? callee.object : callee;
-      const member =
-        isMember(j, named) && j.ThisExpression.check(named.object) ? localFunction(call, named) : undefined;
-      let binder = j.ClassProperty.check(member?.node) ? (member?.get('value') as ASTPath) : member;
-      // `ref.current(p)` calls what `useRef()` was given
-      const held: unknown = propertyOf(j, named) === 'current' && isMember(j, named) ? named.object : named;
-      if (j.Identifier.check(held)) {
-        binder = declarationOf(call, held.name)?.get('init') as ASTPath | undefined;
-      }
-      if (callsBoundOnChange(call)) {
-        binder = call.get('callee') as ASTPath;
-      }
-      // `debounce(onChange.bind(null, value))` and `useRef(onChange.bind(null, value))` keep the values it binds
-      const wrapper: unknown = binder?.node;
-      if (j.CallExpression.check(wrapper) && propertyOf(j, wrapper.callee) !== 'bind') {
-        const index = wrapper.arguments.findIndex(
-          (arg) => j.CallExpression.check(arg) && propertyOf(j, arg.callee) === 'bind',
-        );
-        binder = index === -1 ? binder : (binder?.get('arguments', index) as ASTPath);
-      }
-      const bind: unknown = binder?.node;
-      if (
-        binder &&
-        j.CallExpression.check(bind) &&
-        propertyOf(j, bind.callee) === 'bind' &&
-        isPropOnChange(binder.get('callee', 'object') as ASTPath)
-      ) {
-        const bound = bind.arguments;
-        if (j.SpreadElement.check(bound[0])) {
-          return true;
-        }
-        values = [...bound.slice(1), ...values];
-      }
-      return values.length > 1 || j.SpreadElement.check(values[0]);
-    };
-    /**
-     * The `onChange()` calls a function makes, itself or through functions this file declares that it calls, and the
-     * calls it hands the prop on to
-     */
-    const onChangeCalls = (fn: ASTPath, depth = 0): ASTPath<CallExpression>[] => {
-      // A function that reaches itself, through a name `touchesOnChange()` follows, is searched once
-      if (searching.has(fn.node)) {
-        return [];
-      }
-      searching.add(fn.node);
-      try {
-        return j(fn)
-          .find(j.CallExpression)
-          .paths()
-          .flatMap((call) => {
-            const { callee } = call.node;
-            const forwarded = isMember(j, callee) && ['call', 'apply'].includes(propertyOf(j, callee) ?? '');
-            // `onChange.call(this, v, p)` and `onChange.apply(this, args)` call it too
-            const forwards = forwarded && isOnChangeCall(call.get('callee') as ASTPath, 'object');
-            if (forwards || isOnChangeCall(call) || callsBoundOnChange(call) || handsOnOnChange(call)) {
-              return [call];
-            }
-            // `emit.call(null, v, p)` calls `emit`
-            const target = (forwarded ? call.get('callee', 'object') : call.get('callee')) as ASTPath;
-            const next = localFunction(call, target.node);
-            // A class field or constructor value holding the prop, as `send = this.props.onChange.bind(null)`, is
-            // followed as a name below
-            const value: unknown = j.ClassProperty.check(next?.node) ? next.node.value : next?.node;
-            const holdsProp =
-              value !== undefined &&
-              !isFunction(j, value) &&
-              !(j.CallExpression.check(value) && propertyOf(j, value.callee) !== 'bind');
-            if (next !== undefined && !holdsProp) {
-              // The constructor's `this.send = debounce(props.onChange)` is searched whole, as a class field is
-              const searched = j.AssignmentExpression.check(next.parent?.node) ? (next.parent as ASTPath) : next;
-              return next.node === fn.node || depth >= 3 ? [] : onChangeCalls(searched, depth + 1);
-            }
-            // A name that holds the prop another way, as `const send = onChange.bind(null)` or `onChange || noop`
-            return !isFunction(j, target.node) && touchesOnChange(target) ? [call] : [];
-          });
-      } finally {
-        searching.delete(fn.node);
-      }
-    };
-    /** Whether a function calls `onChange()`, itself or through functions this file declares that it calls */
-    const reachesOnChange = (fn: ASTPath) => onChangeCalls(fn).length > 0;
-    /**
-     * Whether `at` is or sits inside an argument, in this function, to a function this file declares that calls
-     * `onChange()`, so may hand it on
-     */
-    const passedToLocal = (at: ASTPath) => {
-      for (let arg: ASTPath | null = at; arg?.parent && !isFunction(j, arg.node); arg = arg.parent as ASTPath) {
-        const call: unknown = arg.parent.node;
-        if (j.CallExpression.check(call) && call.arguments.includes(arg.node as never)) {
-          const fn = localFunction(arg.parent as ASTPath, call.callee);
-          if (fn && reachesOnChange(fn)) {
-            return true;
-          }
-        }
-      }
-      return false;
-    };
     /** Whether a name is the rest of a props pattern that leaves `onChange` in it */
     const isRestWithOnChange = (at: ASTPath) => {
       const rest = j.Identifier.check(at.node) ? bindingOf(j, at, at.node.name)?.parent : undefined;
@@ -814,147 +569,6 @@ export const fieldPath: Transform = {
           (item) => j.ObjectProperty.check(item) && nameOf(item.key as { name?: unknown }) === 'onChange',
         )
       );
-    };
-    /**
-     * Whether an expression is the `onChange` prop or a function that calls it: the prop, its `.call`, `.apply` or
-     * `.bind`, what `.bind()` returns or binds it into, a function that may pass on a path it is given to it, the props
-     * that hold it, or a variable or function declaration that holds one of those
-     */
-    const touchesOnChange = (at: ASTPath, depth = 0): boolean => {
-      const { node } = at;
-      if (isCast(node)) {
-        return touchesOnChange(at.get('expression') as ASTPath, depth);
-      }
-      if (isPropOnChange(at) || isPropsObject(at) || isRestWithOnChange(at)) {
-        return true;
-      }
-      // One that gives `onChange` a single value or none, as an input's `(e) => onChange(e.target.value)` does, can't
-      // pass a path on, whatever its parameters
-      if (isFunction(j, node)) {
-        return onChangeCalls(at).some(passesPath);
-      }
-      if (depth >= 4) {
-        return false;
-      }
-      if (isMember(j, node) && ['call', 'apply', 'bind'].includes(propertyOf(j, node) ?? '')) {
-        return touchesOnChange(at.get('object') as ASTPath, depth + 1);
-      }
-      // `onChangeRef.current` is the ref's, below
-      if (isMember(j, node) && propertyOf(j, node) === 'current' && j.Identifier.check(node.object)) {
-        return touchesOnChange(at.get('object') as ASTPath, depth + 1);
-      }
-      // A class's `this.ref.current`, of a ref made from the prop or given it by a `this.ref.current = …` in the class
-      const ref: unknown = isMember(j, node) && propertyOf(j, node) === 'current' ? node.object : undefined;
-      if (isMember(j, ref) && j.ThisExpression.check(ref.object) && !ref.computed) {
-        const name = memberName(ref.property);
-        const body = j(at).closest(j.ClassBody).paths()[0];
-        return (
-          touchesOnChange(at.get('object') as ASTPath, depth + 1) ||
-          (body !== undefined &&
-            j(body)
-              .find(j.AssignmentExpression)
-              .filter(({ node: { operator, left } }) => {
-                const held: unknown = isMember(j, left) && propertyOf(j, left) === 'current' ? left.object : undefined;
-                return (
-                  STORES.has(operator) &&
-                  isMember(j, held) &&
-                  j.ThisExpression.check(held.object) &&
-                  !held.computed &&
-                  memberName(held.property) === name
-                );
-              })
-              .some((assigned) => touchesOnChange(assigned.get('right') as ASTPath, depth + 1)))
-        );
-      }
-      // A class's own handler, as in `onChange={this.handleChange}`
-      if (isMember(j, node) && j.ThisExpression.check(node.object)) {
-        const member = localFunction(at, node);
-        const field: ASTPath | undefined = j.ClassProperty.check(member?.node) ? member?.get('value') : member;
-        return field !== undefined && touchesOnChange(field, depth + 1);
-      }
-      // Held in an object or array, or one of a conditional's or logical expression's possible values
-      if (partsOf(at).some((part) => touchesOnChange(part, depth + 1))) {
-        return true;
-      }
-      if (j.CallExpression.check(node)) {
-        // Another call, such as `useCallback(fn, [])`, is taken as wrapping the function it is given first, or else
-        // what it is given, as `debounce(onChange, 300)`; a hook's dependency list isn't wrapped
-        if (propertyOf(j, node.callee) !== 'bind') {
-          if (isFunction(j, node.arguments[0])) {
-            return touchesOnChange(at.get('arguments', 0) as ASTPath, depth + 1);
-          }
-          const hook = /^use[A-Z]/.test(
-            (j.Identifier.check(node.callee) ? node.callee.name : propertyOf(j, node.callee)) ?? '',
-          );
-          return node.arguments.some(
-            (arg, index) =>
-              !(hook && index > 0 && j.ArrayExpression.check(arg)) &&
-              touchesOnChange(at.get('arguments', index) as ASTPath, depth + 1),
-          );
-        }
-        return [
-          at.get('callee', 'object') as ASTPath,
-          ...node.arguments.map((_, index) => at.get('arguments', index) as ASTPath),
-        ].some((part) => touchesOnChange(part, depth + 1));
-      }
-      const declared = j.Identifier.check(node) ? declarationOf(at, node.name) : undefined;
-      const declaration: unknown = declared?.node;
-      if (j.VariableDeclarator.check(declaration)) {
-        const { id } = declaration;
-        // A ref made from the prop, as `useRef(onChange)`, or given it later, as `onChangeRef.current = onChange`, or a
-        // variable given it later, as `let send; send = onChange.bind(null)`
-        const givenLater = () =>
-          j(((declared as ASTPath).scope as { path: ASTPath }).path)
-            .find(j.AssignmentExpression)
-            .filter((assigned) => {
-              const { operator, left } = assigned.node;
-              const target: unknown = isMember(j, left) && propertyOf(j, left) === 'current' ? left.object : left;
-              return (
-                STORES.has(operator) && j.Identifier.check(target) && bindingOf(j, assigned, target.name)?.node === id
-              );
-            })
-            .some((assigned) => touchesOnChange(assigned.get('right') as ASTPath, depth + 1));
-        return (
-          (Boolean(declaration.init) && touchesOnChange((declared as ASTPath).get('init') as ASTPath, depth + 1)) ||
-          givenLater()
-        );
-      }
-      return j.FunctionDeclaration.check(declaration) && touchesOnChange(declared as ASTPath, depth + 1);
-    };
-    /**
-     * Whether `at` is or sits inside an argument, in this function, to a call that also gets the `onChange` prop or
-     * calls it another way, or inside a JSX attribute of an element another attribute or spread of which hands it on
-     */
-    const handedWithOnChange = (at: ASTPath) => {
-      for (let arg: ASTPath | null = at; arg?.parent && !isFunction(j, arg.node); arg = arg.parent as ASTPath) {
-        const holder: unknown = arg.parent.node;
-        if (j.CallExpression.check(holder) && holder.arguments.includes(arg.node as never)) {
-          const call = arg.parent as ASTPath;
-          if (
-            touchesOnChange(call.get('callee') as ASTPath) ||
-            holder.arguments.some((_, index) => touchesOnChange(call.get('arguments', index) as ASTPath))
-          ) {
-            return true;
-          }
-        }
-        const element = arg.parent.parent?.parent as ASTPath | undefined;
-        const opening: unknown = element?.node;
-        if (
-          j.JSXExpressionContainer.check(holder) &&
-          j.JSXOpeningElement.check(opening) &&
-          (opening.attributes ?? []).some(
-            (attribute, index) =>
-              (j.JSXSpreadAttribute.check(attribute) &&
-                touchesOnChange((element as ASTPath).get('attributes', index, 'argument') as ASTPath)) ||
-              (j.JSXAttribute.check(attribute) &&
-                j.JSXExpressionContainer.check(attribute.value) &&
-                touchesOnChange((element as ASTPath).get('attributes', index, 'value', 'expression') as ASTPath)),
-          )
-        ) {
-          return true;
-        }
-      }
-      return false;
     };
     /** Whether `at` sits in a variable's initialiser, in this function, and a read of that variable passes `test` */
     const storedAnd = (at: ASTPath, test: (read: ASTPath) => boolean, follow = carried) => {
@@ -981,25 +595,6 @@ export const fieldPath: Transform = {
           (read) => test(read) || (depth < 3 && readsAnd(storedIn(follow(read)) ?? [], test, follow, depth + 1)),
         ),
       );
-    /**
-     * The functions that return what `at` is part of, as `carried()` holds it or through a variable that is returned
-     */
-    const returnedBy = (at: ASTPath, depth = 0): ASTPath[] => {
-      const value = carried(at);
-      const up = value.parent as ASTPath | null;
-      const holder: unknown = up?.node;
-      if (!up) {
-        return [];
-      }
-      if (j.ReturnStatement.check(holder)) {
-        return j(up).closest(j.Function).paths().slice(0, 1) as ASTPath[];
-      }
-      if (j.ArrowFunctionExpression.check(holder) && holder.body === value.node) {
-        return [up];
-      }
-      const names = storedIn(value);
-      return names && depth < 4 ? names.flatMap(readsOfBinding).flatMap((read) => returnedBy(read, depth + 1)) : [];
-    };
     /**
      * The outermost expression that holds what `at` is as part of its value: through arrays, objects, branches, casts,
      * a list method that returns a list from it, and `concat()`'s arguments, not other calls
@@ -1037,136 +632,6 @@ export const fieldPath: Transform = {
         value = listCall ? (up.parent as ASTPath) : up;
       }
     };
-    /**
-     * Whether `at` is part of what a function inside the component returns, where that function is kept for later: one
-     * declared, a class's or object's method, stored in a variable, class field or object, given to `useMemo`,
-     * `useCallback`, `useState` or a state setter, or `useReducer()`'s `init`. Where that result goes isn't followed, so
-     * it may reach `onChange`; a read used inside the function, as in `log(fieldPathId.path)`, isn't kept
-     */
-    const inKeptFunction = (at: ASTPath) => {
-      let base: unknown = at.node;
-      while (isMember(j, base) || isCast(base)) {
-        base = isMember(j, base) ? base.object : base.expression;
-      }
-      const binding = j.Identifier.check(base) ? bindingOf(j, at, base.name) : undefined;
-      if (!binding && !j.ThisExpression.check(base)) {
-        return false;
-      }
-      // The function that declares what is read is the component's own
-      const [declaredAt] = binding ? rangeOf(binding.node) : [-1];
-      return returnedBy(at).some((fn) => {
-        const [start, end] = rangeOf(fn.node);
-        if (declaredAt >= start && declaredAt < end) {
-          return false;
-        }
-        const holder: unknown = fn.parent?.node;
-        // A class's method is kept like its field, as `getPath()` beside `getPath = () => …`, but what `render()`
-        // returns goes to React, as a function component's does
-        if (j.ClassMethod.check(fn.node)) {
-          return keyName(fn.node.key) !== 'render';
-        }
-        if (
-          j.FunctionDeclaration.check(fn.node) ||
-          j.ClassPrivateMethod.check(fn.node) ||
-          j.ObjectMethod.check(fn.node)
-        ) {
-          return true;
-        }
-        if (j.VariableDeclarator.check(holder)) {
-          return holder.init === fn.node;
-        }
-        if (j.ClassProperty.check(holder) || j.ObjectProperty.check(holder)) {
-          return holder.value === fn.node;
-        }
-        if (!j.CallExpression.check(holder)) {
-          return false;
-        }
-        // `useState(() => …)`'s initialiser is kept as the state, as `useReducer(reducer, arg, init)`'s and a setter's
-        // updater are
-        const index = holder.arguments.indexOf(fn.node as never);
-        const hook = j.Identifier.check(holder.callee) ? holder.callee.name : propertyOf(j, holder.callee);
-        return index === 0
-          ? hook === 'useMemo' ||
-              hook === 'useCallback' ||
-              hook === 'useState' ||
-              setsState(fn.parent as ASTPath<CallExpression>)
-          : index === 2 && hook === 'useReducer';
-      });
-    };
-    /** Whether a call is `useState()` or `useReducer()`, whose second element sets the state */
-    const isStateHook = (node: unknown) =>
-      j.CallExpression.check(node) &&
-      ['useState', 'useReducer'].includes(
-        (j.Identifier.check(node.callee) ? node.callee.name : propertyOf(j, node.callee)) ?? '',
-      );
-    /**
-     * Whether a call sets state: `this.setState()`, a setter or `dispatch` that `useState()` or `useReducer()` gives,
-     * destructured or read as `[1]`, or a function this file declares that calls one of those
-     */
-    const setsState = (call: ASTPath<CallExpression>, depth = 0): boolean => {
-      const { callee } = call.node;
-      if (isMember(j, callee) && j.ThisExpression.check(callee.object) && propertyOf(j, callee) === 'setState') {
-        return true;
-      }
-      const binding = j.Identifier.check(callee) ? bindingOf(j, call, callee.name) : undefined;
-      const pattern: unknown = binding?.parent?.node;
-      const declarator: unknown = binding?.parent?.parent?.node;
-      if (
-        j.ArrayPattern.check(pattern) &&
-        pattern.elements[1] === binding?.node &&
-        j.VariableDeclarator.check(declarator) &&
-        isStateHook(declarator.init)
-      ) {
-        return true;
-      }
-      // `const setPath = state[1]`, after `const state = useState([])`
-      const init: unknown =
-        j.VariableDeclarator.check(pattern) && pattern.id === binding?.node ? pattern.init : undefined;
-      if (
-        isMember(j, init) &&
-        init.computed &&
-        j.NumericLiteral.check(init.property) &&
-        init.property.value === 1 &&
-        j.Identifier.check(init.object)
-      ) {
-        const held: unknown = declarationOf(binding as ASTPath, init.object.name)?.node;
-        if (j.VariableDeclarator.check(held) && isStateHook(held.init)) {
-          return true;
-        }
-      }
-      const fn = depth < 3 ? localFunction(call, callee) : undefined;
-      return (
-        fn !== undefined &&
-        j(fn)
-          .find(j.CallExpression)
-          .paths()
-          .some((inner) => inner.node !== call.node && setsState(inner, depth + 1))
-      );
-    };
-    /**
-     * Whether what `at` is part of is kept where its reads aren't followed: on a member, as `ref.current = …`,
-     * `this.x = …` or a class field keep it, or in state, through `setState()` or a `useState()` setter
-     */
-    const keptAside = (at: ASTPath): boolean => {
-      const value = carried(at);
-      const up = value.parent as ASTPath | null;
-      const holder: unknown = up?.node;
-      if (j.AssignmentExpression.check(holder) && holder.right === value.node) {
-        return isMember(j, holder.left) || keptAside(up as ASTPath);
-      }
-      if (j.ClassProperty.check(holder) && holder.value === value.node) {
-        return true;
-      }
-      // `[ref.current = …] = []`
-      if (j.AssignmentPattern.check(holder) && holder.right === value.node) {
-        return isMember(j, holder.left);
-      }
-      return (
-        j.CallExpression.check(holder) &&
-        holder.arguments.includes(value.node as never) &&
-        setsState(up as ASTPath<CallExpression>)
-      );
-    };
     /** Whether a list is written into, as `list[0] = x` or `list.push(x)` do */
     const writesInto = (list: ASTPath) => {
       const member = list.parent as ASTPath | null;
@@ -1199,8 +664,105 @@ export const fieldPath: Transform = {
         (j.UnaryExpression.check(assigned) && assigned.operator === 'delete')
       );
     };
-    /** What a read of `fieldPathId` at `ref` becomes, from how it is used in a component of `kind` */
-    const useOf = (ref: ASTPath, kind: Kind | undefined): Use => {
+    // Whether each component `hasOnChange()` has weighed has `onChange`, by its function or class
+    const withOnChange = new Map<unknown, boolean>();
+    /**
+     * Whether a component has its `onChange` prop: it reads it, under any name, or uses its props, or a rest that keeps
+     * `onChange`, other than to read a member, store them in a variable, whose own reads count, pass them to `super()`
+     * or list them as a dependency
+     */
+    const hasOnChange = (owner: ASTPath) => {
+      const known = withOnChange.get(owner.node);
+      if (known !== undefined) {
+        return known;
+      }
+      const whole = (at: ASTPath) => {
+        let value = at;
+        while (value.parent && isCast(value.parent.node)) {
+          value = value.parent as ASTPath;
+        }
+        const up: unknown = value.parent?.node;
+        // Stored where its reads count above: a name `isPropsObject()` follows, or a pattern of props, which a rest's
+        // `const { onChange: send } = rest` isn't
+        const id =
+          j.VariableDeclarator.check(up) && up.init === value.node
+            ? ((value.parent as ASTPath).get('id') as ASTPath)
+            : undefined;
+        return !(
+          // `props[key]` may read `onChange`
+          (isMember(j, up) && up.object === value.node && propertyOf(j, up) !== undefined) ||
+          (id && (j.Identifier.check(id.node) ? isPropsObject(id) : isPropsPattern(id))) ||
+          (j.CallExpression.check(up) && j.Super.check(up.callee)) ||
+          isHookDep(value)
+        );
+      };
+      const isClass = j.ClassDeclaration.check(owner.node) || j.ClassExpression.check(owner.node);
+      const base: unknown = isClass ? (owner.node as { superClass?: unknown }).superClass : undefined;
+      const found =
+        // A base other than React's may call `this.props.onChange` in a method the class calls, as `this.emit(1, path)`
+        (isClass &&
+          !['Component', 'PureComponent'].includes(
+            (j.Identifier.check(base) ? base.name : propertyOf(j, base)) ?? '',
+          )) ||
+        j(owner)
+          .find(j.Identifier, { type: 'Identifier' })
+          .some(
+            (name) =>
+              !isKey(name) &&
+              (isPropOnChange(name) ||
+                (bindingOf(j, name, name.node.name)?.node !== name.node &&
+                  (isPropsObject(name) || isRestWithOnChange(name)) &&
+                  whole(name))),
+          ) ||
+        j(owner)
+          .find(j.MemberExpression)
+          .some((member) => isPropOnChange(member) || (isPropsObject(member) && whole(member))) ||
+        // A class handing on `this`, as `helper(this)`, `send.bind(this)` or `const self = this`, hands on its props; its
+        // own member's `this.x.bind(this)` and `const { props } = this`, whose reads count above, don't;
+        // `const { props: { onChange } } = this` does
+        ((j.ClassDeclaration.check(owner.node) || j.ClassExpression.check(owner.node)) &&
+          j(owner)
+            .find(j.ThisExpression)
+            .some(({ node, parent }) => {
+              const up: unknown = parent?.node;
+              const bound: unknown =
+                j.CallExpression.check(up) && isMember(j, up.callee) ? up.callee.object : undefined;
+              return !(
+                (isMember(j, up) && up.object === node) ||
+                (j.CallExpression.check(up) &&
+                  propertyOf(j, up.callee) === 'bind' &&
+                  isMember(j, bound) &&
+                  j.ThisExpression.check(bound.object)) ||
+                (j.VariableDeclarator.check(up) &&
+                  j.ObjectPattern.check(up.id) &&
+                  up.id.properties.every((item) => j.ObjectProperty.check(item) && j.Identifier.check(item.value)))
+              );
+            })) ||
+        // A lifecycle method's props, as `componentDidUpdate(prev)`'s or `getDerivedStateFromProps({ onChange })`'s,
+        // aren't `this.props`
+        ((j.ClassDeclaration.check(owner.node) || j.ClassExpression.check(owner.node)) &&
+          j(owner)
+            .find(j.Identifier, { type: 'Identifier', name: 'onChange' })
+            .some(({ node, parent }) => {
+              const up: unknown = parent?.node;
+              return isMember(j, up)
+                ? up.property === node && !up.computed && !j.ThisExpression.check(up.object)
+                : j.ObjectProperty.check(up) && up.key === node && j.ObjectPattern.check(parent?.parent?.node);
+            })) ||
+        // `arguments` may be the props, and a computed key of a props pattern may name `onChange`
+        j(owner)
+          .find(j.Identifier, { type: 'Identifier', name: 'arguments' })
+          .some((name) => !isKey(name) && !bindingOf(j, name, 'arguments')) ||
+        j(owner)
+          .find(j.ObjectProperty, { computed: true })
+          .some(
+            (property) => j.ObjectPattern.check(property.parent?.node) && isPropsPattern(property.parent as ASTPath),
+          );
+      withOnChange.set(owner.node, found);
+      return found;
+    };
+    /** What a read of `fieldPathId` at `ref` becomes, from how it is used in a component of `kind` whose props `owner` has */
+    const useOf = (ref: ASTPath, kind: Kind | undefined, owner: ASTPath | undefined): Use => {
       const parent: unknown = ref.parent?.node;
       if (isMember(j, parent) && parent.object === ref.node) {
         const property = propertyOf(j, parent);
@@ -1238,31 +800,30 @@ export const fieldPath: Transform = {
           if (pathArg?.node === parent) {
             return { target: parent, to: 'fieldPath' };
           }
-          if (
-            pathArg ||
-            storedAnd(ref.parent as ASTPath, (read) => onChangePathArg(read) !== undefined || passedToLocal(read))
-          ) {
+          if (pathArg || storedAnd(list, (read) => onChangePathArg(read) !== undefined)) {
             return { note: '`onChange` takes a `FieldPath` string; build it with `toFieldPath(segment, fieldPath)`' };
           }
-          if (passedToLocal(ref.parent as ASTPath)) {
+          // v6's list kept its identity between renders, but `fieldPathToList()` gives a new one each time, so a hook
+          // listing it would run on every render
+          if (readsAnd(storedIn(carried(list)) ?? [], isHookDep)) {
             return {
-              note: 'passed to a function that may hand it to `onChange`, which takes the `fieldPath` string, not a list',
+              note: 'stored in a variable a hook’s dependency list names, where `fieldPathToList(fieldPath)` would be new each render; list `fieldPath` instead',
             };
           }
-          if (handedWithOnChange(ref.parent as ASTPath) || storedAnd(ref.parent as ASTPath, handedWithOnChange)) {
+          // Where a list goes once built isn't followed: any route to `onChange` would be one more shape to trace. A read
+          // that isn't a list, as `.length`, `.join('.')` or an index, can't take it there
+          const read: unknown = list.parent?.node;
+          // A computed key called, as `path[name](1)`, may name a method that gives a list
+          const called: unknown = list.parent?.parent?.node;
+          const scalar =
+            isMember(j, read) &&
+            read.object === list.node &&
+            (read.computed
+              ? !j.StringLiteral.check(read.property) && !(j.CallExpression.check(called) && called.callee === read)
+              : SCALAR_READS.has(propertyOf(j, read) ?? ''));
+          if (!scalar && (!owner || hasOnChange(owner))) {
             return {
-              note: 'handed on with the `onChange` prop, which may get it and takes the `fieldPath` string, not a list',
-            };
-          }
-          // Only a variable holding the list itself, not one holding its `.join()` or `.length`
-          if (keptAside(list) || readsAnd(storedIn(carried(list)) ?? [], keptAside)) {
-            return {
-              note: 'kept on a member or in state, where it may reach `onChange`, which takes the `fieldPath` string, not a list',
-            };
-          }
-          if (inKeptFunction(ref.parent as ASTPath)) {
-            return {
-              note: 'returned by a function whose result is kept and may reach `onChange`, which takes the `fieldPath` string, not a list',
+              note: 'in a component that has `onChange`, which takes the `fieldPath` string, not a list; pass `fieldPath` where the list reaches `onChange`, and `fieldPathToList(fieldPath)` elsewhere',
             };
           }
           const listImport: unknown = importedList ? bindingOf(j, ref, importedList)?.parent?.node : undefined;
@@ -1430,7 +991,7 @@ export const fieldPath: Transform = {
         isDefault ||
         (j.AssignmentExpression.check(holder) && STORES.has(holder.operator) && holder.right === value.node)
       ) {
-        // `[a] = …` stores in `a`; `a.b = …` in a member, which `keptAside()` covers
+        // `[a] = …` stores in `a`; `a.b = …` in a member, which isn't followed
         const left = (up as ASTPath).get('left') as ASTPath;
         // `[a = fallback] = …` reads `fallback`, rather than storing in it
         const inDefault = (name: ASTPath) => {
@@ -1516,7 +1077,7 @@ export const fieldPath: Transform = {
                 inHookOf(path, read),
             )
             .forEach((read) => {
-              const use = useOf(read, propsKind(object));
+              const use = useOf(read, propsKind(object), propsOwner(object));
               if ('to' in use) {
                 used.add(use.to);
               } else {
@@ -1541,7 +1102,7 @@ export const fieldPath: Transform = {
           report({ slug: SLUG, status: 'fixed', node });
           return;
         }
-        const use = isProps(object) ? useOf(path, propsKind(object)) : { note: NOT_PROPS };
+        const use = isProps(object) ? useOf(path, propsKind(object), propsOwner(object)) : { note: NOT_PROPS };
         if ('note' in use) {
           flag(node, use.note);
         } else {
@@ -1590,10 +1151,11 @@ export const fieldPath: Transform = {
           (ref) => ref.node !== value && !inChildFieldPathId(ref) && bindingOf(j, ref, value.name)?.node === value,
         )
         .paths();
-      const kind = propsKind(pattern);
+      const owner = propsOwner(pattern);
+      const kind = owner ? ownKind(owner) : undefined;
       // A hook's dependency list takes the props `fieldPathId` stood for, rather than the names the other reads take
       const depRefs = refs.filter(isHookDep);
-      const reads = refs.filter((ref) => !depRefs.includes(ref)).map((ref) => ({ ref, use: useOf(ref, kind) }));
+      const reads = refs.filter((ref) => !depRefs.includes(ref)).map((ref) => ({ ref, use: useOf(ref, kind, owner) }));
       const depsAt = depRefs.map((ref) => {
         const used = reads.flatMap(({ ref: read, use }) => ('to' in use && inHookOf(ref, read) ? [use.to] : []));
         return { ref, deps: depsOf(kind, new Set(used)) };
