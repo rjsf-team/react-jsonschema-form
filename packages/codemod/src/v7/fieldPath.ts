@@ -491,18 +491,21 @@ export const fieldPath: Transform = {
 
     /**
      * The props a callee is the `onChange` prop of: read from props, destructured from them under any name, or held in a
-     * variable set from one, rather than a class method, a helper's parameter, an import or another object's `onChange`
+     * variable set from one, rather than a class method, a helper's parameter, an import or another object's `onChange`.
+     * `sure` leaves out what may be something else: a name assigned to after its declaration, and a default of the prop,
+     * which a caller may override
      */
-    const propOnChangeHolder = (callee: ASTPath, depth = 0): ASTPath | undefined => {
+    const propOnChangeHolder = (callee: ASTPath, depth = 0, sure = false): ASTPath | undefined => {
       const { node } = callee;
       if (isCast(node)) {
-        return propOnChangeHolder(callee.get('expression') as ASTPath, depth);
+        return propOnChangeHolder(callee.get('expression') as ASTPath, depth, sure);
       }
       if (isMember(j, node)) {
         const object = callee.get('object') as ASTPath;
+        const objectBinding = j.Identifier.check(object.node) ? bindingOf(j, object, object.node.name) : undefined;
         // `rest.onChange`, the rest of a props pattern
-        const rest = j.Identifier.check(object.node) ? bindingOf(j, object, object.node.name)?.parent : undefined;
-        if (propertyOf(j, node) !== 'onChange') {
+        const rest = objectBinding?.parent;
+        if (propertyOf(j, node) !== 'onChange' || (sure && swapped(object))) {
           return undefined;
         }
         if (isPropsObject(object)) {
@@ -513,12 +516,15 @@ export const fieldPath: Transform = {
           : undefined;
       }
       const binding = j.Identifier.check(node) && depth < 4 ? bindingOf(j, callee, node.name) : undefined;
+      if (sure && binding && isReassigned(binding)) {
+        return undefined;
+      }
       // `{ onChange = noop }` puts the name in a default
       const value = binding && paramOf(binding);
       const property = value?.parent as ASTPath | undefined;
       // A default of the prop, as `(c, cb = onChange) => cb(…)` or `({ cb = onChange }) => cb(…)` give
       const fallback =
-        value !== undefined && value !== binding
+        value !== undefined && value !== binding && !sure
           ? propOnChangeHolder(value.get('right') as ASTPath, depth + 1)
           : undefined;
       if (j.ObjectProperty.check(property?.node) && property.node.value === value?.node) {
@@ -539,8 +545,48 @@ export const fieldPath: Transform = {
         j.VariableDeclarator.check(declarator.node) &&
         declarator.node.id === binding?.node &&
         Boolean(declarator.node.init)
-        ? propOnChangeHolder(declarator.get('init') as ASTPath, depth + 1)
+        ? propOnChangeHolder(declarator.get('init') as ASTPath, depth + 1, sure)
         : undefined;
+    };
+    /** Whether the file assigns to the name `binding` declares, or to its `onChange`, anywhere but in its declaration */
+    const isReassigned = (binding: ASTPath) => {
+      const { name } = binding.node as { name: string };
+      return root
+        .find(j.Identifier, { name })
+        .paths()
+        .some((at) => {
+          const member = at.parent as ASTPath;
+          const { node } = member;
+          const written =
+            isWritten(at) ||
+            (isMember(j, node) &&
+              node.object === at.node &&
+              // A computed key, as `rest[key] = …`, may be `onChange`
+              (node.computed
+                ? !j.Literal.check(node.property) || (node.property as { value?: unknown }).value === 'onChange'
+                : propertyOf(j, node) === 'onChange') &&
+              isWritten(member));
+          return at.node !== binding.node && written && bindingOf(j, at, name)?.node === binding.node;
+        });
+    };
+    /** Whether a name, or one it is set from, is reassigned, as `props = { ...props, onChange }` before a read */
+    const swapped = (at: ASTPath, depth = 0): boolean => {
+      const { node } = at;
+      if (isCast(node)) {
+        return swapped(at.get('expression') as ASTPath, depth);
+      }
+      const binding = j.Identifier.check(node) && depth < 4 ? bindingOf(j, at, node.name) : undefined;
+      if (!binding) {
+        return false;
+      }
+      const declarator = binding.parent as ASTPath;
+      return (
+        isReassigned(binding) ||
+        (j.VariableDeclarator.check(declarator.node) &&
+          declarator.node.id === binding.node &&
+          Boolean(declarator.node.init) &&
+          swapped(declarator.get('init') as ASTPath, depth + 1))
+      );
     };
     const isPropOnChange = (callee: ASTPath) => propOnChangeHolder(callee) !== undefined;
     /** Whether a call's `callee`, or the member of it `field` names, is `onChange` */
@@ -553,13 +599,31 @@ export const fieldPath: Transform = {
     const onChangePathArg = (at: ASTPath): ASTPath | undefined => {
       for (let arg: ASTPath | null = at; arg?.parent; arg = arg.parent as ASTPath | null) {
         const call: unknown = arg.parent.node;
-        if (j.CallExpression.check(call) && call.arguments[1] === arg.node && isOnChangeCall(arg.parent as ASTPath)) {
+        // After a spread, as `onChange(...args, p)`, the second written argument may land anywhere
+        if (
+          j.CallExpression.check(call) &&
+          call.arguments[1] === arg.node &&
+          !j.SpreadElement.check(call.arguments[0]) &&
+          isOnChangeCall(arg.parent as ASTPath)
+        ) {
           return arg;
         }
       }
       return undefined;
     };
-    const callsPropOnChange = (call: ASTPath) => isPropOnChange(call.get('callee') as ASTPath);
+    const callsPropOnChange = (call: ASTPath) => {
+      const holder = propOnChangeHolder(call.get('callee') as ASTPath, 0, true);
+      // A pattern destructures what its initialiser holds when it runs, which may no longer be the props
+      const declarator = holder?.parent as ASTPath | undefined;
+      return (
+        holder !== undefined &&
+        !(
+          j.VariableDeclarator.check(declarator?.node) &&
+          declarator.node.id === holder.node &&
+          swapped(declarator.get('init') as ASTPath)
+        )
+      );
+    };
     /** Whether `at` sits in a variable's initialiser, in this function, and a read of that variable passes `test` */
     const storedAnd = (at: ASTPath, test: (read: ASTPath) => boolean, follow = carried) => {
       for (let node: ASTPath | null = at; node?.parent && !isFunction(j, node.node); node = node.parent as ASTPath) {
@@ -634,7 +698,7 @@ export const fieldPath: Transform = {
         (j.CallExpression.check(call) && call.callee === member.node && MUTATORS.has(propertyOf(j, member.node) ?? ''))
       );
     };
-    /** Whether a member is written to: assigned, updated or deleted */
+    /** Whether a member or name is written to: assigned, updated or deleted */
     const isWritten = (member: ASTPath) => {
       const { node } = member;
       const assigned: unknown = member.parent?.node;
@@ -727,6 +791,12 @@ export const fieldPath: Transform = {
           if (!scalar) {
             return {
               note: '`.path` is a list, which `fieldPath` isn’t; pass `fieldPath` where it reaches `onChange`, a hook or a child, and use `fieldPathToList(fieldPath)` where a list is read',
+            };
+          }
+          // `fieldPathId?.path` gave undefined without one, where `fieldPathToList()` throws without a `fieldPath`
+          if ((parent as { optional?: boolean }).optional) {
+            return {
+              note: '`.path` read through `?.`; `fieldPathToList(fieldPath)` throws without a `fieldPath`, so keep the guard',
             };
           }
           const listImport = importedList ? bindingOf(j, ref, importedList)?.parent : undefined;

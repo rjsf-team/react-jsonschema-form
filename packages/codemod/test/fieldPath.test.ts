@@ -384,6 +384,14 @@ describe('field-path', () => {
     expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
   });
 
+  it.each([
+    ['from props', "const F = (props: FieldProps) => props.fieldPathId?.path.join('.');"],
+    ['destructured', 'const F = ({ fieldPathId }: FieldProps) => fieldPathId?.path.length;'],
+  ])('flags a list read through ?., which fieldPathToList() would throw on: %s', (_, body) => {
+    const source = `${utils('FieldProps')}${body}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
   it('pulls only fieldPath out beside a rest element in a FieldTemplate, which v6 already gave id, and flags one that reads id', () => {
     const { output } = fix(
       `${utils('FieldTemplateProps')}const T = ({ fieldPathId, children, ...rest }: FieldTemplateProps) => <Wrap {...rest} onBlur={() => rest.onChange(1, fieldPathId.path)}>{children}</Wrap>;\n`,
@@ -465,6 +473,86 @@ describe('field-path', () => {
     ],
   ])('flags .path in %s', (_, source) => {
     expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it.each([
+    [
+      'the prop’s name assigned to',
+      "function F({ fieldPathId, onChange }: FieldProps) {\n  onChange = (v, p) => store.set(p.join('/'), v);\n  return <input onChange={(e) => onChange(e.target.value, fieldPathId.path)} />;\n}",
+    ],
+    [
+      'a copy of the prop assigned to in an effect',
+      "function F({ fieldPathId, onChange }: FieldProps) {\n  let send = onChange;\n  useEffect(() => {\n    send = (v, p) => onChange(v, [...p, 'x']);\n  });\n  return <input onChange={(e) => send(e.target.value, fieldPathId.path)} />;\n}",
+    ],
+    [
+      'a name read from props, then assigned to',
+      'function F(props: FieldProps) {\n  let onChange = props.onChange;\n  if (props.readonly) onChange = noop;\n  return onChange(1, props.fieldPathId.path);\n}',
+    ],
+    [
+      'a name destructured with let, then logically assigned to',
+      'function F(props: FieldProps) {\n  let { fieldPathId, onChange } = props;\n  onChange ||= noop;\n  return onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a name destructured from this.props, then assigned by a destructure',
+      "import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  render() {\n    let { onChange } = this.props;\n    ({ onChange } = overrides);\n    return onChange(1, this.props.fieldPathId.path);\n  }\n}",
+    ],
+    [
+      'props assigned to before their onChange is called',
+      'function F(props: FieldProps) {\n  props = { ...props, onChange: (v, p) => store.set(p, v) };\n  return props.onChange(1, props.fieldPathId.path);\n}',
+    ],
+    [
+      'props assigned to before onChange is destructured from them',
+      'function F(props: FieldProps) {\n  props = { ...props, onChange: (v, p) => store.set(p, v) };\n  const { fieldPathId, onChange } = props;\n  return onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a copy of props assigned to',
+      'function F(props: FieldProps) {\n  props = { ...props, onChange: (v, p) => store.set(p, v) };\n  const p = props;\n  return p.onChange(1, p.fieldPathId.path);\n}',
+    ],
+    [
+      'a rest whose onChange is assigned to',
+      'function F({ fieldPathId, ...rest }: FieldProps) {\n  rest.onChange = (v, p) => store.set(p, v);\n  return rest.onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a rest whose onChange is assigned to under a quoted key',
+      "function F({ fieldPathId, ...rest }: FieldProps) {\n  rest['onChange'] = (v, p) => store.set(p, v);\n  return rest.onChange(1, fieldPathId.path);\n}",
+    ],
+    [
+      'a rest assigned to under a computed key',
+      'function F({ fieldPathId, ...rest }: FieldProps) {\n  rest[key] = (v, p) => store.set(p, v);\n  return rest.onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a destructured parameter defaulting to the prop',
+      'function F({ fieldPathId, onChange }: FieldProps) {\n  return <Child onChange={({ value, cb = onChange }) => cb(value, fieldPathId.path)} />;\n}',
+    ],
+    [
+      'a parameter defaulting to the prop',
+      'function F({ fieldPathId, onChange }: FieldProps) {\n  return <Child onChange={(value, cb = onChange) => cb(value, fieldPathId.path)} />;\n}',
+    ],
+  ])('flags .path given to an onChange that may not be the prop: %s', (_, body) => {
+    const source = `${utils('FieldProps')}${body}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it('flags .path written second to onChange after a spread, where it may land anywhere', () => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId, onChange }: FieldProps) {\n  return onChange(...args, fieldPathId.path);\n}\n`;
+    const { output, entries } = fix(source);
+    expect(output).toBe(source);
+    expect(entries).toContain(`flagged ${SLUG}`);
+  });
+
+  it('rewrites .path given to the prop when only another function’s onChange is assigned to', () => {
+    const source = `${utils('FieldProps')}const g = () => {\n  let onChange;\n  onChange = 1;\n};\nfunction F({ fieldPathId, onChange }: FieldProps) {\n  return onChange(1, fieldPathId.path);\n}\n`;
+    expect(fix(source)).toEqual({
+      output: source
+        .replace('{ fieldPathId, onChange }', '{ fieldPath, onChange }')
+        .replace('fieldPathId.path', 'fieldPath'),
+      entries: [`fixed ${SLUG}`],
+    });
+  });
+
+  it('still traces a reassigned prop for the errors a field raises', () => {
+    const source = `${utils('FieldProps')}function F({ onChange }: FieldProps) {\n  if (x) onChange = noop;\n  return onChange(1, undefined, { __errors: ['bad'] });\n}\n`;
+    expect(fix(source).entries).toContain(RAISED);
   });
 
   it('takes only the first parameter as the props of a function typed in another', () => {
