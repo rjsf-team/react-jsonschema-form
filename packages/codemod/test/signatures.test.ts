@@ -263,6 +263,26 @@ describe('signatures', () => {
     });
   });
 
+  describe('a select of constants read through a selector', () => {
+    const CONSTANT = 'possible select-of-object-constants-stores-the-constant';
+
+    it.each([
+      ['optionsList()', utils('optionsList'), 'optionsList(schema, uiSchema);', [CONSTANT]],
+      ['resolveDefaultWidget()', utils('resolveDefaultWidget'), 'resolveDefaultWidget(props);', [CONSTANT]],
+      ['an aliased import', "import { optionsList as list } from '@rjsf/utils';\n", 'list(schema);', [CONSTANT]],
+      [
+        'a function of the same name from elsewhere',
+        "import { optionsList } from './options';\n",
+        'optionsList(schema);',
+        [],
+      ],
+    ])('reports a call of %s as possible', (_, head, call, expected) => {
+      const { output, entries } = fix(`${head}${call}\n`);
+      expect(output).toBe(`${head}${call}\n`);
+      expect(entries).toEqual(expected);
+    });
+  });
+
   describe('omitExtraData() without a fieldState', () => {
     const OMIT = 'possible omit-extra-data-picks-the-option-a-field-shows';
 

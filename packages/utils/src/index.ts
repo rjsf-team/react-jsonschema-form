@@ -70,6 +70,7 @@ import getGroupLabelling from './getGroupLabelling.ts';
 import getInheritedOptionUiSchema from './getInheritedOptionUiSchema.ts';
 import getItemUiSchemaForItem from './getItemUiSchemaForItem.ts';
 import getLabelId from './getLabelId.ts';
+import getListedOptions from './getListedOptions.ts';
 import getOptionSelectorSchema from './getOptionSelectorSchema.ts';
 import getOptionSelectorValue from './getOptionSelectorValue.ts';
 import getOptionUiSchema, { selectOptionUiSchema, withoutFieldOptions } from './getOptionUiSchema.ts';
@@ -229,6 +230,7 @@ import type { WidgetAriaPropsInput } from './widgetAriaProps.ts';
 import widgetDrawsLabel from './widgetDrawsLabel.ts';
 import widgetDrawsLabelText from './widgetDrawsLabelText.ts';
 import { rootSchemaIdOf, withRootIdRefPrefix } from './withIdRefPrefix.ts';
+import withOptionSelectorSchema from './withOptionSelectorSchema.ts';
 
 export type * from './types.ts';
 export { TranslatableString } from './enums.ts';
@@ -459,6 +461,7 @@ export {
   getItemUiSchemaForItem,
   getItemsUiSchemaKey,
   getLabelId,
+  getListedOptions,
   getMatchingPatternProperties,
   getOptionalDataControlsType,
   getOptionSelectorSchema,
@@ -591,6 +594,7 @@ export {
   widgetAriaProps,
   widgetDrawsLabel,
   widgetDrawsLabelText,
+  withOptionSelectorSchema,
   withoutFieldOptions,
   withRootIdRefPrefix,
   rootSchemaIdOf,

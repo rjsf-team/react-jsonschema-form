@@ -1560,6 +1560,26 @@ A widget that draws its own label draws it under this id, so the label and the `
 
 - string: The id of the field's label
 
+### getListedOptions\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+
+Reads the constant options of `base` and whether each is listed: whether `written`, resolved with that option as its value, still offers it.
+A select offers each option the branch its own value takes allows, rather than those of the branch the current value takes.
+It lists every option the validator accepts, except an object or array option a `const` holding an ajv `$data` reference names, which it reads as a literal constant.
+It reads only `const`, `enum`, `not`, an `anyOf`/`oneOf` of constants, a lone `$ref` and a `false` branch, so an option another keyword, such as `pattern` or `minLength`, or a `const` holding a `$data` reference rejects is still listed.
+Build `uiSchema` as core's select does, since `optionsList()` reads each option's entry by its position: resolve the field's uiSchema with [`resolveUiSchema()`](#resolveuischemat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype), order its option entries against `base` with [`renderedOptionsUiSchema()`](#renderedoptionsuischemat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype), then merge the `ui:definitions` entries of the options `resolveUiSchema()` didn't reach with [`mergeOptionDefinitions()`](#mergeoptiondefinitionst--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype).
+An option that isn't listed can still be the value the field holds, so keep offering the option of any value the field holds, as core's select does, so the user can see and change it.
+
+#### Parameters
+
+- written: S - The schema as written, before its conditions are resolved for any value
+- base: S - `written` resolved with no data, or without its `if`, which the options are read from
+- uiSchema: UiSchema&lt;T, S, F> - The uiSchema labelling the options, its entries ordered against `base`
+- schemaUtils: Pick&lt;SchemaUtilsType&lt;T, S, F>, 'getRootSchema' | 'retrieveSchema'> - The `SchemaUtils` that resolves `written` for each option's value
+
+#### Returns
+
+- \{ option: EnumOptionsType&lt;S>, listed: boolean }[] | undefined: Each option with whether it is listed, or `undefined` when `base` offers no constants
+
 ### getMatchingPatternProperties\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the subset of a schema's `patternProperties` specifications whose patterns match the given `key`.
@@ -2900,12 +2920,13 @@ If `ui:enumOrder` is provided, the options will be reordered accordingly.
 
 If the schema has a `oneOf` or `anyOf` (`anyOf` wins when it has both, as it does in `isSelect()`), then the value is the list of either:
 
-- The `const` values from the schema if present, except for an option that declares the property a selector names. When the options aren't all constants and there is no selector, there is no list and `undefined` is returned
-- If the schema has a discriminator (or the uiSchema a `ui:optionsSchemaSelector`), the value of that property, read from every option when they aren't all constants, and otherwise from each constant option that declares it: its `default`, else its `const`, else the only entry of its `enum`
+- The `const` values from the schema when its options are all constants, including an option that declares the property a selector names. When the options aren't all constants and there is no selector, there is no list and `undefined` is returned
+- If the schema has a discriminator (or the uiSchema a `ui:optionsSchemaSelector`) and its options aren't all constants, the value of that property in each option: its `default`, else its `const`, else the only entry of its `enum`
 
-Options that are all constants are reordered by `ui:enumOrder` as `enum` values are, unless any of them is read through a discriminator or `ui:optionsSchemaSelector`.
+Options that are all constants are reordered by `ui:enumOrder` as `enum` values are, and leave out an option whose `const` is an ajv `$data` reference, unless any of them is read through a discriminator or `ui:optionsSchemaSelector`.
+An ajv `$data` `enum` lists nothing, so its `anyOf`/`oneOf` is read instead.
 
-An option is labelled with the first of its names. One with no name is labelled by `fallbackLabel`, or with its value (as JSON for an object or array) when there is no `fallbackLabel` or it returns `undefined`, where an option of a list of constants whose selector property has no value is labelled by its constant instead:
+An option is labelled with the first of its names. One with no name is labelled by `fallbackLabel`, or with its value (as JSON for an object or array) when there is no `fallbackLabel` or it returns `undefined`, where a constant option read through a selector is labelled with the value of its selector property instead, when that has one:
 
 - An `enum` value's name is its non-empty `ui:enumNames` entry in the `uiSchema`
 - A `oneOf`/`anyOf` option's name is the `ui:title` of its entry in `uiSchema.anyOf`/`uiSchema.oneOf`, then the `title` of its selector property when there is one, then its own `title`. An empty title is kept as the label
@@ -2914,7 +2935,7 @@ An option is labelled with the first of its names. One with no name is labelled 
 
 - schema: S - The schema from which to extract the options list
 - [uiSchema]: UiSchema&lt;T, S, F> - The optional uiSchema from which to get alternate labels for the options
-- [fallbackLabel]: (value: unknown) => string | undefined - Labels an option that has no name. It is called once for each such option, before `ui:enumOrder` drops any, and for no other option. It is called with the value the option is labelled with when it returns `undefined`: the option's value, or its constant where it is an option of a list of constants whose selector property has no value
+- [fallbackLabel]: (value: unknown) => string | undefined - Labels an option that has no name. It is called once for each such option, before `ui:enumOrder` drops any, and for no other option. It is called with the option's value
 
 #### Returns
 
@@ -3153,7 +3174,7 @@ An app that swaps schemas at runtime needs it for the same reason the playground
 
 Computes the widget name a field falls back to when no `ui:widget` is specified, along with the `enumOptions` (if any) that back a `select`-like fallback.
 The default is `select` when `schema` has enumerable options, the schema's `format` when a widget is registered for it under that name or as an alias of the type the schema resolves to, or `text` otherwise.
-A select's constants written as `$ref`s are listed from the retrieved schema, which holds them resolved.
+A select's constants written as `$ref`s are listed from the retrieved schema, which holds them resolved, and a selector property written as a `$ref` is retrieved, so the option is labelled by the `title` it names.
 
 #### Parameters
 
@@ -3910,6 +3931,21 @@ A label holding only a required field's `*` would name the control "star", so a 
 #### Returns
 
 - boolean: True when the widget draws a label with text
+
+### withOptionSelectorSchema\<S extends StrictRJSFSchema = RJSFSchema>()
+
+Returns the `option` with its selector property read as [getOptionSelectorSchema()](#getoptionselectorschemas-extends-strictrjsfschema--rjsfschema) reads it, so a selector written as a `$ref` is retrieved.
+`optionsList()` has no root schema to retrieve one with, so an option passed through this first is labelled by the `title` its selector names.
+
+#### Parameters
+
+- option: S - The option, retrieved
+- selectorField: string - The name of the selector property
+- retrieve: (selector: S) => S - Retrieves a selector written as a `$ref`
+
+#### Returns
+
+- S: The option, with its selector retrieved, or the option itself where its selector is written in place or it declares none
 
 ### withoutFieldOptions\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 

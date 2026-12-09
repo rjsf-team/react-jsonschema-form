@@ -1124,6 +1124,40 @@ describe('StringField', () => {
         expectToHaveBeenCalledWithFormData(onSubmit, { k: 'b' }, true);
       },
     );
+    it('labels an option by the title its selector written as a $ref names (#6109)', async () => {
+      const schema: RJSFSchema = {
+        definitions: { A: { const: 'a', title: 'TA' } },
+        discriminator: { propertyName: 'k' },
+        oneOf: [
+          { const: { k: 'a' }, properties: { k: { $ref: '#/definitions/A' } } },
+          { const: { k: 'b' }, properties: { k: { const: 'b' } } },
+        ],
+      };
+      const { node, onSubmit } = createFormComponent({ schema });
+      expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['', 'TA', 'b']);
+
+      await user.selectOptions(screen.getByRole('combobox'), 'TA');
+      await submitForm(node, user);
+      expectToHaveBeenCalledWithFormData(onSubmit, { k: 'a' }, true);
+    });
+    it("drops saved data its discriminator names an option of, which is no option's constant (#6109)", async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          p: {
+            discriminator: { propertyName: 'k' },
+            oneOf: [
+              { title: 'A', const: { k: 'a' }, properties: { k: { const: 'a' } } },
+              { title: 'B', const: { k: 'b' }, properties: { k: { const: 'b' } } },
+            ],
+          },
+        },
+      };
+      const { node, onSubmit } = createFormComponent({ schema, formData: { p: { k: 'a', x: 1 } } });
+
+      await submitForm(node, user);
+      expectToHaveBeenCalledWithFormData(onSubmit, {}, true);
+    });
     describe('of constants beside an if/then/else on its own value (#6087)', () => {
       const offered = () =>
         screen
