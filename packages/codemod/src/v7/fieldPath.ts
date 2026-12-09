@@ -109,6 +109,9 @@ const SCALAR_READS = new Set([
   'toString',
 ]);
 
+/** Of those, the ones that hand the list itself to their callback, as its third argument */
+const CALLBACK_READS = new Set(['every', 'find', 'findIndex', 'findLast', 'findLastIndex', 'some']);
+
 /**
  * What a read of `fieldPathId` becomes: the node to replace and the name it becomes, through `fieldPathToList()` where
  * v6's list is read as one, or the reason it can't
@@ -557,19 +560,6 @@ export const fieldPath: Transform = {
       return undefined;
     };
     const callsPropOnChange = (call: ASTPath) => isPropOnChange(call.get('callee') as ASTPath);
-    /** Whether a name is the rest of a props pattern that leaves `onChange` in it */
-    const isRestWithOnChange = (at: ASTPath) => {
-      const rest = j.Identifier.check(at.node) ? bindingOf(j, at, at.node.name)?.parent : undefined;
-      const pattern = rest?.parent as ASTPath | undefined;
-      return (
-        j.RestElement.check(rest?.node) &&
-        j.ObjectPattern.check(pattern?.node) &&
-        isPropsPattern(pattern) &&
-        !pattern.node.properties.some(
-          (item) => j.ObjectProperty.check(item) && nameOf(item.key as { name?: unknown }) === 'onChange',
-        )
-      );
-    };
     /** Whether `at` sits in a variable's initialiser, in this function, and a read of that variable passes `test` */
     const storedAnd = (at: ASTPath, test: (read: ASTPath) => boolean, follow = carried) => {
       for (let node: ASTPath | null = at; node?.parent && !isFunction(j, node.node); node = node.parent as ASTPath) {
@@ -664,105 +654,8 @@ export const fieldPath: Transform = {
         (j.UnaryExpression.check(assigned) && assigned.operator === 'delete')
       );
     };
-    // Whether each component `hasOnChange()` has weighed has `onChange`, by its function or class
-    const withOnChange = new Map<unknown, boolean>();
-    /**
-     * Whether a component has its `onChange` prop: it reads it, under any name, or uses its props, or a rest that keeps
-     * `onChange`, other than to read a member, store them in a variable, whose own reads count, pass them to `super()`
-     * or list them as a dependency
-     */
-    const hasOnChange = (owner: ASTPath) => {
-      const known = withOnChange.get(owner.node);
-      if (known !== undefined) {
-        return known;
-      }
-      const whole = (at: ASTPath) => {
-        let value = at;
-        while (value.parent && isCast(value.parent.node)) {
-          value = value.parent as ASTPath;
-        }
-        const up: unknown = value.parent?.node;
-        // Stored where its reads count above: a name `isPropsObject()` follows, or a pattern of props, which a rest's
-        // `const { onChange: send } = rest` isn't
-        const id =
-          j.VariableDeclarator.check(up) && up.init === value.node
-            ? ((value.parent as ASTPath).get('id') as ASTPath)
-            : undefined;
-        return !(
-          // `props[key]` may read `onChange`
-          (isMember(j, up) && up.object === value.node && propertyOf(j, up) !== undefined) ||
-          (id && (j.Identifier.check(id.node) ? isPropsObject(id) : isPropsPattern(id))) ||
-          (j.CallExpression.check(up) && j.Super.check(up.callee)) ||
-          isHookDep(value)
-        );
-      };
-      const isClass = j.ClassDeclaration.check(owner.node) || j.ClassExpression.check(owner.node);
-      const base: unknown = isClass ? (owner.node as { superClass?: unknown }).superClass : undefined;
-      const found =
-        // A base other than React's may call `this.props.onChange` in a method the class calls, as `this.emit(1, path)`
-        (isClass &&
-          !['Component', 'PureComponent'].includes(
-            (j.Identifier.check(base) ? base.name : propertyOf(j, base)) ?? '',
-          )) ||
-        j(owner)
-          .find(j.Identifier, { type: 'Identifier' })
-          .some(
-            (name) =>
-              !isKey(name) &&
-              (isPropOnChange(name) ||
-                (bindingOf(j, name, name.node.name)?.node !== name.node &&
-                  (isPropsObject(name) || isRestWithOnChange(name)) &&
-                  whole(name))),
-          ) ||
-        j(owner)
-          .find(j.MemberExpression)
-          .some((member) => isPropOnChange(member) || (isPropsObject(member) && whole(member))) ||
-        // A class handing on `this`, as `helper(this)`, `send.bind(this)` or `const self = this`, hands on its props; its
-        // own member's `this.x.bind(this)` and `const { props } = this`, whose reads count above, don't;
-        // `const { props: { onChange } } = this` does
-        ((j.ClassDeclaration.check(owner.node) || j.ClassExpression.check(owner.node)) &&
-          j(owner)
-            .find(j.ThisExpression)
-            .some(({ node, parent }) => {
-              const up: unknown = parent?.node;
-              const bound: unknown =
-                j.CallExpression.check(up) && isMember(j, up.callee) ? up.callee.object : undefined;
-              return !(
-                (isMember(j, up) && up.object === node) ||
-                (j.CallExpression.check(up) &&
-                  propertyOf(j, up.callee) === 'bind' &&
-                  isMember(j, bound) &&
-                  j.ThisExpression.check(bound.object)) ||
-                (j.VariableDeclarator.check(up) &&
-                  j.ObjectPattern.check(up.id) &&
-                  up.id.properties.every((item) => j.ObjectProperty.check(item) && j.Identifier.check(item.value)))
-              );
-            })) ||
-        // A lifecycle method's props, as `componentDidUpdate(prev)`'s or `getDerivedStateFromProps({ onChange })`'s,
-        // aren't `this.props`
-        ((j.ClassDeclaration.check(owner.node) || j.ClassExpression.check(owner.node)) &&
-          j(owner)
-            .find(j.Identifier, { type: 'Identifier', name: 'onChange' })
-            .some(({ node, parent }) => {
-              const up: unknown = parent?.node;
-              return isMember(j, up)
-                ? up.property === node && !up.computed && !j.ThisExpression.check(up.object)
-                : j.ObjectProperty.check(up) && up.key === node && j.ObjectPattern.check(parent?.parent?.node);
-            })) ||
-        // `arguments` may be the props, and a computed key of a props pattern may name `onChange`
-        j(owner)
-          .find(j.Identifier, { type: 'Identifier', name: 'arguments' })
-          .some((name) => !isKey(name) && !bindingOf(j, name, 'arguments')) ||
-        j(owner)
-          .find(j.ObjectProperty, { computed: true })
-          .some(
-            (property) => j.ObjectPattern.check(property.parent?.node) && isPropsPattern(property.parent as ASTPath),
-          );
-      withOnChange.set(owner.node, found);
-      return found;
-    };
-    /** What a read of `fieldPathId` at `ref` becomes, from how it is used in a component of `kind` whose props `owner` has */
-    const useOf = (ref: ASTPath, kind: Kind | undefined, owner: ASTPath | undefined): Use => {
+    /** What a read of `fieldPathId` at `ref` becomes, from how it is used in a component of `kind` */
+    const useOf = (ref: ASTPath, kind: Kind | undefined): Use => {
       const parent: unknown = ref.parent?.node;
       if (isMember(j, parent) && parent.object === ref.node) {
         const property = propertyOf(j, parent);
@@ -810,24 +703,38 @@ export const fieldPath: Transform = {
               note: 'stored in a variable a hook’s dependency list names, where `fieldPathToList(fieldPath)` would be new each render; list `fieldPath` instead',
             };
           }
-          // Where a list goes once built isn't followed: any route to `onChange` would be one more shape to trace. A read
-          // that isn't a list, as `.length`, `.join('.')` or an index, can't take it there
+          // Where a list goes once built isn't followed: it may reach `onChange` under another name, or a hook or child
+          // that wants v6's stable identity, which `fieldPathToList()` doesn't keep. Only a read that isn't a list, as
+          // `.length`, `.join('.')` or an index, can't take it anywhere
           const read: unknown = list.parent?.node;
-          // A computed key called, as `path[name](1)`, may name a method that gives a list
           const called: unknown = list.parent?.parent?.node;
+          const call = j.CallExpression.check(called) && called.callee === read ? called : undefined;
+          const method = isMember(j, read) && !read.computed ? (propertyOf(j, read) ?? '') : '';
+          const callback: unknown = call?.arguments[0];
           const scalar =
             isMember(j, read) &&
             read.object === list.node &&
+            // A computed key called, as `path[name](1)`, may name a method that gives a list
             (read.computed
-              ? !j.StringLiteral.check(read.property) && !(j.CallExpression.check(called) && called.callee === read)
-              : SCALAR_READS.has(propertyOf(j, read) ?? ''));
-          if (!scalar && (!owner || hasOnChange(owner))) {
+              ? !j.StringLiteral.check(read.property) && !call
+              : SCALAR_READS.has(method) &&
+                (!CALLBACK_READS.has(method) ||
+                  ((j.ArrowFunctionExpression.check(callback) ||
+                    (j.FunctionExpression.check(callback) &&
+                      j(callback).find(j.Identifier, { name: 'arguments' }).size() === 0)) &&
+                    callback.params.length < 3 &&
+                    !callback.params.some((param) => j.RestElement.check(param)))));
+          if (!scalar) {
             return {
-              note: 'in a component that has `onChange`, which takes the `fieldPath` string, not a list; pass `fieldPath` where the list reaches `onChange`, and `fieldPathToList(fieldPath)` elsewhere',
+              note: '`.path` is a list, which `fieldPath` isn’t; pass `fieldPath` where it reaches `onChange`, a hook or a child, and use `fieldPathToList(fieldPath)` where a list is read',
             };
           }
-          const listImport: unknown = importedList ? bindingOf(j, ref, importedList)?.parent?.node : undefined;
-          return listName && (!importedList || j.ImportSpecifier.check(listImport))
+          const listImport = importedList ? bindingOf(j, ref, importedList)?.parent : undefined;
+          // A type-only import can't be called
+          const typeOnly = [listImport?.node, listImport?.parent?.node].some(
+            (node) => (node as { importKind?: unknown } | undefined)?.importKind === 'type',
+          );
+          return listName && (!importedList || (j.ImportSpecifier.check(listImport?.node) && !typeOnly))
             ? { target: parent, to: 'fieldPath', list: true }
             : { note: '`.path` is a list, which `fieldPath` isn’t; use `fieldPathToList(fieldPath)` from @rjsf/utils' };
         }
@@ -1077,7 +984,7 @@ export const fieldPath: Transform = {
                 inHookOf(path, read),
             )
             .forEach((read) => {
-              const use = useOf(read, propsKind(object), propsOwner(object));
+              const use = useOf(read, propsKind(object));
               if ('to' in use) {
                 used.add(use.to);
               } else {
@@ -1102,7 +1009,7 @@ export const fieldPath: Transform = {
           report({ slug: SLUG, status: 'fixed', node });
           return;
         }
-        const use = isProps(object) ? useOf(path, propsKind(object), propsOwner(object)) : { note: NOT_PROPS };
+        const use = isProps(object) ? useOf(path, propsKind(object)) : { note: NOT_PROPS };
         if ('note' in use) {
           flag(node, use.note);
         } else {
@@ -1151,11 +1058,10 @@ export const fieldPath: Transform = {
           (ref) => ref.node !== value && !inChildFieldPathId(ref) && bindingOf(j, ref, value.name)?.node === value,
         )
         .paths();
-      const owner = propsOwner(pattern);
-      const kind = owner ? ownKind(owner) : undefined;
+      const kind = propsKind(pattern);
       // A hook's dependency list takes the props `fieldPathId` stood for, rather than the names the other reads take
       const depRefs = refs.filter(isHookDep);
-      const reads = refs.filter((ref) => !depRefs.includes(ref)).map((ref) => ({ ref, use: useOf(ref, kind, owner) }));
+      const reads = refs.filter((ref) => !depRefs.includes(ref)).map((ref) => ({ ref, use: useOf(ref, kind) }));
       const depsAt = depRefs.map((ref) => {
         const used = reads.flatMap(({ ref: read, use }) => ('to' in use && inHookOf(ref, read) ? [use.to] : []));
         return { ref, deps: depsOf(kind, new Set(used)) };

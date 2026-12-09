@@ -37,8 +37,8 @@ describe('field-path', () => {
       ],
       [
         'a class over FieldTemplateProps',
-        `${utils('FieldTemplateProps')}import { Component } from 'react';\nclass T extends Component<FieldTemplateProps> {\n  render() {\n    return <label htmlFor={this.props.fieldPathId.$id}>{this.props.fieldPathId.path}</label>;\n  }\n}\n`,
-        `${utils('fieldPathToList', 'FieldTemplateProps')}import { Component } from 'react';\nclass T extends Component<FieldTemplateProps> {\n  render() {\n    return <label htmlFor={this.props.id}>{fieldPathToList(this.props.fieldPath)}</label>;\n  }\n}\n`,
+        `${utils('FieldTemplateProps')}import { Component } from 'react';\nclass T extends Component<FieldTemplateProps> {\n  render() {\n    return <label htmlFor={this.props.fieldPathId.$id}>{this.props.fieldPathId.path.join('.')}</label>;\n  }\n}\n`,
+        `${utils('fieldPathToList', 'FieldTemplateProps')}import { Component } from 'react';\nclass T extends Component<FieldTemplateProps> {\n  render() {\n    return <label htmlFor={this.props.id}>{fieldPathToList(this.props.fieldPath).join('.')}</label>;\n  }\n}\n`,
       ],
       [
         'an untyped function registered under fields',
@@ -314,14 +314,14 @@ describe('field-path', () => {
       'in its constructor',
       '  constructor(props) {\n    super(props);\n    this.depth = props.fieldPathId.path.length;\n  }',
     ],
-    ['taken from this', '  render() {\n    const { props } = this;\n    return props.fieldPathId.path;\n  }'],
+    ['taken from this', '  render() {\n    const { props } = this;\n    return props.fieldPathId.path.length;\n  }'],
     [
       'taken from this in its constructor',
       '  constructor(p) {\n    super(p);\n    const { props } = this;\n    this.depth = props.fieldPathId.path.length;\n  }',
     ],
     [
       'cast from this.props',
-      '  render() {\n    const props = this.props as FieldProps;\n    return props.fieldPathId.path;\n  }',
+      '  render() {\n    const props = this.props as FieldProps;\n    return props.fieldPathId.path.length;\n  }',
     ],
   ])('gives a field class’s props %s the class’s kind', (_, body) => {
     const source = `${utils('FieldProps')}class F extends Component<FieldProps> {\n${body}\n}\n`;
@@ -333,14 +333,12 @@ describe('field-path', () => {
     });
   });
 
-  it('reads .path as a list through fieldPathToList() in a component without onChange', () => {
-    const { output, entries } = fix(
-      `${utils('FieldProps')}function F({ fieldPathId }: FieldProps) {\n  return [fieldPathId.path.length, fieldPathId.path[0], [...fieldPathId.path, 'x']];\n}\n`,
-    );
-    expect(output).toBe(
-      `${utils('fieldPathToList', 'FieldProps')}function F({ fieldPath }: FieldProps) {\n  return [fieldPathToList(fieldPath).length, fieldPathToList(fieldPath)[0], [...fieldPathToList(fieldPath), 'x']];\n}\n`,
-    );
-    expect(entries).toEqual(Array(3).fill(`fixed ${SLUG}`));
+  it('rewrites a .path read that isn’t a list and flags one that is in a component without onChange', () => {
+    const source = `${utils('FieldProps')}function F(props: FieldProps) {\n  return [props.fieldPathId.path.length, props.fieldPathId.path[0], [...props.fieldPathId.path, 'x']];\n}\n`;
+    expect(fix(source)).toEqual({
+      output: `${utils('fieldPathToList', 'FieldProps')}function F(props: FieldProps) {\n  return [fieldPathToList(props.fieldPath).length, fieldPathToList(props.fieldPath)[0], [...props.fieldPathId.path, 'x']];\n}\n`,
+      entries: [`fixed ${SLUG}`, `fixed ${SLUG}`, `flagged ${SLUG}`],
+    });
   });
 
   it('flags a .path that stays a list in a component with onChange, anywhere but onChange’s second argument', () => {
@@ -371,10 +369,18 @@ describe('field-path', () => {
   it('uses fieldPathToList where it is imported, and flags a list read where it can’t be added', () => {
     expect(
       fix(
-        `${utils('FieldProps', 'fieldPathToList as toList')}const F = (props: FieldProps) => props.fieldPathId.path;\n`,
+        `${utils('FieldProps', 'fieldPathToList as toList')}const F = (props: FieldProps) => props.fieldPathId.path.length;\n`,
       ).output,
-    ).toContain('=> toList(props.fieldPath);');
-    const source = `${CORE}const F = (props) => props.fieldPathId.path;\n<Form fields={{ f: F }} />;\n`;
+    ).toContain('=> toList(props.fieldPath).length;');
+    const source = `${CORE}const F = (props) => props.fieldPathId.path.length;\n<Form fields={{ f: F }} />;\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it.each([
+    ['a type-only import', "import type { fieldPathToList as toList } from '@rjsf/utils';\n"],
+    ['a type-only specifier', "import { type fieldPathToList as toList } from '@rjsf/utils';\n"],
+  ])('flags a list read where fieldPathToList comes in %s, which can’t be called', (_, line) => {
+    const source = `${utils('FieldProps')}${line}const F = (props: FieldProps) => props.fieldPathId.path.length;\n`;
     expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
   });
 
@@ -552,9 +558,9 @@ describe('field-path', () => {
     expect(fix(source).output).toContain(`${callee}(e.target.value, ${read.replace('fieldPathId.path', 'fieldPath')})`);
   });
 
-  it('rewrites .path passed to a function the file declares that doesn’t call onChange', () => {
+  it('flags .path passed to a function the file declares, even one that doesn’t call onChange', () => {
     const source = `${utils('FieldProps')}function F({ fieldPathId }: FieldProps) {\n  const label = (p) => p.join('.');\n  return label(fieldPathId.path);\n}\n`;
-    expect(fix(source).output).toContain('return label(fieldPathToList(fieldPath));');
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
   });
 
   it('flags .path passed to a function the file declares, which may hand it to onChange', () => {
@@ -613,7 +619,7 @@ describe('field-path', () => {
   });
 
   it('uses a FieldTemplate’s own id where an inner id shadows it only beside a read that becomes fieldPath', () => {
-    const source = `${utils('FieldTemplateProps')}const T = ({ id, fieldPathId }: FieldTemplateProps) => <i a={fieldPathId.$id} b={((id) => fieldPathId.path)(1)} />;\n`;
+    const source = `${utils('FieldTemplateProps')}const T = ({ id, fieldPathId }: FieldTemplateProps) => <i a={fieldPathId.$id} b={((id) => fieldPathId.path.length)(1)} />;\n`;
     expect(fix(source).entries).toEqual([`fixed ${SLUG}`, `fixed ${SLUG}`]);
   });
 
@@ -627,14 +633,59 @@ describe('field-path', () => {
     expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
   });
 
-  it('rewrites .path stored in a variable that is only read', () => {
-    const source = `${utils('FieldProps')}function F({ fieldPathId }: FieldProps) {\n  const p = fieldPathId.path;\n  return p.slice(1);\n}\n`;
-    expect(fix(source).output).toContain('const p = fieldPathToList(fieldPath);');
+  it.each([
+    ['stored in a variable', "const p = fieldPathId.path;\n  return p.join('.');"],
+    ['chained through a list method', "return fieldPathId.path.slice(1).join('.');"],
+    ['mapped to elements', 'return fieldPathId.path.map((s) => <span key={s}>{s}</span>);'],
+    ['rendered as text', 'return <i>{fieldPathId.path}</i>;'],
+  ])('flags .path %s, where what becomes of the list isn’t followed', (_, body) => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId }: FieldProps) {\n  ${body}\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
   });
 
-  it('rewrites a .path call that doesn’t change the list', () => {
-    const source = `${utils('FieldProps')}function F({ fieldPathId }: FieldProps) {\n  return fieldPathId.path.slice(1);\n}\n`;
-    expect(fix(source).output).toContain('return fieldPathToList(fieldPath).slice(1);');
+  it.each([
+    [
+      'a callback prop under another name',
+      'function F({ fieldPathId, onPath }: FieldProps) {\n  return <input onBlur={(e) => onPath(e.target.value, fieldPathId.path)} />;\n}',
+    ],
+    [
+      'a context value',
+      'function F({ fieldPathId }: FieldProps) {\n  const { report } = useContext(ItemCtx);\n  return <input onChange={(e) => report(e.target.value, fieldPathId.path)} />;\n}',
+    ],
+    [
+      'a FieldTemplate’s children’s onChange',
+      'function T({ fieldPathId, children }: FieldTemplateProps) {\n  const send = children.props.onChange;\n  return <input onBlur={(e) => send(e.target.value, fieldPathId.path)} />;\n}',
+    ],
+    [
+      'a custom hook, which may depend on its identity',
+      'function T({ fieldPathId, children }: FieldTemplateProps) {\n  useRegisterField(fieldPathId.path);\n  return children;\n}',
+    ],
+    [
+      'a child, which may depend on its identity',
+      'function T({ fieldPathId, children }: FieldTemplateProps) {\n  return <Toc path={fieldPathId.path}>{children}</Toc>;\n}',
+    ],
+  ])('flags .path handed to %s in a component without onChange', (_, body) => {
+    const source = `${utils('FieldProps', 'FieldTemplateProps')}${body}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it.each([
+    ['a callback that may take the list as its third parameter', '.some((_, i, all) => onChange(1, all))'],
+    ['a callback with a rest parameter', '.every((...args) => check(args))'],
+    ['a function expression that reads its arguments', '.find(function (s) {\n    return check(arguments);\n  })'],
+    ['a callback given by name', '.findIndex(check)'],
+  ])('flags .path read through %s', (_, call) => {
+    const source = `${utils('FieldProps')}function F({ fieldPathId, onChange }: FieldProps) {\n  return fieldPathId.path${call};\n}\n`;
+    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
+  });
+
+  it('rewrites .path read through a callback that can’t take the list', () => {
+    const source = `${utils('FieldProps')}function F(props: FieldProps) {\n  return [props.fieldPathId.path.some((s, i) => s === i), props.fieldPathId.path.find(function (s) {\n    return s;\n  })];\n}\n`;
+    expect(fix(source).output).toBe(
+      source
+        .replace('{ FieldProps }', '{ fieldPathToList, FieldProps }')
+        .replaceAll('props.fieldPathId.path', 'fieldPathToList(props.fieldPath)'),
+    );
   });
 
   it('flags a plain class’s constructor argument, which isn’t a component’s props', () => {
@@ -759,85 +810,6 @@ describe('field-path', () => {
   it('flags .path in a component with onChange, even beside a handler that takes only a value', () => {
     const source = `${utils('FieldProps')}function F({ fieldPathId, onChange }: FieldProps) {\n  return <Crumbs items={fieldPathId.path} onChange={(e) => onChange(e.target.value)} />;\n}\n`;
     expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
-  });
-
-  it.each([
-    ['names onChange only to destructure it', 'function F({ fieldPathId, onChange: change }: FieldProps) {'],
-    ['spreads its props', 'function F(props: FieldProps) {\n  const { fieldPathId } = props;\n  log({ ...props });'],
-    ['spreads a rest that keeps onChange', 'function F({ fieldPathId, ...rest }: FieldProps) {\n  log({ ...rest });'],
-    ['hands its props on', 'function F(props: FieldProps) {\n  const { fieldPathId } = props;\n  log(props);'],
-    [
-      'reads a computed prop',
-      "function F(props: FieldProps) {\n  const { fieldPathId } = props;\n  const send = props['onChange'];",
-    ],
-    [
-      'destructures onChange from a rest',
-      'function F({ fieldPathId, ...rest }: FieldProps) {\n  const { onChange: send } = rest;',
-    ],
-    [
-      'reads its arguments',
-      'function F(props: FieldProps) {\n  const { fieldPathId } = props;\n  const send = arguments[0].onChange;',
-    ],
-    ['destructures a computed prop', 'function F({ fieldPathId, [key]: send }: FieldProps) {'],
-  ])('flags .path in a component that %s', (_, head) => {
-    const source = `${utils('FieldProps')}${head}\n  return <Crumbs items={fieldPathId.path} />;\n}\n`;
-    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
-  });
-
-  it.each([
-    [
-      'only reads other props',
-      'function F(props: FieldProps) {\n  const { fieldPathId } = props;\n  log(props.schema);',
-    ],
-    [
-      'lists its props as a dependency',
-      'function F(props: FieldProps) {\n  const { fieldPathId } = props;\n  useEffect(log, [props]);',
-    ],
-    [
-      'spreads a rest without onChange in it',
-      'function F({ fieldPathId, onBlur, ...rest }: FieldProps) {\n  log({ ...rest.schema });',
-    ],
-  ])('rewrites .path in a component that %s', (_, head) => {
-    const { entries } = fix(`${utils('FieldProps')}${head}\n  return <Crumbs items={fieldPathId.path} />;\n}\n`);
-    expect(entries).toEqual([`fixed ${SLUG}`]);
-  });
-
-  it.each([
-    ['hands this on', "return <Child self={this} path={[...this.props.fieldPathId.path, 'x']} />;"],
-    [
-      'binds a function outside it to this',
-      "const s = send.bind(this);\n    return <Child onClick={() => s([...this.props.fieldPathId.path, 'x'])} />;",
-    ],
-    [
-      'destructures onChange from this.props nested',
-      "const { props: { onChange: send } } = this;\n    return <Child path={[...this.props.fieldPathId.path, 'x']} />;",
-    ],
-  ])('flags .path in a class that %s', (_, body) => {
-    const source = `${utils('FieldProps')}import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  render() {\n    ${body}\n  }\n}\n`;
-    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
-  });
-
-  it.each([
-    [
-      'getDerivedStateFromProps',
-      'static getDerivedStateFromProps({ onChange }) {\n    return { send: onChange };\n  }',
-    ],
-    ['componentDidUpdate', 'componentDidUpdate(prev) {\n    this.send = prev.onChange;\n  }'],
-  ])('flags .path in a class whose %s reads onChange', (_, member) => {
-    const source = `${utils('FieldProps')}import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  ${member}\n  render() {\n    return <Child path={this.props.fieldPathId.path} />;\n  }\n}\n`;
-    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
-  });
-
-  it('flags .path in a class over a base other than React’s, whose methods may call onChange', () => {
-    const source = `${utils('FieldProps')}import { Base } from './base';\nclass F extends Base<FieldProps> {\n  render() {\n    return <Child onClick={() => this.emit(1, [...this.props.fieldPathId.path, 'x'])} />;\n  }\n}\n`;
-    expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
-  });
-
-  it('rewrites .path in a class that only passes its props to super()', () => {
-    const { entries } = fix(
-      `${utils('FieldProps')}import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  constructor(props) {\n    super(props);\n  }\n  render() {\n    return <Crumbs items={this.props.fieldPathId.path} />;\n  }\n}\n`,
-    );
-    expect(entries).toEqual([`fixed ${SLUG}`]);
   });
 
   it.each([
@@ -1551,18 +1523,9 @@ describe('field-path', () => {
       expect(entries).toEqual([`flagged ${SLUG}`]);
     });
 
-    it('still rewrites it in a class without onChange, beside members set from each other', () => {
-      const { entries } = fix(
-        `${utils('FieldProps')}import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  componentDidMount() {\n    this.send = this.other;\n    this.send = noop;\n    this.other = this.send;\n    this.other = noop;\n  }\n  render() {\n    return <Child path={this.props.fieldPathId.path} onChange={(v, p) => this.send(v, p)} />;\n  }\n}\n`,
-      );
-      expect(entries).toEqual([`fixed ${SLUG}`]);
-    });
-
-    it('still rewrites it given to another prop the component destructures', () => {
-      const { entries } = fix(
-        `${utils('FieldProps')}function F({ fieldPathId, renderPath }: FieldProps) {\n  return renderPath(fieldPathId.path);\n}\n`,
-      );
-      expect(entries).toEqual([`fixed ${SLUG}`]);
+    it('flags it given to another prop the component destructures, which may call onChange', () => {
+      const source = `${utils('FieldProps')}function F({ fieldPathId, renderPath }: FieldProps) {\n  return renderPath(fieldPathId.path);\n}\n`;
+      expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
     });
 
     it.each([
@@ -1690,13 +1653,6 @@ describe('field-path', () => {
         'joined into a variable kept on a ref',
         "const labelRef = useRef('');\n  const label = fieldPathId.path.join('.');\n  labelRef.current = label;",
       ],
-      [
-        'beside a destructuring default that is kept on a ref',
-        'const labelRef = useRef([]);\n  let a;\n  const fallback = [];\n  [a = fallback] = [fieldPathId.path];\n  labelRef.current = fallback;',
-      ],
-      ['given to a setter useState() doesn’t give', 'const [setPath] = useCustom();\n  setPath(fieldPathId.path);'],
-      ['given to a local function that sets no state', 'const log = (p) => track(p);\n  log(fieldPathId.path);'],
-      ['when a copy of it is written into', "const p = fieldPathId.path;\n  const copy = [...p];\n  copy.push('x');"],
     ])('still rewrites it %s', (_, body) => {
       const { entries } = fix(
         `${utils('FieldProps')}import { useEffect, useRef, useState } from 'react';\nfunction F({ fieldPathId }: FieldProps) {\n  ${body}\n  return null;\n}\n`,
@@ -1810,60 +1766,25 @@ describe('field-path', () => {
       expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
     });
 
-    it.each([
-      ['returned by', 'return this.props.fieldPathId.path.map((s) => <span key={s}>{s}</span>);'],
-      [
-        'returned through a variable by',
-        'const segments = this.props.fieldPathId.path.map((s) => <span key={s}>{s}</span>);\n    return segments;',
-      ],
-    ])('still rewrites it %s a class’s render(), which goes to React', (_, body) => {
-      const { entries } = fix(
-        `${utils('FieldProps')}import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  render() {\n    ${body}\n  }\n}\n`,
-      );
-      expect(entries).toEqual([`fixed ${SLUG}`]);
-    });
-
-    it('still rewrites it used, not returned, in a class method', () => {
-      const { entries } = fix(
-        `${utils('FieldProps')}import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  handleClick() {\n    track(this.props.fieldPathId.path);\n  }\n  render() {\n    return <i onClick={() => this.handleClick()} />;\n  }\n}\n`,
-      );
-      expect(entries).toEqual([`fixed ${SLUG}`]);
-    });
-
     it('still rewrites it in the component’s own body and in an inline function', () => {
       const { entries } = fix(
-        `${utils('FieldProps')}const F = ({ fieldPathId }: FieldProps) => <i title={fieldPathId.path.join('.')} onClick={() => log(fieldPathId.path)} />;\n`,
+        `${utils('FieldProps')}const F = ({ fieldPathId }: FieldProps) => <i title={fieldPathId.path.join('.')} onClick={() => log(fieldPathId.path.length)} />;\n`,
       );
       expect(entries).toEqual([`fixed ${SLUG}`, `fixed ${SLUG}`]);
     });
 
     it.each([
-      ['a stored handler', 'const onClick = () => log(fieldPathId.path);'],
+      ['a stored handler', 'const onClick = () => log(fieldPathId.path.length);'],
       ['a useMemo that joins it', "const label = useMemo(() => fieldPathId.path.join('.'), [fieldPathId]);"],
       [
-        'a useMemo that joins a slice of it',
-        "const label = useMemo(() => fieldPathId.path.slice(1).join('.'), [fieldPathId]);",
-      ],
-      [
-        'a useMemo that joins a variable holding it',
-        "const label = useMemo(() => {\n    const path = fieldPathId.path;\n    return path.join('.');\n  }, [fieldPathId]);",
-      ],
-      [
         'a useCallback that tracks it',
-        'const onClick = useCallback(() => {\n    track(fieldPathId.path);\n  }, [fieldPathId]);',
+        'const onClick = useCallback(() => {\n    track(fieldPathId.path.length);\n  }, [fieldPathId]);',
       ],
     ])('still rewrites it used, not returned, in %s', (_, line) => {
       const { entries } = fix(
         `${utils('FieldProps')}import { useCallback, useMemo } from 'react';\nfunction F({ fieldPathId }: FieldProps) {\n  ${line}\n  return null;\n}\n`,
       );
       expect(entries).not.toContain(`flagged ${SLUG}`);
-    });
-
-    it('still rewrites it used, not returned, in a class field handler', () => {
-      const { entries } = fix(
-        `${utils('FieldProps')}import { Component } from 'react';\nclass F extends Component<FieldProps> {\n  handleClick = () => track(this.props.fieldPathId.path);\n  render() {\n    return <i onClick={this.handleClick} />;\n  }\n}\n`,
-      );
-      expect(entries).toEqual([`fixed ${SLUG}`]);
     });
   });
 });
