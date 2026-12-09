@@ -7,7 +7,7 @@ import { getFieldTypeForUiSchema } from './getWidget.tsx';
 import { isSchemaObject } from './isObject.ts';
 import { getByPath } from './pathUtils.ts';
 import resolveUiSchema, { definitionRef, mergeOptionDefinitions } from './resolveUiSchema.ts';
-import fieldShownOption, { renderedOptionsUiSchema } from './schema/fieldShownOption.ts';
+import fieldShownOption, { renderedOptionsUiSchema, shownOrOutside } from './schema/fieldShownOption.ts';
 import { findChildField, retrieveParent } from './schema/findFieldInSchema.ts';
 import type { RetrievedParent, SelectedOption } from './schema/findFieldInSchema.ts';
 import { rendersAsOneField } from './schema/getDisplayLabel.ts';
@@ -62,8 +62,8 @@ interface FieldStep<S extends StrictRJSFSchema, F extends FormContextType> {
  * @param [formData] - The form's data, which picks the branches and options the form renders
  * @param [uiSchema] - The form's uiSchema
  * @param [formContext] - The form's `formContext`, which a function-form `uiSchema.items` is called with
- * @param [fieldState] - The option each field of the form shows. Without it, a field is read under the option its
- *        data matches best
+ * @param [fieldState] - The option each field of the form shows. Without it, or where the field shows an option
+ *        outside its list, a field is read under the option its data matches best
  * @returns - A function returning the title of the field at the data `path`, such as `['arr', '0', 'name']`, or
  *          `undefined` when the form labels it with none or renders no field at the path
  */
@@ -108,8 +108,14 @@ export default function createFieldTitleLookup<
             step.field,
             data,
             fieldState &&
-              ((schema, options) =>
-                fieldShownOption<S, F>(context, fieldState, path, schema, options, rootSchema, data)),
+              ((schema, options) => {
+                const shown = shownOrOutside<S, F>(context, fieldState, path, schema, options, rootSchema, data);
+                // A field showing an option outside its list leaves its data to that option, but the validator still
+                // checks the data against the list, so the field is read under the listed option the data matches
+                return shown.isOutside
+                  ? fieldShownOption<S, F>(context, undefined, path, schema, options, rootSchema, data)
+                  : shown.index;
+              }),
           );
           read = { retrieved, uiSchema: resolveUiSchema<unknown, S, F>(step.field, step.uiSchema, registry) };
         } catch {

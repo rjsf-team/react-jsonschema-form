@@ -322,4 +322,25 @@ describe('createFieldTitleLookup()', () => {
     const matched = createFieldTitleLookup(context, options, formData);
     expect(matched(['list', '1', 'n'])).toEqual('Name A');
   });
+
+  it('reads a field showing an option outside its list under the listed option its data matches, as it is validated', () => {
+    const options: RJSFSchema = {
+      type: 'object',
+      properties: {
+        o: {
+          oneOf: [
+            { type: 'object', properties: { n: { type: 'string', title: 'Name A' } } },
+            {
+              type: 'object',
+              properties: { n: { type: 'string', title: 'Name B' }, z: { type: 'number' } },
+              required: ['z'],
+            },
+          ],
+        },
+      },
+    };
+    const fieldState: FormFieldState = { selectedOption: () => 2, isExpanded: () => false };
+    const lookup = createFieldTitleLookup(context, options, { o: { n: 'x', z: 1 } }, undefined, undefined, fieldState);
+    expect(lookup(['o', 'n'])).toEqual('Name B');
+  });
 });
