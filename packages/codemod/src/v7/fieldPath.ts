@@ -511,7 +511,9 @@ export const fieldPath: Transform = {
         if (isPropsObject(object)) {
           return object;
         }
-        return j.RestElement.check(rest?.node) && isPropsPattern(rest.parent as ASTPath)
+        return j.RestElement.check(rest?.node) &&
+          isPropsPattern(rest.parent as ASTPath) &&
+          !(sure && restEscapes(objectBinding as ASTPath<Identifier>))
           ? (rest.parent as ASTPath)
           : undefined;
       }
@@ -555,19 +557,70 @@ export const fieldPath: Transform = {
         .find(j.Identifier, { name })
         .paths()
         .some((at) => {
-          const member = at.parent as ASTPath;
+          const target = uncast(at);
+          const member = target.parent as ASTPath;
           const { node } = member;
           const written =
-            isWritten(at) ||
+            isWritten(target) ||
             (isMember(j, node) &&
-              node.object === at.node &&
+              node.object === target.node &&
               // A computed key, as `rest[key] = …`, may be `onChange`
               (node.computed
                 ? !j.Literal.check(node.property) || (node.property as { value?: unknown }).value === 'onChange'
                 : propertyOf(j, node) === 'onChange') &&
-              isWritten(member));
-          return at.node !== binding.node && written && bindingOf(j, at, name)?.node === binding.node;
+              isWritten(uncast(member)));
+          if (!written || at.node === binding.node) {
+            return false;
+          }
+          const resolved = bindingOf(j, at, name);
+          if (resolved) {
+            return resolved.node === binding.node;
+          }
+          // An unresolved write inside the declaring scope may be this name's: `bindingOf()` drops a block's `const`
+          // the write is outside of; one in another function can't be
+          const [start, end] = rangeOf((binding.scope as { path: ASTPath }).path.node);
+          const [from] = rangeOf(at.node);
+          return start <= from && from < end;
         });
+    };
+    /**
+     * Whether a props rest may be written through other than by name, as `Object.assign(rest, { onChange })`,
+     * `<Child handlers={rest} />`, `() => rest`, `[rest].forEach(…)` or `(x ? rest : other).onChange = …` let: any use
+     * but a member read, a hook dependency, a spread into a new object, a destructure, or a copy to a name whose `onChange` isn't written
+     * and that stays put in turn; props aren't, since React freezes them in development
+     */
+    const restEscapes = (rest: ASTPath<Identifier>, depth = 0): boolean =>
+      readsOfBinding(rest).some((read) => {
+        const at = uncast(read);
+        const holder: unknown = at.parent?.node;
+        if (
+          (isMember(j, holder) && holder.object === at.node) ||
+          isHookDep(at) ||
+          j.JSXSpreadAttribute.check(holder) ||
+          (j.SpreadElement.check(holder) && j.ObjectExpression.check(at.parent?.parent?.node))
+        ) {
+          return false;
+        }
+        const copy = (at.parent as ASTPath).get('id') as ASTPath;
+        if (!j.VariableDeclarator.check(holder) || holder.init !== at.node) {
+          return true;
+        }
+        if (j.ObjectPattern.check(copy.node)) {
+          return false;
+        }
+        return (
+          !j.Identifier.check(copy.node) ||
+          isReassigned(copy) ||
+          (depth < 3 && restEscapes(copy as ASTPath<Identifier>, depth + 1))
+        );
+      });
+    /** The outermost cast around `at`, as `(onChange as Handler) = …` writes through */
+    const uncast = (at: ASTPath) => {
+      let outer = at;
+      while (outer.parent && isCast(outer.parent.node)) {
+        outer = outer.parent as ASTPath;
+      }
+      return outer;
     };
     /** Whether a name, or one it is set from, is reassigned, as `props = { ...props, onChange }` before a read */
     const swapped = (at: ASTPath, depth = 0): boolean => {
@@ -793,8 +846,9 @@ export const fieldPath: Transform = {
               note: '`.path` is a list, which `fieldPath` isn’t; pass `fieldPath` where it reaches `onChange`, a hook or a child, and use `fieldPathToList(fieldPath)` where a list is read',
             };
           }
-          // `fieldPathId?.path` gave undefined without one, where `fieldPathToList()` throws without a `fieldPath`
-          if ((parent as { optional?: boolean }).optional) {
+          // `fieldPathId?.path` gave undefined without one, where `fieldPathToList()` throws without a `fieldPath`; the
+          // parser makes every member after a `?.` in the chain optional, as `props?.fieldPathId.path` gives
+          if (j.OptionalMemberExpression.check(parent)) {
             return {
               note: '`.path` read through `?.`; `fieldPathToList(fieldPath)` throws without a `fieldPath`, so keep the guard',
             };

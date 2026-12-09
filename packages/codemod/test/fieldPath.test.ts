@@ -387,6 +387,10 @@ describe('field-path', () => {
   it.each([
     ['from props', "const F = (props: FieldProps) => props.fieldPathId?.path.join('.');"],
     ['destructured', 'const F = ({ fieldPathId }: FieldProps) => fieldPathId?.path.length;'],
+    [
+      'guarded earlier in the chain',
+      'function F(props: FieldProps) {\n  return <i>{props?.fieldPathId.path.length}</i>;\n}',
+    ],
   ])('flags a list read through ?., which fieldPathToList() would throw on: %s', (_, body) => {
     const source = `${utils('FieldProps')}${body}\n`;
     expect(fix(source)).toEqual({ output: source, entries: [`flagged ${SLUG}`] });
@@ -521,6 +525,82 @@ describe('field-path', () => {
       'function F({ fieldPathId, ...rest }: FieldProps) {\n  rest[key] = (v, p) => store.set(p, v);\n  return rest.onChange(1, fieldPathId.path);\n}',
     ],
     [
+      'a name assigned to through a cast',
+      'function F({ fieldPathId, onChange }: FieldProps) {\n  (onChange as Handler) = (v, p) => store.set(p, v);\n  return onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a rest whose onChange is assigned to through a cast',
+      'function F({ fieldPathId, ...rest }: FieldProps) {\n  (rest.onChange as Handler) = (v, p) => store.set(p, v);\n  return rest.onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a rest handed whole to a call',
+      "function F({ fieldPathId, ...rest }: FieldProps) {\n  Object.assign(rest, { onChange: (v, p) => store.set(p.join('/'), v) });\n  return <input onChange={(e) => rest.onChange(e.target.value, fieldPathId.path)} />;\n}",
+    ],
+    [
+      'a rest copied to a name whose onChange is assigned to',
+      'function F({ fieldPathId, ...rest }: FieldProps) {\n  const r = rest;\n  r.onChange = (v, p) => store.set(p, v);\n  return rest.onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a rest copied to a name handed to a call',
+      'function F({ fieldPathId, ...rest }: FieldProps) {\n  const r = rest;\n  Object.assign(r, { onChange: (v, p) => store.set(p, v) });\n  return rest.onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a rest copied through two names',
+      'function F({ fieldPathId, ...rest }: FieldProps) {\n  const r = rest;\n  const s = r;\n  s.onChange = (v, p) => store.set(p, v);\n  return rest.onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a rest assigned to a name',
+      'function F({ fieldPathId, ...rest }: FieldProps) {\n  let r;\n  r = rest;\n  r.onChange = (v, p) => store.set(p, v);\n  return rest.onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a rest kept on a member',
+      'function F({ fieldPathId, ...rest }: FieldProps) {\n  holder.r = rest;\n  holder.r.onChange = (v, p) => store.set(p, v);\n  return rest.onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a rest handed to a call in a branch',
+      'function F({ fieldPathId, ...rest }: FieldProps) {\n  Object.assign(x ? rest : {}, { onChange: (v, p) => store.set(p, v) });\n  return rest.onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a rest handed to a child',
+      'function F({ fieldPathId, ...rest }: FieldProps) {\n  return <Child handlers={rest} onClick={() => rest.onChange(1, fieldPathId.path)} />;\n}',
+    ],
+    [
+      'a rest spread whole into a call’s arguments',
+      'function F({ fieldPathId, ...rest }: FieldProps) {\n  Object.assign(...[rest, { onChange: (v, p) => store.set(p, v) }]);\n  return rest.onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a rest held in an object that is spread',
+      'function F({ fieldPathId, ...rest }: FieldProps) {\n  mutate({ ...{ r: rest } });\n  return rest.onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a rest returned from a function',
+      'function F({ fieldPathId, ...rest }: FieldProps) {\n  const m = useMemo(() => rest, []);\n  m.onChange = (v, p) => store.set(p, v);\n  return rest.onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a rest destructured from a list',
+      'function F({ fieldPathId, ...rest }: FieldProps) {\n  const [r] = [rest];\n  r.onChange = (v, p) => store.set(p, v);\n  return rest.onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a rest kept in an object',
+      'function F({ fieldPathId, ...rest }: FieldProps) {\n  const o = { rest };\n  o.rest.onChange = (v, p) => store.set(p, v);\n  return rest.onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a rest iterated in a list',
+      'function F({ fieldPathId, ...rest }: FieldProps) {\n  for (const h of [rest]) h.onChange = (v, p) => store.set(p, v);\n  return rest.onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a rest whose onChange is assigned to through a branch',
+      'function F({ fieldPathId, ...rest }: FieldProps) {\n  (x ? rest : other).onChange = (v, p) => store.set(p, v);\n  return rest.onChange(1, fieldPathId.path);\n}',
+    ],
+    [
+      'a name assigned to in a nested function that declares it in a block',
+      "function F({ fieldPathId, onChange }: FieldProps) {\n  const wrapOnce = () => {\n    if (debug) {\n      const onChange = 1;\n      log(onChange);\n    }\n    onChange = (v, p) => store.set(p.join('/'), v);\n  };\n  return <input onFocus={wrapOnce} onChange={(e) => onChange(e.target.value, fieldPathId.path)} />;\n}",
+    ],
+    [
+      'an import called outside a block that destructures the prop under its name',
+      "import { onChange } from './store';\nfunction F(props: FieldProps) {\n  if (x) {\n    const { onChange } = props;\n    log(onChange);\n  }\n  return onChange(1, props.fieldPathId.path);\n}",
+    ],
+    [
       'a destructured parameter defaulting to the prop',
       'function F({ fieldPathId, onChange }: FieldProps) {\n  return <Child onChange={({ value, cb = onChange }) => cb(value, fieldPathId.path)} />;\n}',
     ],
@@ -540,8 +620,37 @@ describe('field-path', () => {
     expect(entries).toContain(`flagged ${SLUG}`);
   });
 
+  it.each([
+    ['a call', 'fn({ ...rest });'],
+    ['a child', '<C x={{ ...rest }} />;'],
+    ['a child’s attributes', '<C {...rest} />;'],
+    ['a call, destructured', 'const { a } = rest;\n  fn(a);'],
+    ['a hook’s dependency list', 'useMemo(() => 1, [rest]);'],
+  ])(
+    'rewrites .path given to a rest’s onChange where only a spread copy of the rest, or a value read off it, reaches %s',
+    (_, use) => {
+      const source = `${utils('FieldProps')}function F({ fieldPathId, ...rest }: FieldProps) {\n  ${use}\n  return rest.onChange(1, fieldPathId.path);\n}\n`;
+      expect(fix(source)).toEqual({
+        output: source
+          .replace('{ fieldPathId, ...rest }', '{ id, fieldPath, ...rest }')
+          .replace('fieldPathId.path', 'fieldPath'),
+        entries: [`fixed ${SLUG}`],
+      });
+    },
+  );
+
   it('rewrites .path given to the prop when only another function’s onChange is assigned to', () => {
     const source = `${utils('FieldProps')}const g = () => {\n  let onChange;\n  onChange = 1;\n};\nfunction F({ fieldPathId, onChange }: FieldProps) {\n  return onChange(1, fieldPathId.path);\n}\n`;
+    expect(fix(source)).toEqual({
+      output: source
+        .replace('{ fieldPathId, onChange }', '{ fieldPath, onChange }')
+        .replace('fieldPathId.path', 'fieldPath'),
+      entries: [`fixed ${SLUG}`],
+    });
+  });
+
+  it('rewrites .path given to the prop when another function declares onChange twice and writes it', () => {
+    const source = `${utils('FieldProps')}function g(a) {\n  if (a) {\n    const [onChange] = a;\n  } else {\n    const [onChange] = b;\n  }\n}\nfunction F({ fieldPathId, onChange }: FieldProps) {\n  return onChange(1, fieldPathId.path);\n}\n`;
     expect(fix(source)).toEqual({
       output: source
         .replace('{ fieldPathId, onChange }', '{ fieldPath, onChange }')
