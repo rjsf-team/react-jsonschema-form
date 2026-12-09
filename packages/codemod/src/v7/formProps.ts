@@ -1,9 +1,10 @@
 import type { ASTNode, ASTPath, JSCodeshift, JSXAttribute, JSXOpeningElement } from 'jscodeshift';
 
+import { nameOf } from './ast.ts';
 import { DIRECTIVE } from './edits.ts';
 import { classMap, themedFormState } from './formFactories.ts';
 import { HANDLE, formRefs } from './formRefs.ts';
-import { isFormElement, nameOf } from './forms.ts';
+import { isFormElement } from './forms.ts';
 import type { Transform, TransformContext } from './types.ts';
 
 const LIVE = 'live-validate-live-omit-booleans-removed';
