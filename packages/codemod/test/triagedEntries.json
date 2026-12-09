@@ -312,6 +312,7 @@
   "schema-functions-take-schema-context",
   "schema-utils-type-adds-constrains-alike-and-get-filled-default",
   "schema-utils-type-gains-can-expand",
+  "schema-utils-type-gains-get-field-title-lookup",
   "schema-with-anyof-and-oneof-reads-anyof-first",
   "select-of-object-constants-stores-the-constant",
   "select-open-list-named-by-field-label",
