@@ -4171,10 +4171,16 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             { k: 'a' },
           ],
           [
-            'keeps a value of an object-valued select its discriminator names',
+            "keeps a value of an object-valued select under a discriminator that is an option's constant",
+            { allOf: [{ $ref: '#/definitions/Kind' }] },
+            { kind: 'b', v: 1 },
+            { kind: 'b', v: 1 },
+          ],
+          [
+            "drops object data its discriminator names an option of, which is no option's constant (#6109)",
             { allOf: [{ $ref: '#/definitions/Kind' }] },
             { kind: 'b', v: 9 },
-            { kind: 'b', v: 9 },
+            undefined,
           ],
           ['drops object data an allOf types as a string', { allOf: [{ type: 'string' }] }, { x: 1 }, undefined],
           [

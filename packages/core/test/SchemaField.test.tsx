@@ -2460,6 +2460,15 @@ describe('SchemaField', () => {
         ['string anyOf', { type: 'string', anyOf: [{ const: 'a' }, { const: 'b' }] }, {}],
         ['number', { type: 'number', oneOf: [{ const: 1 }, { const: 2 }] }, {}],
         ['typeless', { oneOf: [{ const: 'a' }, { const: 'b' }] }, {}],
+        [
+          'string beside an ajv $data enum',
+          {
+            type: 'string',
+            enum: { $data: '1/other' },
+            oneOf: [{ const: 'a' }, { const: 'b' }],
+          } as unknown as RJSFSchema,
+          {},
+        ],
         ['boolean select', { type: 'boolean', oneOf: [{ const: true }, { const: false }] }, selectUi],
         ['string as radios', stringConstants, { 'ui:widget': 'radio' }],
         ['boolean defaulted to a checkbox', { type: 'boolean', oneOf: [{ const: true }, { const: false }] }, {}],

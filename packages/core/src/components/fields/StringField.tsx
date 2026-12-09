@@ -1,12 +1,18 @@
 import { useCallback, useMemo } from 'react';
-import { fieldPathToName, getPresentationDeclaration, getUiOptions, resolveWidget, uiBooleanOption } from '@rjsf/utils';
+import {
+  fieldPathToName,
+  getListedOptions,
+  getPresentationDeclaration,
+  getUiOptions,
+  resolveWidget,
+  uiBooleanOption,
+} from '@rjsf/utils';
 import type { FieldProps, FormContextType, RJSFSchema, StrictRJSFSchema, ErrorSchema, UiSchema } from '@rjsf/utils';
 
 import {
   displaysLabel,
   getWidgetErrorProps,
   getWidgetLabelProps,
-  listedOptionsOf,
   orderedOptionsUiSchema,
   resolveStringFieldWidget,
   useKeptOptions,
@@ -63,7 +69,7 @@ function StringField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F ext
     const base = registry.schemaUtils.retrieveSchema({ ...writtenSchema, if: undefined });
     // The `uiSchema` handed down has its entries ordered against the options of the value's branch
     const baseUiSchema = orderedOptionsUiSchema<T, S, F>(writtenSchema, writtenUiSchema, base, registry);
-    return listedOptionsOf<T, S, F>(writtenSchema, base, baseUiSchema, registry.schemaUtils);
+    return getListedOptions<T, S, F>(writtenSchema, base, baseUiSchema, registry.schemaUtils);
   }, [branches, writtenSchema, writtenUiSchema, registry]);
   const enumOptions = useKeptOptions<S>(listedOptions, [formData]) ?? optionsOfValue;
   const { widget: _widget, placeholder = '', title: uiTitle, ...options } = uiOptions;

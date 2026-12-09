@@ -538,6 +538,14 @@ describe('BooleanField', () => {
     expect(labels).toEqual(['Yes', 'No']);
   });
 
+  it('offers yes and no on radio widgets for an ajv $data enum, which lists nothing', () => {
+    const { node } = createFormComponent({
+      schema: { type: 'boolean', enum: { $data: '1/other' } } as unknown as RJSFSchema,
+      uiSchema: { 'ui:widget': 'radio' },
+    });
+    expect(radioTexts(node)).toEqual(['Yes', 'No']);
+  });
+
   it('should support enum option ordering for radio widgets', () => {
     const { node } = createFormComponent({
       schema: {
@@ -1096,6 +1104,35 @@ describe('BooleanField', () => {
       expectToHaveBeenCalledWithFormData(onChange, false, 'root');
     },
   );
+
+  it('should label an untitled option read through a ui:optionsSchemaSelector Yes or No by its constant (#6109)', () => {
+    const option = (value: boolean, kind: string): RJSFSchema => ({
+      const: value,
+      properties: { kind: { const: kind } },
+    });
+    const { node } = createFormComponent({
+      schema: { type: 'boolean', oneOf: [option(true, 'y'), option(false, 'n')] },
+      uiSchema: { 'ui:widget': 'select', 'ui:optionsSchemaSelector': 'kind' },
+    });
+
+    expect(texts(node)).toEqual(['', 'Yes', 'No']);
+  });
+
+  it('should label an option by the title its selector written as a $ref names (#6109)', () => {
+    const { node } = createFormComponent({
+      schema: {
+        type: 'boolean',
+        definitions: { Y: { const: 'y', title: 'Yeah' } },
+        oneOf: [
+          { const: true, properties: { kind: { $ref: '#/definitions/Y' } } },
+          { const: false, properties: { kind: { const: 'n' } } },
+        ],
+      },
+      uiSchema: { 'ui:widget': 'select', 'ui:optionsSchemaSelector': 'kind' },
+    });
+
+    expect(texts(node)).toEqual(['', 'Yeah', 'No']);
+  });
 
   describe('an enum beside constant options', () => {
     it('should offer every constant option, leaving one the enum excludes to validation', () => {

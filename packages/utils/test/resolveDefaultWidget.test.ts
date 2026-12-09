@@ -15,6 +15,25 @@ describe('resolveDefaultWidget()', () => {
     });
   });
 
+  it('values a select of constants under a discriminator by their constants, labelled by a selector written as a $ref (#6109)', () => {
+    const schema: RJSFSchema = {
+      definitions: { A: { const: 'a', title: 'TA' } },
+      discriminator: { propertyName: 'k' },
+      oneOf: [
+        { const: { k: 'a' }, properties: { k: { $ref: '#/definitions/A' } } },
+        { const: { k: 'b' }, properties: { k: { const: 'b' } } },
+      ],
+    };
+    const schemaUtils = createSchemaUtils({ validator: testValidator }, schema);
+
+    const { enumOptions } = resolveDefaultWidget(schema, {}, schemaUtils);
+
+    expect(enumOptions?.map(({ label, value }) => [label, value])).toEqual([
+      ['TA', { k: 'a' }],
+      ['b', { k: 'b' }],
+    ]);
+  });
+
   it('defaults to "select" with enumOptions when the schema has enumerable options', () => {
     const schema: RJSFSchema = { type: 'string', enum: ['foo', 'bar'] };
     const schemaUtils = createSchemaUtils({ validator: testValidator }, schema);

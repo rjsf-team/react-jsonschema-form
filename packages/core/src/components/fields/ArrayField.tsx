@@ -1,6 +1,7 @@
 import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   getByPath,
+  getListedOptions,
   toPath,
   deepEquals,
   getItemSchema,
@@ -51,7 +52,6 @@ import {
   getFieldErrorProps,
   getWidgetErrorProps,
   getWidgetLabelProps,
-  listedOptionsOf,
   orderedOptionsUiSchema,
   storedValue,
   useKeptOptions,
@@ -341,7 +341,7 @@ function ArrayAsMultiSelect<
   );
   // Memoized apart from the selection, which only adds back the options it holds or held
   const listedOptions = useMemo(
-    () => listedOptionsOf<T[], S, F>(schema.items as S, itemsSchema, orderedItemsUiSchema, schemaUtils),
+    () => getListedOptions<T[], S, F>(schema.items as S, itemsSchema, orderedItemsUiSchema, schemaUtils),
     [schema.items, itemsSchema, orderedItemsUiSchema, schemaUtils],
   );
   // A selected value keeps its option where the items don't list it for itself, so it can be cleared
