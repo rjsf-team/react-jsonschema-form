@@ -1,8 +1,16 @@
 import type { RJSFSchema, RJSFValidationError, UiSchema, ValidatorType } from '@rjsf/utils';
 import { customizeValidator } from '@rjsf/validator-ajv8';
+import { act } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
-import { createFormComponent, elementOf, submitForm } from './testUtils.tsx';
+import {
+  createFormComponent,
+  createFormRef,
+  elementOf,
+  errorListMessages,
+  handleOf,
+  submitForm,
+} from './testUtils.tsx';
 import type { NoValFormProps } from './testUtils.tsx';
 
 const user = userEvent.setup();
@@ -425,5 +433,46 @@ describe('an error is titled by what only the form knows of its field', () => {
     expect(named).not.toEqual([]);
     expect(renderedLabel(node, 'root_arr_0_name')).toBe('Name of a string');
     expect(named.map((error) => error.title)).toEqual(named.map(() => 'Name of a string'));
+  });
+});
+
+describe('an error is titled by the data the form shows where extra data is omitted from the copy it validates', () => {
+  const props: Omit<NoValFormProps, 'onError'> = {
+    schema: {
+      type: 'object',
+      properties: {
+        arr: { type: 'array', items: { type: 'object', properties: { name: { type: 'string', minLength: 3 } } } },
+      },
+    },
+    initialFormData: { arr: [{ name: 'x', label: 'From data' }] },
+    uiSchema: { arr: { items: (item?: { label?: string }) => ({ name: { 'ui:title': item?.label } }) } },
+    omitExtraData: true,
+    noHtml5Validate: true,
+  };
+  const expected = ["'From data' must NOT have fewer than 3 characters"];
+
+  it('on a submit', async () => {
+    const { node } = await submittedErrors(props);
+    expect(renderedLabel(node, 'root_arr_0_name')).toBe('From data');
+    expect(errorListMessages(node)).toEqual(expected);
+  });
+
+  it('on validateForm()', () => {
+    const ref = createFormRef();
+    const { node } = createFormComponent({ ...props, ref });
+    act(() => {
+      handleOf(ref).validateForm();
+    });
+    expect(renderedLabel(node, 'root_arr_0_name')).toBe('From data');
+    expect(errorListMessages(node)).toEqual(expected);
+  });
+
+  // The blur commits the omitted data, so the field is labelled without the extra key, and so is its error
+  it("on a blur with liveOmit: 'onBlur', by the data it commits", async () => {
+    const { node } = createFormComponent({ ...props, liveValidate: 'onBlur', liveOmit: 'onBlur' });
+    await user.click(elementOf(node, '#root_arr_0_name'));
+    await user.tab();
+    expect(renderedLabel(node, 'root_arr_0_name')).toBe('name');
+    expect(errorListMessages(node)).toEqual(['.arr.0.name must NOT have fewer than 3 characters']);
   });
 });

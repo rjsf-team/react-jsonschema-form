@@ -870,6 +870,8 @@ function mergeErrors<T>(
  * @param [heldPath] - The path whose field and the fields above it keep the options they show, see `heldPathOf()`
  * @param [shownData=formData] - The data the form shows, which `formData` is with extra data omitted on a submit,
  *          `validateForm()` or a `liveOmit: 'onBlur'` blur
+ * @param [labelledData=shownData] - The data the form labels its fields by once the result commits: `shownData` on a
+ *          submit or `validateForm()`, which keep the extra data on screen, `formData` on a blur, which commits it
  */
 export function validateFormData<T, S extends StrictRJSFSchema, F extends FormContextType>(
   props: FormProps<T, S, F>,
@@ -878,6 +880,7 @@ export function validateFormData<T, S extends StrictRJSFSchema, F extends FormCo
   retrievedSchema?: S,
   heldPath?: FieldPathList,
   shownData: T | undefined = formData,
+  labelledData: T | undefined = shownData,
 ): ValidationData<T> {
   const { schemaUtils, schema } = context;
   const { customValidate, transformErrors, uiSchema, formContext } = props;
@@ -955,9 +958,9 @@ export function validateFormData<T, S extends StrictRJSFSchema, F extends FormCo
     uiSchema,
     getCustomValidateFormData,
     // The titles the errors name their fields by follow this form's settings and the option each field shows, which
-    // a validator has no way to know. They are read off `formData` rather than the copy a validator set to coerce
+    // a validator has no way to know. They are read off `labelledData` rather than the copy a validator set to coerce
     // types changes, so a title taken from a value is the one the form shows. Nothing is read until an error asks
-    schemaUtils.getFieldTitleLookup(formData, uiSchema, formContext ?? ({} as F), fieldState),
+    schemaUtils.getFieldTitleLookup(labelledData, uiSchema, formContext ?? ({} as F), fieldState),
   );
   // ui:required only exists in the uiSchema, so it is enforced here rather than by rewriting the schema the
   // validator sees: that keeps the submit and live paths, precompiled validators and AJV error paths unchanged.
@@ -1003,7 +1006,8 @@ function runLiveValidation<T, S extends StrictRJSFSchema, F extends FormContextT
   isHidden?: (path: FieldPathList) => boolean,
   shownData: T | undefined = formData,
 ) {
-  const schemaValidation = validateFormData(props, context, formData, retrievedSchema, heldPath, shownData);
+  // A live validation commits `formData`, so its fields are labelled by it even where a blur omitted extra data
+  const schemaValidation = validateFormData(props, context, formData, retrievedSchema, heldPath, shownData, formData);
   const { errors: schemaValidationErrors, errorSchema: schemaValidationErrorSchema } = schemaValidation;
   const mergedErrors = mergeErrors(schemaValidation, props.extraErrors, customErrors, isHidden);
   return { ...mergedErrors, schemaValidationErrors, schemaValidationErrorSchema };
