@@ -39,7 +39,7 @@ describe('optionsList()', () => {
         { type: 'string', const: { $data: '1/other' } },
       ],
     };
-    expect(optionsList(schema)?.map(({ value }) => value)).toEqual(['a', { $data: '1/other' }]);
+    expect(optionsList(schema)?.map(({ value }) => value)).toEqual([{ kind: 'a' }, { $data: '1/other' }]);
   });
   it('keeps an untyped object const holding $data, which no type tells from a reference', () => {
     expect(optionsList({ anyOf: [{ const: { $data: '1/other' } }] })?.map(({ value }) => value)).toEqual([
@@ -840,7 +840,7 @@ describe('optionsList()', () => {
       };
       expect(optionsList(schema)?.map(({ value }) => value)).toEqual(['a', 'b']);
     });
-    it('should read object constants that declare the discriminator property by that property', () => {
+    it('should read object constants that declare the discriminator property by their constants (#6109)', () => {
       const schema: RJSFSchema = {
         discriminator: { propertyName: 'kind' },
         oneOf: [
@@ -848,9 +848,9 @@ describe('optionsList()', () => {
           { type: 'object', title: 'Dog', properties: { kind: { const: 'dog' } }, enum: [{ kind: 'dog' }] },
         ],
       };
-      expect(optionsList(schema)?.map(({ value }) => value)).toEqual(['cat', 'dog']);
+      expect(optionsList(schema)?.map(({ value }) => value)).toEqual([{ kind: 'cat' }, { kind: 'dog' }]);
     });
-    it('should read a constant option that does not declare the discriminator property by its constant', () => {
+    it('should read constant options by their constants whether or not they declare the discriminator property', () => {
       const schema: RJSFSchema = {
         discriminator: { propertyName: 'kind' },
         oneOf: [
@@ -858,9 +858,9 @@ describe('optionsList()', () => {
           { title: 'None', const: 'none' },
         ],
       };
-      expect(optionsList(schema)?.map(({ value }) => value)).toEqual(['cat', 'none']);
+      expect(optionsList(schema)?.map(({ value }) => value)).toEqual([{ kind: 'cat' }, 'none']);
     });
-    it('should read a constant option that does not declare a discriminator named like an Object.prototype member by its constant', () => {
+    it('should read constant options under a discriminator named like an Object.prototype member by their constants', () => {
       // `as const` keeps the literals, which the values of a `toString` key lose otherwise
       const schema: RJSFSchema = {
         discriminator: { propertyName: 'toString' },
@@ -869,7 +869,7 @@ describe('optionsList()', () => {
           { type: 'object', properties: { other: { const: 'x' } }, enum: [{ other: 'x' }] },
         ],
       };
-      expect(optionsList(schema)?.map(({ value }) => value)).toEqual(['cat', { other: 'x' }]);
+      expect(optionsList(schema)?.map(({ value }) => value)).toEqual<unknown[]>([{ toString: 'cat' }, { other: 'x' }]);
     });
     it('should read constant options by their constants under ui:optionsSchemaSelector', () => {
       const schema: RJSFSchema = { anyOf: [{ const: true }, { const: false }] };
@@ -902,14 +902,41 @@ describe('optionsList()', () => {
           ],
         };
         expect(optionsList(schema, uiSchema)?.map(({ label, value }) => [label, value])).toEqual([
-          ['{"k":"a"}', undefined],
-          ['B', undefined],
+          ['{"k":"a"}', { k: 'a' }],
+          ['B', { k: 'b' }],
         ]);
         const fallbackLabel = vi.fn(() => 'fallback');
         expect(optionsList(schema, uiSchema, fallbackLabel)?.[0].label).toBe('fallback');
         expect(fallbackLabel.mock.calls).toEqual([[{ k: 'a' }]]);
       },
     );
+    it('should label an untitled constant option read through a selector by its selector value (#6109)', () => {
+      const schema: RJSFSchema = {
+        discriminator: { propertyName: 'k' },
+        oneOf: [
+          { const: { k: 'a' }, properties: { k: { const: 'a' } } },
+          { const: { k: 'b' }, properties: { k: { const: 'b' } } },
+        ],
+      };
+      expect(optionsList(schema)?.map(({ label, value }) => [label, value])).toEqual([
+        ['a', { k: 'a' }],
+        ['b', { k: 'b' }],
+      ]);
+    });
+    it('should call fallbackLabel with the constant of an untitled option read through a selector (#6109)', () => {
+      const schema: RJSFSchema = {
+        oneOf: [
+          { const: true, properties: { k: { const: 'y' } } },
+          { const: false, properties: { k: { const: 'n' } } },
+        ],
+      };
+      const uiSchema: UiSchema = { 'ui:optionsSchemaSelector': 'k' };
+      const yesNo = (value: unknown) => (value === true ? 'Yes' : undefined);
+      expect(optionsList(schema, uiSchema, yesNo)?.map(({ label, value }) => [label, value])).toEqual([
+        ['Yes', true],
+        ['n', false],
+      ]);
+    });
   });
   describe('ui:enumOrder on constant anyOf and oneOf options (#4298)', () => {
     it('should reorder constant anyOf options, keeping the ui:title each takes from its schema position', () => {

@@ -36,18 +36,19 @@ function applyEnumOrder<S extends StrictRJSFSchema = RJSFSchema>(
  *
  * If the schema has a `oneOf` or `anyOf` (`anyOf` wins when it has both, as it does in `isSelect()`), then the value is
  * the list of either:
- * - The `const` values from the schema if present, except for an option that declares the property a selector names
- * - If the schema has a discriminator (or the uiSchema a `ui:optionsSchemaSelector`), the value of that property, read
- * from every option when they aren't all constants, and otherwise from each constant option that declares it: its
- * `default`, else its `const`, else the only entry of its `enum`
+ * - The `const` values from the schema when its options are all constants, including an option that declares the
+ * property a selector names
+ * - If the schema has a discriminator (or the uiSchema a `ui:optionsSchemaSelector`) and its options aren't all
+ * constants, the value of that property in each option: its `default`, else its `const`, else the only entry of its
+ * `enum`
  *
  * Options that are all constants are reordered by the `ui:enumOrder` of the `uiSchema` as `enum` values are, and leave
  * out an option whose `const` is an ajv `$data` reference, unless any of them is read through a selector. An ajv `$data`
  * `enum` lists nothing, so its `anyOf`/`oneOf` is read instead
  *
  * An option is labelled with the first of its names. One with no name is labelled by `fallbackLabel`, or with its value
- * (as JSON for an object or array) when there is no `fallbackLabel` or it returns `undefined`, where an option of a list
- * of constants whose selector property has no value is labelled by its constant instead:
+ * (as JSON for an object or array) when there is no `fallbackLabel` or it returns `undefined`, where a constant option
+ * read through a selector is labelled with the value of its selector property instead, when that has one:
  * - An `enum` value's name is its non-empty `ui:enumNames` entry in the `uiSchema`
  * - A `oneOf`/`anyOf` option's name is the `ui:title` of its entry in `uiSchema.anyOf`/`uiSchema.oneOf`, then the
  * `title` of its selector property when there is one, then its own `title`. An empty title is kept as the label
@@ -55,9 +56,7 @@ function applyEnumOrder<S extends StrictRJSFSchema = RJSFSchema>(
  * @param schema - The schema from which to extract the options list
  * @param [uiSchema] - The optional uiSchema from which to get alternate labels for the options
  * @param [fallbackLabel] - Labels an option that has no name. It is called once for each such option, before
- *        `ui:enumOrder` drops any, and for no other option. It is called with the value the option is labelled with when
- *        it returns `undefined`: the option's value, or its constant where it is an option of a list of constants whose
- *        selector property has no value
+ *        `ui:enumOrder` drops any, and for no other option. It is called with the option's value
  * @returns - The list of options from the schema, or `undefined` when it has none, including when its `anyOf`/`oneOf`
  *        options are not all constants and no selector field names where their values are
  */
@@ -95,8 +94,8 @@ export default function optionsList<
   if (!isConstantList && !selectorField && altSchemas) {
     return undefined;
   }
-  // A selector names a property of object options, so a constant that doesn't declare it is read by its constant. An
-  // object constant that does keeps its property's value, which is what `LayoutMultiSchemaField` matches a pick by
+  // A selector names a property of object options, so only a constant that declares it is labelled, and left out of
+  // `ui:enumOrder`, by that property
   const readsSelector = (aSchema: S) =>
     !!selectorField && (!isConstantList || getByPath(aSchema[PROPERTIES_KEY], selectorField) !== undefined);
   const options = altSchemas?.map((aSchemaDef, index) => {
@@ -107,14 +106,19 @@ export default function optionsList<
     const field = readsSelector(aSchema) ? selectorField : undefined;
     if (field) {
       const innerSchema = getPropertySchema<S>(aSchema, field);
-      value = getOptionSelectorValue<S>(innerSchema);
-      // Use nullish coalescing so that an explicitly empty string title is preserved
+      const selectorValue = getOptionSelectorValue<S>(innerSchema);
+      // A constant is what the schema accepts as the field's value. Options that aren't all constants have none, so
+      // they are valued by their selector property
+      value = isConstantList ? toConstant(aSchema) : selectorValue;
+      // Use nullish coalescing so that an explicitly empty string title is preserved. An unnamed constant takes the
+      // `fallbackLabel` of its constant, else its selector value, which names it more briefly than the constant does.
       // Nothing pins the property of a constant that only declares it, so its constant is what tells it apart
       label =
         label ??
         innerSchema?.title ??
         aSchema.title ??
-        unnamedLabel(value === undefined && isConstantList ? toConstant(aSchema) : value);
+        fallbackLabel?.(value) ??
+        enumOptionValueLabel(selectorValue === undefined ? value : selectorValue);
     } else {
       value = toConstant(aSchema);
       label = label ?? aSchema.title ?? unnamedLabel(value);

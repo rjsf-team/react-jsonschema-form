@@ -12,6 +12,10 @@ const OMIT_OPTION = 'omit-extra-data-picks-the-option-a-field-shows';
 const OMIT_NOTE =
   'without a `fieldState`, it keeps the option a field with no selection shows, not the one the data matches best; this matters where `anyOf`/`oneOf` options set `additionalProperties: false`';
 
+const CONSTANT_OPTIONS = 'select-of-object-constants-stores-the-constant';
+const CONSTANT_OPTIONS_NOTE =
+  'under a `discriminator` or `ui:optionsSchemaSelector`, an option of a list of constants is now valued by its constant, not its selector property; check what reads its `value`';
+
 const isValidatorPackage = (source: string) => source.startsWith('@rjsf/validator-');
 
 /**
@@ -928,6 +932,8 @@ export const signatures: Transform = {
           const note = `\`${fromUtils}()\` throws on a nullish first argument; write \`?? {}\` if this one can be`;
           report({ slug: 'merge-objects-requires-object-first-argument', status: 'flagged', node: call, note });
         }
+      } else if (fromUtils === 'optionsList' || fromUtils === 'resolveDefaultWidget') {
+        report({ slug: CONSTANT_OPTIONS, status: 'possible', node: call, note: CONSTANT_OPTIONS_NOTE });
       } else if (fromValidator === 'createPrecompiledValidator') {
         precompiledValidator(call);
       } else if (core.get(local) === 'SchemaExamples') {
