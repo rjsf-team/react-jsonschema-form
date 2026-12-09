@@ -4,6 +4,7 @@ import { bindingOf, declaratorOf, isFunction, isMember, keyOf, nameOf, propertyO
 import { formEvents } from './formEvents.ts';
 import { isRefCurrent } from './formRefs.ts';
 import { formFactoryNames } from './forms.ts';
+import { importOf } from './importEdits.ts';
 import type { Transform, TransformContext } from './types.ts';
 
 const ENCODER = 'enum-option-value-encoder-removed';
@@ -99,10 +100,19 @@ const THEME_KEPT: Record<string, Record<string, (name: string) => boolean>> = {
     Widgets: () => true,
   },
 };
-const GENERATORS: Record<string, string> = { generateTemplates: 'Templates', generateWidgets: 'Widgets' };
+/** What a theme export, or a call of one, holds: a `Templates` or `Widgets` set, or a `Theme` holding both */
+const GENERATORS: Record<string, string> = {
+  generateTemplates: 'Templates',
+  generateWidgets: 'Widgets',
+  generateTheme: 'Theme',
+};
+const THEME_SETS: Record<string, string> = { templates: 'Templates', widgets: 'Widgets' };
 
 /** The `ObjectFieldTemplatePropertyType` content props v7 types; any other is no longer there to read */
 const CONTENT_PROPS = new Set(['schema', 'uiSchema']);
+
+/** The keys of a schema `retrieveSchema()` leaves a nested `$ref` in */
+const NESTED_KEYS = new Set(['properties', 'items', 'anyOf', 'oneOf']);
 
 const MIRRORED: Record<string, string> = { '<': '>', '>': '<', '<=': '>=', '>=': '<=' };
 
@@ -135,24 +145,6 @@ export const flag: Transform = {
     validators(context);
   },
 };
-
-/** The `@rjsf` package and exported name a name refers to where `path` is, where it is bound by an import */
-function importOf(j: JSCodeshift, path: ASTPath, name: string): { source: string; imported: string } | undefined {
-  const binding = bindingOf(j, path, name);
-  const specifier: unknown = binding?.parent?.node;
-  const declaration: unknown = binding?.parent?.parent?.node;
-  if (!j.ImportDeclaration.check(declaration)) {
-    return undefined;
-  }
-  const source = String(declaration.source.value);
-  if (j.ImportSpecifier.check(specifier)) {
-    return { source, imported: nameOf(specifier.imported) ?? name };
-  }
-  if (j.ImportNamespaceSpecifier.check(specifier)) {
-    return { source, imported: '*' };
-  }
-  return j.ImportDefaultSpecifier.check(specifier) ? { source, imported: 'default' } : undefined;
-}
 
 /** The export `U.name` reads, where `U` is a namespace import of `@rjsf/utils` */
 function utilsNamespaceRead(j: JSCodeshift, path: ASTPath, object: unknown, property: unknown) {
@@ -225,7 +217,7 @@ function calls({ j, root, report }: TransformContext) {
     const method = propertyOf(j, callee);
     const throughNamespace =
       isMember(j, callee) && method ? utilsNamespaceRead(j, path, callee.object, callee.property) : undefined;
-    const utils = from?.source === '@rjsf/utils' ? from.imported : throughNamespace;
+    const utils = from && isPackage(from.source, '@rjsf/utils') ? from.imported : throughNamespace;
     const name = utils ?? method;
     const uses = () => usesOf(j, path);
     const parentOf = (use: ASTPath): unknown => use.parent?.node;
@@ -245,13 +237,20 @@ function calls({ j, root, report }: TransformContext) {
       if (operator) {
         const outcome = /^(?:!==?|>=?)$/.test(operator) ? 'always' : 'never';
         const note = `it always returns an option now, so this comparison is ${outcome} true`;
-        report({ slug: CLOSEST, status: 'flagged', node: call, note });
+        report({ slug: CLOSEST, status: utils ? 'flagged' : 'possible', node: call, note });
       }
     } else if (name === 'findSelectedOptionInXxxOf') {
       const tested = uses().some((use) => {
         const parent = parentOf(use);
         if (j.UnaryExpression.check(parent) && parent.operator === '!') {
           return true;
+        }
+        if (j.UnaryExpression.check(parent) && parent.operator === 'typeof') {
+          const compare: unknown = use.parent?.parent?.node;
+          return (
+            j.BinaryExpression.check(compare) &&
+            [compare.left, compare.right].some((side) => j.StringLiteral.check(side) && side.value === 'undefined')
+          );
         }
         if ((j.IfStatement.check(parent) || j.ConditionalExpression.check(parent)) && parent.test === use.node) {
           return true;
@@ -288,14 +287,15 @@ function calls({ j, root, report }: TransformContext) {
       const note = 'it returns `undefined` for options that aren’t constants';
       report({ slug: OPTIONS_LIST, status: 'possible', node: call, note });
     } else if (name === 'retrieveSchema') {
-      const nested = uses().some((use) => {
-        const parent = parentOf(use);
-        return (
-          isMember(j, parent) &&
-          parent.object === use.node &&
-          ['properties', 'items', 'anyOf', 'oneOf'].includes(propertyOf(j, parent) ?? '')
-        );
-      });
+      const declarator = parentOf(path);
+      const nested =
+        (j.VariableDeclarator.check(declarator) &&
+          j.ObjectPattern.check(declarator.id) &&
+          declarator.id.properties.some((property) => NESTED_KEYS.has(keyOf(j, property) ?? ''))) ||
+        uses().some((use) => {
+          const parent = parentOf(use);
+          return isMember(j, parent) && parent.object === use.node && NESTED_KEYS.has(propertyOf(j, parent) ?? '');
+        });
       if (nested) {
         const note = 'a nested `$ref` is left unresolved now; retrieve the subschema before reading it';
         report({ slug: NESTED_REFS, status: 'possible', node: call, note });
@@ -372,7 +372,7 @@ function shapes({ j, root, file, forms, report }: TransformContext) {
       return;
     }
     // `{ [RJSF_REF_CYCLE_KEY]: false }`, `schema[RJSF_REF_CYCLE_KEY] = false`
-    if (from.source === '@rjsf/utils' && from.imported === 'RJSF_REF_CYCLE_KEY') {
+    if (isPackage(from.source, '@rjsf/utils') && from.imported === 'RJSF_REF_CYCLE_KEY') {
       const written =
         (j.ObjectProperty.check(parent) && parent.computed && parent.key === node) ||
         (isMember(j, parent) &&
@@ -385,15 +385,31 @@ function shapes({ j, root, file, forms, report }: TransformContext) {
         report({ slug: REF_CYCLE, status: 'flagged', node: parent, note });
       }
     }
-    // `Templates.BaseInputTemplate` from a theme that renders core's
+    // `Templates.BaseInputTemplate` from a theme that renders core's, or the same set reached through `Theme.templates`,
+    // `generateTemplates()`, a namespace or a name it is stored in
     const theme = Object.keys(THEME_KEPT).find((name) => isPackage(from.source, name));
-    const group = theme && (from.imported in THEME_KEPT[theme] ? from.imported : GENERATORS[from.imported]);
-    const call: unknown = path.parent?.node;
-    if (theme && group && !GENERATORS[from.imported]) {
-      themeCopies(j, path, theme, group, report);
-    } else if (theme && group && j.CallExpression.check(call) && call.callee === node) {
-      themeCopies(j, path.parent as ASTPath, theme, group, report);
+    if (!theme || (isMember(j, parent) && parent.property === node && !parent.computed)) {
+      return;
     }
+    const follow = (at: ASTPath, held: string | undefined) => {
+      if (!held) {
+        return;
+      }
+      for (const use of usesOf(j, at)) {
+        const next: unknown = use.parent?.node;
+        if (Object.hasOwn(THEME_KEPT[theme], held)) {
+          themeCopies(j, use, theme, held, report);
+        } else if (held === '*' && isMember(j, next) && next.object === use.node) {
+          follow(use.parent as ASTPath, propertyOf(j, next));
+        } else if (Object.hasOwn(GENERATORS, held) && j.CallExpression.check(next) && next.callee === use.node) {
+          follow(use.parent as ASTPath, GENERATORS[held]);
+        } else if (held === 'Theme' && isMember(j, next) && next.object === use.node) {
+          const key = propertyOf(j, next);
+          follow(use.parent as ASTPath, key && Object.hasOwn(THEME_SETS, key) ? THEME_SETS[key] : undefined);
+        }
+      }
+    };
+    follow(path, from.imported);
   });
 
   root.find(j.JSXOpeningElement).forEach((path) => {
@@ -421,7 +437,8 @@ function shapes({ j, root, file, forms, report }: TransformContext) {
         report({ slug: ICON, status: 'possible', node: icon, note });
       }
     } else if (
-      from?.source === '@rjsf/utils' &&
+      from &&
+      isPackage(from.source, '@rjsf/utils') &&
       from.imported === 'DateElement' &&
       !attribute('className') &&
       !spreads
@@ -485,11 +502,39 @@ function shapes({ j, root, file, forms, report }: TransformContext) {
       const keys = key === undefined ? undefined : registryPath(at, value.object, depth);
       return keys && key !== undefined ? [...keys, key] : undefined;
     }
-    const binding = j.Identifier.check(value) && depth < 4 ? bindingOf(j, at, value.name) : undefined;
+    const name = j.Identifier.check(value) && depth < 4 ? value.name : undefined;
+    const binding = name === undefined ? undefined : bindingOf(j, at, name);
     const declarator = binding && declaratorOf(j, binding);
-    return declarator && j.VariableDeclarator.check(declarator.node) && declarator.node.id === binding.node
-      ? registryPath(declarator, declarator.node.init, depth + 1)
-      : undefined;
+    if (!(name !== undefined && binding && declarator && j.VariableDeclarator.check(declarator.node))) {
+      return undefined;
+    }
+    // `const { widgets } = registry`: the keys from the declarator's value to the name
+    const keys: string[] = [];
+    for (let below = binding; below.node !== declarator.node.id; below = below.parent as ASTPath) {
+      const holder: unknown = below.parent?.node;
+      const key = j.ObjectProperty.check(holder) && holder.value === below.node ? keyOf(j, holder) : undefined;
+      if (key !== undefined) {
+        keys.unshift(key);
+      } else if (!j.ObjectPattern.check(holder)) {
+        return undefined;
+      }
+    }
+    let source: ASTPath = declarator;
+    let init: unknown = declarator.node.init;
+    // `let registry; beforeEach(() => { registry = getTestRegistry(); })`: the one value a name declared without one is given
+    if (!init) {
+      const assigned = j(binding.scope?.path as ASTPath)
+        .find(j.AssignmentExpression, { left: { type: 'Identifier', name } })
+        .filter((assignment) => bindingOf(j, assignment.get('left') as ASTPath, name)?.node === binding.node)
+        .paths();
+      if (assigned.length !== 1) {
+        return undefined;
+      }
+      [source] = assigned;
+      init = assigned[0].node.right;
+    }
+    const base = registryPath(source, init, depth + 1);
+    return base && [...base, ...keys];
   };
   /** The registry and the maps in it that `getTestRegistry()` freezes */
   const FROZEN_PARTS = new Set(['', 'fields', 'templates', 'widgets', 'templates.ButtonTemplates']);
@@ -523,11 +568,15 @@ function shapes({ j, root, file, forms, report }: TransformContext) {
     }
   });
 
-  // A validator's default export, which is a client module, in a Server Action or a route handler
-  const usesServer = (directives: unknown) =>
+  // A validator's default export, which is a client module, in a Server Action, a route handler or a server component
+  const uses = (directives: unknown, name: string) =>
     Array.isArray(directives) &&
-    directives.some((directive: { value?: { value?: unknown } }) => directive.value?.value === 'use server');
-  const isRoute = /(^|[/\\])app[/\\](.*[/\\])?route\.[cm]?[jt]sx?$/.test(file);
+    directives.some((directive: { value?: { value?: unknown } }) => directive.value?.value === name);
+  const usesServer = (directives: unknown) => uses(directives, 'use server');
+  const program = root.get().node.program as { directives?: unknown };
+  const onServer =
+    /(^|[/\\])app[/\\](.*[/\\])?(route|page|layout|template|default)\.[cm]?[jt]sx?$/.test(file) &&
+    !uses(program.directives, 'use client');
   root.find(j.ImportDefaultSpecifier).forEach((path) => {
     const declaration: unknown = path.parent?.node;
     const source = j.ImportDeclaration.check(declaration) ? String(declaration.source.value) : '';
@@ -552,13 +601,12 @@ function shapes({ j, root, file, forms, report }: TransformContext) {
       }
       return false;
     });
-    const program = root.get().node.program as { directives?: unknown };
     if (usesServer(program.directives) || inServerFunction) {
       const note =
         'it is a client module, so its methods throw on the server; make a validator with `customizeValidator()`';
       report({ slug: CLIENT_MODULE, status: 'flagged', node: path.node, note });
-    } else if (isRoute) {
-      const note = 'a route handler runs on the server, where this client module’s methods throw';
+    } else if (onServer) {
+      const note = 'a route handler or server component runs on the server, where this client module’s methods throw';
       report({ slug: CLIENT_MODULE, status: 'possible', node: path.node, note });
     }
   });
@@ -607,7 +655,7 @@ function types({ j, root, report }: TransformContext) {
   const utilsType = (path: ASTPath, typeName: unknown) => {
     const name = j.Identifier.check(typeName) ? typeName.name : undefined;
     const from = name === undefined ? undefined : importOf(j, path, name);
-    return from?.source === '@rjsf/utils' ? from.imported : undefined;
+    return from && isPackage(from.source, '@rjsf/utils') ? from.imported : undefined;
   };
   root.find(j.TSIndexedAccessType).forEach((path) => {
     const { objectType, indexType } = path.node;
@@ -642,7 +690,7 @@ function validators({ j, root, report }: TransformContext) {
   const isValidatorType = (path: ASTPath, node: unknown) =>
     typeNames(j, node).some((name) => {
       const from = name === undefined ? undefined : importOf(j, path, name);
-      return from?.source === '@rjsf/utils' && from.imported === 'ValidatorType';
+      return from !== undefined && isPackage(from.source, '@rjsf/utils') && from.imported === 'ValidatorType';
     });
   const check = (member: unknown) => {
     const fn: unknown =
@@ -674,7 +722,7 @@ function validators({ j, root, report }: TransformContext) {
         ? nameOf(item.expression as { name?: unknown })
         : undefined;
       const from = name === undefined ? undefined : importOf(j, path, name);
-      return from?.source === '@rjsf/utils' && from.imported === 'ValidatorType';
+      return from !== undefined && isPackage(from.source, '@rjsf/utils') && from.imported === 'ValidatorType';
     });
     if (implementsValidator) {
       check(isValidOf(path.node.body.body));

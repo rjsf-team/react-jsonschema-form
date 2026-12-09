@@ -2,14 +2,22 @@ import type { ASTPath, Collection, JSCodeshift } from 'jscodeshift';
 
 import { bindingOf, declarationOf, isFunction, isMember, nameOf, propertyOf, typeNames } from './ast.ts';
 import { isFormElement } from './forms.ts';
+import { importOf } from './importEdits.ts';
 
 /**
  * Finds where a file holds a `Form` event or state: a value typed `IChangeEvent` or `FormState`, the parameter of a
  * function passed to a `Form`'s `onChange`, `onSubmit` or `onError`, or a variable set from either
  */
 export function formEvents(j: JSCodeshift, root: Collection, forms: ReadonlySet<string>) {
-  const isEventType = (node: unknown) =>
-    typeNames(j, node).some((name) => name === 'IChangeEvent' || name === 'FormState');
+  /** Whether a type annotation refers to `IChangeEvent` or `FormState`, imported from `@rjsf/core` where `at` is */
+  const isEventType = (at: ASTPath, node: unknown) =>
+    typeNames(j, node).some((name) => {
+      const from = name === undefined ? undefined : importOf(j, at, name);
+      return (
+        (from?.source === '@rjsf/core' || from?.source.startsWith('@rjsf/core/')) &&
+        (from.imported === 'IChangeEvent' || from.imported === 'FormState')
+      );
+    });
   /** A class member's name, from its key or a non-computed `this.` read of it, with `#` before a private one */
   const memberName = (node: unknown) => {
     const isPrivate = j.PrivateName.check(node);
@@ -70,7 +78,7 @@ export function formEvents(j: JSCodeshift, root: Collection, forms: ReadonlySet<
   const declaresEvent = (declared: ASTPath, depth = 0): boolean => {
     const { node } = declared;
     const parent: unknown = declared.parent?.node;
-    if (isEventType((node as { typeAnnotation?: unknown }).typeAnnotation)) {
+    if (isEventType(declared, (node as { typeAnnotation?: unknown }).typeAnnotation)) {
       return true;
     }
     if (isFunction(j, parent)) {

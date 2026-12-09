@@ -154,11 +154,13 @@ export function declarationOf(j: JSCodeshift, at: ASTPath, name: string): ASTPat
   return (declared?.node as { id?: unknown } | undefined)?.id === binding?.node ? declared : undefined;
 }
 
-/** The names of the types referred to inside a type annotation */
+/** The names of the types a type annotation is or refers to inside it */
 export const typeNames = (j: JSCodeshift, node: unknown) =>
   node
-    ? j(node as ASTNode)
-        .find(j.TSTypeReference)
-        .nodes()
-        .map(({ typeName }) => nameOf(j.Identifier.check(typeName) ? typeName : undefined))
+    ? [
+        ...(j.TSTypeReference.check(node) ? [node] : []),
+        ...j(node as ASTNode)
+          .find(j.TSTypeReference)
+          .nodes(),
+      ].map(({ typeName }) => nameOf(j.Identifier.check(typeName) ? typeName : undefined))
     : [];

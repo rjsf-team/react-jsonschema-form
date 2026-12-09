@@ -109,6 +109,34 @@ describe('flag', () => {
       ]);
     });
 
+    it('reports a getClosestMatchingOption() method it can’t trace to @rjsf/utils as possible', () => {
+      expect(
+        reports(
+          [
+            "import { getUiOptions } from '@rjsf/utils';",
+            'const api = { getClosestMatchingOption: () => 3 };',
+            'if (api.getClosestMatchingOption() === -1) {}',
+          ].join('\n'),
+        ),
+      ).toEqual(['possible get-closest-matching-option-always-returns-an-option 3']);
+    });
+
+    it('reads a call imported from a deep @rjsf/utils path as the export it names', () => {
+      expect(
+        reports(
+          [
+            "import { getClosestMatchingOption } from '@rjsf/utils/lib/schema/getClosestMatchingOption.js';",
+            "import { isFormDataAvailable } from '@rjsf/utils/lib/isFormDataAvailable.js';",
+            'if (getClosestMatchingOption(v, root, data, options) === -1) {}',
+            'isFormDataAvailable(data);',
+          ].join('\n'),
+        ),
+      ).toEqual([
+        'flagged get-closest-matching-option-always-returns-an-option 3',
+        'possible is-form-data-available-true-for-empty-object 4',
+      ]);
+    });
+
     it('reports a findSelectedOptionInXxxOf() result tested for undefined', () => {
       expect(
         reports(
@@ -117,6 +145,20 @@ describe('flag', () => {
             'const option = findSelectedOptionInXxxOf(v, schema, root, data, "anyOf");',
             'if (!option) {}',
             'render(findSelectedOptionInXxxOf(v, schema, root, data, "oneOf"));',
+          ].join('\n'),
+        ),
+      ).toEqual(['possible find-selected-option-returns-closest-option 2']);
+    });
+
+    it('reports a findSelectedOptionInXxxOf() result whose typeof is tested for undefined', () => {
+      expect(
+        reports(
+          [
+            "import { findSelectedOptionInXxxOf } from '@rjsf/utils';",
+            'const option = findSelectedOptionInXxxOf(v, root, schema, "anyOf", data);',
+            "if (typeof option === 'undefined') {}",
+            'const other = findSelectedOptionInXxxOf(v, root, schema, "anyOf", data);',
+            "if (typeof other === 'object') {}",
           ].join('\n'),
         ),
       ).toEqual(['possible find-selected-option-returns-closest-option 2']);
@@ -177,6 +219,18 @@ describe('flag', () => {
       ]);
     });
 
+    it('reports a retrieveSchema() result destructured for a nested schema', () => {
+      expect(
+        reports(
+          [
+            "import { retrieveSchema } from '@rjsf/utils';",
+            'const { properties } = retrieveSchema(v, schema, root, data);',
+            'const { title } = retrieveSchema(v, schema, root, data);',
+          ].join('\n'),
+        ),
+      ).toEqual(['possible retrieve-schema-leaves-nested-refs-unresolved 2']);
+    });
+
     it('reports a localizer given to a validator factory whose params are now quoted', () => {
       expect(
         reports(
@@ -226,6 +280,19 @@ describe('flag', () => {
           ].join('\n'),
         ),
       ).toEqual(['flagged change-event-edit-removed 3', 'flagged change-event-edit-removed 4']);
+    });
+
+    it('reads a value typed IChangeEvent or FormState only where @rjsf/core gives the type', () => {
+      expect(
+        reports(
+          [
+            "import Form, { type IChangeEvent } from '@rjsf/core';",
+            'interface FormState { edit: boolean }',
+            'const reducer = (state: FormState) => ({ ...state, edit: !state.edit });',
+            'const onChange = (event: IChangeEvent) => event.edit;',
+          ].join('\n'),
+        ),
+      ).toEqual(['flagged change-event-edit-removed 4']);
     });
   });
 
@@ -278,6 +345,30 @@ describe('flag', () => {
       ]);
     });
 
+    it('flags a write into a getTestRegistry() result assigned once after its declaration, or destructured', () => {
+      expect(
+        reports(
+          [
+            "import { getTestRegistry } from '@rjsf/core';",
+            'let registry;',
+            'beforeEach(() => { registry = getTestRegistry({}); });',
+            "it('x', () => { registry.widgets.MyWidget = MyWidget; });",
+            'const { widgets, templates: { ButtonTemplates } } = getTestRegistry();',
+            'widgets.X = Y;',
+            'ButtonTemplates.AddButton = Add;',
+            'let twice;',
+            'twice = getTestRegistry();',
+            'twice = {};',
+            'twice.widgets.X = Y;',
+          ].join('\n'),
+        ),
+      ).toEqual([
+        'flagged test-registry-is-frozen 4',
+        'flagged test-registry-is-frozen 6',
+        'flagged test-registry-is-frozen 7',
+      ]);
+    });
+
     it('flags an IconButton icon it no longer draws', () => {
       expect(
         reports(
@@ -322,6 +413,35 @@ describe('flag', () => {
         'flagged theme-copies-of-core-templates-removed 4',
         'flagged theme-copies-of-core-templates-removed 5',
         'flagged theme-copies-of-core-templates-removed 6',
+      ]);
+    });
+
+    it('follows a theme’s set through its Theme, a generator, a namespace or a name it is stored in', () => {
+      expect(
+        reports(
+          [
+            "import { Theme, generateTemplates, generateTheme } from '@rjsf/daisyui';",
+            "import * as Shadcn from '@rjsf/shadcn';",
+            'const B = Theme.templates.BaseInputTemplate;',
+            'const templates = generateTemplates();',
+            'const C = templates.BaseInputTemplate;',
+            'const D = Shadcn.Templates.BaseInputTemplate;',
+            'const E = generateTheme().widgets.TextWidget;',
+            'const F = Theme.templates.FieldTemplate;',
+            'const G = Shadcn.Templates.FieldTemplate;',
+            'const theme = generateTheme();',
+            'const H = theme.templates.BaseInputTemplate;',
+            'const S = Shadcn;',
+            'const I = S.Templates.FieldTemplate;',
+          ].join('\n'),
+        ),
+      ).toEqual([
+        'flagged theme-copies-of-core-templates-removed 3',
+        'flagged theme-copies-of-core-templates-removed 5',
+        'flagged theme-copies-of-core-templates-removed 7',
+        'flagged theme-copies-of-core-templates-removed 9',
+        'flagged theme-copies-of-core-templates-removed 11',
+        'flagged theme-copies-of-core-templates-removed 13',
       ]);
     });
 
@@ -415,6 +535,19 @@ describe('flag', () => {
       ).toEqual([]);
     });
 
+    it('reports a validator’s default import in an App Router server component', () => {
+      const page = [
+        "import validator from '@rjsf/validator-ajv8';",
+        "import { getDefaultFormState } from '@rjsf/utils';",
+        'export default async function Page() {',
+        '  return <pre>{JSON.stringify(getDefaultFormState({ validator, schema, rootSchema: schema }))}</pre>;',
+        '}',
+      ].join('\n');
+      expect(reports(page, 'app/form/page.tsx')).toEqual(['possible validator-default-export-is-a-client-module 1']);
+      expect(reports(`'use client';\n${page}`, 'app/form/page.tsx')).toEqual([]);
+      expect(reports(page, 'src/components/page.tsx')).toEqual([]);
+    });
+
     it('reports a property’s content props other than schema and uiSchema', () => {
       expect(
         reports(
@@ -465,6 +598,28 @@ describe('flag', () => {
         'possible custom-validator-isvalid-must-not-change-data 6',
         'possible custom-validator-is-valid-receives-refs 9',
         'possible custom-validator-isvalid-must-not-change-data 9',
+      ]);
+    });
+
+    it('reads an anonymous default class, and an object cast or checked as ValidatorType', () => {
+      expect(
+        reports(
+          [
+            "import type { RJSFSchema, ValidatorType } from '@rjsf/utils';",
+            'export default class implements ValidatorType {',
+            '  isValid(schema, formData, rootSchema) { return true; }',
+            '}',
+            'const v1 = { isValid(schema, data) { return true; } } as ValidatorType;',
+            'const v2 = { isValid(schema, data) { return true; } } satisfies ValidatorType<RJSFSchema>;',
+          ].join('\n'),
+        ),
+      ).toEqual([
+        'possible custom-validator-is-valid-receives-refs 3',
+        'possible custom-validator-isvalid-must-not-change-data 3',
+        'flagged custom-validator-is-valid-receives-refs 5',
+        'possible custom-validator-isvalid-must-not-change-data 5',
+        'flagged custom-validator-is-valid-receives-refs 6',
+        'possible custom-validator-isvalid-must-not-change-data 6',
       ]);
     });
   });
