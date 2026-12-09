@@ -12,6 +12,10 @@ describe('flag', () => {
     expect(reports('const x = { constAsDefaults: "always" };\nevent.edit;\n')).toEqual([]);
   });
 
+  it('flags a removed export re-exported from a file that imports nothing', () => {
+    expect(reports("export { toPathSchema } from '@rjsf/utils';")).toEqual(['flagged path-schema-helpers-removed 1']);
+  });
+
   describe('removed exports', () => {
     it('flags their imports, from the root or a deep path', () => {
       expect(
@@ -137,6 +141,28 @@ describe('flag', () => {
       ]);
     });
 
+    it('reads a default import of a deep @rjsf path as the export the module is named for', () => {
+      expect(
+        reports(
+          [
+            "import getClosestMatchingOption from '@rjsf/utils/lib/schema/getClosestMatchingOption.js';",
+            "import toPathSchema from '@rjsf/utils/lib/schema/toPathSchema';",
+            "import getTestRegistry from '@rjsf/core/lib/getTestRegistry.js';",
+            "import Templates from '@rjsf/daisyui/lib/templates/Templates.js';",
+            "import Form from '@rjsf/core';",
+            'if (getClosestMatchingOption(v, root, data, options) === -1) {}',
+            'getTestRegistry().widgets.X = Y;',
+            'Templates.BaseInputTemplate;',
+          ].join('\n'),
+        ),
+      ).toEqual([
+        'flagged path-schema-helpers-removed 2',
+        'flagged get-closest-matching-option-always-returns-an-option 6',
+        'flagged test-registry-is-frozen 7',
+        'flagged theme-copies-of-core-templates-removed 8',
+      ]);
+    });
+
     it('reports a findSelectedOptionInXxxOf() result tested for undefined', () => {
       expect(
         reports(
@@ -226,9 +252,14 @@ describe('flag', () => {
             "import { retrieveSchema } from '@rjsf/utils';",
             'const { properties } = retrieveSchema(v, schema, root, data);',
             'const { title } = retrieveSchema(v, schema, root, data);',
+            'const resolved = retrieveSchema(v, schema, root, data);',
+            'const { items } = resolved;',
           ].join('\n'),
         ),
-      ).toEqual(['possible retrieve-schema-leaves-nested-refs-unresolved 2']);
+      ).toEqual([
+        'possible retrieve-schema-leaves-nested-refs-unresolved 2',
+        'possible retrieve-schema-leaves-nested-refs-unresolved 4',
+      ]);
     });
 
     it('reads a call result through a type cast', () => {
@@ -269,6 +300,19 @@ describe('flag', () => {
         'possible localizer-gets-quoted-property-names 5',
         'possible localizer-gets-quoted-property-names 7',
       ]);
+    });
+
+    it('reports a localizer given to a validator factory imported from a deep path', () => {
+      expect(
+        reports(
+          [
+            "import createPrecompiledValidator from '@rjsf/validator-ajv8/lib/createPrecompiledValidator.js';",
+            "import customizeValidator from '@rjsf/validator-ata/lib/customizeValidator.js';",
+            'createPrecompiledValidator(fns, schema, localize);',
+            'customizeValidator({}, localize);',
+          ].join('\n'),
+        ),
+      ).toEqual(['possible localizer-gets-quoted-property-names 3', 'possible localizer-gets-quoted-property-names 4']);
     });
 
     it('reports useTheme() from @rjsf/daisyui', () => {
@@ -387,6 +431,8 @@ describe('flag', () => {
             'const { widgets, templates: { ButtonTemplates } } = getTestRegistry();',
             'widgets.X = Y;',
             'ButtonTemplates.AddButton = Add;',
+            'const { fields = {} } = getTestRegistry();',
+            'fields.X = Y;',
             'let twice;',
             'twice = getTestRegistry();',
             'twice = {};',
@@ -397,6 +443,7 @@ describe('flag', () => {
         'flagged test-registry-is-frozen 4',
         'flagged test-registry-is-frozen 6',
         'flagged test-registry-is-frozen 7',
+        'flagged test-registry-is-frozen 9',
       ]);
     });
 

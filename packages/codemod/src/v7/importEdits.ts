@@ -86,8 +86,15 @@ export function importOf(
   if (j.ImportNamespaceSpecifier.check(specifier)) {
     return { source, imported: '*' };
   }
-  return j.ImportDefaultSpecifier.check(specifier) ? { source, imported: 'default' } : undefined;
+  return j.ImportDefaultSpecifier.check(specifier) ? { source, imported: defaultImportName(source) } : undefined;
 }
+
+/**
+ * What a default import stands for: the export a v6 deep path is named for, as `retrieveSchema` for
+ * `@rjsf/utils/lib/schema/retrieveSchema.js`, whose module default-exports it, or `default` for a package's root
+ */
+export const defaultImportName = (source: string) =>
+  /^@rjsf\/[^/]+\/(?:.*\/)?([^/.]+)(?:\.[cm]?[jt]sx?)?$/.exec(source)?.[1] ?? 'default';
 
 /** Whether an import source is a package, at its root or a deep path */
 export const isPackage = (source: string, name: string) => source === name || source.startsWith(`${name}/`);

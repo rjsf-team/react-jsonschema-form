@@ -16,7 +16,7 @@ import { formEvents } from './formEvents.ts';
 import { attributeOf } from './formProps.ts';
 import { isRefCurrent } from './formRefs.ts';
 import { formFactoryNames } from './forms.ts';
-import { importOf, isPackage, typeImportOf } from './importEdits.ts';
+import { defaultImportName, importOf, isPackage, typeImportOf } from './importEdits.ts';
 import type { Transform, TransformContext } from './types.ts';
 
 const ENCODER = 'enum-option-value-encoder-removed';
@@ -145,10 +145,11 @@ export const flag: Transform = {
   name: 'flag',
   guideFixtures: [],
   run(context) {
+    // A barrel file only re-exports, so it imports nothing
+    removedImports(context);
     if (!context.importsRjsf) {
       return;
     }
-    removedImports(context);
     calls(context);
     shapes(context);
     types(context);
@@ -175,12 +176,13 @@ function removedImports({ j, root, report }: TransformContext) {
     }
   };
   root.find(j.ImportDeclaration).forEach(({ node }) => {
+    const source = String(node.source.value);
     for (const specifier of node.specifiers ?? []) {
-      check(
-        String(node.source.value),
-        j.ImportSpecifier.check(specifier) ? nameOf(specifier.imported) : undefined,
-        specifier,
-      );
+      if (j.ImportSpecifier.check(specifier)) {
+        check(source, nameOf(specifier.imported), specifier);
+      } else if (j.ImportDefaultSpecifier.check(specifier)) {
+        check(source, defaultImportName(source), specifier);
+      }
     }
   });
   // `export { toPathSchema } from '@rjsf/utils'`
@@ -324,7 +326,11 @@ function calls({ j, root, report }: TransformContext) {
         const note = '`FormRef` has no such method; read the data you need from `getFormData()`';
         report({ slug: PATH_SCHEMA, status: 'possible', node: call, note });
       }
-    } else if (from && /^@rjsf\/validator-(ajv8|ata)$/.test(from.source) && isLocalizing(j, from, call.arguments)) {
+    } else if (
+      from &&
+      (isPackage(from.source, '@rjsf/validator-ajv8') || isPackage(from.source, '@rjsf/validator-ata')) &&
+      isLocalizing(j, from, call.arguments)
+    ) {
       const note =
         'a property name in `missingProperty`, `property` or `deps` now arrives quoted; strip the quotes before looking it up';
       report({ slug: LOCALIZER, status: 'possible', node: call, note });
@@ -340,7 +346,7 @@ function isLocalizing(j: JSCodeshift, from: { source: string; imported: string }
   const isGiven = (node: unknown) =>
     node !== undefined && !j.NullLiteral.check(node) && !(j.Identifier.check(node) && node.name === 'undefined');
   if (from.imported === 'customizeValidator') {
-    return from.source === '@rjsf/validator-ata' && isGiven(args[1]);
+    return isPackage(from.source, '@rjsf/validator-ata') && isGiven(args[1]);
   }
   if (from.imported !== 'createPrecompiledValidator') {
     return false;
@@ -348,7 +354,7 @@ function isLocalizing(j: JSCodeshift, from: { source: string; imported: string }
   const third = args[2];
   return j.ObjectExpression.check(third)
     ? third.properties.some((property) => keyOf(j, property) === 'localizer' || j.SpreadElement.check(property))
-    : from.source === '@rjsf/validator-ajv8' && isGiven(third);
+    : isPackage(from.source, '@rjsf/validator-ajv8') && isGiven(third);
 }
 
 /** The value of a JSX attribute, or none for one written without a value */
@@ -446,8 +452,8 @@ function shapes({ j, root, file, forms, report }: TransformContext) {
     if (
       from &&
       isPackage(from.source, '@rjsf/core') &&
-      // The module's other exports, such as `RemoveButton`, set their own `icon` over the one given
-      (from.imported === 'IconButton' || (from.imported === 'default' && /IconButton(\.[jt]sx?)?$/.test(from.source)))
+      // Only the deep path's default: the module's other exports, such as `RemoveButton`, set their own `icon`
+      from.imported === 'IconButton'
     ) {
       const icon = attributeOf(node, 'icon');
       const value: unknown = icon && attributeValue(j, icon.value);
@@ -544,9 +550,11 @@ function shapes({ j, root, file, forms, report }: TransformContext) {
     for (let below = binding; below.node !== declarator.node.id; below = below.parent as ASTPath) {
       const holder: unknown = below.parent?.node;
       const key = j.ObjectProperty.check(holder) && holder.value === below.node ? keyOf(j, holder) : undefined;
+      // `{ widgets = {} }`: the default sits between the name and its property
+      const isDefault = j.AssignmentPattern.check(holder) && holder.left === below.node;
       if (key !== undefined) {
         keys.unshift(key);
-      } else if (!j.ObjectPattern.check(holder)) {
+      } else if (!j.ObjectPattern.check(holder) && !isDefault) {
         return undefined;
       }
     }
@@ -586,7 +594,9 @@ function shapes({ j, root, file, forms, report }: TransformContext) {
         (node.specifiers ?? []).some(
           (specifier) =>
             j.ImportNamespaceSpecifier.check(specifier) ||
-            (j.ImportSpecifier.check(specifier) && nameOf(specifier.imported) === 'getTestRegistry'),
+            (j.ImportSpecifier.check(specifier) && nameOf(specifier.imported) === 'getTestRegistry') ||
+            (j.ImportDefaultSpecifier.check(specifier) &&
+              defaultImportName(String(node.source.value)) === 'getTestRegistry'),
         ),
     );
   if (importsTestRegistry) {
