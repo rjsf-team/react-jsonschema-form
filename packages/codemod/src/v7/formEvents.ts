@@ -2,7 +2,7 @@ import type { ASTPath, Collection, JSCodeshift } from 'jscodeshift';
 
 import { bindingOf, declarationOf, isFunction, isMember, nameOf, propertyOf, typeReferences } from './ast.ts';
 import { isFormElement } from './forms.ts';
-import { typeImportOf } from './importEdits.ts';
+import { isPackage, typeImportOf } from './importEdits.ts';
 
 /**
  * Finds where a file holds a `Form` event or state: a value typed `IChangeEvent` or `FormState`, the parameter of a
@@ -14,7 +14,8 @@ export function formEvents(j: JSCodeshift, root: Collection, forms: ReadonlySet<
     typeReferences(j, node).some(({ typeName }) => {
       const from = typeImportOf(j, at, typeName);
       return (
-        (from?.source === '@rjsf/core' || from?.source.startsWith('@rjsf/core/')) &&
+        from !== undefined &&
+        isPackage(from.source, '@rjsf/core') &&
         (from.imported === 'IChangeEvent' || from.imported === 'FormState')
       );
     });

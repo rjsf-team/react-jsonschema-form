@@ -108,7 +108,7 @@ function inFormContext(j: JSCodeshift, property: ASTPath): boolean {
 }
 
 /** A JSX attribute by name, ignoring spreads */
-function attributeOf(opening: JSXOpeningElement, name: string): JSXAttribute | undefined {
+export function attributeOf(opening: JSXOpeningElement, name: string): JSXAttribute | undefined {
   return opening.attributes?.find(
     (attribute): attribute is JSXAttribute => attribute.type === 'JSXAttribute' && attribute.name.name === name,
   );

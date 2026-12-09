@@ -231,6 +231,25 @@ describe('flag', () => {
       ).toEqual(['possible retrieve-schema-leaves-nested-refs-unresolved 2']);
     });
 
+    it('reads a call result through a type cast', () => {
+      expect(
+        reports(
+          [
+            "import { getClosestMatchingOption, retrieveSchema } from '@rjsf/utils';",
+            'const { properties } = retrieveSchema(v, schema, root, data) as RJSFSchema;',
+            'const stored = retrieveSchema(v, schema, root, data)!;',
+            'stored.items;',
+            'const index = getClosestMatchingOption(v, root, data, options) as number;',
+            'if (index === -1) {}',
+          ].join('\n'),
+        ),
+      ).toEqual([
+        'possible retrieve-schema-leaves-nested-refs-unresolved 2',
+        'possible retrieve-schema-leaves-nested-refs-unresolved 3',
+        'flagged get-closest-matching-option-always-returns-an-option 5',
+      ]);
+    });
+
     it('reports a localizer given to a validator factory whose params are now quoted', () => {
       expect(
         reports(
@@ -345,6 +364,18 @@ describe('flag', () => {
       ]);
     });
 
+    it('flags a write into a getTestRegistry() result called through a namespace import', () => {
+      expect(
+        reports(
+          [
+            "import * as T from '@rjsf/core/testing';",
+            'const registry = T.getTestRegistry();',
+            'registry.widgets.X = Y;',
+          ].join('\n'),
+        ),
+      ).toEqual(['flagged test-registry-is-frozen 3']);
+    });
+
     it('flags a write into a getTestRegistry() result assigned once after its declaration, or destructured', () => {
       expect(
         reports(
@@ -396,6 +427,19 @@ describe('flag', () => {
           ].join('\n'),
         ),
       ).toEqual(['flagged date-element-has-no-default-class 2']);
+    });
+
+    it('reads an IconButton or DateElement element through a namespace import', () => {
+      expect(
+        reports(
+          [
+            "import * as Core from '@rjsf/core';",
+            "import * as U from '@rjsf/utils';",
+            '<Core.IconButton icon="star" />;',
+            '<U.DateElement type="year" />;',
+          ].join('\n'),
+        ),
+      ).toEqual(['flagged icon-button-draws-five-icons 3', 'flagged date-element-has-no-default-class 4']);
     });
 
     it('flags a theme copy of a core component the theme dropped', () => {
@@ -636,6 +680,23 @@ describe('flag', () => {
         'possible custom-validator-isvalid-must-not-change-data 5',
         'flagged custom-validator-is-valid-receives-refs 6',
         'possible custom-validator-isvalid-must-not-change-data 6',
+      ]);
+    });
+
+    it('reads the isValid that implements an overload, not its signature', () => {
+      expect(
+        reports(
+          [
+            "import type { ValidatorType } from '@rjsf/utils';",
+            'class V implements ValidatorType {',
+            '  isValid(schema: RJSFSchema): boolean;',
+            '  isValid(schema, formData?) { return true; }',
+            '}',
+          ].join('\n'),
+        ),
+      ).toEqual([
+        'flagged custom-validator-is-valid-receives-refs 4',
+        'possible custom-validator-isvalid-must-not-change-data 4',
       ]);
     });
 

@@ -89,6 +89,9 @@ export function importOf(
   return j.ImportDefaultSpecifier.check(specifier) ? { source, imported: 'default' } : undefined;
 }
 
+/** Whether an import source is a package, at its root or a deep path */
+export const isPackage = (source: string, name: string) => source === name || source.startsWith(`${name}/`);
+
 /** What a type's name refers to where `path` is: `X` bound by an import, or `NS.X` read through a namespace import */
 export function typeImportOf(j: JSCodeshift, path: ASTPath, typeName: unknown) {
   if (j.Identifier.check(typeName)) {
