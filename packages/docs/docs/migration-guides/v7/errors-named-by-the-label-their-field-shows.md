@@ -2,7 +2,7 @@
 title: An error is named by the label its field shows
 description: 'Each validator named an error by a title off the schema holding the failed keyword, and now by the label the form shows its field with. Update the `title`, `stack` and messages your code, tests and snapshots expect.'
 packages: ['@rjsf/validator-ajv8', '@rjsf/validator-ata', '@rjsf/validator-cfworker']
-uses: [form]
+uses: [form, custom-validator]
 schema: []
 affects: [data, experience]
 related: [missing-property-ignores-ui-schema-title-without-ui-prefix, validator-cfworker-files-missing-dependency-on-missing-property]
@@ -12,6 +12,7 @@ related: [missing-property-ignores-ui-schema-title-without-ui-prefix, validator-
 
 - Code or tests that read the `title` or `stack` of an error, in `transformErrors`, in the `errors` that `Form` hands `onError` and `onChange`, or in snapshots.
 - The message of a `required` or dependency error, which names the missing property by its title, as the error list and the field's errors show it.
+- A `ValidatorType` of your own that wraps another validator and forwards `validateFormData()`'s arguments one by one.
 - A schema with a title the change moves: an `allOf`, `anyOf` or `oneOf` option, a `then` or a `$ref` target with its own `title`; a root object or array with a `title`; an `additionalProperties` or `patternProperties` schema with a `title`, or a uiSchema giving such a key a `ui:title`; an array whose items have no `title`.
 
 ## Change
@@ -25,6 +26,7 @@ Each validator now names an error, and a property its message names, by the labe
 
 The three validators name the same error alike, and as the form labels it: `Form` hands its validator the titles it reads with its own `customMergeAllOf`, `additionalPropertiesWhenAbsent`, `widgets` and `formContext`, under the `anyOf`/`oneOf` option each field shows.
 A validator you call yourself knows none of those, so it reads the default `allOf` merge, or the `customMergeAllOf` a precompiled validator was created with, the option the data matches best and a function-form `uiSchema.items` called without a `formContext`, unless you pass `validateFormData()` the titles as its last argument, as [`createFieldTitleLookup()`](../../api-reference/utility-functions.md#createfieldtitlelookup) says.
+A `ValidatorType` of your own that wraps another and forwards `validateFormData()`'s arguments one by one must pass that last argument, `getFieldTitle`, on too. Left out, its forms keep the titles a validator called on its own reads, with no type error, since the parameter is optional.
 
 Update the snapshots and assertions that hold the old titles.
 
