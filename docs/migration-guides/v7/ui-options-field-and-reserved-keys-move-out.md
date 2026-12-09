@@ -26,10 +26,12 @@ These keys in `ui:options` are ignored, as [the exceptions to the equivalence](h
 
 Move the keys out of `ui:options`:
 
-```diff
-- 'ui:options': { field: 'MyField', fieldReplacesAnyOrOneOf: true },
-+ 'ui:field': 'MyField',
-+ 'ui:fieldReplacesAnyOrOneOf': true,
+```diff codemod
+ const uiSchema: UiSchema = {
+-  'ui:options': { field: 'MyField', fieldReplacesAnyOrOneOf: true },
++  'ui:field': 'MyField',
++  'ui:fieldReplacesAnyOrOneOf': true,
+ };
 ```
 
 A layout grid's `children` entry passes its extra properties as the cell's `ui:options`, so a `field` there moves to `ui:field` in the cell's own `uiSchema` entry.

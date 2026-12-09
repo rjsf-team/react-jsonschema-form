@@ -18,9 +18,14 @@ codemod: ui-schema
 
 `GridTemplate` passes a `gutter` value to Mantine's `gap` prop. An explicit `gap` wins if both are set. Rename the option:
 
-```diff
--'ui:row': { gutter: 'md' },
-+'ui:row': { gap: 'md' },
+```diff codemod
+ const uiSchema: UiSchema = {
+   'ui:field': 'LayoutGridField',
+   'ui:layoutGrid': {
+-    'ui:row': { gutter: 'md', children: ['name'] },
++    'ui:row': { gap: 'md', children: ['name'] },
+   },
+ };
 ```
 
 ## Verify

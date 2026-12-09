@@ -2949,13 +2949,15 @@ Field identity is now two primitive strings.
 
 `FieldProps` and `FieldTemplateProps` receive both. `ArrayFieldTemplate`, `ArrayFieldTitleTemplate`, `ArrayFieldDescriptionTemplate`, `ArrayFieldItemButtonsTemplate`, `CyclicSchemaExpandTemplate`, `FieldErrorTemplate`, `FieldHelpTemplate`, `ObjectFieldTemplate` and `UnsupportedFieldTemplate` receive `id` instead of `fieldPathId`. Widgets and the other templates, such as `TitleFieldTemplate`, `DescriptionFieldTemplate`, `WrapIfAdditionalTemplate` and `BaseInputTemplate`, never received `fieldPathId` and have nothing to change here. The id helpers accept only a `string` id:
 
-```diff
+```diff codemod
+ import { titleId } from '@rjsf/utils';
+
 -const { fieldPathId } = props;
--<label htmlFor={fieldPathId.$id}>
--<h2 id={titleId(fieldPathId)}>
+-const label = <label htmlFor={fieldPathId.$id}>{title}</label>;
+-const heading = <h2 id={titleId(fieldPathId)}>{title}</h2>;
 +const { id } = props;
-+<label htmlFor={id}>
-+<h2 id={titleId(id)}>
++const label = <label htmlFor={id}>{title}</label>;
++const heading = <h2 id={titleId(id)}>{title}</h2>;
 ```
 
 `FieldProps['onChange']` takes the `FieldPath` string instead of a `FieldPathList`. Forward the `fieldPath` prop the field already holds, and its `id`:
@@ -3970,6 +3972,7 @@ Check the keys yourself where you need to tell an empty object from a filled one
 - uses: `typescript`, `ui-schema`
 - schema: `any`
 - affects: `code`
+- codemod: `ui-schema`
 - related: [ui-schema-entries-are-unknown](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-schema-entries-are-unknown.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/items-ui-schema-function-item-can-be-undefined.md
 
@@ -6372,10 +6375,12 @@ These keys in `ui:options` are ignored, as [the exceptions to the equivalence](h
 
 Move the keys out of `ui:options`:
 
-```diff
-- 'ui:options': { field: 'MyField', fieldReplacesAnyOrOneOf: true },
-+ 'ui:field': 'MyField',
-+ 'ui:fieldReplacesAnyOrOneOf': true,
+```diff codemod
+ const uiSchema: UiSchema = {
+-  'ui:options': { field: 'MyField', fieldReplacesAnyOrOneOf: true },
++  'ui:field': 'MyField',
++  'ui:fieldReplacesAnyOrOneOf': true,
+ };
 ```
 
 A layout grid's `children` entry passes its extra properties as the cell's `ui:options`, so a `field` there moves to `ui:field` in the cell's own `uiSchema` entry.
@@ -11666,21 +11671,26 @@ Core's `GridTemplate` now takes a column's width as `span` and adds `rjsf-grid-r
 
 #### Detect
 
-- `ui:col` entries in your `uiSchema` with a Bootstrap 3 class such as `className: 'col-xs-4'`, or `ui:row` entries with `className: 'row'`, rendered by `@rjsf/core`.
+- `ui:col` or `ui:columns` entries in your `uiSchema` with a Bootstrap 3 class such as `className: 'col-xs-4'`, or `ui:row` entries with `className: 'row'`, rendered by `@rjsf/core`.
 - The rendered page: grid columns no longer take their widths.
 
 #### Change
 
-The `GridTemplate` takes a column's width as a `span` prop (`'ui:col': { span: 4 }`) in place of a `col-xs-4` class, and adds `rjsf-grid-row` and `rjsf-grid-column` itself:
+The `GridTemplate` takes a column's width as a `span` prop (`'ui:col': { span: 4 }`) in place of a `col-xs-4` class, and a `ui:columns` passes its `span` to each of its columns as it passed the class. It adds `rjsf-grid-row` and `rjsf-grid-column` itself:
 
-```diff
- 'ui:row': {
--  className: 'row',
-   children: [
--    { 'ui:col': { className: 'col-xs-4', children: ['first'] } },
-+    { 'ui:col': { span: 4, children: ['first'] } },
-   ],
- },
+```diff codemod
+ const uiSchema: UiSchema = {
+   'ui:field': 'LayoutGridField',
+   'ui:layoutGrid': {
+     'ui:row': {
+-      className: 'row',
+       children: [
+-        { 'ui:col': { className: 'col-xs-4', children: ['first'] } },
++        { 'ui:col': { span: 4, children: ['first'] } },
+       ],
+     },
+   },
+ };
 ```
 
 A layout grid that stays on Bootstrap 3 through `@rjsf/bootstrap3` keeps its `className: 'row'` and `className: 'col-xs-*'` properties, see [Bootstrap 3 moved](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/bootstrap-3-markup-moved-to-bootstrap3.md).

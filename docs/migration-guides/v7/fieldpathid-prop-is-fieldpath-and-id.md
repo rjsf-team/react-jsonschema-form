@@ -26,13 +26,15 @@ Field identity is now two primitive strings.
 
 `FieldProps` and `FieldTemplateProps` receive both. `ArrayFieldTemplate`, `ArrayFieldTitleTemplate`, `ArrayFieldDescriptionTemplate`, `ArrayFieldItemButtonsTemplate`, `CyclicSchemaExpandTemplate`, `FieldErrorTemplate`, `FieldHelpTemplate`, `ObjectFieldTemplate` and `UnsupportedFieldTemplate` receive `id` instead of `fieldPathId`. Widgets and the other templates, such as `TitleFieldTemplate`, `DescriptionFieldTemplate`, `WrapIfAdditionalTemplate` and `BaseInputTemplate`, never received `fieldPathId` and have nothing to change here. The id helpers accept only a `string` id:
 
-```diff
+```diff codemod
+ import { titleId } from '@rjsf/utils';
+
 -const { fieldPathId } = props;
--<label htmlFor={fieldPathId.$id}>
--<h2 id={titleId(fieldPathId)}>
+-const label = <label htmlFor={fieldPathId.$id}>{title}</label>;
+-const heading = <h2 id={titleId(fieldPathId)}>{title}</h2>;
 +const { id } = props;
-+<label htmlFor={id}>
-+<h2 id={titleId(id)}>
++const label = <label htmlFor={id}>{title}</label>;
++const heading = <h2 id={titleId(id)}>{title}</h2>;
 ```
 
 `FieldProps['onChange']` takes the `FieldPath` string instead of a `FieldPathList`. Forward the `fieldPath` prop the field already holds, and its `id`:
