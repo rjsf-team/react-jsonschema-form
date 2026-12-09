@@ -146,3 +146,19 @@ export function bindingOf(j: JSCodeshift, path: ASTPath, name: string): ASTPath 
   }
   return binding;
 }
+
+/** The function, class or variable `name` declares where `at` is; none for a parameter, whose value is anything */
+export function declarationOf(j: JSCodeshift, at: ASTPath, name: string): ASTPath | undefined {
+  const binding = bindingOf(j, at, name);
+  const declared = binding?.parent as ASTPath | undefined;
+  return (declared?.node as { id?: unknown } | undefined)?.id === binding?.node ? declared : undefined;
+}
+
+/** The names of the types referred to inside a type annotation */
+export const typeNames = (j: JSCodeshift, node: unknown) =>
+  node
+    ? j(node as ASTNode)
+        .find(j.TSTypeReference)
+        .nodes()
+        .map(({ typeName }) => nameOf(j.Identifier.check(typeName) ? typeName : undefined))
+    : [];

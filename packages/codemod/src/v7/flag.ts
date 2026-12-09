@@ -1,0 +1,694 @@
+import type { ASTPath, JSCodeshift } from 'jscodeshift';
+
+import { bindingOf, declaratorOf, isFunction, isMember, keyOf, nameOf, propertyOf, typeNames, unwrap } from './ast.ts';
+import { formEvents } from './formEvents.ts';
+import { isRefCurrent } from './formRefs.ts';
+import { formFactoryNames } from './forms.ts';
+import type { Transform, TransformContext } from './types.ts';
+
+const ENCODER = 'enum-option-value-encoder-removed';
+const ABSOLUTE = 'make-all-references-absolute-removed';
+const PATH_SCHEMA = 'path-schema-helpers-removed';
+const THEME_CONTEXT = 'daisyui-theme-context-removed';
+const USE_THEME = 'daisyui-use-theme-reads-the-stored-theme';
+const CLOSEST = 'get-closest-matching-option-always-returns-an-option';
+const SELECTED = 'find-selected-option-returns-closest-option';
+const CHANGED = 'get-changed-fields-deep-paths-bracket-dotted-keys';
+const EMPTY_OBJECT = 'is-form-data-available-true-for-empty-object';
+const UTC = 'local-to-utc-can-return-null';
+const SANITIZE = 'sanitize-data-for-new-schema-removes-discarded-keys';
+const ENUM_HELPERS = 'enum-option-helpers-match-options-by-encoded-value';
+const OPTIONS_LIST = 'options-list-returns-undefined-for-non-constant-options';
+const NESTED_REFS = 'retrieve-schema-leaves-nested-refs-unresolved';
+const REF_CYCLE = 'ref-cycle-expansion-uses-expand-ref-cycle';
+const FROZEN = 'test-registry-is-frozen';
+const ICON = 'icon-button-draws-five-icons';
+const DATE_CLASS = 'date-element-has-no-default-class';
+const THEME_COPIES = 'theme-copies-of-core-templates-removed';
+const CLIENT_MODULE = 'validator-default-export-is-a-client-module';
+const LOCALIZER = 'localizer-gets-quoted-property-names';
+const CONST_ALWAYS = 'all-of-const-takes-precedence-under-const-as-defaults-always';
+const ANCESTOR_WINS = 'ancestor-wins-default-applies-where-the-property-type-holds-it';
+const THEMED_FORM = 'with-theme-returns-a-themed-form';
+const SLOT = 'widget-type-is-a-slot-component';
+const OMIT_TEMPLATES = 'partial-templates-type-for-template-sets';
+const PROPERTY_TYPE = 'object-field-template-property-type-is-generic';
+const RECEIVES_REFS = 'custom-validator-is-valid-receives-refs';
+const KEEPS_DATA = 'custom-validator-isvalid-must-not-change-data';
+const EDIT = 'change-event-edit-removed';
+
+/** `@rjsf/utils` exports v7 removed, imported from the root or a deep path, by the entry and what to use instead */
+const REMOVED: Record<string, [slug: string, note: string]> = {
+  enumOptionValueEncoder: [ENCODER, 'options are valued by their index now; drop the encoding'],
+  makeAllReferencesAbsolute: [ABSOLUTE, 'removed; `retrieveSchema()` resolves references against the root schema'],
+  getUsedFormData: [PATH_SCHEMA, 'removed; read the data you need from `formData`'],
+  getFieldNames: [PATH_SCHEMA, 'removed; read the data you need from `formData`'],
+  toPathSchema: [PATH_SCHEMA, 'removed, with `PathSchema`'],
+  PathSchema: [PATH_SCHEMA, 'removed, with `toPathSchema()`'],
+};
+
+const ENUM_HELPER_NAMES = new Set([
+  'enumOptionSelectedValue',
+  'enumOptionsIsSelected',
+  'enumOptionsIndexForValue',
+  'enumOptionsSelectValue',
+  'enumOptionValueDecoder',
+]);
+
+/** The names `IconButton` draws an icon for; any other string draws none */
+const ICONS = new Set(['plus', 'copy', 'arrow-up', 'arrow-down', 'remove']);
+
+/** What a theme kept of its own copies of core's components, or for shadcn what it dropped, by `Templates` or `Widgets` */
+const THEME_KEPT: Record<string, Record<string, (name: string) => boolean>> = {
+  '@rjsf/daisyui': {
+    Templates: (name) =>
+      [
+        'FieldTemplate',
+        'ObjectFieldTemplate',
+        'WrapIfAdditionalTemplate',
+        'ArrayFieldTemplate',
+        'ArrayFieldItemButtonsTemplate',
+        'TitleField',
+        'ArrayFieldTitleTemplate',
+        'GridTemplate',
+      ].includes(name),
+    Widgets: (name) =>
+      [
+        'CheckboxWidget',
+        'DateTimeWidget',
+        'DateWidget',
+        'RatingWidget',
+        'SelectWidget',
+        'TimeWidget',
+        'ToggleWidget',
+        'toggle',
+      ].includes(name),
+  },
+  '@rjsf/shadcn': {
+    Templates: (name) =>
+      ![
+        'FieldTemplate',
+        'DescriptionField',
+        'FieldErrorTemplate',
+        'FieldHelpTemplate',
+        'MultiSchemaFieldTemplate',
+        'ArrayFieldTemplate',
+        'ArrayFieldItemTemplate',
+        'ObjectFieldTemplate',
+      ].includes(name),
+    Widgets: () => true,
+  },
+};
+const GENERATORS: Record<string, string> = { generateTemplates: 'Templates', generateWidgets: 'Widgets' };
+
+/** The `ObjectFieldTemplatePropertyType` content props v7 types; any other is no longer there to read */
+const CONTENT_PROPS = new Set(['schema', 'uiSchema']);
+
+const MIRRORED: Record<string, string> = { '<': '>', '>': '<', '<=': '>=', '>=': '<=' };
+
+const isPackage = (source: string, name: string) => source === name || source.startsWith(`${name}/`);
+
+/** Whether a node is `-1`, or `0` on the far side of a `<` or `>=`, which an index that is never `-1` can't reach */
+const isNoMatch = (j: JSCodeshift, node: unknown, operator: string) =>
+  (j.UnaryExpression.check(node) &&
+    node.operator === '-' &&
+    j.NumericLiteral.check(node.argument) &&
+    node.argument.value === 1) ||
+  (j.NumericLiteral.check(node) && node.value === 0 && (operator === '<' || operator === '>='));
+
+/**
+ * Reports what no transform can rewrite: uses of what v7 removed or changed that the file shows, as `flagged` where it
+ * traces them to an `@rjsf` import and the change reaches every such use, or as `possible` where it matched a name
+ * alone or the data or schema decides
+ */
+export const flag: Transform = {
+  name: 'flag',
+  guideFixtures: [],
+  run(context) {
+    if (!context.importsRjsf) {
+      return;
+    }
+    removedImports(context);
+    calls(context);
+    shapes(context);
+    types(context);
+    validators(context);
+  },
+};
+
+/** The `@rjsf` package and exported name a name refers to where `path` is, where it is bound by an import */
+function importOf(j: JSCodeshift, path: ASTPath, name: string): { source: string; imported: string } | undefined {
+  const binding = bindingOf(j, path, name);
+  const specifier: unknown = binding?.parent?.node;
+  const declaration: unknown = binding?.parent?.parent?.node;
+  if (!j.ImportDeclaration.check(declaration)) {
+    return undefined;
+  }
+  const source = String(declaration.source.value);
+  if (j.ImportSpecifier.check(specifier)) {
+    return { source, imported: nameOf(specifier.imported) ?? name };
+  }
+  if (j.ImportNamespaceSpecifier.check(specifier)) {
+    return { source, imported: '*' };
+  }
+  return j.ImportDefaultSpecifier.check(specifier) ? { source, imported: 'default' } : undefined;
+}
+
+/** The export `U.name` reads, where `U` is a namespace import of `@rjsf/utils` */
+function utilsNamespaceRead(j: JSCodeshift, path: ASTPath, object: unknown, property: unknown) {
+  const from = j.Identifier.check(object) ? importOf(j, path, object.name) : undefined;
+  return from?.imported === '*' && isPackage(from.source, '@rjsf/utils')
+    ? nameOf(property as { name?: unknown })
+    : undefined;
+}
+
+function removedImports({ j, root, report }: TransformContext) {
+  const check = (source: string, name: string | undefined, node: unknown) => {
+    if (isPackage(source, '@rjsf/utils') && name && Object.hasOwn(REMOVED, name)) {
+      const [slug, note] = REMOVED[name];
+      report({ slug, status: 'flagged', node, note });
+    } else if (isPackage(source, '@rjsf/daisyui') && name === 'ThemeContext') {
+      const note = 'removed; wrap the form in `ThemeProvider` and read it with `useTheme()`';
+      report({ slug: THEME_CONTEXT, status: 'flagged', node, note });
+    }
+  };
+  root.find(j.ImportDeclaration).forEach(({ node }) => {
+    for (const specifier of node.specifiers ?? []) {
+      check(
+        String(node.source.value),
+        j.ImportSpecifier.check(specifier) ? nameOf(specifier.imported) : undefined,
+        specifier,
+      );
+    }
+  });
+  // `export { toPathSchema } from '@rjsf/utils'`
+  root.find(j.ExportNamedDeclaration).forEach(({ node }) => {
+    for (const specifier of node.source ? (node.specifiers ?? []) : []) {
+      check(
+        String(node.source?.value),
+        j.ExportSpecifier.check(specifier) ? nameOf(specifier.local) : undefined,
+        specifier,
+      );
+    }
+  });
+  // `U.toPathSchema` and `U.PathSchema` through `import * as U from '@rjsf/utils'`
+  root.find(j.MemberExpression).forEach((path) => {
+    const { object, property, computed } = path.node;
+    check('@rjsf/utils', computed ? undefined : utilsNamespaceRead(j, path, object, property), path.node);
+  });
+  root.find(j.TSQualifiedName).forEach((path) => {
+    check('@rjsf/utils', utilsNamespaceRead(j, path, path.node.left, path.node.right), path.node);
+  });
+}
+
+/** The places a call's result is read: the call itself, or each read of the `const` or `let` it is stored in */
+function usesOf(j: JSCodeshift, call: ASTPath): ASTPath[] {
+  const declarator: unknown = call.parent?.node;
+  if (!(j.VariableDeclarator.check(declarator) && declarator.init === call.node && j.Identifier.check(declarator.id))) {
+    return [call];
+  }
+  const { name } = declarator.id;
+  const binding = (call.parent as ASTPath).get('id') as ASTPath;
+  return j(call.scope?.path as ASTPath)
+    .find(j.Identifier, { name })
+    .filter((path) => path.node !== binding.node && bindingOf(j, path, name)?.node === binding.node)
+    .filter((path) => !(isMember(j, path.parent?.node) && path.parent.node.property === path.node))
+    .paths();
+}
+
+function calls({ j, root, report }: TransformContext) {
+  root.find(j.CallExpression).forEach((path) => {
+    const { node: call } = path;
+    const { callee } = call;
+    const local = j.Identifier.check(callee) ? callee.name : undefined;
+    const from = local === undefined ? undefined : importOf(j, path, local);
+    const method = propertyOf(j, callee);
+    const throughNamespace =
+      isMember(j, callee) && method ? utilsNamespaceRead(j, path, callee.object, callee.property) : undefined;
+    const utils = from?.source === '@rjsf/utils' ? from.imported : throughNamespace;
+    const name = utils ?? method;
+    const uses = () => usesOf(j, path);
+    const parentOf = (use: ASTPath): unknown => use.parent?.node;
+    if (name === 'getClosestMatchingOption') {
+      const operator = uses()
+        .map((use) => {
+          const parent = parentOf(use);
+          if (!j.BinaryExpression.check(parent)) {
+            return undefined;
+          }
+          const isLeft = parent.left === use.node;
+          // Read as though the result were on the left, so `0 > index` is `index < 0`
+          const read = isLeft ? parent.operator : (MIRRORED[parent.operator] ?? parent.operator);
+          return isNoMatch(j, isLeft ? parent.right : parent.left, read) ? read : undefined;
+        })
+        .find(Boolean);
+      if (operator) {
+        const outcome = /^(?:!==?|>=?)$/.test(operator) ? 'always' : 'never';
+        const note = `it always returns an option now, so this comparison is ${outcome} true`;
+        report({ slug: CLOSEST, status: 'flagged', node: call, note });
+      }
+    } else if (name === 'findSelectedOptionInXxxOf') {
+      const tested = uses().some((use) => {
+        const parent = parentOf(use);
+        if (j.UnaryExpression.check(parent) && parent.operator === '!') {
+          return true;
+        }
+        if ((j.IfStatement.check(parent) || j.ConditionalExpression.check(parent)) && parent.test === use.node) {
+          return true;
+        }
+        if (j.LogicalExpression.check(parent) && parent.left === use.node) {
+          return true;
+        }
+        const other = j.BinaryExpression.check(parent) && (parent.left === use.node ? parent.right : parent.left);
+        return (j.Identifier.check(other) && other.name === 'undefined') || j.NullLiteral.check(other);
+      });
+      if (tested) {
+        const note = 'without a `discriminator` it returns the closest option rather than `undefined`';
+        report({ slug: SELECTED, status: 'possible', node: call, note });
+      }
+    } else if (utils === 'getChangedFields' && call.arguments.length >= 3) {
+      const [, , deep] = call.arguments;
+      if (!(j.BooleanLiteral.check(deep) && !deep.value)) {
+        const note = 'a key that is empty or holds `.`, `[` or `]` is now bracketed in the paths it returns';
+        report({ slug: CHANGED, status: 'possible', node: call, note });
+      }
+    } else if (utils === 'isFormDataAvailable') {
+      const note = 'it returns `true` for `{}` now';
+      report({ slug: EMPTY_OBJECT, status: 'possible', node: call, note });
+    } else if (utils === 'localToUTC') {
+      const note = 'it returns `null` for a value it can’t read';
+      report({ slug: UTC, status: 'possible', node: call, note });
+    } else if (name === 'sanitizeDataForNewSchema' && !j.ExpressionStatement.check(path.parent?.node)) {
+      const note = 'its result now drops the keys the new schema discards; check what reads it';
+      report({ slug: SANITIZE, status: 'possible', node: call, note });
+    } else if (utils && ENUM_HELPER_NAMES.has(utils)) {
+      const note = "it matches options by their encoded value now; check options valued by objects, `null` or `''`";
+      report({ slug: ENUM_HELPERS, status: 'possible', node: call, note });
+    } else if (utils === 'optionsList' || utils === 'getRenderedOptionSchema') {
+      const note = 'it returns `undefined` for options that aren’t constants';
+      report({ slug: OPTIONS_LIST, status: 'possible', node: call, note });
+    } else if (name === 'retrieveSchema') {
+      const nested = uses().some((use) => {
+        const parent = parentOf(use);
+        return (
+          isMember(j, parent) &&
+          parent.object === use.node &&
+          ['properties', 'items', 'anyOf', 'oneOf'].includes(propertyOf(j, parent) ?? '')
+        );
+      });
+      if (nested) {
+        const note = 'a nested `$ref` is left unresolved now; retrieve the subschema before reading it';
+        report({ slug: NESTED_REFS, status: 'possible', node: call, note });
+      }
+    } else if (method === 'toPathSchema' && !utils) {
+      report({ slug: PATH_SCHEMA, status: 'possible', node: call, note: REMOVED.toPathSchema[1] });
+    } else if ((method === 'getFieldNames' || method === 'getUsedFormData') && isMember(j, callee)) {
+      if (isRefCurrent(j, unwrap(j, callee.object))) {
+        const note = '`FormRef` has no such method; read the data you need from `getFormData()`';
+        report({ slug: PATH_SCHEMA, status: 'possible', node: call, note });
+      }
+    } else if (from && /^@rjsf\/validator-(ajv8|ata)$/.test(from.source) && isLocalizing(j, from, call.arguments)) {
+      const note =
+        'a property name in `missingProperty`, `property` or `deps` now arrives quoted; strip the quotes before looking it up';
+      report({ slug: LOCALIZER, status: 'possible', node: call, note });
+    } else if (from && isPackage(from.source, '@rjsf/daisyui') && from.imported === 'useTheme') {
+      const note = 'it reads the stored theme outside a `ThemeProvider`, and every provider shares it';
+      report({ slug: USE_THEME, status: 'possible', node: call, note });
+    }
+  });
+}
+
+/** Whether a validator factory is given a localizer: ata's `customizeValidator()` second, or `createPrecompiledValidator()`'s third, positional as v6's or in v7's options object */
+function isLocalizing(j: JSCodeshift, from: { source: string; imported: string }, args: readonly unknown[]) {
+  const isGiven = (node: unknown) =>
+    node !== undefined && !j.NullLiteral.check(node) && !(j.Identifier.check(node) && node.name === 'undefined');
+  if (from.imported === 'customizeValidator') {
+    return from.source === '@rjsf/validator-ata' && isGiven(args[1]);
+  }
+  if (from.imported !== 'createPrecompiledValidator') {
+    return false;
+  }
+  const third = args[2];
+  return j.ObjectExpression.check(third)
+    ? third.properties.some((property) => keyOf(j, property) === 'localizer' || j.SpreadElement.check(property))
+    : from.source === '@rjsf/validator-ajv8' && isGiven(third);
+}
+
+/** The value of a JSX attribute, or none for one written without a value */
+const attributeValue = (j: JSCodeshift, value: unknown) =>
+  j.JSXExpressionContainer.check(value) ? value.expression : value;
+
+function shapes({ j, root, file, forms, report }: TransformContext) {
+  const { holdsEvent, declaresEvent } = formEvents(j, root, forms);
+  // `event.edit` and `const { edit } = event`
+  root.find(j.MemberExpression).forEach((path) => {
+    if (propertyOf(j, path.node) === 'edit' && holdsEvent(path.get('object') as ASTPath)) {
+      report({ slug: EDIT, status: 'flagged', node: path.node, note: 'the change event no longer has `edit`' });
+    }
+  });
+  root.find(j.ObjectPattern).forEach((path) => {
+    const edit = path.node.properties.find((property) => keyOf(j, property) === 'edit');
+    if (edit && declaresEvent(path)) {
+      report({ slug: EDIT, status: 'flagged', node: edit, note: 'the change event no longer has `edit`' });
+    }
+  });
+
+  const imported = new Set(
+    root
+      .find(j.ImportDeclaration)
+      .filter(({ node }) => String(node.source.value).startsWith('@rjsf/'))
+      .find(j.Identifier)
+      .nodes()
+      .map(({ name }) => name),
+  );
+  root.find(j.Identifier).forEach((path) => {
+    const { node } = path;
+    if (!imported.has(node.name) || j(path).closest(j.ImportDeclaration).size() > 0) {
+      return;
+    }
+    const from = importOf(j, path, node.name);
+    const parent: unknown = path.parent?.node;
+    if (!from) {
+      return;
+    }
+    // `{ [RJSF_REF_CYCLE_KEY]: false }`, `schema[RJSF_REF_CYCLE_KEY] = false`
+    if (from.source === '@rjsf/utils' && from.imported === 'RJSF_REF_CYCLE_KEY') {
+      const written =
+        (j.ObjectProperty.check(parent) && parent.computed && parent.key === node) ||
+        (isMember(j, parent) &&
+          parent.computed &&
+          parent.property === node &&
+          j.AssignmentExpression.check(path.parent?.parent?.node) &&
+          path.parent.parent.node.left === parent);
+      if (written) {
+        const note = 'v7 no longer reads it to expand a field; set `expandRefCycle` on the field’s `uiSchema`';
+        report({ slug: REF_CYCLE, status: 'flagged', node: parent, note });
+      }
+    }
+    // `Templates.BaseInputTemplate` from a theme that renders core's
+    const theme = Object.keys(THEME_KEPT).find((name) => isPackage(from.source, name));
+    const group = theme && (from.imported in THEME_KEPT[theme] ? from.imported : GENERATORS[from.imported]);
+    const call: unknown = path.parent?.node;
+    if (theme && group && !GENERATORS[from.imported]) {
+      themeCopies(j, path, theme, group, report);
+    } else if (theme && group && j.CallExpression.check(call) && call.callee === node) {
+      themeCopies(j, path.parent as ASTPath, theme, group, report);
+    }
+  });
+
+  root.find(j.JSXOpeningElement).forEach((path) => {
+    const { node } = path;
+    const name = j.JSXIdentifier.check(node.name) ? node.name.name : undefined;
+    const from = name === undefined ? undefined : importOf(j, path, name);
+    const attribute = (key: string) =>
+      node.attributes?.find((item) => j.JSXAttribute.check(item) && item.name.name === key) as
+        | { value?: unknown }
+        | undefined;
+    const spreads = node.attributes?.some((item) => j.JSXSpreadAttribute.check(item));
+    if (
+      from &&
+      isPackage(from.source, '@rjsf/core') &&
+      (from.imported === 'IconButton' || /IconButton(\.[jt]sx?)?$/.test(from.source))
+    ) {
+      const icon = attribute('icon');
+      const value: unknown = icon && attributeValue(j, icon.value);
+      if (j.StringLiteral.check(value) && !ICONS.has(value.value)) {
+        const note = `\`${value.value}\` draws no icon; pass the icon as an element`;
+        report({ slug: ICON, status: 'flagged', node: icon, note });
+      } else if (value && !j.StringLiteral.check(value) && !j.JSXElement.check(value)) {
+        const note =
+          'only `plus`, `copy`, `arrow-up`, `arrow-down` and `remove` draw an icon; pass any other as an element';
+        report({ slug: ICON, status: 'possible', node: icon, note });
+      }
+    } else if (
+      from?.source === '@rjsf/utils' &&
+      from.imported === 'DateElement' &&
+      !attribute('className') &&
+      !spreads
+    ) {
+      const note = 'it no longer adds `form-control`; pass the `className` your select needs';
+      report({ slug: DATE_CLASS, status: 'flagged', node, note });
+    }
+  });
+
+  root.find(j.ObjectProperty).forEach(({ node }) => {
+    const key = keyOf(j, node);
+    const value = unwrap(j, node.value);
+    if (key === 'constAsDefaults' && j.StringLiteral.check(value) && value.value === 'always') {
+      const note = 'an object `const` or constant options in an `allOf` now replace the data, as the field’s own do';
+      report({ slug: CONST_ALWAYS, status: 'possible', node, note });
+    } else if (key === 'nestedDefaultsPrecedence' && j.StringLiteral.check(value) && value.value === 'ancestorWins') {
+      const note = 'a parent’s default now applies only where the property’s type holds it';
+      report({ slug: ANCESTOR_WINS, status: 'possible', node, note });
+    }
+  });
+
+  // `ThemedForm: ComponentType<FormProps<T>> = withTheme(…)`, `ThemedForm.displayName`
+  const factories = formFactoryNames(j, root);
+  const isThemedForm = (declarator: unknown) =>
+    j.VariableDeclarator.check(declarator) &&
+    j.CallExpression.check(declarator.init) &&
+    j.Identifier.check(declarator.init.callee) &&
+    factories.has(declarator.init.callee.name);
+  root.find(j.VariableDeclarator).forEach(({ node }) => {
+    const annotation = (node.id as { typeAnnotation?: unknown }).typeAnnotation;
+    const isComponentType =
+      typeNames(j, annotation).includes('ComponentType') ||
+      (Boolean(annotation) &&
+        j(annotation as never)
+          .find(j.TSQualifiedName, { right: { name: 'ComponentType' } })
+          .size() > 0);
+    if (isThemedForm(node) && isComponentType) {
+      const note = 'the annotation fixes the form data type; drop it to keep `ThemedForm`’s inference';
+      report({ slug: THEMED_FORM, status: 'flagged', node: node.id, note });
+    }
+  });
+  root.find(j.MemberExpression).forEach((path) => {
+    const { object } = path.node;
+    const binding = j.Identifier.check(object) ? bindingOf(j, path.get('object') as ASTPath, object.name) : undefined;
+    if (propertyOf(j, path.node) === 'displayName' && binding && isThemedForm(declaratorOf(j, binding)?.node)) {
+      const note = 'what `withTheme()` returns is a generic function type, which has no statics';
+      report({ slug: THEMED_FORM, status: 'flagged', node: path.node, note });
+    }
+  });
+
+  // `getTestRegistry().widgets.MyWidget = MyWidget`, `Object.assign(registry.fields, …)`, `delete registry.x`
+  /** The keys from a `getTestRegistry()` result to a node, as `['templates']` for `registry.templates`, or none */
+  const registryPath = (at: ASTPath, node: unknown, depth = 0): string[] | undefined => {
+    const value = unwrap(j, node as never);
+    if (j.CallExpression.check(value) && j.Identifier.check(value.callee)) {
+      const from = importOf(j, at, value.callee.name);
+      return from && isPackage(from.source, '@rjsf/core') && from.imported === 'getTestRegistry' ? [] : undefined;
+    }
+    if (isMember(j, value)) {
+      const key = propertyOf(j, value);
+      const keys = key === undefined ? undefined : registryPath(at, value.object, depth);
+      return keys && key !== undefined ? [...keys, key] : undefined;
+    }
+    const binding = j.Identifier.check(value) && depth < 4 ? bindingOf(j, at, value.name) : undefined;
+    const declarator = binding && declaratorOf(j, binding);
+    return declarator && j.VariableDeclarator.check(declarator.node) && declarator.node.id === binding.node
+      ? registryPath(declarator, declarator.node.init, depth + 1)
+      : undefined;
+  };
+  /** The registry and the maps in it that `getTestRegistry()` freezes */
+  const FROZEN_PARTS = new Set(['', 'fields', 'templates', 'widgets', 'templates.ButtonTemplates']);
+  const isFrozen = (at: ASTPath, node: unknown) => FROZEN_PARTS.has(registryPath(at, node)?.join('.') ?? '-');
+  const frozen = (node: unknown) =>
+    report({
+      slug: FROZEN,
+      status: 'flagged',
+      node,
+      note: 'the registry is frozen; pass your components to `getTestRegistry()` or spread it into a new object',
+    });
+  root.find(j.AssignmentExpression).forEach((path) => {
+    if (isMember(j, path.node.left) && isFrozen(path, path.node.left.object)) {
+      frozen(path.node);
+    }
+  });
+  root.find(j.UnaryExpression, { operator: 'delete' }).forEach((path) => {
+    if (isMember(j, path.node.argument) && isFrozen(path, path.node.argument.object)) {
+      frozen(path.node);
+    }
+  });
+  root.find(j.CallExpression).forEach((path) => {
+    const { callee, arguments: args } = path.node;
+    const assigns =
+      isMember(j, callee) &&
+      j.Identifier.check(callee.object) &&
+      callee.object.name === 'Object' &&
+      propertyOf(j, callee) === 'assign';
+    if (assigns && args.length > 0 && isFrozen(path, args[0])) {
+      frozen(path.node);
+    }
+  });
+
+  // A validator's default export, which is a client module, in a Server Action or a route handler
+  const usesServer = (directives: unknown) =>
+    Array.isArray(directives) &&
+    directives.some((directive: { value?: { value?: unknown } }) => directive.value?.value === 'use server');
+  const isRoute = /(^|[/\\])app[/\\](.*[/\\])?route\.[cm]?[jt]sx?$/.test(file);
+  root.find(j.ImportDefaultSpecifier).forEach((path) => {
+    const declaration: unknown = path.parent?.node;
+    const source = j.ImportDeclaration.check(declaration) ? String(declaration.source.value) : '';
+    if (!/^@rjsf\/validator-(ajv8|ata|cfworker)$/.test(source)) {
+      return;
+    }
+    const name = nameOf(path.node.local) ?? '';
+    const inServerFunction = root.find(j.Identifier, { name }).some((use) => {
+      const parent: unknown = use.parent?.node;
+      if (
+        use.node === path.node.local ||
+        (isMember(j, parent) && !parent.computed && parent.property === use.node) ||
+        bindingOf(j, use, name)?.node !== path.node.local
+      ) {
+        return false;
+      }
+      // Any function around the use, as a callback inside a Server Action runs on the server too
+      for (let at = use.parent as ASTPath | null; at; at = at.parent as ASTPath | null) {
+        if (isFunction(j, at.node) && usesServer((at.node as { body?: { directives?: unknown } }).body?.directives)) {
+          return true;
+        }
+      }
+      return false;
+    });
+    const program = root.get().node.program as { directives?: unknown };
+    if (usesServer(program.directives) || inServerFunction) {
+      const note =
+        'it is a client module, so its methods throw on the server; make a validator with `customizeValidator()`';
+      report({ slug: CLIENT_MODULE, status: 'flagged', node: path.node, note });
+    } else if (isRoute) {
+      const note = 'a route handler runs on the server, where this client module’s methods throw';
+      report({ slug: CLIENT_MODULE, status: 'possible', node: path.node, note });
+    }
+  });
+
+  // `property.content.props.onChange`: v7 types `content`'s props as `schema` and `uiSchema` alone
+  root.find(j.MemberExpression).forEach(({ node }) => {
+    const props = node.object;
+    const content = isMember(j, props) ? props.object : undefined;
+    const read = propertyOf(j, node);
+    if (propertyOf(j, props) === 'props' && propertyOf(j, content) === 'content' && read && !CONTENT_PROPS.has(read)) {
+      const note = `v7 types a property's \`content.props\` as \`schema\` and \`uiSchema\` alone, so \`${read}\` doesn't type-check`;
+      report({ slug: PROPERTY_TYPE, status: 'possible', node, note });
+    }
+  });
+}
+
+/** Reports the components a read of a theme's `Templates` or `Widgets`, or a destructure of it, takes that it dropped */
+function themeCopies(
+  j: JSCodeshift,
+  object: ASTPath,
+  theme: string,
+  group: string,
+  report: TransformContext['report'],
+) {
+  const kept = THEME_KEPT[theme][group];
+  const dropped = (name: string | undefined, node: unknown) => {
+    if (name !== undefined && !kept(name)) {
+      const note = `${theme} no longer has its own \`${name}\`; take core’s from \`registry.${group.toLowerCase()}\``;
+      report({ slug: THEME_COPIES, status: 'flagged', node, note });
+    }
+  };
+  const parent: unknown = object.parent?.node;
+  if (isMember(j, parent) && parent.object === object.node) {
+    dropped(
+      propertyOf(j, parent) ?? (j.StringLiteral.check(parent.property) ? parent.property.value : undefined),
+      parent,
+    );
+  } else if (j.VariableDeclarator.check(parent) && parent.init === object.node && j.ObjectPattern.check(parent.id)) {
+    for (const property of parent.id.properties) {
+      dropped(keyOf(j, property), property);
+    }
+  }
+}
+
+function types({ j, root, report }: TransformContext) {
+  const utilsType = (path: ASTPath, typeName: unknown) => {
+    const name = j.Identifier.check(typeName) ? typeName.name : undefined;
+    const from = name === undefined ? undefined : importOf(j, path, name);
+    return from?.source === '@rjsf/utils' ? from.imported : undefined;
+  };
+  root.find(j.TSIndexedAccessType).forEach((path) => {
+    const { objectType, indexType } = path.node;
+    const index = j.TSLiteralType.check(indexType) ? indexType.literal : undefined;
+    if (
+      j.TSTypeReference.check(objectType) &&
+      utilsType(path, objectType.typeName) === 'Widget' &&
+      j.StringLiteral.check(index) &&
+      index.value === 'MergedWidget'
+    ) {
+      const note = '`Widget` is a slot component with no `MergedWidget`; use `Widget` itself';
+      report({ slug: SLOT, status: 'flagged', node: path.node, note });
+    }
+  });
+  root.find(j.TSTypeReference).forEach((path) => {
+    const { typeName, typeParameters } = path.node;
+    const [first] = typeParameters?.params ?? [];
+    if (
+      j.Identifier.check(typeName) &&
+      typeName.name === 'Omit' &&
+      j.TSTypeReference.check(first) &&
+      utilsType(path, first.typeName) === 'TemplatesType'
+    ) {
+      const note = '`Omit` checks none of the templates it holds; type the set as `PartialTemplatesType`';
+      report({ slug: OMIT_TEMPLATES, status: 'flagged', node: path.node, note });
+    }
+  });
+}
+
+/** A custom validator's `isValid`, which v7 hands `$ref`s and expects to leave the data as it was */
+function validators({ j, root, report }: TransformContext) {
+  const isValidatorType = (path: ASTPath, node: unknown) =>
+    typeNames(j, node).some((name) => {
+      const from = name === undefined ? undefined : importOf(j, path, name);
+      return from?.source === '@rjsf/utils' && from.imported === 'ValidatorType';
+    });
+  const check = (member: unknown) => {
+    const fn: unknown =
+      j.ObjectProperty.check(member) || j.ClassProperty.check(member) ? unwrap(j, member.value as never) : member;
+    if (!isFunction(j, fn)) {
+      return;
+    }
+    if (fn.params.length < 3 && !fn.params.some((param) => j.RestElement.check(param))) {
+      const note =
+        'its schema may be a `{ $ref }` into the root schema now, which it must resolve against `rootSchema`';
+      report({ slug: RECEIVES_REFS, status: 'flagged', node: member, note });
+    } else {
+      const note = 'its schema may be a `{ $ref }` into the root schema now; check that it resolves one';
+      report({ slug: RECEIVES_REFS, status: 'possible', node: member, note });
+    }
+    const note =
+      'v7 expects it to leave the data as it was; check that the engine fills in, coerces or removes nothing';
+    report({ slug: KEEPS_DATA, status: 'possible', node: member, note });
+  };
+  const isValidOf = (members: readonly unknown[]) =>
+    members.find(
+      (member) => keyOf(j, member) === 'isValid' || nameOf((member as { key?: { name?: unknown } }).key) === 'isValid',
+    );
+  const classes = [...root.find(j.ClassDeclaration).paths(), ...root.find(j.ClassExpression).paths()];
+  for (const path of classes) {
+    const implemented = (path.node as { implements?: unknown[] }).implements ?? [];
+    const implementsValidator = implemented.some((item) => {
+      const name = j.TSExpressionWithTypeArguments.check(item)
+        ? nameOf(item.expression as { name?: unknown })
+        : undefined;
+      const from = name === undefined ? undefined : importOf(j, path, name);
+      return from?.source === '@rjsf/utils' && from.imported === 'ValidatorType';
+    });
+    if (implementsValidator) {
+      check(isValidOf(path.node.body.body));
+    }
+  }
+  root.find(j.ObjectExpression).forEach((path) => {
+    const parent: unknown = path.parent?.node;
+    const typed =
+      (j.VariableDeclarator.check(parent) &&
+        isValidatorType(path, (parent.id as { typeAnnotation?: unknown }).typeAnnotation)) ||
+      ((j.TSSatisfiesExpression.check(parent) || j.TSAsExpression.check(parent)) &&
+        isValidatorType(path, parent.typeAnnotation));
+    if (typed) {
+      check(isValidOf(path.node.properties));
+    }
+  });
+}
