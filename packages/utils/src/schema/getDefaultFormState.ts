@@ -3901,7 +3901,13 @@ function arrayDefaults<T, S extends StrictRJSFSchema, F extends FormContextType>
       }
     };
   };
+  // The value an ancestor's `const` gives the array where a `ui:initialValue` keeps it out of `givenConst`, which a row
+  // is still compared to, see `FoldProps.ancestorConst`
+  // shortcut: the array's own `const` beside its own `ui:initialValue` isn't handed down this way; hand it down if a row
+  // needs it
+  const comparedConst = givenConst === undefined ? (props.parentConst ?? props.ancestorConst) : undefined;
   const itemProps = (idx: number) => ({
+    ancestorConst: getByPath(comparedConst, idx),
     required,
     shouldMergeDefaultsIntoFormData,
     initialDefaultsGenerated,

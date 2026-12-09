@@ -730,6 +730,18 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               expect(twoPasses(ancestorConst(optioned), uiSchema)).toStrictEqual([{ p }, { p }]);
             },
           );
+          it("leaves it out of an array row under an ancestor's const beside a ui:initialValue on the root that equals it", () => {
+            const rows = [{ k: 'a' }];
+            const schema: RJSFSchema = {
+              type: 'object',
+              const: { arr: rows },
+              properties: { arr: { type: 'array', items: field(otherwise) } },
+            };
+            expect(twoPasses(schema, { 'ui:initialValue': { arr: rows } })).toStrictEqual([
+              { arr: rows },
+              { arr: rows },
+            ]);
+          });
           it("leaves it out on every pass under an ancestor's const beside an empty ui:initialValue on the field", () => {
             const [first, next] = twoPasses(ancestorConst(otherwise), { p: { 'ui:initialValue': {} } });
             expect(first).not.toHaveProperty('p.other');
