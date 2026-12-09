@@ -187,6 +187,13 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     }
     return group && GROUPS.has(group) ? `${group}.${key}` : undefined;
   };
+  /** The `@rjsf` package an element's component, or the set it is read from, is imported from, as `mantine` */
+  const packageOf = (path: ASTPath<JSXOpeningElement>) => {
+    const { name } = path.node;
+    const holder = j.JSXMemberExpression.check(name) ? name.object : name;
+    const from = j.JSXIdentifier.check(holder) ? importOf(j, path, holder.name) : undefined;
+    return from ? /^@rjsf\/([^/]+)/.exec(from.source)?.[1] : undefined;
+  };
   const valueOf = (item: { value?: unknown } | undefined): unknown =>
     j.JSXExpressionContainer.check(item?.value) ? unwrap(j, item.value.expression) : item?.value;
   /** Whether an element is given a prop of the component it sits in as it was, traced from that component's props */
@@ -231,14 +238,15 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
       }
     }
     if (attributeOf(node, 'onChangeOverride')) {
-      const from = j.JSXIdentifier.check(node.name) ? importOf(j, path, node.name.name) : undefined;
+      const from = packageOf(path);
+      const themeHere = from ?? theme;
       if (
-        (from && isPackage(from.source, '@rjsf/mantine')) ||
-        (theme === 'mantine' && role === 'templates.BaseInputTemplate')
+        (from === 'mantine' && j.JSXIdentifier.check(node.name)) ||
+        (themeHere === 'mantine' && role === 'templates.BaseInputTemplate')
       ) {
         const note = 'the override now gets the change event, not the text; read `event.target.value`';
         report({ slug: MANTINE_OVERRIDE, status: 'flagged', node, note });
-      } else if (theme === null && role === 'templates.BaseInputTemplate') {
+      } else if (themeHere === null && role === 'templates.BaseInputTemplate') {
         const note = 'the theme isn’t known; under `@rjsf/mantine` the override gets the change event, not the text';
         report({ slug: MANTINE_OVERRIDE, status: 'possible', node, note });
       }
@@ -287,15 +295,18 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
   function uiOptionsRead(use: ASTPath, withGlobals: boolean) {
     const parent: unknown = use.parent?.node;
     // `getUiOptions(uiSchema).required`, or `const { required } = getUiOptions(uiSchema)`
-    const reads =
-      j.VariableDeclarator.check(parent) && parent.init === use.node && j.ObjectPattern.check(parent.id)
-        ? parent.id.properties.map((property) => ({ key: keyOf(j, property), node: property }))
-        : [
-            {
-              key: isMember(j, parent) && parent.object === use.node ? propertyOf(j, parent) : undefined,
-              node: parent,
-            },
-          ];
+    let pattern: unknown = use.node;
+    if (j.VariableDeclarator.check(parent) && parent.init === use.node) {
+      pattern = parent.id;
+    }
+    const reads = j.ObjectPattern.check(pattern)
+      ? pattern.properties.map((property) => ({ key: keyOf(j, property), node: property }))
+      : [
+          {
+            key: isMember(j, parent) && parent.object === use.node ? propertyOf(j, parent) : undefined,
+            node: parent,
+          },
+        ];
     for (const { key, node } of reads) {
       if (key === 'definitions' || key === 'globalOptions') {
         const note = `the options no longer hold \`${key}\`; read it from the registry`;
@@ -364,13 +375,16 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     }
   }
   /** Whether a read tests a value for being there, as `rawErrors.length`, `!rawErrors` or `rawErrors ? … : …` */
-  const isTested = (read: ASTPath) => {
+  const isTested = (read: ASTPath): boolean => {
     const parent: unknown = read.parent?.node;
+    // `rawErrors ?? []` gives a default, which `(rawErrors ?? []).length` then tests
+    if (j.LogicalExpression.check(parent) && parent.left === read.node && parent.operator === '??') {
+      return isTested(read.parent as ASTPath);
+    }
     return (
       (isMember(j, parent) && parent.object === read.node && propertyOf(j, parent) === 'length') ||
       (j.UnaryExpression.check(parent) && parent.operator === '!') ||
-      // `rawErrors ?? []` gives a default rather than testing it
-      (j.LogicalExpression.check(parent) && parent.left === read.node && parent.operator !== '??') ||
+      (j.LogicalExpression.check(parent) && parent.left === read.node) ||
       ((j.IfStatement.check(parent) || j.ConditionalExpression.check(parent)) && parent.test === read.node)
     );
   };
@@ -379,10 +393,14 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     const negation: unknown = read.parent?.node;
     const guard = j.UnaryExpression.check(negation) && negation.operator === '!' ? (read.parent as ASTPath) : read;
     const logical: unknown = guard.parent?.node;
-    if (!(j.LogicalExpression.check(logical) && logical.left === guard.node)) {
+    if (!(j.LogicalExpression.check(logical) && logical.left === guard.node && logical.operator !== '??')) {
       return false;
     }
+    // Only another test: `rawErrors && rawErrors.join(', ')` lists the messages, and the guard is the test
     return propReads(j, component, prop).some((other) => {
+      if (!isTested(other)) {
+        return false;
+      }
       for (let at = other.parent as ASTPath | null; at && other.node !== read.node; at = at.parent as ASTPath | null) {
         if (at.node === logical) {
           return true;
@@ -449,24 +467,9 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
         }
       }
       if (theme === null || REQUIRED_THEMES.has(theme)) {
-        for (const read of propReads(j, component, 'required')) {
-          const holder: unknown = read.parent?.node;
-          const owner: unknown = read.parent?.parent?.node;
-          const element: unknown = read.parent?.parent?.parent?.node;
-          // A DOM element such as `<input>` draws no label
-          const isDom =
-            j.JSXOpeningElement.check(element) &&
-            j.JSXIdentifier.check(element.name) &&
-            !isCapitalised(element.name.name);
-          if (
-            j.JSXExpressionContainer.check(holder) &&
-            j.JSXAttribute.check(owner) &&
-            owner.name.name === 'required' &&
-            !isDom
-          ) {
-            const note = 'a component that draws its label draws a second `*`; pass `required` only to the input';
-            report({ slug: WIDGET_PLAN, status: 'possible', node: owner, note });
-          }
+        for (const owner of propReads(j, component, 'required').flatMap(requiredPassedOn)) {
+          const note = 'a component that draws its label draws a second `*`; pass `required` only to the input';
+          report({ slug: WIDGET_PLAN, status: 'possible', node: owner, note });
         }
       }
       for (const read of propReads(j, component, 'options')) {
@@ -530,23 +533,23 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
             report({ slug: DEFAULT_FIELD, status: 'possible', node: element.node, note });
           }
         });
-      if (theme === 'mantine' || theme === null) {
-        j(component)
-          .find(j.JSXOpeningElement)
-          .forEach((element) => {
-            const rendered = renderedRole(element);
-            const isWidgetElement = groupOf(rendered) === 'widgets' || (rendered ?? '').endsWith('Widget');
-            if (
-              isWidgetElement &&
-              attributeOf(element.node, 'rawErrors') &&
-              !attributeOf(element.node, 'presentation') &&
-              !attributeOf(element.node, 'hideError')
-            ) {
-              const note = 'pass the widget your `presentation`, or Mantine shows its errors a second time';
-              report({ slug: MANTINE_ERRORS, status: 'possible', node: element.node, note });
-            }
-          });
-      }
+      j(component)
+        .find(j.JSXOpeningElement)
+        .forEach((element) => {
+          const rendered = renderedRole(element);
+          const isWidgetElement = groupOf(rendered) === 'widgets' || (rendered ?? '').endsWith('Widget');
+          const themeHere = packageOf(element) ?? theme;
+          if (
+            (themeHere === 'mantine' || themeHere === null) &&
+            isWidgetElement &&
+            attributeOf(element.node, 'rawErrors') &&
+            !attributeOf(element.node, 'presentation') &&
+            !attributeOf(element.node, 'hideError')
+          ) {
+            const note = 'pass the widget your `presentation`, or Mantine shows its errors a second time';
+            report({ slug: MANTINE_ERRORS, status: 'possible', node: element.node, note });
+          }
+        });
       return;
     }
     const key = role.replace(/^templates\./, '');
@@ -554,6 +557,14 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
       fieldTemplate(component);
     } else if (['ArrayFieldTemplate', 'ObjectFieldTemplate', 'ContainerFieldTemplate'].includes(key)) {
       readsOf(component, 'rawErrors', (read) => errorTest(component, read, errorState));
+      // `required={required}` on its title marks the heading, which is what it says now
+      for (const read of propReads(j, component, 'required')) {
+        if (requiredPassedOn(read).length === 0) {
+          const note =
+            '`required` now says whether the heading is marked, `false` under a required `anyOf`/`oneOf`; read the schema for anything else';
+          report({ slug: TEMPLATE_PLAN, status: 'possible', node: read.node, note });
+        }
+      }
     } else if (key === 'ArrayFieldItemTemplate' || key === 'ArrayFieldItemButtonsTemplate') {
       for (const read of propReads(j, component, 'totalItems')) {
         const note = 'v7 no longer passes `totalItems`; read `canMoveDown` and the buttons’ props';
@@ -586,6 +597,21 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     }
   }
 
+  /** The `required={required}` attribute a read is, on a component rather than a DOM element such as `<input>` */
+  function requiredPassedOn(read: ASTPath): unknown[] {
+    const holder: unknown = read.parent?.node;
+    const owner: unknown = read.parent?.parent?.node;
+    const element: unknown = read.parent?.parent?.parent?.node;
+    const isDom =
+      j.JSXOpeningElement.check(element) && j.JSXIdentifier.check(element.name) && !isCapitalised(element.name.name);
+    return j.JSXExpressionContainer.check(holder) &&
+      j.JSXAttribute.check(owner) &&
+      owner.name.name === 'required' &&
+      !isDom
+      ? [owner]
+      : [];
+  }
+
   function errorState(read: ASTPath) {
     const note = 'take the error state from `hasErrors`, which follows `ui:hideError`';
     report({ slug: ERROR_STATE, status: 'flagged', node: read.node, note });
@@ -599,10 +625,18 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
       report({ slug: TEMPLATE_PLAN, status: 'possible', node: read.node, note });
       return true;
     });
-    // `required ? '*' : null`
-    for (const read of propReads(j, component, 'required').filter(isTested)) {
-      const note = 'mark the label from `templateMarksRequired()`, which follows the presentation plan';
-      report({ slug: TEMPLATE_PLAN, status: 'possible', node: read.node, note });
+    // `required ? '*' : null`, or `<FormLabel required={required}>`, which draws the `*`
+    for (const read of propReads(j, component, 'required')) {
+      // v7's own `FieldTemplate`s still hand `required` to `WrapIfAdditionalTemplate`, which marks the key's label
+      const passed = requiredPassedOn(read).filter(
+        () =>
+          renderedRole(read.parent?.parent?.parent as ASTPath<JSXOpeningElement>) !==
+          'templates.WrapIfAdditionalTemplate',
+      );
+      if (isTested(read) || passed.length > 0) {
+        const note = 'mark the label from `templateMarksRequired()`, which follows the presentation plan';
+        report({ slug: TEMPLATE_PLAN, status: 'possible', node: passed[0] ?? read.node, note });
+      }
     }
     for (const read of propReads(j, component, 'rawHelp')) {
       const parent: unknown = read.parent?.node;

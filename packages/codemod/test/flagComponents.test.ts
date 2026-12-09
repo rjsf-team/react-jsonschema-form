@@ -105,6 +105,65 @@ describe('flag: custom components', () => {
       ]);
     });
 
+    it('reads `x={x}` as one read of x, and a bare attribute as none', () => {
+      expect(
+        reports([
+          UTILS,
+          'export function B({ hideLabel, label }: WidgetProps) {',
+          '  return <TextField label={label} hideLabel={hideLabel} />;',
+          '}',
+          'export function C({ hideLabel, label }: WidgetProps) {',
+          '  return <TextField label={label} hideLabel />;',
+          '}',
+        ]),
+      ).toEqual(['flagged widget-reads-the-presentation-plan 3']);
+    });
+
+    it('reads (rawErrors ?? []).length as a test, and a guard around a list of the messages as the test', () => {
+      expect(
+        reports([
+          UTILS,
+          'export function A({ rawErrors, value }: WidgetProps) {',
+          '  const hasError = (rawErrors ?? []).length > 0;',
+          "  return <input className={hasError ? 'is-invalid' : ''} value={value} />;",
+          '}',
+          'export function B({ rawErrors, value }: WidgetProps) {',
+          "  return <div>{rawErrors && <span>{rawErrors.join(', ')}</span>}<input value={value} /></div>;",
+          '}',
+        ]),
+      ).toEqual([
+        'flagged custom-widget-error-state-from-has-widget-errors 3',
+        'flagged custom-widget-error-state-from-has-widget-errors 7',
+        'flagged display-label-raw-errors-hide-label-deprecated 7',
+      ]);
+    });
+
+    it('takes a widget’s role from its props type read through a namespace or a deep path', () => {
+      expect(
+        reports([
+          "import * as U from '@rjsf/utils';",
+          "import type { WidgetProps } from '@rjsf/utils/lib/types';",
+          'export function A({ hideLabel }: U.WidgetProps) {',
+          '  return <TextField hideLabel={hideLabel} />;',
+          '}',
+          'export function B({ hideLabel }: WidgetProps) {',
+          '  return <TextField hideLabel={hideLabel} />;',
+          '}',
+        ]),
+      ).toEqual(['flagged widget-reads-the-presentation-plan 4', 'flagged widget-reads-the-presentation-plan 7']);
+    });
+
+    it('reads options destructured in the parameter', () => {
+      expect(
+        reports([
+          UTILS,
+          'export function W({ options: { definitions } }: WidgetProps) {',
+          '  return <pre>{JSON.stringify(definitions)}</pre>;',
+          '}',
+        ]),
+      ).toEqual(['flagged get-ui-options-returns-field-options-alone 2']);
+    });
+
     it('takes a widget’s role from its registration, and reads props.x as well', () => {
       expect(
         reports([
@@ -284,6 +343,19 @@ describe('flag: custom components', () => {
       expect(reports(lines)).toEqual([]);
     });
 
+    it('takes the theme of a widget from the Widgets it is read from, so MUI’s gets no Mantine report', () => {
+      expect(
+        reports(
+          [
+            "import { Widgets } from '@rjsf/mui';",
+            "import type { FieldProps } from '@rjsf/utils';",
+            'export const F = ({ rawErrors }: FieldProps) => <Widgets.TextWidget rawErrors={rawErrors} />;',
+          ],
+          null,
+        ),
+      ).toEqual(['flagged display-label-raw-errors-hide-label-deprecated 3']);
+    });
+
     it('leaves a widget a field hands hideError under Mantine', () => {
       const lines = [
         UTILS,
@@ -344,6 +416,43 @@ describe('flag: custom components', () => {
       ).toEqual([
         'flagged display-label-raw-errors-hide-label-deprecated 3',
         'possible field-template-reads-the-presentation-plan 3',
+      ]);
+    });
+
+    it('reports a FieldTemplate passing required to a component that draws the *', () => {
+      expect(
+        reports([
+          "import FormLabel from '@mui/material/FormLabel';",
+          UTILS,
+          'export function MyFT({ label, required, children }: FieldTemplateProps) {',
+          '  return <div><FormLabel required={required}>{label}</FormLabel>{children}</div>;',
+          '}',
+          'export function Wrapped(props: FieldTemplateProps) {',
+          '  const { children, registry, required } = props;',
+          '  const { WrapIfAdditionalTemplate } = registry.templates;',
+          '  return <WrapIfAdditionalTemplate {...props} required={required}>{children}</WrapIfAdditionalTemplate>;',
+          '}',
+        ]),
+      ).toEqual(['possible field-template-reads-the-presentation-plan 4']);
+    });
+
+    it('reports an ObjectFieldTemplate reading required, and not one passing it to its title', () => {
+      expect(
+        reports([
+          "import type { ContainerFieldTemplateProps, ObjectFieldTemplateProps } from '@rjsf/utils';",
+          'export function A({ title, required, properties }: ObjectFieldTemplateProps) {',
+          "  return <fieldset className={required ? 'required-group' : ''}><legend>{title}</legend>{properties.map((p) => p.content)}</fieldset>;",
+          '}',
+          'export function B({ title, required, properties }: ObjectFieldTemplateProps) {',
+          '  return <fieldset><Title title={title} required={required} />{properties.map((p) => p.content)}</fieldset>;',
+          '}',
+          'export function C({ required, children }: ContainerFieldTemplateProps) {',
+          "  return <div className={required ? 'required-group' : ''}>{children}</div>;",
+          '}',
+        ]),
+      ).toEqual([
+        'possible field-template-reads-the-presentation-plan 3',
+        'possible field-template-reads-the-presentation-plan 9',
       ]);
     });
 
@@ -456,6 +565,21 @@ describe('flag: custom components', () => {
           '<BaseInputTemplate onChangeOverride={(value) => set(value)} />;',
         ]),
       ).toEqual(['flagged mantine-on-change-override-receives-the-change-event 3']);
+    });
+
+    it('takes the theme of a template from the Templates it is read from', () => {
+      expect(
+        reports(
+          [
+            "import { Templates } from '@rjsf/mantine';",
+            "import type { WidgetProps } from '@rjsf/utils';",
+            'export function Upper(props: WidgetProps) {',
+            '  return <Templates.BaseInputTemplate {...props} onChangeOverride={(v) => props.onChange(v.toUpperCase())} />;',
+            '}',
+          ],
+          null,
+        ),
+      ).toEqual(['flagged mantine-on-change-override-receives-the-change-event 4']);
     });
 
     it('reports the theme-dependent checks as possible where the theme isn’t known', () => {

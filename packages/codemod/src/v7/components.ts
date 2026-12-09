@@ -1,7 +1,7 @@
 import type { ASTPath, Collection, JSCodeshift } from 'jscodeshift';
 
-import { bindingOf, declarationOf, isFunction, isMember, keyName, keyOf, propertyOf, typeNames } from './ast.ts';
-import { namedImports } from './importEdits.ts';
+import { bindingOf, declarationOf, isFunction, isMember, keyName, keyOf, propertyOf, typeReferences } from './ast.ts';
+import { isPackage, typeImportOf } from './importEdits.ts';
 
 /**
  * What a component is to RJSF: `fields`, `widgets` or `templates`, then the registry key it is registered under, as
@@ -53,7 +53,6 @@ export interface Registration {
  * props type
  */
 export function componentRoles(j: JSCodeshift, root: Collection) {
-  const utils = namedImports(j, root, (source) => source === '@rjsf/utils');
   /** What a registered value renders: itself, what a name holds, or the component `memo(F)` or `forwardRef(F)` wraps */
   const componentOf = (at: ASTPath, value: unknown, depth = 0): unknown => {
     if (depth > 3) {
@@ -128,9 +127,13 @@ export function componentRoles(j: JSCodeshift, root: Collection) {
   const typedRoles = (at: ASTPath): Role[] => {
     const { node } = at;
     const declarator: unknown = at.parent?.node;
+    // `WidgetProps`, `U.WidgetProps` or `WidgetProps` from a deep path, imported from `@rjsf/utils` where `at` is
     const rolesOf = (type: unknown) =>
-      typeNames(j, type)
-        .map((name) => ROLE_TYPES.get(utils.get(name ?? '') ?? ''))
+      typeReferences(j, type)
+        .map(({ typeName }) => {
+          const from = typeImportOf(j, at, typeName);
+          return from && isPackage(from.source, '@rjsf/utils') ? ROLE_TYPES.get(from.imported) : undefined;
+        })
         .filter((role) => role !== undefined);
     if (j.ClassDeclaration.check(node) || j.ClassExpression.check(node)) {
       return rolesOf(node.superTypeParameters);
@@ -162,6 +165,8 @@ function referencesOf(j: JSCodeshift, binding: ASTPath): ASTPath[] {
           (path) =>
             !(j.ObjectProperty.check(path.parent?.node) && path.parent.node.key === path.node && path.name === 'key'),
         )
+        // `x={x}`: ast-types matches the attribute's name as an `Identifier` too
+        .filter((path) => !(j.JSXAttribute.check(path.parent?.node) && path.parent.node.name === path.node))
         .paths()
     : [];
 }
@@ -193,6 +198,9 @@ export function propReads(j: JSCodeshift, component: ASTPath, prop: string): AST
         const named = j.AssignmentPattern.check(value.node) ? (value.get('left') as ASTPath) : value;
         if (j.Identifier.check(named.node)) {
           reads.push(...referencesOf(j, named));
+        } else if (j.ObjectPattern.check(named.node)) {
+          // `{ options: { definitions } }` reads the prop where it is destructured
+          reads.push(named);
         }
       }
     }
