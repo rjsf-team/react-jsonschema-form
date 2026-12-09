@@ -1,0 +1,418 @@
+import { transformSource } from '../src/v7/index.ts';
+
+/** Runs renames on a file, and checks that a second run changes nothing and fixes nothing */
+function fix(source: string, file = 'App.tsx') {
+  const result = transformSource(source, { file, only: ['renames'] });
+  const again = transformSource(result.output, { file, only: ['renames'] });
+  expect(again.output).toBe(result.output);
+  expect(again.entries.filter(({ status }) => status === 'fixed')).toEqual([]);
+  return { output: result.output, entries: result.entries.map(({ slug, status }) => `${status} ${slug}`) };
+}
+
+const lines = (...text: string[]) => `${text.join('\n')}\n`;
+
+describe('renames', () => {
+  describe('a renamed @rjsf/utils export', () => {
+    it('renames its references, as a type and in a shorthand property, but not a local of the same name', () => {
+      const { output, entries } = fix(
+        lines(
+          "import { schemaParser, type Experimental_ArrayMinItems } from '@rjsf/utils';",
+          'const map = schemaParser(root);',
+          'const parsers = { schemaParser };',
+          'let min: Experimental_ArrayMinItems;',
+          'function f(schemaParser: unknown) {',
+          '  return schemaParser;',
+          '}',
+        ),
+      );
+      expect(output).toBe(
+        lines(
+          "import { getValidationSchemas, type ArrayMinItems } from '@rjsf/utils';",
+          'const map = getValidationSchemas(root);',
+          'const parsers = { schemaParser: getValidationSchemas };',
+          'let min: ArrayMinItems;',
+          'function f(schemaParser: unknown) {',
+          '  return schemaParser;',
+          '}',
+        ),
+      );
+      expect(entries).toEqual([
+        'fixed precompiled-validator-code-must-be-regenerated',
+        'fixed experimental-prefix-dropped',
+      ]);
+    });
+
+    it('keeps an alias, so its references stay as they are', () => {
+      const source = lines("import { hashForSchema as hash } from '@rjsf/utils';", 'hash(schema);');
+      expect(fix(source).output).toBe(lines("import { hashObject as hash } from '@rjsf/utils';", 'hash(schema);'));
+    });
+
+    it('leaves a method signature or enum member of the same name alone', () => {
+      const { output } = fix(
+        lines(
+          "import { schemaParser } from '@rjsf/utils';",
+          'interface P { schemaParser(): void }',
+          'enum E { schemaParser = 1 }',
+          'schemaParser(x);',
+        ),
+      );
+      expect(output).toBe(
+        lines(
+          "import { getValidationSchemas } from '@rjsf/utils';",
+          'interface P { schemaParser(): void }',
+          'enum E { schemaParser = 1 }',
+          'getValidationSchemas(x);',
+        ),
+      );
+    });
+
+    it('flags one whose new name the file already uses', () => {
+      const source = lines("import { hashForSchema } from '@rjsf/utils';", 'const hashObject = 1;');
+      expect(fix(source)).toEqual({ output: source, entries: ['flagged utils-exports-only-what-rjsf-packages-use'] });
+    });
+  });
+
+  describe('a @rjsf/utils function called differently', () => {
+    it('rewrites getWidget() and withIdRefPrefix() calls', () => {
+      const { output } = fix(
+        lines(
+          "import { getWidget, withIdRefPrefix } from '@rjsf/utils';",
+          'const Widget = getWidget(schema, "select", widgets);',
+          'const prefixed = withIdRefPrefix(schema);',
+        ),
+      );
+      expect(output).toBe(
+        lines(
+          "import { resolveWidget, withRootIdRefPrefix } from '@rjsf/utils';",
+          'const Widget = resolveWidget(schema, "select", widgets).Widget;',
+          'const prefixed = withRootIdRefPrefix(schema, {});',
+        ),
+      );
+    });
+
+    it('keeps type arguments, and a rewrite inside an argument', () => {
+      const { output } = fix(
+        lines(
+          "import { getWidget } from '@rjsf/utils';",
+          "import { getDefaultRegistry } from '@rjsf/core';",
+          'const Widget = getWidget<T>(schema, "select", getDefaultRegistry().widgets);',
+        ),
+      );
+      expect(output).toBe(
+        lines(
+          "import { resolveWidget } from '@rjsf/utils';",
+          "import { generateTheme } from '@rjsf/core';",
+          'const Widget = resolveWidget<T>(schema, "select", generateTheme().widgets).Widget;',
+        ),
+      );
+    });
+
+    it('flags one read other than by a call', () => {
+      const source = lines("import { getWidget } from '@rjsf/utils';", 'const pick = getWidget;');
+      expect(fix(source)).toEqual({ output: source, entries: ['flagged utils-exports-only-what-rjsf-packages-use'] });
+    });
+  });
+
+  describe('a removed @rjsf/utils constant or type', () => {
+    it('declares the constants after the imports', () => {
+      const { output, entries } = fix(
+        lines(
+          "import { ENUM_KEY, getUiOptions, DISCRIMINATOR_PATH } from '@rjsf/utils';",
+          "import React from 'react';",
+          '',
+          'getUiOptions(ENUM_KEY, DISCRIMINATOR_PATH);',
+        ),
+      );
+      expect(output).toBe(
+        lines(
+          "import { getUiOptions } from '@rjsf/utils';",
+          "import React from 'react';",
+          '',
+          "const ENUM_KEY = 'enum';",
+          "const DISCRIMINATOR_PATH = ['discriminator', 'propertyName'];",
+          '',
+          'getUiOptions(ENUM_KEY, DISCRIMINATOR_PATH);',
+        ),
+      );
+      expect(entries).toEqual([
+        'fixed utils-exports-only-what-rjsf-packages-use',
+        'fixed utils-exports-only-what-rjsf-packages-use',
+      ]);
+    });
+
+    it('declares GenericSymbolObjectType with the GenericObjectType the file imports', () => {
+      expect(
+        fix(lines("import { type GenericObjectType as G, type GenericSymbolObjectType, isObject } from '@rjsf/utils';"))
+          .output,
+      ).toBe(
+        lines(
+          "import { type GenericObjectType as G, isObject } from '@rjsf/utils';",
+          '',
+          'type GenericSymbolObjectType = G & Record<symbol, boolean | string>;',
+        ),
+      );
+    });
+
+    it('flags GenericSymbolObjectType where the file declares its own GenericObjectType', () => {
+      const source = lines(
+        "import { type GenericSymbolObjectType } from '@rjsf/utils';",
+        'interface GenericObjectType {}',
+        'let x: GenericSymbolObjectType;',
+      );
+      expect(fix(source)).toEqual({ output: source, entries: ['flagged generic-symbol-object-type-removed'] });
+    });
+
+    it.each([
+      ['ariaDescribedByIds', 'utils-exports-only-what-rjsf-packages-use'],
+      ['isRootSchema', 'removed-option-scoring-and-root-schema-utils'],
+    ])('flags %s', (name, slug) => {
+      const source = lines(`import { ${name} } from '@rjsf/utils';`);
+      expect(fix(source)).toEqual({ output: source, entries: [`flagged ${slug}`] });
+    });
+  });
+
+  describe('canExpand', () => {
+    it('calls it on registry.schemaUtils where registry is in scope, and drops the import', () => {
+      const { output } = fix(
+        lines(
+          "import { canExpand, getUiOptions } from '@rjsf/utils';",
+          'function T({ schema, uiSchema, formData, registry }) {',
+          '  return canExpand(schema, uiSchema, formData);',
+          '}',
+        ),
+      );
+      expect(output).toBe(
+        lines(
+          "import { getUiOptions } from '@rjsf/utils';",
+          'function T({ schema, uiSchema, formData, registry }) {',
+          '  return registry.schemaUtils.canExpand(schema, uiSchema, formData);',
+          '}',
+        ),
+      );
+    });
+
+    it('drops type arguments the method doesn’t take', () => {
+      expect(
+        fix(lines("import { canExpand } from '@rjsf/utils';", 'const T = ({ registry }) => canExpand<A, B, C>(s);'))
+          .output,
+      ).toBe(`\n${lines('const T = ({ registry }) => registry.schemaUtils.canExpand(s);')}`);
+    });
+
+    it('flags a call without registry in scope, and keeps the import', () => {
+      const source = lines("import { canExpand } from '@rjsf/utils';", 'canExpand(schema, uiSchema, formData);');
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: ['flagged object-field-template-calls-schema-utils-can-expand'],
+      });
+    });
+  });
+
+  describe('ADDITIONAL_PROPERTY_FLAG', () => {
+    it('reads it with hasSchemaMarker()', () => {
+      const { output, entries } = fix(
+        lines(
+          "import { ADDITIONAL_PROPERTY_FLAG } from '@rjsf/utils';",
+          'const additional = ADDITIONAL_PROPERTY_FLAG in schema;',
+        ),
+      );
+      expect(output).toBe(
+        lines(
+          "import { ADDITIONAL_PROPERTY_FLAG, hasSchemaMarker } from '@rjsf/utils';",
+          'const additional = hasSchemaMarker(schema, ADDITIONAL_PROPERTY_FLAG);',
+        ),
+      );
+      expect(entries).toEqual(['fixed additional-property-flag-counts-only-when-truthy']);
+    });
+
+    it('flags it set to false', () => {
+      const source = lines(
+        "import { ADDITIONAL_PROPERTY_FLAG } from '@rjsf/utils';",
+        'const extra = { ...schema, [ADDITIONAL_PROPERTY_FLAG]: false };',
+      );
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: ['flagged additional-property-flag-counts-only-when-truthy'],
+      });
+    });
+  });
+
+  it('names a member of GridType used as a type with typeof', () => {
+    expect(fix(lines("import { GridType } from '@rjsf/core';", 'let row: GridType.ROW;')).output).toBe(
+      lines("import { GridType } from '@rjsf/core';", 'let row: typeof GridType.ROW;'),
+    );
+  });
+
+  describe('TranslatableString.InvalidObjectField', () => {
+    it('removes its case, or only its label where another case falls into it, and its table entry', () => {
+      const { output } = fix(
+        lines(
+          "import { TranslatableString } from '@rjsf/utils';",
+          'switch (key) {',
+          '  case TranslatableString.InvalidObjectField:',
+          '    return a;',
+          '  case TranslatableString.ArrayItemTitle:',
+          '  case TranslatableString.InvalidObjectField:',
+          '    return b;',
+          '}',
+          'const table = {',
+          "  [TranslatableString.InvalidObjectField]: 'x',",
+          "  [TranslatableString.ArrayItemTitle]: 'y',",
+          '};',
+        ),
+      );
+      expect(output).toBe(
+        lines(
+          "import { TranslatableString } from '@rjsf/utils';",
+          'switch (key) {',
+          '  case TranslatableString.ArrayItemTitle:',
+          '    return b;',
+          '}',
+          'const table = {',
+          "  [TranslatableString.ArrayItemTitle]: 'y',",
+          '};',
+        ),
+      );
+    });
+
+    it('removes only the label of a case the case before may fall into', () => {
+      const { output } = fix(
+        lines(
+          "import { TranslatableString } from '@rjsf/utils';",
+          'switch (key) {',
+          '  case TranslatableString.ArrayItemTitle:',
+          '    a();',
+          '  case TranslatableString.InvalidObjectField:',
+          '    return b;',
+          '}',
+        ),
+      );
+      expect(output).toBe(
+        lines(
+          "import { TranslatableString } from '@rjsf/utils';",
+          'switch (key) {',
+          '  case TranslatableString.ArrayItemTitle:',
+          '    a();',
+          '    return b;',
+          '}',
+        ),
+      );
+    });
+
+    it('flags another use', () => {
+      const source = lines(
+        "import { TranslatableString } from '@rjsf/utils';",
+        'if (key === TranslatableString.InvalidObjectField) {}',
+      );
+      expect(fix(source).entries).toEqual(['flagged translatable-string-invalid-object-field-removed']);
+    });
+  });
+
+  describe('a Form', () => {
+    it('flags an experimental_ prop passed beside its new name', () => {
+      const source = lines(
+        "import Form from '@rjsf/core';",
+        '<Form experimental_customMergeAllOf={a} customMergeAllOf={b} />;',
+      );
+      expect(fix(source)).toEqual({ output: source, entries: ['flagged experimental-prefix-dropped'] });
+    });
+
+    it('leaves another component’s experimental_ prop alone', () => {
+      const source = lines("import Form from '@rjsf/core';", '<Other experimental_customMergeAllOf={a} />;');
+      expect(fix(source)).toEqual({ output: source, entries: [] });
+    });
+
+    it('keeps Form where it is still used once getRegistry() is buildRegistry()', () => {
+      expect(fix(lines("import Form from '@rjsf/core';", 'Form.getRegistry(props);', '<Form />;')).output).toBe(
+        lines("import Form, { buildRegistry } from '@rjsf/core';", 'buildRegistry(props);', '<Form />;'),
+      );
+    });
+
+    it('imports buildRegistry apart from a namespace import beside Form', () => {
+      expect(fix(lines("import Form, * as Core from '@rjsf/core';", 'Form.getRegistry(props);', 'Core;')).output).toBe(
+        lines(
+          "import * as Core from '@rjsf/core';",
+          "import { buildRegistry } from '@rjsf/core';",
+          'buildRegistry(props);',
+          'Core;',
+        ),
+      );
+    });
+
+    it('flags getRegistry read other than by a call', () => {
+      const source = lines("import Form from '@rjsf/core';", 'const build = Form.getRegistry;');
+      expect(fix(source)).toEqual({ output: source, entries: ['flagged form-get-registry-is-build-registry'] });
+    });
+  });
+
+  it('flags getDefaultRegistry() read for something other than its dictionaries', () => {
+    const source = lines(
+      "import { getDefaultRegistry } from '@rjsf/core';",
+      'const { rootSchema } = getDefaultRegistry();',
+    );
+    expect(fix(source)).toEqual({ output: source, entries: ['flagged get-default-registry-removed'] });
+  });
+
+  it('flags getDefaultRegistry under its own entry where generateTheme is taken', () => {
+    const source = lines(
+      "import { getDefaultRegistry, generateTheme } from '@rjsf/core';",
+      'const { fields } = getDefaultRegistry();',
+    );
+    expect(fix(source)).toEqual({ output: source, entries: ['flagged get-default-registry-removed'] });
+  });
+
+  it('keeps RichHelp where a TEST_IDS read it can’t fix is left', () => {
+    expect(
+      fix(
+        lines(
+          "import { RichHelp } from '@rjsf/core';",
+          'getByTestId(RichHelp.TEST_IDS.markdown);',
+          'const ids = RichHelp.TEST_IDS;',
+        ),
+      ).output,
+    ).toBe(
+      lines(
+        "import { RichHelp } from '@rjsf/core';",
+        "import MarkdownTemplate from '@rjsf/core/markdown';",
+        'getByTestId(MarkdownTemplate.TEST_IDS.markdown);',
+        'const ids = RichHelp.TEST_IDS;',
+      ),
+    );
+  });
+
+  it('reads RichHelp.TEST_IDS from the MarkdownTemplate the file imports', () => {
+    expect(
+      fix(
+        lines(
+          "import { RichHelp, SchemaField } from '@rjsf/core';",
+          "import Markdown from '@rjsf/core/markdown';",
+          'getByTestId(RichHelp.TEST_IDS.markdown);',
+        ),
+      ).output,
+    ).toBe(
+      lines(
+        "import { SchemaField } from '@rjsf/core';",
+        "import Markdown from '@rjsf/core/markdown';",
+        'getByTestId(Markdown.TEST_IDS.markdown);',
+      ),
+    );
+  });
+
+  it('flags TEST_IDS destructured from RichDescription', () => {
+    const source = lines("import { RichDescription } from '@rjsf/core';", 'const { TEST_IDS } = RichDescription;');
+    expect(fix(source)).toEqual({ output: source, entries: ['flagged rich-description-test-ids-removed'] });
+  });
+
+  it.each(['@rjsf/validator-ajv8/compileSchemaValidators', '@rjsf/validator-ajv8/lib/compileSchemaValidators'])(
+    'reports a compileSchemaValidators() call from %s as one whose output to regenerate',
+    (module) => {
+      const source = lines(
+        `import compileSchemaValidators from '${module}';`,
+        'compileSchemaValidators(schema, output);',
+      );
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: ['possible precompiled-validator-code-must-be-regenerated'],
+      });
+    },
+  );
+});
