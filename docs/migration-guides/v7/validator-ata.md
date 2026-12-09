@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/validator-ata
 
-> Every v7 breaking change that applies to a user of `@rjsf/validator-ata`: the entries for `@rjsf/validator-ata` and for `*`, `@rjsf/core` and `@rjsf/utils`. 322 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/validator-ata`: the entries for `@rjsf/validator-ata` and for `*`, `@rjsf/core` and `@rjsf/utils`. 323 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -5794,6 +5794,40 @@ Add both methods. They answer with the form's own `SchemaContext`, which now car
 - Your implementation compiles.
 - Templates that call `registry.schemaUtils.canExpand()`, as every theme's `ObjectFieldTemplate` now does, show their Add button where you expect; see [A custom ObjectFieldTemplate calls registry.schemaUtils.canExpand](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/object-field-template-calls-schema-utils-can-expand.md).
 
+### SchemaUtilsType gains getFieldTitleLookup()
+
+- packages: `@rjsf/utils`
+- uses: `typescript`, `utils-api`
+- schema: `any`
+- affects: `code`
+- related: [schema-utils-type-adds-constrains-alike-and-get-filled-default](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-utils-type-adds-constrains-alike-and-get-filled-default.md), [schema-utils-type-gains-can-expand](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-utils-type-gains-can-expand.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-utils-type-gains-get-field-title-lookup.md
+
+`SchemaUtilsType` has a new required method, `getFieldTitleLookup(formData, uiSchema, formContext, fieldState)`. Add it to any `SchemaUtilsType` you write yourself rather than get from `createSchemaUtils()`.
+
+#### Detect
+
+- In your code, a class or object that implements `SchemaUtilsType` from `@rjsf/utils`, such as a test mock.
+- The type checker reports `Property 'getFieldTitleLookup' is missing in type '{ … }' but required in type 'SchemaUtilsType<…>'.` (TS2741) on it.
+
+#### Change
+
+`SchemaUtilsType` gains `getFieldTitleLookup(formData, uiSchema, formContext, fieldState)`, which returns the function `Form` hands its validator to title each error by the label its field shows.
+
+Add the method to your implementation. The simplest way is to delegate to an instance from `createSchemaUtils()`:
+
+```diff
++const real = createSchemaUtils(context, rootSchema);
+ const schemaUtils: SchemaUtilsType = {
+   ...
++  getFieldTitleLookup: real.getFieldTitleLookup.bind(real),
+ };
+```
+
+#### Verify
+
+The type checker accepts your implementation, and the errors `Form` reports are titled by the labels their fields show.
+
 ### shouldRenderOptionalField takes the field path as a required fifth argument
 
 - packages: `@rjsf/utils`
@@ -8636,7 +8670,7 @@ Compare against the new spelling, and split a `property` with [`propertyToPath()
 ### An error is named by the label its field shows
 
 - packages: `@rjsf/validator-ajv8`, `@rjsf/validator-ata`, `@rjsf/validator-cfworker`
-- uses: `form`
+- uses: `form`, `custom-validator`
 - schema: `any`
 - affects: `data`, `experience`
 - related: [missing-property-ignores-ui-schema-title-without-ui-prefix](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/missing-property-ignores-ui-schema-title-without-ui-prefix.md), [validator-cfworker-files-missing-dependency-on-missing-property](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/validator-cfworker-files-missing-dependency-on-missing-property.md)
@@ -8648,6 +8682,7 @@ Each validator named an error by a title off the schema holding the failed keywo
 
 - Code or tests that read the `title` or `stack` of an error, in `transformErrors`, in the `errors` that `Form` hands `onError` and `onChange`, or in snapshots.
 - The message of a `required` or dependency error, which names the missing property by its title, as the error list and the field's errors show it.
+- A `ValidatorType` of your own that wraps another validator and forwards `validateFormData()`'s arguments one by one.
 - A schema with a title the change moves: an `allOf`, `anyOf` or `oneOf` option, a `then` or a `$ref` target with its own `title`; a root object or array with a `title`; an `additionalProperties` or `patternProperties` schema with a `title`, or a uiSchema giving such a key a `ui:title`; an array whose items have no `title`.
 
 #### Change
@@ -8659,13 +8694,9 @@ Each validator now names an error, and a property its message names, by the labe
 - An error on a key `additionalProperties` or `patternProperties` describes is untitled, since the form labels that field by its key. A `ui:title` the uiSchema gave that key named it, and with `@rjsf/validator-ajv8` and `@rjsf/validator-ata` so did the `title` of the `additionalProperties` or `patternProperties` schema itself: given `{ type: 'object', additionalProperties: { type: 'string', title: 'Extra' } }`, an error on `foo` was titled `'Extra'`.
 - An array item with no title of its own is named by the title its array hands it, the array's `title` and the item's position, such as `'Tags-1'`, where it was untitled.
 
-The three validators name the same error alike, and as the form labels it, except in cases the validator can't see:
-
-- a form's `customMergeAllOf`, since the validator reads the default `allOf` merge;
-- an `anyOf`/`oneOf` option the user picked that the data doesn't pick, as when the data fails two options equally and the error is read under the first;
-- a form's `additionalPropertiesWhenAbsent`, which option matching reads, so under `'allow'` data holding a key no option declares can be read under another option;
-- the `formContext`, which a function-form `uiSchema.items` is called without;
-- a form's `widgets`, which tell whether a root's type list is rendered by the type a `ui:widget` supports.
+The three validators name the same error alike, and as the form labels it: `Form` hands its validator the titles it reads with its own `customMergeAllOf`, `additionalPropertiesWhenAbsent`, `widgets` and `formContext`, under the `anyOf`/`oneOf` option each field shows.
+A validator you call yourself knows none of those, so it reads the default `allOf` merge, or the `customMergeAllOf` a precompiled validator was created with, the option the data matches best and a function-form `uiSchema.items` called without a `formContext`, unless you pass `validateFormData()` the titles as its last argument, as [`createFieldTitleLookup()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#createfieldtitlelookup) says.
+A `ValidatorType` of your own that wraps another and forwards `validateFormData()`'s arguments one by one must pass that last argument, `getFieldTitle`, on too. Left out, its forms keep the titles a validator called on its own reads, with no type error, since the parameter is optional.
 
 Update the snapshots and assertions that hold the old titles.
 

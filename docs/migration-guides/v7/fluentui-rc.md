@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/fluentui-rc
 
-> Every v7 breaking change that applies to a user of `@rjsf/fluentui-rc`: the entries for `@rjsf/fluentui-rc` and for `*`, `@rjsf/core` and `@rjsf/utils`. 313 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/fluentui-rc`: the entries for `@rjsf/fluentui-rc` and for `*`, `@rjsf/core` and `@rjsf/utils`. 314 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -5607,6 +5607,40 @@ Add both methods. They answer with the form's own `SchemaContext`, which now car
 
 - Your implementation compiles.
 - Templates that call `registry.schemaUtils.canExpand()`, as every theme's `ObjectFieldTemplate` now does, show their Add button where you expect; see [A custom ObjectFieldTemplate calls registry.schemaUtils.canExpand](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/object-field-template-calls-schema-utils-can-expand.md).
+
+### SchemaUtilsType gains getFieldTitleLookup()
+
+- packages: `@rjsf/utils`
+- uses: `typescript`, `utils-api`
+- schema: `any`
+- affects: `code`
+- related: [schema-utils-type-adds-constrains-alike-and-get-filled-default](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-utils-type-adds-constrains-alike-and-get-filled-default.md), [schema-utils-type-gains-can-expand](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-utils-type-gains-can-expand.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-utils-type-gains-get-field-title-lookup.md
+
+`SchemaUtilsType` has a new required method, `getFieldTitleLookup(formData, uiSchema, formContext, fieldState)`. Add it to any `SchemaUtilsType` you write yourself rather than get from `createSchemaUtils()`.
+
+#### Detect
+
+- In your code, a class or object that implements `SchemaUtilsType` from `@rjsf/utils`, such as a test mock.
+- The type checker reports `Property 'getFieldTitleLookup' is missing in type '{ … }' but required in type 'SchemaUtilsType<…>'.` (TS2741) on it.
+
+#### Change
+
+`SchemaUtilsType` gains `getFieldTitleLookup(formData, uiSchema, formContext, fieldState)`, which returns the function `Form` hands its validator to title each error by the label its field shows.
+
+Add the method to your implementation. The simplest way is to delegate to an instance from `createSchemaUtils()`:
+
+```diff
++const real = createSchemaUtils(context, rootSchema);
+ const schemaUtils: SchemaUtilsType = {
+   ...
++  getFieldTitleLookup: real.getFieldTitleLookup.bind(real),
+ };
+```
+
+#### Verify
+
+The type checker accepts your implementation, and the errors `Form` reports are titled by the labels their fields show.
 
 ### shouldRenderOptionalField takes the field path as a required fifth argument
 
