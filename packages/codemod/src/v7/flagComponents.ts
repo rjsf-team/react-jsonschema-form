@@ -1,8 +1,9 @@
 import type { ASTPath, JSXOpeningElement } from 'jscodeshift';
 
 import { bindingOf, declarationOf, isMember, keyOf, nameOf, propertyOf, unwrap, usesOf } from './ast.ts';
-import { componentRoles, groupOf, propReads } from './components.ts';
+import { componentRoles, GROUPS, groupOf, propReads } from './components.ts';
 import type { Role } from './components.ts';
+import { attributeOf, hasSpread } from './formProps.ts';
 import { isFormElement } from './forms.ts';
 import { importOf, isPackage } from './importEdits.ts';
 import type { TransformContext } from './types.ts';
@@ -131,7 +132,7 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     if (j.JSXMemberExpression.check(name)) {
       const holder = name.object;
       const group = j.JSXMemberExpression.check(holder) ? holder.property.name : nameOf(holder);
-      return group && ['fields', 'templates', 'widgets'].includes(group) ? `${group}.${name.property.name}` : undefined;
+      return group && GROUPS.has(group) ? `${group}.${name.property.name}` : undefined;
     }
     const local = j.JSXIdentifier.check(name) ? name.name : undefined;
     const binding = local === undefined ? undefined : bindingOf(j, path, local);
@@ -157,7 +158,7 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
       // `const ArrayField = registry.fields.ArrayField`
       const key = propertyOf(j, init);
       const group = isMember(j, init) ? propertyOf(j, init.object) : undefined;
-      return key && group && ['fields', 'templates', 'widgets'].includes(group) ? `${group}.${key}` : undefined;
+      return key && group && GROUPS.has(group) ? `${group}.${key}` : undefined;
     }
     // `const { ArrayField } = registry.fields`, `const { fields: { ArrayField } } = registry`
     const property = binding.parent as ASTPath | null;
@@ -174,18 +175,13 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
       const init = unwrap(j, outer.init as never);
       group = j.Identifier.check(init) ? init.name : propertyOf(j, init);
     }
-    return group && ['fields', 'templates', 'widgets'].includes(group) ? `${group}.${key}` : undefined;
+    return group && GROUPS.has(group) ? `${group}.${key}` : undefined;
   };
-  const attribute = (node: JSXOpeningElement, name: string) =>
-    node.attributes?.find((item) => j.JSXAttribute.check(item) && item.name.name === name) as
-      | { value?: unknown }
-      | undefined;
-  const spreads = (node: JSXOpeningElement) => node.attributes?.some((item) => j.JSXSpreadAttribute.check(item));
   const valueOf = (item: { value?: unknown } | undefined): unknown =>
     j.JSXExpressionContainer.check(item?.value) ? unwrap(j, item.value.expression) : item?.value;
   /** Whether an element is given a prop of the component it sits in as it was, traced from that component's props */
   const isOwn = (element: ASTPath, name: string) => {
-    const value = valueOf(attribute(element.node as JSXOpeningElement, name));
+    const value = valueOf(attributeOf(element.node as JSXOpeningElement, name));
     for (let at = element.parent as ASTPath | null; at; at = at.parent as ASTPath | null) {
       const isComponent =
         j.Function.check(at.node) || j.ClassDeclaration.check(at.node) || j.ClassExpression.check(at.node);
@@ -200,32 +196,34 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
   root.find(j.JSXOpeningElement).forEach((path) => {
     const { node } = path;
     const role = renderedRole(path);
-    if (role === 'fields.FallbackField' && !attribute(node, 'presentation') && !spreads(node)) {
+    if (role === 'fields.FallbackField' && !attributeOf(node, 'presentation') && !hasSpread(node)) {
       const note = 'pass it a `presentation`, or it draws its own label beside yours';
       report({ slug: FALLBACK, status: 'flagged', node, note });
     }
-    if ((role === 'fields.ArrayField' || role === 'fields.ObjectField') && attribute(node, 'formData')) {
-      if (!isOwn(path, 'formData')) {
-        const note = 'v7 reads the data at the field’s `fieldPath`, not this copy; sort or filter in a template';
-        report({ slug: FORM_DATA, status: 'flagged', node, note });
-      }
+    if (
+      (role === 'fields.ArrayField' || role === 'fields.ObjectField') &&
+      attributeOf(node, 'formData') &&
+      !isOwn(path, 'formData')
+    ) {
+      const note = 'v7 reads the data at the field’s `fieldPath`, not this copy; sort or filter in a template';
+      report({ slug: FORM_DATA, status: 'flagged', node, note });
     }
-    if (role === 'fields.ObjectField' && attribute(node, 'schema') && !isOwn(path, 'schema')) {
+    if (role === 'fields.ObjectField' && attributeOf(node, 'schema') && !isOwn(path, 'schema')) {
       const note =
         'pass it a schema `retrieveSchema()` has resolved, or `$ref`, `allOf` and `if` properties render nothing';
       report({ slug: OBJECT_SCHEMA, status: 'possible', node, note });
     }
     if (role === 'fields.AnyOfField' || role === 'fields.OneOfField') {
-      const options = valueOf(attribute(node, 'options'));
+      const options = valueOf(attributeOf(node, 'options'));
       if (['anyOf', 'oneOf'].includes(propertyOf(j, options) ?? '')) {
         const note = 'its `options` are already retrieved; pass the ones it was given';
         report({ slug: OPTIONS_RETRIEVED, status: 'flagged', node, note });
       }
     }
-    if (attribute(node, 'onChangeOverride')) {
+    if (attributeOf(node, 'onChangeOverride')) {
       const from = j.JSXIdentifier.check(node.name) ? importOf(j, path, node.name.name) : undefined;
       if (
-        (from && /^@rjsf\/mantine(\/|$)/.test(from.source)) ||
+        (from && isPackage(from.source, '@rjsf/mantine')) ||
         (theme === 'mantine' && role === 'templates.BaseInputTemplate')
       ) {
         const note = 'the override now gets the change event, not the text; read `event.target.value`';
@@ -339,10 +337,7 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
   function readsOf(component: ASTPath, prop: string, check: (read: ASTPath) => boolean) {
     for (const read of propReads(j, component, prop)) {
       if (!check(read)) {
-        const note = DEPRECATED_NOTE[prop];
-        if (note) {
-          report({ slug: DEPRECATED, status: 'flagged', node: read.node, note });
-        }
+        report({ slug: DEPRECATED, status: 'flagged', node: read.node, note: DEPRECATED_NOTE[prop] });
       }
     }
   }
@@ -439,7 +434,7 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
         if (role === 'fields.LayoutMultiSchemaField') {
           const note = 'it renders only the selector now; its `SchemaField` draws the field’s template';
           report({ slug: LAYOUT_MULTI, status: 'flagged', node: element.node, note });
-        } else if (!attribute(element.node, 'hasErrors') && !spreads(element.node)) {
+        } else if (!attributeOf(element.node, 'hasErrors') && !hasSpread(element.node)) {
           const note = 'pass `hasErrors`, which the template now reads for its error state';
           report({ slug: FIELD_HAS_ERRORS, status: 'flagged', node: element.node, note });
         }
@@ -462,7 +457,7 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
         }
       }
       for (const element of renders(component, ['fields.SchemaField'])) {
-        const uiSchema = valueOf(attribute(element.node, 'uiSchema'));
+        const uiSchema = valueOf(attributeOf(element.node, 'uiSchema'));
         if (j.ObjectExpression.check(uiSchema) && uiSchema.properties.some((item) => keyOf(j, item) === 'ui:field')) {
           const note = 'v7 picks the field for a `fieldPath` once; a `ui:field` here may not apply';
           report({ slug: DEFAULT_FIELD, status: 'possible', node: element.node, note });
@@ -484,9 +479,9 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
             const isWidgetElement = groupOf(rendered) === 'widgets' || (rendered ?? '').endsWith('Widget');
             if (
               isWidgetElement &&
-              attribute(element.node, 'rawErrors') &&
-              !attribute(element.node, 'presentation') &&
-              !attribute(element.node, 'hideError')
+              attributeOf(element.node, 'rawErrors') &&
+              !attributeOf(element.node, 'presentation') &&
+              !attributeOf(element.node, 'hideError')
             ) {
               const note = 'pass the widget your `presentation`, or Mantine shows its errors a second time';
               report({ slug: MANTINE_ERRORS, status: 'possible', node: element.node, note });
@@ -499,7 +494,7 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     if (key === 'FieldTemplate') {
       fieldTemplate(component);
     } else if (['ArrayFieldTemplate', 'ObjectFieldTemplate', 'ContainerFieldTemplate'].includes(key)) {
-      readsOf(component, 'rawErrors', (read) => errorState(read));
+      readsOf(component, 'rawErrors', errorState);
     } else if (key === 'ArrayFieldItemTemplate' || key === 'ArrayFieldItemButtonsTemplate') {
       for (const read of propReads(j, component, 'totalItems')) {
         const note = 'v7 no longer passes `totalItems`; read `canMoveDown` and the buttons’ props';
@@ -539,7 +534,7 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
   }
 
   function fieldTemplate(component: ASTPath) {
-    readsOf(component, 'rawErrors', (read) => errorState(read));
+    readsOf(component, 'rawErrors', errorState);
     readsOf(component, 'hideLabel', () => false);
     readsOf(component, 'displayLabel', (read) => {
       const note = 'read what to draw from the presentation plan, as `templateDrawsLabel()` does';
@@ -585,7 +580,7 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     }
     keyHandlerCalls(component, 'flagged');
     for (const element of renders(component, ['templates.WrapIfAdditionalTemplate']).filter(
-      (at) => !spreads(at.node),
+      (at) => !hasSpread(at.node),
     )) {
       const missing: [string, string][] = [
         ['hasErrors', ERROR_STATE],
@@ -593,7 +588,7 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
         ['propertyNamesEnum', PROPERTY_NAMES],
       ];
       for (const [prop, slug] of missing) {
-        if (!attribute(element.node, prop)) {
+        if (!attributeOf(element.node, prop)) {
           report({ slug, status: 'flagged', node: element.node, note: `pass \`${prop}\` on, or spread the props` });
         }
       }
@@ -669,13 +664,13 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
       });
   }
 
-  const components = [
-    ...root.find(j.Function).paths(),
-    ...root.find(j.ClassDeclaration).paths(),
-    ...root.find(j.ClassExpression).paths(),
-  ] as ASTPath[];
+  // One walk, then the same order three walks would give
+  const nodes = root.find(j.Node).paths() as ASTPath[];
+  const components = [j.Function, j.ClassDeclaration, j.ClassExpression].flatMap((type) =>
+    nodes.filter((path) => type.check(path.node)),
+  );
   for (const component of components) {
-    const role = roleAt(component) ?? wrappedRole(component);
+    const role = roleOf(component) ?? wrappedRole(component);
     if (role) {
       ofRole(component, role);
     } else if (isCapitalised(componentName(component)) && hasProps(component)) {

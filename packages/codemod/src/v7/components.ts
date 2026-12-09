@@ -1,6 +1,6 @@
 import type { ASTPath, Collection, JSCodeshift } from 'jscodeshift';
 
-import { bindingOf, declarationOf, isFunction, isMember, keyOf, nameOf, propertyOf, typeNames } from './ast.ts';
+import { bindingOf, declarationOf, isFunction, isMember, keyName, keyOf, propertyOf, typeNames } from './ast.ts';
 import { namedImports } from './importEdits.ts';
 
 /**
@@ -34,10 +34,10 @@ const ROLE_TYPES = new Map<string, Role>([
   ['GridTemplateProps', 'templates.GridTemplate'],
 ]);
 
-const GROUPS = new Set(['fields', 'templates', 'widgets']);
+export const GROUPS = new Set(['fields', 'templates', 'widgets']);
 
 /** Calls that wrap a component and render it */
-const WRAPPERS = new Set(['memo', 'forwardRef']);
+export const WRAPPERS = new Set(['memo', 'forwardRef']);
 
 export const groupOf = (role: Role | undefined) => role?.split('.')[0];
 
@@ -73,9 +73,6 @@ export function componentRoles(j: JSCodeshift, root: Collection) {
       ? componentOf(at, value.arguments[0], depth + 1)
       : value;
   };
-  /** An object key's name, quoted or not, as a registry name such as `'my-widget'` must be */
-  const keyName = (key: unknown) =>
-    j.StringLiteral.check(key) ? key.value : nameOf(key as { name?: unknown } | undefined);
   const registrations: Registration[] = [];
   // The roles each component is registered under, in the order the file registers them
   const registered = new Map<unknown, Role[]>();
@@ -91,7 +88,7 @@ export function componentRoles(j: JSCodeshift, root: Collection) {
     } else if (j.JSXAttribute.check(owner)) {
       label = owner.name;
     }
-    return keyName(label);
+    return keyName(j, label);
   };
   root.find(j.ObjectExpression).forEach((path) => {
     const group = labelOf(path);
@@ -106,7 +103,7 @@ export function componentRoles(j: JSCodeshift, root: Collection) {
     for (const [index, node] of path.node.properties.entries()) {
       const property = path.get('properties', index) as ASTPath;
       const isEntry = j.ObjectProperty.check(node) || j.ObjectMethod.check(node);
-      const name = isEntry ? keyName(node.key) : undefined;
+      const name = isEntry ? keyName(j, node.key) : undefined;
       const component =
         isEntry && name !== undefined ? componentOf(path, j.ObjectMethod.check(node) ? node : node.value) : undefined;
       if (isEntry && name !== undefined) {

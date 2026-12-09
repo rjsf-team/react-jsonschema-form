@@ -18,6 +18,10 @@ export function keyOf(j: JSCodeshift, property: unknown): string | undefined {
   return !computed && j.Identifier.check(key) ? key.name : undefined;
 }
 
+/** An object key's name, quoted or not, as a registry name such as `'my-widget'` must be */
+export const keyName = (j: JSCodeshift, key: unknown) =>
+  j.StringLiteral.check(key) ? key.value : nameOf(key as { name?: unknown } | undefined);
+
 /** An object literal's properties with their keys as `keyOf` reads them */
 export const propertiesOf = (j: JSCodeshift, object: { properties: readonly unknown[] }) =>
   object.properties.map((property) => ({ property, key: keyOf(j, property) }));

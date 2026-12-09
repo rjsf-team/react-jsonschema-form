@@ -7,11 +7,12 @@ import {
   isCallOf,
   isFunction,
   isMember,
+  keyName,
   nameOf,
   patternOf,
   propertyOf,
 } from './ast.ts';
-import { componentRoles, groupOf } from './components.ts';
+import { componentRoles, groupOf, WRAPPERS } from './components.ts';
 import type { Role } from './components.ts';
 import { rangeOf } from './edits.ts';
 import { formEvents } from './formEvents.ts';
@@ -58,9 +59,6 @@ const ID_HELPERS = new Set([
 ]);
 
 const REMOVED_EXPORTS = new Set(['toFieldPathId', 'FieldPathId', 'useDeepCompareMemo']);
-
-/** React's calls that wrap a component as it is declared */
-const WRAPPERS = new Set(['memo', 'forwardRef']);
 
 /** Assignments that may store their right side in their target */
 const STORES = new Set(['=', '??=', '||=', '&&=']);
@@ -123,9 +121,6 @@ export const fieldPath: Transform = {
       [...utils].filter(([, imported]) => imported === 'ariaDescribedByIds').map(([local]) => local),
     );
 
-    /** An object key's name, quoted or not, as a registry name such as `'my-widget'` must be */
-    const keyName = (key: unknown) =>
-      j.StringLiteral.check(key) ? key.value : nameOf(key as { name?: unknown } | undefined);
     const { registeredRoles, typedRoles } = componentRoles(j, root);
     const kindOf = (role: Role | undefined): Kind | undefined =>
       groupOf(role) === 'fields' ? 'field' : TEMPLATE_KEYS.get(role?.replace(/^templates\./, '') ?? '');
@@ -1184,7 +1179,7 @@ export const fieldPath: Transform = {
       (j.ObjectExpression.check(node) &&
         node.properties.every(
           (property) =>
-            j.ObjectProperty.check(property) && keyName(property.key) === '__errors' && isEmptyList(property.value),
+            j.ObjectProperty.check(property) && keyName(j, property.key) === '__errors' && isEmptyList(property.value),
         ));
     /** Whether `ref` is a parameter of a callback inside the component, not the component's own */
     const isCallbackParam = (ref: ASTPath, component: ASTPath) => {
@@ -1225,7 +1220,7 @@ export const fieldPath: Transform = {
           }
           return (
             j.ObjectProperty.check(property) &&
-            keyName(property.key) !== '__errors' &&
+            keyName(j, property.key) !== '__errors' &&
             handsOn(raised.get('properties', index, 'value') as ASTPath, component, depth)
           );
         });
