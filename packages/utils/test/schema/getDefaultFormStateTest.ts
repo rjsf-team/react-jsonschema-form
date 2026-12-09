@@ -267,6 +267,52 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           ).toStrictEqual({ p: { k: 'a', other: 'O' } });
         }
       });
+      it("keeps the keys of an object's own ui:initialValue beside its options where the uiSchema has an entry per option, under a const or none (#6116)", () => {
+        const optioned = (q: RJSFSchema): RJSFSchema => ({
+          type: 'object',
+          properties: { a: { type: 'number' } },
+          oneOf: [{ properties: { q } }],
+        });
+        const own = { 'ui:initialValue': { a: 1, q: 'z' } };
+        const perOption = { ...own, oneOf: [{ q: { 'ui:widget': 'textarea' } }] };
+        // The option's own default for a key still takes precedence over the ui:initialValue's
+        for (const [q, expected] of [
+          [{ type: 'string' }, { a: 1, q: 'z' }],
+          [
+            { type: 'string', default: 'd' },
+            { a: 1, q: 'd' },
+          ],
+        ] satisfies [RJSFSchema, unknown][]) {
+          const o = optioned(q);
+          for (const schema of [
+            { type: 'object', const: { o: { a: 1 } }, properties: { o } },
+            { type: 'object', properties: { o } },
+          ] satisfies RJSFSchema[]) {
+            for (const uiSchema of [{ o: own }, { o: perOption }]) {
+              expect(getDefaultFormState({ validator: testValidator }, { schema, uiSchema })).toStrictEqual({
+                o: expected,
+              });
+            }
+          }
+        }
+      });
+      it("lists a key the const doesn't name with no value under includeUndefinedValues, as beside no const (#6116)", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          const: { a: 1 },
+          properties: { a: { type: 'number' }, b: { type: 'string', default: 'B' } },
+        };
+        for (const includeUndefinedValues of [true, 'excludeObjectChildren'] as const) {
+          expect(
+            createSchemaUtils({ validator: testValidator }, schema).getDefaultFormState(
+              schema,
+              undefined,
+              includeUndefinedValues,
+            ),
+          ).toStrictEqual({ a: 1, b: undefined });
+        }
+        expect(fill(schema)).toStrictEqual({ a: 1 });
+      });
       it("takes neither a field's own default nor that of an object between it and the const for a key the const doesn't name (#6116)", () => {
         const schema: RJSFSchema = {
           type: 'object',
@@ -19453,11 +19499,11 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
       });
 
       it.each([
-        { branch: 'then', expected: { r: { k: 'x', m: { q: 1 } } } },
-        { branch: 'else', expected: { r: { k: 'x', m: { q: 1 } } } },
+        { branch: 'then', expected: { r: { k: 'x', m: { q: 1 } } }, differing: { q: 2, n: null } },
+        { branch: 'else', expected: { r: { k: 'x', m: { q: 1 } } }, differing: { q: 2 } },
       ])(
         "leaves out the keys the `$branch` of an unmerged `allOf` entry adds beneath a key of an object `const` that doesn't name them (#6116)",
-        ({ branch, expected }) => {
+        ({ branch, expected, differing }) => {
           const schema: RJSFSchema = {
             type: 'object',
             properties: {
@@ -19479,6 +19525,8 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           const filled = fill(schema);
           expect(filled).toEqual(expected);
           expect(fill(schema, filled)).toEqual(filled);
+          // Where the data already differs from the `const`, only the branch the `if` takes fills its keys
+          expect(fill(schema, { r: { k: 'x', m: { q: 2 } } })).toEqual({ r: { k: 'x', m: differing } });
         },
       );
 

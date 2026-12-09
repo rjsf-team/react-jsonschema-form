@@ -2027,8 +2027,6 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
         ) {
           defaults = fieldDefault;
         } else if (choice.wholeOptions === undefined) {
-          // The object's `ui:initialValue` stands in its `const`'s place, whichever uiSchema its option has
-          const initialValue = foldsOptionUnderConst ? uiInitialValue : undefined;
           // A select renders none of its options, so no uiSchema entry of an option applies: the option is folded with
           // the field's own uiSchema, its `ui:initialValue` and `ui:emptyValue` included, as the select renders with it
           const optionsUiSchema = choice.rendersAsSelect
@@ -2062,7 +2060,8 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
               fieldStartsNull: !isItem && choice.startsNull(),
               isUnpickedOption: choice.leavesUnpicked,
             },
-            initialValue,
+            // The object's `ui:initialValue` is its value whichever uiSchema its option has
+            uiInitialValue,
             adopted?.choice,
           );
           // The option of a list left unpicked gives no value, so the field starts as its own type says, at the `false` a
@@ -3209,13 +3208,14 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     getByPath(formData, key) === undefined;
   const heldBack = new Set<string>();
   const addsHeldBack: (() => void)[] = [];
-  const holdBack = (key: string) => {
-    setOwn(computed, key, HELD_BACK);
+  // A held-back key that is never added is left out, or, where the key would be listed with no value, listed so
+  const holdBack = (key: string, listsUndefined = false) => {
+    setOwn(computed, key, listsUndefined ? undefined : HELD_BACK);
     heldBack.add(key);
   };
-  const addOrHoldBack = (key: string, add: () => void) => {
+  const addOrHoldBack = (key: string, add: () => void, listsUndefined?: boolean) => {
     if (holdsBack(key)) {
-      holdBack(key);
+      holdBack(key, listsUndefined);
       addsHeldBack.push(add);
     } else {
       add();
@@ -3375,8 +3375,9 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
       onNullFill?.();
     }
   };
+  const listsUndefined = includeUndefinedValues === true || includeUndefinedValues === 'excludeObjectChildren';
   for (const property of [...ownProperties, ...allOfProperties]) {
-    addOrHoldBack(property.key, () => addProperty(property));
+    addOrHoldBack(property.key, () => addProperty(property), listsUndefined);
   }
   // An `allOf` or `if` the field's plan left unmerged still brings its properties into the field rendered for it
   if (
