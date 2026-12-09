@@ -243,6 +243,30 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           }
         }
       });
+      it("leaves out a key only an ancestor's ui:initialValue names beside a nested object's const, as only the object's own keeps it (#6116)", () => {
+        const p: RJSFSchema = {
+          type: 'object',
+          properties: { k: { type: 'string' }, other: { type: 'string', default: 'O' } },
+        };
+        const initialValue = { p: { k: 'a', other: 'X' } };
+        for (const schema of [
+          { type: 'object', properties: { p: { ...p, const: { k: 'a' } } } },
+          { type: 'object', const: { p: { k: 'a' } }, properties: { p } },
+        ] satisfies RJSFSchema[]) {
+          expect(
+            getDefaultFormState(
+              { validator: testValidator },
+              { schema, uiSchema: { 'ui:initialValue': initialValue } },
+            ),
+          ).toStrictEqual({ p: { k: 'a' } });
+          expect(
+            getDefaultFormState(
+              { validator: testValidator },
+              { schema, uiSchema: { p: { 'ui:initialValue': initialValue.p } } },
+            ),
+          ).toStrictEqual({ p: { k: 'a', other: 'O' } });
+        }
+      });
       it("takes neither a field's own default nor that of an object between it and the const for a key the const doesn't name (#6116)", () => {
         const schema: RJSFSchema = {
           type: 'object',
