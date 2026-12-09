@@ -1895,7 +1895,8 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // ancestor gives it, unless a `ui:initialValue` takes the place of either, so the defaults beneath it that the first
   // pass gave its keys aren't taken back by the `const` once the defaults were generated
   const givenConst = constDefault && uiInitialValue === undefined ? constSchema[CONST_KEY] : heldParentConst;
-  // What the field hands its children as `FoldProps.ancestorConst`, where a `ui:initialValue` keeps `givenConst` from them
+  // What the field hands its children as `FoldProps.ancestorConst`, where a `ui:initialValue` keeps `givenConst` from
+  // them, or a fold leaving the field's own object `const` out does, so the children are still compared with it
   // shortcut: an array's own `const` beside its own `ui:initialValue` isn't handed down, only an object's; add it if a
   // row needs it
   const ancestorConst =
@@ -1950,6 +1951,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
           {
             includeUndefinedValues,
             parentDefaults: Array.isArray(parentDefaults) ? parentDefaults[idx] : undefined,
+            ancestorConst: getByPath(ancestorConst, idx),
             rawFormData: Array.isArray(rawFormData) ? rawFormData[idx] : undefined,
             required,
             shouldMergeDefaultsIntoFormData,
@@ -3222,18 +3224,19 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     const keyDefault = readsInitialValue ? ownValue(ownDefault) : ownDefault;
     return shouldMergeDefaultsIntoFormData ? fillFromConst(keyDefault, getByPath(formData, key)) : keyDefault;
   };
-  // A key only a `then`, `else` or `dependencies` entry declares, alone or with an option, which the object's `const`
-  // doesn't name, would make the object a value the `const` rejects, so it takes no default, as a key only an option
-  // declares takes none. One the data holds, or the defaults name (the object's `ui:initialValue`, or a default the field
-  // declares or inherits), is kept as beside an option; the key's own `ui:initialValue` is not. Such a key is held back
-  // in its place until the rest of the object is computed: where that already differs from the `const`, the object is a
-  // value the `const` rejects either way, so the branch fills its keys as beside no `const`
+  // A key only a `then`, `else` or `dependencies` entry or an `anyOf`/`oneOf` option declares, which the object's `const`
+  // doesn't name, would make the object a value the `const` rejects, so it takes no default. One the data holds, or the
+  // defaults name (the object's `ui:initialValue`, or a default the field declares or inherits), is kept; the key's own
+  // `ui:initialValue` is not. Such a key is held back in its place until the rest of the object is computed: where that
+  // already differs from the `const`, the object is a value the `const` rejects either way, so its keys are filled as
+  // beside no `const`. Holding back an option's key too keeps it out of the comparison, so neither kind of key counts
+  // as the difference that adds the other
   const holdsBack = (key: string, seeding: DefaultsView<S>) =>
     comparedConst !== undefined &&
     !Object.hasOwn(comparedConst, key) &&
     !(isObject(defaults) && Object.hasOwn(defaults, key)) &&
     getByPath(formData, key) === undefined &&
-    onlyBranchesDeclare(seeding, key) &&
+    onlyBranchesOrOptionsDeclare(seeding, key) &&
     !declaredInAllOf(key);
   const heldBack = new Set<string>();
   const addsHeldBack: (() => void)[] = [];
@@ -3719,23 +3722,24 @@ function fillFromConst(constValue: unknown, data: unknown): unknown {
 /** Stands in the place of a key `objectDefaults()` holds back beside an object `const`, until it decides the key */
 const HELD_BACK = Symbol('heldBack');
 
-/** Whether a `then`, `else` or `dependencies` entry of the field's declares the property `key` of the object field
- * `view`, and every other declaration sits inside such a branch or an `anyOf`/`oneOf` option of the field's, see
- * `Scope`. A key only options declare is left to the option's own rule. A branch or option every seed of the field sits
- * in is a step of every scope below it, so it doesn't count, while a parent's branch only some of its seeds sit in
- * still adds the key only where it applies. A pattern or `additionalProperties` reading the key declares none of it
+/** Whether the property `key` of the object field `view` is declared, and every declaration sits inside a `then`,
+ * `else` or `dependencies` entry or an `anyOf`/`oneOf` option of the field's, see `Scope`. A branch or option every seed
+ * of the field sits in is a step of every scope below it, so it doesn't count, while a parent's branch only some of its
+ * seeds sit in still adds the key only where it applies. A pattern or `additionalProperties` reading the key declares
+ * none of it
  *
  * @param view - The object field's view
  * @param key - The property's key
- * @returns - Whether only the field's branches, and its options beside them, declare the property
+ * @returns - Whether only the field's branches and options declare the property
  */
-function onlyBranchesDeclare<S extends StrictRJSFSchema>(view: DefaultsView<S>, key: string): boolean {
+function onlyBranchesOrOptionsDeclare<S extends StrictRJSFSchema>(view: DefaultsView<S>, key: string): boolean {
   const fieldScopes = view.field.seeds.map(({ scope }) => scope ?? []);
   const isFieldStep = (step: string) => fieldScopes.every((scope) => scope.includes(step));
   const declarations = seedsAt(view, PROPERTIES_KEY, key);
-  const sitsIn = (kinds: string, { scope }: (typeof declarations)[number]) =>
-    scope?.some((step) => kinds.includes(step[0]) && !isFieldStep(step)) === true;
-  return declarations.some((seed) => sitsIn('b', seed)) && declarations.every((seed) => sitsIn('bo', seed));
+  return (
+    declarations.length > 0 &&
+    declarations.every(({ scope }) => scope?.some((step) => 'bo'.includes(step[0]) && !isFieldStep(step)) === true)
+  );
 }
 
 /** Whether an extra key keeps the object data the user gave it over `value`, the value its field computed from that

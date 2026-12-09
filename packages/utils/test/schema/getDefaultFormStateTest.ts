@@ -742,6 +742,21 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               { arr: rows },
             ]);
           });
+          it.each<[string, UiSchema]>([
+            ['the root', { 'ui:initialValue': { arr: [{ k: 'a' }] } }],
+            ['the tuple', { arr: { 'ui:initialValue': [{ k: 'a' }] } }],
+          ])(
+            "leaves it out of a tuple item under an ancestor's const beside a ui:initialValue on %s that equals it",
+            (_name, uiSchema) => {
+              const rows = [{ k: 'a' }];
+              const schema: RJSFSchema = {
+                type: 'object',
+                const: { arr: rows },
+                properties: { arr: { type: 'array', items: [field(otherwise)] } },
+              };
+              expect(twoPasses(schema, uiSchema)).toStrictEqual([{ arr: rows }, { arr: rows }]);
+            },
+          );
           it("leaves it out on every pass under an ancestor's const beside an empty ui:initialValue on the field", () => {
             const [first, next] = twoPasses(ancestorConst(otherwise), { p: { 'ui:initialValue': {} } });
             expect(first).not.toHaveProperty('p.other');
@@ -852,6 +867,30 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               expect(fill(ancestorConst(optioned), undefined, differs)).toStrictEqual({ p: { k: 'x', other: 'Q' } });
               expect(fill(ownConst(optioned))).toStrictEqual({ p: { k: 'a' } });
               expect(fill(ancestorConst(optioned))).toStrictEqual({ p: { k: 'a' } });
+            },
+          );
+          it.each(
+            (['anyOf', 'oneOf'] as const).flatMap((xxxOf) =>
+              [
+                ['an else', otherwise],
+                ['a dependencies entry', (branch: RJSFSchema): RJSFSchema => ({ dependencies: { k: branch } })],
+              ].map(([name, branched]) => [xxxOf, name, branched] as [string, string, Branched]),
+            ),
+          )(
+            "leaves out both a key only an %s option declares and one only %s declares, so neither counts as the other's difference",
+            (xxxOf, _name, branched) => {
+              const both = (branch: RJSFSchema): RJSFSchema => ({
+                ...branched(branch),
+                [xxxOf]: [{ properties: { q: { type: 'string', default: 'Q' } } }],
+              });
+              expect(fill(ownConst(both))).toStrictEqual({ p: { k: 'a' } });
+              expect(fill(ownConst(both), undefined, { p: { k: 'a' } })).toStrictEqual({ p: { k: 'a' } });
+              expect(fill(ancestorConst(both))).toStrictEqual({ p: { k: 'a' } });
+              const row: RJSFSchema = { ...field(both), const: { k: 'a' } };
+              expect(fill({ type: 'array', minItems: 1, items: row })).toStrictEqual([{ k: 'a' }]);
+              expect(fill(ownConst(both), undefined, { p: { k: 'x' } })).toStrictEqual({
+                p: { k: 'x', other: 'O', q: 'Q' },
+              });
             },
           );
           it("fills it where the object's ui:initialValue leaves an array item short of a key the const names", () => {
