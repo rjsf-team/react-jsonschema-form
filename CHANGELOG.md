@@ -44,6 +44,10 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix `Form` starting an object with an object `const` with the default of a key only its `then`, `else` or `dependencies` declares, alone or with an `anyOf`/`oneOf` option, so the form started with data the `const` rejects ([#6117](https://github.com/rjsf-team/react-jsonschema-form/pull/6117), [#6110](https://github.com/rjsf-team/react-jsonschema-form/issues/6110))
 - Fix `Form` naming an error by another title than its field's label under `customMergeAllOf`, `additionalPropertiesWhenAbsent`, a registered widget or a `uiSchema.items` function reading `formContext`, or where the user picked an `anyOf`/`oneOf` option the data doesn't single out ([#6127](https://github.com/rjsf-team/react-jsonschema-form/pull/6127), [#5989](https://github.com/rjsf-team/react-jsonschema-form/issues/5989))
 
+## @rjsf/mui
+
+- Add `DateWidget` and `DateTimeWidget` built on MUI X date pickers, at the opt-in [`@rjsf/mui/date-pickers`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/themes/mui/date-pickers/) subpath, with `@mui/x-date-pickers` `^9.15.0` as an optional peer dependency ([#NNNN](https://github.com/rjsf-team/react-jsonschema-form/pull/NNNN), [#4447](https://github.com/rjsf-team/react-jsonschema-form/issues/4447))
+
 ## @rjsf/utils
 
 - **BREAKING CHANGE:** Fix `retrieveSchema()` and `getDefaultFormState()` letting a branch's `additionalItems`, or `items` beside `prefixItems`, replace a field's own where either is `true` or `false`; the two are now met, and a met tuple ends at a `false` position. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-tuple-meets-field-tuple-by-position) ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022))
@@ -77,6 +81,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix `getDefaultFormState()` filling a key only a `then`, `else` or `dependencies` declares, alone or with an `anyOf`/`oneOf` option, with its default or `null`, beside an object `const` that doesn't name it, giving data the `const` rejects ([#6117](https://github.com/rjsf-team/react-jsonschema-form/pull/6117), [#6110](https://github.com/rjsf-team/react-jsonschema-form/issues/6110))
 - Add an optional `getFieldTitle` last parameter to `ValidatorType.validateFormData()`, and `formContext` and `fieldState` parameters to `createFieldTitleLookup()`, so a form's own titles name its validator's errors ([#6127](https://github.com/rjsf-team/react-jsonschema-form/pull/6127), [#5989](https://github.com/rjsf-team/react-jsonschema-form/issues/5989))
 - **BREAKING CHANGE:** Add `getFieldTitleLookup()` to `SchemaUtilsType`, which returns the title lookup `Form` hands its validator; an implementation of it needs it. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-utils-type-gains-get-field-title-lookup) ([#6127](https://github.com/rjsf-team/react-jsonschema-form/pull/6127), [#5989](https://github.com/rjsf-team/react-jsonschema-form/issues/5989))
+- Add `TranslatableString.SavedDateOutOfRange` and `TranslatableString.EditedDateOutOfRange`, the messages the MUI date pickers show for a date outside their range ([#NNNN](https://github.com/rjsf-team/react-jsonschema-form/pull/NNNN), [#4447](https://github.com/rjsf-team/react-jsonschema-form/issues/4447))
 
 ## @rjsf/validator-ajv8
 

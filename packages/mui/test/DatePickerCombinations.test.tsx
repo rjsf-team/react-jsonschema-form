@@ -1,0 +1,133 @@
+import { createRef, useState } from 'react';
+import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
+import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
+import type { FormProps, FormRef } from '@rjsf/core';
+import { DateWidget, DateTimeWidget } from '@rjsf/mui/date-pickers';
+import type { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+import { act, render, screen, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+
+import pinTimeZone from '../../../testing/pinTimeZone.ts';
+import Form from '../src/index.ts';
+
+interface Data {
+  day?: string;
+  time?: string;
+}
+const initial: Data = { day: '2026-04-15', time: '2026-04-15T12:00:30.125Z' };
+const schema: RJSFSchema = {
+  type: 'object',
+  properties: {
+    day: { type: 'string', format: 'date', title: 'Day' },
+    time: { type: 'string', format: 'date-time', title: 'Time' },
+  },
+};
+const widgets = { DateWidget, DateTimeWidget };
+
+function Parent({
+  formRef,
+  uiSchema,
+  onBlur,
+}: {
+  formRef: React.RefObject<FormRef<Data> | null>;
+  uiSchema?: FormProps<Data>['uiSchema'];
+  onBlur?: FormProps<Data>['onBlur'];
+}) {
+  const [formData, setFormData] = useState(initial);
+  return (
+    <LocalizationProvider dateAdapter={AdapterDayjs}>
+      <Form<Data>
+        ref={formRef}
+        schema={schema}
+        uiSchema={uiSchema}
+        onBlur={onBlur}
+        validator={validator}
+        widgets={widgets}
+        formData={formData}
+        onChange={(event) => setFormData(event.formData)}
+      />
+      <button type='button'>Outside field</button>
+    </LocalizationProvider>
+  );
+}
+
+describe('date picker combinations', () => {
+  pinTimeZone('UTC');
+  beforeEach(() =>
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query === '(pointer: fine)',
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    ),
+  );
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps the other field draft during external updates and clears', async () => {
+    const user = userEvent.setup();
+    const formRef = createRef<FormRef<Data>>();
+    render(<Parent formRef={formRef} />);
+    const timeField = screen.getByRole('group', { name: 'Time' });
+    const dayField = screen.getByRole('group', { name: 'Day' });
+    await user.click(within(timeField).getByRole('spinbutton', { name: /^day$/i }));
+    await user.keyboard('{Delete}');
+    act(() => formRef.current!.reset({ ...initial, day: '2026-04-17' }));
+    expect(within(timeField).getByRole('spinbutton', { name: /^day$/i })).toHaveTextContent('DD');
+    expect(within(dayField).getByRole('spinbutton', { name: /^day$/i })).toHaveTextContent('17');
+    await user.click(within(dayField).getByRole('button', { name: /clear/i }));
+    expect(formRef.current!.getFormData()).toEqual({ time: initial.time });
+    expect(within(timeField).getByRole('spinbutton', { name: /^day$/i })).toHaveTextContent('DD');
+    expect(dayField.getAttribute('aria-labelledby')).not.toBe(timeField.getAttribute('aria-labelledby'));
+  });
+
+  it.each(['disabled', 'readonly'] as const)('keeps %s fields protected', async (kind) => {
+    const user = userEvent.setup();
+    const formRef = createRef<FormRef<Data>>();
+    const uiSchema = { day: { [`ui:${kind}`]: true }, time: { [`ui:${kind}`]: true } };
+    render(<Parent formRef={formRef} uiSchema={uiSchema} />);
+    for (const group of [screen.getByRole('group', { name: 'Day' }), screen.getByRole('group', { name: 'Time' })]) {
+      expect(within(group).getByRole('button', { name: /choose date/i })).toBeDisabled();
+    }
+    await user.click(within(screen.getByRole('group', { name: 'Day' })).getByRole('spinbutton', { name: /^day$/i }));
+    await user.keyboard('7');
+    expect(formRef.current!.getFormData()).toEqual(initial);
+  });
+
+  it.each([undefined, ''])('preserves the supported emptyValue %s on clear', async (emptyValue) => {
+    const user = userEvent.setup();
+    const formRef = createRef<FormRef<Data>>();
+    render(
+      <Parent
+        formRef={formRef}
+        uiSchema={{ day: { 'ui:options': { emptyValue } }, time: { 'ui:options': { emptyValue } } }}
+      />,
+    );
+    await user.click(within(screen.getByRole('group', { name: 'Day' })).getByRole('button', { name: /clear/i }));
+    await user.click(within(screen.getByRole('group', { name: 'Time' })).getByRole('button', { name: /clear/i }));
+    expect(formRef.current!.getFormData()).toEqual({ day: emptyValue, time: emptyValue });
+  });
+
+  it('does not report a queued blur after the Form is unmounted', async () => {
+    const user = userEvent.setup();
+    const formRef = createRef<FormRef<Data>>();
+    const onBlur = vi.fn();
+    const rendered = render(<Parent formRef={formRef} onBlur={onBlur} />);
+    await user.click(within(screen.getByRole('group', { name: 'Day' })).getByRole('spinbutton', { name: /^day$/i }));
+    await act(async () => {
+      screen.getByRole('button', { name: 'Outside field' }).focus();
+      rendered.unmount();
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    });
+    expect(onBlur).not.toHaveBeenCalled();
+  });
+});

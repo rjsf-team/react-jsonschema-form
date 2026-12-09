@@ -1,0 +1,144 @@
+import { useMemo, useState } from 'react';
+import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import type { DatePickerProps } from '@mui/x-date-pickers/DatePicker';
+import { usePickerAdapter } from '@mui/x-date-pickers/hooks';
+import type { DateValidationError } from '@mui/x-date-pickers/models';
+import { DateWidget as CoreDateWidget } from '@rjsf/core';
+import {
+  getControlAttributes,
+  hasWidgetErrors,
+  labelValue,
+  templateMarksRequired,
+  TranslatableString,
+  widgetDrawsLabel,
+} from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
+
+import usePickerEditing, { SavedPickerValueContext, SavedValueActionBar } from '../usePickerEditing.tsx';
+import usePickerFocus from '../usePickerFocus.ts';
+
+/**
+ * Opt-in MUI X date picker that stores `YYYY-MM-DD` strings and reads the application's `LocalizationProvider`.
+ * A truthy `inputType` renders the core `DateWidget` before any picker hook runs, so that route needs no provider
+ */
+export default function DateWidget<
+  T = unknown,
+  S extends StrictRJSFSchema = RJSFSchema,
+  F extends FormContextType = FormContextType,
+>(props: WidgetProps<T, S, F>) {
+  if (props.options.inputType) {
+    return <CoreDateWidget {...props} />;
+  }
+  return <DatePickerWidget {...props} />;
+}
+
+function DatePickerWidget<
+  T = unknown,
+  S extends StrictRJSFSchema = RJSFSchema,
+  F extends FormContextType = FormContextType,
+>(props: WidgetProps<T, S, F>) {
+  const { id, htmlName, value, label, disabled, readonly, autofocus, onChange, onBlur, onFocus, options } = props;
+  const adapter = usePickerAdapter();
+  // A date-only value is a local calendar date, not midnight UTC.
+  // Keep this reference stable: the accepted-value effect depends on it,
+  // and MUI rebuilds field sections when `value` changes identity
+  const savedPickerValue = useMemo(() => {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      return null;
+    }
+    const date = adapter.date(`${value}T00:00:00`);
+    if (!adapter.isValid(date)) {
+      return null;
+    }
+    // Some adapters normalize impossible dates instead of rejecting them
+    return adapter.getYear(date) === Number(value.slice(0, 4)) &&
+      adapter.getMonth(date) + 1 === Number(value.slice(5, 7)) &&
+      adapter.getDate(date) === Number(value.slice(8, 10))
+      ? date
+      : null;
+  }, [adapter, value]);
+  const { fieldRef, pickerValue, acceptedValue, updateEdit, handleFieldEdit, handleOpen, handleCancel } =
+    usePickerEditing({ value, savedPickerValue, emptyValue: options.emptyValue, onChange });
+  const { boundaryRef, popupRef, handleFocus, handleBlur } = usePickerFocus({ id, value, onFocus, onBlur });
+  const [validationError, setValidationError] = useState<DateValidationError>(null);
+  const outOfRange = validationError === 'minDate' || validationError === 'maxDate';
+  const controlAttributes = getControlAttributes<T, S, F>(props);
+  const hideLabel = !widgetDrawsLabel<T, S, F>(props);
+  const { translateString } = props.registry;
+  // Use the picker's range result so feedback follows its effective limits
+  let rangeMessage: string | undefined;
+  if (outOfRange) {
+    rangeMessage = adapter.isEqual(pickerValue, savedPickerValue)
+      ? translateString(TranslatableString.SavedDateOutOfRange)
+      : translateString(TranslatableString.EditedDateOutOfRange);
+  }
+  const rangeMessageId = `${id}__range`;
+  const describedBy =
+    [controlAttributes['aria-describedby'], rangeMessage && rangeMessageId].filter(Boolean).join(' ') || undefined;
+  // Keep picker errors on both the field and its focusable sections
+  const invalid = Boolean(validationError) || controlAttributes['aria-invalid'];
+
+  const handleChange: NonNullable<DatePickerProps['onChange']> = (newValue, context) => {
+    if (!updateEdit(newValue, context)) {
+      return;
+    }
+    const year = String(adapter.getYear(newValue)).padStart(4, '0');
+    const month = String(adapter.getMonth(newValue) + 1).padStart(2, '0');
+    const day = String(adapter.getDate(newValue)).padStart(2, '0');
+    onChange(`${year}-${month}-${day}`);
+  };
+
+  return (
+    <div ref={boundaryRef} onFocus={handleFocus} onBlur={handleBlur}>
+      <SavedPickerValueContext.Provider value={acceptedValue}>
+        <DatePicker
+          slots={{ actionBar: SavedValueActionBar }}
+          onOpen={handleOpen}
+          onCancel={handleCancel}
+          value={pickerValue}
+          onChange={handleChange}
+          onError={setValidationError}
+          label={labelValue(label || undefined, hideLabel, undefined)}
+          name={htmlName || id}
+          disabled={disabled}
+          readOnly={readonly}
+          autoFocus={autofocus}
+          slotProps={{
+            field: {
+              fieldRef,
+              clearable: true,
+              onClear: () => handleFieldEdit(true),
+              onInput: (event) => handleFieldEdit(event.nativeEvent.inputType?.startsWith('delete') ?? false),
+              onPaste: () => handleFieldEdit(false),
+              onKeyDown: (event) => {
+                handleFieldEdit(event.key === 'Delete' || event.key === 'Backspace');
+              },
+            },
+            popper: { ref: popupRef },
+            dialog: { ref: popupRef },
+            textField: {
+              id,
+              required: templateMarksRequired<T, S, F>(props),
+              error: hasWidgetErrors<T, S, F>(props) || outOfRange || undefined,
+              helperText: rangeMessage,
+              slotProps: {
+                formHelperText: { id: rangeMessageId },
+                input: {
+                  ...controlAttributes,
+                  'aria-describedby': describedBy,
+                  'aria-invalid': invalid,
+                  slotProps: {
+                    sectionContent: {
+                      'aria-describedby': describedBy,
+                      'aria-invalid': invalid,
+                    },
+                  },
+                },
+              },
+            },
+          }}
+        />
+      </SavedPickerValueContext.Provider>
+    </div>
+  );
+}
