@@ -136,6 +136,37 @@ describe('date picker combinations', () => {
     expect(new FormData(form).getAll(timeName)).toEqual(['']);
   });
 
+  it.each([false, true])('respects native required validation with readonly: %s', async (readonly) => {
+    const user = userEvent.setup();
+    const onNativeSubmit = vi.fn();
+    const onError = vi.fn();
+    const { container } = render(
+      <LocalizationProvider dateAdapter={AdapterDayjs}>
+        <Form<Data>
+          schema={{ ...schema, required: ['day', 'time'] }}
+          validator={validator}
+          widgets={widgets}
+          uiSchema={{ 'ui:readonly': readonly }}
+          onError={onError}
+        />
+      </LocalizationProvider>,
+    );
+    const form = container.querySelector('form')!;
+    form.addEventListener('submit', onNativeSubmit);
+    const inputs = form.querySelectorAll<HTMLInputElement>('input[required]');
+    expect(inputs).toHaveLength(2);
+    for (const input of inputs) {
+      expect(input).toBeRequired();
+      expect(input.readOnly).toBe(readonly);
+      expect(input.willValidate).toBe(!readonly);
+    }
+    expect(form.checkValidity()).toBe(readonly);
+    await user.click(screen.getByRole('button', { name: /submit/i }));
+    expect(onNativeSubmit).toHaveBeenCalledTimes(readonly ? 1 : 0);
+    // JSON Schema still checks required values after the browser permits submission
+    expect(onError).toHaveBeenCalledTimes(readonly ? 1 : 0);
+  });
+
   it.each(['disabled', 'readonly'] as const)('preserves native submission rules for %s fields', (kind) => {
     const formRef = createRef<FormRef<Data>>();
     const uiSchema = { day: { [`ui:${kind}`]: true }, time: { [`ui:${kind}`]: true } };

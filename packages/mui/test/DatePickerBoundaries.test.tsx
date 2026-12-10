@@ -203,6 +203,26 @@ describe.each(['date', 'date-time'] as const)('date picker boundaries: %s', (for
   );
 
   describe.each(['button', 'keyboard'] as const)('clearing through the %s', (action) => {
+    it('keeps the saved display when the value already equals a nonempty emptyValue', async () => {
+      const user = userEvent.setup();
+      const formRef = createRef<FormRef<Data>>();
+      const onChange = vi.fn();
+      const { container } = render(
+        <Parent formRef={formRef} onChange={onChange} uiSchema={{ departure: { 'ui:emptyValue': initialValue } }} />,
+      );
+      if (action === 'button') {
+        await user.click(screen.getByRole('button', { name: /clear/i }));
+      } else {
+        await user.click(screen.getByRole('spinbutton', { name: /^day$/i }));
+        await user.keyboard('{Control>}a{/Control}{Delete}');
+      }
+      await user.click(screen.getByRole('button', { name: 'Outside field' }));
+      expect(formRef.current!.getFormData().departure).toBe(initialValue);
+      expect(screen.getByRole('spinbutton', { name: /^day$/i })).toHaveTextContent('15');
+      expect(new FormData(container.querySelector('form')!).get('root_departure')).toBe(initialValue);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
     it.each(['accept', 'refuse', 'rewrite'] as const)('follows the Form when it decides to %s', async (decision) => {
       const user = userEvent.setup();
       const formRef = createRef<FormRef<Data>>();

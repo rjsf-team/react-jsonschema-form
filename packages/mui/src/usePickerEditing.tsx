@@ -73,6 +73,7 @@ export default function usePickerEditing({
   const checkedEdit = useRef(editing);
   const cancelFallback = useRef({ savedValue: value, pickerValue: savedPickerValue });
   const lastPickerValue = useRef(editing.pickerValue);
+  const lastPickerError = useRef<string | null>(null);
   const [proposal, setProposal] = useState<{ source: 'field' | 'view' | 'unknown' } | null>(null);
   const previousValue = useRef({ value, adapter, proposal });
   const [acceptedValue, setAcceptedValue] = useState({ value: savedPickerValue });
@@ -91,11 +92,13 @@ export default function usePickerEditing({
     checkedEdit.current = editing;
     const sections = fieldRef.current?.getSections();
     if (editing.pickerValue === null && sections?.length && sections.every((section) => section.value === '')) {
-      if (!isEmptyValue(value) && value !== emptyValue) {
+      if (!isEmptyValue(value)) {
         // MUI's sections settle after its commit; a refused clear must restore the Form's saved display
         // oxlint-disable-next-line react/set-state-in-effect -- Synchronize the post-commit MUI field state
         setEditing((previous) => ({ ...previous, pickerValue: savedPickerValue, checkClear: false }));
-        onChange(emptyValue);
+        if (value !== emptyValue) {
+          onChange(emptyValue);
+        }
       }
     }
   }, [editing, onChange, emptyValue, savedPickerValue, value]);
@@ -126,6 +129,7 @@ export default function usePickerEditing({
     context: PickerChangeHandlerContext<string | null>,
   ): newValue is PickerValidDate => {
     lastPickerValue.current = newValue;
+    lastPickerError.current = context.validationError;
     // Valid edits wait for the Form's value, which can reject or transform them; invalid drafts stay local
     setEditing((previous) => ({
       ...previous,
@@ -143,10 +147,11 @@ export default function usePickerEditing({
     setAcceptedValue({ value: savedPickerValue });
     cancelFallback.current = { savedValue: value, pickerValue: savedPickerValue };
     lastPickerValue.current = editing.pickerValue;
+    lastPickerError.current = null;
   };
   const handleCancel = () => {
-    // Partial deletion can leave MUI's cancel target invalid; only then restore the saved value
-    if (adapter.isValid(lastPickerValue.current)) {
+    // Partial or out-of-range Cancel targets stay local in onChange, so restore the saved Form value here
+    if (adapter.isValid(lastPickerValue.current) && lastPickerError.current === null) {
       return;
     }
     const { savedValue, pickerValue } = cancelFallback.current;

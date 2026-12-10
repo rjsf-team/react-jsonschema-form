@@ -141,6 +141,27 @@ describe.each(['date', 'date-time'] as const)('mobile date picker interactions: 
       });
     });
 
+    it.each(['1899-04-15', '2100-04-15'])('restores an out-of-range saved value %s on Cancel', async (date) => {
+      const user = userEvent.setup();
+      const formRef = createRef<FormRef<Data>>();
+      const onChange = vi.fn<NonNullable<FormProps<Data>['onChange']>>();
+      const savedValue = `${date}${suffix}`;
+      render(<Parent formRef={formRef} initialData={{ departure: savedValue }} onChange={onChange} />);
+      const dialog = await openPicker(user);
+      await user.click(within(dialog).getByRole('button', { name: /switch to year view/i }));
+      await user.click(within(dialog).getByRole('radio', { name: '2026' }));
+      await user.click(within(dialog).getByRole('gridcell', { name: '16' }));
+      const selectedValue = formRef.current!.getFormData().departure;
+      expect(selectedValue).not.toBe(savedValue);
+      expect(selectedValue).toMatch(/^\d{4}-\d{2}-16/);
+      const proposedValues = onChange.mock.calls.map(([event]) => event.formData.departure);
+      await user.click(within(dialog).getByRole('button', { name: /cancel/i }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(formRef.current!.getFormData()).toEqual({ departure: savedValue });
+      expect(screen.getByRole('spinbutton', { name: /^year$/i })).toHaveTextContent(date.slice(0, 4));
+      expect(onChange.mock.calls.map(([event]) => event.formData.departure)).toEqual([...proposedValues, savedValue]);
+    });
+
     it('restores the saved value after a partial deletion and mobile cancellation', async () => {
       const user = userEvent.setup();
       const formRef = createRef<FormRef<Data>>();
