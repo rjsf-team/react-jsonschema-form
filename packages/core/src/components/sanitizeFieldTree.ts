@@ -454,10 +454,13 @@ function layersOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
 }
 
 /** The innermost layer's `keyword`, which is the one the value is rendered under */
-function keywordOf<S extends StrictRJSFSchema>(layers: readonly S[], keyword: string): unknown {
+function keywordOf<S extends StrictRJSFSchema, K extends keyof StrictRJSFSchema>(
+  layers: readonly S[],
+  keyword: K,
+): S[K] | undefined {
   for (let i = layers.length - 1; i >= 0; i -= 1) {
     if (Object.hasOwn(layers[i], keyword)) {
-      return Reflect.get(layers[i], keyword);
+      return layers[i][keyword];
     }
   }
   return undefined;
@@ -515,7 +518,10 @@ function fillsKeyByKey<S extends StrictRJSFSchema>(layers: readonly S[], isItem:
 }
 
 /** The values a field offers: its `enum`, or the constants of options that are all constants */
-function offeredValues<S extends StrictRJSFSchema>(layers: readonly S[]): unknown[] | undefined {
+function offeredValues<S extends StrictRJSFSchema>(
+  layers: readonly S[],
+  type: StrictRJSFSchema['type'],
+): unknown[] | undefined {
   const enumValues = keywordOf(layers, 'enum');
   if (Array.isArray(enumValues) && enumValues.length > 0) {
     const values: unknown[] = enumValues;
@@ -523,25 +529,24 @@ function offeredValues<S extends StrictRJSFSchema>(layers: readonly S[]): unknow
   }
   const last = layers[layers.length - 1];
   const options = last && getXxxOfOptions<S>(last)?.options;
-  if (!isConstantOptionList<S>(options)) {
+  // A dynamic option can accept values outside the literal choices.
+  if (
+    !isConstantOptionList<S>(options) ||
+    options.some((option) => constIsAjvDataReference({ const: option.const, type: option.type ?? type }))
+  ) {
     return undefined;
   }
   return options.map((option) => toConstant<S>(option));
 }
 
 /** What a field's value is judged by: the keywords whose change can make the value one the field no longer holds */
-function constraintsOf<S extends StrictRJSFSchema>(layers: readonly S[], declaredDefault: unknown) {
-  const constant = layers.findLast((layer) => Object.hasOwn(layer, CONST_KEY))?.const;
-  const isDataReference =
-    isPlainObject(constant) &&
-    constIsAjvDataReference({
-      const: constant,
-      type: layers.findLast((layer) => Object.hasOwn(layer, 'type'))?.type,
-    });
+function constraintsOf<S extends StrictRJSFSchema>(layers: readonly S[], declaredDefault: unknown, value: unknown) {
+  const constant = keywordOf(layers, CONST_KEY);
+  const type = keywordOf(layers, 'type') ?? guessType(value);
   return {
     type: typeOf(layers),
-    const: isDataReference ? undefined : constant,
-    values: offeredValues(layers),
+    const: constIsAjvDataReference({ const: constant, type }) ? undefined : constant,
+    values: offeredValues(layers, type),
     maxItems: keywordOf(layers, 'maxItems'),
     declaredDefault,
   };
@@ -591,8 +596,8 @@ function judge<S extends StrictRJSFSchema>(
   oldFillOut: (value: unknown) => unknown,
   isJudgedByItem: () => boolean,
 ): unknown {
-  const before = constraintsOf(oldLayers, oldDefault);
-  const now = constraintsOf(newLayers, newDefault);
+  const before = constraintsOf(oldLayers, oldDefault, value);
+  const now = constraintsOf(newLayers, newDefault, value);
   // A guessed stub reads as having no constraints, so an old schema that only implies its type, through `items` or
   // `properties`, would compare equal to it and keep a value the stub cannot render
   const becomesGuessed = turnsGuessed(oldLayers, newLayers);
@@ -1079,7 +1084,12 @@ function fieldSchemaOf<S extends StrictRJSFSchema>(layers: readonly S[]): S {
     return layers[0];
   }
   const field: S = { ...layers[layers.length - 1] };
-  for (const keyword of ['type', ADDITIONAL_PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, UNEVALUATED_PROPERTIES_KEY]) {
+  for (const keyword of [
+    'type',
+    ADDITIONAL_PROPERTIES_KEY,
+    PATTERN_PROPERTIES_KEY,
+    UNEVALUATED_PROPERTIES_KEY,
+  ] as const) {
     const value = keywordOf(layers, keyword);
     if (value !== undefined) {
       setOwn(field, keyword, value);
