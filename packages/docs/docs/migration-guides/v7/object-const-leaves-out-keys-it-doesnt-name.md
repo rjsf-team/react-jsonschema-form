@@ -10,7 +10,7 @@ related: [object-const-wins-over-defaults-beneath-it, optional-object-filled-onl
 
 ## Detect
 
-- In your schema, an object `const`, on the field or an ancestor, beside a key it doesn't name that has a `default`: a declared property's, an `allOf` entry's, an `additionalProperties` default, a `default` of the object itself or of an object between it and the `const`, or the `false` the form fills in for a boolean key it requires.
+- In your schema, an object `const`, on the field or an ancestor, beside a key it doesn't name that has a `default`: a declared property's, an `allOf` entry's, an `additionalProperties` default, a `default` of the object itself or of an object between it and the `const`, or the `false`, empty object or `minItems` items the form fills in for a boolean, object or array key it requires.
 - In your tests or stored values, the starting data of such a form.
 - In your code, a call to `getDefaultFormState()` with `includeUndefinedValues` on such an object, for a key it doesn't name with or without a default.
 
@@ -42,7 +42,7 @@ To start the form with the key's default, pass it in `formData`:
 
 ## Verify
 
-- An object under a `const` starts with only the keys the `const` names, unless its data or `ui:initialValue` names others.
+- An object under a `const` starts with only the keys the `const` names, unless its data or its own `ui:initialValue` holds a value for others.
 - `constAsDefaults: 'never'` still turns the `const` off, so every key starts with its default.
 - A call to `getDefaultFormState()` with `includeUndefinedValues` no longer lists a key the `const` doesn't name, with or without a default, as `undefined`, which the `const` rejects as well.
 - Under the Optional Data Controls, an optional object whose only other value was the default of a key its `const` doesn't name now starts behind its Add button.
