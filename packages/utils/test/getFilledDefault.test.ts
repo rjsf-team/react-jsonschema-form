@@ -539,6 +539,21 @@ describe('getFilledDefault() reads what the fill writes', () => {
     properties: { k: { type: 'string', const: 'b', if: { minLength: 1 }, then: {} } },
     anyOf: [{ properties: { q: { default: 'Q' } } }, { properties: { r: { default: 'R' } } }],
   };
+  const besideDependencies: RJSFSchema = {
+    type: 'object',
+    required: ['p'],
+    properties: {
+      p: {
+        type: 'object',
+        const: { k: 'a' },
+        anyOf: [
+          { properties: { k: { type: 'string', const: 'b', if: { minLength: 1 }, then: {} } } },
+          { properties: { r: { default: 'R' } } },
+        ],
+        dependencies: { zz: ['k'] },
+      },
+    },
+  };
   /** The value `getDefaultFormState()` writes at `path` of `root` holding no data */
   const filledAt = (context: SchemaContext, root: RJSFSchema, path: (string | number)[]): unknown =>
     path.reduce<unknown>(
@@ -642,10 +657,30 @@ describe('getFilledDefault() reads what the fill writes', () => {
       root: { type: 'object', ...root } satisfies RJSFSchema,
       path: ['p', 'k'],
     })),
+    {
+      name: "an option's own const that its object const wins over beside dependencies, read by itself (#6140, #6144)",
+      root: besideDependencies,
+      path: ['p', 'k'],
+    },
   ])('reads $name as the fill writes it', ({ context = descendantWins, root, path }) => {
     const filled = filledAt(context, root, path);
     expect(filled).not.toBeUndefined();
     expect(readAt(context, root, path)).toEqual(filled);
+  });
+
+  it("reads an option's own const that its object const wins over beside dependencies through a copy of the object's schema", () => {
+    const fill = childFillOf(descendantWins, besideDependencies, besideDependencies, {}, 'p');
+    const p = retrieveSchema(descendantWins, besideDependencies.properties!.p as RJSFSchema, besideDependencies);
+    const copy = { ...p, title: 'P' };
+    const k = retrieveSchema(descendantWins, copy.properties!.k as RJSFSchema, besideDependencies);
+    expect(
+      getFilledDefault(
+        descendantWins,
+        k,
+        besideDependencies,
+        childFillOf(descendantWins, copy, besideDependencies, fill, 'k'),
+      ),
+    ).toBe('a');
   });
 
   it('reads nothing for a value the fill only computes for a field no default reaches', () => {

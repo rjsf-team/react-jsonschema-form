@@ -139,6 +139,7 @@ import {
   optionMatchKey,
   OPTION_KEYWORDS,
   optionNode as offeredOption,
+  planOfView,
   resolveMergedOwnRef,
   retrieveField,
   retrieveFieldFor,
@@ -840,6 +841,10 @@ interface FoldProps<T, S extends StrictRJSFSchema, F extends FormContextType> ex
    * whichever option the form shows. Outside one, the field's own `const` wins
    */
   constOverOption?: boolean;
+  /** Whether the field, a schema `retrieveSchema()` handed out or a copy of one, merged an option beside `dependencies`,
+   * which its schema no longer offers, see `constOverOption`
+   */
+  mergedBesideDependencies?: boolean;
   /** Called where the field may take an object `const` `leavesOutObjectConst` would leave out, so a fold that never
    * calls it computes what one leaving it out would. A child's own fold doesn't call it
    */
@@ -2205,10 +2210,13 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const childrenYield =
     yieldsToParentConst ||
     (givenConst !== undefined &&
-      view.choices.some(
-        ({ dependencies, entry, selected }) =>
-          dependencies && selected !== undefined && (entry === undefined || getByPath(givenConst, entry) !== undefined),
-      ));
+      (props.mergedBesideDependencies === true ||
+        view.choices.some(
+          ({ dependencies, entry, selected }) =>
+            dependencies &&
+            selected !== undefined &&
+            (entry === undefined || getByPath(givenConst, entry) !== undefined),
+        )));
   // A tuple built from its items' own defaults hands them only what it inherited, as it folded them with, so what they
   // compute for themselves isn't read as a default an ancestor gave them
   props.onHandDown?.({
@@ -4435,6 +4443,13 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
     read = { ...schema };
   }
   const parentDefaults = fill.inheritedDefault;
+  // The fold sees no option its copy merged beside `dependencies`, so it reads that off the plan the schema came from
+  const stamped = readProvenance<S>(schema, parseSchemaGraph<S>(rootSchema));
+  const plan =
+    planOfView(schema) ??
+    (stamped &&
+      retrieveFieldFor<S, F>(context, parseSchemaGraph<S>(stamped.graph.rawRoot), stamped, undefined, undefined).plan);
+  const mergedBesideDependencies = plan !== undefined && mergesBesideDependencies(plan.choices);
   const { value } = foldIfAdded(
     // Shared as `getDefaultFormState()` shares them, since only they tell an optional object nothing adds, see
     // `NullFills.isAbsent`
@@ -4448,6 +4463,7 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
         inheritsDeclared: parentDefaults !== undefined,
         parentConst: fill.inheritedConst,
         constOverOption: fill.inheritedConstWins,
+        mergedBesideDependencies,
         required: fill.isRequired,
         nullFills,
         onNullFill: () => {
@@ -4917,6 +4933,11 @@ function fieldOfView<S extends StrictRJSFSchema>(view: DefaultsView<S>): Provena
   const { merged } = view;
   merged.field ??= viewField<S>(view);
   return merged.field;
+}
+
+/** Whether a plan that made `choices` merged an option beside `dependencies` into the field rather than offering it */
+function mergesBesideDependencies(choices: readonly OptionChoice[]): boolean {
+  return choices.some(({ dependencies, selected }) => dependencies && selected !== undefined);
 }
 
 /** The value the `const` of `schema` gives a field, none for an AJV `$data` one, which names another value of the data
