@@ -342,6 +342,7 @@
   "theme-copies-of-core-templates-removed",
   "theme-global-options-use-theme-types",
   "themes-from-generators-need-generate-class-map",
+  "then-else-keywords-meet-the-fields-own",
   "then-else-option-list-merges-with-field-options",
   "then-else-tuple-meets-field-tuple-by-position",
   "time-widget-appends-utc-offset",

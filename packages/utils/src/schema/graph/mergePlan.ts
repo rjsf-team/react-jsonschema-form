@@ -35,7 +35,7 @@ import logOnce from '../../logOnce.ts';
 import { getByPath } from '../../pathUtils.ts';
 import setOwn from '../../setOwn.ts';
 import type { CustomMergeAllOf, FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../../types.ts';
-import { DEPENDENCY_KEYWORDS } from '../schemaKeywords.ts';
+import { DEPENDENCY_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS } from '../schemaKeywords.ts';
 import shallowAllOfMerge, {
   mergeBranchPair,
   ANNOTATION_KEYS,
@@ -716,9 +716,17 @@ function scopedPart<S extends StrictRJSFSchema>(part: Part<S>, step: string): Pa
   return { ...part, chains: part.chains.map((chain) => scopedChain(chain, step)) };
 }
 
-/** Merges `branch` into `part` as `mergeBranchPair()` meets the two, keeping the `RJSF_REF_KEY` of `part` when it has
- * one, so the merged schema is still named after the field's own `$ref`. `nested` says `branch` is declared in a
- * schema of its own, such as a parent's `then`, rather than on the field itself
+/** Sets on `merged`, the merge of `others` into `own`, the schema `own`'s `additionalProperties` gives each property
+ * or pattern `merged` holds as `true` that `own` doesn't declare. Such a key is still read by `own`'s
+ * `additionalProperties`, which sees only `own`'s keys, so the `true` adds nothing to it: a property's field is the
+ * `additionalProperties` schema, as it is for a property the others give a schema of their own. A pattern is left out,
+ * and its keys read as extra keys, unless one of `others` closes its own keys with an `additionalProperties` or
+ * `unevaluatedProperties` of `false`, past which the pattern lets its keys through. Where `own`'s is `false`, no value
+ * of the key passes and the name is left out all the same. A name stays `true` where a key it holds can be one of
+ * `own`'s properties or patterns, which `own`'s `additionalProperties` doesn't read, whatever that is: a property a
+ * pattern of `own`'s matches, rendered by that pattern, and a pattern beside `own`'s patterns,
+ * which keys they share depending on the key, so each key is read by its own seeds, see `childSeeds()`. A property
+ * holding a schema is merged with `own`'s `additionalProperties`, unless a pattern of `own`'s matches its name
  */
 function readByOwnExtra(own: object, others: readonly unknown[], merged: object): void {
   if (!Object.hasOwn(own, ADDITIONAL_PROPERTIES_KEY)) {
@@ -1688,7 +1696,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
             [],
             true,
           )
-        : mergeOver(field, branch, true);
+        : mergeOver(field, branch, true, true);
     }
     return last && entries.length > 0 ? this.conjoin(empty, [merged, ...entries]) : merged;
   }

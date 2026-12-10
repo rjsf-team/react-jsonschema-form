@@ -363,11 +363,11 @@ describe('getRenderedOptionSchema()', () => {
         prefixItems: [{ maxLength: 5, type: 'string' }, { type: 'number' }],
       });
     });
-    test('keeps the entries of a list of schemas to combine, such as an allOf, of both rather than by position', () => {
+    test("keeps the entries of a list of schemas to combine, such as an allOf, of both rather than by position, the option's first", () => {
       const parent: RJSFSchema = { type: 'array', items: { allOf: [{ maxLength: 5 }] } };
       expect(getRenderedOptionSchema(parent, { items: { allOf: [{ minLength: 1 }] } })).toEqual({
         type: 'array',
-        items: { allOf: [{ maxLength: 5 }, { minLength: 1 }] },
+        items: { allOf: [{ minLength: 1 }, { maxLength: 5 }] },
       });
     });
     test("meets an option's property only with a property the parent declares itself", () => {
