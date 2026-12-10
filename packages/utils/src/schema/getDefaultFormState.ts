@@ -1895,13 +1895,14 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // ancestor gives it, unless a `ui:initialValue` takes the place of either, so the defaults beneath it that the first
   // pass gave its keys aren't taken back by the `const` once the defaults were generated
   const givenConst = constDefault && uiInitialValue === undefined ? constSchema[CONST_KEY] : heldParentConst;
+  // The `const` a `ui:initialValue` on the field hides: its own where it is the field's default, an array's too, so its
+  // rows are compared with it, otherwise an ancestor's
+  const hiddenConst = constDefault ? constSchema[CONST_KEY] : props.parentConst;
   // What the field hands its children as `FoldProps.ancestorConst`, where a `ui:initialValue` keeps `givenConst` from
   // them, or a fold leaving the field's own object `const` out does, so the children are still compared with it
-  // shortcut: an array's own `const` beside its own `ui:initialValue` isn't handed down, only an object's; add it if a
-  // row needs it
   const ancestorConst =
     givenConst === undefined
-      ? (fieldConst.object ?? (uiInitialValue === undefined ? undefined : props.parentConst) ?? props.ancestorConst)
+      ? (fieldConst.object ?? (uiInitialValue === undefined ? undefined : hiddenConst) ?? props.ancestorConst)
       : undefined;
   // A declared default reaches the field where it declares one, inherits one an ancestor declared, or takes the value
   // an ancestor's `const` gives it. Its own `const` is a constraint rather than a default

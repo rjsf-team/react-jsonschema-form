@@ -860,6 +860,28 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               expect(twoPasses(schema, uiSchema)).toStrictEqual([{ arr: rows }, { arr: rows }]);
             },
           );
+          it.each<[string, (row: RJSFSchema) => RJSFSchema['items']]>([
+            ['a row', (row) => row],
+            ['a tuple item', (row) => [row]],
+          ])(
+            "leaves a declared key out of %s under the array's own const beside its own ui:initialValue that equals it (#6116)",
+            (_name, items) => {
+              const row: RJSFSchema = {
+                type: 'object',
+                properties: { k, other: { type: 'string', default: 'O' } },
+              };
+              const rows = [{ k: 'a' }];
+              const array: RJSFSchema = { type: 'array', const: rows, items: items(row) };
+              const schema: RJSFSchema = { type: 'object', properties: { arr: array } };
+              expect(twoPasses(schema, { arr: { 'ui:initialValue': rows } })).toStrictEqual([
+                { arr: rows },
+                { arr: rows },
+              ]);
+              expect(twoPasses(array, { 'ui:initialValue': rows })).toStrictEqual([rows, rows]);
+              const differs = { arr: [{ k: 'b', other: 'O' }] };
+              expect(twoPasses(schema, { arr: { 'ui:initialValue': [{ k: 'b' }] } })).toStrictEqual([differs, differs]);
+            },
+          );
           it("leaves it out on every pass under an ancestor's const beside an empty ui:initialValue on the field", () => {
             const [first, next] = twoPasses(ancestorConst(otherwise), { p: { 'ui:initialValue': {} } });
             expect(first).not.toHaveProperty('p.other');
