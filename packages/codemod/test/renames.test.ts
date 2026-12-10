@@ -557,6 +557,56 @@ describe('renames', () => {
         ],
       });
     });
+
+    it('leaves a read of a block’s own binding or a parameter that shadows a namespace import alone', () => {
+      const source = lines(
+        "import * as utils from '@rjsf/utils';",
+        'export declare const s: typeof utils.shouldRender;',
+        'export declare namespace N {',
+        '  import utils = Other.x;',
+        '  export const r: typeof utils.shouldRender;',
+        '}',
+        "declare module 'a' { const utils: { shouldRender: number }; export const r: typeof utils.shouldRender; }",
+        "declare module 'b' { export function f(utils: { shouldRender: number }): typeof utils.shouldRender; }",
+        'declare namespace Other { const x: { shouldRender: number } }',
+      );
+      expect(fix(source, 'types.d.ts')).toEqual({
+        output: source,
+        entries: ['flagged experimental-component-update-strategy-removed'],
+      });
+    });
+
+    it('flags a read past an interface or type alias of the namespace import’s name, which names no value', () => {
+      const source = lines(
+        "import * as utils from '@rjsf/utils';",
+        "declare module 'a' { interface utils {} export const r: typeof utils.shouldRender; }",
+        "declare module 'b' { type utils = 1; export const s: utils.ComponentUpdateStrategy; }",
+      );
+      expect(fix(source, 'types.d.ts')).toEqual({
+        output: source,
+        entries: [
+          'flagged experimental-component-update-strategy-removed',
+          'flagged experimental-component-update-strategy-removed',
+        ],
+      });
+    });
+
+    it('flags a type read past a variable, class or parameter of the namespace import’s name, which names no namespace', () => {
+      const source = lines(
+        "import * as utils from '@rjsf/utils';",
+        "declare module 'a' { const utils: number; export type T = utils.ComponentUpdateStrategy; }",
+        "declare module 'b' { class utils {} export type T = utils.ComponentUpdateStrategy; }",
+        "declare module 'c' { export function f(utils: number): utils.ComponentUpdateStrategy; }",
+      );
+      expect(fix(source, 'types.d.ts')).toEqual({
+        output: source,
+        entries: [
+          'flagged experimental-component-update-strategy-removed',
+          'flagged experimental-component-update-strategy-removed',
+          'flagged experimental-component-update-strategy-removed',
+        ],
+      });
+    });
   });
 
   describe('canExpand', () => {
@@ -928,6 +978,22 @@ describe('renames', () => {
         'flagged experimental-prefix-dropped',
       ],
     });
+  });
+
+  it('says what to use instead of a name it flags in a declare module block or a re-export', () => {
+    const source = lines(
+      "export { hashForSchema } from '@rjsf/utils';",
+      "declare module 'x' {",
+      "  import { ENUM_KEY, getWidget, Experimental_ArrayMinItems } from '@rjsf/utils';",
+      '}',
+    );
+    const { entries } = transformSource(source, { file: 'types.ts', only: ['renames'] });
+    expect(entries.map(({ note }) => note)).toEqual([
+      'use `hashObject`',
+      "use its value, `'enum'`",
+      'call `resolveWidget()`',
+      'use `ArrayMinItems`',
+    ]);
   });
 
   it('reads RichHelp.TEST_IDS from the MarkdownTemplate the file imports', () => {

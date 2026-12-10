@@ -117,6 +117,24 @@ export const REEXPORTS: Record<string, ReadonlyMap<string, string>> = {
   ]),
 };
 
+/** What a flag on a renamed or removed name says to use instead */
+const noteOf = (module: string, name: string) => {
+  const utils = module === '@rjsf/utils';
+  if (Object.hasOwn(GONE[module] ?? {}, name)) {
+    return GONE[module][name][1];
+  }
+  if (utils && Object.hasOwn(RENAMED, name)) {
+    return `use \`${RENAMED[name][0]}\``;
+  }
+  if (utils && Object.hasOwn(CALLS, name)) {
+    return `call \`${CALLS[name].name}()\``;
+  }
+  if (utils && Object.hasOwn(CONSTANTS, name)) {
+    return `use its value, \`${CONSTANTS[name][0]((value) => `'${value}'`)}\``;
+  }
+  return 'v7 no longer exports it under this name';
+};
+
 /** The names this transform rewrites where they are imported from their package's root, where `imports` sends them */
 export const ROOT_REWRITES: Record<string, ReadonlySet<string>> = Object.fromEntries(
   Object.entries(REEXPORTS).map(([module, names]) => [
@@ -451,7 +469,7 @@ export const renames: Transform = {
         const imported = importedName(specifier);
         const slug = REEXPORTS[module].get(imported);
         if (specifier.type === 'ImportSpecifier' && slug && (nested || Object.hasOwn(GONE[module], imported))) {
-          const note = GONE[module][imported]?.[1] ?? 'v7 no longer exports it under this name';
+          const note = noteOf(module, imported);
           report({ slug, status: 'flagged', node: specifier, note });
         }
       }
@@ -464,35 +482,71 @@ export const renames: Transform = {
         const module = String(node.source?.value);
         const slug = Object.hasOwn(REEXPORTS, module) ? REEXPORTS[module].get(name) : undefined;
         if (slug) {
-          const note = GONE[module]?.[name]?.[1] ?? 'v7 no longer exports it under this name';
+          const note = noteOf(module, name);
           report({ slug, status: 'flagged', node: specifier, note });
         }
       }
     });
-    /** The `declare module` block whose own import binds `name` where `path` is, or undefined for the file's imports */
-    const importBlockOf = (path: ASTPath, name: string) => {
+    /** Whether a statement in a block declares `name`, exported or not, as a namespace where `namespace` is set */
+    const declares = (statement: unknown, name: string, namespace: boolean) => {
+      const declaration = j.ExportNamedDeclaration.check(statement) ? statement.declaration : statement;
+      if (j.ImportDeclaration.check(declaration)) {
+        return (declaration.specifiers ?? []).some((specifier) => nameOf(specifier.local) === name);
+      }
+      // Only a namespace, an enum or an `import x =` names a namespace, so `utils.X` reads past a variable, function or class
+      if (
+        namespace &&
+        !j.TSModuleDeclaration.check(declaration) &&
+        !j.TSEnumDeclaration.check(declaration) &&
+        !j.TSImportEqualsDeclaration.check(declaration)
+      ) {
+        return false;
+      }
+      if (j.VariableDeclaration.check(declaration)) {
+        return declaration.declarations.some(
+          (declarator) => nameOf((declarator as { id?: { name?: unknown } }).id) === name,
+        );
+      }
+      // An interface or type alias names no value or namespace, so `typeof utils.x` and `utils.X` read past it
+      if (j.TSInterfaceDeclaration.check(declaration) || j.TSTypeAliasDeclaration.check(declaration)) {
+        return false;
+      }
+      // A function, class, enum, namespace or `import x =` declaration
+      return nameOf((declaration as { id?: { name?: unknown } } | null)?.id) === name;
+    };
+    /**
+     * The node that binds `name` where `path` is, or undefined for the file's top level: a `declare module` or namespace
+     * block that declares it, or, for a value, a function or signature with a parameter of that name
+     */
+    const binderOf = (path: ASTPath, name: string, namespace = false) => {
       for (let at = path.parent as ASTPath | null; at; at = at.parent as ASTPath | null) {
-        const block: unknown = at.node;
+        const node = at.node as { params?: { name?: unknown }[]; parameters?: { name?: unknown }[] };
         if (
-          j.TSModuleBlock.check(block) &&
-          block.body.some(
-            (statement) =>
-              j.ImportDeclaration.check(statement) &&
-              (statement.specifiers ?? []).some((specifier) => nameOf(specifier.local) === name),
-          )
+          (j.TSModuleBlock.check(node) && node.body.some((statement) => declares(statement, name, namespace))) ||
+          (!namespace && [...(node.params ?? []), ...(node.parameters ?? [])].some((param) => nameOf(param) === name))
         ) {
-          return block;
+          return node;
         }
       }
       return undefined;
+    };
+    /** Whether a use reads its name as a namespace, as the type `utils.X` does, rather than as a value, as `typeof utils.x` does */
+    const readsNamespace = (use: ASTPath) => {
+      let qualified = use;
+      while (j.TSQualifiedName.check(qualified.parent?.node)) {
+        qualified = qualified.parent as ASTPath;
+      }
+      return qualified !== use && !j.TSTypeQuery.check(qualified.parent?.node);
     };
     // A member read through a namespace import is flagged, as a re-export is, one in a `declare module` block included
     for (const [module, names] of Object.entries(REEXPORTS)) {
       const namespaces = root.find(j.ImportDeclaration, { source: { value: module } }).find(j.ImportNamespaceSpecifier);
       for (const namespace of namespaces.paths()) {
         const local = nameOf(namespace.node.local) ?? '';
-        const block = importBlockOf(namespace, local);
-        for (const { node, parent } of usesOf(local).filter((use) => importBlockOf(use, local) === block)) {
+        const binder = binderOf(namespace, local);
+        for (const { node, parent } of usesOf(local).filter(
+          (use) => binderOf(use, local, readsNamespace(use)) === binder,
+        )) {
           const qualified: unknown = parent?.node;
           const name =
             (j.TSQualifiedName.check(qualified) && qualified.left === node
@@ -500,7 +554,7 @@ export const renames: Transform = {
               : propertyOf(j, qualified)) ?? '';
           const slug = names.get(name);
           if (slug) {
-            const note = GONE[module]?.[name]?.[1] ?? 'v7 no longer exports it under this name';
+            const note = noteOf(module, name);
             report({ slug, status: 'flagged', node: parent?.node, note });
           }
         }
