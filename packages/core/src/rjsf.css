@@ -106,8 +106,12 @@
   }
 
   /* The item spaces itself, so a hidden item's toolbox keeps its gap; its field's own margin would double it */
-  :where(.rjsf .rjsf-array-item > .rjsf-field) {
+  :where(.rjsf .rjsf-array-item > .rjsf-field, .rjsf .rjsf-array-item > .rjsf-array-item-details > .rjsf-field) {
     margin-block-end: 0;
+  }
+
+  :where(.rjsf details.rjsf-array-item-details[open] > summary) {
+    margin-block-end: 0.25rem;
   }
 
   /* Only an item with a toolbox takes its track, as the gap before an empty one would narrow the item's fields */
@@ -332,7 +336,11 @@
 
   /* A grid item stretches to its column, so a button a widget draws beside its control, such as the Clear button,
      keeps its own width */
-  :where(.rjsf .rjsf-array-item > .rjsf-field > button, .rjsf .rjsf-additional-property-value > button) {
+  :where(
+    .rjsf .rjsf-array-item > .rjsf-field > button,
+    .rjsf .rjsf-array-item > .rjsf-array-item-details > .rjsf-field > button,
+    .rjsf .rjsf-additional-property-value > button
+  ) {
     justify-self: start;
   }
 

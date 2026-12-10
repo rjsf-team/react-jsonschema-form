@@ -11,6 +11,7 @@ import type { DeclaredTemplatesType } from './types.ts';
 export const OVERRIDABLE_TEMPLATE_NAME_MAP = {
   ArrayFieldDescriptionTemplate: true,
   ArrayFieldItemButtonsTemplate: true,
+  ArrayFieldItemCollapseTemplate: true,
   ArrayFieldItemTemplate: true,
   ArrayFieldTemplate: true,
   ArrayFieldTitleTemplate: true,

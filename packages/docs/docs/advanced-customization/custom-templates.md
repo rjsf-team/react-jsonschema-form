@@ -24,36 +24,37 @@ This category, unlike the others, can only be overridden globally via the `templ
 
 Below is the table that lists all the `templates`, their props interface, their `uiSchema` name and from where they originated in the previous version of RJSF:
 
-| Template                                                        | Props Type                         | UiSchema name                    | Origin                                                                                                                                                               |
-| --------------------------------------------------------------- | ---------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [ArrayFieldTemplate](#arrayfieldtemplate)                       | ArrayFieldTemplateProps            | ui:ArrayFieldTemplate            | Formerly `Form.ArrayFieldTemplate` or `Registry.ArrayFieldTemplate`                                                                                                  |
-| [ArrayFieldDescriptionTemplate](#arrayfielddescriptiontemplate) | ArrayFieldDescriptionProps         | ui:ArrayFieldDescriptionTemplate | Formerly part of `@rjsf/core` ArrayField, refactored as a template, used in all `ArrayFieldTemplate` implementations                                                 |
-| [ArrayFieldItemTemplate](#arrayfielditemtemplate)               | ArrayFieldItemTemplateProps        | ui:ArrayFieldItemTemplate        | Formerly an internal class for `ArrayFieldTemplate`s in all themes, refactored as a template in each theme, used in all `ArrayFieldTemplate` implementations         |
-| [ArrayFieldItemButtonsTemplate](#arrayfielditembuttonstemplate) | ArrayFieldItemButtonsTemplateProps | ui:ArrayFieldItemButtonsTemplate | Formerly an internal class for `ArrayFieldItemTemplate`s in all themes, refactored as a template in the `core`, used in all `ArrayFieldItemTemplate` implementations |
-| [ArrayFieldTitleTemplate](#arrayfieldtitletemplate)             | ArrayFieldTitleProps               | ui:ArrayFieldTitleTemplate       | Formerly part of `@rjsf/core` ArrayField, refactored as a template, used in all `ArrayFieldTemplate` implementations.                                                |
-| [BaseInputTemplate](#baseinputtemplate)                         | WidgetProps                        | ui:BaseInputTemplate             | Formerly a `widget` in `@rjsf.core` moved to `templates` and newly implemented in each theme to maximize code reuse.                                                 |
-| [CyclicSchemaExpandTemplate](#cyclicschemaexpandtemplate)       | CyclicSchemaExpandProps            | ui:CyclicSchemaExpandTemplate    | Added in RJSF v6 to support circular `$ref` cycle detection                                                                                                          |
-| [DescriptionFieldTemplate](#descriptionfieldtemplate)           | DescriptionFieldProps              | ui:DescriptionFieldTemplate      | Formerly a `field` in `@rjsf.core` moved to `templates` with the `Template` suffix. Previously implemented in each theme.                                            |
-| [ErrorListTemplate](#errorlisttemplate)                         | ErrorListProps                     | ui:ErrorListTemplate             | Formerly `Form.ErrorList` moved to `templates` with the `Templates` suffix. Previously implemented in each theme.                                                    |
-| [FallbackFieldTemplate](#fallbackfieldtemplate)                 | FallbackFieldTemplateProps         | ui:FallbackFieldTemplate         | Added in RJSF v6                                                                                                                                                     |
-| [FieldErrorTemplate](#fielderrortemplate)                       | FieldErrorProps                    | ui:FieldErrorTemplate            | Formerly internal `ErrorList` component accessible only to `SchemaField`                                                                                             |
-| [FieldHelpTemplate](#fieldhelptemplate)                         | FieldHelpProps                     | ui:FieldHelpTemplate             | Formerly internal `Help` component accessible only to `SchemaField`                                                                                                  |
-| [FieldTemplate](#fieldtemplate)                                 | FieldTemplateProps                 | ui:FieldTemplate                 | Formerly `Form.FieldTemplate` or `Registry.FieldTemplate`                                                                                                            |
-| [GridTemplate](#gridtemplate)                                   | GridTemplateProps                  | ui:GridTemplate                  | Theme dependent implementations of a Grid element for either rows or columns                                                                                         |
-| [MarkdownTemplate](#markdowntemplate)                           | MarkdownTemplateProps              | ui:MarkdownTemplate              | Added in RJSF v7 to make markdown rendering opt-in                                                                                                                   |
-| [MultiSchemaFieldTemplate](#multischemafieldtemplate)           | MultiSchemaFieldTemplateProps      | ui:MultiSchemaFieldTemplate      | Formerly part of `@rjsf/core `MultiSchemaField`, refactored as a template                                                                                            |
-| [ObjectFieldTemplate](#objectfieldtemplate)                     | ObjectFieldTemplateProps           | ui:ObjectFieldTemplate           | Formerly `Form.ObjectFieldTemplate` or `Registry.ObjectFieldTemplate`                                                                                                |
-| [OptionalDataControlsTemplate](#optionaldatacontrolstemplate)   | OptionalDataControlsTemplateProps  | ui:OptionalDataControlsTemplate  | New feature in V6                                                                                                                                                    |
-| [TitleFieldTemplate](#titlefieldtemplate)                       | TitleFieldProps                    | ui:TitleFieldTemplate            | Formerly a `field` in `@rjsf.core` moved to `templates` with the `Template` suffix. Previously implemented in each theme.                                            |
-| [UnsupportedFieldTemplate](#unsupportedfieldtemplate)           | UnsupportedFieldProps              | ui:UnsupportedFieldTemplate      | Formerly a `field` in `@rjsf.core` moved to `templates` with the `Template` suffix.                                                                                  |
-| [WrapIfAdditionalTemplate](#wrapifadditionaltemplate)           | WrapIfAdditionalTemplateProps      | ui:WrapIfAdditionalTemplate      | Formerly an internal component in `@rjsf.core`. Previously implemented in most themes.                                                                               |
-| [ButtonTemplates.AddButton](#addbutton)                         | IconButtonProps                    | n/a                              | Formerly an internal implementation in each theme                                                                                                                    |
-| [ButtonTemplates.ClearButton](#clearbutton)                     | IconButtonProps                    | n/a                              | Added in RJSF v6                                                                                                                                                     |
-| [ButtonTemplates.CopyButton](#copybutton)                       | IconButtonProps                    | n/a                              | Added in RJSF v5                                                                                                                                                     |
-| [ButtonTemplates.MoveDownButton](#movedownbutton)               | IconButtonProps                    | n/a                              | Formerly an internal implementation in each theme                                                                                                                    |
-| [ButtonTemplates.MoveUpButton](#moveupbutton)                   | IconButtonProps                    | n/a                              | Formerly an internal implementation in each theme                                                                                                                    |
-| [ButtonTemplates.RemoveButton](#removebutton)                   | IconButtonProps                    | n/a                              | Formerly an internal implementation in each theme                                                                                                                    |
-| [ButtonTemplates.SubmitButton](#submitbutton)                   | SubmitButtonProps                  | n/a                              | Formerly a `field` in each theme move to `templates.ButtonTemplates`                                                                                                 |
+| Template                                                          | Props Type                          | UiSchema name                     | Origin                                                                                                                                                               |
+| ----------------------------------------------------------------- | ----------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [ArrayFieldTemplate](#arrayfieldtemplate)                         | ArrayFieldTemplateProps             | ui:ArrayFieldTemplate             | Formerly `Form.ArrayFieldTemplate` or `Registry.ArrayFieldTemplate`                                                                                                  |
+| [ArrayFieldDescriptionTemplate](#arrayfielddescriptiontemplate)   | ArrayFieldDescriptionProps          | ui:ArrayFieldDescriptionTemplate  | Formerly part of `@rjsf/core` ArrayField, refactored as a template, used in all `ArrayFieldTemplate` implementations                                                 |
+| [ArrayFieldItemTemplate](#arrayfielditemtemplate)                 | ArrayFieldItemTemplateProps         | ui:ArrayFieldItemTemplate         | Formerly an internal class for `ArrayFieldTemplate`s in all themes, refactored as a template in each theme, used in all `ArrayFieldTemplate` implementations         |
+| [ArrayFieldItemButtonsTemplate](#arrayfielditembuttonstemplate)   | ArrayFieldItemButtonsTemplateProps  | ui:ArrayFieldItemButtonsTemplate  | Formerly an internal class for `ArrayFieldItemTemplate`s in all themes, refactored as a template in the `core`, used in all `ArrayFieldItemTemplate` implementations |
+| [ArrayFieldItemCollapseTemplate](#arrayfielditemcollapsetemplate) | ArrayFieldItemCollapseTemplateProps | ui:ArrayFieldItemCollapseTemplate | Wraps the fields of a collapsible array item                                                                                                                         |
+| [ArrayFieldTitleTemplate](#arrayfieldtitletemplate)               | ArrayFieldTitleProps                | ui:ArrayFieldTitleTemplate        | Formerly part of `@rjsf/core` ArrayField, refactored as a template, used in all `ArrayFieldTemplate` implementations.                                                |
+| [BaseInputTemplate](#baseinputtemplate)                           | WidgetProps                         | ui:BaseInputTemplate              | Formerly a `widget` in `@rjsf.core` moved to `templates` and newly implemented in each theme to maximize code reuse.                                                 |
+| [CyclicSchemaExpandTemplate](#cyclicschemaexpandtemplate)         | CyclicSchemaExpandProps             | ui:CyclicSchemaExpandTemplate     | Added in RJSF v6 to support circular `$ref` cycle detection                                                                                                          |
+| [DescriptionFieldTemplate](#descriptionfieldtemplate)             | DescriptionFieldProps               | ui:DescriptionFieldTemplate       | Formerly a `field` in `@rjsf.core` moved to `templates` with the `Template` suffix. Previously implemented in each theme.                                            |
+| [ErrorListTemplate](#errorlisttemplate)                           | ErrorListProps                      | ui:ErrorListTemplate              | Formerly `Form.ErrorList` moved to `templates` with the `Templates` suffix. Previously implemented in each theme.                                                    |
+| [FallbackFieldTemplate](#fallbackfieldtemplate)                   | FallbackFieldTemplateProps          | ui:FallbackFieldTemplate          | Added in RJSF v6                                                                                                                                                     |
+| [FieldErrorTemplate](#fielderrortemplate)                         | FieldErrorProps                     | ui:FieldErrorTemplate             | Formerly internal `ErrorList` component accessible only to `SchemaField`                                                                                             |
+| [FieldHelpTemplate](#fieldhelptemplate)                           | FieldHelpProps                      | ui:FieldHelpTemplate              | Formerly internal `Help` component accessible only to `SchemaField`                                                                                                  |
+| [FieldTemplate](#fieldtemplate)                                   | FieldTemplateProps                  | ui:FieldTemplate                  | Formerly `Form.FieldTemplate` or `Registry.FieldTemplate`                                                                                                            |
+| [GridTemplate](#gridtemplate)                                     | GridTemplateProps                   | ui:GridTemplate                   | Theme dependent implementations of a Grid element for either rows or columns                                                                                         |
+| [MarkdownTemplate](#markdowntemplate)                             | MarkdownTemplateProps               | ui:MarkdownTemplate               | Added in RJSF v7 to make markdown rendering opt-in                                                                                                                   |
+| [MultiSchemaFieldTemplate](#multischemafieldtemplate)             | MultiSchemaFieldTemplateProps       | ui:MultiSchemaFieldTemplate       | Formerly part of `@rjsf/core `MultiSchemaField`, refactored as a template                                                                                            |
+| [ObjectFieldTemplate](#objectfieldtemplate)                       | ObjectFieldTemplateProps            | ui:ObjectFieldTemplate            | Formerly `Form.ObjectFieldTemplate` or `Registry.ObjectFieldTemplate`                                                                                                |
+| [OptionalDataControlsTemplate](#optionaldatacontrolstemplate)     | OptionalDataControlsTemplateProps   | ui:OptionalDataControlsTemplate   | New feature in V6                                                                                                                                                    |
+| [TitleFieldTemplate](#titlefieldtemplate)                         | TitleFieldProps                     | ui:TitleFieldTemplate             | Formerly a `field` in `@rjsf.core` moved to `templates` with the `Template` suffix. Previously implemented in each theme.                                            |
+| [UnsupportedFieldTemplate](#unsupportedfieldtemplate)             | UnsupportedFieldProps               | ui:UnsupportedFieldTemplate       | Formerly a `field` in `@rjsf.core` moved to `templates` with the `Template` suffix.                                                                                  |
+| [WrapIfAdditionalTemplate](#wrapifadditionaltemplate)             | WrapIfAdditionalTemplateProps       | ui:WrapIfAdditionalTemplate       | Formerly an internal component in `@rjsf.core`. Previously implemented in most themes.                                                                               |
+| [ButtonTemplates.AddButton](#addbutton)                           | IconButtonProps                     | n/a                               | Formerly an internal implementation in each theme                                                                                                                    |
+| [ButtonTemplates.ClearButton](#clearbutton)                       | IconButtonProps                     | n/a                               | Added in RJSF v6                                                                                                                                                     |
+| [ButtonTemplates.CopyButton](#copybutton)                         | IconButtonProps                     | n/a                               | Added in RJSF v5                                                                                                                                                     |
+| [ButtonTemplates.MoveDownButton](#movedownbutton)                 | IconButtonProps                     | n/a                               | Formerly an internal implementation in each theme                                                                                                                    |
+| [ButtonTemplates.MoveUpButton](#moveupbutton)                     | IconButtonProps                     | n/a                               | Formerly an internal implementation in each theme                                                                                                                    |
+| [ButtonTemplates.RemoveButton](#removebutton)                     | IconButtonProps                     | n/a                               | Formerly an internal implementation in each theme                                                                                                                    |
+| [ButtonTemplates.SubmitButton](#submitbutton)                     | SubmitButtonProps                   | n/a                               | Formerly a `field` in each theme move to `templates.ButtonTemplates`                                                                                                 |
 
 ## ArrayFieldTemplate
 
@@ -241,6 +242,8 @@ The following props are passed to each `ArrayFieldItemTemplate`:
 - `buttonsProps`: The props to pass to the `ArrayFieldItemButtonsTemplate`.
 - `className`: The className string.
 - `disabled`: Whether the array item's buttons are disabled, by the array's lock or the item's own. Its inputs can stay enabled, under an item's `ui:disabled: false`.
+- `hasDisclosure`: Whether the item shows an expand/collapse control above its fields. Themes can use this to align the toolbar with the summary.
+- `hasDescription`: Whether to leave room for the field's description when positioning the item's buttons.
 - `hasToolbar`: A boolean value stating whether the array item has a toolbar.
 - `index`: A number stating the index the array item occurs in `items`.
 - `itemKey`: A stable, unique key for the array item.
@@ -250,6 +253,46 @@ The following props are passed to each `ArrayFieldItemTemplate`:
 - `registry`: The `registry` object.
 - `parentUiSchema`: The UI schema of the array item's parent array field, used for customization in some themes
 - `displayLabel`: Whether a label sits above the item's control: one the item's `FieldTemplate` draws, as the plan `SchemaField` builds for the item says, which is the `displayLabel` that template is handed, or one the item's field or widget draws itself where its theme declares it `labelPlacement: 'above'`, as a theme whose widgets draw their own label above the control does. Used to place the item's buttons beside its control rather than beside its label.
+
+When `hasDisclosure` is `true`, both `displayLabel` and `hasDescription` are `false` so the template can align the buttons with the summary. The field can still show its label and description inside the expanded item.
+
+## ArrayFieldItemCollapseTemplate
+
+When an array enables [`showCollapseButton`](../json-schema/arrays.md#collapsing-array-items), core wraps each item's fields in a `<details>` element. A theme or form can replace that control through `templates.ArrayFieldItemCollapseTemplate`. To override it for one array, set `ui:ArrayFieldItemCollapseTemplate` on the array's `uiSchema`.
+
+This example uses a button to show or hide the fields. Spread `rootProps` on the same DOM element in both states. The form uses that element to finish focusing the invalid field after the item opens. Keep `children` mounted while the item is closed to preserve widget state.
+
+```tsx
+import { useId } from 'react';
+import Form from '@rjsf/core';
+import type { ArrayFieldItemCollapseTemplateProps, RJSFSchema, UiSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+function CollapseButton({ children, expanded, label, onExpandedChange, rootProps }: ArrayFieldItemCollapseTemplateProps) {
+  const panelId = useId();
+
+  return (
+    <div {...rootProps}>
+      <button type='button' aria-expanded={expanded} aria-controls={panelId} onClick={() => onExpandedChange(!expanded)}>
+        {label}
+      </button>
+      <div id={panelId} hidden={!expanded}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const schema: RJSFSchema = { type: 'array', items: { type: 'string' } };
+const uiSchema: UiSchema = {
+  'ui:options': { showCollapseButton: true, itemLabel: '.' },
+  'ui:ArrayFieldItemCollapseTemplate': CollapseButton,
+};
+
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} initialFormData={['Home', 'Office']} />;
+}
+```
 
 ## ArrayFieldItemButtonsTemplate
 

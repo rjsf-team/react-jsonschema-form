@@ -7,6 +7,14 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 # 7.0.0-beta.4
 
+## @rjsf/bootstrap3
+
+- Add `showCollapseButton` support to array items, with an expand or collapse arrow beside each item's label ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
+
+## @rjsf/chakra-ui
+
+- Add `showCollapseButton` support to array items, keeping each item's heading and toolbar aligned as it opens and closes ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
+
 ## @rjsf/core
 
 - **BREAKING CHANGE:** Fix `Form` rendering the items past an array field's tuple from what a `then`, `else` or `dependencies` schema declares for them alone, so a branch reopened a tuple the field closes; they now take what both declare. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-tuple-meets-field-tuple-by-position) ([#6075](https://github.com/rjsf-team/react-jsonschema-form/pull/6075), [#6022](https://github.com/rjsf-team/react-jsonschema-form/issues/6022))
@@ -45,6 +53,15 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix `Form` naming an error by another title than its field's label under `customMergeAllOf`, `additionalPropertiesWhenAbsent`, a registered widget or a `uiSchema.items` function reading `formContext`, or where the user picked an `anyOf`/`oneOf` option the data doesn't single out ([#6127](https://github.com/rjsf-team/react-jsonschema-form/pull/6127), [#5989](https://github.com/rjsf-team/react-jsonschema-form/issues/5989))
 - **BREAKING CHANGE:** Fix `Form` starting an object with an object `const` with the default of a key the `const` doesn't name, from the key's own `properties` or `allOf` entry, an `additionalProperties` default or a `default` of the object or of one above it, or with the `false`, empty object or `minItems` items of a required boolean, object or array key, so the form started with data the `const` rejects; such a key starts without it unless the data or a `ui:initialValue` on the object itself holds it, or the object already differs from the `const`. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/object-const-leaves-out-keys-it-doesnt-name) ([#6138](https://github.com/rjsf-team/react-jsonschema-form/pull/6138), [#6116](https://github.com/rjsf-team/react-jsonschema-form/issues/6116))
 - Fix `Form` ignoring the `ui:initialValue` of a field with `anyOf`/`oneOf` whose uiSchema has an entry per option, unless the field was an object with its own object `const`; it starts with it, as without those entries ([#6138](https://github.com/rjsf-team/react-jsonschema-form/pull/6138), [#6116](https://github.com/rjsf-team/react-jsonschema-form/issues/6116))
+- Add `showCollapseButton` to let users collapse individual array items while keeping their values. Set `autoCollapse` to start items closed. Forms and themes can replace the default control with `ArrayFieldItemCollapseTemplate` ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
+
+## @rjsf/daisyui
+
+- Add `showCollapseButton` support to array items, keeping each item's toolbar at the right edge ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
+
+## @rjsf/react-bootstrap
+
+- Add `showCollapseButton` support to array items, keeping each item's heading and buttons aligned as it opens and closes ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
 
 ## @rjsf/mui
 
@@ -86,6 +103,8 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - **BREAKING CHANGE:** Add `getFieldTitleLookup()` to `SchemaUtilsType`, which returns the title lookup `Form` hands its validator; an implementation of it needs it. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-utils-type-gains-get-field-title-lookup) ([#6127](https://github.com/rjsf-team/react-jsonschema-form/pull/6127), [#5989](https://github.com/rjsf-team/react-jsonschema-form/issues/5989))
 - **BREAKING CHANGE:** Fix `getDefaultFormState()` filling a key an object `const` doesn't name with its default, or the `false`, empty object or `minItems` items of a required boolean, object or array key, beside that `const`, giving data the `const` rejects; such a key is left out, whatever `includeUndefinedValues` says, unless the data or a `ui:initialValue` on the object itself holds it, or the object already differs from the `const`. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/object-const-leaves-out-keys-it-doesnt-name) ([#6138](https://github.com/rjsf-team/react-jsonschema-form/pull/6138), [#6116](https://github.com/rjsf-team/react-jsonschema-form/issues/6116))
 - Fix `getDefaultFormState()` ignoring the `ui:initialValue` of a field with `anyOf`/`oneOf` whose uiSchema has an entry per option, unless the field was an object with its own object `const`; the field starts with it, as without those entries ([#6138](https://github.com/rjsf-team/react-jsonschema-form/pull/6138), [#6116](https://github.com/rjsf-team/react-jsonschema-form/issues/6116))
+- Add `showCollapseButton` and `autoCollapse` to the array options accepted by `UiSchema` and expose `hasDisclosure` to array item templates. Export `ArrayFieldItemCollapseTemplateProps` for custom collapse controls ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
+- **BREAKING CHANGE:** Add `ArrayFieldItemCollapseTemplate` as a required member of `TemplatesType`. Custom themes that supply a complete template set must include it. Partial overrides passed to `Form` inherit the default. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/complete-template-sets-require-array-item-collapse-template) ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929))
 - Add `TranslatableString.SavedDateOutOfRange` and `TranslatableString.EditedDateOutOfRange`, the messages the MUI date pickers show for a date outside their range ([#6136](https://github.com/rjsf-team/react-jsonschema-form/pull/6136), [#4447](https://github.com/rjsf-team/react-jsonschema-form/issues/4447))
 
 ## @rjsf/validator-ajv8

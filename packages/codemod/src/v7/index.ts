@@ -8,13 +8,18 @@ import { flag } from './flag.ts';
 import { formProps } from './formProps.ts';
 import { exportedFormNames, formNames, importsRjsf } from './forms.ts';
 import { imports } from './imports.ts';
+import { packageJson } from './packageJson.ts';
 import { parse } from './parse.ts';
+import { renames } from './renames.ts';
 import { signatures } from './signatures.ts';
 import type { Transform } from './types.ts';
 import { uiSchema } from './uiSchema.ts';
 
 /** Every v7 transform, in the order they run */
-export const TRANSFORMS: readonly Transform[] = [imports, formProps, signatures, fieldPath, uiSchema, flag];
+export const TRANSFORMS: readonly Transform[] = [imports, renames, formProps, signatures, fieldPath, uiSchema, flag];
+
+/** Every transform's name, `package-json`, which reads project files and not source, included */
+export const TRANSFORM_NAMES = [...TRANSFORMS.map(({ name }) => name), packageJson.name];
 
 export interface TransformOptions {
   /** The file's path as the report gives it; its extension picks the parser */

@@ -27,6 +27,7 @@ import type {
 } from '@rjsf/utils';
 
 import isDevelopment from '../isDevelopment.ts';
+import { revealCollapsedItems } from './arrayItemFocus.ts';
 import { copyAlongPath, getAt, isPathPrefix } from './dataPaths.ts';
 import type { FormProps, FormState } from './Form.tsx';
 import type { FormRef } from './FormRef.ts';
@@ -84,24 +85,24 @@ function isRenderedChange(committed: object, shown: object, rendered: object): b
 /** How many of the latest values a form passed `formData` remembers holding, to tell one its parent stored late */
 const REPORTED_LIMIT = 100;
 
-/** Whether `element` takes focus, as a form control or an element with a `tabindex` does. A hidden input, an element
- * the `hidden` attribute hides, a disabled control and an `<a>` with no `href` report a `tabIndex` of 0 all the same,
- * yet `focus()` leaves them unfocused
+/** Whether `element` is a candidate for focus. A hidden input, an element with the `hidden` attribute, a disabled
+ * control and an `<a>` with no `href` can report a `tabIndex` of 0. Hidden ancestors are checked after revealing
+ * collapsed array items
  *
  * @param element - The element to check
  * @param view - The window of the form, whose `HTMLElement` an element the form holds is an instance of
- * @returns - True if `element` takes focus
+ * @returns - True if the element can be tried for focus
  */
 function isFocusable(element: Node | null | undefined, view: Window & typeof globalThis): element is HTMLElement {
   return (
     element instanceof view.HTMLElement &&
     element.tabIndex >= 0 &&
-    !element.matches(':disabled, input[type="hidden"], [hidden], [hidden] *, a:not([href]):not([tabindex])')
+    !element.matches(':disabled, input[type="hidden"], [hidden], a:not([href]):not([tabindex])')
   );
 }
 
-/** Focuses `element` where `isFocusable()` allows it, and tells whether focus took. An element that CSS hides, that is
- * `inert` or that sits in a closed `<details>` passes `isFocusable()` yet ignores `focus()`, which no selector can tell,
+/** Focuses `element`, which the caller has checked with `isFocusable()`, unless a `[hidden]` ancestor still hides it.
+ * An element that CSS hides, that is `inert` or that sits in a closed `<details>` can still ignore `focus()`,
  * so whether it received focus is observed instead. Its own `focus` event counts, since an element whose focus handler
  * passes focus on, such as a radio group to its checked radio, took it even when focus ends where it already was. The
  * event is caught in the capture phase, ahead of any handler, because a browser skips `focusin` once a `focus` handler
@@ -111,8 +112,8 @@ function isFocusable(element: Node | null | undefined, view: Window & typeof glo
  * @param view - The window of the form
  * @returns - True if `element` received focus
  */
-function takesFocus(element: Node | null | undefined, view: Window & typeof globalThis): boolean {
-  if (!isFocusable(element, view)) {
+function takesFocus(element: HTMLElement, view: Window & typeof globalThis): boolean {
+  if (element.closest('[hidden]')) {
     return false;
   }
   const root = element.getRootNode();
@@ -166,6 +167,8 @@ function findElement<E extends Element>(elements: NodeListOf<E>, matches: (eleme
  * @param view - The window of the form
  * @param entersContainer - Whether a container is searched too, for focus on its way into the field after a rename of
  *   its key rather than an error about the container itself
+ * @param focus - Tries to focus one candidate
+ * @returns - The first candidate for which the focus attempt succeeds
  */
 function focusForId(
   formElement: Element,
@@ -175,7 +178,8 @@ function focusForId(
   tried: ReadonlySet<Node | null | undefined>,
   view: Window & typeof globalThis,
   entersContainer: boolean,
-): void {
+  focus: (element: Element) => boolean,
+): Element | undefined {
   const partPrefix = partId(elementId, '');
   const addId = buttonId(elementId, 'add');
   if (exact) {
@@ -186,33 +190,32 @@ function focusForId(
         ({ id }) => id === addId || (id.startsWith(childPrefix) && !id.startsWith(partPrefix)),
       );
     if (entersContainer || !isContainer()) {
-      findElement(exact.querySelectorAll('*'), (element) => !tried.has(element) && takesFocus(element, view));
+      return findElement(exact.querySelectorAll('*'), (element) => !tried.has(element) && focus(element));
     }
-    return;
+    return undefined;
   }
   const elements = entersContainer ? formElement.querySelectorAll('[id]') : undefined;
   const keyId = additionalKeyId(elementId);
   const keyInput = elements && findElement(elements, ({ id }) => id === keyId);
   if (!elements || !keyInput) {
-    findElement(
+    return findElement(
       formElement.querySelectorAll('input[id], button[id]'),
       // A container's add button stands in for none of its controls, so its own error doesn't focus it either
       (element) =>
         element.id.startsWith(partPrefix) &&
         (entersContainer || element.id !== addId) &&
         !tried.has(element) &&
-        takesFocus(element, view),
+        focus(element),
     );
-    return;
   }
-  findElement(
+  return findElement(
     elements,
     (element) =>
       (element.id.startsWith(partPrefix) || element.id.startsWith(childPrefix)) &&
       // Comparing the key input with itself gives 0, so it is passed over too
       keyInput.compareDocumentPosition(element) === view.Node.DOCUMENT_POSITION_FOLLOWING &&
       !tried.has(element) &&
-      takesFocus(element, view),
+      focus(element),
   );
 }
 
@@ -243,6 +246,7 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
   onPendingChange: (isPending: boolean) => void,
 ) {
   let formElement: HTMLElement | null = null;
+  let focusRequest = 0;
   // What operations have made of the form: the store React subscribes to. A render derives what it shows from it and
   // the props, see `deriveState()`, and nothing a render derives is written back
   let published = initial;
@@ -420,8 +424,9 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
   const focusField = (fieldPath: FieldPath, entersContainer = false) => {
     const { globalFormOptions } = current().registry;
     const elementId = fieldPathToId(fieldPath, globalFormOptions);
+    const form = formElement;
     const view = formWindow();
-    if (!formElement || !view) {
+    if (!form || !view) {
       return;
     }
     // A focusable element carrying the id comes first, since one that isn't a form control, such as a slider's thumb, can
@@ -436,21 +441,60 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
     // it to another field. The search stays inside the form, which another form on the page rendering the same ids
     // would defeat through `getElementById()`, and compares ids as strings, so a property name holding a selector's
     // syntax needs no escaping
-    const exact = findElement(formElement.querySelectorAll('[id]'), (element) => element.id === elementId);
-    const named = formElement instanceof view.HTMLFormElement ? formElement.elements.namedItem(elementId) : null;
+    const exact = findElement(form.querySelectorAll('[id]'), (element) => element.id === elementId);
+    const named = form instanceof view.HTMLFormElement ? form.elements.namedItem(elementId) : null;
     const namedControls = named instanceof view.RadioNodeList ? Array.from(named) : [named];
     const candidates = new Set([exact, ...namedControls]);
-    if (![...candidates].some((element) => takesFocus(element, view))) {
-      focusForId(
-        formElement,
-        exact,
-        elementId,
-        `${elementId}${globalFormOptions.idSeparator}`,
-        candidates,
-        view,
-        entersContainer,
-      );
-    }
+    const tried = new Set<HTMLElement>();
+    const restores: ((focused?: HTMLElement) => void)[] = [];
+    const root = form.getRootNode();
+    const activeElement = () =>
+      (root instanceof view.ShadowRoot && root.activeElement) || form.ownerDocument.activeElement;
+    const active = activeElement();
+    focusRequest += 1;
+    const request = focusRequest;
+
+    // A newer request or an onError callback may move focus before a custom panel commits.
+    const resume = (restore?: (focused?: HTMLElement) => void) => {
+      if (restore) {
+        restores.push(restore);
+      }
+      const focus = (element: Node | null | undefined) => {
+        if (!isFocusable(element, view) || tried.has(element)) {
+          return false;
+        }
+        // Renaming a field leaves its panels as the user last saw them.
+        if (!entersContainer && revealCollapsedItems(element, resume)) {
+          return true;
+        }
+        tried.add(element);
+        if (!takesFocus(element, view)) {
+          return false;
+        }
+        restores.forEach((undo) => undo(element));
+        return true;
+      };
+
+      if (request === focusRequest && activeElement() === active) {
+        if (
+          [...candidates].some(focus) ||
+          focusForId(
+            form,
+            exact,
+            elementId,
+            `${elementId}${globalFormOptions.idSeparator}`,
+            candidates,
+            view,
+            entersContainer,
+            focus,
+          )
+        ) {
+          return;
+        }
+      }
+      restores.forEach((undo) => undo());
+    };
+    resume();
   };
 
   /** Attempts to focus on the field associated with the `error`, using the `property` field to compute its path.
