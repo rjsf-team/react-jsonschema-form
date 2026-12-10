@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/antd
 
-> Every v7 breaking change that applies to a user of `@rjsf/antd`: the entries for `@rjsf/antd` and for `*`, `@rjsf/core` and `@rjsf/utils`. 321 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/antd`: the entries for `@rjsf/antd` and for `*`, `@rjsf/core` and `@rjsf/utils`. 322 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -1549,6 +1549,38 @@ These apply only if you upgrade from 6.11.1 ([#5631](https://github.com/rjsf-tea
 - `onError` runs on a failed submit, with any `focusOnFirstError` error caught inside it.
 - A change made after new props render is validated with those props.
 - Widget errors stay hidden while your `noValidate` flag is set.
+
+### A complete template set requires ArrayFieldItemCollapseTemplate
+
+- packages: `@rjsf/utils`
+- uses: `typescript`, `custom-templates`, `custom-theme`
+- schema: `any`
+- affects: `code`
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/complete-template-sets-require-array-item-collapse-template.md
+
+A complete template set now needs `ArrayFieldItemCollapseTemplate`. Add the component from `@rjsf/core` to a set you build by hand.
+
+#### Detect
+
+Look for a hand-built `TemplatesType` or `Registry.templates`. For a set named `AppTemplates`, TypeScript reports `Property 'ArrayFieldItemCollapseTemplate' is missing in type 'AppTemplates' but required in type 'DeclaredTemplatesType<unknown, StrictRJSFSchema, object>'.` (TS2322).
+
+#### Change
+
+Add the default template from `@rjsf/core` to your set:
+
+```diff
++import { ArrayFieldItemCollapseTemplate } from '@rjsf/core';
+ import type { TemplatesType } from '@rjsf/utils';
+
+-const templates: TemplatesType = appTemplates;
++const templates: TemplatesType = { ...appTemplates, ArrayFieldItemCollapseTemplate };
+```
+
+If you pass partial overrides to the `templates` prop of `Form`, core already supplies this template.
+
+#### Verify
+
+Your complete template set compiles with the new member.
 
 ### schema, uiSchema and registry props are read-only
 
