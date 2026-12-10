@@ -1,6 +1,6 @@
 import type { ASTPath, CallExpression, ImportDeclaration, ObjectExpression, SwitchCase } from 'jscodeshift';
 
-import { isBound, isMember, keyOf, nameOf, propertyOf } from './ast.ts';
+import { bindingOf, declaratorOf, isBound, isMember, keyOf, nameOf, propertyOf } from './ast.ts';
 import { rangeOf } from './edits.ts';
 import type { Edits } from './edits.ts';
 import { isFormElement } from './forms.ts';
@@ -20,13 +20,19 @@ const ADDITIONAL_FLAG = 'additional-property-flag-counts-only-when-truthy';
 const UTILS_EXPORTS = 'utils-exports-only-what-rjsf-packages-use';
 const OPTION_SCORING = 'removed-option-scoring-and-root-schema-utils';
 
-/** `@rjsf/utils` exports v7 renamed, to the new name and the entry */
-const RENAMED: Record<string, [name: string, slug: string]> = {
+/** `@rjsf/utils` exports v7 renamed, to the new name, the entry and, for a call, which type arguments it keeps */
+const RENAMED: Record<string, [name: string, slug: string, typeArguments?: number[]]> = {
   Experimental_ArrayMinItems: ['ArrayMinItems', EXPERIMENTAL],
   Experimental_CustomMergeAllOf: ['CustomMergeAllOf', EXPERIMENTAL],
   Experimental_DefaultFormStateBehavior: ['DefaultFormStateBehavior', EXPERIMENTAL],
-  hashForSchema: ['hashObject', UTILS_EXPORTS],
-  schemaParser: ['getValidationSchemas', PRECOMPILED],
+  hashForSchema: ['hashObject', UTILS_EXPORTS, []],
+  schemaParser: ['getValidationSchemas', PRECOMPILED, [1]],
+};
+
+/** A call's or an instantiation expression's type arguments, which the parser may give under either name */
+const typeArgumentsOf = (node: unknown) => {
+  const { typeParameters, typeArguments } = node as { typeParameters?: unknown; typeArguments?: unknown };
+  return (typeParameters ?? typeArguments) as { params: unknown[] } | undefined;
 };
 
 /**
@@ -40,8 +46,7 @@ const CALLS: Record<string, { name: string; arity: number; rewrite: (edits: Edit
     arity: 1,
     // `{}` isn't assignable to a type argument such as a generic `S`, so it is cast to the one the call passes
     rewrite: (edits, call) => {
-      const { typeParameters, typeArguments } = call as { typeParameters?: unknown; typeArguments?: unknown };
-      const [type] = ((typeParameters ?? typeArguments) as { params: unknown[] } | undefined)?.params ?? [];
+      const [type] = typeArgumentsOf(call)?.params ?? [];
       edits.insertAfter(call.arguments.at(-1), type ? `, {} as ${edits.text(type)}` : ', {}');
     },
   },
@@ -135,10 +140,15 @@ interface Imported {
   local: string;
 }
 
-/** Renames and rewrites what v7 renamed, moved or removed without changing what it does */
 /** The dictionaries `generateTheme()` returns, which `getDefaultRegistry()` was read for */
 const DICTIONARIES = new Set(['fields', 'templates', 'widgets']);
 
+/** A node or comment with the lines the parser gives it */
+interface Lines {
+  loc?: { start: { line: number }; end: { line: number } } | null;
+}
+
+/** Renames and rewrites what v7 renamed, moved or removed without changing what it does */
 export const renames: Transform = {
   name: 'renames',
   guideFixtures: [
@@ -317,8 +327,22 @@ export const renames: Transform = {
     for (const entry of importsFrom('@rjsf/utils').filter(({ specifier }) => specifier.type === 'ImportSpecifier')) {
       const { specifier, imported, local, declaration } = entry;
       if (RENAMED[imported]) {
-        const [name, slug] = RENAMED[imported];
+        const [name, slug, typeArguments] = RENAMED[imported];
         if (rename(entry, name, slug)) {
+          for (const { node, parent } of typeArguments ? usesOf(local) : []) {
+            const use: unknown = parent?.node;
+            const instantiated =
+              (j.CallExpression.check(use) && use.callee === node) ||
+              (j.TSInstantiationExpression.check(use) && use.expression === node);
+            const args = instantiated ? typeArgumentsOf(use) : undefined;
+            // Only the dropped ones are removed, so an edit inside a kept one, such as a `typeof`, stays
+            const dropped = new Set(args?.params.filter((_, index) => !typeArguments?.includes(index)));
+            if (args && dropped.size === args.params.length) {
+              edits.replace(args, '');
+            } else if (args) {
+              edits.removeItems(args.params, dropped);
+            }
+          }
           report({ slug, status: 'fixed', node: specifier });
         }
       } else if (CALLS[imported]) {
@@ -394,8 +418,12 @@ export const renames: Transform = {
     // A member read through a namespace import is flagged, as a re-export is
     for (const [module, names] of Object.entries(REEXPORTS)) {
       for (const { local } of importsFrom(module).filter(({ imported }) => imported === '*')) {
-        for (const { parent } of usesOf(local)) {
-          const name = propertyOf(j, parent?.node) ?? '';
+        for (const { node, parent } of usesOf(local)) {
+          const qualified: unknown = parent?.node;
+          const name =
+            (j.TSQualifiedName.check(qualified) && qualified.left === node
+              ? nameOf(qualified.right as { name?: unknown })
+              : propertyOf(j, qualified)) ?? '';
           const slug = names.get(name);
           if (slug) {
             const note = GONE[name]?.[1] ?? 'v7 no longer exports it under this name';
@@ -407,15 +435,15 @@ export const renames: Transform = {
 
     // `canExpand()` takes the form's own settings through `registry.schemaUtils`
     const canExpand = named('@rjsf/utils', 'canExpand');
+    /** The identifier that declares `registry` where `path` is; none for a block's `registry` outside that block */
+    const registryAt = (path: ASTPath) => bindingOf(j, path, 'registry');
     /** Whether `registry` where `path` is is destructured from a parameter or props, as a template's `({ registry })` is */
     const propRegistry = (path: ASTPath) => {
-      const scope = (
-        path.scope as { lookup: (name: string) => { getBindings: () => Record<string, ASTPath[]> } | null }
-      ).lookup('registry');
-      const property = scope?.getBindings().registry?.[0]?.parent;
+      const property = registryAt(path)?.parent;
       const holder: unknown = property?.parent?.parent?.node;
       return (
         j.ObjectProperty.check(property?.node) &&
+        keyOf(j, property.node) === 'registry' &&
         j.ObjectPattern.check(property.parent?.node) &&
         (j.Function.check(holder) || j.VariableDeclarator.check(holder))
       );
@@ -424,11 +452,16 @@ export const renames: Transform = {
       const uses = usesOf(canExpand.local);
       const rewritten = uses.filter(({ node, parent }) => {
         const call: unknown = parent?.node;
-        const fixable = j.CallExpression.check(call) && call.callee === node && isBound(parent as ASTPath, 'registry');
+        const isCall = j.CallExpression.check(call) && call.callee === node;
+        const binding = registryAt(parent as ASTPath);
+        const registryDeclaration = binding && (declaratorOf(j, binding)?.node ?? binding.node);
+        // A `registry` declared after the call, or by the declaration the call is in, would be read before it is set.
+        // shortcut: a hoisted function that calls it before `registry` is set isn't caught; track call order if one is reported
+        const fixable =
+          isCall && registryDeclaration !== undefined && rangeOf(registryDeclaration)[1] <= rangeOf(node)[0];
         if (fixable) {
           // The method isn't generic, so `canExpand<T, S, F>()`'s type arguments go
-          const { typeParameters, typeArguments } = call as { typeParameters?: unknown; typeArguments?: unknown };
-          const typeArgs = typeParameters ?? typeArguments;
+          const typeArgs = typeArgumentsOf(call);
           if (typeArgs) {
             edits.replace(typeArgs, '');
           }
@@ -444,7 +477,10 @@ export const renames: Transform = {
             note: 'check that `registry` here is the `registry` prop',
           });
         } else {
-          const note = 'call `registry.schemaUtils.canExpand()` where the `registry` prop is in scope';
+          const note =
+            isCall && registryDeclaration
+              ? 'call `registry.schemaUtils.canExpand()` after `registry` is declared'
+              : 'call `registry.schemaUtils.canExpand()` where the `registry` prop is in scope';
           report({ slug: CAN_EXPAND, status: 'flagged', node, note });
         }
         return fixable;
@@ -467,7 +503,9 @@ export const renames: Transform = {
         }
         const fixed = free && marker !== undefined;
         if (fixed) {
-          edits.replace(parent, `${marker}(${edits.text(parent.right)}, ${additional.local})`);
+          // Edited around the operand, so a rewrite inside it doesn't overlap
+          edits.replace({ start: rangeOf(parent)[0], end: rangeOf(parent.right)[0] }, `${marker}(`);
+          edits.replaceAfter(parent.right, parent, `, ${additional.local})`);
         }
         report({
           slug: ADDITIONAL_FLAG,
@@ -775,10 +813,21 @@ export const renames: Transform = {
       }
       const [host, ...rest] = emptied;
       const last = declarations.at(-1);
+      // Imports are hoisted, so code between two of them could read a constant; the declarations go before that code
+      const { body } = programPath.node as { body: unknown[] };
+      const codeIndex = body.findIndex((node) => !j.ImportDeclaration.check(node));
+      const code = body[codeIndex];
+      const interleaved = code !== undefined && last !== undefined && rangeOf(code)[0] < rangeOf(last)[0];
       // A removed last import is where its constants go, as the guide writes them; text inserted after a removed import
       // would go with the comment its removal takes
+      // A comment on the last import's line, such as an `eslint-disable-line`, stays on that line
+      const lastLine = (last as Lines | undefined)?.loc?.end.line;
+      const comments = (last as { trailingComments?: Lines[] | null } | undefined)?.trailingComments ?? [];
+      const afterLast = [last, ...comments.filter(({ loc }) => loc?.start.line === lastLine)].at(-1);
       const declaredAt =
-        last !== undefined && emptied.includes(last) && !(last === host && newImports.length > 0) ? last : undefined;
+        last !== undefined && !interleaved && emptied.includes(last) && !(last === host && newImports.length > 0)
+          ? last
+          : undefined;
       for (const declaration of rest.filter((emptiedDeclaration) => emptiedDeclaration !== declaredAt)) {
         edits.remove(declaration);
       }
@@ -789,14 +838,25 @@ export const renames: Transform = {
           edits.remove(host);
         }
       } else if (!host && newImports.length > 0 && last) {
-        edits.insertAfter(last, `\n${newImports.join('\n')}`);
+        edits.insertAfter(afterLast, `\n${newImports.join('\n')}`);
       }
       if (declaredAt && declared.length > 0) {
         edits.replace(declaredAt, declared.join('\n'));
       } else if (declaredAt) {
         edits.remove(declaredAt);
+      } else if (declared.length > 0 && interleaved) {
+        // Before the comments above the code, which are about it; one on the import's line before it stays with that
+        // import, and above code that starts the file they are its header, such as a docblock pragma, which stays first
+        const previous = body[codeIndex - 1] as Lines | undefined;
+        const importLine = previous?.loc?.end.line ?? 0;
+        const comment = previous
+          ? ((code as { leadingComments?: Lines[] | null }).leadingComments ?? []).find(
+              ({ loc }) => (loc?.start.line ?? 0) > importLine,
+            )
+          : undefined;
+        edits.insertBefore(comment ?? code, `${declared.join('\n')}\n\n`);
       } else if (declared.length > 0 && last) {
-        edits.insertAfter(last, `\n\n${declared.join('\n')}`);
+        edits.insertAfter(afterLast, `\n\n${declared.join('\n')}`);
       }
     }
   },

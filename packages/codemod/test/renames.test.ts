@@ -47,6 +47,29 @@ describe('renames', () => {
       expect(fix(source).output).toBe(lines("import { hashObject as hash } from '@rjsf/utils';", 'hash(schema);'));
     });
 
+    it('drops the type arguments its replacement doesn’t take, alias or not, called or instantiated', () => {
+      const { output } = fix(
+        lines(
+          "import { hashForSchema, schemaParser as parse, type RJSFSchema, TranslatableString } from '@rjsf/utils';",
+          'const h = hashForSchema<RJSFSchema>(schema);',
+          'const m = parse<any, RJSFSchema, any>(root);',
+          'const n = parse<any>(root);',
+          'const p = parse<any, RJSFSchema, any>;',
+          'const t = parse<any, TranslatableString.Foo>(root);',
+        ),
+      );
+      expect(output).toBe(
+        lines(
+          "import { hashObject, getValidationSchemas as parse, type RJSFSchema, TranslatableString } from '@rjsf/utils';",
+          'const h = hashObject(schema);',
+          'const m = parse<RJSFSchema>(root);',
+          'const n = parse(root);',
+          'const p = parse<RJSFSchema>;',
+          'const t = parse<typeof TranslatableString.Foo>(root);',
+        ),
+      );
+    });
+
     it('flags it where a scope it is read in declares the new name', () => {
       const source = lines(
         "import { hashForSchema } from '@rjsf/utils';",
@@ -82,6 +105,15 @@ describe('renames', () => {
           'flagged utils-exports-only-what-rjsf-packages-use',
         ],
       });
+    });
+
+    it('flags one named as a type through a namespace import', () => {
+      const source = lines(
+        "import * as utils from '@rjsf/utils';",
+        'let m: utils.Experimental_ArrayMinItems;',
+        'let t: utils.RJSFSchema;',
+      );
+      expect(fix(source)).toEqual({ output: source, entries: ['flagged experimental-prefix-dropped'] });
     });
 
     it('leaves a method signature or enum member of the same name alone', () => {
@@ -212,6 +244,67 @@ describe('renames', () => {
       ]);
     });
 
+    it('declares them before code between two imports, which could read them, and its comment', () => {
+      expect(
+        fix(
+          lines(
+            "import { ENUM_KEY } from '@rjsf/utils';",
+            '// the key',
+            'export const k = ENUM_KEY;',
+            "import x from 'x';",
+            'x(k);',
+          ),
+        ).output,
+      ).toBe(
+        lines(
+          "const ENUM_KEY = 'enum';",
+          '',
+          '// the key',
+          'export const k = ENUM_KEY;',
+          "import x from 'x';",
+          'x(k);',
+        ),
+      );
+    });
+
+    it.each([
+      [
+        'the emptied import',
+        "import { ENUM_KEY } from '@rjsf/utils'; // the key",
+        ["const ENUM_KEY = 'enum';", '', 'export const k = ENUM_KEY;'],
+      ],
+      [
+        'a kept import',
+        "import { ENUM_KEY } from '@rjsf/utils';\nimport y from 'y'; // y",
+        ["import y from 'y'; // y", "const ENUM_KEY = 'enum';", '', 'export const k = ENUM_KEY;'],
+      ],
+    ])('declares them before code between two imports, not before a comment ending %s', (_, imports, expected) => {
+      expect(fix(lines(imports, 'export const k = ENUM_KEY;', "import x from 'x';")).output).toBe(
+        lines(...expected, "import x from 'x';"),
+      );
+    });
+
+    it('declares them after a comment ending the last import’s line, which stays on it', () => {
+      expect(
+        fix(
+          lines("import { ENUM_KEY } from '@rjsf/utils';", "import x from 'x'; // eslint-disable-line", 'f(ENUM_KEY);'),
+        ).output,
+      ).toBe(lines("import x from 'x'; // eslint-disable-line", '', "const ENUM_KEY = 'enum';", 'f(ENUM_KEY);'));
+    });
+
+    it('declares them after the header comment of code before every import', () => {
+      expect(
+        fix(lines('/** @jest-environment jsdom */', 'const a = 1;', "import { ENUM_KEY } from '@rjsf/utils';", 'f(a);'))
+          .output,
+      ).toBe(lines('/** @jest-environment jsdom */', "const ENUM_KEY = 'enum';", '', 'const a = 1;', 'f(a);'));
+    });
+
+    it('leaves no blank first line where the import it empties is the first', () => {
+      expect(fix(lines("import { IF_KEY } from '@rjsf/utils';", "import './side';", 'f(IF_KEY);')).output).toBe(
+        lines("import './side';", '', "const IF_KEY = 'if';", 'f(IF_KEY);'),
+      );
+    });
+
     it('declares them in place of a removed last import that a comment follows', () => {
       expect(
         fix(
@@ -287,7 +380,7 @@ describe('renames', () => {
       expect(
         fix(lines("import { canExpand } from '@rjsf/utils';", 'const T = ({ registry }) => canExpand<A, B, C>(s);'))
           .output,
-      ).toBe(`\n${lines('const T = ({ registry }) => registry.schemaUtils.canExpand(s);')}`);
+      ).toBe(lines('const T = ({ registry }) => registry.schemaUtils.canExpand(s);'));
     });
 
     it.each([
@@ -297,10 +390,26 @@ describe('renames', () => {
         'fixed',
       ],
       ['some other binding', 'const registry = new Map();\nconst T = () => canExpand(s);', 'possible'],
+      ['another prop renamed to it', 'const T = ({ parentRegistry: registry }) => canExpand(s);', 'possible'],
     ])('reports a rewrite where registry is %s as %s', (_, body, status) => {
       const { output, entries } = fix(lines("import { canExpand } from '@rjsf/utils';", body));
       expect(output).toContain('registry.schemaUtils.canExpand(s)');
       expect(entries).toEqual([`${status} object-field-template-calls-schema-utils-can-expand`]);
+    });
+
+    it.each([
+      ['before registry is declared', '  const expandable = canExpand(props.schema);\n  const { registry } = props;'],
+      ['in registry’s own declaration', '  const registry = canExpand(props.schema) ? props.registry : null;'],
+      [
+        'outside the block that declares registry',
+        '  if (props.x) {\n    const { registry } = props;\n  }\n  canExpand(s);',
+      ],
+    ])('flags a call %s, which would read it unset, and keeps the import', (_, body) => {
+      const source = lines("import { canExpand } from '@rjsf/utils';", 'function T(props) {', body, '}');
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: ['flagged object-field-template-calls-schema-utils-can-expand'],
+      });
     });
 
     it('flags a call without registry in scope, and keeps the import', () => {
@@ -327,6 +436,22 @@ describe('renames', () => {
         ),
       );
       expect(entries).toEqual(['fixed additional-property-flag-counts-only-when-truthy']);
+    });
+
+    it('keeps a rename inside the schema it reads', () => {
+      expect(
+        fix(
+          lines(
+            "import { ADDITIONAL_PROPERTY_FLAG, schemaParser } from '@rjsf/utils';",
+            'const additional = ADDITIONAL_PROPERTY_FLAG in (schemaParser(root));',
+          ),
+        ).output,
+      ).toBe(
+        lines(
+          "import { ADDITIONAL_PROPERTY_FLAG, getValidationSchemas, hasSchemaMarker } from '@rjsf/utils';",
+          'const additional = hasSchemaMarker(getValidationSchemas(root), ADDITIONAL_PROPERTY_FLAG);',
+        ),
+      );
     });
 
     it('flags it set to false', () => {

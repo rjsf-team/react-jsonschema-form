@@ -82,7 +82,9 @@ export function createEdits(source: string) {
       if (startsLine && !endsLine) {
         return { start, end: end + after.length, text: '' };
       }
-      return { start: start - before.length, end: end + comment.length, text: '' };
+      // At the start of the file there is no line break before the run to take, so it takes the blank lines after it
+      const blank = before.length === start ? /^(?:[ \t]*\r?\n)*/.exec(source.slice(end + comment.length))?.[0] : '';
+      return { start: start - before.length, end: end + comment.length + (blank?.length ?? 0), text: '' };
     });
   const removeRange = (start: number, end: number) => edits.push({ start, end, text: '' });
   return {

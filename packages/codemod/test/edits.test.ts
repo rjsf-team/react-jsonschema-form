@@ -71,6 +71,13 @@ describe('createEdits()', () => {
     expect(applyEdits(source, edits.edits)).toBe('a // c\n  d');
   });
 
+  it('removes a node that starts the file with the blank lines after it, leaving no blank first line', () => {
+    const source = 'a\n\n  b';
+    const edits = createEdits(source);
+    edits.remove({ start: 0, end: 1 });
+    expect(applyEdits(source, edits.edits)).toBe('  b');
+  });
+
   it('removes two nodes that fill a line with the line', () => {
     const source = 'a\n  b c\nd';
     const edits = createEdits(source);
