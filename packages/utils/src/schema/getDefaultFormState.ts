@@ -834,9 +834,9 @@ interface FoldProps<T, S extends StrictRJSFSchema, F extends FormContextType> ex
    * tell whether anything else gives an optional object a value; its children's `const`s still count
    */
   leavesOutObjectConst?: boolean;
-  /** Whether the field lies inside the `anyOf`/`oneOf` option an object shows under an object `const`, its own or an
-   * ancestor's, an option list further in included: the value that `const` gives it, `parentConst`, wins there over a
-   * `const` of the field's own, as the object's value is the `const`'s whichever option the form shows. Outside one, the
+  /** Whether the field lies inside the `anyOf`/`oneOf` option a field shows under a `const`, its own object `const` or
+   * an ancestor's, an option list further in included: the value that `const` gives it, `parentConst`, wins there over a
+   * `const` of the field's own, as the field's value is the `const`'s whichever option the form shows. Outside one, the
    * field's own `const` wins
    */
   constOverOption?: boolean;
@@ -2072,7 +2072,8 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
               ...props,
               uiSchema: optionsUiSchema,
               parentDefaults: defaults,
-              parentConst,
+              parentConst: foldsOptionUnderConst ? givenConst : parentConst,
+              constOverOption: props.constOverOption === true || foldsOptionUnderConst || parentConst !== undefined,
               ancestorConst,
               inheritsDeclared: reachesDefault,
               onHandDown: optionHandDown,
@@ -2971,7 +2972,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     inheritsDeclared: reachesDefault,
     parentConst: getByPath(givenConst, key),
     ancestorConst: getByPath(ancestorConst, key),
-    constOverOption: props.constOverOption === true || (props.isRenderedOption === true && objectConst !== undefined),
+    constOverOption: props.constOverOption,
     rawFormData: getByPath(formData, key),
     required: requiredKeys?.includes(key),
     shouldMergeDefaultsIntoFormData,

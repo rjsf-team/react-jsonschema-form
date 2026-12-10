@@ -2833,13 +2833,14 @@ describe('anyOf', () => {
     };
     const { node, onSubmit } = createFormComponent({ schema });
 
-    expect(getSelectedOptionValue(node.querySelector<HTMLSelectElement>('select#root_p__anyof_select')!)).toBe('B');
-    node.querySelectorAll('input#root_p_k').forEach((input) => expect(input).toHaveValue('a'));
+    expect(getSelectedOptionValue(elementOf(node, 'select#root_p__anyof_select', HTMLSelectElement))).toBe('B');
+    // The object's `k` and option B's `k` both render (see #6019)
+    expect([...node.querySelectorAll<HTMLInputElement>('input#root_p_k')].map((input) => input.value)).toEqual([
+      'a',
+      'a',
+    ]);
     await submitForm(node, user);
-    expect(onSubmit).toHaveBeenLastCalledWith(
-      expect.objectContaining({ formData: { p: { k: 'a' } } }),
-      expect.anything(),
-    );
+    expectToHaveBeenCalledWithFormData(onSubmit, { p: { k: 'a' } }, true);
   });
 });
 

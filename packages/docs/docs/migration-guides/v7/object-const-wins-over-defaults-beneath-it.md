@@ -11,7 +11,7 @@ related: [optional-object-filled-only-by-const-starts-behind-add, all-of-const-t
 ## Detect
 
 - In your schema, an object `const` whose keys have a `default` of their own: a declared property's, an `additionalProperties` or `patternProperties` default, or one nested deeper.
-- In your schema, an object `const` on an object with `anyOf` or `oneOf`, or on an ancestor of one, whose value no option matches, where an option gives a key the `const` names a `const` of its own.
+- In your schema, an object `const` on a field with `anyOf` or `oneOf`, or on an ancestor of one, whose value no option matches, where the option gives a value the `const` names a `const` of its own.
 - In your tests or stored values, the starting data of such a form.
 
 ## Change
@@ -64,7 +64,7 @@ A nested object with `anyOf` or `oneOf` starts in the option the `const`'s value
 }
 ```
 
-Where the form matches no option to the `const`'s value, as where the data holds none of an option's keys, it shows the first option, and a key the `const` names takes the `const`'s value over a `const` that option, or an object inside it, gives the key. So does a key of an object inside it with an `anyOf`/`oneOf` of its own. Under an ancestor's `const`, the form used to start with the option's value instead. With this schema, the form started as `{ "p": { "k": "b", "q": "Q" } }` and now starts as `{ "p": { "k": "a" } }`, as it already did with the `const` on `p` itself:
+Where the form matches no option to the `const`'s value, as where the data holds none of an option's keys, it shows the first option, and a value the `const` names takes the `const`'s value over a `const` anywhere inside that option, nested option lists included. With this schema, the form started as `{ "p": { "k": "b", "q": "Q" } }` and now starts as `{ "p": { "k": "a" } }`, as it already did with the `const` on `p` itself:
 
 ```json
 {
@@ -93,5 +93,5 @@ To start the form with the key's default, pass it in `formData`, or set [`constA
 ## Verify
 
 - The form starts with the values the `const` names, at every depth.
-- An object whose `const` no `anyOf`/`oneOf` option matches starts in the first option, with the `const`'s values.
+- A field with `anyOf`/`oneOf` whose `const` no option matches starts in the first option, with the `const`'s values.
 - `constAsDefaults: 'never'` still turns the `const` off, and form data still wins over it.

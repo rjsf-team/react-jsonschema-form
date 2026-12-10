@@ -405,6 +405,8 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           ],
           ["an ancestor's const", (pConst, p) => ({ type: 'object', const: { p: pConst }, properties: { p } })],
         ])('under %s', (_name, placed) => {
+          const n: RJSFSchema = { type: 'object', properties: { x: { type: 'number' } } };
+          const nested: RJSFSchema = { ...n, anyOf: [{ properties: { x: { const: 2 } } }] };
           it.each<[string, ConstValue, Properties, Properties?]>([
             ['a key of its own', { k: 'a' }, { k: { const: 'b' } }],
             [
@@ -420,25 +422,45 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               { n: { type: 'object', properties: { x: { type: 'number' } } } },
             ],
             ['an item of a tuple', { k: 'a', t: [1] }, { t: { type: 'array', items: [{ const: 2 }] } }],
+            ['a key under an option list in the shown option', { k: 'a', n: { x: 1 } }, { n: nested }, { n }],
+            [
+              'a key under an option list on the object beside it',
+              { k: 'a', n: { x: 1 } },
+              { k: { const: 'b' } },
+              { n: nested },
+            ],
           ])(
             "takes the const's value for %s over the shown option's own const on every pass",
             (_key, pConst, contra, own) => {
               expect(passes(placed(pConst, optionsWith(contra, own)))).toStrictEqual([{ p: pConst }, { p: pConst }]);
             },
           );
-          const n: RJSFSchema = { type: 'object', properties: { x: { type: 'number' } } };
-          const nested: RJSFSchema = { ...n, anyOf: [{ properties: { x: { const: 2 } } }] };
-          it.each<[string, Properties, Properties]>([
-            ['in the shown option', { n: nested }, { n }],
-            ['on the object beside it', { k: { const: 'b' } }, { n: nested }],
-          ])(
-            "reaches the option list of a property declared %s, whose option's own const gives way too",
-            (_where, contra, own) => {
-              const p = { k: 'a', n: { x: 1 } };
-              expect(passes(placed(p, optionsWith(contra, own)))).toStrictEqual([{ p }, { p }]);
-            },
-          );
+          it("takes the const's value over a whole-object const of the shown option's own on every pass", () => {
+            const p = placed(
+              { k: 'a' },
+              {
+                type: 'object',
+                properties: { k: { type: 'string' } },
+                anyOf: [{ const: { k: 'b' } }, { properties: { r: { default: 'R' } } }],
+              },
+            );
+            expect(passes(p)).toStrictEqual([{ p: { k: 'a' } }, { p: { k: 'a' } }]);
+          });
         });
+        it.each<[string, ConstValue, RJSFSchema]>([
+          [
+            'an array',
+            [1],
+            { type: 'array', anyOf: [{ items: [{ type: 'number', const: 2 }] }, { items: { type: 'string' } }] },
+          ],
+          ['a string', 'a', { type: 'string', anyOf: [{ const: 'b' }, { maxLength: 3 }] }],
+        ])(
+          "takes an ancestor's const value for %s over its shown option's own const on every pass",
+          (_type, f, schema) => {
+            const root: RJSFSchema = { type: 'object', const: { f }, properties: { f: schema } };
+            expect(passes(root)).toStrictEqual([{ f }, { f }]);
+          },
+        );
         it("still takes a property's own const over its object's outside an option, as #4381 has it", () => {
           const schema: RJSFSchema = {
             type: 'object',
