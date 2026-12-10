@@ -329,6 +329,51 @@ describe('run()', () => {
       ]);
     });
 
+    it('names no warning where the flagged code may change behaviour without setting one off', () => {
+      write(
+        'src/App.tsx',
+        [
+          "import Form from '@rjsf/core';",
+          "export const uiSchema = { address: { 'ui:globalOptions': { widget: 'textarea', definitions: {} } } };",
+          'export const A = (props) => <Form extraErrors={errors} {...props} />;',
+          'export const B = () => <button onClick={() => save().then(ref.current.reset)} />;',
+          "export const root = { 'ui:globalOptions': { widget: 'textarea' } };",
+        ].join('\n'),
+      );
+      const { entries } = run({ paths: ['src'], cwd, dry: true });
+      expect(entries.map(({ line, warning }) => [line, warning])).toEqual([
+        [2, undefined],
+        [2, undefined],
+        [3, undefined],
+        [4, undefined],
+        [5, ['global-option-not-read']],
+      ]);
+    });
+
+    it('names no root uiSchema warning on a grid cell or a tuple’s `items` entry', () => {
+      write(
+        'src/App.tsx',
+        [
+          "import Form from '@rjsf/core';",
+          "export const grid = { 'ui:layoutGrid': { 'ui:row': [{ name: 'a', 'ui:rootFieldId': 'x', 'ui:globalOptions': { widget: 'textarea' } }] } };",
+          "export const tuple = { items: [{ 'ui:rootFieldId': 'y', 'ui:globalOptions': { widget: 'textarea' } }] };",
+        ].join('\n'),
+      );
+      const { entries } = run({ paths: ['src'], cwd, dry: true });
+      expect(
+        entries
+          .filter(
+            ({ slug }) => slug === 'ui-root-field-id-removed' || slug === 'ui-global-options-hold-only-global-options',
+          )
+          .map(({ line, warning }) => [line, warning]),
+      ).toEqual([
+        [2, undefined],
+        [2, undefined],
+        [3, undefined],
+        [3, undefined],
+      ]);
+    });
+
     it('is left out where no flag has a warning', () => {
       write('src/App.tsx', V6);
       expect(run({ paths: ['src'], cwd, dry: true })).not.toHaveProperty('runtimeCheck');

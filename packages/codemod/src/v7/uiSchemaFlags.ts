@@ -213,18 +213,30 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
   // The guide's own fix, which a second run finds in place; looked up only for a file with a markdown option
   let importsMarkdownTemplate: boolean | undefined;
   const hasUnread = (object: ObjectExpression) => propertiesOf(object).some(({ key }) => key === undefined);
-  /** The property whose value is the object a property path sits in */
-  const holderOf = (path: ASTPath): ASTPath | undefined => {
+  /** What holds the object a property path sits in, past an `as`, a `satisfies` or parentheses */
+  const outerOf = (path: ASTPath) => {
     let holder = path.parent?.parent as ASTPath | null | undefined;
     while (holder && holder.node !== unwrap(j, holder.node)) {
       holder = holder.parent as ASTPath | null | undefined;
     }
+    return holder ?? undefined;
+  };
+  /** The property whose value is the object a property path sits in */
+  const holderOf = (path: ASTPath): ASTPath | undefined => {
+    const holder = outerOf(path);
     return holder && j.ObjectProperty.check(holder.node) ? holder : undefined;
   };
   /** The key of the property whose value is the object a property path sits in */
   const containerOf = (path: ASTPath) => {
     const holder = holderOf(path);
     return holder && keyOf(j, holder.node);
+  };
+  /** Whether the object a property path sits in may be the Form's root uiSchema, the only one v7 reads `ui:rootFieldId`
+   * and `ui:globalOptions` from: not one under a field's key, nor a grid cell or a tuple's `items` entry in a list
+   */
+  const mayBeRoot = (path: ASTPath) => {
+    const outer = outerOf(path)?.node;
+    return j.ObjectProperty.check(outer) ? keyOf(j, outer) === 'uiSchema' : !j.ArrayExpression.check(outer);
   };
 
   const yearsRangeReachesOut = (node: ASTNode) => {
@@ -361,18 +373,18 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
     return read ? read.value == null || typeof read.value === 'string' : j.TemplateLiteral.check(value);
   };
   /** An option set on a field, by a `ui:` key or in `ui:options` */
-  const fieldOption = (option: string, property: ObjectProperty, container?: string) => {
+  const fieldOption = (option: string, property: ObjectProperty, onRoot = false) => {
     const { value } = property;
     const written = literal(value)?.value;
     switch (option) {
       case 'rootFieldId':
-        // Only the Form reads it, from the root uiSchema's `ui:rootFieldId`; one under a field's key is a field's uiSchema
+        // Only the Form reads it, from the root uiSchema's `ui:rootFieldId`
         at(
           'flagged',
           ROOT_FIELD_ID,
           property,
           'v7 ignores it; pass the Form’s `idPrefix` instead',
-          keyOf(j, property) === 'ui:rootFieldId' && !inCell && (container === undefined || container === 'uiSchema'),
+          keyOf(j, property) === 'ui:rootFieldId' && onRoot,
         );
         break;
       case 'title':
@@ -467,8 +479,8 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
     }
   };
 
-  /** An option set on every field, in the root's `ui:globalOptions` */
-  const globalOption = (option: string, property: ObjectProperty) => {
+  /** An option set on every field, in the root's `ui:globalOptions`; v7 reads, and warns about, only the root's */
+  const globalOption = (option: string, property: ObjectProperty, onRoot: boolean) => {
     if (GLOBAL_OPTIONS.has(option)) {
       return;
     }
@@ -486,9 +498,9 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
         );
       }
     } else if (option === 'definitions' || option === 'globalOptions') {
-      at('flagged', GLOBAL_ONLY, property, `only the root uiSchema’s \`ui:${option}\` sets it`, true);
+      at('flagged', GLOBAL_ONLY, property, `only the root uiSchema’s \`ui:${option}\` sets it`, onRoot);
     } else if (PER_FIELD_OPTIONS.has(option)) {
-      at('flagged', GLOBAL_ONLY, property, `RJSF reads \`${option}\` per field only; set it on each field`, true);
+      at('flagged', GLOBAL_ONLY, property, `RJSF reads \`${option}\` per field only; set it on each field`, onRoot);
     } else if (theme === 'mantine') {
       const note = `a global option no longer reaches the Mantine components as a prop; a key your own components read needs the Form’s \`globalUiOptionsKeys\` (${CUSTOM_GLOBALS})`;
       // A key may be one your own components read, which a Form in another file may already declare
@@ -565,7 +577,7 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
     const container = containerOf(path);
     if (container === 'ui:globalOptions') {
       anyOption(key, node);
-      globalOption(key, node);
+      globalOption(key, node, mayBeRoot(holderOf(path) as ASTPath));
       // The two field checks a global option reaches every field with
       if (key === 'chakra' || key === 'label') {
         fieldOption(key, node);
@@ -579,7 +591,7 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
     if (container === 'ui:options' || key.startsWith('ui:')) {
       const option = container === 'ui:options' ? key : key.slice('ui:'.length);
       anyOption(option, node);
-      fieldOption(option, node, container);
+      fieldOption(option, node, mayBeRoot(path));
     }
     // `ui:field` on the uiSchema, or `field` in its `ui:options`, which the move makes one where no `ui:field` is beside
     // it; v7 reads only `ui:field`, and of a key written twice JS keeps the last
