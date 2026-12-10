@@ -1,4 +1,4 @@
-import type { ASTPath, CallExpression, ImportDeclaration, ObjectExpression, SwitchCase } from 'jscodeshift';
+import type { ASTPath, CallExpression, ImportDeclaration, ObjectExpression, Program, SwitchCase } from 'jscodeshift';
 
 import { bindingOf, declaratorOf, isBound, isMember, keyOf, nameOf, propertyOf } from './ast.ts';
 import { rangeOf } from './edits.ts';
@@ -29,7 +29,7 @@ const RENAMED: Record<string, [name: string, slug: string, typeArguments?: numbe
   schemaParser: ['getValidationSchemas', PRECOMPILED, [1]],
 };
 
-/** A call's or an instantiation expression's type arguments, which the parser may give under either name */
+/** A call's, an instantiation expression's or a `typeof` query's type arguments, which the parser may give under either name */
 const typeArgumentsOf = (node: unknown) => {
   const { typeParameters, typeArguments } = node as { typeParameters?: unknown; typeArguments?: unknown };
   return (typeParameters ?? typeArguments) as { params: unknown[] } | undefined;
@@ -162,8 +162,9 @@ export const renames: Transform = {
     TEST_IDS,
   ],
   run({ j, root, edits, report, quoted, forms, importsRjsf }) {
-    const declarations = root.find(j.ImportDeclaration).nodes();
     const programPath = root.get('program') as ASTPath;
+    // The file's own imports, not those inside a `declare module` block, which don't reach the file's code
+    const declarations = (programPath.node as Program).body.filter((node) => j.ImportDeclaration.check(node));
     const programScope: unknown = programPath.scope;
     let typeNames: Set<string | undefined> | undefined;
     // ast-types' scope holds no interface, type alias, enum, namespace or type parameter, so those are looked for by name
@@ -333,14 +334,20 @@ export const renames: Transform = {
             const use: unknown = parent?.node;
             const instantiated =
               (j.CallExpression.check(use) && use.callee === node) ||
-              (j.TSInstantiationExpression.check(use) && use.expression === node);
+              (j.TSInstantiationExpression.check(use) && use.expression === node) ||
+              (j.TSTypeQuery.check(use) && use.exprName === node);
             const args = instantiated ? typeArgumentsOf(use) : undefined;
             // Only the dropped ones are removed, so an edit inside a kept one, such as a `typeof`, stays
             const dropped = new Set(args?.params.filter((_, index) => !typeArguments?.includes(index)));
             if (args && dropped.size === args.params.length) {
               edits.replace(args, '');
             } else if (args) {
-              edits.removeItems(args.params, dropped);
+              const lastKept = args.params.findLastIndex((param) => !dropped.has(param));
+              edits.removeItems(args.params.slice(0, lastKept + 1), dropped);
+              // Dropped ones after the last kept go up to the `>`, since a type argument list can't end in a comma
+              if (lastKept < args.params.length - 1) {
+                edits.replace({ start: rangeOf(args.params[lastKept])[1], end: rangeOf(args)[1] - 1 }, '');
+              }
             }
           }
           report({ slug, status: 'fixed', node: specifier });

@@ -47,7 +47,7 @@ describe('renames', () => {
       expect(fix(source).output).toBe(lines("import { hashObject as hash } from '@rjsf/utils';", 'hash(schema);'));
     });
 
-    it('drops the type arguments its replacement doesn’t take, alias or not, called or instantiated', () => {
+    it('drops the type arguments its replacement doesn’t take, alias or not, called, instantiated or in typeof', () => {
       const { output } = fix(
         lines(
           "import { hashForSchema, schemaParser as parse, type RJSFSchema, TranslatableString } from '@rjsf/utils';",
@@ -56,6 +56,8 @@ describe('renames', () => {
           'const n = parse<any>(root);',
           'const p = parse<any, RJSFSchema, any>;',
           'const t = parse<any, TranslatableString.Foo>(root);',
+          'type P = typeof parse<any, RJSFSchema, any>;',
+          'type H = typeof hashForSchema<RJSFSchema>;',
         ),
       );
       expect(output).toBe(
@@ -66,6 +68,28 @@ describe('renames', () => {
           'const n = parse(root);',
           'const p = parse<RJSFSchema>;',
           'const t = parse<typeof TranslatableString.Foo>(root);',
+          'type P = typeof parse<RJSFSchema>;',
+          'type H = typeof hashObject;',
+        ),
+      );
+    });
+
+    it('leaves no trailing comma where the dropped type arguments are one per line', () => {
+      const { output } = fix(
+        lines(
+          "import { schemaParser } from '@rjsf/utils';",
+          'const m = schemaParser<',
+          '  any,',
+          '  RJSFSchema,',
+          '  any',
+          '>(root);',
+        ),
+      );
+      expect(output).toBe(
+        lines(
+          "import { getValidationSchemas } from '@rjsf/utils';",
+          'const m = getValidationSchemas<',
+          '  RJSFSchema>(root);',
         ),
       );
     });
@@ -645,6 +669,40 @@ describe('renames', () => {
         'const ids = RichHelp.TEST_IDS;',
       ),
     );
+  });
+
+  it('adds the MarkdownTemplate import among the file’s own, not a declare module block’s', () => {
+    const { output } = fix(
+      lines(
+        "import { RichHelp, SchemaField } from '@rjsf/core';",
+        'export const id = [RichHelp.TEST_IDS.markdown, SchemaField];',
+        "declare module 'x' {",
+        "  import { Y } from 'y';",
+        '  export const z: Y;',
+        '}',
+      ),
+    );
+    expect(output).toBe(
+      lines(
+        "import { SchemaField } from '@rjsf/core';",
+        "import MarkdownTemplate from '@rjsf/core/markdown';",
+        'export const id = [MarkdownTemplate.TEST_IDS.markdown, SchemaField];',
+        "declare module 'x' {",
+        "  import { Y } from 'y';",
+        '  export const z: Y;',
+        '}',
+      ),
+    );
+  });
+
+  it('leaves an @rjsf/utils import inside a declare module block alone', () => {
+    const source = lines(
+      "declare module 'x' {",
+      "  import { ENUM_KEY } from '@rjsf/utils';",
+      '  export const k: typeof ENUM_KEY;',
+      '}',
+    );
+    expect(fix(source)).toEqual({ output: source, entries: [] });
   });
 
   it('reads RichHelp.TEST_IDS from the MarkdownTemplate the file imports', () => {
