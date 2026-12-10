@@ -958,11 +958,11 @@ describe('getDefaultFormState() reading $ref, branches and extra keys as the for
       ['dependencies', { type: 'object', properties, dependencies: { a: { properties: branchProperties } } }],
       ['oneOf', { type: 'object', properties, oneOf: [{ properties: branchProperties }] }],
     ];
-    // The retrieved field merges the branch's keywords into the property's: a primitive the branch gives wins, while an
-    // object `default` or `const` is merged with the property's key by key, as `retrieveSchema()` merges them
+    // The retrieved field merges the branch's keywords into the property's: a primitive or a `const` the branch gives
+    // wins, while an object `default` is merged with the property's key by key, as `retrieveSchema()` merges them
     it.each(shapes)('is merged from a %s as the branch is merged into the field', (_, schema) => {
       const defaults = defaultsOf(schema);
-      expect(defaults).toEqual({ a: 'x', o: { x: 1, y: 2 }, n: { i: 'bi', j: 'bj' }, k: { c: 1, d: 2 }, p: 'b' });
+      expect(defaults).toEqual({ a: 'x', o: { x: 1, y: 2 }, n: { i: 'bi', j: 'bj' }, k: { d: 2 }, p: 'b' });
       expect(isObject(defaults) && isObject(defaults.n) ? Object.keys(defaults.n) : []).toEqual(['i', 'j']);
     });
     it('renders in the order and with the default the field it is merged into shows', () => {
@@ -975,7 +975,7 @@ describe('getDefaultFormState() reading $ref, branches and extra keys as the for
       };
       expect(Object.keys(propertyOf('n', {}).properties ?? {})).toEqual(['i', 'j']);
       expect(propertyOf('o').default).toEqual({ x: 1, y: 2 });
-      expect(propertyOf('k').const).toEqual({ c: 1, d: 2 });
+      expect(propertyOf('k').const).toEqual({ d: 2 });
       expect(propertyOf('p').const).toBe('b');
     });
   });

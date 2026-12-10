@@ -2607,12 +2607,12 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         enum: ['S', 'M'],
       });
     });
-    it.each<[string, RJSFSchema | boolean]>([
-      ['schema', tupleNumber],
-      ['true', true],
+    it.each<[string, RJSFSchema | boolean, RJSFSchema]>([
+      ['schema', { maxLength: 3 }, { ...tupleString, maxLength: 3 }],
+      ['true', true, tupleString],
     ])(
-      "leaves a then's additionalItems %s past its tuple open where the field's false sits beside no tuple",
-      (_, rest) => {
+      "meets a then's additionalItems %s past its tuple with the field's single items, whose false beside no tuple describes no item (#6020)",
+      (_, rest, expected) => {
         const schema: RJSFSchema = {
           type: 'array',
           items: tupleString,
@@ -2620,7 +2620,13 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           if: true,
           then: { items: [{ title: 'A' }, { title: 'B' }], additionalItems: rest },
         };
-        expect(retrieved(schema, ['x']).additionalItems).toEqual(rest);
+        expect(retrieved(schema, ['x'])).toMatchObject({
+          items: [
+            { ...tupleString, title: 'A' },
+            { ...tupleString, title: 'B' },
+          ],
+          additionalItems: expected,
+        });
       },
     );
     it("keeps the field's additionalItems past its tuple where a then's false sits beside an items that is no tuple", () => {
@@ -2638,11 +2644,6 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         "a then's false beside an items that is no tuple",
         { items: [tupleString], if: true, then: { items: true, additionalItems: false } },
         { items: [tupleString] },
-      ],
-      [
-        "the field's false beside an items that is no tuple",
-        { items: tupleString, additionalItems: false, if: true, then: { items: [{}] } },
-        { items: [{}] },
       ],
       [
         "a then's false beside no items",
@@ -2674,7 +2675,17 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       const p = retrieveProperty(testValidator, retrieved(schema, { p: ['x'] }), 'p', schema, ['x']);
       expect(p).toMatchObject({ items: [tupleString], additionalItems: tupleNumber });
     });
-    it("keeps only a then's additionalItems schema where the field's sits beside an items that is no tuple", () => {
+    it("keeps a field's single items past a then's tuple, where its own false beside no tuple describes no item (#6020)", () => {
+      const schema: RJSFSchema = {
+        type: 'array',
+        items: tupleString,
+        additionalItems: false,
+        if: true,
+        then: { items: [{}] },
+      };
+      expect(retrieved(schema, ['x'])).toMatchObject({ items: [tupleString], additionalItems: tupleString });
+    });
+    it("meets a then's additionalItems schema with the field's single items, whose own beside no tuple describes no item (#6020)", () => {
       const schema: RJSFSchema = {
         type: 'array',
         items: tupleString,
@@ -2682,9 +2693,9 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         if: true,
         then: { items: [{ title: 'A' }], additionalItems: { maximum: 9 } },
       };
-      expect(retrieved(schema, ['x']).additionalItems).toEqual({ maximum: 9 });
+      expect(retrieved(schema, ['x']).additionalItems).toEqual({ ...tupleString, maximum: 9 });
     });
-    it("leaves a then's additionalItems: true past its tuple open where the field's schema sits beside no tuple", () => {
+    it("keeps a field's single items past a then's tuple whose additionalItems is true (#6020)", () => {
       const schema: RJSFSchema = {
         type: 'array',
         items: tupleString,
@@ -2692,7 +2703,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         if: true,
         then: { items: [{ title: 'A' }, { title: 'B' }], additionalItems: true },
       };
-      expect(retrieved(schema, ['x']).additionalItems).toBe(true);
+      expect(retrieved(schema, ['x']).additionalItems).toEqual(tupleString);
     });
     // A custom merge leaves the lists unpaired, while a tuple's positions are met all the same
     it("meets a then's tuple with the field's own position by position under a customMergeAllOf", () => {

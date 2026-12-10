@@ -19,6 +19,7 @@ import {
   ITEMS_KEY,
   ONE_OF_KEY,
   PROPERTIES_KEY,
+  UNEVALUATED_ITEMS_KEY,
   UNEVALUATED_PROPERTIES_KEY,
   REF_KEY,
   THEN_KEY,
@@ -99,6 +100,7 @@ import buildPlan, {
   ownedDepData,
   seedsAt,
   seedsKey,
+  restSeeds,
   tupleSeeds,
   withoutKeys,
 } from './graph/mergePlan.ts';
@@ -2731,23 +2733,6 @@ function foldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   );
 }
 
-/** Returns the seeds of a tuple's position at `index`. Beside a `prefixItems` tuple, a chain whose `items` is one schema
- * beside no `prefixItems` of its own describes every item, so it seeds the position too, as `getRenderedOptionSchema()`
- * meets a list's `items` into each position an option's tuple declares. A draft-07 tuple's positions are seeded only by
- * the chains holding a tuple `items`, see `tupleSeeds()`, though `getRenderedOptionSchema()` meets a list's `items` into
- * them too
- */
-function positionSeeds<S extends StrictRJSFSchema>(view: DefaultsView<S>, index: number): Seed[] {
-  const isPrefixTuple = Array.isArray(view.schema.prefixItems);
-  return view.chains.flatMap((chain) => {
-    const own = { graph: view.graph, chains: [chain] };
-    const declared = (keyword: string): unknown => Reflect.get(chain.get(keyword)?.node.raw ?? {}, keyword);
-    return isPrefixTuple && !Array.isArray(declared('prefixItems')) && isSchemaObject<S>(declared(ITEMS_KEY))
-      ? seedsAt(own, ITEMS_KEY)
-      : tupleSeeds({ ...view, seeds: view.field.seeds }, index, [chain]);
-  });
-}
-
 /** Returns the array item `getInnerSchemaForArrayItem()` picks for `additionalItems` and `idx`: its seeds, the edge it
  * is reached through, and the subschema that function returns for it
  */
@@ -2764,7 +2749,7 @@ function innerItem<S extends StrictRJSFSchema>(
       const item = getItemSchema<S>(schema, idx);
       return typeof item === 'boolean'
         ? { seeds: [], edge: 'item', fallback: emptySchema<S>() }
-        : { seeds: positionSeeds(view, idx), edge: 'tupleItem', fallback: item };
+        : { seeds: tupleSeeds({ ...view, seeds: view.field.seeds }, idx), edge: 'tupleItem', fallback: item };
     }
   } else if (idx < 0 && isSchemaObject<S>(schema.items)) {
     return { seeds: seedsAt(view, ITEMS_KEY), edge: 'item', fallback: schema.items };
@@ -2773,7 +2758,9 @@ function innerItem<S extends StrictRJSFSchema>(
   const restKey = isTupleSchema<S>(schema) ? getRestItemsKeyword<S>(schema) : ADDITIONAL_ITEMS_KEY;
   const rest: unknown = schema[restKey];
   if (additionalItems !== AdditionalItemsHandling.Ignore && isObject(rest)) {
-    return { seeds: seedsAt(view, restKey), edge: 'item', fallback: rest };
+    // Past a tuple, what each declaration says of the items past its own, under whichever keyword it says it
+    const seeds = restKey !== UNEVALUATED_ITEMS_KEY && prefixLength > 0 ? restSeeds(view) : seedsAt(view, restKey);
+    return { seeds, edge: 'item', fallback: rest };
   }
   return { seeds: [], edge: 'item', fallback: emptySchema<S>() };
 }

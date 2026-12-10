@@ -15,7 +15,7 @@ import {
   SCHEMA_KEY,
 } from '../../constants.ts';
 import isObject, { isSchemaObject } from '../../isObject.ts';
-import { DECLARED_ABOVE_KEY, JOINED_SCHEMAS_KEY } from '../../schemaMarkers.ts';
+import { DECLARED_ABOVE_KEY, JOINED_SCHEMAS_KEY, REF_PAIR_KEY } from '../../schemaMarkers.ts';
 import { isSubschemaKeyword, keywordShape, normalizeUri, resolveUri } from '../../schemaUri.ts';
 import type { RJSFSchema, StrictRJSFSchema } from '../../types.ts';
 import { schemaFrom } from './schemaFrom.ts';
@@ -823,6 +823,7 @@ const MARKERS: readonly symbol[] = [
   PINNED_TYPE_FLAG,
   DECLARED_ABOVE_KEY,
   JOINED_SCHEMAS_KEY,
+  REF_PAIR_KEY,
 ];
 
 /** The key of a primitive in a `contentKey()`, apart from a string, which is quoted there to set it apart from these;
