@@ -906,6 +906,24 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               expect(fill(schema, undefined, { p: { k: 'x' } })).toStrictEqual({ p: { k: 'x', other: 'Q' } });
             },
           );
+          it.each([
+            ['an else', otherwise],
+            ['an anyOf option', (branch: RJSFSchema): RJSFSchema => ({ anyOf: [branch] })],
+          ] as [string, Branched][])(
+            "fills a key only %s declares where the data holds a null field's value as undefined, as where it holds the null",
+            (_name, branched) => {
+              const schema: RJSFSchema = {
+                type: 'object',
+                required: ['p'],
+                properties: {
+                  p: { type: 'object', const: { k: 'a' }, properties: { k, n: { type: 'null' } }, ...branched(adds) },
+                },
+              };
+              const filled = { p: { k: 'a', n: null, other: 'O' } };
+              expect(fill(schema, undefined, { p: { k: 'a', n: undefined } })).toStrictEqual(filled);
+              expect(fill(schema, undefined, { p: { k: 'a', n: null } })).toStrictEqual(filled);
+            },
+          );
           it("fills it where the object's ui:initialValue leaves an array item short of a key the const names", () => {
             const schema = withConst(
               {

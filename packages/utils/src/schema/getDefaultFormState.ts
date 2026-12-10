@@ -2103,7 +2103,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
           const optionValue =
             keptValue === startedOption ||
             props.leavesOutObjectConst ||
-            deepEqualsUndefinedAsMissing(objectConst, keptValue)
+            deepEqualsUndefinedAsMissing(objectConst, withNullFills(keptValue, rawFormData, props.nullFills))
               ? keptValue
               : startedOption;
           // Data the field takes is its own even where the option it renders through holds none of it, as an option with
@@ -3612,7 +3612,11 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
       !props.leavesOutObjectConst &&
       !deepEqualsUndefinedAsMissing(
         comparedConst,
-        Object.fromEntries(Object.entries(computed).filter(([key]) => !heldBack.has(key))),
+        withNullFills(
+          Object.fromEntries(Object.entries(computed).filter(([key]) => !heldBack.has(key))),
+          rawFormData,
+          nullFills,
+        ),
       );
     if (differs) {
       addsHeldBack.forEach((add) => add());
