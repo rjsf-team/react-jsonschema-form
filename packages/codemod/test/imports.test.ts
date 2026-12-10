@@ -197,7 +197,7 @@ describe('imports', () => {
       const all = transformSource("import { IF_KEY } from '@rjsf/utils/lib/constants';\nconst k = IF_KEY;\n", {
         file: 'App.tsx',
       });
-      expect(all.output).toBe("const IF_KEY = 'if';\nconst k = IF_KEY;\n");
+      expect(all.output).toBe("const IF_KEY = 'if';\nexport {};\nconst k = IF_KEY;\n");
       expect(fix("import { IF_KEY, Unknown } from '@rjsf/utils/lib/constants';\n").entries).toEqual([
         'flagged deep-imports-removed',
       ]);

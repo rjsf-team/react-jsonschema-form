@@ -359,7 +359,9 @@ describe('renames', () => {
       expect(
         fix(lines('/** @jest-environment jsdom */', 'const a = 1;', "import { ENUM_KEY } from '@rjsf/utils';", 'f(a);'))
           .output,
-      ).toBe(lines('/** @jest-environment jsdom */', "const ENUM_KEY = 'enum';", '', 'const a = 1;', 'f(a);'));
+      ).toBe(
+        lines('/** @jest-environment jsdom */', "const ENUM_KEY = 'enum';", 'export {};', '', 'const a = 1;', 'f(a);'),
+      );
     });
 
     it('leaves no blank first line where the import it empties is the first', () => {
@@ -388,7 +390,7 @@ describe('renames', () => {
       );
     });
 
-    it('declares their literal types in a declaration file, which can’t initialize a const', () => {
+    it('declares their v6 types in a declaration file, which can’t initialize a const with an array', () => {
       expect(
         fix(
           lines("import { IF_KEY, DISCRIMINATOR_PATH } from '@rjsf/utils';", 'export type K = typeof IF_KEY;'),
@@ -397,10 +399,22 @@ describe('renames', () => {
       ).toBe(
         lines(
           "declare const IF_KEY: 'if';",
-          "declare const DISCRIMINATOR_PATH: ['discriminator', 'propertyName'];",
+          'declare const DISCRIMINATOR_PATH: string[];',
           'export type K = typeof IF_KEY;',
         ),
       );
+    });
+
+    it('keeps a file a module once its last import goes, so its constants stay its own', () => {
+      expect(fix(lines("import { ENUM_KEY } from '@rjsf/utils';", 'check(ENUM_KEY);'), 'a.test.ts').output).toBe(
+        lines("const ENUM_KEY = 'enum';", 'export {};', 'check(ENUM_KEY);'),
+      );
+    });
+
+    it('keeps a declaration file a module with an export modifier, so its other declarations stay exported', () => {
+      expect(
+        fix(lines("import { IF_KEY } from '@rjsf/utils';", 'interface Foo { k: typeof IF_KEY }'), 'types.d.ts').output,
+      ).toBe(lines("export declare const IF_KEY: 'if';", 'interface Foo { k: typeof IF_KEY }'));
     });
 
     it('keeps a file that augments a module a module once its last import goes', () => {
@@ -409,13 +423,12 @@ describe('renames', () => {
           .output;
       expect(augment("declare module '@rjsf/utils'")).toBe(
         lines(
-          "declare const IF_KEY: 'if';",
-          'export {};',
+          "export declare const IF_KEY: 'if';",
           "declare module '@rjsf/utils' { interface K { k?: typeof IF_KEY } }",
         ),
       );
       expect(augment('declare global')).toBe(
-        lines("declare const IF_KEY: 'if';", 'export {};', 'declare global { interface K { k?: typeof IF_KEY } }'),
+        lines("export declare const IF_KEY: 'if';", 'declare global { interface K { k?: typeof IF_KEY } }'),
       );
       expect(augment('export type T = 1;\ndeclare global')).toBe(
         lines(
@@ -472,6 +485,16 @@ describe('renames', () => {
       ]);
     });
 
+    it('flags one imported in a declare module block', () => {
+      const source = lines(
+        "declare module 'my-forms' {",
+        "  import type { FormState } from '@rjsf/core';",
+        '  export function f(s: FormState): void;',
+        '}',
+      );
+      expect(fix(source, 'types.d.ts')).toEqual({ output: source, entries: ['flagged form-ref-is-a-formref-handle'] });
+    });
+
     it('flags one re-exported, under any name', () => {
       const source = lines(
         "export { shouldRender as sr } from '@rjsf/utils';",
@@ -523,7 +546,7 @@ describe('renames', () => {
       expect(
         fix(lines("import { canExpand } from '@rjsf/utils';", 'const T = ({ registry }) => canExpand<A, B, C>(s);'))
           .output,
-      ).toBe(lines('const T = ({ registry }) => registry.schemaUtils.canExpand(s);'));
+      ).toBe(lines('export {};', 'const T = ({ registry }) => registry.schemaUtils.canExpand(s);'));
     });
 
     it.each([

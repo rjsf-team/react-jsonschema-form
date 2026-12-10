@@ -415,9 +415,12 @@ export const renames: Transform = {
       } else if (CONSTANTS[imported]) {
         const [value, slug] = CONSTANTS[imported];
         changeOf(declaration).removed.add(specifier);
-        // A declaration file can't initialize a `const`, so it declares the constant's literal type
+        const text = value(quoted);
+        // A declaration file can't initialize a `const` with an array, so it declares the type v6 gave it
         declared.push(
-          isDeclarationFile(file) ? `declare const ${local}: ${value(quoted)};` : `const ${local} = ${value(quoted)};`,
+          isDeclarationFile(file)
+            ? `declare const ${local}: ${text.startsWith('[') ? 'string[]' : text};`
+            : `const ${local} = ${text};`,
         );
         report({ slug, status: 'fixed', node: specifier });
       } else if (
@@ -439,14 +442,17 @@ export const renames: Transform = {
         report({ slug: GENERIC_SYMBOL, status: 'fixed', node: specifier });
       }
     }
-    for (const [module, names] of Object.entries(GONE)) {
-      for (const { specifier, imported } of importsFrom(module)) {
-        if (specifier.type === 'ImportSpecifier' && Object.hasOwn(names, imported)) {
-          const [slug, note] = names[imported];
+    // Flagging edits nothing, so an import in a `declare module` block is flagged too
+    root.find(j.ImportDeclaration).forEach(({ node }) => {
+      const module = String(node.source.value);
+      for (const specifier of Object.hasOwn(GONE, module) ? (node.specifiers ?? []) : []) {
+        const imported = importedName(specifier);
+        if (specifier.type === 'ImportSpecifier' && Object.hasOwn(GONE[module], imported)) {
+          const [slug, note] = GONE[module][imported];
           report({ slug, status: 'flagged', node: specifier, note });
         }
       }
-    }
+    });
 
     // A re-export is flagged, not rewritten, since that would change the name the file exports
     root.find(j.ExportNamedDeclaration).forEach(({ node }) => {
@@ -869,17 +875,12 @@ export const renames: Transform = {
         }
       }
       const { body } = programPath.node as { body: unknown[] };
-      // A file left with no import or export is a script, where `declare module` replaces the module it augmented and
-      // `declare global` doesn't compile
+      // A file left with no import or export is a script, where its constants are globals that clash with another
+      // file's, `declare module` replaces the module it augmented and `declare global` doesn't compile
       if (
         emptied.length > 0 &&
         emptied.length === declarations.length &&
         newImports.length === 0 &&
-        body.some(
-          (node) =>
-            j.TSModuleDeclaration.check(node) &&
-            (j.StringLiteral.check(node.id) || (node.id as { name?: unknown }).name === 'global'),
-        ) &&
         !body.some(
           (node) =>
             j.ExportNamedDeclaration.check(node) ||
@@ -888,7 +889,12 @@ export const renames: Transform = {
             j.TSExportAssignment.check(node),
         )
       ) {
-        declared.push('export {};');
+        // In a declaration file `export {}` would stop its other declarations being exported; an `export` modifier doesn't
+        if (isDeclarationFile(file) && declared.length > 0) {
+          declared[0] = `export ${declared[0]}`;
+        } else {
+          declared.push('export {};');
+        }
       }
       const [host, ...rest] = emptied;
       const last = declarations.at(-1);
