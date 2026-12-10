@@ -18,7 +18,7 @@ codemod: imports
 
 Each package now publishes per-file modules and declarations in `lib/` only. The CommonJS build (`dist/index.cjs`), the bundled ESM build (`dist/<name>.esm.js`) and the `./dist` and `./dist/*.cjs` export paths are gone.
 
-Point every alias, mapping and import at the package root:
+Point every alias, mapping and import at the package root. A `dist/<file>.cjs` path was the CommonJS copy of `lib/<file>.js`, so treat it as that deep import:
 
 ```diff codemod
 -import Form from '@rjsf/core/dist/index.cjs';

@@ -162,7 +162,7 @@ Most deep imports name something the package root exports too, so import it from
 +import { getUiOptions } from '@rjsf/utils';
 ```
 
-`@rjsf/core` now exports `GridType`, `Operators`, `LAYOUT_GRID_OPTION`, `LAYOUT_GRID_UI_OPTION` and the `GridProps`, `GridSchemaType`, `LayoutGridSchemaType` and `LayoutGridFieldProps` types, which only `lib/components/fields/LayoutGridField.js` used to export. `@rjsf/utils` now exports `getMatchingPatternProperties()`, which only `lib/schema/retrieveSchema.js` used to export. `Label` from `lib/components/templates/FieldTemplate/Label.js` is exported as `FieldLabel`, see [core's Label is exported as FieldLabel](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/label-is-exported-as-fieldlabel.md).
+`@rjsf/core` now exports `GridType`, `Operators`, `LAYOUT_GRID_OPTION`, `LAYOUT_GRID_UI_OPTION` and the `GridProps`, `GridSchemaType`, `LayoutGridSchemaType` and `LayoutGridFieldProps` types, which only `lib/components/fields/LayoutGridField.js` used to export. `@rjsf/utils` now exports `getMatchingPatternProperties()`, which only `lib/schema/retrieveSchema.js` used to export. `Label` from `lib/components/templates/FieldTemplate/Label.js` is exported as `FieldLabel`, see [core's Label is exported as FieldLabel](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/label-is-exported-as-fieldlabel.md). The root exports some other `@rjsf/core` components under their template or field names: `DescriptionField` as `DescriptionFieldTemplate`, `ErrorList` as `ErrorListTemplate`, `TitleField` as `TitleFieldTemplate`, `UnsupportedField` as `UnsupportedFieldTemplate`, and `AnyOfField` from `lib/components/fields/MultiSchemaField.js` as `MultiSchemaField`.
 
 These have no import path any more:
 
@@ -199,7 +199,7 @@ Every `@rjsf/*` package now ships only per-file ESM in `lib/`, and the `dist/` C
 
 Each package now publishes per-file modules and declarations in `lib/` only. The CommonJS build (`dist/index.cjs`), the bundled ESM build (`dist/<name>.esm.js`) and the `./dist` and `./dist/*.cjs` export paths are gone.
 
-Point every alias, mapping and import at the package root:
+Point every alias, mapping and import at the package root. A `dist/<file>.cjs` path was the CommonJS copy of `lib/<file>.js`, so treat it as that deep import:
 
 ```diff codemod
 -import Form from '@rjsf/core/dist/index.cjs';
