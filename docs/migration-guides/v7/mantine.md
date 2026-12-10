@@ -3759,7 +3759,7 @@ The type checker accepts the call, and it returns the same defaults as before.
 - related: [form-get-registry-is-build-registry](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-get-registry-is-build-registry.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-default-registry-removed.md
 
-The `getDefaultRegistry()` export of `@rjsf/core` is removed. Use `generateTheme()` for the core fields, widgets and templates, a single generator such as `generateFields()`, or import the one component you need.
+The `getDefaultRegistry()` export of `@rjsf/core` is removed. Use `generateTheme()` for the core fields, widgets and templates, or import the one component you need.
 
 #### Detect
 
@@ -3778,14 +3778,14 @@ The `getDefaultRegistry()` export of `@rjsf/core` is removed. Use `generateTheme
 +const { fields, widgets, templates } = generateTheme();
 ```
 
-Use the individual generator for the one dictionary you need:
+For one dictionary, read it from `generateTheme()` the same way:
 
 ```diff codemod
 -import { getDefaultRegistry } from '@rjsf/core';
-+import { generateFields } from '@rjsf/core';
++import { generateTheme } from '@rjsf/core';
 
 -const { StringField } = getDefaultRegistry().fields;
-+const { StringField } = generateFields();
++const { StringField } = generateTheme().fields;
 ```
 
 To reuse a single component, import it directly, as in `import { StringField } from '@rjsf/core'`, so the rest of the core components stay out of your bundle. To build a full registry, see [Form.getRegistry is now the buildRegistry export](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-get-registry-is-build-registry.md).
