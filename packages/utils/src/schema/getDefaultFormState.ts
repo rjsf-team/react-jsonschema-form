@@ -3896,6 +3896,7 @@ function arrayDefaults<T, S extends StrictRJSFSchema, F extends FormContextType>
   };
   const itemProps = (idx: number) => ({
     ancestorConst: getByPath(ancestorConst, idx),
+    constOverOption: props.constOverOption,
     required,
     shouldMergeDefaultsIntoFormData,
     initialDefaultsGenerated,

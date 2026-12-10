@@ -419,6 +419,7 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               { n: { const: { x: 2 } } },
               { n: { type: 'object', properties: { x: { type: 'number' } } } },
             ],
+            ['an item of a tuple', { k: 'a', t: [1] }, { t: { type: 'array', items: [{ const: 2 }] } }],
           ])(
             "takes the const's value for %s over the shown option's own const on every pass",
             (_key, pConst, contra, own) => {

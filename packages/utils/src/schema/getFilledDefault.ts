@@ -32,7 +32,9 @@ import { holdsDependencies } from './schemaKeywords.ts';
  * `anyOf`/`oneOf` it reaches through its `$ref`s and `allOf`, nor does any of the parent's `patternProperties` its name
  * matches, or for an extra key no pattern matches the parent's `additionalProperties` or `unevaluatedProperties`, and
  * the parent's fill wrote it. So one fill of the root serves every field below it that decides nothing from data, and a
- * field that does is filled by itself, with what its parent's fill hands it.
+ * field that does is filled by itself, with what its parent's fill hands it. `FieldFill` can't yet say that such a
+ * field lies inside the option an object shows under an object `const`, where the fill lets the value that `const`
+ * gives it win over a `const` of its own, so there the field's own `const` still wins here (#6144).
  *
  * @param context - The `SchemaContext` whose `defaultFormStateBehavior` the defaults are computed under
  * @param schema - The field's schema, already retrieved
