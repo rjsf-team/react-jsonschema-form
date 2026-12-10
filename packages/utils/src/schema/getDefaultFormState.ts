@@ -1854,10 +1854,17 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // A `ui:initialValue` takes the place of an ancestor's `const` on every pass, as it does of the field's own below, so
   // the defaults beneath it aren't taken back by the `const` once the defaults were generated
   const parentConst = uiInitialValue === undefined ? props.parentConst : undefined;
+  // Nor, while the field holds data its defaults don't replace, is a key the `ui:initialValue` left out filled from
+  // either `const` as its defaults
+  const keepsInitialValue =
+    uiInitialValue !== undefined &&
+    initialDefaultsGenerated &&
+    !defaultsReplace(rawFormData, props.requiredAsRoot === true, defaultFormStateBehavior);
+  const inheritedDefaults = keepsInitialValue && props.parentConst !== undefined ? undefined : parentDefaults;
   // Compute the defaults recursively: give highest priority to deepest nodes unless nestedDefaultsPrecedence is ancestorWins.
   // A value an ancestor's `const` gives the field stands in for inherited defaults that don't reach it, as for a row of
   // an array the data holds once the defaults were generated, whose defaults are read from the row
-  let defaults: unknown = parentDefaults === undefined ? ownValue(parentConst) : parentDefaults;
+  let defaults: unknown = inheritedDefaults === undefined ? ownValue(parentConst) : inheritedDefaults;
   // An ancestor default wins only where the field's type can hold it, so a `null` or `false` one gives way to the own
   // default of a field whose type allows neither. A value an ancestor's `const` gives wins whatever the setting says
   const preferParentDefaults =
@@ -1885,8 +1892,10 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   }
   const leavesOutConst = props.leavesOutObjectConst === true && fieldConst.object !== undefined;
   const constDefault = fieldConst.isDefault && !leavesOutConst;
+  // The inherited defaults the `const` wins over don't take its place beside a `ui:initialValue` either, so the field's
+  // own `default` stands in for it
   if (constDefault) {
-    defaults = ownValue(constSchema[CONST_KEY]);
+    defaults = keepsInitialValue ? undefined : ownValue(constSchema[CONST_KEY]);
   }
   // A value an ancestor's `const` gives that the field's type can't hold is no value of the field, so it gives none of
   // its parts to the field's children
@@ -1951,7 +1960,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
           itemField(view, AdditionalItemsHandling.Fallback, idx),
           {
             includeUndefinedValues,
-            parentDefaults: Array.isArray(parentDefaults) ? parentDefaults[idx] : undefined,
+            parentDefaults: Array.isArray(inheritedDefaults) ? inheritedDefaults[idx] : undefined,
             ancestorConst: getByPath(ancestorConst, idx),
             rawFormData: Array.isArray(rawFormData) ? rawFormData[idx] : undefined,
             required,
@@ -2168,7 +2177,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   );
   // A tuple built from its items' own defaults hands them only what it inherited, as it folded them with, so what they
   // compute for themselves isn't read as a default an ancestor gave them
-  props.onHandDown?.(isTupleBuilt ? parentDefaults : defaults, givenConst);
+  props.onHandDown?.(isTupleBuilt ? inheritedDefaults : defaults, givenConst);
   const defaultBasedOnSchemaType = typeDefaults<T, S, F>(
     context,
     view,
@@ -3181,7 +3190,15 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     comparedConst === undefined ? undefined : getUiOptions<T, S, F>(uiSchema).initialValue;
   const readsInitialValue = closingConst && ownInitialValue !== undefined;
   const constDefaults =
-    closingConst && isObject(defaults) && !(readsInitialValue && initialDefaultsGenerated) ? defaults : undefined;
+    closingConst &&
+    isObject(defaults) &&
+    !(
+      readsInitialValue &&
+      initialDefaultsGenerated &&
+      !defaultsReplace(rawFormData, props.requiredAsRoot === true, defaultFormStateBehavior)
+    )
+      ? defaults
+      : undefined;
   // Where the `const` closes the object, nothing else seeds an extra key: `additionalProperties` is falsy there
   const closingKeys =
     closingConst && constDefaults
