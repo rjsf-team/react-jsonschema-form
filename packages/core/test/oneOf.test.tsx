@@ -6727,9 +6727,9 @@ describe.each(['oneOf', 'anyOf'] as const)('an %s option switch the form takes',
         filled: { b: 1, c: 'd' },
       },
       {
-        declares: 'beside a required boolean it leaves',
+        declares: "beside a required boolean it doesn't name",
         option: { properties: { c: { type: 'boolean' } }, required: ['c'], const: { b: 1 } },
-        filled: { b: 1, c: false },
+        filled: { b: 1 },
       },
       {
         declares: 'closing the object',

@@ -108,13 +108,13 @@ function inFormContext(j: JSCodeshift, property: ASTPath): boolean {
 }
 
 /** A JSX attribute by name, ignoring spreads */
-function attributeOf(opening: JSXOpeningElement, name: string): JSXAttribute | undefined {
+export function attributeOf(opening: JSXOpeningElement, name: string): JSXAttribute | undefined {
   return opening.attributes?.find(
     (attribute): attribute is JSXAttribute => attribute.type === 'JSXAttribute' && attribute.name.name === name,
   );
 }
 
-const hasSpread = (opening: JSXOpeningElement) =>
+export const hasSpread = (opening: JSXOpeningElement) =>
   opening.attributes?.some((attribute) => attribute.type === 'JSXSpreadAttribute') ?? false;
 
 /** Whether an expression can only give a string or `undefined`, which v7 reads as it is */

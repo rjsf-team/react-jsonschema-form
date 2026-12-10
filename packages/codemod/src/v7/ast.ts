@@ -1,4 +1,4 @@
-import type { ASTNode, ASTPath, Collection, JSCodeshift } from 'jscodeshift';
+import type { ASTNode, ASTPath, Collection, JSCodeshift, TSTypeReference } from 'jscodeshift';
 
 import { rangeOf } from './edits.ts';
 
@@ -17,6 +17,10 @@ export function keyOf(j: JSCodeshift, property: unknown): string | undefined {
   }
   return !computed && j.Identifier.check(key) ? key.name : undefined;
 }
+
+/** An object key's name, quoted or not, as a registry name such as `'my-widget'` must be */
+export const keyName = (j: JSCodeshift, key: unknown) =>
+  j.StringLiteral.check(key) ? key.value : nameOf(key as { name?: unknown } | undefined);
 
 /** An object literal's properties with their keys as `keyOf` reads them */
 export const propertiesOf = (j: JSCodeshift, object: { properties: readonly unknown[] }) =>
@@ -145,4 +149,71 @@ export function bindingOf(j: JSCodeshift, path: ASTPath, name: string): ASTPath 
     return start <= at && at < end ? binding : undefined;
   }
   return binding;
+}
+
+/** The function, class or variable `name` declares where `at` is; none for a parameter, whose value is anything */
+export function declarationOf(j: JSCodeshift, at: ASTPath, name: string): ASTPath | undefined {
+  const binding = bindingOf(j, at, name);
+  const declared = binding?.parent as ASTPath | undefined;
+  return (declared?.node as { id?: unknown } | undefined)?.id === binding?.node ? declared : undefined;
+}
+
+/** The type references a type annotation is or holds */
+export const typeReferences = (j: JSCodeshift, node: unknown): TSTypeReference[] =>
+  node
+    ? [
+        ...(j.TSTypeReference.check(node) ? [node] : []),
+        ...j(node as ASTNode)
+          .find(j.TSTypeReference)
+          .nodes(),
+      ]
+    : [];
+
+/** The places a call's result is read: the call itself, or each read of the `const` or `let` it is stored in */
+export function usesOf(j: JSCodeshift, call: ASTPath): ASTPath[] {
+  // `retrieveSchema(…) as RJSFSchema` is read as the call
+  let at = call;
+  while (at.parent && unwrap(j, at.parent.node) !== at.parent.node) {
+    at = at.parent as ASTPath;
+  }
+  const declarator: unknown = at.parent?.node;
+  if (!(j.VariableDeclarator.check(declarator) && declarator.init === at.node && j.Identifier.check(declarator.id))) {
+    return [at];
+  }
+  const { name } = declarator.id;
+  const { id } = declarator;
+  return j(call.scope?.path as ASTPath)
+    .find(j.Identifier, { name })
+    .filter((path) => path.node !== id && bindingOf(j, path, name)?.node === id)
+    .filter((path) => !(isMember(j, path.parent?.node) && path.parent.node.property === path.node))
+    .filter((path) => !(j.JSXAttribute.check(path.parent?.node) && path.parent.node.name === path.node))
+    .paths();
+}
+
+/**
+ * The references to a declared name in the scope that declares it, and with `orUnresolved` those `bindingOf` can't
+ * resolve, which may be it
+ */
+export function referencesOf(j: JSCodeshift, binding: ASTPath, orUnresolved = false): ASTPath[] {
+  const { name } = binding.node as { name: string };
+  const scope = (binding.scope as { path?: ASTPath } | null)?.path;
+  return scope
+    ? j(scope)
+        .find(j.Identifier, { name })
+        .filter((path) => {
+          const found = bindingOf(j, path, name);
+          return path.node !== binding.node && (found ? found.node === binding.node : orUnresolved);
+        })
+        .filter(
+          (path) =>
+            !(isMember(j, path.parent?.node) && path.parent.node.property === path.node && !path.parent.node.computed),
+        )
+        .filter(
+          (path) =>
+            !(j.ObjectProperty.check(path.parent?.node) && path.parent.node.key === path.node && path.name === 'key'),
+        )
+        // `x={x}`: ast-types matches the attribute's name as an `Identifier` too
+        .filter((path) => !(j.JSXAttribute.check(path.parent?.node) && path.parent.node.name === path.node))
+        .paths()
+    : [];
 }

@@ -344,6 +344,7 @@ export default function App() {
 Optional enumerated flag controlling how const values are merged into the form data as defaults when dealing with undefined values.
 Unless the flag is `never`, a `const` wins over a `default` at any depth: an object `const` gives each key it names its value, over the key's own `default` and the `default` of any field between them, whatever `nestedDefaultsPrecedence` says.
 The one exception is a field whose `type` can't hold the value the `const` gives it, such as `"x"` for a `number`: that field keeps its own `default`. Form data still wins over a `const`.
+A key an object `const` doesn't name starts without its `default`, the `null` of a key whose type is `null` or the `false`, empty object or `minItems` items of a required boolean, object or array key, since the `const` rejects the object with it, unless the form data or a `ui:initialValue` on the object itself holds it, or the object already differs from the `const`. See [the upgrade guide](../migration-guides/v7/object-const-leaves-out-keys-it-doesnt-name.md).
 A field whose value a `const` gives, its own `const` or an ancestor's object `const` at any depth, is set whether or not it is required, whatever [`emptyObjectFields`](#emptyobjectfields) says.
 That flag still decides whether an object around it whose value no `const` gives is added: for instance, if `populateRequiredDefaults` is set, a `const` inside an object that isn't required is not set.
 

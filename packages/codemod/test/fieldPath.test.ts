@@ -31,6 +31,16 @@ describe('field-path', () => {
         `${utils('FieldProps')}const F = (props: FieldProps) => props.onChange(1, props.fieldPath, undefined, props.id);\n`,
       ],
       [
+        'a parameter typed through a namespace import',
+        `import * as U from '@rjsf/utils';\nfunction F({ fieldPathId }: U.FieldProps) {\n  return <input id={fieldPathId.$id} />;\n}\n`,
+        `import * as U from '@rjsf/utils';\nfunction F({ id }: U.FieldProps) {\n  return <input id={id} />;\n}\n`,
+      ],
+      [
+        'a parameter typed from a deep path',
+        `import type { FieldProps } from '@rjsf/utils/lib/types';\nfunction F({ fieldPathId }: FieldProps) {\n  return <input id={fieldPathId.$id} />;\n}\n`,
+        `import type { FieldProps } from '@rjsf/utils/lib/types';\nfunction F({ id }: FieldProps) {\n  return <input id={id} />;\n}\n`,
+      ],
+      [
         'a variable typed Field',
         `${utils('Field')}const F: Field = ({ fieldPathId }) => <i>{fieldPathId.path.join('.')}</i>;\n`,
         `${utils('Field', 'fieldPathToList')}const F: Field = ({ fieldPath }) => <i>{fieldPathToList(fieldPath).join('.')}</i>;\n`,
