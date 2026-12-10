@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 interface PickerFocusProps {
   id: string;
@@ -19,8 +19,15 @@ export default function usePickerFocus({ id, value, onFocus, onBlur }: PickerFoc
   const boundaryRef = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const focused = useRef(false);
+  const latestValue = useRef(value);
   const closeGeneration = useRef(0);
   const closedCheck = useRef<(() => void) | null>(null);
+
+  // A change and popup close can share a render; delayed blur reports the committed Form value
+  useLayoutEffect(() => {
+    latestValue.current = value;
+  }, [value]);
+
   const handleFocus = () => {
     if (!focused.current) {
       closeGeneration.current += 1;
@@ -37,7 +44,7 @@ export default function usePickerFocus({ id, value, onFocus, onBlur }: PickerFoc
       return;
     }
     focused.current = false;
-    onBlur(id, value);
+    onBlur(id, latestValue.current);
   };
   const handleBlur = () => {
     // Wait for focus to settle across the field and the portalled popup

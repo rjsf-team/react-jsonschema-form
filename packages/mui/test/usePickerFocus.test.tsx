@@ -36,20 +36,31 @@ describe('picker close lifecycle', () => {
     vi.useRealTimers();
   });
 
-  it('reports the close-time value once when removal produces no blur event', () => {
-    const view = render(<Boundary />);
-    act(() => screen.getByText('Calendar').focus());
-    act(() => focusRef.current!.handleClose());
-    view.rerender(<Boundary value='reset' popup={false} />);
-    act(() => {
-      focusRef.current!.handleExited();
-      vi.runAllTimers();
-    });
-    expect(onBlur).toHaveBeenCalledExactlyOnceWith('date', 'saved');
-    act(() => screen.getByRole('textbox').focus());
-    expect(onFocus).toHaveBeenLastCalledWith('date', 'reset');
-    expect(onFocus).toHaveBeenCalledTimes(2);
-  });
+  it.each(['close', 'blur then close', 'close then blur'] as const)(
+    'reports the latest committed value once after %s',
+    (order) => {
+      const view = render(<Boundary />);
+      act(() => screen.getByText('Calendar').focus());
+      act(() => {
+        if (order === 'blur then close') {
+          focusRef.current!.handleBlur();
+        }
+        focusRef.current!.handleClose();
+        if (order === 'close then blur') {
+          focusRef.current!.handleBlur();
+        }
+      });
+      view.rerender(<Boundary value='reset' popup={false} />);
+      act(() => {
+        focusRef.current!.handleExited();
+        vi.runAllTimers();
+      });
+      expect(onBlur).toHaveBeenCalledExactlyOnceWith('date', 'reset');
+      act(() => screen.getByRole('textbox').focus());
+      expect(onFocus).toHaveBeenLastCalledWith('date', 'reset');
+      expect(onFocus).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it('leaves a reopened popup to its own focus events', () => {
     const view = render(<Boundary />);

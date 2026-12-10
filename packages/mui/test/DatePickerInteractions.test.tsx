@@ -327,7 +327,7 @@ describe.each(['date', 'date-time'] as const)('mobile date picker interactions: 
         await user.click(outside);
       }
       await waitFor(() =>
-        expect(onBlur).toHaveBeenCalledExactlyOnceWith('root_departure', when === 'before' ? resetValue : initial),
+        expect(onBlur).toHaveBeenCalledExactlyOnceWith('root_departure', when === 'inside' ? initial : resetValue),
       );
       expect(formRef.current!.getFormData()).toEqual({ departure: resetValue });
     });
@@ -366,7 +366,7 @@ describe.each(['date', 'date-time'] as const)('mobile date picker interactions: 
 describe.each([
   ['Dayjs', AdapterDayjs],
   ['date-fns', AdapterDateFns],
-] as const)('desktop cancellation after external changes: %s', (_name, dateAdapter) => {
+] as const)('desktop date picker interactions: %s', (_name, dateAdapter) => {
   pinTimeZone('UTC');
   const initial = '2026-04-15T12:00:30.125Z';
   const resetValue = '2026-04-17T12:00:30.125Z';
@@ -387,6 +387,50 @@ describe.each([
     ),
   );
   afterEach(() => vi.unstubAllGlobals());
+
+  it('reports the saved date on blur when the application disables the field after selection', async () => {
+    const user = userEvent.setup();
+    const formRef = createRef<FormRef<Data>>();
+    const onChange = vi.fn();
+    const onBlur = vi.fn();
+    const dateSchema: RJSFSchema = {
+      type: 'object',
+      properties: { departure: { type: 'string', format: 'date' } },
+    };
+    function Parent() {
+      const [formData, setFormData] = useState<Data>({ departure: '2026-04-15' });
+      const [disabled, setDisabled] = useState(false);
+      return (
+        <LocalizationProvider<string | Locale> dateAdapter={dateAdapter}>
+          <Form<Data>
+            ref={formRef}
+            schema={dateSchema}
+            validator={validator}
+            widgets={widgets}
+            formData={formData}
+            uiSchema={{ departure: { 'ui:disabled': disabled } }}
+            onChange={(event) => {
+              setFormData(event.formData);
+              setDisabled(true);
+              onChange(event.formData.departure);
+            }}
+            onBlur={(id, value) => {
+              onBlur(id, value, formRef.current!.getFormData().departure);
+            }}
+          />
+        </LocalizationProvider>
+      );
+    }
+    render(<Parent />);
+    await user.click(screen.getByRole('spinbutton', { name: /^day$/i }));
+    await user.click(screen.getByRole('button', { name: /choose date/i }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('gridcell', { name: /^16$/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(onBlur).toHaveBeenCalledExactlyOnceWith('root_departure', '2026-04-16', '2026-04-16'));
+    expect(formRef.current!.getFormData()).toEqual({ departure: '2026-04-16' });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('2026-04-16');
+    expect(screen.getByRole('button', { name: /choose date/i })).toBeDisabled();
+  });
 
   it.each(['reset', 'parent', 'field-then-reset'] as const)('does not undo a closed %s on Cancel', async (source) => {
     const user = userEvent.setup();
