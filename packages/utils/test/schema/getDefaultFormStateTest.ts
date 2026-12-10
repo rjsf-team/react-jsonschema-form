@@ -685,23 +685,26 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             ).toStrictEqual(first);
           },
         );
-        it("fills it on the first pass where the object's ui:initialValue leaves out a key the const names whose property's own const is an ajv $data reference", () => {
-          const schema: RJSFSchema = {
-            type: 'object',
-            required: ['p'],
-            properties: {
-              p: {
-                ...field(otherwise),
-                properties: { k: { type: 'string' }, z: { type: 'number', const: { $data: '1/k' } } as RJSFSchema },
-                const: { k: 'a', z: 1 },
+        it.each<[string, Branched, GenericObjectType]>([
+          ['an else', otherwise, { k: 'a', other: 'O' }],
+          ['no branch', () => ({}), { k: 'a' }],
+        ])(
+          "fills it on the first pass, and the const's value for the key on none, where the object's ui:initialValue leaves out a key the const names whose property's own const is an ajv $data reference, beside %s (#6132)",
+          (_name, branched, p) => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              required: ['p'],
+              properties: {
+                p: {
+                  ...field(branched),
+                  properties: { k: { type: 'string' }, z: { type: 'number', const: { $data: '1/k' } } as RJSFSchema },
+                  const: { k: 'a', z: 1 },
+                },
               },
-            },
-          };
-          const uiSchema: UiSchema = { p: { 'ui:initialValue': { k: 'a' } } };
-          expect(getDefaultFormState({ validator: testValidator }, { schema, uiSchema })).toStrictEqual({
-            p: { k: 'a', other: 'O' },
-          });
-        });
+            };
+            expect(twoPasses(schema, { p: { 'ui:initialValue': { k: 'a' } } })).toStrictEqual([{ p }, { p }]);
+          },
+        );
         it.each<[string, RJSFSchema]>([
           ['a closed', {}],
           ['an open', { additionalProperties: true }],
@@ -911,11 +914,18 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               expect(twoPasses(schema, { arr: { 'ui:initialValue': [{ k: 'b' }] } })).toStrictEqual([differs, differs]);
             },
           );
-          it("leaves it out on every pass under an ancestor's const beside an empty ui:initialValue on the field", () => {
-            const [first, next] = twoPasses(ancestorConst(otherwise), { p: { 'ui:initialValue': {} } });
-            expect(first).not.toHaveProperty('p.other');
-            expect(next).not.toHaveProperty('p.other');
-          });
+          it.each<[string, Branched]>([
+            ['an else', otherwise],
+            ['no branch', () => ({})],
+          ])(
+            "leaves it out on every pass, and the keys the const names the field's empty ui:initialValue leaves out, under an ancestor's const beside %s (#6133)",
+            (_name, branched) => {
+              expect(twoPasses(ancestorConst(branched), { p: { 'ui:initialValue': {} } })).toStrictEqual([
+                { p: {} },
+                { p: {} },
+              ]);
+            },
+          );
           it('keeps it as undefined where the data holds it so, as any key', () => {
             expect(fill(ownConst(otherwise), undefined, { p: { k: 'a', other: undefined } })).toStrictEqual({
               p: { k: 'a', other: undefined },
