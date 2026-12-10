@@ -235,7 +235,8 @@ function extraErrors({ edits, report }: TransformContext, opening: JSXOpeningEle
     if (hasSpread(opening)) {
       const note =
         'a spread may set `extraErrorsBlockSubmit`; v7 blocks submit on `extraErrors` unless `extraErrorsAreWarnings`';
-      report({ slug: EXTRA_ERRORS, status: 'flagged', line, note, warns: true });
+      // No warning: one fires only if the spread does carry it, and a spread without it is the change this flags
+      report({ slug: EXTRA_ERRORS, status: 'flagged', line, note });
     } else {
       edits.insertSiblingAfter(passed, 'extraErrorsAreWarnings');
       const note = '`extraErrors` now block submit by default; `extraErrorsAreWarnings` keeps v6’s behaviour';
