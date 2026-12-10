@@ -518,10 +518,7 @@ function fillsKeyByKey<S extends StrictRJSFSchema>(layers: readonly S[], isItem:
 }
 
 /** The values a field offers: its `enum`, or the constants of options that are all constants */
-function offeredValues<S extends StrictRJSFSchema>(
-  layers: readonly S[],
-  type: StrictRJSFSchema['type'],
-): unknown[] | undefined {
+function offeredValues<S extends StrictRJSFSchema>(layers: readonly S[]): unknown[] | undefined {
   const enumValues = keywordOf(layers, 'enum');
   if (Array.isArray(enumValues) && enumValues.length > 0) {
     const values: unknown[] = enumValues;
@@ -529,11 +526,7 @@ function offeredValues<S extends StrictRJSFSchema>(
   }
   const last = layers[layers.length - 1];
   const options = last && getXxxOfOptions<S>(last)?.options;
-  // A dynamic option can accept values outside the literal choices.
-  if (
-    !isConstantOptionList<S>(options) ||
-    options.some((option) => constIsAjvDataReference({ const: option.const, type: option.type ?? type }))
-  ) {
+  if (!isConstantOptionList<S>(options)) {
     return undefined;
   }
   return options.map((option) => toConstant<S>(option));
@@ -546,7 +539,7 @@ function constraintsOf<S extends StrictRJSFSchema>(layers: readonly S[], declare
   return {
     type: typeOf(layers),
     const: constIsAjvDataReference({ const: constant, type }) ? undefined : constant,
-    values: offeredValues(layers, type),
+    values: offeredValues(layers),
     maxItems: keywordOf(layers, 'maxItems'),
     declaredDefault,
   };

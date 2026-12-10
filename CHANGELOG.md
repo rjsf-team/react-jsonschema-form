@@ -62,7 +62,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 ## @rjsf/react-bootstrap
 
 - Add `showCollapseButton` support to array items, keeping each item's heading and buttons aligned as it opens and closes ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
-- Fix `Form` clearing a field when a conditional activates an Ajv `$data` reference in its `const` or in a `oneOf` or `anyOf` option, including for fields that infer their type from the data ([#6126](https://github.com/rjsf-team/react-jsonschema-form/pull/6126))
+- Fix `Form` clearing a field when a conditional activates an Ajv `$data` reference as its `const`, including on a field that declares no `type` ([#6126](https://github.com/rjsf-team/react-jsonschema-form/pull/6126))
 
 ## @rjsf/utils
 
