@@ -1,6 +1,6 @@
 import type { ASTPath, ExportAllDeclaration, ExportNamedDeclaration, ImportDeclaration, Program } from 'jscodeshift';
 
-import { isBound, isMember, nameOf, propertyOf } from './ast.ts';
+import { isBound, isMember, nameOf, propertyOf, referencesOf } from './ast.ts';
 import { addNamedImport } from './importEdits.ts';
 import type { Transform } from './types.ts';
 import { V6_LAYOUT } from './v6Layout.ts';
@@ -121,16 +121,24 @@ function slugOfPath(path: string): string | undefined {
   return deep[2] === 'dist' ? DIST : DEEP;
 }
 
-/** The note for a path that is flagged as written: a per-file `dist/` build is its deep import, not the package */
-function pathNote(path: string, slug: string) {
+/**
+ * The entry and note for a path that is flagged as written: a `compileSchemaValidators` build its package publishes as
+ * a subpath goes under that entry, and a per-file `dist/` build is its deep import, not the package
+ */
+function pathReport(path: string, slug: string): [slug: string, note: string] {
   const deep = slug === DIST || slug === DEEP ? DEEP_PATH.exec(path) : null;
   const libPath = deep ? libPathOf(deep[2], deep[3] ?? '') : '';
-  if (libPath === 'compileSchemaValidators') {
-    return `point it at the \`${deep?.[1]}/compileSchemaValidators\` subpath; ${slug === DIST ? 'v7 publishes no `dist/` build' : NOTES[DEEP]}`;
+  const subpath = `${deep?.[1]}/compileSchemaValidators`;
+  if (deep && libPath === 'compileSchemaValidators' && V6_LAYOUT[deep[1]]?.modules[subpath]) {
+    return [
+      COMPILE,
+      `point it at the \`${subpath}\` subpath; ${slug === DIST ? 'v7 publishes no `dist/` build' : NOTES[DEEP]}`,
+    ];
   }
-  return libPath && slug === DIST
-    ? `it is v6’s build of \`lib/${libPath}.js\`, a deep import; ${NOTES[DEEP]}`
-    : NOTES[slug];
+  return [
+    slug,
+    libPath && slug === DIST ? `it is v6’s build of \`lib/${libPath}.js\`, a deep import; ${NOTES[DEEP]}` : NOTES[slug],
+  ];
 }
 
 const NOTES: Record<string, string> = {
@@ -263,6 +271,31 @@ export const imports: Transform = {
       return undefined;
     };
 
+    /** The local name a theme's dictionary has here, from its root or from a deep path this transform rewrites to it */
+    const dictionaryLocal = (pkg: string, object: string) =>
+      importedLocal(pkg, object) ??
+      rootImports
+        .filter((declaration) => declaration.importKind !== 'type')
+        .flatMap((declaration) => {
+          const deep = DEEP_PATH.exec(String(declaration.source.value));
+          const path = deep?.[1] === pkg ? libPathOf(deep[2], deep[3] ?? '') : undefined;
+          return path === undefined
+            ? []
+            : (declaration.specifiers ?? []).filter((specifier) => {
+                if ((specifier as { importKind?: string }).importKind === 'type') {
+                  return false;
+                }
+                const imported = specifier.type === 'ImportSpecifier' ? nameOf(specifier.imported) : undefined;
+                const name =
+                  specifier.type === 'ImportDefaultSpecifier' || imported === 'default'
+                    ? V6_LAYOUT[pkg]?.defaults?.[path]
+                    : imported;
+                const target = targetOf(pkg, path, name);
+                return target && 'module' in target && target.module === pkg && target.name === object;
+              });
+        })
+        .map((specifier) => nameOf(specifier.local))[0];
+
     const want = (module: string, imported: string, local: string, typeOnly: boolean, from: ImportDeclaration) => {
       const { host, entries } = wanted.get(module) ?? { host: from, entries: [] };
       if (!entries.some((entry) => entry.imported === imported && entry.local === local)) {
@@ -319,7 +352,7 @@ export const imports: Transform = {
       const taken = groups.find(
         ({ object }) =>
           typeImported(pkg, object) ||
-          (!importedLocal(pkg, object) &&
+          (!dictionaryLocal(pkg, object) &&
             (isBound(program, object) || declaresType(object) || (claimed.get(object) ?? pkg) !== pkg)),
       );
       if (taken) {
@@ -373,13 +406,13 @@ export const imports: Transform = {
         if (target && 'module' in target) {
           want(target.module, target.name, local, typeOnly(specifier), declaration);
         } else if (target) {
-          const object = importedLocal(pkg, target.object) ?? target.object;
+          const object = dictionaryLocal(pkg, target.object) ?? target.object;
           const reader = `${object}${target.member}`;
           destructures.set(reader, [
             ...(destructures.get(reader) ?? []),
             target.key === local ? local : `${target.key}: ${local}`,
           ]);
-          if (!importedLocal(pkg, target.object)) {
+          if (!dictionaryLocal(pkg, target.object)) {
             claimed.set(target.object, pkg);
             want(pkg, target.object, target.object, false, declaration);
           }
@@ -397,19 +430,37 @@ export const imports: Transform = {
     function deepExport(declaration: ExportNamedDeclaration, pkg: string, path: string, slug: string) {
       const lines = new Map<string, string[]>();
       const targets: Target[] = [];
-      for (const specifier of declaration.specifiers ?? []) {
+      const specifiers = (declaration.specifiers ?? []).map((specifier) => {
         const local = specifier.type === 'ExportSpecifier' ? nameOf(specifier.local) : undefined;
         const exported = specifier.type === 'ExportSpecifier' ? (nameOf(specifier.exported) ?? local) : undefined;
         const name = local === 'default' ? V6_LAYOUT[pkg]?.defaults?.[path] : local;
-        const target = targetOf(pkg, path, name);
+        return { specifier, exported, name, target: targetOf(pkg, path, name) };
+      });
+      // A theme component has no module to re-export it from, so the note writes out each step
+      const keysByDictionary = new Map<string, Set<string>>();
+      const exports: string[] = [];
+      for (const { target, exported } of specifiers) {
         if (target && 'key' in target && exported !== undefined) {
-          flag(
-            declaration,
-            THEME_COMPONENT,
-            `re-export it from the theme's dictionary: \`const { ${target.key} } = ${target.object}${target.member};\` then \`export { ${target.key === exported ? exported : `${target.key} as ${exported}`} };\``,
-          );
-          return;
+          const dictionary = `${target.object}${target.member}`;
+          keysByDictionary.set(dictionary, (keysByDictionary.get(dictionary) ?? new Set()).add(target.key));
+          exports.push(target.key === exported ? exported : `${target.key} as ${exported}`);
         }
+      }
+      if (exports.length > 0) {
+        const objects = new Set([...keysByDictionary.keys()].map((dictionary) => dictionary.split('.')[0]));
+        const steps = [
+          `import { ${[...objects].join(', ')} } from ${quoted(pkg)};`,
+          ...[...keysByDictionary].map(([dictionary, keys]) => `const { ${[...keys].join(', ')} } = ${dictionary};`),
+          `export { ${exports.join(', ')} };`,
+        ];
+        flag(
+          declaration,
+          THEME_COMPONENT,
+          `re-export it from the theme's dictionary: ${steps.map((step) => `\`${step}\``).join(', ')}`,
+        );
+        return;
+      }
+      for (const { specifier, exported, name, target } of specifiers) {
         if (!target || !('module' in target) || exported === undefined) {
           const what =
             specifier.type === 'ExportNamespaceSpecifier' ? 'a namespace re-export' : `\`${exported ?? name}\``;
@@ -492,34 +543,31 @@ export const imports: Transform = {
       return named.length === 1;
     }
 
+    /** The export a namespace use reads: `NS.x`, `NS['x']`, `NS.X` as a type or in `typeof`, or `<NS.X>` */
+    function memberRead(node: unknown, holder: unknown): string | undefined {
+      if (isMember(j, holder) && holder.object === node) {
+        return j.StringLiteral.check(holder.property) ? holder.property.value : propertyOf(j, holder);
+      }
+      if (j.TSQualifiedName.check(holder) && holder.left === node) {
+        return j.Identifier.check(holder.right) ? holder.right.name : undefined;
+      }
+      return j.JSXMemberExpression.check(holder) && holder.object === node ? holder.property.name : undefined;
+    }
+
     /** Moves `getTestRegistry` out of a declaration of `@rjsf/core`'s root, saying whether that rewrote its source */
     function coreRoot(declaration: ImportDeclaration | ExportNamedDeclaration | ExportAllDeclaration) {
       if (j.ImportDeclaration.check(declaration)) {
-        const namespace = (declaration.specifiers ?? []).find(
-          (specifier) => specifier.type === 'ImportNamespaceSpecifier',
-        );
-        const local = nameOf(namespace?.local);
-        // Read off the namespace, or through it handed on: destructured, aliased, spread, passed or re-exported
+        const namespace = root
+          .find(j.ImportNamespaceSpecifier)
+          .filter(({ parent }) => parent?.node === declaration)
+          .paths()[0];
+        const local = nameOf(namespace?.node.local);
+        // Any use but a read of another export may reach `getTestRegistry`: read, cast, passed or handed on
         if (
-          local &&
-          root.find(j.Identifier, { name: local }).some(({ name, parent }) => {
-            const holder: unknown = parent?.node;
-            return (
-              (name === 'object' &&
-                isMember(j, holder) &&
-                (holder.computed || propertyOf(j, holder) === 'getTestRegistry')) ||
-              (name === 'left' &&
-                j.TSQualifiedName.check(holder) &&
-                j.Identifier.check(holder.right) &&
-                holder.right.name === 'getTestRegistry') ||
-              (name === 'init' && j.VariableDeclarator.check(holder)) ||
-              (name === 'right' && j.AssignmentExpression.check(holder)) ||
-              (name === 'argument' && j.SpreadElement.check(holder)) ||
-              (name !== 'callee' && (j.CallExpression.check(holder) || j.NewExpression.check(holder))) ||
-              (name === 'exprName' && j.TSTypeQuery.check(holder)) ||
-              (name === 'declaration' && j.ExportDefaultDeclaration.check(holder)) ||
-              (name === 'local' && j.ExportSpecifier.check(holder))
-            );
+          namespace &&
+          referencesOf(j, namespace.get('local') as ASTPath, true).some(({ node, parent }) => {
+            const read = memberRead(node, parent?.node);
+            return read === undefined || read === 'getTestRegistry';
           })
         ) {
           flag(
@@ -586,7 +634,7 @@ export const imports: Transform = {
         edits.replace(source, sourceText(declaration, subpath));
         report({ slug: COMPILE, status: 'fixed', node: declaration });
       } else if (j.ExportAllDeclaration.check(declaration)) {
-        flag(declaration, slug, pathNote(value, slug));
+        flag(declaration, ...pathReport(value, slug));
       } else if (j.ImportDeclaration.check(declaration)) {
         deepImport(declaration, pkg, libPath, slug);
       } else {
@@ -598,7 +646,7 @@ export const imports: Transform = {
     root.find(j.StringLiteral).forEach(({ node }) => {
       const slug = sources.has(node) ? undefined : slugOfPath(node.value);
       if (slug) {
-        flag(node, slug, pathNote(node.value, slug));
+        flag(node, ...pathReport(node.value, slug));
       }
     });
 

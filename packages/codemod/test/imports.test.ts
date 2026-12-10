@@ -330,6 +330,22 @@ describe('imports', () => {
         entries: ['flagged theme-components-have-no-import-path'],
       });
     });
+
+    it.each([
+      ["import { Widgets } from '@rjsf/mui/lib';", "import { Widgets } from '@rjsf/mui';"],
+      ["import { Widgets as W } from '@rjsf/mui/dist/index.cjs';", "import { Widgets as W } from '@rjsf/mui';"],
+      ["import Widgets from '@rjsf/mui/lib/Widgets';", "import { Widgets } from '@rjsf/mui';"],
+    ])('reads a theme component from a dictionary the file imports through `%s`', (before, after) => {
+      const local = before.includes(' as W ') ? 'W' : 'Widgets';
+      const source = `${before}\nimport Sel from '@rjsf/mui/lib/SelectWidget/SelectWidget';\nuse(Sel, ${local});\n`;
+      expect(fix(source)).toEqual({
+        output: `${after}\n\nconst { SelectWidget: Sel } = ${local};\nuse(Sel, ${local});\n`,
+        entries: [
+          expect.stringMatching(/^fixed (deep-imports-removed|esm-only-packages)$/),
+          'fixed theme-components-have-no-import-path',
+        ],
+      });
+    });
   });
 
   describe('paths v7 doesn’t publish', () => {
@@ -383,14 +399,14 @@ describe('imports', () => {
     });
 
     it('flags a re-export of a theme component under its entry, saying how to re-export it', () => {
-      const source = "export { default as Select } from '@rjsf/mui/lib/SelectWidget/SelectWidget';\n";
+      const source = "export { default as Select, default as Sel } from '@rjsf/mui/lib/SelectWidget/SelectWidget';\n";
       const { output, entries } = transformSource(source, { file: 'App.tsx', only: ['imports'] });
       expect(output).toBe(source);
       expect(entries.map(({ status, slug, note }) => [status, slug, note])).toEqual([
         [
           'flagged',
           'theme-components-have-no-import-path',
-          "re-export it from the theme's dictionary: `const { SelectWidget } = Widgets;` then `export { SelectWidget as Select };`",
+          "re-export it from the theme's dictionary: `import { Widgets } from '@rjsf/mui';`, `const { SelectWidget } = Widgets;`, `export { SelectWidget as Select, SelectWidget as Sel };`",
         ],
       ]);
     });
@@ -421,6 +437,18 @@ describe('imports', () => {
         only: ['imports'],
       }).entries;
       expect(note).toMatch(/^point it at the `@rjsf\/validator-ajv8\/compileSchemaValidators` subpath/);
+    });
+
+    it.each([
+      [
+        "require('@rjsf/validator-ajv8/dist/compileSchemaValidators');",
+        'compile-schema-validators-is-a-subpath',
+        /^point it at the `@rjsf\/validator-ajv8\/compileSchemaValidators` subpath; v7 publishes no `dist\/` build/,
+      ],
+      ["vi.mock('@rjsf/utils/lib/compileSchemaValidators');", 'deep-imports-removed', /^v7 resolves only/],
+    ])('reports `%s` under %s, naming the subpath only where the package publishes it', (source, slug, note) => {
+      const { entries } = transformSource(`${source}\n`, { file: 'App.tsx', only: ['imports'] });
+      expect(entries.map((entry) => [entry.slug, entry.note])).toEqual([[slug, expect.stringMatching(note)]]);
     });
 
     it('leaves the paths v7 publishes alone', () => {
@@ -542,11 +570,33 @@ describe('imports', () => {
       'const all = { ...Core };',
       'use(Core);',
       'type C = typeof Core;',
+      '(Core as any).getTestRegistry({});',
+      'const lib = { Core };',
+      'const f = () => Core;',
+      'const list = [Core];',
+      'const el = <X core={Core} />;',
+      'Core[key]({});',
+      'namespace N {\n  export const Core = 1;\n}\nCore.getTestRegistry();',
+      'const f = () => {\n  if (y) {\n    const Core = 2;\n  }\n  return Core.getTestRegistry();\n};',
     ])('flags a namespace import of @rjsf/core when the file has `%s`', (use) => {
       expect(fix(`import * as Core from '@rjsf/core';\n${use}\n`).entries).toEqual([
         'flagged get-test-registry-moved-to-core-testing',
       ]);
       expect(fix("import * as Core from '@rjsf/core';\ntype P = Core.FormProps;\n").entries).toEqual([]);
+    });
+
+    it('leaves a namespace import of @rjsf/core that reads only other exports, or whose name a parameter takes', () => {
+      const source = [
+        "import * as Core from '@rjsf/core';",
+        'const el = <Core.Form schema={{}} core={1} />;',
+        "Core['SchemaField'];",
+        'const x = { Core: 1 }.Core;',
+        'function f(Core) {',
+        '  return use(Core);',
+        '}',
+        '',
+      ].join('\n');
+      expect(fix(source).entries).toEqual([]);
     });
 
     it('adds it to the file’s @rjsf/core/testing import', () => {

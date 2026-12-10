@@ -189,3 +189,31 @@ export function usesOf(j: JSCodeshift, call: ASTPath): ASTPath[] {
     .filter((path) => !(j.JSXAttribute.check(path.parent?.node) && path.parent.node.name === path.node))
     .paths();
 }
+
+/**
+ * The references to a declared name in the scope that declares it, and with `orUnresolved` those `bindingOf` can't
+ * resolve, which may be it
+ */
+export function referencesOf(j: JSCodeshift, binding: ASTPath, orUnresolved = false): ASTPath[] {
+  const { name } = binding.node as { name: string };
+  const scope = (binding.scope as { path?: ASTPath } | null)?.path;
+  return scope
+    ? j(scope)
+        .find(j.Identifier, { name })
+        .filter((path) => {
+          const found = bindingOf(j, path, name);
+          return path.node !== binding.node && (found ? found.node === binding.node : orUnresolved);
+        })
+        .filter(
+          (path) =>
+            !(isMember(j, path.parent?.node) && path.parent.node.property === path.node && !path.parent.node.computed),
+        )
+        .filter(
+          (path) =>
+            !(j.ObjectProperty.check(path.parent?.node) && path.parent.node.key === path.node && path.name === 'key'),
+        )
+        // `x={x}`: ast-types matches the attribute's name as an `Identifier` too
+        .filter((path) => !(j.JSXAttribute.check(path.parent?.node) && path.parent.node.name === path.node))
+        .paths()
+    : [];
+}
