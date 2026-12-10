@@ -64,7 +64,7 @@ A nested object with `anyOf` or `oneOf` starts in the option the `const`'s value
 }
 ```
 
-Where the form matches no option to the `const`'s value, as where the data holds none of an option's keys, it shows the first option, and a value the `const` names takes the `const`'s value over a `const` anywhere inside that option, nested option lists included, and over one on a property the field declares itself, which renders beside the option. With this schema, the form started as `{ "p": { "k": "b", "q": "Q" } }` and now starts as `{ "p": { "k": "a" } }`, as it already did with the `const` on `p` itself:
+Where the form matches no option to the `const`'s value, as where the data holds none of an option's keys, it shows the first option, and a value the `const` names takes the `const`'s value over a `const` anywhere inside that option, nested option lists included, and over one on a property the field declares itself, which renders beside the option, on every pass, under `constAsDefaults: 'always'` too. So it does over the option `retrieveSchema()` merges into a field beside `dependencies`. A `ui:initialValue` on the field takes the `const`'s place, so the option's own `const`s win over it, as a property's own `const` does. With this schema, the form started as `{ "p": { "k": "b", "q": "Q" } }` and now starts as `{ "p": { "k": "a" } }`, as it already did with the `const` on `p` itself:
 
 ```json
 {
