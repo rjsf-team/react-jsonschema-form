@@ -374,6 +374,63 @@ describe('run()', () => {
       ]);
     });
 
+    it('names a root uiSchema warning on a variable or a branch only where it may be the root', () => {
+      write(
+        'src/App.tsx',
+        [
+          "import Form from '@rjsf/core';",
+          "const fieldUi = { 'ui:rootFieldId': 'a' };",
+          'export const one = { address: fieldUi };',
+          "const cell = { name: 'a', 'ui:rootFieldId': 'b' };",
+          "export const two = { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { 'ui:row': [cell] } };",
+          "export const three = { address: readonly ? { 'ui:rootFieldId': 'c' } : {} };",
+          "const rootUi = { 'ui:rootFieldId': 'd' };",
+          'export const A = () => <Form uiSchema={rootUi} />;',
+          "export const props = { uiSchema: readonly && { 'ui:rootFieldId': 'e' } };",
+          "export const exported = { 'ui:rootFieldId': 'f' };",
+          "const step = { 'ui:rootFieldId': 'g' };",
+          'const steps = [step];',
+          'export const B = () => <Form uiSchema={steps[0]} />;',
+          "const rowCell = { name: 'a', 'ui:rootFieldId': 'h' };",
+          'const row = [rowCell];',
+          "export const four = { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { 'ui:row': row } };",
+        ].join('\n'),
+      );
+      const { entries } = run({ paths: ['src'], cwd, dry: true });
+      expect(
+        entries.filter(({ slug }) => slug === 'ui-root-field-id-removed').map(({ line, warning }) => [line, warning]),
+      ).toEqual([
+        [2, undefined],
+        [4, undefined],
+        [6, undefined],
+        [7, ['ui-root-field-id-removed']],
+        [9, ['ui-root-field-id-removed']],
+        [10, ['ui-root-field-id-removed']],
+        [11, ['ui-root-field-id-removed']],
+        [14, undefined],
+      ]);
+    });
+
+    it('reads the options a `?:` or `&&` may give', () => {
+      write(
+        'src/App.tsx',
+        [
+          "import Form from '@rjsf/core';",
+          "export const uiSchema = { 'ui:globalOptions': readonly ? { widget: 'textarea' } : {} };",
+          "export const field = { address: { 'ui:globalOptions': readonly && { widget: 'textarea' } } };",
+        ].join('\n'),
+      );
+      const { entries } = run({ paths: ['src'], cwd, dry: true });
+      expect(
+        entries
+          .filter(({ slug }) => slug === 'ui-global-options-hold-only-global-options')
+          .map(({ line, warning }) => [line, warning]),
+      ).toEqual([
+        [2, ['global-option-not-read']],
+        [3, undefined],
+      ]);
+    });
+
     it('is left out where no flag has a warning', () => {
       write('src/App.tsx', V6);
       expect(run({ paths: ['src'], cwd, dry: true })).not.toHaveProperty('runtimeCheck');
