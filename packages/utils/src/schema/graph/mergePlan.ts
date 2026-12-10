@@ -40,6 +40,7 @@ import shallowAllOfMerge, {
   mergeBranchPair,
   ANNOTATION_KEYS,
   closeOver,
+  isRefPair,
   mergedPair,
   mergeOptionLists,
   markedAs,
@@ -1061,6 +1062,21 @@ function holdsNoValue({ types, listed }: DeclaredTypes): boolean {
   return listed === true || types?.some((type) => type === 'object' || type === 'array') === false;
 }
 
+/** Returns `seed`, or where its node is the `allOf` of a branch's subschema and the field's that `mergeBranchPair()`
+ * built, see `isRefPair()`, the seeds of the two: the branch's scoped as a branch merged over the field's, as the seeds
+ * of a field reached through the schemas declaring both are, so the pair is met the same way however it is reached
+ */
+function pairedSeeds<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, seed: Seed): Seed[] {
+  const node = graph.node(seed.node);
+  const [branch, own] = node.kind === 'schema' && isRefPair(node.raw) ? graph.subschemas(seed.node, ALL_OF_KEY) : [];
+  return own === undefined
+    ? [seed]
+    : [
+        { ...seed, node: own[1] },
+        { ...seed, node: branch[1], scope: [...(seed.scope ?? []), `b${seed.node}`] },
+      ];
+}
+
 /** No `type` declared, which the `type`s of a field's seeds are read from, see `DeclaredTypes` */
 const NO_TYPES: DeclaredTypes = { types: undefined };
 
@@ -1530,7 +1546,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     this.conditions = policy.conditions;
   }
 
-  build(seeds: readonly Seed[]): MergePlan<S> {
+  build(given: readonly Seed[]): MergePlan<S> {
+    const seeds = given.flatMap((seed) => pairedSeeds(this.graph, seed));
     // Decided before any seed is expanded, since it decides how each of them merges its `allOf`
     if (
       (this.policy.allOf === 'if' || this.policy.optionPolicy?.allOf === 'if') &&

@@ -75,15 +75,15 @@ describe('a then, else, dependencies schema or chosen option met with the field 
     const [base, extra]: RJSFSchema[] = [{ $ref: '#/definitions/base' }, { $ref: '#/definitions/extra', title: 'E' }];
 
     it.each<[string, RJSFSchema, RJSFSchema, RJSFSchema]>([
-      ['items', { items: base }, { items: extra }, { items: { allOf: [base, extra] } }],
+      ['items', { items: base }, { items: extra }, { items: { allOf: [extra, base] } }],
       [
         'a property',
         { properties: { p: base } },
         { properties: { p: extra } },
-        { properties: { p: { allOf: [base, extra] } } },
+        { properties: { p: { allOf: [extra, base] } } },
       ],
       ['the same $ref', { items: base }, { items: { ...base, title: 'T' } }, { items: { ...base, title: 'T' } }],
-    ])('keeps both as the entries of an allOf under %s', (_, own, branch, expected) => {
+    ])("keeps both as the entries of an allOf under %s, the branch's first", (_, own, branch, expected) => {
       expect(mergeBranchPair(own, branch)).toStrictEqual(expected);
     });
 
@@ -104,21 +104,64 @@ describe('a then, else, dependencies schema or chosen option met with the field 
       expect(Object.keys(row.properties ?? {})).toEqual(['name', 'zip']);
     });
 
+    /** The row of the array property `arr` of `schema` retrieved for `formData`, both ways a caller can reach it:
+     * straight from the `items` of `arr` as the object's retrieval hands it out, and from `arr` retrieved again
+     */
+    const rowsOf = (schema: RJSFSchema, formData: Record<string, unknown>, row: unknown) => {
+      const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+      const handedOut = schemaUtils.retrieveSchema(schema, formData).properties?.arr;
+      return [handedOut, retrievedProperty(schema, formData, 'arr')].map((property) => {
+        const items = typeof property === 'object' ? property.items : undefined;
+        return schemaUtils.retrieveSchema(typeof items === 'object' && !Array.isArray(items) ? items : {}, row);
+      });
+    };
+    const underThen = ($defs: RJSFSchema['$defs'], branchItems: RJSFSchema): RJSFSchema => ({
+      $defs,
+      type: 'object',
+      properties: { k: { type: 'string' }, arr: { type: 'array', items: { $ref: '#/$defs/a' } } },
+      if: { properties: { k: { const: 'x' } }, required: ['k'] },
+      then: { properties: { arr: { items: branchItems } } },
+    });
+
     it.each<[string, RJSFSchema, string]>([
       ['beside the $ref', { $ref: '#/$defs/b', title: 'Big' }, 'Big'],
       ['of the $ref', { $ref: '#/$defs/b' }, 'B'],
     ])("labels a row by the branch's annotations %s, which win as they do without a $ref", (_, branchItems, title) => {
-      const schema: RJSFSchema = {
-        $defs: { a: { type: 'string', title: 'A' }, b: { type: 'string', title: 'B' } },
-        type: 'object',
-        properties: { k: { type: 'string' }, arr: { type: 'array', items: { $ref: '#/$defs/a' } } },
-        if: { properties: { k: { const: 'x' } }, required: ['k'] },
-        then: { properties: { arr: { items: branchItems } } },
+      const $defs = { a: { type: 'string', title: 'A' }, b: { type: 'string', title: 'B' } } as const;
+      const rows = rowsOf(underThen($defs, branchItems), { k: 'x', arr: ['q'] }, 'q');
+      expect(rows.map((row) => row.title)).toEqual([title, title]);
+    });
+
+    it("lists the field's properties first, then the branch's, however the row is reached", () => {
+      const $defs: RJSFSchema['$defs'] = {
+        a: { type: 'object', properties: { name: { type: 'string' } } },
+        b: { type: 'object', properties: { zip: { type: 'string' } } },
       };
-      const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
-      const { items } = retrievedProperty(schema, { k: 'x', arr: ['q'] }, 'arr');
-      const row = schemaUtils.retrieveSchema(typeof items === 'object' && !Array.isArray(items) ? items : {}, 'q');
-      expect(row.title).toBe(title);
+      const rows = rowsOf(underThen($defs, { $ref: '#/$defs/b' }), { k: 'x', arr: [{}] }, {});
+      expect(rows.map((row) => Object.keys(row.properties ?? {}))).toEqual([
+        ['name', 'zip'],
+        ['name', 'zip'],
+      ]);
+    });
+
+    it.each<[string, RJSFSchema, RJSFSchema, RJSFSchema]>([
+      ['type', { type: 'string' }, { type: 'number' }, { type: 'number' }],
+      ['enum', { type: 'string', enum: ['p', 'q'] }, { type: 'string', enum: ['r'] }, { type: 'string', enum: ['r'] }],
+    ])("takes the branch's %s where the two differ, however the row is reached", (_, a, b, expected) => {
+      const rows = rowsOf(underThen({ a, b }, { $ref: '#/$defs/b' }), { k: 'x', arr: ['q'] }, 'q');
+      expect(rows.map((row) => plain(row))).toEqual([
+        expect.objectContaining(expected),
+        expect.objectContaining(expected),
+      ]);
+    });
+
+    it('meets two $refs reaching themselves one level at a time', () => {
+      const $defs: RJSFSchema['$defs'] = {
+        a: { type: 'array', title: 'A', items: { $ref: '#/$defs/a' } },
+        b: { type: 'array', title: 'B', items: { $ref: '#/$defs/b' } },
+      };
+      const rows = rowsOf(underThen($defs, { $ref: '#/$defs/b' }), { k: 'x', arr: [[[]]] }, [[]]);
+      expect(rows.map((row) => row.title)).toEqual(['B', 'B']);
     });
   });
 

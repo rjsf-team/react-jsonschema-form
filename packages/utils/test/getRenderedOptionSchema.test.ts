@@ -403,20 +403,33 @@ describe('getRenderedOptionSchema()', () => {
         expect(schemaUtils.retrieveSchema(item, 'x')).toMatchObject({ type: 'string', maxLength: 5 });
       },
     );
-    test('keeps a $ref of both as the entries of an allOf, which the field meets once it resolves them', () => {
+    test("keeps a $ref of both in an allOf, which the field meets as it meets a then's, the option's annotations winning", () => {
       const [base, extra]: RJSFSchema[] = [{ $ref: '#/definitions/base' }, { $ref: '#/definitions/extra' }];
       const rendered = getRenderedOptionSchema({ type: 'array', items: base }, { items: extra });
-      expect(rendered).toEqual({ type: 'array', items: { allOf: [base, extra] } });
+      expect(rendered).toEqual({ type: 'array', items: { allOf: [extra, base] } });
       const rootSchema: RJSFSchema = {
         definitions: {
-          base: { type: 'object', properties: { name: { type: 'string' } } },
-          extra: { properties: { zip: { type: 'string' } } },
+          base: { type: 'object', title: 'Base', properties: { name: { type: 'string' } } },
+          extra: { title: 'Extra', properties: { zip: { type: 'string' } } },
         },
       };
       const { items } = rendered;
       const item = typeof items === 'object' && !Array.isArray(items) ? items : {};
-      const schemaUtils = createSchemaUtils({ validator: miniValidator() }, rootSchema);
-      expect(Object.keys(schemaUtils.retrieveSchema(item, {}).properties ?? {})).toEqual(['name', 'zip']);
+      const row = createSchemaUtils({ validator: miniValidator() }, rootSchema).retrieveSchema(item, {});
+      expect(row.title).toBe('Extra');
+      expect(Object.keys(row.properties ?? {})).toEqual(['name', 'zip']);
+    });
+    test("takes the option's type where a $ref of both names another, as the field meets a then's", () => {
+      const rendered = getRenderedOptionSchema(
+        { type: 'array', items: { $ref: '#/definitions/text' } },
+        { items: { $ref: '#/definitions/count' } },
+      );
+      const rootSchema: RJSFSchema = { definitions: { text: { type: 'string' }, count: { type: 'number' } } };
+      const { items } = rendered;
+      const item = typeof items === 'object' && !Array.isArray(items) ? items : {};
+      expect(createSchemaUtils({ validator: miniValidator() }, rootSchema).retrieveSchema(item, 1)).toMatchObject({
+        type: 'number',
+      });
     });
     test('asks for every name either required list asks for, whatever type the two name', () => {
       expect(getRenderedOptionSchema({ required: ['a'] }, { required: ['b', 'a'] })).toEqual({ required: ['a', 'b'] });

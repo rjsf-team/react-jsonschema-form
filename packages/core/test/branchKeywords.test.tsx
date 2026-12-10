@@ -87,3 +87,28 @@ describe('a field under a then that declares a keyword of its own again', () => 
     expect(elementOf(node, '#root_note')).toHaveValue('big');
   });
 });
+
+describe("an array option whose items names another $ref than the field's", () => {
+  it("labels each row by the option's annotations, its fields the field's first, as a then's rows are", () => {
+    const schema: RJSFSchema = {
+      definitions: {
+        base: { type: 'object', title: 'Base', properties: { name: { type: 'string', title: 'Name' } } },
+        extra: { type: 'object', title: 'Extra', properties: { zip: { type: 'string', title: 'Zip' } } },
+      },
+      type: 'object',
+      properties: {
+        list: {
+          type: 'array',
+          items: { $ref: '#/definitions/base' },
+          anyOf: [{ items: { $ref: '#/definitions/extra' } }],
+        },
+      },
+    };
+    const { node } = createFormComponent({ schema, formData: { list: [{}] } });
+    expect([...node.querySelectorAll('legend')].map((legend) => legend.textContent)).toEqual(['Extra*']);
+    expect([...node.querySelectorAll('input')].map((input) => input.id)).toEqual([
+      'root_list_0_name',
+      'root_list_0_zip',
+    ]);
+  });
+});
