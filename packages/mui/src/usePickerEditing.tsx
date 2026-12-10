@@ -43,7 +43,7 @@ interface PickerEditing {
     newValue: PickerValidDate | null,
     context: PickerChangeHandlerContext<string | null>,
   ) => newValue is PickerValidDate;
-  handleFieldEdit: (checkClear: boolean) => void;
+  handleFieldEdit: (checkClear: boolean, requireVisibleSections?: boolean) => void;
   handleOpen: () => void;
   handleCancel: () => void;
 }
@@ -92,10 +92,13 @@ export default function usePickerEditing({
     const sections = fieldRef.current?.getSections();
     if (editing.pickerValue === null && sections?.length && sections.every((section) => section.value === '')) {
       if (!isEmptyValue(value) && value !== emptyValue) {
+        // MUI's sections settle after its commit; a refused clear must restore the Form's saved display
+        // oxlint-disable-next-line react/set-state-in-effect -- Synchronize the post-commit MUI field state
+        setEditing((previous) => ({ ...previous, pickerValue: savedPickerValue, checkClear: false }));
         onChange(emptyValue);
       }
     }
-  }, [editing, onChange, emptyValue, value]);
+  }, [editing, onChange, emptyValue, savedPickerValue, value]);
 
   useEffect(() => {
     const source = previousValue.current.proposal !== proposal ? proposal?.source : null;
@@ -110,7 +113,14 @@ export default function usePickerEditing({
   }, [adapter, proposal, savedPickerValue, value]);
 
   // Deleting sections can skip onChange; invalid pasted text can also publish null
-  const handleFieldEdit = (checkClear: boolean) => setEditing((previous) => ({ ...previous, checkClear }));
+  const handleFieldEdit = (checkClear: boolean, requireVisibleSections = false) => {
+    // Read sections before deletion: a blank display can still hold an unparseable saved value
+    const hadVisibleSections = fieldRef.current?.getSections().some((section) => section.value !== '');
+    setEditing((previous) => ({
+      ...previous,
+      checkClear: checkClear && (!requireVisibleSections || Boolean(hadVisibleSections)),
+    }));
+  };
   const updateEdit = (
     newValue: PickerValidDate | null,
     context: PickerChangeHandlerContext<string | null>,

@@ -11,6 +11,7 @@ import {
   utcToLocal,
   hasWidgetErrors,
   labelValue,
+  partId,
   templateMarksRequired,
   toInputValue,
   TranslatableString,
@@ -18,6 +19,7 @@ import {
 } from '@rjsf/utils';
 import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
+import getPickerTextFieldProps from '../getPickerTextFieldProps.ts';
 import usePickerEditing, { SavedPickerValueContext, SavedValueActionBar } from '../usePickerEditing.tsx';
 import usePickerFocus from '../usePickerFocus.ts';
 
@@ -89,7 +91,7 @@ function DateTimePickerWidget<
   };
 
   return (
-    <div ref={boundaryRef} onFocus={handleFocus} onBlur={handleBlur}>
+    <div id={id} ref={boundaryRef} onFocus={handleFocus} onBlur={handleBlur}>
       {/* Submit the saved value instead of MUI's formatted section text */}
       <input type='hidden' name={htmlName || id} value={toInputValue(value)} disabled={disabled} />
       <SavedPickerValueContext.Provider value={acceptedValue}>
@@ -109,16 +111,17 @@ function DateTimePickerWidget<
               fieldRef,
               clearable: true,
               onClear: () => handleFieldEdit(true),
-              onInput: (event) => handleFieldEdit(event.nativeEvent.inputType?.startsWith('delete') ?? false),
+              onInput: (event) => handleFieldEdit(event.nativeEvent.inputType?.startsWith('delete') ?? false, true),
               onPaste: () => handleFieldEdit(false),
               onKeyDown: (event) => {
-                handleFieldEdit(event.key === 'Delete' || event.key === 'Backspace');
+                handleFieldEdit(event.key === 'Delete' || event.key === 'Backspace', true);
               },
             },
             popper: { ref: popupRef },
             dialog: { ref: popupRef },
-            textField: {
-              id,
+            textField: getPickerTextFieldProps(options, {
+              // Core focuses a descendant of the widget id; MUI keeps its hidden input's label target separate
+              id: partId(id, 'picker-input'),
               required: templateMarksRequired<T, S, F>(props),
               error: hasWidgetErrors<T, S, F>(props) || outOfRange || undefined,
               helperText: rangeMessage,
@@ -136,7 +139,7 @@ function DateTimePickerWidget<
                   },
                 },
               },
-            },
+            }),
           }}
         />
       </SavedPickerValueContext.Provider>

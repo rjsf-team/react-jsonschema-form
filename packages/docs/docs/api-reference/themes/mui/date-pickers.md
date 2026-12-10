@@ -53,9 +53,17 @@ Fields with `format: 'date'` render `DateWidget` and fields with `format: 'date-
 
 `DateWidget` stores a Gregorian `YYYY-MM-DD` string and `DateTimeWidget` stores a UTC ISO string, including when the adapter displays a different calendar.
 While a typed date is incomplete or invalid, the form keeps the field's last saved value.
-Clearing a saved value, with the picker's clear button or by deleting every section, stores its `ui:emptyValue`, `undefined` by default.
+Clearing a saved value, with the picker's clear button or by deleting every section, proposes its `ui:emptyValue`, `undefined` by default.
+The display follows the value the Form accepts, including when `transformChange` rejects or rewrites the clear.
 Cancel or Backspace on an already empty field leaves its saved `undefined`, `null` or empty string unchanged.
+Backspace or Delete on an untouched blank display also preserves an unparseable saved value; deleting a visible partial draft clears it.
 Native `FormData` submissions read the saved value under the field's generated HTML name, or its `id` when no name is generated.
+
+## MUI presentation options
+
+The widgets read `ui:options.mui` and `ui:globalOptions.mui` for the picker's text field, including `variant`, `size`, `sx`, `helperText` and nested `slotProps`.
+These slots follow MUI X's `PickersTextField` structure; the Form keeps ownership of values, disabled state, IDs, editing handlers and accessibility links.
+Range feedback takes precedence over a custom `helperText` while a date is out of range.
 
 ## Supported range
 

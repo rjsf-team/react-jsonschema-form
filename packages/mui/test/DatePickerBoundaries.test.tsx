@@ -30,12 +30,18 @@ describe.each(['date', 'date-time'] as const)('date picker boundaries: %s', (for
     onChange,
     onFocus,
     onBlur,
+    transformChange,
+    uiSchema,
+    extraErrors,
   }: {
     value?: string | number;
     formRef: React.RefObject<FormRef<Data> | null>;
     onChange?: FormProps<Data>['onChange'];
     onFocus?: FormProps<Data>['onFocus'];
     onBlur?: FormProps<Data>['onBlur'];
+    transformChange?: FormProps<Data>['transformChange'];
+    uiSchema?: FormProps<Data>['uiSchema'];
+    extraErrors?: FormProps<Data>['extraErrors'];
   }) {
     const [formData, setFormData] = useState<Data>({ departure: value });
     return (
@@ -45,7 +51,12 @@ describe.each(['date', 'date-time'] as const)('date picker boundaries: %s', (for
           schema={schema}
           validator={validator}
           widgets={widgets}
-          uiSchema={{ departure: { 'ui:widget': format === 'date' ? 'DateWidget' : 'DateTimeWidget' } }}
+          uiSchema={{
+            ...uiSchema,
+            departure: { ...uiSchema?.departure, 'ui:widget': format === 'date' ? 'DateWidget' : 'DateTimeWidget' },
+          }}
+          transformChange={transformChange}
+          extraErrors={extraErrors}
           formData={formData}
           onFocus={onFocus}
           onBlur={onBlur}
@@ -130,5 +141,146 @@ describe.each(['date', 'date-time'] as const)('date picker boundaries: %s', (for
       view.unmount();
       host.remove();
     }
+  });
+
+  it.each(['local', 'global'] as const)('keeps %s MUI presentation options', (source) => {
+    const formRef = createRef<FormRef<Data>>();
+    const mui = {
+      variant: 'filled',
+      size: 'small',
+      sx: { marginTop: '13px' },
+      helperText: 'Choose a departure date',
+      slotProps: { input: { className: 'custom-picker-input' } },
+    };
+    const uiSchema = source === 'global' ? { 'ui:globalOptions': { mui } } : { departure: { 'ui:options': { mui } } };
+    render(<Parent formRef={formRef} uiSchema={uiSchema} />);
+    const group = screen.getByRole('group', { name: 'Departure' });
+    expect(group).toHaveClass(
+      'MuiPickersFilledInput-root',
+      'MuiPickersInputBase-inputSizeSmall',
+      'custom-picker-input',
+    );
+    expect(group.closest('.MuiFormControl-root')).toHaveStyle({ marginTop: '13px' });
+    expect(screen.getByRole('spinbutton', { name: /^day$/i })).toHaveAccessibleDescription('Choose a departure date');
+    expect(formRef.current!.getFormData().departure).toBe(initialValue);
+  });
+
+  it.each(['Backspace', 'Delete'])('preserves an untouched unparseable value on %s', async (key) => {
+    const user = userEvent.setup();
+    const formRef = createRef<FormRef<Data>>();
+    const onChange = vi.fn();
+    render(<Parent value='not-a-date' formRef={formRef} onChange={onChange} />);
+    const day = screen.getByRole('spinbutton', { name: /^day$/i });
+    expect(day).toHaveTextContent('DD');
+    await user.click(day);
+    await user.keyboard(`{${key}}`);
+    expect(formRef.current!.getFormData().departure).toBe('not-a-date');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it.each(['Delete', 'Backspace', 'Clear'])(
+    'clears a visible partial draft over an unparseable saved value with %s',
+    async (action) => {
+      const user = userEvent.setup();
+      const formRef = createRef<FormRef<Data>>();
+      const onChange = vi.fn();
+      render(<Parent value='not-a-date' formRef={formRef} onChange={onChange} />);
+      const day = screen.getByRole('spinbutton', { name: /^day$/i });
+      await user.click(day);
+      await user.keyboard('16');
+      expect(day).toHaveTextContent('16');
+      expect(formRef.current!.getFormData().departure).toBe('not-a-date');
+      if (action === 'Clear') {
+        await user.click(screen.getByRole('button', { name: /clear/i }));
+      } else {
+        await user.click(day);
+        await user.keyboard(`{${action}}`);
+      }
+      expect(day).toHaveTextContent('DD');
+      expect(formRef.current!.getFormData().departure).toBeUndefined();
+      expect(onChange).toHaveBeenCalledOnce();
+    },
+  );
+
+  describe.each(['button', 'keyboard'] as const)('clearing through the %s', (action) => {
+    it.each(['accept', 'refuse', 'rewrite'] as const)('follows the Form when it decides to %s', async (decision) => {
+      const user = userEvent.setup();
+      const formRef = createRef<FormRef<Data>>();
+      const rewritten = format === 'date' ? '2026-04-17' : '2026-04-17T12:00:30.125Z';
+      const transformChange = vi.fn<NonNullable<FormProps<Data>['transformChange']>>((next, previous) => {
+        if (decision === 'refuse') {
+          return previous;
+        }
+        return decision === 'rewrite' ? { departure: rewritten } : next;
+      });
+      const { container } = render(<Parent formRef={formRef} transformChange={transformChange} />);
+      if (action === 'button') {
+        await user.click(screen.getByRole('button', { name: /clear/i }));
+      } else {
+        await user.click(screen.getByRole('spinbutton', { name: /^day$/i }));
+        await user.keyboard('{Control>}a{/Control}{Delete}');
+      }
+      // Leave MUI's select-all editing mode before inspecting individual sections
+      await user.click(screen.getByRole('button', { name: 'Outside field' }));
+      expect(transformChange).toHaveBeenCalledOnce();
+      const expected = { accept: undefined, refuse: initialValue, rewrite: rewritten }[decision];
+      expect(formRef.current!.getFormData().departure).toBe(expected);
+      expect(screen.getByRole('spinbutton', { name: /^day$/i })).toHaveTextContent(
+        { accept: 'DD', refuse: '15', rewrite: '17' }[decision],
+      );
+      expect(new FormData(container.querySelector('form')!).get('root_departure')).toBe(expected ?? '');
+    });
+  });
+
+  it('keeps Form data and ARIA wiring beneath nested MUI presentation options', async () => {
+    const user = userEvent.setup();
+    const formRef = createRef<FormRef<Data>>();
+    const callerHandler = vi.fn();
+    const mui = {
+      id: 'caller-id',
+      value: 'caller-value',
+      disabled: true,
+      error: false,
+      onChange: callerHandler,
+      slotProps: {
+        root: { disabled: true },
+        inputLabel: { id: 'caller-label', htmlFor: 'caller-id', className: 'custom-picker-label' },
+        input: {
+          value: 'caller-value',
+          name: 'caller-name',
+          onChange: callerHandler,
+          onKeyDown: callerHandler,
+          slotProps: {
+            htmlInput: { 'data-testid': 'nested-picker-input', name: 'caller-name', value: 'caller-value' },
+            sectionContent: () => ({
+              className: 'custom-picker-section',
+              'aria-describedby': 'missing-description',
+              'aria-invalid': false,
+            }),
+          },
+        },
+      },
+    };
+    const { container } = render(
+      <Parent
+        formRef={formRef}
+        uiSchema={{ departure: { 'ui:options': { mui } } }}
+        extraErrors={{ departure: { __errors: ['Check departure'] } }}
+      />,
+    );
+    const day = screen.getByRole('spinbutton', { name: /^day$/i });
+    expect(day).toHaveClass('custom-picker-section');
+    expect(day).toHaveAttribute('aria-invalid', 'true');
+    expect(day).toHaveAccessibleDescription('Check departure');
+    expect(container.querySelector('label')).toHaveClass('custom-picker-label');
+    expect(container.querySelector('[id="caller-id"]')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nested-picker-input')).not.toHaveAttribute('name');
+    await user.click(day);
+    await user.keyboard('16');
+    expect(formRef.current!.getFormData().departure).toMatch(/^2026-04-16/);
+    expect(callerHandler).not.toHaveBeenCalled();
+    const submitted = new FormData(container.querySelector('form')!);
+    expect(submitted.getAll('root_departure')).toEqual([formRef.current!.getFormData().departure]);
+    expect(submitted.has('caller-name')).toBe(false);
   });
 });

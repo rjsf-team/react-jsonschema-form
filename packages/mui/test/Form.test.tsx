@@ -1,7 +1,10 @@
 import OutlinedInput from '@mui/material/OutlinedInput';
 import Switch from '@mui/material/Switch';
+import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
+import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { withTheme } from '@rjsf/core';
 import { getTestRegistry } from '@rjsf/core/testing';
+import { DateWidget, DateTimeWidget } from '@rjsf/mui/date-pickers';
 import {
   checkboxLabelTests,
   fallbackDescriptionTests,
@@ -1773,3 +1776,24 @@ wrapIfAdditionalFlagTests(Form);
 wrapIfAdditionalCallbackTests(Form);
 
 submitPendingTests(Form);
+
+test.each(['date', 'date-time'])('moves focus to an opt-in %s picker with errors', async (format) => {
+  const { container } = render(
+    <LocalizationProvider dateAdapter={AdapterDayjs}>
+      <Form
+        schema={{ type: 'object', properties: { x: { type: 'string', format, title: 'X' } } }}
+        widgets={{ DateWidget, DateTimeWidget }}
+        validator={validator}
+        focusOnFirstError
+        customValidate={(_: unknown, errors: FormValidation<{ x?: unknown }>) => {
+          errors.x?.addError('bad');
+          return errors;
+        }}
+      />
+    </LocalizationProvider>,
+  );
+  await user.click(screen.getByRole('button', { name: 'Submit' }));
+  expect(screen.getByRole('spinbutton', { name: /^month$/i })).toHaveFocus();
+  expect(container.querySelectorAll('[id="root_x"]')).toHaveLength(1);
+  expectReferencesResolve(container);
+});
