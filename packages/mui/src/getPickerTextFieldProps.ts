@@ -1,7 +1,10 @@
 import type { PickersTextFieldProps } from '@mui/x-date-pickers/PickersTextField';
 import type { FormContextType, RJSFSchema, StrictRJSFSchema, UIOptionsType } from '@rjsf/utils';
 
-import { getMuiProps, omitKeys, resolveSlotProps } from './util.ts';
+import { getMuiProps, omitKeys, resolveSlotProps, withoutKeys } from './util.ts';
+
+type TextFieldSlots = NonNullable<PickersTextFieldProps['slotProps']>;
+type InputSlots = NonNullable<NonNullable<TextFieldSlots['input']>['slotProps']>;
 
 // These props belong to the Form or MUI's section editor; presentation options must leave their wiring intact
 const FIELD_KEYS = [
@@ -45,6 +48,7 @@ export default function getPickerTextFieldProps<
     rjsfSlotProps: _otherSlots,
     ...muiProps
   } = getMuiProps<T, S, F, Partial<PickersTextFieldProps> & { rjsfSlotProps?: unknown }>(options);
+  const htmlInput = withoutKeys(slotProps?.htmlInput, HTML_INPUT_KEYS);
   const input = slotProps?.input;
   const inputSlots = input?.slotProps;
   const ownedInput = props.slotProps?.input;
@@ -55,6 +59,7 @@ export default function getPickerTextFieldProps<
       .filter(Boolean)
       .join(' ') || undefined;
 
+  // MUI resolves these slots as callbacks too, though its declarations only list object props
   return {
     ...omitKeys(muiProps, FIELD_KEYS),
     ...props,
@@ -62,9 +67,9 @@ export default function getPickerTextFieldProps<
     slotProps: {
       ...slotProps,
       ...props.slotProps,
-      root: omitKeys(slotProps?.root, FIELD_KEYS),
+      root: (withoutKeys(slotProps?.root, FIELD_KEYS) ?? {}) as TextFieldSlots['root'],
       inputLabel: omitKeys(slotProps?.inputLabel, ['id', 'htmlFor']),
-      htmlInput: slotProps?.htmlInput && omitKeys(slotProps.htmlInput, HTML_INPUT_KEYS),
+      htmlInput,
       formHelperText: { ...slotProps?.formHelperText, ...props.slotProps?.formHelperText },
       input: {
         ...omitKeys(input, FIELD_KEYS),
@@ -73,9 +78,9 @@ export default function getPickerTextFieldProps<
         slotProps: {
           ...inputSlots,
           ...ownedInputSlots,
-          root: omitKeys(inputSlots?.root, FIELD_KEYS),
+          root: (withoutKeys(inputSlots?.root, FIELD_KEYS) ?? {}) as InputSlots['root'],
           input: omitKeys(inputSlots?.input, FIELD_KEYS),
-          htmlInput: omitKeys(inputSlots?.htmlInput, HTML_INPUT_KEYS),
+          htmlInput: (withoutKeys(inputSlots?.htmlInput, HTML_INPUT_KEYS) ?? {}) as InputSlots['htmlInput'],
           sectionContent: (ownerState) => ({
             ...omitKeys(resolveSlotProps(inputSlots?.sectionContent, ownerState), FIELD_KEYS),
             ...resolveSlotProps(ownedInputSlots?.sectionContent, ownerState),

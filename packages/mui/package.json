@@ -38,6 +38,11 @@
     "@rjsf/utils": "workspace:^",
     "react": ">=19"
   },
+  "peerDependenciesMeta": {
+    "@mui/x-date-pickers": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@emotion/jest": "^11.14.2",
     "@emotion/react": "^11.14.0",
@@ -82,10 +87,5 @@
   "funding": {
     "type": "opencollective",
     "url": "https://opencollective.com/react-jsonschema-form"
-  },
-  "peerDependenciesMeta": {
-    "@mui/x-date-pickers": {
-      "optional": true
-    }
   }
 }

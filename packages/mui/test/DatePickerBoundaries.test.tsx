@@ -1,6 +1,7 @@
 import { createRef, useState } from 'react';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
+import type { PickerTextFieldOwnerState } from '@mui/x-date-pickers/models';
 import type { FormProps, FormRef } from '@rjsf/core';
 import { DateWidget, DateTimeWidget } from '@rjsf/mui/date-pickers';
 import type { RJSFSchema } from '@rjsf/utils';
@@ -163,6 +164,96 @@ describe.each(['date', 'date-time'] as const)('date picker boundaries: %s', (for
     expect(group.closest('.MuiFormControl-root')).toHaveStyle({ marginTop: '13px' });
     expect(screen.getByRole('spinbutton', { name: /^day$/i })).toHaveAccessibleDescription('Choose a departure date');
     expect(formRef.current!.getFormData().departure).toBe(initialValue);
+  });
+
+  it.each(['local', 'global'] as const)('keeps %s function-form MUI slots protected', async (source) => {
+    const user = userEvent.setup();
+    const formRef = createRef<FormRef<Data>>();
+    const callerHandler = vi.fn();
+    const root = vi.fn((ownerState: PickerTextFieldOwnerState) => ({
+      'data-testid': 'callback-root',
+      'data-size': ownerState.inputSize,
+      id: 'caller-root',
+      disabled: true,
+      onFocus: callerHandler,
+      onBlur: callerHandler,
+    }));
+    const inputRoot = vi.fn((ownerState: PickerTextFieldOwnerState) => ({
+      className: ownerState.isFieldFocused ? 'callback-focused' : 'callback-idle',
+      onKeyDown: callerHandler,
+      onChange: callerHandler,
+      'aria-describedby': 'missing-description',
+    }));
+    const htmlInput = vi.fn((ownerState: PickerTextFieldOwnerState) => ({
+      'data-testid': 'callback-html-input',
+      'data-size': ownerState.inputSize,
+      name: 'caller-name',
+      value: 'caller-value',
+      disabled: true,
+      type: 'number',
+      'aria-hidden': false,
+      onChange: callerHandler,
+    }));
+    const mui = { size: 'small', slotProps: { root, input: { slotProps: { root: inputRoot, htmlInput } } } };
+    const uiSchema = source === 'global' ? { 'ui:globalOptions': { mui } } : { departure: { 'ui:options': { mui } } };
+    const { container } = render(
+      <Parent formRef={formRef} uiSchema={uiSchema} extraErrors={{ departure: { __errors: ['Check departure'] } }} />,
+    );
+    const group = screen.getByRole('group', { name: 'Departure' });
+    const day = screen.getByRole('spinbutton', { name: /^day$/i });
+    const input = screen.getByTestId('callback-html-input');
+    expect(screen.getByTestId('callback-root')).toHaveAttribute('data-size', 'small');
+    expect(input).toHaveAttribute('data-size', 'small');
+    expect(input).toHaveProperty('type', 'text');
+    expect(input).toHaveAttribute('aria-hidden', 'true');
+    expect(input).not.toHaveAttribute('name');
+    expect(input).not.toBeDisabled();
+    expect(container.querySelector('[id="caller-root"]')).not.toBeInTheDocument();
+    expect(group).toHaveClass('callback-idle');
+    expect(day).toHaveAccessibleDescription('Check departure');
+    await user.click(day);
+    expect(group).toHaveClass('callback-focused');
+    await user.keyboard('16');
+    expect(formRef.current!.getFormData().departure).toMatch(/^2026-04-16/);
+    expect(callerHandler).not.toHaveBeenCalled();
+    const submitted = new FormData(container.querySelector('form')!);
+    expect(submitted.getAll('root_departure')).toEqual([formRef.current!.getFormData().departure]);
+    expect(submitted.has('caller-name')).toBe(false);
+  });
+
+  it('keeps htmlInput callback precedence over the nested slot', () => {
+    const formRef = createRef<FormRef<Data>>();
+    const nested = vi.fn((ownerState: PickerTextFieldOwnerState) => ({
+      'data-testid': 'nested-callback-input',
+      'data-size': ownerState.inputSize,
+    }));
+    const top = vi.fn((ownerState: PickerTextFieldOwnerState) => ({
+      'data-testid': 'top-callback-input',
+      'data-size': ownerState.inputSize,
+      name: 'caller-name',
+      value: 'caller-value',
+      type: 'number',
+    }));
+    function form(htmlInput?: unknown) {
+      const mui = { size: 'small', slotProps: { htmlInput, input: { slotProps: { htmlInput: nested } } } };
+      return <Parent formRef={formRef} uiSchema={{ departure: { 'ui:options': { mui } } }} />;
+    }
+    const { container, rerender } = render(form(top));
+    expect(screen.getByTestId('top-callback-input')).toHaveAttribute('data-size', 'small');
+    expect(screen.getByTestId('top-callback-input')).toHaveProperty('type', 'text');
+    expect(screen.getByTestId('top-callback-input')).not.toHaveAttribute('name');
+    expect(nested).not.toHaveBeenCalled();
+    rerender(form());
+    expect(screen.getByTestId('nested-callback-input')).toHaveAttribute('data-size', 'small');
+    expect(screen.queryByTestId('top-callback-input')).not.toBeInTheDocument();
+    nested.mockClear();
+    const empty = vi.fn(() => undefined);
+    rerender(form(empty));
+    expect(empty).toHaveBeenCalled();
+    expect(nested).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('nested-callback-input')).not.toBeInTheDocument();
+    expect(formRef.current!.getFormData().departure).toBe(initialValue);
+    expect(new FormData(container.querySelector('form')!).getAll('root_departure')).toEqual([initialValue]);
   });
 
   it.each(['Backspace', 'Delete'])('preserves an untouched unparseable value on %s', async (key) => {

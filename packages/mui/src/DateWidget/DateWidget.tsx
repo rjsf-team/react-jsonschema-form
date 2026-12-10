@@ -60,6 +60,10 @@ export default function DateWidget<
   return <DatePickerWidget {...props} />;
 }
 
+/**
+ * Renders the MUI X date picker using the application's adapter, with Gregorian `YYYY-MM-DD` storage.
+ * Shared hooks coordinate editing, Cancel and focus while date conversion stays in the adapter's timezone
+ */
 function DatePickerWidget<
   T = unknown,
   S extends StrictRJSFSchema = RJSFSchema,

@@ -39,6 +39,10 @@ export default function DateTimeWidget<
   return <DateTimePickerWidget {...props} />;
 }
 
+/**
+ * Renders the MUI X date-time picker using the application's adapter, with UTC ISO string storage.
+ * Shared hooks coordinate editing, Cancel and focus while date-time conversion preserves the selected instant
+ */
 function DateTimePickerWidget<
   T = unknown,
   S extends StrictRJSFSchema = RJSFSchema,
