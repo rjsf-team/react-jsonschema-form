@@ -31,7 +31,7 @@ An object `const` is the object's whole value. A key it doesn't name used to sta
 }
 ```
 
-A key the form data holds, or the object's own `ui:initialValue` names, is still kept. A `ui:initialValue` set on an ancestor of the object doesn't keep it; set it on the object itself. Where the object already differs from the `const` through those, the `const` rejects it either way, so its other keys start with their defaults as beside no `const`.
+A key the form data or the object's own `ui:initialValue` holds a value for is still kept. A `ui:initialValue` set on an ancestor of the object doesn't keep it; set it on the object itself. Where the object already differs from the `const` through those, the `const` rejects it either way, so its other keys start with their defaults as beside no `const`. That includes a key only an `anyOf`/`oneOf` option of the object declares, which 6.11.1 left out even then beside the object's own `const`.
 
 To start the form with the key's default, pass it in `formData`:
 
