@@ -33,4 +33,4 @@ The object now starts behind its Add button and stays out of the form data, as a
 ## Verify
 
 - The form starts with the object filled again.
-- Anything else that gives the object a value still opens it: a `default` of its own or of one of its properties, a default its parent hands it, or a `ui:initialValue`.
+- Anything else that gives the object a value still opens it: a `default` of its own or of one of its properties, or a default its parent hands it, for a key the `const` names, or a `ui:initialValue`.

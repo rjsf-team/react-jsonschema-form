@@ -48,6 +48,8 @@ export default function findSelectedOptionInXxxOf<
  * @param schema - The schema element in which to search for the selected anyOf/oneOf option
  * @param xxx - Either `anyOf` or `oneOf`, defines which value is being sought
  * @param [formData] - The form data that is used to determine which anyOf/oneOf option to descend
+ * @param [shownIndex] - Returns the index of the option the form shows among `options`, those of the field `retrieved`
+ *        for the data, for a caller that knows it, in place of the option found from the data
  * @returns - The option, its index and the options, or undefined if nothing is selected
  */
 export function findSelectedOption<
@@ -60,18 +62,22 @@ export function findSelectedOption<
   schema: S,
   xxx: 'anyOf' | 'oneOf',
   formData?: T,
+  shownIndex?: (retrieved: S, options: readonly unknown[]) => number,
 ): { options: S[]; option: S; index: number } | undefined {
   const ownOptions = schema[xxx];
   if (Array.isArray(ownOptions)) {
     // The options as the field's retrieved schema hands them out, so one beside an object rendering its own field leaves
     // the data's extra keys to that field, as the field renders it
-    const listed: unknown = retrieveSchema<T, S, F>(context, schema, rootSchema, formData)[xxx];
+    const retrieved = retrieveSchema<T, S, F>(context, schema, rootSchema, formData);
+    const listed: unknown = retrieved[xxx];
     // A retrieval that merged one of the options in, as a `dependencies` option sharing the list does, offers none
-    const xxxOfs = (Array.isArray(listed) ? listed : ownOptions).map((xxxOf) =>
-      retrieveSchema<T, S, F>(context, xxxOf as S, rootSchema, formData),
-    );
+    const offered: readonly unknown[] = Array.isArray(listed) ? listed : ownOptions;
+    const xxxOfs = offered.map((xxxOf) => retrieveSchema<T, S, F>(context, xxxOf as S, rootSchema, formData));
     const pick = (index: number) =>
       xxxOfs[index] === undefined ? undefined : { options: xxxOfs, option: xxxOfs[index], index };
+    if (shownIndex) {
+      return pick(shownIndex(retrieved, offered));
+    }
     const discriminator = getDiscriminatorFieldFromSchema<S>(schema);
     if (!discriminator) {
       // A tie goes to the first option the data matches (the first option when it matches none), and each read picks

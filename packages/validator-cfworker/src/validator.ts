@@ -174,6 +174,8 @@ export default class CFWorkerValidator<
    * @param [uiSchema] - The uiSchema passed to error transformation and custom validation
    * @param [getCustomValidateFormData] - Returns the `formData` to hand `customValidate`, with the form's
    *        defaults applied; left out, they are computed here with the default `allOf` merge
+   * @param [getFieldTitle] - Returns the title the form labels the field at a data path with, which `Form`
+   *        supplies; left out, the titles are read here, see `createFieldTitleLookup()`
    * @returns - The processed validation errors and error schema
    */
   validateFormData<T = unknown>(
@@ -183,6 +185,7 @@ export default class CFWorkerValidator<
     transformErrors?: ErrorTransformer<T, S, F>,
     uiSchema?: UiSchema<T, S, F>,
     getCustomValidateFormData?: () => T,
+    getFieldTitle?: (path: string[]) => string | undefined,
   ): ValidationData<T> {
     const rawErrors = this.rawValidation(schema, formData);
     return processRawValidationErrors(
@@ -195,6 +198,7 @@ export default class CFWorkerValidator<
       uiSchema,
       this.options.suppressDuplicateFiltering,
       getCustomValidateFormData,
+      getFieldTitle,
     );
   }
 

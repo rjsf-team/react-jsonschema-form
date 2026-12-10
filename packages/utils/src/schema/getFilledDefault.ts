@@ -5,7 +5,7 @@ import isObject from '../isObject.ts';
 import isPlainObject from '../isPlainObject.ts';
 import { getByPath } from '../pathUtils.ts';
 import type { FieldFill, FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../types.ts';
-import { fieldFillOf, reachedDefaultAt, writesPropertyDefault } from './getDefaultFormState.ts';
+import { fieldFillOf, isLeftOutBesideConst, reachedDefaultAt, writesPropertyDefault } from './getDefaultFormState.ts';
 import type { FilledField } from './getDefaultFormState.ts';
 import { getItemSchema } from './getItemSchema.ts';
 import KeyedMemo from './graph/keyedMemo.ts';
@@ -217,14 +217,15 @@ function writtenOf(fill: FieldFill): Written | typeof UNREAD {
     const value: unknown = getByPath(parentValue, [key]);
     // A property the parent's fill left out is one it wrote nothing for, unless the schema handed in reads otherwise
     // than the fill does: `retrieveSchema()` merges an `allOf`, its own or its `$ref`'s, the fill only under
-    // `allOf: 'populateDefaults'`
+    // `allOf: 'populateDefaults'`. One the parent's `const` doesn't name is left out whatever its schema reads
     const isLeftOut =
-      typeof key === 'string' &&
-      !isExtraKey &&
-      isObject(childSchema) &&
-      !(ALL_OF_KEY in childSchema) &&
-      !(REF_KEY in childSchema) &&
-      isPlainObject(parentValue);
+      isLeftOutBesideConst(parentValue, key) ||
+      (typeof key === 'string' &&
+        !isExtraKey &&
+        isObject(childSchema) &&
+        !(ALL_OF_KEY in childSchema) &&
+        !(REF_KEY in childSchema) &&
+        isPlainObject(parentValue));
     return value === undefined && !isLeftOut ? UNREAD : { value, reachedDefault: reachedDefaultAt(parentValue, key) };
   });
 }

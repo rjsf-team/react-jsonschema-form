@@ -1,6 +1,7 @@
 import type { ASTNode, ASTPath, CallExpression, ObjectExpression, ObjectProperty } from 'jscodeshift';
 
-import { formFactoryNames, isCallOf, nameOf } from './forms.ts';
+import { isCallOf, keyOf, nameOf } from './ast.ts';
+import { formFactoryNames } from './forms.ts';
 import { addNamedImport, importedAs } from './importEdits.ts';
 import type { TransformContext } from './types.ts';
 
@@ -167,16 +168,9 @@ function themeClassMap({ j, root, edits, report }: TransformContext, source: str
   const declaration = imports.nodes().find((node) => node.importKind !== 'type');
   const isCall = (node: unknown, local: string | undefined) =>
     local !== undefined && j.CallExpression.check(node) && edits.text(node.callee) === local;
-  const keyOf = (property: ObjectExpression['properties'][number]) => {
-    const key: unknown = 'key' in property ? property.key : undefined;
-    if (j.StringLiteral.check(key)) {
-      return key.value;
-    }
-    return j.Identifier.check(key) ? key.name : undefined;
-  };
   const valueOf = (object: ObjectExpression, key: string) =>
     object.properties.find(
-      (property): property is ObjectProperty => property.type === 'ObjectProperty' && keyOf(property) === key,
+      (property): property is ObjectProperty => property.type === 'ObjectProperty' && keyOf(j, property) === key,
     )?.value;
   const flag = (line: number | undefined, note: string) => report({ slug: CLASS_MAP, status: 'flagged', line, note });
   const fromGenerator = (node: unknown, local: string | undefined) =>
@@ -207,7 +201,7 @@ function themeClassMap({ j, root, edits, report }: TransformContext, source: str
     found = true;
     const line = object.loc?.start.line;
     // A method or getter counts too, and a second `classMap` would override it
-    if (object.properties.some((property) => keyOf(property) === 'classMap')) {
+    if (object.properties.some((property) => keyOf(j, property) === 'classMap')) {
       return;
     }
     if (!complete) {
@@ -219,6 +213,15 @@ function themeClassMap({ j, root, edits, report }: TransformContext, source: str
     }
     if (spread) {
       flag(line, `add \`classMap: generateClassMap()\` from ${source} unless the spread already carries one`);
+      return;
+    }
+    // A key computed from a name may be `classMap` too
+    if (
+      object.properties.some(
+        (property) => 'computed' in property && property.computed && keyOf(j, property) === undefined,
+      )
+    ) {
+      flag(line, `add \`classMap: generateClassMap()\` from ${source} unless the computed key is already \`classMap\``);
       return;
     }
     if (!generator) {

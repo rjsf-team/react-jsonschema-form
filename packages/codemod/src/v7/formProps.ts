@@ -1,9 +1,10 @@
 import type { ASTNode, ASTPath, JSCodeshift, JSXAttribute, JSXOpeningElement } from 'jscodeshift';
 
+import { keyOf, nameOf } from './ast.ts';
 import { DIRECTIVE } from './edits.ts';
 import { classMap, themedFormState } from './formFactories.ts';
 import { HANDLE, formRefs } from './formRefs.ts';
-import { isFormElement, nameOf } from './forms.ts';
+import { isFormElement } from './forms.ts';
 import type { Transform, TransformContext } from './types.ts';
 
 const LIVE = 'live-validate-live-omit-booleans-removed';
@@ -57,17 +58,6 @@ const isNumber = (j: JSCodeshift, node: unknown): boolean =>
   j.NumericLiteral.check(node) ||
   (j.ConditionalExpression.check(node) && isNumber(j, node.consequent) && isNumber(j, node.alternate));
 
-/** A key of an object literal, written as a name or a string */
-function keyOf(j: JSCodeshift, node: unknown): string | undefined {
-  if (!j.ObjectProperty.check(node) || node.computed) {
-    return undefined;
-  }
-  if (j.Identifier.check(node.key)) {
-    return node.key.name;
-  }
-  return j.StringLiteral.check(node.key) ? node.key.value : undefined;
-}
-
 /** Whether `at` is the value of a `formContext` attribute or key, through `as` and `satisfies` */
 function isFormContextValue(j: JSCodeshift, at: ASTPath): boolean {
   let value: ASTPath | undefined = at;
@@ -118,13 +108,13 @@ function inFormContext(j: JSCodeshift, property: ASTPath): boolean {
 }
 
 /** A JSX attribute by name, ignoring spreads */
-function attributeOf(opening: JSXOpeningElement, name: string): JSXAttribute | undefined {
+export function attributeOf(opening: JSXOpeningElement, name: string): JSXAttribute | undefined {
   return opening.attributes?.find(
     (attribute): attribute is JSXAttribute => attribute.type === 'JSXAttribute' && attribute.name.name === name,
   );
 }
 
-const hasSpread = (opening: JSXOpeningElement) =>
+export const hasSpread = (opening: JSXOpeningElement) =>
   opening.attributes?.some((attribute) => attribute.type === 'JSXSpreadAttribute') ?? false;
 
 /** Whether an expression can only give a string or `undefined`, which v7 reads as it is */
@@ -388,7 +378,8 @@ export const formProps: Transform = {
               return name === undefined || TYPE_SPANS.has(name) ? [] : [`\`${name}\``];
             })
           : undefined;
-        const spread = j.ObjectExpression.check(value) && value.properties.some((property) => !keyOf(j, property));
+        const spread =
+          j.ObjectExpression.check(value) && value.properties.some((property) => keyOf(j, property) === undefined);
         if (widgets === undefined || widgets.length > 0 || spread) {
           const named = widgets?.length
             ? `its ${widgets.join(', ')} ${widgets.length > 1 ? 'entries' : 'entry'}`

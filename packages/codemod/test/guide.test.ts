@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { themeFromPackages } from '../src/theme.ts';
+import { FLAG_SLUGS } from '../src/v7/flag.ts';
 import { TRANSFORMS, transformSource } from '../src/v7/index.ts';
 
 const GUIDE = join(import.meta.dirname, '../../docs/docs/migration-guides/v7');
@@ -10,22 +12,18 @@ const IMPLIED_IMPORTS: Record<string, string> = {
   Form: "import Form from '@rjsf/core';",
   withTheme: "import { withTheme } from '@rjsf/core';",
   validator: "import validator from '@rjsf/validator-ajv8';",
+  UiSchema: "import type { UiSchema } from '@rjsf/utils';",
 };
 
 /** Entries with a marked block that no transform lists in `guideFixtures` yet, until the transform that rewrites them lands */
 const PENDING = new Set([
-  'compile-schema-validators-is-a-subpath',
-  'deep-imports-removed',
-  'esm-only-packages',
   'experimental-prefix-dropped',
   'form-get-registry-is-build-registry',
   'generic-symbol-object-type-removed',
   'get-default-registry-removed',
-  'get-test-registry-moved-to-core-testing',
   'junk-option-id-removed',
   'precompiled-validator-code-must-be-regenerated',
   'rich-description-test-ids-removed',
-  'theme-components-have-no-import-path',
   'translatable-string-is-a-const-object',
 ]);
 
@@ -40,7 +38,7 @@ const ENTRIES = readdirSync(GUIDE)
   .map((name) => name.slice(0, -'.md'.length));
 
 /** Transforms an entry's `codemod` key may name before they are built; each leaves the list when it lands */
-const PLANNED = new Set(['css-classes', 'field-path', 'flag', 'imports', 'package-json', 'renames', 'ui-schema']);
+const PLANNED = new Set(['css-classes', 'package-json', 'renames']);
 
 /** The transform each entry's `codemod` frontmatter key names, for the entries that have one */
 const CODEMOD = new Map(
@@ -54,6 +52,8 @@ const CODEMOD = new Map(
 
 interface Block {
   slug: string;
+  /** The theme the entry's `packages` name, as a project's `package.json` would give it */
+  theme: string | null;
   meta: string;
   before: string;
   after: string;
@@ -61,23 +61,29 @@ interface Block {
 
 const blocks: Block[] = readdirSync(GUIDE)
   .filter((name) => name.endsWith('.md'))
-  .flatMap((name) =>
+  .flatMap((name) => {
+    const text = readFileSync(join(GUIDE, name), 'utf8');
+    const packages =
+      /^packages: \[(.*)\]$/m
+        .exec(text)?.[1]
+        .split(',')
+        .map((entry) => entry.trim().slice(1, -1)) ?? [];
+    const theme = themeFromPackages(packages) ?? null;
     // A fence in a list is indented, and so is its body
-    [...readFileSync(join(GUIDE, name), 'utf8').matchAll(/^( *)```diff(.*)\n([\s\S]*?)^\1```$/gm)].map(
-      ([, indent, meta, body]) => {
-        const lines = body.split('\n').map((line) => line.slice(indent.length));
-        const side = (other: string) =>
-          lines
-            .filter((line) => !line.startsWith(other))
-            .map((line) => line.slice(1))
-            .join('\n');
-        return { slug: name.slice(0, -'.md'.length), meta: meta.trim(), before: side('+'), after: side('-') };
-      },
-    ),
-  );
+    return [...text.matchAll(/^( *)```diff(.*)\n([\s\S]*?)^\1```$/gm)].map(([, indent, meta, body]) => {
+      const lines = body.split('\n').map((line) => line.slice(indent.length));
+      const side = (other: string) =>
+        lines
+          .filter((line) => !line.startsWith(other))
+          .map((line) => line.slice(1))
+          .join('\n');
+      return { slug: name.slice(0, -'.md'.length), theme, meta: meta.trim(), before: side('+'), after: side('-') };
+    });
+  });
 
 /** Adds the imports a block's identifiers imply and it doesn't write, which the transforms are scoped by */
-function withImpliedImports({ before, after }: Block) {
+function withImpliedImports(block: Block) {
+  const { before, after } = block;
   const prefix = Object.entries(IMPLIED_IMPORTS)
     // Not for a name the block imports or declares itself
     .filter(
@@ -87,7 +93,7 @@ function withImpliedImports({ before, after }: Block) {
     )
     .map(([, line]) => `${line}\n`)
     .join('');
-  return { before: prefix + before, after: prefix + after };
+  return { ...block, before: prefix + before, after: prefix + after };
 }
 
 describe('the upgrade guide’s diff blocks', () => {
@@ -121,6 +127,14 @@ describe('the upgrade guide’s diff blocks', () => {
     ]).toEqual([]);
   });
 
+  // `flag` has no blocks to be tested against, so its list of what it reports stands in for them
+  it('has flag report exactly the entries keyed `codemod: flag`', () => {
+    expect(new Set(FLAG_SLUGS)).toEqual(
+      new Set([...CODEMOD].filter(([, name]) => name === 'flag').map(([slug]) => slug)),
+    );
+    expect(FLAG_SLUGS).toHaveLength(new Set(FLAG_SLUGS).size);
+  });
+
   it('marks a block with `codemod` or nothing', () => {
     expect(
       blocks.filter(({ meta }) => meta !== '' && meta !== 'codemod').map(({ slug, meta }) => `${slug}: ${meta}`),
@@ -135,22 +149,26 @@ describe('the upgrade guide’s diff blocks', () => {
     expect([...PENDING].filter((slug) => listed.has(slug) || !marked.has(slug))).toEqual([]);
   });
 
-  describe.each(TRANSFORMS)('$name', ({ name, guideFixtures }) => {
-    describe.each(guideFixtures)('%s', (slug) => {
-      const marked = blocks.filter((block) => block.slug === slug && block.meta === 'codemod');
+  // `flag` only reports, so it has no blocks to be tested against
+  describe.each(TRANSFORMS.filter(({ guideFixtures }) => guideFixtures.length > 0))(
+    '$name',
+    ({ name, guideFixtures }) => {
+      describe.each(guideFixtures)('%s', (slug) => {
+        const marked = blocks.filter((block) => block.slug === slug && block.meta === 'codemod');
 
-      it('has a marked block', () => {
-        expect(marked).not.toHaveLength(0);
+        it('has a marked block', () => {
+          expect(marked).not.toHaveLength(0);
+        });
+
+        it.each(marked.map((block, index) => [index + 1, withImpliedImports(block)] as const))(
+          'block %i: the `-` side becomes the `+` side, which comes back unchanged',
+          (_, { theme, before, after }) => {
+            const options = { file: `${slug}.tsx`, only: [name], theme };
+            expect(transformSource(before, options).output).toBe(after);
+            expect(transformSource(after, options).output).toBe(after);
+          },
+        );
       });
-
-      it.each(marked.map((block, index) => [index + 1, withImpliedImports(block)] as const))(
-        'block %i: the `-` side becomes the `+` side, which comes back unchanged',
-        (_, { before, after }) => {
-          const options = { file: `${slug}.tsx`, only: [name] };
-          expect(transformSource(before, options).output).toBe(after);
-          expect(transformSource(after, options).output).toBe(after);
-        },
-      );
-    });
-  });
+    },
+  );
 });

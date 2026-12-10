@@ -1,8 +1,6 @@
 import type { Collection, JSCodeshift, JSXOpeningElement } from 'jscodeshift';
 
-/** The name of an identifier node, which the AST types as wider than a string */
-export const nameOf = (node: { name?: unknown } | null | undefined): string | undefined =>
-  typeof node?.name === 'string' ? node.name : undefined;
+import { isCallOf, nameOf } from './ast.ts';
 
 /** Core and the themes, which are the packages that export a `Form` */
 export const FORM_PACKAGE = /^@rjsf\/(?!utils$|codemod$|snapshot-tests$|validator-)[^/]+$/;
@@ -11,10 +9,6 @@ export const FORM_PACKAGE = /^@rjsf\/(?!utils$|codemod$|snapshot-tests$|validato
 export function importsRjsf(j: JSCodeshift, root: Collection): boolean {
   return root.find(j.ImportDeclaration).some(({ node }) => String(node.source.value).startsWith('@rjsf/'));
 }
-
-/** Whether a node is a call of one of the given local names */
-export const isCallOf = (j: JSCodeshift, node: unknown, callees: ReadonlySet<string>) =>
-  j.CallExpression.check(node) && j.Identifier.check(node.callee) && callees.has(node.callee.name);
 
 /** The local names of the functions that return a `Form`: core's `withTheme` and a theme's `generateForm` */
 export function formFactoryNames(j: JSCodeshift, root: Collection): Set<string> {

@@ -171,6 +171,9 @@ export function transformRJSFValidationErrors(
  * @param [getCustomValidateFormData] - Returns the `formData` to hand `customValidate`, with the form's defaults
  *        already applied. `Form` supplies it so those defaults honor its `customMergeAllOf` and
  *        `defaultFormStateBehavior`; without it they are computed here with the default `allOf` merge
+ * @param [getFieldTitle] - Returns the title the form labels the field at a data path with, which `Form` supplies so
+ *        the titles follow its settings and the option each field shows; left out, they are read here with `context`,
+ *        see `createFieldTitleLookup()`
  * @returns - The processed validation errors and error schema
  */
 export default function processRawValidationErrors<
@@ -187,11 +190,12 @@ export default function processRawValidationErrors<
   uiSchema?: UiSchema<T, S, F>,
   suppressDuplicateFiltering?: SuppressDuplicateFilteringType,
   getCustomValidateFormData?: () => T,
+  getFieldTitle?: (path: string[]) => string | undefined,
 ) {
   const { validationError } = rawErrors;
   let errors = transformRJSFValidationErrors(
     rawErrors.errors,
-    createFieldTitleLookup<T, S, F>(context, schema, formData, uiSchema),
+    getFieldTitle ?? createFieldTitleLookup<T, S, F>(context, schema, formData, uiSchema),
     suppressDuplicateFiltering,
   );
   if (validationError) {

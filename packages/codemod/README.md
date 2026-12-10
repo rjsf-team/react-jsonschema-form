@@ -8,7 +8,7 @@ This package is not published yet: it is `private` until its transforms cover en
 
 ```sh
 rjsf-codemod v7 src/                  # run every transform
-rjsf-codemod v7 src/ --only form-props
+rjsf-codemod v7 src/ --only form-props   # a finding another transform owns is left to it
 rjsf-codemod v7 src/ --dry            # report only, change nothing
 rjsf-codemod v7 src/ --form AppForm   # also treat <AppForm> as a Form
 rjsf-codemod v7 src/ --theme mui      # the theme that renders the files
@@ -29,9 +29,23 @@ dot-directories and symlinked directories are skipped; pass a symlink's target t
 - A transform only rewrites what it can trace to an `@rjsf/*` import in the same file, or to a component named with
   `--form`. What it recognises and can't rewrite safely it reports as `flagged`, and leaves alone. It reports as `possible`, and leaves alone, code that may be what the entry describes where this file can't tell: it matched a name only, it can't read a value, or the schema or another file decides. Its own output is left alone too, so a second run changes
   nothing.
+- A uiSchema is told by its `ui:` keys, in a file that imports from `@rjsf`, so a uiSchema in a file that imports
+  nothing from `@rjsf`, such as an untyped `uiSchema.js`, is left alone. A uiSchema check that depends on the field's
+  schema reports `possible`, since schemas aren't read, as does one whose guide fix usually sits in another file, such
+  as the Form's `templates`. One that depends on the theme runs only under it, or as `possible` where the theme isn't
+  known.
+- `imports` runs first, so the other transforms find what a v6 `lib/` or `dist/` path imported at the package root. It
+  rewrites those paths by `src/v7/v6Layout.ts`: the name each v6.11.1 `lib/` file exported as `default`, and what v7
+  exports from each entry point and theme dictionary. `pnpm run build-layout` writes it from that git tag and v7's
+  source, and `test/layout.test.ts` fails once v7 stops exporting a name it lists. A path from an earlier 6.x release
+  that 6.11.1 no longer had is flagged, not rewritten.
+- `flag` runs last and rewrites nothing. It reports the entries no transform can rewrite, so it sees the other
+  transforms' output and still recognises v6 code under `--only flag`. Where one read matches two entries, it reports
+  the narrower one.
 
 ## Tests come from the upgrade guide
 
 A transform names the guide entries it covers in `guideFixtures`. `test/guide.test.ts` takes each of those entries'
 ` ```diff codemod ` blocks and checks that the transform turns the `-` side into the `+` side and leaves the `+` side
-unchanged. The guide's blocks mostly leave out imports, so the test adds the ones in its `IMPLIED_IMPORTS` table.
+unchanged. The guide's blocks mostly leave out imports, so the test adds the ones in its `IMPLIED_IMPORTS` table. It
+runs each block under the theme the entry's `packages` name, for the rewrites that depend on it.

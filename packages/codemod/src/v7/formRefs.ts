@@ -1,7 +1,8 @@
 import type { ASTNode, ClassBody, JSCodeshift, TSTypeQuery } from 'jscodeshift';
 
+import { isMember, nameOf, propertyOf } from './ast.ts';
 import { rangeOf } from './edits.ts';
-import { isFormElement, nameOf } from './forms.ts';
+import { isFormElement } from './forms.ts';
 import { addNamedImport, importedAs } from './importEdits.ts';
 import type { TransformContext } from './types.ts';
 
@@ -15,7 +16,7 @@ const INSTANCE_MEMBERS: Record<string, [slug: string, note: string]> = {
 };
 
 /** React's own hooks that take a dependency list, by the index of that argument; a custom hook's array may be data */
-const DEPS_AT = new Map([
+export const DEPS_AT = new Map([
   ['useEffect', 1],
   ['useLayoutEffect', 1],
   ['useInsertionEffect', 1],
@@ -25,7 +26,7 @@ const DEPS_AT = new Map([
 ]);
 
 /** Array, Map and Set methods that change what they are called on, so a call of one under `formData` is a write */
-const MUTATORS = new Set([
+export const MUTATORS = new Set([
   'push',
   'pop',
   'shift',
@@ -41,21 +42,8 @@ const MUTATORS = new Set([
   'clear',
 ]);
 
-interface Member {
-  object: ASTNode;
-  property: ASTNode;
-  computed?: boolean;
-}
-
-const isMember = (j: JSCodeshift, node: unknown): node is Member =>
-  j.MemberExpression.check(node) || j.OptionalMemberExpression.check(node);
-
-/** A member access's property name, for a non-computed one */
-const propertyOf = (j: JSCodeshift, node: unknown) =>
-  isMember(j, node) && !node.computed && j.Identifier.check(node.property) ? node.property.name : undefined;
-
 /** Whether a node reads `.current` off something, as a ref does, looking through a `!` or an `as` */
-const isRefCurrent = (j: JSCodeshift, node: unknown): boolean =>
+export const isRefCurrent = (j: JSCodeshift, node: unknown): boolean =>
   j.TSNonNullExpression.check(node) || j.TSAsExpression.check(node)
     ? isRefCurrent(j, node.expression)
     : propertyOf(j, node) === 'current';

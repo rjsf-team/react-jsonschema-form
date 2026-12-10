@@ -247,9 +247,11 @@ describe('form-props', () => {
     });
 
     it('leaves a colSpan keyed only by types alone', () => {
-      expect(statuses(`${ANTD}<Form formContext={{ colSpan: { string: 8, 'boolean': 4, object: 24 } }} />;\n`)).toEqual(
-        [],
-      );
+      expect(
+        statuses(
+          `${ANTD}<Form formContext={{ colSpan: { string: 8, 'boolean': 4, ['number']: 6, object: 24 } }} />;\n`,
+        ),
+      ).toEqual([]);
     });
 
     it('leaves both alone in a file that neither imports @rjsf/antd nor runs under its theme', () => {
@@ -1044,12 +1046,20 @@ const h = ref.current && ok;
       },
     );
 
-    it('flags a theme it can’t complete', () => {
-      expect(
-        statuses(
-          "import { generateTemplates, generateWidgets } from '@rjsf/daisyui';\nconst t = { ...base, templates: generateTemplates(), widgets: generateWidgets() };\n",
-        ),
-      ).toEqual(['flagged themes-from-generators-need-generate-class-map']);
+    it.each([['...base'], ['[key]: mine'], ['[key]() { return mine; }']])(
+      'flags a theme it can’t complete beside %s, which may carry a classMap',
+      (property) => {
+        expect(
+          statuses(
+            `import { generateTemplates, generateWidgets } from '@rjsf/daisyui';\nconst t = { ${property}, templates: generateTemplates(), widgets: generateWidgets() };\n`,
+          ),
+        ).toEqual(['flagged themes-from-generators-need-generate-class-map']);
+      },
+    );
+
+    it.each([["['other']"], ["['']"]])('completes a theme beside a computed key it can read, %s', (key) => {
+      const source = `import { generateTemplates, generateWidgets } from '@rjsf/daisyui';\nconst t = { ${key}: 1, templates: generateTemplates(), widgets: generateWidgets() };\n`;
+      expect(statuses(source)).toEqual(['fixed themes-from-generators-need-generate-class-map']);
     });
 
     it('flags a theme it can’t complete beside one it completes', () => {

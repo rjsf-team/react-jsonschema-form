@@ -4,6 +4,20 @@ import { dirname, join, relative } from 'node:path';
 import type { ThemeChoice } from './report.ts';
 import { FORM_PACKAGE } from './v7/forms.ts';
 
+/**
+ * The theme a list of package names gives: a theme's name without its scope, `core` for core alone, `null` where
+ * several themes are named, or nothing where it names neither core nor a theme. A list naming only utils or a validator,
+ * such as a shared workspace's, says nothing about what renders its files.
+ */
+export function themeFromPackages(names: readonly string[]): ThemeChoice['theme'] | undefined {
+  const rjsf = names.filter((name) => FORM_PACKAGE.test(name));
+  const themes = rjsf.filter((name) => name !== '@rjsf/core');
+  if (rjsf.length === 0) {
+    return undefined;
+  }
+  return themes.length > 1 ? null : (themes[0]?.slice('@rjsf/'.length) ?? 'core');
+}
+
 /** Reads the theme from the `@rjsf` packages a `package.json` depends on, or nothing where it names neither core nor a theme */
 function themeOf(packageJson: string, cwd: string): ThemeChoice | undefined {
   let names: string[];
@@ -14,17 +28,8 @@ function themeOf(packageJson: string, cwd: string): ThemeChoice | undefined {
     // One that can't be read names no theme, and the files under it are still transformed
     return undefined;
   }
-  // One naming only utils or a validator, such as a shared workspace, says nothing about what renders its files
-  const rjsf = names.filter((name) => FORM_PACKAGE.test(name));
-  const themes = rjsf.filter((name) => name !== '@rjsf/core');
-  const from = relative(cwd, packageJson);
-  if (rjsf.length === 0) {
-    return undefined;
-  }
-  if (themes.length > 1) {
-    return { theme: null, from };
-  }
-  return { theme: themes[0]?.slice('@rjsf/'.length) ?? 'core', from };
+  const theme = themeFromPackages(names);
+  return theme === undefined ? undefined : { theme, from: relative(cwd, packageJson) };
 }
 
 /**
