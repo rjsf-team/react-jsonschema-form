@@ -3603,11 +3603,15 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
         keepData(key);
       }
     }
+    if (differs) {
+      heldBack.clear();
+    }
   }
   // A key a branch the plan left unmerged declares is computed among the properties, but the object it renders in
   // lists it after them in the data's order, as it lists an extra key, so the value keeps that order too
   const ordered = foldedBranchKeys.size > 0 ? inDataOrder(computed, formData, isDeclared) : computed;
   reachedDefaults.set(ordered, reachedKeys);
+  leftOutKeys.set(ordered, heldBack);
   // Object data is the user's, an empty one too, so a `null` default only stands in for an object they left none of
   if (shouldMergeDefaultsIntoFormData && isObjectData(rawFormData)) {
     return ordered;
@@ -3630,6 +3634,20 @@ const reachedDefaults = new WeakMap<object, ReadonlyMap<string | number, boolean
 export function reachedDefaultAt(container: unknown, key: string | number): boolean | undefined {
   // A value no fold built, a primitive included, has no record
   return reachedDefaults.get(container as object)?.get(key);
+}
+
+/** The keys the fold left out of each object it built because the object's `const` doesn't name them, by the object */
+const leftOutKeys = new WeakMap<object, ReadonlySet<string>>();
+
+/** Returns whether the fold left `key` out of `container`, an object it returned, because the object's `const` doesn't
+ * name it, so a key read by itself, which knows nothing of that `const`, is still read as left out
+ *
+ * @param container - An object the fold returned, or a value it wrote below one
+ * @param key - The key
+ * @returns - Whether the fold left the key out beside the object's `const`
+ */
+export function isLeftOutBesideConst(container: unknown, key: string | number): boolean {
+  return typeof key === 'string' && leftOutKeys.get(container as object)?.has(key) === true;
 }
 
 /** Returns `computed` with the keys `isDeclared` says the object declares first, as computed, then the keys `formData`
