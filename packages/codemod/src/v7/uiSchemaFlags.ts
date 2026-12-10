@@ -259,15 +259,16 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
         mayHoldRoot(holderOfValue(ref), depth + 1),
       );
     }
-    // A variable placed in a list is a cell or an `items` entry only where the list is held under their keys
-    if (holder && j.ArrayExpression.check(outer) && depth > 0) {
+    // An object in a list, written there or placed by a variable, is a cell or an `items` entry only where the list is
+    // held under their keys
+    if (holder && j.ArrayExpression.check(outer)) {
       const list = holderOfValue(holder);
       const key = j.ObjectProperty.check(list?.node) ? keyOf(j, list.node) : undefined;
       return key === undefined
         ? mayHoldRoot(list, depth + 1)
         : !(key === 'items' || key === 'children' || GRID_KEYS.has(key));
     }
-    return !j.ArrayExpression.check(outer);
+    return true;
   };
 
   const yearsRangeReachesOut = (node: ASTNode) => {

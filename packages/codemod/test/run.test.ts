@@ -394,6 +394,8 @@ describe('run()', () => {
           "const rowCell = { name: 'a', 'ui:rootFieldId': 'h' };",
           'const row = [rowCell];',
           "export const four = { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { 'ui:row': row } };",
+          "const wizard = [{ 'ui:rootFieldId': 'i' }];",
+          'export const C = () => <Form uiSchema={wizard[0]} />;',
         ].join('\n'),
       );
       const { entries } = run({ paths: ['src'], cwd, dry: true });
@@ -408,6 +410,7 @@ describe('run()', () => {
         [10, ['ui-root-field-id-removed']],
         [11, ['ui-root-field-id-removed']],
         [14, undefined],
+        [17, ['ui-root-field-id-removed']],
       ]);
     });
 
