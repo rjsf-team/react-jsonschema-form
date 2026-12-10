@@ -4145,6 +4145,7 @@ A parameter annotated with the element type alone, as `(item: { label: string })
 ```diff codemod
 -import { JUNK_OPTION_ID } from '@rjsf/utils';
 +const JUNK_OPTION_ID = '_$junk_option_schema_id$_';
+ export const isJunk = (id: string) => id === JUNK_OPTION_ID;
 ```
 
 #### Verify
