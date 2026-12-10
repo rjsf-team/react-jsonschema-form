@@ -10,7 +10,7 @@ import {
 } from '../src/index.ts';
 import type { RJSFMarkedSchema, RJSFSchema } from '../src/index.ts';
 import { rendersOwnFieldBesideOwnOptions } from '../src/rendersOwnFieldBesideOption.ts';
-import { DECLARED_ABOVE_KEY } from '../src/schemaMarkers.ts';
+import { DECLARED_ABOVE_KEY, REF_PAIR_KEY } from '../src/schemaMarkers.ts';
 import { miniValidator } from './schema/graph/miniValidator.ts';
 
 describe('getRenderedOptionSchema()', () => {
@@ -406,7 +406,7 @@ describe('getRenderedOptionSchema()', () => {
     test("keeps a $ref of both in an allOf, which the field meets as it meets a then's, the option's annotations winning", () => {
       const [base, extra]: RJSFSchema[] = [{ $ref: '#/definitions/base' }, { $ref: '#/definitions/extra' }];
       const rendered = getRenderedOptionSchema({ type: 'array', items: base }, { items: extra });
-      expect(rendered).toEqual({ type: 'array', items: { allOf: [extra, base] } });
+      expect(rendered).toEqual({ type: 'array', items: { allOf: [extra, base], [REF_PAIR_KEY]: true } });
       const rootSchema: RJSFSchema = {
         definitions: {
           base: { type: 'object', title: 'Base', properties: { name: { type: 'string' } } },

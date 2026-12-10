@@ -15,6 +15,7 @@ import deepEquals from '../deepEquals.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
 import mergeObjects from '../mergeObjects.ts';
 import { getByPath } from '../pathUtils.ts';
+import { REF_PAIR_KEY } from '../schemaMarkers.ts';
 
 const { compareSchemaDefinitions, compareSchemaValues } = createComparator();
 
@@ -518,7 +519,7 @@ export function mergeBranchPair(
   // Two subschemas naming a `$ref` each are met where the field resolves them, see `isRefPair()`
   if (nested && own.$ref !== undefined && branch.$ref !== undefined && own.$ref !== branch.$ref) {
     const pair = { allOf: [branch, own] };
-    refPairs.add(pair);
+    Reflect.set(pair, REF_PAIR_KEY, true);
     return pair;
   }
   const outer = nestedBranch;
@@ -555,19 +556,18 @@ export function mergeBranchPair(
   }
 }
 
-/** The `allOf`s `mergeBranchPair()` built of two subschemas naming a `$ref` each, see `isRefPair()` */
-const refPairs = new WeakSet<object>();
-
 /** Returns whether `mergeBranchPair()` built `schema` of a field's subschema and a branch's naming a `$ref` each, which
  * it can't meet before they are resolved: the `allOf` of the branch's and the field's, in that order. Retrieval meets
- * the two as it meets a branch over the field, as it does where it reaches them through the schemas declaring them. A
- * copy of it is read as the `allOf` it is written as, whose first entry's annotations, the branch's, win
+ * the two as it meets a branch over the field, as it does where it reaches them through the schemas declaring them.
+ * The pair says so by its `REF_PAIR_KEY`, which the graph keys its content by, so a copy carrying it, as a spread does,
+ * is read as the pair, and one holding a keyword beside the `allOf` or losing the marker, as JSON does, is read as the
+ * `allOf` it is written as, whose first entry's annotations, the branch's, win
  *
  * @param schema - The schema to check
  * @returns - Whether it is such an `allOf`
  */
 export function isRefPair(schema: object): boolean {
-  return refPairs.has(schema);
+  return Reflect.get(schema, REF_PAIR_KEY) === true && Object.keys(schema).length === 1;
 }
 
 /** Whether an `unevaluatedProperties` of `entry` closes the object to keys an `additionalProperties` of another schema

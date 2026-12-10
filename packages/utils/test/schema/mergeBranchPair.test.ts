@@ -1,6 +1,7 @@
 import { createSchemaUtils } from '../../src/index.ts';
 import type { RJSFSchema } from '../../src/index.ts';
 import { mergeBranchPair } from '../../src/schema/shallowAllOfMerge.ts';
+import { REF_PAIR_KEY } from '../../src/schemaMarkers.ts';
 import { miniValidator } from './graph/miniValidator.ts';
 
 const retrieved = (schema: RJSFSchema, formData?: unknown) =>
@@ -75,12 +76,12 @@ describe('a then, else, dependencies schema or chosen option met with the field 
     const [base, extra]: RJSFSchema[] = [{ $ref: '#/definitions/base' }, { $ref: '#/definitions/extra', title: 'E' }];
 
     it.each<[string, RJSFSchema, RJSFSchema, RJSFSchema]>([
-      ['items', { items: base }, { items: extra }, { items: { allOf: [extra, base] } }],
+      ['items', { items: base }, { items: extra }, { items: loose({ allOf: [extra, base], [REF_PAIR_KEY]: true }) }],
       [
         'a property',
         { properties: { p: base } },
         { properties: { p: extra } },
-        { properties: { p: { allOf: [extra, base] } } },
+        { properties: { p: loose({ allOf: [extra, base], [REF_PAIR_KEY]: true }) } },
       ],
       ['the same $ref', { items: base }, { items: { ...base, title: 'T' } }, { items: { ...base, title: 'T' } }],
     ])("keeps both as the entries of an allOf under %s, the branch's first", (_, own, branch, expected) => {
@@ -162,6 +163,47 @@ describe('a then, else, dependencies schema or chosen option met with the field 
       };
       const rows = rowsOf(underThen($defs, { $ref: '#/$defs/b' }), { k: 'x', arr: [[[]]] }, [[]]);
       expect(rows.map((row) => row.title)).toEqual(['B', 'B']);
+    });
+
+    describe('and an allOf written with the same entries, retrieved on the same schemaUtils', () => {
+      const textAndCount = (): RJSFSchema => ({
+        $defs: { text: { type: 'string', title: 'Text' }, count: { type: 'number', title: 'Count' } },
+      });
+      const met = mergeBranchPair({ items: { $ref: '#/$defs/text' } }, { items: { $ref: '#/$defs/count' } });
+      const pair =
+        typeof met === 'object' && typeof met.items === 'object' && !Array.isArray(met.items) ? met.items : {};
+      const written: RJSFSchema = { allOf: [{ $ref: '#/$defs/count' }, { $ref: '#/$defs/text' }] };
+      const writtenAlone = plain(
+        createSchemaUtils({ validator: miniValidator() }, textAndCount()).retrieveSchema(written, 1),
+      );
+
+      it.each<[string, RJSFSchema]>([
+        ['written', written],
+        ['copied as JSON', loose(JSON.parse(JSON.stringify(pair)))],
+      ])("reads the pair as the branch's over the field's after an allOf %s", (_, copy) => {
+        const schemaUtils = createSchemaUtils({ validator: miniValidator() }, textAndCount());
+        expect(plain(schemaUtils.retrieveSchema(copy, 1))).toEqual(writtenAlone);
+        expect(schemaUtils.retrieveSchema(pair, 1)).toMatchObject({ type: 'number', title: 'Count' });
+      });
+
+      it('reads the written allOf as written after the pair', () => {
+        const schemaUtils = createSchemaUtils({ validator: miniValidator() }, textAndCount());
+        expect(schemaUtils.retrieveSchema(pair, 1)).toMatchObject({ type: 'number', title: 'Count' });
+        expect(plain(schemaUtils.retrieveSchema(written, 1))).toEqual(writtenAlone);
+      });
+
+      it('reads a spread copy of the pair as the pair, which it copies the mark of', () => {
+        const schemaUtils = createSchemaUtils({ validator: miniValidator() }, textAndCount());
+        expect(schemaUtils.retrieveSchema({ ...pair }, 1)).toMatchObject({ type: 'number', title: 'Count' });
+      });
+
+      it('reads a copy holding a keyword beside the allOf as the allOf it is written as, keeping the keyword', () => {
+        const schemaUtils = createSchemaUtils({ validator: miniValidator() }, textAndCount());
+        const alone = createSchemaUtils({ validator: miniValidator() }, textAndCount());
+        expect(plain(schemaUtils.retrieveSchema({ ...pair, description: 'D' }, 1))).toEqual(
+          plain(alone.retrieveSchema({ ...written, description: 'D' }, 1)),
+        );
+      });
     });
   });
 
