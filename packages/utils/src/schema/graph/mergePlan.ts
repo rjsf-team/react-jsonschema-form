@@ -2627,15 +2627,40 @@ function singleSeeds<S extends StrictRJSFSchema>(
 }
 
 /** Returns the seeds of the items past a tuple: what each chain declares for the items past its own, or for every item
- * where it declares no tuple, else its `additionalItems`, which a branch declaring no `items` is met with the field's by
+ * where it declares no tuple. An `additionalItems` schema beside no `items` describes no item, and `mergeBranchPair()`
+ * meets it with the tuple's only where it is a branch's merged over a tuple, see `mergeLevel()`: one declared beside
+ * the branch, not in an `allOf` entry conjoined after it, or anywhere for a chosen option, merged over the whole field
  *
  * @param seeding - The array field's graph and chains
  * @returns - The seeds of an item past the tuple, in merge order
  */
 export function restSeeds<S extends StrictRJSFSchema = RJSFSchema>({ graph, chains }: Seeding<S>): Seed[] {
+  const tuples = chains.flatMap((chain) => tupleOf(chain) ?? []);
+  const overTuple = (scope: Scope) =>
+    scope.some((step, depth) => {
+      const option = step.startsWith('o');
+      return (
+        (option || step.startsWith('b')) &&
+        tuples.some(
+          ({ scope: other }) =>
+            !other.includes(step) &&
+            (option ||
+              (scope.slice(0, depth).every((at, index) => other[index] === at) && !other[depth]?.startsWith('a'))),
+        )
+      );
+    });
   return chains.flatMap((chain) => {
     const tuple = tupleOf(chain);
-    return tuple ? seedsAt({ graph, chains: [chain] }, tuple.restKey) : singleSeeds(graph, chain, ADDITIONAL_ITEMS_KEY);
+    const lone = chain.get(ITEMS_KEY) === undefined ? chain.get(ADDITIONAL_ITEMS_KEY) : undefined;
+    return tuple
+      ? seedsAt({ graph, chains: [chain] }, tuple.restKey)
+      : singleSeeds(
+          graph,
+          chain,
+          lone && isSchemaObject(Reflect.get(lone.node.raw, ADDITIONAL_ITEMS_KEY)) && overTuple(lone.scope ?? [])
+            ? ADDITIONAL_ITEMS_KEY
+            : undefined,
+        );
   });
 }
 

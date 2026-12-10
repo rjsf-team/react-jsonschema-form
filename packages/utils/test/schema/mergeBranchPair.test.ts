@@ -150,6 +150,55 @@ describe('a then, else, dependencies schema or chosen option met with the field 
       };
       expect(rowsOf(schema, ['a', 'b'])).toEqual([{}, { ...choice, title: 'T' }]);
     });
+
+    const short: RJSFSchema = { type: 'string', maxLength: 2 };
+    const tuple: RJSFSchema = { items: [{ type: 'string' }], additionalItems: { type: 'string', minLength: 1 } };
+    it.each<[string, RJSFSchema]>([
+      [
+        "a field's additionalItems beside no items, under a then's tuple",
+        { additionalItems: short, if: true, then: tuple },
+      ],
+      [
+        "a field's additionalItems beside items: true, under a then's tuple",
+        { items: true, additionalItems: short, if: true, then: tuple },
+      ],
+      [
+        "a then's additionalItems beside items: true, over the field's tuple",
+        { ...tuple, if: true, then: { items: true, additionalItems: short } },
+      ],
+      [
+        "an allOf entry's additionalItems beside no items, beside the field's tuple",
+        { ...tuple, allOf: [{ additionalItems: short }] },
+      ],
+      [
+        "a then's additionalItems beside no items, over a tuple an allOf entry conjoins after it",
+        { allOf: [tuple], if: true, then: { additionalItems: short } },
+      ],
+      [
+        "an allOf entry's then's additionalItems beside no items, beside the field's tuple",
+        { ...tuple, allOf: [{ if: true, then: { additionalItems: short } }] },
+      ],
+      ["a then's additionalItems: false beside no items", { ...tuple, if: true, then: { additionalItems: false } }],
+    ])('leaves a row past the tuple off %s, as the merged array does', (_, schema) => {
+      const array = retrieved({ type: 'array', ...schema }, ['a', 'bbbb']);
+      expect(array.additionalItems).toEqual({ type: 'string', minLength: 1 });
+      expect(rowsOf({ type: 'array', ...schema }, ['a', 'bbbb'])[1]).toEqual({ type: 'string', minLength: 1 });
+    });
+
+    it("leaves a row past the tuple off the field's additionalItems beside no items, under a parent then's tuple", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { kind: { type: 'string' }, list: { type: 'array', additionalItems: short } },
+        if: { properties: { kind: { const: 'x' } } },
+        then: { properties: { list: tuple } },
+      };
+      const formData = { kind: 'x', list: ['a', 'bbbb'] };
+      const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+      const list = retrievedProperty(schema, formData, 'list');
+      const row = typeof list.additionalItems === 'object' ? list.additionalItems : {};
+      expect(list.additionalItems).toEqual({ type: 'string', minLength: 1 });
+      expect(plain(schemaUtils.retrieveSchema(row, 'bbbb'))).toEqual({ type: 'string', minLength: 1 });
+    });
   });
 
   describe('a tuple items and a prefixItems tuple (#6021)', () => {
