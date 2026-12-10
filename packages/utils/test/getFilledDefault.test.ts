@@ -1,4 +1,4 @@
-import { ADDITIONAL_PROPERTY_FLAG, getByPath } from '../src/index.ts';
+import { ADDITIONAL_PROPERTY_FLAG, getByPath, getRenderedOptionSchema, mergeSchemas } from '../src/index.ts';
 import type { FieldFill, RJSFSchema, SchemaContext } from '../src/index.ts';
 import {
   childFillOf,
@@ -681,6 +681,34 @@ describe('getFilledDefault() reads what the fill writes', () => {
         childFillOf(descendantWins, copy, besideDependencies, fill, 'k'),
       ),
     ).toBe('a');
+  });
+
+  it("reads an option's own const that an ancestor's object const wins over through the option merged into its field", () => {
+    const root: RJSFSchema = {
+      type: 'object',
+      const: { p: { k: 'a' } },
+      properties: {
+        p: {
+          type: 'object',
+          properties: { k: { type: 'string' } },
+          anyOf: [
+            { title: 'B', properties: { k: { const: 'b' }, q: { default: 'Q' } } },
+            { title: 'R', properties: { r: { default: 'R' } } },
+          ],
+        },
+      },
+    };
+    const p = retrieveSchema(descendantWins, root.properties!.p as RJSFSchema, root);
+    const option = getRenderedOptionSchema(p, (p.anyOf as RJSFSchema[])[0]);
+    // As a form merges the option it shows into its field, see `sanitizeFieldTree()`
+    const shown: RJSFSchema = {
+      ...option,
+      properties: mergeSchemas(p.properties!, option.properties!) as RJSFSchema['properties'],
+    };
+    const fill = childFillOf(descendantWins, shown, root, childFillOf(descendantWins, root, root, {}, 'p'), 'k');
+    const k = retrieveSchema(descendantWins, shown.properties!.k as RJSFSchema, root);
+    expect(filledAt(descendantWins, root, ['p', 'k'])).toBe('a');
+    expect(getFilledDefault(descendantWins, k, root, fill)).toBe('a');
   });
 
   it('reads nothing for a value the fill only computes for a field no default reaches', () => {

@@ -121,7 +121,7 @@ import type {
 } from './graph/mergePlan.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
-import { readProvenance, rootProvenance } from './graph/provenance.ts';
+import { copiedFieldOf, readProvenance, rootProvenance } from './graph/provenance.ts';
 import type { Provenance } from './graph/provenance.ts';
 import { collapses, restartSeeds } from './graph/recursionRule.ts';
 import type { ContainmentEdge } from './graph/recursionRule.ts';
@@ -4462,7 +4462,9 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
         // What a fill hands down is what its field's own defaults gave it, see `FieldFill.inheritedDefault`
         inheritsDeclared: parentDefaults !== undefined,
         parentConst: fill.inheritedConst,
-        constOverOption: fill.inheritedConstWins,
+        // An option handed a `const` is shown under it, so it folds as `foldOption()` folds one there
+        constOverOption:
+          fill.inheritedConstWins === true || (fill.inheritedConst !== undefined && standsForOption<S>(stamped)),
         mergedBesideDependencies,
         required: fill.isRequired,
         nullFills,
@@ -4933,6 +4935,16 @@ function fieldOfView<S extends StrictRJSFSchema>(view: DefaultsView<S>): Provena
   const { merged } = view;
   merged.field ??= viewField<S>(view);
   return merged.field;
+}
+
+/** Whether `field` is an `anyOf`/`oneOf` option or a copy of one, as the option a form renders merged into its field is */
+function standsForOption<S extends StrictRJSFSchema>(field: Provenance<S> | undefined): boolean {
+  for (let copied = field; copied; copied = copiedFieldOf<S>(copied)) {
+    if (copied.optionOf !== undefined) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Whether a plan that made `choices` merged an option beside `dependencies` into the field rather than offering it */
