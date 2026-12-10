@@ -16,8 +16,7 @@ rjsf-codemod v7 src/ --strict         # exit 1 when a file couldn't be read, par
 ```
 
 Every fix and flag goes into `rjsf-v7-report.json` in the directory it is run from, with its line in the file as it
-was before the run, except an `@rjsf/*` range `package-json` raises, which no guide entry covers: the file's diff shows
-it. A directory's `node_modules`,
+was before the run. A directory's `node_modules`,
 dot-directories and symlinked directories are skipped; pass a symlink's target to include it.
 
 ## How it is built
@@ -45,9 +44,10 @@ dot-directories and symlinked directories are skipped; pass a symlink's target t
 - `package-json` reads the `package.json`, `.nvmrc`, `.node-version` and HTML files under the paths, and those beside
   the nearest `package.json` above each path, so a run on `src/` reads the app's own. It raises each `@rjsf/*` range
   that allows no v7 to `^7.0.0`, in the dependencies and in top-level `overrides`, `resolutions` and `pnpm.overrides`
-  pins, but not the packages v6 removed, which have no v7. It flags the React, antd, MUI and Mantine ranges and the Node versions below what v7
-  needs, without raising them, since each is an upgrade of its own; the `@rjsf` peers v7 added or dropped; the `dist/`
-  paths v7 doesn't publish; and a v6 UMD script.
+  pins, but not the packages v6 removed, which have no v7. It reports a pin it can't raise, nested or behind a glob or
+  selector, and a `catalog:` spec, whose range is in `pnpm-workspace.yaml`, as `possible`. It flags the React, antd,
+  MUI and Mantine ranges and the Node versions below what v7 needs, without raising them, since each is an upgrade of
+  its own; the `@rjsf` peers v7 added or dropped; the `dist/` paths v7 doesn't publish; and a v6 UMD script.
 - `flag` runs last and rewrites nothing. It reports the entries no transform can rewrite, so it sees the other
   transforms' output and still recognises v6 code under `--only flag`. Where one read matches two entries, it reports
   the narrower one.

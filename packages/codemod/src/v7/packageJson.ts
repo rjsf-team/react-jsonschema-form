@@ -15,6 +15,7 @@ const NAME = 'package-json';
 const GROUPS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
 /** Where npm, Yarn and pnpm pin a package's version across the tree */
 const OVERRIDES = [['overrides'], ['resolutions'], ['pnpm', 'overrides']];
+const VERSIONS = 'every-rjsf-package-moves-to-7-together';
 const NODE = 'node-22-18-or-later-required';
 const NODE_RANGE = '`^22.18.0 || ^24.11.0 || >=26.0.0`';
 const REACT_DOM = 'react-dom-peer-of-core';
@@ -44,7 +45,7 @@ const MINIMUMS: { slug: string; matches: (name: string) => boolean; minimum: Ver
 ];
 
 /** The guide entries `package-json` reports, besides the `imports` ones a path or a removed theme is reported under */
-const SLUGS = [...MINIMUMS.map(({ slug }) => slug), NODE, REACT_DOM, CHAKRA_SELECT, JEST_DOM, UMD];
+const SLUGS = [...MINIMUMS.map(({ slug }) => slug), VERSIONS, NODE, REACT_DOM, CHAKRA_SELECT, JEST_DOM, UMD];
 
 type Version = [major: number, minor: number, patch: number];
 /** An alternative that allows one major alone, which is what a v6 `@rjsf` range is raised from */
@@ -173,30 +174,52 @@ function run(source: string, file: string): TransformResult {
   const dependencies = GROUPS.flatMap((group) => propertiesOf(valueOf(top, group))).filter(
     (property): property is ObjectProperty & { value: StringLiteral } => property.value.type === 'StringLiteral',
   );
-  // A v6 pin left here would hold the raised ranges back, or fail npm's install as a conflict with them
-  // shortcut: reads a top-level `@rjsf/<name>` key alone; take on nested and selector keys if reports show them
-  const pins = OVERRIDES.flatMap((path) => propertiesOf(path.reduce<unknown>(valueOf, top))).filter(
-    (property): property is ObjectProperty & { value: StringLiteral } =>
-      property.value.type === 'StringLiteral' && /^@rjsf\/[^/@]+$/.test(keyOf(property)) && !pathFlag(keyOf(property)),
-  );
   const names = new Set(dependencies.map(keyOf));
   const edits: Edit[] = [];
+  /** The `@rjsf` package a dependency or override key names, also inside a Yarn glob or an npm version selector */
+  const packageIn = (key: string) => /@rjsf\/[^/@]+/.exec(key)?.[0];
+  const hasV7 = (key: string) => {
+    const rjsf = packageIn(key);
+    return rjsf !== undefined && !NO_V7.has(rjsf) && !pathFlag(rjsf);
+  };
   // Only a range that allows no v7 is raised, so a second run, a tag or a `workspace:` spec changes nothing
   const raise = (property: ObjectProperty & { value: StringLiteral }) => {
-    if (!NO_V7.has(keyOf(property)) && property.value.value.split('||').every(allowsNoV7)) {
+    const spec = property.value.value;
+    if (spec.startsWith('catalog:')) {
+      report(VERSIONS, 'possible', lineOf(property), 'raise it to `^7.0.0` in its catalog in `pnpm-workspace.yaml`');
+    } else if (spec.split('||').every(allowsNoV7)) {
       // Inside the quotes, from the offsets in `(${json})`
       const [start, end] = rangeOf(property.value).map((offset) => offset - 1 + source.length - json.length);
       edits.push({ start: start + 1, end: end - 1, text: '^7.0.0' });
+      report(VERSIONS, 'fixed', lineOf(property), `raised \`${spec}\` to \`^7.0.0\``);
     }
   };
-  pins.forEach(raise);
+
+  // A v6 pin left in an override would hold the raised ranges back, or fail npm's install as a conflict with them. A
+  // top-level `@rjsf/<name>` key is raised; one nested, or with a selector or glob, is reported for a person to raise
+  const visitOverrides = (object: unknown, isTop: boolean): void => {
+    for (const property of propertiesOf(object)) {
+      const key = keyOf(property);
+      if (hasV7(key)) {
+        if (isTop && /^@rjsf\/[^/@]+$/.test(key) && property.value.type === 'StringLiteral') {
+          raise(property as ObjectProperty & { value: StringLiteral });
+        } else {
+          report(VERSIONS, 'possible', lineOf(property), 'raise this pin to `^7.0.0` with the `@rjsf` dependencies');
+        }
+      }
+      visitOverrides(property.value, false);
+    }
+  };
+  for (const path of OVERRIDES) {
+    visitOverrides(path.reduce<unknown>(valueOf, top), true);
+  }
 
   for (const property of dependencies) {
     const dependency = keyOf(property);
     const removed = pathFlag(dependency);
     if (removed) {
       report(removed[0], 'flagged', lineOf(property), removed[1]);
-    } else if (dependency.startsWith('@rjsf/')) {
+    } else if (hasV7(dependency)) {
       raise(property);
     }
     const needed = MINIMUMS.find(({ matches, with: needs }) => matches(dependency) && (!needs || names.has(needs)));

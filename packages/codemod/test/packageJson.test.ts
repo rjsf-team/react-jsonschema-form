@@ -7,7 +7,7 @@ const reported = (source: string, file?: string) =>
 
 describe('package-json', () => {
   describe('@rjsf ranges', () => {
-    it('raises each range that allows no v7 to ^7.0.0, keeping the formatting, and reports nothing for it', () => {
+    it('raises each range that allows no v7 to ^7.0.0, keeping the formatting, and reports each as fixed', () => {
       const source =
         '{\n\t"dependencies": {"@rjsf/core": "^6.1.0", "@rjsf/mui": "6.x", "react": "^19.2.0", "react-dom": "^19.2.0"},\n' +
         '\t"devDependencies": { "@rjsf/utils": "~5.24.0 || ^6.0.0", "@rjsf/validator-ajv8": "6.11.1" }\n}';
@@ -16,7 +16,26 @@ describe('package-json', () => {
         '{\n\t"dependencies": {"@rjsf/core": "^7.0.0", "@rjsf/mui": "^7.0.0", "react": "^19.2.0", "react-dom": "^19.2.0"},\n' +
           '\t"devDependencies": { "@rjsf/utils": "^7.0.0", "@rjsf/validator-ajv8": "^7.0.0" }\n}',
       );
-      expect(entries).toEqual([]);
+      expect(entries.map(({ line, status, slug, note }) => `${line} ${status} ${slug}: ${note}`)).toEqual([
+        '2 fixed every-rjsf-package-moves-to-7-together: raised `^6.1.0` to `^7.0.0`',
+        '2 fixed every-rjsf-package-moves-to-7-together: raised `6.x` to `^7.0.0`',
+        '3 fixed every-rjsf-package-moves-to-7-together: raised `~5.24.0 || ^6.0.0` to `^7.0.0`',
+        '3 fixed every-rjsf-package-moves-to-7-together: raised `6.11.1` to `^7.0.0`',
+      ]);
+      // A second run changes and reports nothing
+      expect(run(output).entries).toEqual([]);
+    });
+
+    it('reports a catalog spec, whose range is in pnpm-workspace.yaml, as possible', () => {
+      const source = json({ dependencies: { '@rjsf/core': 'catalog:', 'react-dom': '^19.2.0' } });
+      expect(run(source).entries).toEqual([
+        expect.objectContaining({
+          line: 3,
+          status: 'possible',
+          slug: 'every-rjsf-package-moves-to-7-together',
+          note: 'raise it to `^7.0.0` in its catalog in `pnpm-workspace.yaml`',
+        }),
+      ]);
     });
 
     it('leaves a range that allows v7, a tag, a workspace or catalog spec and an unbounded range alone', () => {
@@ -65,9 +84,9 @@ describe('package-json', () => {
     it('leaves a package v6 removed, which has no v7, in dependencies and overrides', () => {
       const source = json({
         dependencies: { '@rjsf/material-ui': '^5.0.0', '@rjsf/validator-ajv6': '^5.0.0', 'react-dom': '^19.2.0' },
-        overrides: { '@rjsf/fluent-ui': '^5.0.0' },
+        overrides: { '@rjsf/fluent-ui': '^5.0.0', '**/@rjsf/bootstrap-4': '^5.0.0' },
       });
-      expect(run(source).output).toBe(source);
+      expect(run(source)).toEqual({ output: source, entries: [], exportedForms: [] });
     });
 
     it('raises a v6 pin in overrides, resolutions and pnpm.overrides, but not a selector or a removed theme', () => {
@@ -83,6 +102,26 @@ describe('package-json', () => {
           pnpm: { overrides: { '@rjsf/validator-ajv8': '^7.0.0' } },
         }),
       );
+      expect(reported(source)).toEqual([
+        '3 fixed every-rjsf-package-moves-to-7-together',
+        '7 fixed every-rjsf-package-moves-to-7-together',
+        '8 possible every-rjsf-package-moves-to-7-together',
+        '12 fixed every-rjsf-package-moves-to-7-together',
+      ]);
+    });
+
+    it('reports a pin it can’t raise, behind a Yarn glob, a path or npm’s nesting, as possible', () => {
+      const source = json({
+        resolutions: { '**/@rjsf/utils': '6.11.1', 'app/@rjsf/core': '6.11.1' },
+        overrides: { '@rjsf/core': { '.': '6.11.1' }, 'some-lib': { '@rjsf/utils': '6.11.1' } },
+      });
+      expect(run(source).output).toBe(source);
+      expect(reported(source)).toEqual([
+        '3 possible every-rjsf-package-moves-to-7-together',
+        '4 possible every-rjsf-package-moves-to-7-together',
+        '7 possible every-rjsf-package-moves-to-7-together',
+        '11 possible every-rjsf-package-moves-to-7-together',
+      ]);
     });
 
     it('leaves a file that names no @rjsf package as it is, whether or not it is JSON', () => {

@@ -461,6 +461,7 @@ describe('run()', () => {
       expect(report.entries.map(({ file, transform }) => `${file} ${transform}`).toSorted()).toEqual([
         '.nvmrc package-json',
         'index.html package-json',
+        'package.json package-json',
         `${join('src', 'App.tsx')} form-props`,
       ]);
     });
