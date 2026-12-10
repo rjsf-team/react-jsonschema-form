@@ -239,3 +239,89 @@ describe('SelectWidget with an htmlInput given through rjsfSlotProps', () => {
     expect(screen.getByRole('combobox', { name: 'Pick a color' })).toBeInTheDocument();
   });
 });
+
+// #4484: MUI ellipsizes the closed select's displayed text with no layout-aware width (#45276 upstream), so the full
+// text of what it shows has to reach the combobox element itself, where hover and assistive tech read it
+
+describe('SelectWidget full title of the displayed value (#4484)', () => {
+  const LONG_TITLE = 'Choose Option: Something Very Long Indeed';
+
+  it('puts the displayed option on the anyOf selector, and the field title on its label', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        pick: { title: LONG_TITLE, anyOf: [{ title: 'Option A', type: 'string' }, { title: 'Option B', type: 'number' }] },
+      },
+    };
+    const { container } = render(<Form schema={schema} validator={validator} />);
+
+    const combobox = screen.getByRole('combobox');
+    expect(combobox).toHaveTextContent('Option A');
+    expect(combobox).toHaveAttribute('title', 'Option A');
+    expect(container.querySelector('.MuiInputLabel-root')).toHaveAttribute('title', LONG_TITLE);
+  });
+
+  it('puts the selected option label on the combobox, where it is longer than the field title', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        pick: { title: 'Pick', anyOf: [{ title: LONG_TITLE, type: 'string' }, { title: 'B', type: 'number' }] },
+      },
+    };
+    render(<Form schema={schema} validator={validator} />);
+
+    expect(screen.getByRole('combobox')).toHaveAttribute('title', LONG_TITLE);
+  });
+
+  it('puts the selected enum value on the combobox', () => {
+    const schema: RJSFSchema = { type: 'string', title: 'Choice', enum: [LONG_TITLE, 'b'] };
+    render(<Form schema={schema} validator={validator} formData={LONG_TITLE} />);
+
+    expect(screen.getByRole('combobox')).toHaveAttribute('title', LONG_TITLE);
+  });
+
+  it('puts the placeholder on the combobox, where the select shows it instead of a value', async () => {
+    const schema: RJSFSchema = { type: 'string', title: 'Choice', enum: ['a', 'b'] };
+    const uiSchema: UiSchema = { 'ui:placeholder': LONG_TITLE };
+    render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />);
+
+    expect(screen.getByRole('combobox')).toHaveAttribute('title', LONG_TITLE);
+    await user.click(screen.getByRole('combobox'));
+    expect(screen.getByRole('option', { name: LONG_TITLE })).toBeInTheDocument();
+  });
+
+  it('puts the field title on the combobox and its label element, where the select shows no value', () => {
+    const schema: RJSFSchema = { type: 'string', title: LONG_TITLE, enum: ['a', 'b'] };
+    const { container } = render(<Form schema={schema} validator={validator} />);
+
+    expect(screen.getByRole('combobox')).toHaveAttribute('title', LONG_TITLE);
+    expect(container.querySelector('.MuiInputLabel-root')).toHaveAttribute('title', LONG_TITLE);
+  });
+
+  it('keeps a title the form author gave the combobox, and the label title with it', () => {
+    const schema: RJSFSchema = { type: 'string', title: LONG_TITLE, enum: [LONG_TITLE] };
+    const uiSchema: UiSchema = {
+      'ui:options': { mui: { rjsfSlotProps: { htmlInput: { title: 'Author title' } } } },
+    };
+    const { container } = render(<Form schema={schema} uiSchema={uiSchema} validator={validator} formData={LONG_TITLE} />);
+
+    expect(screen.getByRole('combobox')).toHaveAttribute('title', 'Author title');
+    expect(container.querySelector('.MuiInputLabel-root')).toHaveAttribute('title', LONG_TITLE);
+  });
+
+  it('does not title a multiple select by its lone selected value', () => {
+    function LoneValueMultipleSelect(props: WidgetProps) {
+      const { SelectWidget } = props.registry.widgets;
+      return <SelectWidget {...props} multiple value='a' />;
+    }
+    render(
+      <Form
+        schema={{ type: 'string', title: LONG_TITLE, enum: ['a', 'b'] }}
+        uiSchema={{ 'ui:widget': LoneValueMultipleSelect }}
+        validator={validator}
+      />,
+    );
+
+    expect(screen.getByRole('combobox')).not.toHaveAttribute('title');
+  });
+});

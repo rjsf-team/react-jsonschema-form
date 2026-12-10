@@ -193,6 +193,36 @@ export default function SelectWidget<
   };
   const showPlaceholderOption = !isMultiple && schema.default === undefined;
   logUnsupportedDefaultForEnum<S>(id, schema, enumOptions, isMultiple);
+  // MUI ellipsizes the closed select's displayed text to the width its longest option sets, with no way to widen it
+  // by the title it displays (#4484, still open upstream as mui/material-ui#45276), so the full text of what the
+  // combobox shows — the selected option's label, else its placeholder, else the field's title, which is also what
+  // its floating label shows — goes on the combobox element as a `title`, where hover and assistive tech read it
+  // whole. A multiple select displays a joined list this doesn't name, so it takes no title from here
+  const selectedIndex = (enumOptions ?? []).findIndex((_option, index) => domValues[index] === String(selectedValue));
+  const selectedLabel = selectedIndex >= 0 ? enumOptions?.[selectedIndex]?.label : undefined;
+  let displayedTitle: string | undefined;
+  if (!isMultiple) {
+    if (!isEmpty) {
+      displayedTitle = selectedLabel;
+    } else if (showPlaceholderOption && placeholder) {
+      displayedTitle = placeholder;
+    } else if (typeof textFieldLabel === 'string') {
+      displayedTitle = textFieldLabel;
+    }
+  }
+  const labelTitle =
+    typeof textFieldLabel === 'string' && muiSlotProps?.inputLabel?.title === undefined ? textFieldLabel : undefined;
+  // The combobox is the `Select`'s display div, which MUI spreads its `SelectDisplayProps` over; the `htmlInput`
+  // props instead reach its hidden native input, so the title belongs with the display props, under an author's own
+  // `SelectDisplayProps`, honoring a `title` an author put on `htmlInput` — where `SelectInput` spreads it onto that
+  // hidden input — by moving it to the combobox and keeping it off the input below
+  const authorHtmlInputTitle =
+    typeof muiSlotProps?.htmlInput === 'object'
+      ? (muiSlotProps.htmlInput as { title?: unknown }).title
+      : undefined;
+  const processedAuthorSelect = omitFormOwnedSlotProps(omitFormOwnedSelectInputProps(authorSelect, comboboxId, locked));
+  const authorSelectDisplayProps = (processedAuthorSelect as { SelectDisplayProps?: { title?: unknown } })
+    .SelectDisplayProps;
 
   function renderOption(option: IndexedEnumOptionType<S>) {
     return (
@@ -229,6 +259,7 @@ export default function SelectWidget<
             omitFormOwnedSlotProps(resolveSlotProps(muiSlotProps?.input, ownerState) ?? {}),
           inputLabel: {
             ...muiSlotProps?.inputLabel,
+            ...(labelTitle && { title: labelTitle }),
             shrink: !isEmpty,
             id: labelId,
           },
@@ -238,20 +269,35 @@ export default function SelectWidget<
             ...((ariaProps['aria-labelledby'] || textFieldLabel) && {
               labelId: ariaProps['aria-labelledby'] ?? labelId,
             }),
-            ...omitFormOwnedSlotProps(omitFormOwnedSelectInputProps(authorSelect, comboboxId, locked)),
+            ...processedAuthorSelect,
+            ...((displayedTitle || authorHtmlInputTitle || authorSelectDisplayProps) && {
+              SelectDisplayProps: {
+                ...(displayedTitle && { title: displayedTitle }),
+                ...(typeof authorHtmlInputTitle === 'string' && { title: authorHtmlInputTitle }),
+                ...authorSelectDisplayProps,
+              } as React.HTMLAttributes<HTMLDivElement>,
+            }),
             multiple,
           },
           // The `TextField`'s `required` is its marker, which the outline's notch has to fit, so the combobox takes its own
-          htmlInput: (ownerState: TextFieldOwnerState) =>
-            omitFormOwnedSelectInputProps(
+          htmlInput: (ownerState: TextFieldOwnerState) => {
+            const resolved = resolveSlotProps(muiSlotProps?.htmlInput, ownerState) ?? {};
+            const { title: authorTitle, ...authorHtmlInput } = resolved;
+            const keepTitleOnInput =
+              authorSelectDisplayProps?.title === undefined &&
+              typeof authorTitle === 'string' &&
+              authorHtmlInputTitle !== authorTitle;
+            return omitFormOwnedSelectInputProps(
               {
                 ...ariaProps,
                 required: textFieldOverrides.required ?? required,
-                ...resolveSlotProps(muiSlotProps?.htmlInput, ownerState),
+                ...authorHtmlInput,
+                ...(keepTitleOnInput ? { title: authorTitle } : {}),
               },
               comboboxId,
               locked,
-            ),
+            );
+          },
           formHelperText: helperTextSlot(textFieldId, muiSlotProps?.formHelperText),
         }}
       >
