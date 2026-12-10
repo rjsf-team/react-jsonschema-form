@@ -499,7 +499,7 @@ export const imports: Transform = {
           (specifier) => specifier.type === 'ImportNamespaceSpecifier',
         );
         const local = nameOf(namespace?.local);
-        // Read off the namespace, or through it handed on: destructured, aliased or re-exported
+        // Read off the namespace, or through it handed on: destructured, aliased, spread, passed or re-exported
         if (
           local &&
           root.find(j.Identifier, { name: local }).some(({ name, parent }) => {
@@ -513,6 +513,11 @@ export const imports: Transform = {
                 j.Identifier.check(holder.right) &&
                 holder.right.name === 'getTestRegistry') ||
               (name === 'init' && j.VariableDeclarator.check(holder)) ||
+              (name === 'right' && j.AssignmentExpression.check(holder)) ||
+              (name === 'argument' && j.SpreadElement.check(holder)) ||
+              (name !== 'callee' && (j.CallExpression.check(holder) || j.NewExpression.check(holder))) ||
+              (name === 'exprName' && j.TSTypeQuery.check(holder)) ||
+              (name === 'declaration' && j.ExportDefaultDeclaration.check(holder)) ||
               (name === 'local' && j.ExportSpecifier.check(holder))
             );
           })

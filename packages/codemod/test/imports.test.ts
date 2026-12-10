@@ -537,6 +537,11 @@ describe('imports', () => {
       "Core['getTestRegistry']({});",
       'type R = typeof Core.getTestRegistry;',
       'export { Core };',
+      'export default Core;',
+      'module.exports = Core;',
+      'const all = { ...Core };',
+      'use(Core);',
+      'type C = typeof Core;',
     ])('flags a namespace import of @rjsf/core when the file has `%s`', (use) => {
       expect(fix(`import * as Core from '@rjsf/core';\n${use}\n`).entries).toEqual([
         'flagged get-test-registry-moved-to-core-testing',
