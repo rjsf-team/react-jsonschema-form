@@ -469,6 +469,21 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           };
           expect(passes(schema)).toStrictEqual([{ p: { k: 'b' } }, { p: { k: 'b' } }]);
         });
+        it("takes the object's const over its own property's once it has options, as its properties render in the option", () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            required: ['p'],
+            properties: {
+              p: {
+                type: 'object',
+                properties: { k: { const: 'b' } },
+                const: { k: 'a' },
+                anyOf: [{ properties: { r: { default: 'R' } } }],
+              },
+            },
+          };
+          expect(passes(schema)).toStrictEqual([{ p: { k: 'a' } }, { p: { k: 'a' } }]);
+        });
         it("still takes a property's own const over its object's inside the shown option, where the const names neither", () => {
           const n: RJSFSchema = { type: 'object', const: { x: 2 }, properties: { x: { const: 3 } } };
           const schema: RJSFSchema = {
