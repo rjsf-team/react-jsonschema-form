@@ -329,6 +329,10 @@ const branchMerger = createMerger({
     ) {
       return own;
     }
+    // A count of one `contains` both hold, as `mergeReadable()` leaves only then, keeps the stricter
+    if ((key === 'minContains' || key === 'maxContains') && typeof own === 'number' && typeof branch === 'number') {
+      return (key === 'minContains' ? Math.max : Math.min)(own, branch);
+    }
     // An `unevaluatedItems` sees what the schema beside it evaluates, so that of a branch on the field itself is laid
     // over the field's, while one declared in a schema of its own, which sees none of the field's items, is met with it
     const meets =
@@ -422,10 +426,28 @@ const branchMerger = createMerger({
   schemaDefinitionMerger: (own, branch) => mergeBranchPair(own, branch, true),
 });
 
-/** Merges the two as `branchMerger` does. A keyword holding what no schema's does, such as an `enum` that is no list,
- * makes the library throw, so the branch's value of each such keyword is laid over the field's and the rest are merged
+const COUNTED_KEYS = ['contains', 'minContains', 'maxContains'];
+
+/** Merges the two as `branchMerger` does. Two `contains` that differ each ask for an item of their own, which one
+ * keyword can't, so the branch's moves into an `allOf` with the counts it holds of its items, where the library would
+ * move it alone. A keyword holding what no schema's does, such as an `enum` that is no list, makes the library throw,
+ * so the branch's value of each such keyword is laid over the field's and the rest are merged
  */
 function mergeReadable(own: JSONSchema7, branch: JSONSchema7): JSONSchema7Definition {
+  if (
+    own.contains !== undefined &&
+    branch.contains !== undefined &&
+    deduplicateBranchSchemas([own.contains, branch.contains]).length > 1
+  ) {
+    const counted = Object.fromEntries(
+      COUNTED_KEYS.flatMap((key) => (Object.hasOwn(branch, key) ? [[key, Reflect.get(branch, key)]] : [])),
+    );
+    const moved: JSONSchema7 = { ...branch, allOf: [...(branch.allOf ?? []), counted] };
+    for (const key of COUNTED_KEYS) {
+      Reflect.deleteProperty(moved, key);
+    }
+    return mergeReadable(own, moved);
+  }
   try {
     return branchMerger.mergeSchemaDefinitions(own, branch);
   } catch {

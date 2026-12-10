@@ -382,6 +382,40 @@ describe('a branch met with its field', () => {
     });
   });
 
+  describe('the minContains and maxContains of both', () => {
+    const [text, digit]: RJSFSchema[] = [{ type: 'string' }, { type: 'number' }];
+
+    it.each<[string, RJSFSchema, RJSFSchema, RJSFSchema]>([
+      [
+        'keeps the stricter where a then declares no contains',
+        loose({ contains: text, minContains: 1, maxContains: 2 }),
+        loose({ minContains: 3, maxContains: 5 }),
+        loose({ contains: text, minContains: 3, maxContains: 2 }),
+      ],
+      [
+        "keeps the stricter where a then's contains is the field's",
+        loose({ contains: text, minContains: 3, maxContains: 4 }),
+        loose({ contains: text, minContains: 1, maxContains: 2 }),
+        loose({ contains: text, minContains: 3, maxContains: 2 }),
+      ],
+      [
+        "moves a then's with its contains into an allOf, where the field's differs",
+        loose({ contains: text, minContains: 3 }),
+        loose({ contains: digit, minContains: 1, maxContains: 2 }),
+        loose({ contains: text, minContains: 3, allOf: [{ contains: digit, minContains: 1, maxContains: 2 }] }),
+      ],
+      [
+        "leaves the field's with its contains, where only a then's differing contains has one",
+        loose({ contains: text }),
+        loose({ contains: digit, minContains: 2 }),
+        loose({ contains: text, allOf: [{ contains: digit, minContains: 2 }] }),
+      ],
+    ])('%s', (_, own, branch, expected) => {
+      const schema: RJSFSchema = { type: 'array', ...own, if: true, then: branch };
+      expect(plain(retrieved(schema, ['x']))).toEqual({ type: 'array', ...expected });
+    });
+  });
+
   describe('the markers of both beside a keyword no schema holds', () => {
     const [ownMark, branchMark] = [Symbol('own'), Symbol('branch')];
     const marked = (schema: object, mark: symbol) => loose(Object.assign(schema, { [mark]: true }));
