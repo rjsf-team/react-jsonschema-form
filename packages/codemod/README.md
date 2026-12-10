@@ -16,7 +16,7 @@ rjsf-codemod v7 src/ --strict         # exit 1 when a file couldn't be read, par
 ```
 
 Every fix and flag goes into `rjsf-v7-report.json` in the directory it is run from, with its line in the file as it
-was before the run. A flag whose entry v7 also warns about at run time names that warning's ID, and the report's
+was before the run. A `flagged` or `possible` entry whose code sets off a v7 run-time warning names that warning's ID, and the report's
 `runtimeCheck` gives the `setWarningOptions()` line that makes those warnings throw, which the command prints too; add
 it to a test setup file or a development entry point yourself. A directory's `node_modules`,
 dot-directories and symlinked directories are skipped; pass a symlink's target to include it.
@@ -60,6 +60,10 @@ dot-directories and symlinked directories are skipped; pass a symlink's target t
 - `flag` runs last and rewrites nothing. It reports the entries no transform can rewrite, so it sees the other
   transforms' output and still recognises v6 code under `--only flag`. Where one read matches two entries, it reports
   the narrower one.
+- `src/v7/warnings.ts` maps each guide entry with a `warning:` key to the run-time warning IDs it names. A report call
+  marks with `warns` the constructs that warning watches, and only those entries get the ID. `pnpm run build-warnings`
+  writes the table from the entries, and `test/guide.test.ts` fails until it is run again after a `warning:` key
+  changes.
 
 ## Tests come from the upgrade guide
 

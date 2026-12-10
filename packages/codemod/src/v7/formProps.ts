@@ -147,11 +147,11 @@ function liveProp(
   if (value != null && expression?.type !== 'BooleanLiteral') {
     if (isForm || untraced) {
       const note = `\`${name}\` must now be 'onChange' or 'onBlur', and a boolean is read as off${untraced}`;
-      report({ slug: LIVE, status: 'possible', line, note });
+      report({ slug: LIVE, status: 'possible', line, note, warns: true });
     }
   } else if (!isForm) {
     if (untraced) {
-      report({ slug: LIVE, status: 'flagged', line, note: `boolean \`${name}\`${untraced}` });
+      report({ slug: LIVE, status: 'flagged', line, note: `boolean \`${name}\`${untraced}`, warns: true });
     }
   } else {
     report({ slug: LIVE, status: 'fixed', line });
@@ -191,7 +191,7 @@ function extraErrors({ edits, report }: TransformContext, opening: JSXOpeningEle
   const passed = attributeOf(opening, 'extraErrors');
   if (blockSubmit && areWarnings) {
     const note = 'both `extraErrorsBlockSubmit` and `extraErrorsAreWarnings` are set; keep `extraErrorsAreWarnings`';
-    report({ slug: EXTRA_ERRORS, status: 'flagged', line: blockSubmit.loc?.start.line, note });
+    report({ slug: EXTRA_ERRORS, status: 'flagged', line: blockSubmit.loc?.start.line, note, warns: true });
   } else if (blockSubmit) {
     const { value } = blockSubmit;
     const expression = value?.type === 'JSXExpressionContainer' ? value.expression : undefined;
@@ -216,7 +216,7 @@ function extraErrors({ edits, report }: TransformContext, opening: JSXOpeningEle
       }
     } else {
       const note = '`extraErrorsBlockSubmit` has a value it can’t read';
-      report({ slug: EXTRA_ERRORS, status: 'flagged', line, note });
+      report({ slug: EXTRA_ERRORS, status: 'flagged', line, note, warns: true });
       return;
     }
     report({ slug: EXTRA_ERRORS, status: 'fixed', line });
@@ -225,7 +225,7 @@ function extraErrors({ edits, report }: TransformContext, opening: JSXOpeningEle
     if (attributes.slice(attributes.indexOf(blockSubmit)).some(({ type }) => type === 'JSXSpreadAttribute')) {
       const note =
         'a spread after it may pass `extraErrorsBlockSubmit`, which v7 ignores; pass `extraErrorsAreWarnings`';
-      report({ slug: EXTRA_ERRORS, status: 'flagged', line, note });
+      report({ slug: EXTRA_ERRORS, status: 'flagged', line, note, warns: true });
     }
   } else if (!passed && !areWarnings && hasSpread(opening)) {
     const note = 'a spread may carry `extraErrors`, which now block submit unless `extraErrorsAreWarnings`';
@@ -235,7 +235,7 @@ function extraErrors({ edits, report }: TransformContext, opening: JSXOpeningEle
     if (hasSpread(opening)) {
       const note =
         'a spread may set `extraErrorsBlockSubmit`; v7 blocks submit on `extraErrors` unless `extraErrorsAreWarnings`';
-      report({ slug: EXTRA_ERRORS, status: 'flagged', line, note });
+      report({ slug: EXTRA_ERRORS, status: 'flagged', line, note, warns: true });
     } else {
       edits.insertSiblingAfter(passed, 'extraErrorsAreWarnings');
       const note = '`extraErrors` now block submit by default; `extraErrorsAreWarnings` keeps v6’s behaviour';
@@ -259,12 +259,18 @@ function droppedProps({ edits, report }: TransformContext, opening: JSXOpeningEl
 function flaggedProps({ report }: TransformContext, opening: JSXOpeningElement) {
   const wrapper = attributeOf(opening, '_internalFormWrapper');
   if (wrapper) {
-    report({ slug: 'internal-form-wrapper-removed', status: 'flagged', line: wrapper.loc?.start.line });
+    report({ slug: 'internal-form-wrapper-removed', status: 'flagged', line: wrapper.loc?.start.line, warns: true });
   }
   const seed = attributeOf(opening, 'initialFormData');
   if (seed && attributeOf(opening, 'formData')) {
     const note = 'pass `initialFormData` or `formData`, not both';
-    report({ slug: 'form-takes-initial-form-data-or-form-data', status: 'flagged', line: seed.loc?.start.line, note });
+    report({
+      slug: 'form-takes-initial-form-data-or-form-data',
+      status: 'flagged',
+      line: seed.loc?.start.line,
+      note,
+      warns: true,
+    });
   }
   for (const [name, [slug, note]] of Object.entries(CHANGED_PROPS)) {
     const attribute = attributeOf(opening, name);
@@ -304,7 +310,7 @@ export const formProps: Transform = {
           const attribute = attributeOf(opening, name);
           if (attribute) {
             const note = `\`${name}\` on a component not traced to Form; pass --form if it is one`;
-            report({ slug, status: 'flagged', line: attribute.loc?.start.line, note });
+            report({ slug, status: 'flagged', line: attribute.loc?.start.line, note, warns: true });
           }
         }
       }

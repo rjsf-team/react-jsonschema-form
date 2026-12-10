@@ -136,10 +136,13 @@ export const uiSchema: Transform = {
       inGrid: boolean,
       mayBeCell: boolean,
     ) => {
+      // A grid cell's `ui:options` reaches its field one level down, where the run-time warning doesn't look
+      const flagMove = (node: unknown, note: string) =>
+        report({ slug: MOVE_OUT, status: 'flagged', node, note, warns: !inGrid });
       const properties = propertiesOf(value);
       for (const { property, key } of properties) {
         if (key && ROOT_ONLY.has(key)) {
-          flag(MOVE_OUT, property, `\`${key}\` applies only as \`ui:${key}\` on the root uiSchema`);
+          flagMove(property, `\`${key}\` applies only as \`ui:${key}\` on the root uiSchema`);
         }
       }
       const moved = properties.filter(({ key }) => key && MOVED.has(key));
@@ -148,52 +151,52 @@ export const uiSchema: Transform = {
       }
       if (inGrid) {
         const note = 'a layout grid cell or element doesn’t read `ui:field`; set it in the field’s own uiSchema';
-        flag(MOVE_OUT, options, note);
+        flagMove(options, note);
         return;
       }
       if (mayBeCell) {
         const note =
           'its `name` may make it a layout grid cell, which doesn’t read `ui:field`; otherwise move these to `ui:` keys beside it';
-        report({ slug: MOVE_OUT, status: 'possible', node: options, note });
+        report({ slug: MOVE_OUT, status: 'possible', node: options, note, warns: true });
         return;
       }
       const twice = moved.find(({ key }, index) => moved.findIndex((other) => other.key === key) !== index);
       if (twice) {
-        flag(MOVE_OUT, options, `\`${twice.key}\` is set twice in it, and only the last one counts`);
+        flagMove(options, `\`${twice.key}\` is set twice in it, and only the last one counts`);
         return;
       }
       const ownerKeys = new Set(propertiesOf(owner).map(({ key }) => key));
       const taken = moved.find(({ key }) => ownerKeys.has(`ui:${key}`));
       if (taken) {
-        flag(MOVE_OUT, options, `\`ui:${taken.key}\` is set beside it, so one of the two has to go`);
+        flagMove(options, `\`ui:${taken.key}\` is set beside it, so one of the two has to go`);
         return;
       }
       if (owner.properties.some((property) => property !== options && keyOf(j, property) === 'ui:options')) {
-        flag(MOVE_OUT, options, '`ui:options` is set twice here, and only the last one counts');
+        flagMove(options, '`ui:options` is set twice here, and only the last one counts');
         return;
       }
       if (value.properties.some(isUnread)) {
-        flag(MOVE_OUT, options, 'a spread or computed key in it may hold a key that has to move too');
+        flagMove(options, 'a spread or computed key in it may hold a key that has to move too');
         return;
       }
       // One after `ui:options` may replace it along with what it held, but not the `ui:` keys the move writes
       const at = owner.properties.indexOf(options);
       if (owner.properties.slice(at + 1).some(isUnread)) {
-        flag(MOVE_OUT, options, 'a spread or computed key after it may hold a `ui:options` or a key the move writes');
+        flagMove(options, 'a spread or computed key after it may hold a `ui:options` or a key the move writes');
         return;
       }
       const whole = moved.length === properties.length;
       // One before it may hold a `ui:options` that ours overrides, so a whole move leaves ours empty in place
       const keepsEmpty = whole && owner.properties.slice(0, at).some(isUnread);
       if (moved.some(({ property }) => !j.ObjectProperty.check(property))) {
-        flag(MOVE_OUT, options, 'a method has no value to move');
+        flagMove(options, 'a method has no value to move');
         return;
       }
       const values = moved.map(({ property }) => (property as ObjectProperty).value);
       // Its own rewrites would land inside the text the move copies or removes
       const holdsUiKey = ({ node }: { node: ObjectProperty }) => keyOf(j, node)?.startsWith('ui:');
       if (values.some((moving) => j(moving).find(j.ObjectProperty).paths().some(holdsUiKey))) {
-        flag(MOVE_OUT, options, 'it holds a uiSchema of its own, which this rewrite would overlap');
+        flagMove(options, 'it holds a uiSchema of its own, which this rewrite would overlap');
         return;
       }
       // Only the moved values are copied; a whole move replaces `ui:options`, a partial one removes the moved properties
@@ -202,7 +205,7 @@ export const uiSchema: Transform = {
           ? commentOutside(options, values)
           : moved.some(({ property }, index) => commentOutside(spanOf(value, property), [values[index]]))
       ) {
-        flag(MOVE_OUT, options, 'a comment in it would be lost');
+        flagMove(options, 'a comment in it would be lost');
         return;
       }
       const siblings = moved.map(({ key }, index) => `${quoted(`ui:${key}`)}: ${edits.text(values[index])}`);
@@ -442,9 +445,9 @@ export const uiSchema: Transform = {
             const note = `a grid cell passes \`${key}\` as its field’s \`ui:options\`; it applies only as \`ui:${key}\` on ${where}`;
             if (renders) {
               const lead = `${note}, where the cell’s \`name\` is a schema field; otherwise its \`render\` component gets it as a prop`;
-              report({ slug: MOVE_OUT, status: 'possible', node: property, note: lead });
+              report({ slug: MOVE_OUT, status: 'possible', node: property, note: lead, warns: true });
             } else {
-              flag(MOVE_OUT, property, note);
+              report({ slug: MOVE_OUT, status: 'flagged', node: property, note, warns: true });
             }
           }
         }

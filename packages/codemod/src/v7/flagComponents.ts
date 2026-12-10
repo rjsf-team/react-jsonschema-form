@@ -252,7 +252,7 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
       !isOwn(path, 'formData')
     ) {
       const note = 'v7 reads the data at the field’s `fieldPath`, not this copy; sort or filter in a template';
-      report({ slug: FORM_DATA, status: 'flagged', node, note });
+      report({ slug: FORM_DATA, status: 'flagged', node, note, warns: true });
     }
     if (role === 'fields.ObjectField' && attributeOf(node, 'schema') && !isOwn(path, 'schema')) {
       const note =
