@@ -1,4 +1,4 @@
-import { packageJson } from '../src/v7/packageJson.ts';
+import { packageJson, RAISED_TO } from '../src/v7/packageJson.ts';
 
 const json = (value: object) => `${JSON.stringify(value, null, 2)}\n`;
 const run = (source: string, file = 'package.json') => packageJson.run(source, file);
@@ -7,20 +7,22 @@ const reported = (source: string, file?: string) =>
 
 describe('package-json', () => {
   describe('@rjsf ranges', () => {
-    it('raises each range that allows no v7 to ^7.0.0, keeping the formatting, and reports each as fixed', () => {
+    it('raises each range that allows no v7 to the codemod’s version, keeping the formatting, and reports each as fixed', () => {
       const source =
         '{\n\t"dependencies": {"@rjsf/core": "^6.1.0", "@rjsf/mui": "6.x", "react": "^19.2.0", "react-dom": "^19.2.0"},\n' +
         '\t"devDependencies": { "@rjsf/utils": "~5.24.0 || ^6.0.0", "@rjsf/validator-ajv8": "6.11.1" }\n}';
       const { output, entries } = run(source);
       expect(output).toBe(
-        '{\n\t"dependencies": {"@rjsf/core": "^7.0.0", "@rjsf/mui": "^7.0.0", "react": "^19.2.0", "react-dom": "^19.2.0"},\n' +
-          '\t"devDependencies": { "@rjsf/utils": "^7.0.0", "@rjsf/validator-ajv8": "^7.0.0" }\n}',
+        `{\n\t"dependencies": {"@rjsf/core": "${RAISED_TO}", "@rjsf/mui": "${RAISED_TO}", "react": "^19.2.0", "react-dom": "^19.2.0"},\n` +
+          `\t"devDependencies": { "@rjsf/utils": "${RAISED_TO}", "@rjsf/validator-ajv8": "${RAISED_TO}" }\n}`,
       );
       expect(entries.map(({ line, status, slug, note }) => `${line} ${status} ${slug}: ${note}`)).toEqual([
-        '2 fixed every-rjsf-package-moves-to-7-together: raised `^6.1.0` to `^7.0.0`',
-        '2 fixed every-rjsf-package-moves-to-7-together: raised `6.x` to `^7.0.0`',
-        '3 fixed every-rjsf-package-moves-to-7-together: raised `~5.24.0 || ^6.0.0` to `^7.0.0`',
-        '3 fixed every-rjsf-package-moves-to-7-together: raised `6.11.1` to `^7.0.0`',
+        ...['^6.1.0', '6.x'].map(
+          (from) => `2 fixed every-rjsf-package-moves-to-7-together: raised \`${from}\` to \`${RAISED_TO}\``,
+        ),
+        ...['~5.24.0 || ^6.0.0', '6.11.1'].map(
+          (from) => `3 fixed every-rjsf-package-moves-to-7-together: raised \`${from}\` to \`${RAISED_TO}\``,
+        ),
       ]);
       // A second run changes and reports nothing
       expect(run(output).entries).toEqual([]);
@@ -33,8 +35,20 @@ describe('package-json', () => {
           line: 3,
           status: 'possible',
           slug: 'every-rjsf-package-moves-to-7-together',
-          note: 'raise it to `^7.0.0` in its catalog in `pnpm-workspace.yaml`',
+          note: `raise it to \`${RAISED_TO}\` in its catalog in \`pnpm-workspace.yaml\``,
         }),
+      ]);
+    });
+
+    it('reports a v6 pin in pnpm-workspace.yaml’s overrides as possible, and leaves the file', () => {
+      const source =
+        'packages:\n  - packages/*\ncatalog:\n  "@rjsf/utils": ^6.0.0\noverrides:\n' +
+        "  '@rjsf/core': 6.11.1 # pinned\r\n  \"@rjsf/core@6\": 6.11.1\n  '@rjsf/mui': ^7.0.0\n  '@rjsf/semantic-ui': ^6.0.0\n";
+      const { output } = run(source, 'pnpm-workspace.yaml');
+      expect(output).toBe(source);
+      expect(reported(source, 'pnpm-workspace.yaml')).toEqual([
+        '6 possible every-rjsf-package-moves-to-7-together',
+        '7 possible every-rjsf-package-moves-to-7-together',
       ]);
     });
 
@@ -55,23 +69,51 @@ describe('package-json', () => {
       expect(run(source).output).toBe(source);
     });
 
-    it.each(['>=6.0.0 <7.0.0', '6.0.0 - 6.11.1', '<7', '<7.0.0', '<=6.11.1', '>=5 <=6'])(
+    it.each(['>=6.0.0 <7.0.0', '6.0.0 - 6.11.1', '<7', '<7.0.0', '<7.0.0-0', '<=6.11.1', '>=5 <=6'])(
       'raises the bounded range %s, which allows no v7',
       (range) => {
         expect(run(json({ dependencies: { '@rjsf/core': range, 'react-dom': '^19.2.0' } })).output).toBe(
-          json({ dependencies: { '@rjsf/core': '^7.0.0', 'react-dom': '^19.2.0' } }),
+          json({ dependencies: { '@rjsf/core': RAISED_TO, 'react-dom': '^19.2.0' } }),
         );
       },
     );
 
-    it.each(['>=6 <8', '6 - 7', '<7.0.1', '<=7', '>=6'])('leaves the range %s, which allows v7', (range) => {
-      const source = json({ dependencies: { '@rjsf/core': range, 'react-dom': '^19.2.0' } });
+    it.each(['^6.0.0 <=7', '6 <8', '^ 6.0.0', '= 6.0.0', '~ 6.1'])(
+      'raises %s, whose first comparator allows 6.x alone',
+      (range) => {
+        expect(run(json({ dependencies: { '@rjsf/core': range, 'react-dom': '^19.2.0' } })).output).toBe(
+          json({ dependencies: { '@rjsf/core': RAISED_TO, 'react-dom': '^19.2.0' } }),
+        );
+      },
+    );
+
+    it.each(['>=6 <8', '6 - 7', '6.0.0 - 7.5.0', '<7.0.1', '<=7', '>=6', '<7.0.0-beta.1', '>=6 <7.0.0-beta.1'])(
+      'leaves the range %s, which allows v7',
+      (range) => {
+        const source = json({ dependencies: { '@rjsf/core': range, 'react-dom': '^19.2.0' } });
+        expect(run(source).output).toBe(source);
+      },
+    );
+
+    it('reports an npm alias to a v6 @rjsf package as possible, and leaves it', () => {
+      const source = json({
+        dependencies: {
+          '@rjsf/core': 'npm:@rjsf/core@^6.0.0',
+          'rjsf-utils': 'npm:@rjsf/utils@^6.0.0',
+          'rjsf-next': 'npm:@rjsf/utils@^7.0.0',
+          'react-dom': '^19.2.0',
+        },
+      });
       expect(run(source).output).toBe(source);
+      expect(reported(source)).toEqual([
+        '3 possible every-rjsf-package-moves-to-7-together',
+        '4 possible every-rjsf-package-moves-to-7-together',
+      ]);
     });
 
     it('keeps a byte order mark', () => {
       expect(run(`﻿${json({ dependencies: { '@rjsf/core': '^6.0.0', 'react-dom': '^19.2.0' } })}`).output).toBe(
-        `﻿${json({ dependencies: { '@rjsf/core': '^7.0.0', 'react-dom': '^19.2.0' } })}`,
+        `﻿${json({ dependencies: { '@rjsf/core': RAISED_TO, 'react-dom': '^19.2.0' } })}`,
       );
     });
 
@@ -97,9 +139,9 @@ describe('package-json', () => {
       });
       expect(run(source).output).toBe(
         json({
-          overrides: { '@rjsf/core': '^7.0.0', '@rjsf/semantic-ui': '^5.0.0' },
-          resolutions: { '@rjsf/utils': '^7.0.0', '@rjsf/core@6': '6.11.1' },
-          pnpm: { overrides: { '@rjsf/validator-ajv8': '^7.0.0' } },
+          overrides: { '@rjsf/core': RAISED_TO, '@rjsf/semantic-ui': '^5.0.0' },
+          resolutions: { '@rjsf/utils': RAISED_TO, '@rjsf/core@6': '6.11.1' },
+          pnpm: { overrides: { '@rjsf/validator-ajv8': RAISED_TO } },
         }),
       );
       expect(reported(source)).toEqual([
@@ -130,6 +172,7 @@ describe('package-json', () => {
 
     it('throws on a file that isn’t JSON, so the run reports it and leaves it as it was', () => {
       expect(() => run('{ "dependencies": { "@rjsf/core": "^6.0.0", } }')).toThrow(SyntaxError);
+      expect(() => run('["@rjsf/core"]')).toThrow('a package.json must hold a JSON object');
     });
   });
 
@@ -232,7 +275,11 @@ describe('package-json', () => {
       ['22', undefined],
       ['v24.11', undefined],
       ['26.1.0', undefined],
-      ['lts/iron', 'possible'],
+      ['lts/iron', 'flagged'],
+      ['lts/jod', undefined],
+      ['lts/*', undefined],
+      ['node', undefined],
+      ['lts/unknown', 'possible'],
     ])('reads %s in .nvmrc and .node-version, where a part left out means its newest', (version, status) => {
       for (const file of ['.nvmrc', '.node-version']) {
         const { entries } = run(`${version}\n`, file);
@@ -240,6 +287,11 @@ describe('package-json', () => {
           status ? [`${status} node-22-18-or-later-required`] : [],
         );
       }
+    });
+
+    it('skips blank and comment lines in .nvmrc, and reports an empty one as possible', () => {
+      expect(reported('# pinned for CI\n\n20\n', '.nvmrc')).toEqual(['3 flagged node-22-18-or-later-required']);
+      expect(reported('\n', '.nvmrc')).toEqual(['1 possible node-22-18-or-later-required']);
     });
   });
 

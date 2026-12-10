@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { run } from '../src/index.ts';
+import { RAISED_TO } from '../src/v7/packageJson.ts';
 
 let cwd: string;
 
@@ -446,7 +447,7 @@ describe('run()', () => {
 
   describe('package-json', () => {
     const PACKAGE_V6 = '{ "dependencies": { "@rjsf/core": "^6.0.0", "react-dom": "^19.2.0" } }\n';
-    const PACKAGE_V7 = '{ "dependencies": { "@rjsf/core": "^7.0.0", "react-dom": "^19.2.0" } }\n';
+    const PACKAGE_V7 = `{ "dependencies": { "@rjsf/core": "${RAISED_TO}", "react-dom": "^19.2.0" } }\n`;
 
     it('reads the project files under a path and those of the nearest package.json above it, not its subfolders', () => {
       write('package.json', PACKAGE_V6);
@@ -506,10 +507,63 @@ describe('run()', () => {
       }
     });
 
-    it('writes nothing with `dry`', () => {
+    it('writes nothing with `dry`, and reports the raise it would make', () => {
       write('package.json', PACKAGE_V6);
-      run({ paths: ['.'], cwd, dry: true });
+      const report = run({ paths: ['.'], cwd, dry: true });
       expect(read('package.json')).toBe(PACKAGE_V6);
+      expect(report.entries).toMatchObject([
+        { file: 'package.json', status: 'fixed', slug: 'every-rjsf-package-moves-to-7-together' },
+      ]);
+    });
+
+    it('searches no higher than cwd, so it never changes a package.json outside it', () => {
+      write('package.json', PACKAGE_V6);
+      write('proj/src/App.tsx', V6);
+      run({ paths: ['src'], cwd: join(cwd, 'proj') });
+      expect(read('package.json')).toBe(PACKAGE_V6);
+      expect(read('proj/src/App.tsx')).toBe(V7);
+    });
+
+    it('also reads the workspace root above the nearest package.json, where the overrides are', () => {
+      write('package.json', '{ "workspaces": ["packages/*"], "overrides": { "@rjsf/core": "6.11.1" } }\n');
+      write('.nvmrc', '20\n');
+      write('packages/app/package.json', PACKAGE_V6);
+      write('packages/app/src/App.tsx', V6);
+      write('packages/other/package.json', PACKAGE_V6);
+      const report = run({ paths: ['packages/app/src'], cwd });
+      expect(read('package.json')).toBe(
+        `{ "workspaces": ["packages/*"], "overrides": { "@rjsf/core": "${RAISED_TO}" } }\n`,
+      );
+      expect(read('packages/app/package.json')).toBe(PACKAGE_V7);
+      expect(read('packages/other/package.json')).toBe(PACKAGE_V6);
+      expect(report.entries.map(({ file }) => file)).toContain('.nvmrc');
+    });
+
+    it('takes a pnpm-workspace.yaml as the mark of a workspace root', () => {
+      write('package.json', '{ "pnpm": { "overrides": { "@rjsf/core": "6.11.1" } } }\n');
+      write('pnpm-workspace.yaml', "packages:\n  - packages/*\noverrides:\n  '@rjsf/utils': 6.11.1\n");
+      write('packages/app/package.json', PACKAGE_V6);
+      const report = run({ paths: ['packages/app'], cwd });
+      expect(read('package.json')).toBe(`{ "pnpm": { "overrides": { "@rjsf/core": "${RAISED_TO}" } } }\n`);
+      expect(report.entries).toContainEqual(
+        expect.objectContaining({ file: 'pnpm-workspace.yaml', line: 4, status: 'possible' }),
+      );
+    });
+
+    it('takes a workspace root whose package.json starts with a byte order mark', () => {
+      write('package.json', '﻿{ "workspaces": ["packages/*"], "overrides": { "@rjsf/core": "6.11.1" } }\n');
+      write('packages/app/package.json', PACKAGE_V6);
+      run({ paths: ['packages/app'], cwd });
+      expect(read('package.json')).toBe(
+        `﻿{ "workspaces": ["packages/*"], "overrides": { "@rjsf/core": "${RAISED_TO}" } }\n`,
+      );
+    });
+
+    it('searches past a folder whose name starts with `..`', () => {
+      write('package.json', PACKAGE_V6);
+      write('..app/src/App.tsx', V6);
+      run({ paths: ['..app/src'], cwd });
+      expect(read('package.json')).toBe(PACKAGE_V7);
     });
 
     it('reports a package.json that isn’t JSON and goes on', () => {

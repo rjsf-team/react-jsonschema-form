@@ -22,11 +22,13 @@ dot-directories and symlinked directories are skipped; pass a symlink's target t
 ## How it is built
 
 - `src/run.ts` walks the paths, runs the transforms over each file and builds the report. `src/cli.ts` is the command.
-- `src/v7/` holds the transforms. Each one is a `Transform` listed in `TRANSFORMS` in `src/v7/index.ts`. It finds
+- `src/v7/` holds the transforms. Each source transform is a `Transform` listed in `TRANSFORMS` in `src/v7/index.ts`,
+  and `package-json`, which reads project files and not source, is listed beside them in `TRANSFORM_NAMES`. A source
+  transform finds
   nodes with [jscodeshift](https://github.com/facebook/jscodeshift) and changes the source text at their offsets
   through `edits`, so everything it doesn't change keeps its formatting and comments. The file is parsed again after
   each transform, and one whose edits don't parse is reported and left as it was.
-- A transform only rewrites what it can trace to an `@rjsf/*` import in the same file, or to a component named with
+- A source transform only rewrites what it can trace to an `@rjsf/*` import in the same file, or to a component named with
   `--form`. What it recognises and can't rewrite safely it reports as `flagged`, and leaves alone. It reports as `possible`, and leaves alone, code that may be what the entry describes where this file can't tell: it matched a name only, it can't read a value, or the schema or another file decides. Its own output is left alone too, so a second run changes
   nothing.
 - A uiSchema is told by its `ui:` keys, in a file that imports from `@rjsf`, so a uiSchema in a file that imports
@@ -42,12 +44,16 @@ dot-directories and symlinked directories are skipped; pass a symlink's target t
 - `renames` runs next, so the transforms after it read v7's names. It rewrites what v7 renamed, moved or removed
   without changing what it does, and flags a removed export that has no one-for-one replacement.
 - `package-json` reads the `package.json`, `.nvmrc`, `.node-version` and HTML files under the paths, and those beside
-  the nearest `package.json` above each path, so a run on `src/` reads the app's own. It raises each `@rjsf/*` range
-  that allows no v7 to `^7.0.0`, in the dependencies and in top-level `overrides`, `resolutions` and `pnpm.overrides`
-  pins, but not the packages v6 removed, which have no v7. It reports a pin it can't raise, nested or behind a glob or
-  selector, and a `catalog:` spec, whose range is in `pnpm-workspace.yaml`, as `possible`. It flags the React, antd,
-  MUI and Mantine ranges and the Node versions below what v7 needs, without raising them, since each is an upgrade of
-  its own; the `@rjsf` peers v7 added or dropped; the `dist/` paths v7 doesn't publish; and a v6 UMD script.
+  the nearest `package.json` above each path and beside the workspace root above that, searching no higher than the
+  directory it runs from, so a run on `src/` reads the app's own and the root's overrides. In a workspace, run it from
+  the root, since a run from inside a package can't see the root's overrides. It isn't scoped by imports, and edits
+  `package.json` in place without parsing it again. It raises each `@rjsf/*` range that allows no v7 to `^` and this
+  package's own version, in the dependencies and in top-level `overrides`, `resolutions` and `pnpm.overrides` pins,
+  and reports each raise as `fixed`. It leaves the packages v6 removed, which have no v7. It reports a pin it can't
+  raise, nested or behind a glob or selector, a `catalog:` spec, whose range is in `pnpm-workspace.yaml`, a pin in
+  that file's `overrides`, and an `npm:` alias as `possible`. It flags the React, `@types/react`, antd, MUI and
+  Mantine ranges and the Node versions below what v7 needs, without raising them, since each is an upgrade of its own;
+  the `@rjsf` peers v7 added or dropped; the `dist/` paths v7 doesn't publish; and a v6 UMD script.
 - `flag` runs last and rewrites nothing. It reports the entries no transform can rewrite, so it sees the other
   transforms' output and still recognises v6 code under `--only flag`. Where one read matches two entries, it reports
   the narrower one.

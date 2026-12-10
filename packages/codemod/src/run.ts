@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import type { Report } from './report.ts';
 import { createThemeFinder } from './theme.ts';
@@ -59,26 +59,52 @@ function sourceFiles(path: string, fail: (path: string, error: unknown) => void,
   }
 }
 
+/** Whether a directory is a workspace's root, where npm, Yarn and pnpm read the overrides for every package in it */
+function isWorkspaceRoot(directory: string) {
+  if (existsSync(join(directory, 'pnpm-workspace.yaml'))) {
+    return true;
+  }
+  try {
+    return 'workspaces' in JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8').replace(/^\uFEFF/, ''));
+  } catch {
+    // One that can't be read is reported when the run reads it as a project file
+    return false;
+  }
+}
+
 /**
  * The `package-json` files of the nearest directory at or above `start` that holds a `package.json`, so a run on `src/`
- * reads the app's own
+ * reads the app's own, and of the workspace root above it, whose overrides would hold the raised ranges back. The search
+ * stops at `cwd`, so it never changes a file outside the directory the run started in.
  */
-function nearestProjectFiles(start: string, fail: (path: string, error: unknown) => void): string[] {
+function nearestProjectFiles(start: string, cwd: string, fail: (path: string, error: unknown) => void): string[] {
+  const top = resolve(cwd);
+  const found: string[] = [];
   for (let directory = start; ; directory = dirname(directory)) {
     if (existsSync(join(directory, 'package.json'))) {
-      try {
-        return readdirSync(directory, { withFileTypes: true })
-          .filter((entry) => entry.isFile() && PROJECT_FILE.test(entry.name))
-          .map((entry) => join(directory, entry.name));
-      } catch (error) {
-        fail(directory, error);
-        return [];
+      const isRoot = isWorkspaceRoot(directory);
+      if (found.length === 0 || isRoot) {
+        found.push(directory);
+      }
+      if (isRoot) {
+        break;
       }
     }
-    if (dirname(directory) === directory) {
-      return [];
+    const fromTop = relative(top, directory);
+    if (fromTop === '' || fromTop === '..' || fromTop.startsWith(`..${sep}`) || isAbsolute(fromTop)) {
+      break;
     }
   }
+  return found.flatMap((directory) => {
+    try {
+      return readdirSync(directory, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && PROJECT_FILE.test(entry.name))
+        .map((entry) => join(directory, entry.name));
+    } catch (error) {
+      fail(directory, error);
+      return [];
+    }
+  });
 }
 
 /** Runs the v7 codemod over `paths`, rewriting files in place unless `dry`, and returns the report */
@@ -107,7 +133,7 @@ export function run({ paths, only, dry = false, forms, theme, cwd = process.cwd(
   const directories = new Set(given.map((path) => (isDirectory(path) ? path : dirname(path))));
   const files = new Set([
     ...given.flatMap((path) => sourceFiles(path, fail)),
-    ...(readsProject ? [...directories].flatMap((directory) => nearestProjectFiles(directory, fail)) : []),
+    ...(readsProject ? [...directories].flatMap((directory) => nearestProjectFiles(directory, cwd, fail)) : []),
   ]);
   const toRead = [...files]
     .map((path) => ({ path, isProjectFile: PROJECT_FILE.test(basename(path)) }))

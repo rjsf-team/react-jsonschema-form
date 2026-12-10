@@ -1,4 +1,5 @@
 import type { ObjectExpression, ObjectProperty, StringLiteral } from 'jscodeshift';
+import { createRequire } from 'node:module';
 
 import type { ReportEntry } from '../report.ts';
 import { applyEdits, rangeOf } from './edits.ts';
@@ -8,8 +9,16 @@ import { pathFlag } from './imports.ts';
 import type { TransformResult } from './index.ts';
 import { parse } from './parse.ts';
 
+const require = createRequire(import.meta.url);
+
+/**
+ * What a range that allows no v7 is raised to: this codemod's own version, from `src/` and `lib/` alike, so a run during
+ * v7's prereleases writes a range they satisfy
+ */
+export const RAISED_TO = `^${(require('../../package.json') as { version: string }).version}`;
+
 /** The files `package-json` reads, which the other transforms don't */
-export const PROJECT_FILE = /^(?:package\.json|\.nvmrc|\.node-version|.+\.html?)$/;
+export const PROJECT_FILE = /^(?:package\.json|pnpm-workspace\.yaml|\.nvmrc|\.node-version|.+\.html?)$/;
 
 const NAME = 'package-json';
 const GROUPS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
@@ -51,20 +60,30 @@ type Version = [major: number, minor: number, patch: number];
 /** An alternative that allows one major alone, which is what a v6 `@rjsf` range is raised from */
 const ONE_MAJOR = /^\s*[\^~=]?\s*v?(\d+)(?:\.(?:\d+|[x*])){0,2}(?:-[\w.]+)?\s*$/i;
 /** A range alternative's upper bound: a hyphen range's second version, or a `<` or `<=` comparator */
-const UPPER = /^\S+\s+-\s+v?(\d+)|(?:^|\s)<(=?)\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/;
+const UPPER = /^\S+\s+-\s+v?(\d+)|(?:^|\s)<(=?)\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(-[\w.]+)?/;
 
 /** Whether a range alternative allows no 7.x, which is what a v6 `@rjsf` range is raised from */
 function allowsNoV7(alternative: string) {
+  const isHyphenRange = /\s-\s/.test(alternative);
+  // A first comparator that allows one major below 7 keeps the alternative below 7, whatever comes after it
+  // The operator may stand apart from its version, as in `^ 6.0.0`
+  const first = /^[\^~=]?\s*\S+/.exec(alternative.trim())?.[0] ?? '';
+  if (!isHyphenRange && Number(ONE_MAJOR.exec(first)?.[1] ?? 7) < 7) {
+    return true;
+  }
   const upper = UPPER.exec(alternative.trim());
   if (!upper) {
-    return Number(ONE_MAJOR.exec(alternative)?.[1] ?? 7) < 7;
+    return false;
   }
-  const [, hyphenMajor, orEqual, major, minor, patch] = upper;
+  const [, hyphenMajor, orEqual, major, minor, patch, prerelease] = upper;
   if (hyphenMajor !== undefined || orEqual) {
     return Number(hyphenMajor ?? major) < 7;
   }
-  // `<7`, `<7.0` and `<7.0.0` end below 7.0.0
-  return Number(major) < 7 || (Number(major) === 7 && Number(minor ?? 0) === 0 && Number(patch ?? 0) === 0);
+  // `<7`, `<7.0`, `<7.0.0` and `<7.0.0-0` end below 7.0.0, and `<7.0.0-beta.1` doesn't, since it allows `7.0.0-alpha`
+  return (
+    Number(major) < 7 ||
+    (Number(major) === 7 && Number(minor ?? 0) === 0 && Number(patch ?? 0) === 0 && (prerelease ?? '-0') === '-0')
+  );
 }
 
 const COMPARATOR = /^(?:[\^~]|>=|=)?\s*v?(\d+|[x*])(?:\.(\d+|[x*]))?(?:\.(\d+|[x*]))?(?:-[\w.]+)?$/i;
@@ -96,6 +115,24 @@ function lowestVersions(range: string, missing = 0): Version[] | undefined {
 const isBelow = (version: Version, minimum: Version) => {
   const differs = version.findIndex((part, index) => part !== minimum[index]);
   return differs >= 0 && version[differs] < minimum[differs];
+};
+/** The Node major each nvm alias names, as v7 was released */
+const NVM_ALIASES: Record<string, string> = {
+  node: '26',
+  stable: '26',
+  latest: '26',
+  'lts/*': '24',
+  'lts/argon': '4',
+  'lts/boron': '6',
+  'lts/carbon': '8',
+  'lts/dubnium': '10',
+  'lts/erbium': '12',
+  'lts/fermium': '14',
+  'lts/gallium': '16',
+  'lts/hydrogen': '18',
+  'lts/iron': '20',
+  'lts/jod': '22',
+  'lts/krypton': '24',
 };
 /** The first minor of each LTS line before 26 that v7 supports */
 const NODE_MINORS: Record<number, number> = { 22: 18, 24: 11 };
@@ -129,11 +166,41 @@ function run(source: string, file: string): TransformResult {
   const nodeNeeds = `v7 supports Node ${NODE_RANGE}`;
 
   if (name === '.nvmrc' || name === '.node-version') {
-    checkRange(NODE, source.trim().split(/\s/)[0] ?? '', 1, nodeSupports, nodeNeeds, Infinity);
+    // nvm takes the first line that isn't blank or a comment
+    const lines = source.split('\n');
+    const index = lines.findIndex((line) => line.trim() !== '' && !line.trim().startsWith('#'));
+    const value = lines[index]?.trim().split(/\s/)[0] ?? '';
+    if (index < 0) {
+      report(NODE, 'possible', 1, `can’t read an empty file; ${nodeNeeds}`);
+    } else {
+      checkRange(NODE, NVM_ALIASES[value.toLowerCase()] ?? value, index + 1, nodeSupports, nodeNeeds, Infinity);
+    }
     return done();
   }
   // Nothing below reports on a file naming no `@rjsf` package, so one that isn't JSON, like a template, isn't an error
   if (!source.includes('@rjsf/')) {
+    return done();
+  }
+  /** The `@rjsf` package a dependency or override key names, also inside a Yarn glob or an npm version selector */
+  const packageIn = (key: string) => /@rjsf\/[^/@]+/.exec(key)?.[0];
+  const hasV7 = (key: string) => {
+    const rjsf = packageIn(key);
+    return rjsf !== undefined && !NO_V7.has(rjsf) && !pathFlag(rjsf);
+  };
+
+  if (name === 'pnpm-workspace.yaml') {
+    // pnpm reads `overrides` here too. Its pins are reported, not raised, since this reads the YAML a line at a time
+    let section = '';
+    source.split('\n').forEach((line, index) => {
+      section = /^([\w-]+):/.exec(line)?.[1] ?? section;
+      const pin = /^\s+(['"]?)(@rjsf\/[^'":\s]+)\1\s*:\s*(['"]?)([^'"#]*)\3/.exec(line);
+      if (section === 'overrides' && pin && hasV7(pin[2])) {
+        const [, , key, , spec] = pin;
+        if (!/^@rjsf\/[^/@]+$/.test(key) || spec.trim().split('||').every(allowsNoV7)) {
+          report(VERSIONS, 'possible', index + 1, `raise this pin to \`${RAISED_TO}\` with the \`@rjsf\` dependencies`);
+        }
+      }
+    });
     return done();
   }
 
@@ -160,6 +227,9 @@ function run(source: string, file: string): TransformResult {
     program: { body: [{ expression: ObjectExpression }] };
   };
   const top = program.program.body[0].expression;
+  if (top.type !== 'ObjectExpression') {
+    throw new Error('a package.json must hold a JSON object');
+  }
   const keyOf = (property: ObjectProperty) => (property.key as StringLiteral).value;
   const propertiesOf = (object: unknown) =>
     (object as ObjectExpression | undefined)?.type === 'ObjectExpression'
@@ -176,22 +246,32 @@ function run(source: string, file: string): TransformResult {
   );
   const names = new Set(dependencies.map(keyOf));
   const edits: Edit[] = [];
-  /** The `@rjsf` package a dependency or override key names, also inside a Yarn glob or an npm version selector */
-  const packageIn = (key: string) => /@rjsf\/[^/@]+/.exec(key)?.[0];
-  const hasV7 = (key: string) => {
-    const rjsf = packageIn(key);
-    return rjsf !== undefined && !NO_V7.has(rjsf) && !pathFlag(rjsf);
-  };
   // Only a range that allows no v7 is raised, so a second run, a tag or a `workspace:` spec changes nothing
   const raise = (property: ObjectProperty & { value: StringLiteral }) => {
     const spec = property.value.value;
+    const alias = /^npm:(@rjsf\/[^@/]+)@(.+)$/.exec(spec);
     if (spec.startsWith('catalog:')) {
-      report(VERSIONS, 'possible', lineOf(property), 'raise it to `^7.0.0` in its catalog in `pnpm-workspace.yaml`');
+      report(
+        VERSIONS,
+        'possible',
+        lineOf(property),
+        `raise it to \`${RAISED_TO}\` in its catalog in \`pnpm-workspace.yaml\``,
+      );
+    } else if (alias) {
+      // An alias may install v6 beside v7 on purpose, so it is left for a person
+      if (hasV7(alias[1]) && alias[2].split('||').every(allowsNoV7)) {
+        report(
+          VERSIONS,
+          'possible',
+          lineOf(property),
+          `raise the alias's range to \`${RAISED_TO}\` unless it installs v6 beside v7 on purpose`,
+        );
+      }
     } else if (spec.split('||').every(allowsNoV7)) {
       // Inside the quotes, from the offsets in `(${json})`
       const [start, end] = rangeOf(property.value).map((offset) => offset - 1 + source.length - json.length);
-      edits.push({ start: start + 1, end: end - 1, text: '^7.0.0' });
-      report(VERSIONS, 'fixed', lineOf(property), `raised \`${spec}\` to \`^7.0.0\``);
+      edits.push({ start: start + 1, end: end - 1, text: RAISED_TO });
+      report(VERSIONS, 'fixed', lineOf(property), `raised \`${spec}\` to \`${RAISED_TO}\``);
     }
   };
 
@@ -204,7 +284,12 @@ function run(source: string, file: string): TransformResult {
         if (isTop && /^@rjsf\/[^/@]+$/.test(key) && property.value.type === 'StringLiteral') {
           raise(property as ObjectProperty & { value: StringLiteral });
         } else {
-          report(VERSIONS, 'possible', lineOf(property), 'raise this pin to `^7.0.0` with the `@rjsf` dependencies');
+          report(
+            VERSIONS,
+            'possible',
+            lineOf(property),
+            `raise this pin to \`${RAISED_TO}\` with the \`@rjsf\` dependencies`,
+          );
         }
       }
       visitOverrides(property.value, false);
@@ -219,7 +304,7 @@ function run(source: string, file: string): TransformResult {
     const removed = pathFlag(dependency);
     if (removed) {
       report(removed[0], 'flagged', lineOf(property), removed[1]);
-    } else if (hasV7(dependency)) {
+    } else if (hasV7(dependency) || property.value.value.startsWith('npm:@rjsf/')) {
       raise(property);
     }
     const needed = MINIMUMS.find(({ matches, with: needs }) => matches(dependency) && (!needs || names.has(needs)));
@@ -292,7 +377,7 @@ function run(source: string, file: string): TransformResult {
 }
 
 /**
- * Raises `@rjsf/*` in a `package.json` to `^7.0.0`, and flags the other packages, the Node versions and the UMD
+ * Raises `@rjsf/*` in a `package.json` to this codemod's version, and flags the other packages, the Node versions and the UMD
  * scripts v7 needs changed. It doesn't raise those, since each is an upgrade of its own the guide doesn't cover
  */
 export const packageJson = { name: NAME, slugs: SLUGS, run };
