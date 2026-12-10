@@ -217,3 +217,6 @@ export function referencesOf(j: JSCodeshift, binding: ASTPath, orUnresolved = fa
         .paths()
     : [];
 }
+
+/** Whether a file is a declaration file, which can hold no code */
+export const isDeclarationFile = (file: string) => /\.d\.[cm]?ts$/.test(file);

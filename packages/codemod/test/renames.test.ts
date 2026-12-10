@@ -388,6 +388,44 @@ describe('renames', () => {
       );
     });
 
+    it('declares their literal types in a declaration file, which can’t initialize a const', () => {
+      expect(
+        fix(
+          lines("import { IF_KEY, DISCRIMINATOR_PATH } from '@rjsf/utils';", 'export type K = typeof IF_KEY;'),
+          'types.d.ts',
+        ).output,
+      ).toBe(
+        lines(
+          "declare const IF_KEY: 'if';",
+          "declare const DISCRIMINATOR_PATH: ['discriminator', 'propertyName'];",
+          'export type K = typeof IF_KEY;',
+        ),
+      );
+    });
+
+    it('keeps a file that augments a module a module once its last import goes', () => {
+      const augment = (block: string) =>
+        fix(lines("import { IF_KEY } from '@rjsf/utils';", `${block} { interface K { k?: typeof IF_KEY } }`), 'a.d.ts')
+          .output;
+      expect(augment("declare module '@rjsf/utils'")).toBe(
+        lines(
+          "declare const IF_KEY: 'if';",
+          'export {};',
+          "declare module '@rjsf/utils' { interface K { k?: typeof IF_KEY } }",
+        ),
+      );
+      expect(augment('declare global')).toBe(
+        lines("declare const IF_KEY: 'if';", 'export {};', 'declare global { interface K { k?: typeof IF_KEY } }'),
+      );
+      expect(augment('export type T = 1;\ndeclare global')).toBe(
+        lines(
+          "declare const IF_KEY: 'if';",
+          'export type T = 1;',
+          'declare global { interface K { k?: typeof IF_KEY } }',
+        ),
+      );
+    });
+
     it('declares GenericSymbolObjectType with the GenericObjectType the file imports', () => {
       expect(
         fix(lines("import { type GenericObjectType as G, type GenericSymbolObjectType, isObject } from '@rjsf/utils';"))
@@ -416,6 +454,48 @@ describe('renames', () => {
     ])('flags %s', (name, slug) => {
       const source = lines(`import { ${name} } from '@rjsf/utils';`);
       expect(fix(source)).toEqual({ output: source, entries: [`flagged ${slug}`] });
+    });
+  });
+
+  describe('a removed export with no replacement', () => {
+    it('flags one imported, from @rjsf/utils or @rjsf/core, with what to use instead', () => {
+      const source = lines(
+        "import { type FormState } from '@rjsf/core';",
+        "import { shouldRender, removeOptionalEmptyObjects } from '@rjsf/utils';",
+      );
+      const result = transformSource(source, { file: 'App.tsx', only: ['renames'] });
+      expect(result.output).toBe(source);
+      expect(result.entries.map(({ slug, status, note }) => `${status} ${slug}: ${note}`)).toEqual([
+        'flagged form-ref-is-a-formref-handle: use `IChangeEvent`, the shape your callbacks receive',
+        'flagged experimental-component-update-strategy-removed: extend `PureComponent`, which makes the same comparison',
+        'flagged remove-empty-optional-objects-removed: `omitExtraData` prunes empty optional objects',
+      ]);
+    });
+
+    it('flags one re-exported, under any name', () => {
+      const source = lines(
+        "export { shouldRender as sr } from '@rjsf/utils';",
+        "export type { FormState } from '@rjsf/core';",
+      );
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: ['flagged experimental-component-update-strategy-removed', 'flagged form-ref-is-a-formref-handle'],
+      });
+    });
+
+    it('flags one read through a namespace import', () => {
+      const source = lines(
+        "import * as utils from '@rjsf/utils';",
+        'utils.shouldRender(a);',
+        'let s: utils.ComponentUpdateStrategy;',
+      );
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: [
+          'flagged experimental-component-update-strategy-removed',
+          'flagged experimental-component-update-strategy-removed',
+        ],
+      });
     });
   });
 

@@ -88,7 +88,7 @@ export const FLAG_SLUGS = [
 ];
 
 /** `@rjsf/utils` exports v7 removed, imported from the root or a deep path, by the entry and what to use instead */
-const REMOVED: Record<string, [slug: string, note: string]> = {
+export const REMOVED: Record<string, [slug: string, note: string]> = {
   enumOptionValueEncoder: [ENCODER, 'options are valued by their index now; drop the encoding'],
   makeAllReferencesAbsolute: [ABSOLUTE, 'removed; `retrieveSchema()` resolves references against the root schema'],
   getUsedFormData: [PATH_SCHEMA, 'removed; read the data you need from `formData`'],
