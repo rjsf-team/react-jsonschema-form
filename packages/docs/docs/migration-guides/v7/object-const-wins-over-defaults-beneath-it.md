@@ -64,7 +64,7 @@ A nested object with `anyOf` or `oneOf` starts in the option the `const`'s value
 }
 ```
 
-Where the form matches no option to the `const`'s value, as where the data holds none of an option's keys, it shows the first option, and a key the `const` names takes the `const`'s value over a `const` that option, or an object inside it, gives the key. An option list inside that option keeps its own. Under an ancestor's `const`, the form used to start with the option's value instead. With this schema, the form started as `{ "p": { "k": "b", "q": "Q" } }` and now starts as `{ "p": { "k": "a" } }`, as it already did with the `const` on `p` itself:
+Where the form matches no option to the `const`'s value, as where the data holds none of an option's keys, it shows the first option, and a key the `const` names takes the `const`'s value over a `const` that option, or an object inside it, gives the key. So does a key of an object inside it with an `anyOf`/`oneOf` of its own. Under an ancestor's `const`, the form used to start with the option's value instead. With this schema, the form started as `{ "p": { "k": "b", "q": "Q" } }` and now starts as `{ "p": { "k": "a" } }`, as it already did with the `const` on `p` itself:
 
 ```json
 {
