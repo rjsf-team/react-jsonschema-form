@@ -398,6 +398,7 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           if: { properties: { k: { const: 'b' } } },
           else: branch,
         });
+        const unbranched: Branched = () => ({});
         const branches: [string, Branched, boolean?][] = [
           ['an else', otherwise],
           ['a then', (branch) => ({ if: { properties: { k: { const: 'a' } } }, then: branch })],
@@ -687,9 +688,9 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
         );
         it.each<[string, Branched, GenericObjectType]>([
           ['an else', otherwise, { k: 'a', other: 'O' }],
-          ['no branch', () => ({}), { k: 'a' }],
+          ['no branch', unbranched, { k: 'a' }],
         ])(
-          "fills it on the first pass, and the const's value for the key on none, where the object's ui:initialValue leaves out a key the const names whose property's own const is an ajv $data reference, beside %s (#6132)",
+          "keeps the object's ui:initialValue in place of its const on every pass where a key's property has an ajv $data const, beside %s (#6132)",
           (_name, branched, p) => {
             const schema: RJSFSchema = {
               type: 'object',
@@ -916,9 +917,9 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           );
           it.each<[string, Branched]>([
             ['an else', otherwise],
-            ['no branch', () => ({})],
+            ['no branch', unbranched],
           ])(
-            "leaves it out on every pass, and the keys the const names the field's empty ui:initialValue leaves out, under an ancestor's const beside %s (#6133)",
+            "keeps an empty ui:initialValue in place of an ancestor's const on every pass, beside %s (#6133)",
             (_name, branched) => {
               expect(twoPasses(ancestorConst(branched), { p: { 'ui:initialValue': {} } })).toStrictEqual([
                 { p: {} },
@@ -926,20 +927,25 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               ]);
             },
           );
-          it("fills the field from an ancestor's const on a later pass whose data no longer holds it, beside its ui:initialValue", () => {
-            const uiSchema: UiSchema = { p: { 'ui:initialValue': {} } };
-            expect(
-              getDefaultFormState(
-                { validator: testValidator },
-                {
-                  schema: ancestorConst(() => ({})),
-                  uiSchema,
-                  formData: {},
-                  initialDefaultsGenerated: true,
-                },
-              ),
-            ).toStrictEqual({ p: { k: 'a' } });
-          });
+          it.each<[string, RJSFSchema, UiSchema, GenericObjectType]>([
+            ["an ancestor's", ancestorConst(unbranched), { p: { 'ui:initialValue': {} } }, { k: 'a' }],
+            [
+              'its own, a key no property declares included,',
+              withConst({ properties: { k } }, { k: 'a', z: 1 }),
+              { p: { 'ui:initialValue': { k: 'b' } } },
+              { k: 'a', z: 1 },
+            ],
+          ])(
+            'refills the field from %s const on a later pass whose data no longer holds it, beside its ui:initialValue (#6133)',
+            (_name, schema, uiSchema, p) => {
+              expect(
+                getDefaultFormState(
+                  { validator: testValidator },
+                  { schema, uiSchema, formData: {}, initialDefaultsGenerated: true },
+                ),
+              ).toStrictEqual({ p });
+            },
+          );
           it('keeps it as undefined where the data holds it so, as any key', () => {
             expect(fill(ownConst(otherwise), undefined, { p: { k: 'a', other: undefined } })).toStrictEqual({
               p: { k: 'a', other: undefined },
