@@ -92,6 +92,23 @@ describe('a then, else, dependencies schema or chosen option met with the field 
       const row = schemaUtils.retrieveSchema(typeof items === 'object' && !Array.isArray(items) ? items : {}, {});
       expect(Object.keys(row.properties ?? {})).toEqual(['name', 'zip']);
     });
+
+    it.each<[string, RJSFSchema, string]>([
+      ['beside the $ref', { $ref: '#/$defs/b', title: 'Big' }, 'Big'],
+      ['of the $ref', { $ref: '#/$defs/b' }, 'B'],
+    ])("labels a row by the branch's annotations %s, which win as they do without a $ref", (_, branchItems, title) => {
+      const schema: RJSFSchema = {
+        $defs: { a: { type: 'string', title: 'A' }, b: { type: 'string', title: 'B' } },
+        type: 'object',
+        properties: { k: { type: 'string' }, arr: { type: 'array', items: { $ref: '#/$defs/a' } } },
+        if: { properties: { k: { const: 'x' } }, required: ['k'] },
+        then: { properties: { arr: { items: branchItems } } },
+      };
+      const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+      const { items } = retrievedProperty(schema, { k: 'x', arr: ['q'] }, 'arr');
+      const row = schemaUtils.retrieveSchema(typeof items === 'object' && !Array.isArray(items) ? items : {}, 'q');
+      expect(row.title).toBe(title);
+    });
   });
 
   describe('the rows of a tuple and a single items (#6020)', () => {
