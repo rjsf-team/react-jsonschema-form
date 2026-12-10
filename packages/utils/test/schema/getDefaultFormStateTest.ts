@@ -267,6 +267,35 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           ).toStrictEqual({ p: { k: 'a', other: 'O' } });
         }
       });
+      it.each<[string, RJSFSchema, RJSFSchema?]>([
+        ['a string', { type: 'string', default: 'Z' }],
+        ['a boolean', { type: 'boolean', default: false }],
+        [
+          'a null-typed key beside an anyOf key',
+          { type: 'null' },
+          { anyOf: [{ properties: { other: { type: 'string', default: 'O' } } }] },
+        ],
+      ])(
+        "leaves out %s the object's own ui:initialValue holds as undefined, as where the data holds it so (#6116)",
+        (_name, z, extra) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            required: ['p'],
+            properties: {
+              p: { type: 'object', const: { k: 'a' }, properties: { k: { type: 'string' }, z }, ...extra },
+            },
+          };
+          const uiSchema: UiSchema = { p: { 'ui:initialValue': { k: 'a', z: undefined } } };
+          const first = getDefaultFormState({ validator: testValidator }, { schema, uiSchema });
+          expect(first).toStrictEqual({ p: { k: 'a' } });
+          expect(
+            getDefaultFormState(
+              { validator: testValidator },
+              { schema, uiSchema, formData: first, initialDefaultsGenerated: true },
+            ),
+          ).toStrictEqual({ p: { k: 'a' } });
+        },
+      );
       it("keeps the keys of an object's own ui:initialValue beside its options where the uiSchema has an entry per option, under a const or none (#6116)", () => {
         const optioned = (q: RJSFSchema): RJSFSchema => ({
           type: 'object',

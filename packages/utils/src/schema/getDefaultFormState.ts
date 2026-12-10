@@ -3198,14 +3198,14 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     return shouldMergeDefaultsIntoFormData ? fillFromConst(keyDefault, getByPath(formData, key)) : keyDefault;
   };
   // A key the object's `const` doesn't name would make the object a value the `const` rejects, so it takes no default,
-  // whoever declares it, as a key an option declares takes none. One the data holds, or the object's own
-  // `ui:initialValue` names, is kept; the key's own `ui:initialValue` is not. Such a key is held back in its place until
+  // whoever declares it, as a key an option declares takes none. One the data or the object's own `ui:initialValue`
+  // holds a value for is kept; the key's own `ui:initialValue` is not. Such a key is held back in its place until
   // the rest of the object is computed: where that already differs from the `const`, the object is a value the `const`
   // rejects either way, so its keys are filled as beside no `const`
   const holdsBack = (key: string) =>
     comparedConst !== undefined &&
     !Object.hasOwn(comparedConst, key) &&
-    !(!initialDefaultsGenerated && isObject(ownInitialValue) && Object.hasOwn(ownInitialValue, key)) &&
+    !(!initialDefaultsGenerated && getByPath(ownInitialValue, key) !== undefined) &&
     getByPath(formData, key) === undefined;
   const heldBack = new Set<string>();
   const addsHeldBack: (() => void)[] = [];
