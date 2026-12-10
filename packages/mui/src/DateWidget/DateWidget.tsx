@@ -6,6 +6,7 @@ import type { DateValidationError, PickerValidDate } from '@mui/x-date-pickers/m
 import { DateWidget as CoreDateWidget } from '@rjsf/core';
 import {
   getControlAttributes,
+  getDateTimeLocalValue,
   hasWidgetErrors,
   labelValue,
   partId,
@@ -69,25 +70,30 @@ function DatePickerWidget<
   S extends StrictRJSFSchema = RJSFSchema,
   F extends FormContextType = FormContextType,
 >(props: WidgetProps<T, S, F>) {
-  const { id, htmlName, value, label, disabled, readonly, autofocus, onChange, onBlur, onFocus, options } = props;
+  const { id, htmlName, value, label, disabled, readonly, autofocus, onChange, onBlur, onFocus, options, schema } =
+    props;
+  const { format } = schema;
   const adapter = usePickerAdapter();
   // A date-only value is a local calendar date, not midnight UTC.
   // Keep this reference stable: the accepted-value effect depends on it,
   // and MUI rebuilds field sections when `value` changes identity
   const savedPickerValue = useMemo(() => {
-    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const day = typeof value === 'string' ? value : getDateTimeLocalValue({ format }, value).localValue;
+    if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) {
       return null;
     }
-    const date = adapter.date(`${value}T00:00:00`);
+    const date = adapter.date(`${day}T00:00:00`);
     if (!adapter.isValid(date)) {
       return null;
     }
     // Some adapters normalize impossible dates instead of rejecting them
-    return toGregorianDate(adapter, date) === value ? date : null;
-  }, [adapter, value]);
+    return toGregorianDate(adapter, date) === day ? date : null;
+  }, [adapter, format, value]);
   const { fieldRef, pickerValue, acceptedValue, updateEdit, handleFieldEdit, handleOpen, handleCancel } =
     usePickerEditing({ value, savedPickerValue, emptyValue: options.emptyValue, onChange });
-  const { boundaryRef, popupRef, handleFocus, handleBlur } = usePickerFocus({ id, value, onFocus, onBlur });
+  const { boundaryRef, popupRef, handleFocus, handleBlur, handlePopupOpen, handleClose, handleExited } = usePickerFocus(
+    { id, value, onFocus, onBlur },
+  );
   const [validationError, setValidationError] = useState<DateValidationError>(null);
   const outOfRange = validationError === 'minDate' || validationError === 'maxDate';
   const controlAttributes = getControlAttributes<T, S, F>(props);
@@ -120,7 +126,11 @@ function DatePickerWidget<
       <SavedPickerValueContext.Provider value={acceptedValue}>
         <DatePicker
           slots={{ actionBar: SavedValueActionBar }}
-          onOpen={handleOpen}
+          onOpen={() => {
+            handlePopupOpen();
+            handleOpen();
+          }}
+          onClose={handleClose}
           onCancel={handleCancel}
           value={pickerValue}
           onChange={handleChange}
@@ -140,6 +150,8 @@ function DatePickerWidget<
                 handleFieldEdit(event.key === 'Delete' || event.key === 'Backspace', true);
               },
             },
+            desktopTransition: { onExited: handleExited },
+            mobileTransition: { onExited: handleExited },
             popper: { ref: popupRef },
             dialog: { ref: popupRef },
             textField: getPickerTextFieldProps(options, {

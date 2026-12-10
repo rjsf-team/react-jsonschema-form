@@ -66,7 +66,9 @@ function DateTimePickerWidget<
   }, [adapter, value]);
   const { fieldRef, pickerValue, acceptedValue, updateEdit, handleFieldEdit, handleOpen, handleCancel } =
     usePickerEditing({ value, savedPickerValue, emptyValue: options.emptyValue, onChange });
-  const { boundaryRef, popupRef, handleFocus, handleBlur } = usePickerFocus({ id, value, onFocus, onBlur });
+  const { boundaryRef, popupRef, handleFocus, handleBlur, handlePopupOpen, handleClose, handleExited } = usePickerFocus(
+    { id, value, onFocus, onBlur },
+  );
   const [validationError, setValidationError] = useState<DateTimeValidationError>(null);
   const outOfRange = validationError === 'minDate' || validationError === 'maxDate';
   const controlAttributes = getControlAttributes<T, S, F>(props);
@@ -104,7 +106,11 @@ function DateTimePickerWidget<
           value={pickerValue}
           onChange={handleChange}
           onError={setValidationError}
-          onOpen={handleOpen}
+          onOpen={() => {
+            handlePopupOpen();
+            handleOpen();
+          }}
+          onClose={handleClose}
           onCancel={handleCancel}
           label={labelValue(label || undefined, hideLabel, undefined)}
           disabled={disabled}
@@ -121,6 +127,8 @@ function DateTimePickerWidget<
                 handleFieldEdit(event.key === 'Delete' || event.key === 'Backspace', true);
               },
             },
+            desktopTransition: { onExited: handleExited },
+            mobileTransition: { onExited: handleExited },
             popper: { ref: popupRef },
             dialog: { ref: popupRef },
             textField: getPickerTextFieldProps(options, {

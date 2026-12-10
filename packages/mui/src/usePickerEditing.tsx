@@ -66,6 +66,7 @@ export default function usePickerEditing({
   const fieldRef = useRef<FieldRef<PickerValidDate | null>>(null);
   const [editing, setEditing] = useState(() => ({
     sourceValue: value,
+    savedPickerValue,
     adapter,
     pickerValue: savedPickerValue,
     checkClear: false,
@@ -75,13 +76,18 @@ export default function usePickerEditing({
   const lastPickerValue = useRef(editing.pickerValue);
   const lastPickerError = useRef<string | null>(null);
   const [proposal, setProposal] = useState<{ source: 'field' | 'view' | 'unknown' } | null>(null);
-  const previousValue = useRef({ value, adapter, proposal });
+  const previousValue = useRef({ value, adapter, proposal, savedPickerValue });
   const [acceptedValue, setAcceptedValue] = useState({ value: savedPickerValue });
 
   // Resync actual external changes, not the old value awaiting a parent echo.
+  // A changed format can reinterpret the same saved value; equal parsed dates still preserve the draft
   // A reset to the same value is not observable here; applications that need a fresh draft change the Form `key`
-  if (!Object.is(editing.sourceValue, value) || editing.adapter !== adapter) {
-    setEditing({ sourceValue: value, adapter, pickerValue: savedPickerValue, checkClear: false });
+  if (
+    !Object.is(editing.sourceValue, value) ||
+    editing.adapter !== adapter ||
+    !adapter.isEqual(editing.savedPickerValue, savedPickerValue)
+  ) {
+    setEditing({ sourceValue: value, savedPickerValue, adapter, pickerValue: savedPickerValue, checkClear: false });
   }
 
   useEffect(() => {
@@ -105,8 +111,11 @@ export default function usePickerEditing({
 
   useEffect(() => {
     const source = previousValue.current.proposal !== proposal ? proposal?.source : null;
-    const changed = !Object.is(previousValue.current.value, value) || previousValue.current.adapter !== adapter;
-    previousValue.current = { value, adapter, proposal };
+    const changed =
+      !Object.is(previousValue.current.value, value) ||
+      previousValue.current.adapter !== adapter ||
+      !adapter.isEqual(previousValue.current.savedPickerValue, savedPickerValue);
+    previousValue.current = { value, adapter, proposal, savedPickerValue };
     // A view response can also be a reset inside the same application callback, so Cancel keeps MUI's own baseline here
     if (source === 'view' || (!changed && source === null)) {
       return;

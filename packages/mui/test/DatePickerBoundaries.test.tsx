@@ -103,6 +103,58 @@ describe.each(['date', 'date-time'] as const)('date picker boundaries: %s', (for
     expect(screen.getByRole('spinbutton', { name: /^day$/i })).toHaveTextContent('DD');
   });
 
+  it.each([
+    ['desktop', 'Escape'],
+    ['desktop', 'field'],
+    ['desktop', 'outside'],
+    ['mobile', 'Escape'],
+    ['mobile', 'Cancel'],
+  ] as const)('settles focus after %s popup closes by %s', async (variant, action) => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: variant === 'desktop' && query === '(pointer: fine)',
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    );
+    const user = userEvent.setup();
+    const formRef = createRef<FormRef<Data>>();
+    const onFocus = vi.fn();
+    const onBlur = vi.fn();
+    const { container } = render(<Parent formRef={formRef} onFocus={onFocus} onBlur={onBlur} />);
+    const day = screen.getByRole('spinbutton', { name: /^day$/i });
+    await user.click(day);
+    await user.click(screen.getByRole('button', { name: /choose date/i }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: /next month/i }));
+    if (action === 'Escape') {
+      await user.keyboard('{Escape}');
+    } else if (action === 'field') {
+      await user.click(day);
+    } else if (action === 'Cancel') {
+      await user.click(within(dialog).getByRole('button', { name: /cancel/i }));
+    } else {
+      await user.click(screen.getByRole('button', { name: 'Outside field' }));
+    }
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await act(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 30);
+      });
+    });
+    const inside = container.querySelector('#root_departure')!.contains(document.activeElement);
+    expect(onBlur).toHaveBeenCalledTimes(inside ? 0 : 1);
+    await user.click(day);
+    expect(onFocus).toHaveBeenCalledTimes(inside ? 1 : 2);
+    expect(formRef.current!.getFormData().departure).toBe(initialValue);
+  });
+
   it('keeps section and portalled popup focus inside a shadow-root field', async () => {
     const user = userEvent.setup();
     const formRef = createRef<FormRef<Data>>();

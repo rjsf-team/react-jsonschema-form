@@ -19,26 +19,56 @@ export default function usePickerFocus({ id, value, onFocus, onBlur }: PickerFoc
   const boundaryRef = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const focused = useRef(false);
+  const closeGeneration = useRef(0);
+  const closedCheck = useRef<(() => void) | null>(null);
   const handleFocus = () => {
     if (!focused.current) {
+      closeGeneration.current += 1;
       focused.current = true;
       onFocus(id, value);
     }
   };
+  const checkBlur = () => {
+    const boundary = boundaryRef.current;
+    if (!boundary || !focused.current) {
+      return;
+    }
+    if (containsFocus(boundary) || containsFocus(popupRef.current)) {
+      return;
+    }
+    focused.current = false;
+    onBlur(id, value);
+  };
   const handleBlur = () => {
     // Wait for focus to settle across the field and the portalled popup
+    setTimeout(checkBlur, 0);
+  };
+  const handlePopupOpen = () => {
+    closedCheck.current = null;
+    closeGeneration.current += 1;
+  };
+  const handleClose = () => {
+    const generation = closeGeneration.current;
+    closedCheck.current = () => {
+      if (generation === closeGeneration.current) {
+        checkBlur();
+      }
+    };
+    // MUI restores desktop focus in an effect timer; check after that timer without moving focus ourselves
     setTimeout(() => {
-      const boundary = boundaryRef.current;
-      if (!boundary || !focused.current) {
-        return;
-      }
-      if (containsFocus(boundary) || containsFocus(popupRef.current)) {
-        return;
-      }
-      focused.current = false;
-      onBlur(id, value);
+      setTimeout(() => {
+        if (generation === closeGeneration.current) {
+          checkBlur();
+        }
+      }, 0);
     }, 0);
   };
 
-  return { boundaryRef, popupRef, handleFocus, handleBlur };
+  const handleExited = () => {
+    const check = closedCheck.current;
+    // A transition can remove the focused popup after the initial close check
+    setTimeout(() => check?.(), 0);
+  };
+
+  return { boundaryRef, popupRef, handleFocus, handleBlur, handlePopupOpen, handleClose, handleExited };
 }
