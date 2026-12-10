@@ -11,7 +11,9 @@ import {
   isCallOf,
   typeReferences,
   unwrap,
+  usesOf,
 } from './ast.ts';
+import { COMPONENT_SLUGS, flagComponents } from './flagComponents.ts';
 import { formEvents } from './formEvents.ts';
 import { attributeOf } from './formProps.ts';
 import { isRefCurrent } from './formRefs.ts';
@@ -49,6 +51,41 @@ const PROPERTY_TYPE = 'object-field-template-property-type-is-generic';
 const RECEIVES_REFS = 'custom-validator-is-valid-receives-refs';
 const KEEPS_DATA = 'custom-validator-isvalid-must-not-change-data';
 const EDIT = 'change-event-edit-removed';
+
+/** The guide entries `flag` reports, its own and the custom components' */
+export const FLAG_SLUGS = [
+  ENCODER,
+  ABSOLUTE,
+  PATH_SCHEMA,
+  THEME_CONTEXT,
+  USE_THEME,
+  CLOSEST,
+  SELECTED,
+  CHANGED,
+  EMPTY_OBJECT,
+  UTC,
+  SANITIZE,
+  ENUM_HELPERS,
+  OPTIONS_LIST,
+  NESTED_REFS,
+  REF_CYCLE,
+  FROZEN,
+  ICON,
+  DATE_CLASS,
+  THEME_COPIES,
+  CLIENT_MODULE,
+  LOCALIZER,
+  CONST_ALWAYS,
+  ANCESTOR_WINS,
+  THEMED_FORM,
+  SLOT,
+  OMIT_TEMPLATES,
+  PROPERTY_TYPE,
+  RECEIVES_REFS,
+  KEEPS_DATA,
+  EDIT,
+  ...COMPONENT_SLUGS,
+];
 
 /** `@rjsf/utils` exports v7 removed, imported from the root or a deep path, by the entry and what to use instead */
 const REMOVED: Record<string, [slug: string, note: string]> = {
@@ -154,6 +191,7 @@ export const flag: Transform = {
     shapes(context);
     types(context);
     validators(context);
+    flagComponents(context);
   },
 };
 
@@ -204,26 +242,6 @@ function removedImports({ j, root, report }: TransformContext) {
     const from = typeImportOf(j, path, path.node);
     check(from?.source ?? '', from?.imported, path.node);
   });
-}
-
-/** The places a call's result is read: the call itself, or each read of the `const` or `let` it is stored in */
-function usesOf(j: JSCodeshift, call: ASTPath): ASTPath[] {
-  // `retrieveSchema(…) as RJSFSchema` is read as the call
-  let at = call;
-  while (at.parent && unwrap(j, at.parent.node) !== at.parent.node) {
-    at = at.parent as ASTPath;
-  }
-  const declarator: unknown = at.parent?.node;
-  if (!(j.VariableDeclarator.check(declarator) && declarator.init === at.node && j.Identifier.check(declarator.id))) {
-    return [at];
-  }
-  const { name } = declarator.id;
-  const { id } = declarator;
-  return j(call.scope?.path as ASTPath)
-    .find(j.Identifier, { name })
-    .filter((path) => path.node !== id && bindingOf(j, path, name)?.node === id)
-    .filter((path) => !(isMember(j, path.parent?.node) && path.parent.node.property === path.node))
-    .paths();
 }
 
 function calls({ j, root, report }: TransformContext) {
@@ -429,6 +447,26 @@ function shapes({ j, root, file, forms, report }: TransformContext) {
         } else if (held === 'Theme' && isMember(j, next) && next.object === use.node) {
           const key = propertyOf(j, next);
           follow(use.parent as ASTPath, key && Object.hasOwn(THEME_SETS, key) ? THEME_SETS[key] : undefined);
+        } else if (
+          (held === 'Theme' || held === '*') &&
+          j.VariableDeclarator.check(next) &&
+          next.init === use.node &&
+          j.ObjectPattern.check(next.id)
+        ) {
+          // `const { templates } = Theme` or `const { Templates } = NS`: follow the reads of each name taken
+          for (const [index, property] of next.id.properties.entries()) {
+            const key = keyOf(j, property);
+            const value: unknown = j.ObjectProperty.check(property) ? property.value : undefined;
+            const themeSet = key && Object.hasOwn(THEME_SETS, key) ? THEME_SETS[key] : undefined;
+            const set = held === '*' ? key : themeSet;
+            if (set && j.Identifier.check(value)) {
+              const declared = (use.parent as ASTPath).get('id', 'properties', index, 'value') as ASTPath;
+              j(declared.scope?.path as ASTPath)
+                .find(j.Identifier, { name: value.name })
+                .filter((read) => read.node !== value && bindingOf(j, read, value.name)?.node === value)
+                .forEach((read) => follow(read, set));
+            }
+          }
         }
       }
     };
@@ -560,12 +598,14 @@ function shapes({ j, root, file, forms, report }: TransformContext) {
     }
     let source: ASTPath = declarator;
     let init: unknown = declarator.node.init;
-    // `let registry; beforeEach(() => { registry = getTestRegistry(); })`: the one value a name declared without one is given
-    if (!init) {
-      const assigned = j(binding.scope?.path as ASTPath)
+    const assignments = () =>
+      j(binding.scope?.path as ASTPath)
         .find(j.AssignmentExpression, { left: { type: 'Identifier', name } })
         .filter((assignment) => bindingOf(j, assignment.get('left') as ASTPath, name)?.node === binding.node)
         .paths();
+    // `let registry; beforeEach(() => { registry = getTestRegistry(); })`: the one value a name declared without one is given
+    if (!init) {
+      const assigned = assignments();
       if (assigned.length !== 1) {
         return undefined;
       }
@@ -573,6 +613,16 @@ function shapes({ j, root, file, forms, report }: TransformContext) {
       init = assigned[0].node.right;
     }
     const base = registryPath(source, init, depth + 1);
+    // `let registry = getTestRegistry(); registry = { ...registry }`: a name given another value may hold a copy
+    const declaration: unknown = declarator.parent?.node;
+    if (
+      base &&
+      declarator.node.init &&
+      !(j.VariableDeclaration.check(declaration) && declaration.kind === 'const') &&
+      assignments().length > 0
+    ) {
+      return undefined;
+    }
     return base && [...base, ...keys];
   };
   /** The registry and the maps in it that `getTestRegistry()` freezes */

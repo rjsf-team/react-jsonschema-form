@@ -114,7 +114,7 @@ export function attributeOf(opening: JSXOpeningElement, name: string): JSXAttrib
   );
 }
 
-const hasSpread = (opening: JSXOpeningElement) =>
+export const hasSpread = (opening: JSXOpeningElement) =>
   opening.attributes?.some((attribute) => attribute.type === 'JSXSpreadAttribute') ?? false;
 
 /** Whether an expression can only give a string or `undefined`, which v7 reads as it is */
