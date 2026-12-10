@@ -1,4 +1,4 @@
-import type { ASTNode, ASTPath, Collection, JSCodeshift } from 'jscodeshift';
+import type { ASTNode, ASTPath, Collection, JSCodeshift, TSTypeReference } from 'jscodeshift';
 
 import { rangeOf } from './edits.ts';
 
@@ -146,3 +146,25 @@ export function bindingOf(j: JSCodeshift, path: ASTPath, name: string): ASTPath 
   }
   return binding;
 }
+
+/** The function, class or variable `name` declares where `at` is; none for a parameter, whose value is anything */
+export function declarationOf(j: JSCodeshift, at: ASTPath, name: string): ASTPath | undefined {
+  const binding = bindingOf(j, at, name);
+  const declared = binding?.parent as ASTPath | undefined;
+  return (declared?.node as { id?: unknown } | undefined)?.id === binding?.node ? declared : undefined;
+}
+
+/** The type references a type annotation is or holds */
+export const typeReferences = (j: JSCodeshift, node: unknown): TSTypeReference[] =>
+  node
+    ? [
+        ...(j.TSTypeReference.check(node) ? [node] : []),
+        ...j(node as ASTNode)
+          .find(j.TSTypeReference)
+          .nodes(),
+      ]
+    : [];
+
+/** The names of the types a type annotation is or refers to inside it */
+export const typeNames = (j: JSCodeshift, node: unknown) =>
+  typeReferences(j, node).map(({ typeName }) => nameOf(j.Identifier.check(typeName) ? typeName : undefined));

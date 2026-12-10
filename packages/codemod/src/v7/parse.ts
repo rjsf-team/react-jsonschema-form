@@ -14,7 +14,12 @@ const parsers = {
 
 /** Parses a file into a jscodeshift collection whose nodes carry their offsets in `source` */
 export function parse(source: string, file: string) {
-  return jscodeshift(
+  const root = jscodeshift(
     parsers[/\.[cm]?ts$/.test(file) ? 'ts' : 'tsx'].parse(source) as Parameters<typeof jscodeshift>[0],
   );
+  // Babel leaves `id` unset on `export default class implements X {}`, and ast-types' scope scan throws on that
+  for (const node of root.find(jscodeshift.ClassDeclaration).nodes()) {
+    node.id ??= null;
+  }
+  return root;
 }

@@ -42,7 +42,7 @@ const ENTRIES = readdirSync(GUIDE)
   .map((name) => name.slice(0, -'.md'.length));
 
 /** Transforms an entry's `codemod` key may name before they are built; each leaves the list when it lands */
-const PLANNED = new Set(['css-classes', 'flag', 'imports', 'package-json', 'renames']);
+const PLANNED = new Set(['css-classes', 'imports', 'package-json', 'renames']);
 
 /** The transform each entry's `codemod` frontmatter key names, for the entries that have one */
 const CODEMOD = new Map(
@@ -145,22 +145,26 @@ describe('the upgrade guide’s diff blocks', () => {
     expect([...PENDING].filter((slug) => listed.has(slug) || !marked.has(slug))).toEqual([]);
   });
 
-  describe.each(TRANSFORMS)('$name', ({ name, guideFixtures }) => {
-    describe.each(guideFixtures)('%s', (slug) => {
-      const marked = blocks.filter((block) => block.slug === slug && block.meta === 'codemod');
+  // `flag` only reports, so it has no blocks to be tested against
+  describe.each(TRANSFORMS.filter(({ guideFixtures }) => guideFixtures.length > 0))(
+    '$name',
+    ({ name, guideFixtures }) => {
+      describe.each(guideFixtures)('%s', (slug) => {
+        const marked = blocks.filter((block) => block.slug === slug && block.meta === 'codemod');
 
-      it('has a marked block', () => {
-        expect(marked).not.toHaveLength(0);
+        it('has a marked block', () => {
+          expect(marked).not.toHaveLength(0);
+        });
+
+        it.each(marked.map((block, index) => [index + 1, withImpliedImports(block)] as const))(
+          'block %i: the `-` side becomes the `+` side, which comes back unchanged',
+          (_, { theme, before, after }) => {
+            const options = { file: `${slug}.tsx`, only: [name], theme };
+            expect(transformSource(before, options).output).toBe(after);
+            expect(transformSource(after, options).output).toBe(after);
+          },
+        );
       });
-
-      it.each(marked.map((block, index) => [index + 1, withImpliedImports(block)] as const))(
-        'block %i: the `-` side becomes the `+` side, which comes back unchanged',
-        (_, { theme, before, after }) => {
-          const options = { file: `${slug}.tsx`, only: [name], theme };
-          expect(transformSource(before, options).output).toBe(after);
-          expect(transformSource(after, options).output).toBe(after);
-        },
-      );
-    });
-  });
+    },
+  );
 });

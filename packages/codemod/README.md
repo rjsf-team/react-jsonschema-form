@@ -34,6 +34,9 @@ dot-directories and symlinked directories are skipped; pass a symlink's target t
   schema reports `possible`, since schemas aren't read, as does one whose guide fix usually sits in another file, such
   as the Form's `templates`. One that depends on the theme runs only under it, or as `possible` where the theme isn't
   known.
+- `flag` runs last and rewrites nothing. It reports the entries no transform can rewrite, so it sees the other
+  transforms' output and still recognises v6 code under `--only flag`. Where one read matches two entries, it reports
+  the narrower one.
 
 ## Tests come from the upgrade guide
 

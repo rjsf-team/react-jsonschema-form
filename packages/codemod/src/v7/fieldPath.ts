@@ -2,6 +2,7 @@ import type { ASTNode, ASTPath, Identifier } from 'jscodeshift';
 
 import {
   bindingOf,
+  declarationOf,
   declaratorOf,
   isBound,
   isCallOf,
@@ -10,10 +11,11 @@ import {
   nameOf,
   patternOf,
   propertyOf,
+  typeNames,
 } from './ast.ts';
 import { rangeOf } from './edits.ts';
+import { formEvents } from './formEvents.ts';
 import { DEPS_AT, isRefCurrent, MUTATORS } from './formRefs.ts';
-import { isFormElement } from './forms.ts';
 import { addNamedImport, namedImports } from './importEdits.ts';
 import type { Transform } from './types.ts';
 
@@ -142,35 +144,19 @@ export const fieldPath: Transform = {
       [...utils].filter(([, imported]) => imported === 'ariaDescribedByIds').map(([local]) => local),
     );
 
-    /** The names of the types referred to inside a type annotation */
-    const typeNames = (node: unknown) =>
-      node
-        ? j(node as ASTNode)
-            .find(j.TSTypeReference)
-            .nodes()
-            .map(({ typeName }) => nameOf(j.Identifier.check(typeName) ? typeName : undefined))
-        : [];
     /** The kind a props type gives, where one of v6's types appears in it */
     const kindOfType = (node: unknown): Kind | undefined =>
-      typeNames(node)
+      typeNames(j, node)
         .map((name) => PROPS_TYPES.get(utils.get(name ?? '') ?? ''))
         .find(Boolean);
-    const isEventType = (node: unknown) =>
-      typeNames(node).some((name) => name === 'IChangeEvent' || name === 'FormState');
 
-    /** The function, class or variable `name` declares where `at` is; none for a parameter, whose value is anything */
-    const declarationOf = (at: ASTPath, name: string): ASTPath | undefined => {
-      const binding = bindingOf(j, at, name);
-      const declared = binding?.parent as ASTPath | undefined;
-      return (declared?.node as { id?: unknown } | undefined)?.id === binding?.node ? declared : undefined;
-    };
     /** What a registered value renders: itself, what a name holds, or the component `memo(F)` or `forwardRef(F)` wraps */
     const componentOf = (at: ASTPath, value: unknown, depth = 0): unknown => {
       if (depth > 3) {
         return value;
       }
       if (j.Identifier.check(value)) {
-        const declared = declarationOf(at, value.name);
+        const declared = declarationOf(j, at, value.name);
         const declaration: unknown = declared?.node;
         return declared
           ? componentOf(declared, j.VariableDeclarator.check(declaration) ? declaration.init : declaration, depth + 1)
@@ -250,7 +236,7 @@ export const fieldPath: Transform = {
       const { node } = at;
       const declarator: unknown = at.parent?.node;
       const isWidgetType = (type: unknown) =>
-        typeNames(type).some((name) => WIDGET_TYPES.has(utils.get(name ?? '') ?? ''));
+        typeNames(j, type).some((name) => WIDGET_TYPES.has(utils.get(name ?? '') ?? ''));
       if (
         widgets.has(node) ||
         (j.CallExpression.check(declarator) && declarator.arguments[0] === node && widgets.has(declarator))
@@ -264,12 +250,6 @@ export const fieldPath: Transform = {
         isFunction(j, node) &&
         (isWidgetType(node.params[0]) || (j.VariableDeclarator.check(declarator) && isWidgetType(declarator.id)))
       );
-    };
-    /** A class member's name, from its key or a non-computed `this.` read of it, with `#` before a private one */
-    const memberName = (node: unknown) => {
-      const isPrivate = j.PrivateName.check(node);
-      const name = nameOf((isPrivate ? node.id : node) as { name?: unknown });
-      return isPrivate && name !== undefined ? `#${name}` : name;
     };
     const isCast = (node: unknown) =>
       j.TSNonNullExpression.check(node) ||
@@ -336,81 +316,7 @@ export const fieldPath: Transform = {
       return owner ? ownKind(owner) : undefined;
     };
 
-    /** The function a handler expression gives: itself, the one a name holds, or a call's first argument, as `useCallback()`'s */
-    const handlerOf = (at: ASTPath, node: unknown, depth = 0): unknown => {
-      if (depth > 3) {
-        return undefined;
-      }
-      if (j.Identifier.check(node)) {
-        const declared = declarationOf(at, node.name);
-        const declaration: unknown = declared?.node;
-        return declared && j.VariableDeclarator.check(declaration)
-          ? handlerOf(declared, declaration.init, depth + 1)
-          : declaration;
-      }
-      // `this.handleSubmit`: the class's method or property of that name
-      if (isMember(j, node) && j.ThisExpression.check(node.object)) {
-        const name = node.computed ? undefined : memberName(node.property);
-        const body = j(at).closest(j.ClassBody).nodes()[0];
-        const member: unknown =
-          name === undefined
-            ? undefined
-            : body?.body.find((item) => memberName((item as { key?: unknown }).key) === name);
-        return j.ClassProperty.check(member) || j.ClassPropertyDefinition.check(member)
-          ? handlerOf(at, (member as { value: unknown }).value, depth + 1)
-          : member;
-      }
-      if (!j.CallExpression.check(node)) {
-        return node;
-      }
-      // `fn.bind(this)` is `fn`; another call, such as `useCallback(fn, [])`, is taken as wrapping its first argument
-      const { callee } = node;
-      return handlerOf(
-        at,
-        propertyOf(j, callee) === 'bind' ? (callee as { object: unknown }).object : node.arguments[0],
-        depth + 1,
-      );
-    };
-    // The functions passed to a `Form`'s `onChange`, `onSubmit` or `onError`, whose argument is the event
-    const formHandlers = new Set<unknown>();
-    root.find(j.JSXAttribute).forEach((path) => {
-      const { node } = path;
-      const opening: unknown = path.parent?.node;
-      if (
-        /^on(?:Change|Submit|Error)$/.test(nameOf(node.name) ?? '') &&
-        j.JSXExpressionContainer.check(node.value) &&
-        j.JSXOpeningElement.check(opening) &&
-        isFormElement(opening, forms)
-      ) {
-        formHandlers.add(handlerOf(path, node.value.expression));
-      }
-    });
-    const isFormHandler = (fn: ASTPath | null | undefined) => formHandlers.has(fn?.node);
-    /**
-     * Whether a declared name or pattern holds a `Form` event or state, which v7 dropped `fieldPathId` from: typed as
-     * one, a `Form` handler's parameter, or a variable set from one
-     */
-    const declaresEvent = (declared: ASTPath, depth = 0): boolean => {
-      const { node } = declared;
-      const parent: unknown = declared.parent?.node;
-      if (isEventType((node as { typeAnnotation?: unknown }).typeAnnotation)) {
-        return true;
-      }
-      if (isFunction(j, parent)) {
-        return isFormHandler(declared.parent as ASTPath);
-      }
-      return j.VariableDeclarator.check(parent) && parent.id === node && j.Identifier.check(parent.init)
-        ? holdsEvent((declared.parent as ASTPath).get('init') as ASTPath, depth + 1)
-        : false;
-    };
-    /** Whether an expression `fieldPathId` is read from is a name holding a `Form` event or state */
-    const holdsEvent = (holder: ASTPath, depth = 0): boolean => {
-      const { node } = holder;
-      // The depth stops a cycle such as `var a = a`
-      const binding = j.Identifier.check(node) && depth < 4 ? bindingOf(j, holder, node.name) : undefined;
-      return binding !== undefined && declaresEvent(binding, depth);
-    };
-
+    const { declaresEvent, holdsEvent } = formEvents(j, root, forms);
     /**
      * Whether a parameter is a component's first, its props: a function whose kind its annotation or registration
      * tells, or one capitalised, by React's naming rule

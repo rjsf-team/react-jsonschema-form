@@ -1,6 +1,6 @@
-import type { Collection, ImportDeclaration, JSCodeshift } from 'jscodeshift';
+import type { ASTPath, Collection, ImportDeclaration, JSCodeshift } from 'jscodeshift';
 
-import { nameOf } from './ast.ts';
+import { bindingOf, nameOf } from './ast.ts';
 import { rangeOf } from './edits.ts';
 import type { Edits } from './edits.ts';
 
@@ -65,4 +65,48 @@ export function addNamedImport(edits: Edits, declaration: ImportDeclaration, nam
     return false;
   }
   return true;
+}
+
+/** The `@rjsf` package and exported name a name refers to where `path` is, where it is bound by an import */
+export function importOf(
+  j: JSCodeshift,
+  path: ASTPath,
+  name: string,
+): { source: string; imported: string } | undefined {
+  const binding = bindingOf(j, path, name);
+  const specifier: unknown = binding?.parent?.node;
+  const declaration: unknown = binding?.parent?.parent?.node;
+  if (!j.ImportDeclaration.check(declaration)) {
+    return undefined;
+  }
+  const source = String(declaration.source.value);
+  if (j.ImportSpecifier.check(specifier)) {
+    return { source, imported: nameOf(specifier.imported) ?? name };
+  }
+  if (j.ImportNamespaceSpecifier.check(specifier)) {
+    return { source, imported: '*' };
+  }
+  return j.ImportDefaultSpecifier.check(specifier) ? { source, imported: defaultImportName(source) } : undefined;
+}
+
+/**
+ * What a default import stands for: the export a v6 deep path is named for, as `retrieveSchema` for
+ * `@rjsf/utils/lib/schema/retrieveSchema.js`, whose module default-exports it, or `default` for a package's root
+ */
+export const defaultImportName = (source: string) =>
+  /^@rjsf\/[^/]+\/(?:.*\/)?([^/.]+)(?:\.[cm]?[jt]sx?)?$/.exec(source)?.[1] ?? 'default';
+
+/** Whether an import source is a package, at its root or a deep path */
+export const isPackage = (source: string, name: string) => source === name || source.startsWith(`${name}/`);
+
+/** What a type's name refers to where `path` is: `X` bound by an import, or `NS.X` read through a namespace import */
+export function typeImportOf(j: JSCodeshift, path: ASTPath, typeName: unknown) {
+  if (j.Identifier.check(typeName)) {
+    return importOf(j, path, typeName.name);
+  }
+  if (j.TSQualifiedName.check(typeName) && j.Identifier.check(typeName.left) && j.Identifier.check(typeName.right)) {
+    const from = importOf(j, path, typeName.left.name);
+    return from?.imported === '*' ? { source: from.source, imported: typeName.right.name } : undefined;
+  }
+  return undefined;
 }
