@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/validator-cfworker
 
-> Every v7 breaking change that applies to a user of `@rjsf/validator-cfworker`: the entries for `@rjsf/validator-cfworker` and for `*`, `@rjsf/core` and `@rjsf/utils`. 315 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/validator-cfworker`: the entries for `@rjsf/validator-cfworker` and for `*`, `@rjsf/core` and `@rjsf/utils`. 316 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -183,6 +183,44 @@ Deep imports through `lib/` don't resolve either, see [imports from a package's 
 
 - No config or code refers to an `@rjsf/*` `dist/` path.
 - Your build and test runs resolve every `@rjsf/*` import.
+
+### Every RJSF package moves to 7 together
+
+- packages: `*`
+- uses: `form`
+- schema: `any`
+- affects: `setup`
+- codemod: `package-json`
+- related: [semantic-ui-theme-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/semantic-ui-theme-removed.md), [primereact-theme-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/primereact-theme-removed.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/every-rjsf-package-moves-to-7-together.md
+
+Each `@rjsf/*` package now needs the other `@rjsf` packages it uses at 7, so a 6.x package beside a 7.x one is an unmet peer dependency. Raise every `@rjsf/*` range in your dependencies, overrides and pnpm catalogs to `^7.0.0` together.
+
+#### Detect
+
+- Your `package.json` lists an `@rjsf/*` package at a 6.x range in `dependencies`, `devDependencies`, `peerDependencies` or `optionalDependencies`.
+- An `overrides`, `resolutions` or `pnpm.overrides` entry, or a catalog in `pnpm-workspace.yaml`, pins an `@rjsf/*` package to 6.x.
+- Your package manager reports an unmet `@rjsf/*` peer dependency.
+
+#### Change
+
+Raise every `@rjsf/*` package to 7, wherever its range is written:
+
+```diff
+-    "@rjsf/core": "^6.0.0",
+-    "@rjsf/utils": "^6.0.0",
+-    "@rjsf/validator-ajv8": "^6.0.0",
++    "@rjsf/core": "^7.0.0",
++    "@rjsf/utils": "^7.0.0",
++    "@rjsf/validator-ajv8": "^7.0.0",
+```
+
+A dependency written as `catalog:` takes its range from `pnpm-workspace.yaml`, so raise it there. `@rjsf/semantic-ui` and `@rjsf/primereact` have no 7.x release; see [The Semantic UI theme is removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/semantic-ui-theme-removed.md) and [The PrimeReact theme is removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/primereact-theme-removed.md).
+
+#### Verify
+
+- Your package manager installs with no unmet `@rjsf/*` peer dependency.
+- Your lockfile resolves every `@rjsf/*` package to the same 7.x version.
 
 ### getTestRegistry moved to @rjsf/core/testing
 
