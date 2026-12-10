@@ -447,6 +447,26 @@ function shapes({ j, root, file, forms, report }: TransformContext) {
         } else if (held === 'Theme' && isMember(j, next) && next.object === use.node) {
           const key = propertyOf(j, next);
           follow(use.parent as ASTPath, key && Object.hasOwn(THEME_SETS, key) ? THEME_SETS[key] : undefined);
+        } else if (
+          (held === 'Theme' || held === '*') &&
+          j.VariableDeclarator.check(next) &&
+          next.init === use.node &&
+          j.ObjectPattern.check(next.id)
+        ) {
+          // `const { templates } = Theme` or `const { Templates } = NS`: follow the reads of each name taken
+          for (const [index, property] of next.id.properties.entries()) {
+            const key = keyOf(j, property);
+            const value: unknown = j.ObjectProperty.check(property) ? property.value : undefined;
+            const themeSet = key && Object.hasOwn(THEME_SETS, key) ? THEME_SETS[key] : undefined;
+            const set = held === '*' ? key : themeSet;
+            if (set && j.Identifier.check(value)) {
+              const declared = (use.parent as ASTPath).get('id', 'properties', index, 'value') as ASTPath;
+              j(declared.scope?.path as ASTPath)
+                .find(j.Identifier, { name: value.name })
+                .filter((read) => read.node !== value && bindingOf(j, read, value.name)?.node === value)
+                .forEach((read) => follow(read, set));
+            }
+          }
         }
       }
     };
@@ -578,12 +598,14 @@ function shapes({ j, root, file, forms, report }: TransformContext) {
     }
     let source: ASTPath = declarator;
     let init: unknown = declarator.node.init;
-    // `let registry; beforeEach(() => { registry = getTestRegistry(); })`: the one value a name declared without one is given
-    if (!init) {
-      const assigned = j(binding.scope?.path as ASTPath)
+    const assignments = () =>
+      j(binding.scope?.path as ASTPath)
         .find(j.AssignmentExpression, { left: { type: 'Identifier', name } })
         .filter((assignment) => bindingOf(j, assignment.get('left') as ASTPath, name)?.node === binding.node)
         .paths();
+    // `let registry; beforeEach(() => { registry = getTestRegistry(); })`: the one value a name declared without one is given
+    if (!init) {
+      const assigned = assignments();
       if (assigned.length !== 1) {
         return undefined;
       }
@@ -591,6 +613,16 @@ function shapes({ j, root, file, forms, report }: TransformContext) {
       init = assigned[0].node.right;
     }
     const base = registryPath(source, init, depth + 1);
+    // `let registry = getTestRegistry(); registry = { ...registry }`: a name given another value may hold a copy
+    const declaration: unknown = declarator.parent?.node;
+    if (
+      base &&
+      declarator.node.init &&
+      !(j.VariableDeclaration.check(declaration) && declaration.kind === 'const') &&
+      assignments().length > 0
+    ) {
+      return undefined;
+    }
     return base && [...base, ...keys];
   };
   /** The registry and the maps in it that `getTestRegistry()` freezes */

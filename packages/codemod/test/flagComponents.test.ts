@@ -56,6 +56,30 @@ describe('flag: custom components', () => {
       ).toEqual([]);
     });
 
+    it('leaves a widget an @rjsf package’s call gives registered under a built-in key', () => {
+      expect(
+        reports([
+          "import Form from '@rjsf/core';",
+          "import { generateWidgets } from '@rjsf/mui';",
+          '<Form widgets={{ RadioWidget: generateWidgets().SelectWidget }} />;',
+        ]),
+      ).toEqual([]);
+    });
+
+    it('takes a widget’s role from the type of the memo() or forwardRef() that wraps it', () => {
+      expect(
+        reports([
+          "import { forwardRef, memo } from 'react';",
+          "import type { Widget, WidgetProps } from '@rjsf/utils';",
+          'export const A: Widget = memo((props) => <input aria-invalid={props.rawErrors.length > 0} />);',
+          'export const B = forwardRef<HTMLInputElement, WidgetProps>((props, ref) => <input ref={ref} aria-invalid={props.rawErrors.length > 0} />);',
+        ]),
+      ).toEqual([
+        'flagged custom-widget-error-state-from-has-widget-errors 3',
+        'flagged custom-widget-error-state-from-has-widget-errors 4',
+      ]);
+    });
+
     it('takes the keys of a presentation for declarations, not widgets', () => {
       expect(
         reports([
@@ -348,6 +372,18 @@ describe('flag: custom components', () => {
       ]);
     });
 
+    it('reads a getTemplate() called through a namespace import', () => {
+      expect(
+        reports([
+          "import * as U from '@rjsf/utils';",
+          'function Mine(props: U.FieldProps) {',
+          "  const FieldTemplate = U.getTemplate('FieldTemplate', props.registry, {});",
+          '  return <FieldTemplate id="a" />;',
+          '}',
+        ]),
+      ).toEqual(['flagged custom-field-rendering-field-template-passes-has-errors 4']);
+    });
+
     it('leaves a getTemplate() that isn’t @rjsf/utils’', () => {
       expect(
         reports([
@@ -453,6 +489,20 @@ describe('flag: custom components', () => {
           'function Mine(props: FieldProps) {',
           '  const { ArrayField } = props.registry.fields;',
           '  return <>{props.formData.map((item) => <ArrayField formData={item.formData} />)}</>;',
+          '}',
+        ]),
+      ).toEqual(['flagged custom-field-passes-form-data-to-array-object-field 4']);
+    });
+
+    it('takes a callback stored under a capitalised name for a callback, not a component', () => {
+      expect(
+        reports([
+          UTILS,
+          'function Mine(props: FieldProps) {',
+          '  const { ArrayField } = props.registry.fields;',
+          '  const Items = props.formData.map((item) => <ArrayField formData={item.formData} />);',
+          '  const Rows = props.formData.map((item) => item.rawErrors);',
+          '  return <>{Items}{Rows}</>;',
           '}',
         ]),
       ).toEqual(['flagged custom-field-passes-form-data-to-array-object-field 4']);

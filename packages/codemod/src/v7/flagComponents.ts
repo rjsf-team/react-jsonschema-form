@@ -1,7 +1,7 @@
 import type { ASTPath, JSXOpeningElement } from 'jscodeshift';
 
 import { bindingOf, declarationOf, declaratorOf, isMember, keyOf, nameOf, propertyOf, unwrap, usesOf } from './ast.ts';
-import { componentRoles, GROUPS, groupOf, propReads } from './components.ts';
+import { componentRoles, GROUPS, groupOf, propReads, WRAPPERS } from './components.ts';
 import type { Role } from './components.ts';
 import { attributeOf, hasSpread } from './formProps.ts';
 import { isFormElement } from './forms.ts';
@@ -103,8 +103,9 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
   /** Whether a value is read from an `@rjsf` import, as a theme's own `Widgets.SelectWidget`, or a name holding one */
   const isFromRjsf = (at: ASTPath, value: unknown, depth = 0): boolean => {
     let base: unknown = unwrap(j, value as never);
-    while (isMember(j, base)) {
-      base = unwrap(j, base.object);
+    // `generateWidgets().SelectWidget` is read from what the import's call gives
+    while (isMember(j, base) || j.CallExpression.check(base)) {
+      base = unwrap(j, isMember(j, base) ? base.object : base.callee);
     }
     if (!j.Identifier.check(base) || depth > 3) {
       return false;
@@ -177,9 +178,12 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
       const init = unwrap(j, declarator.init as never);
       const callee: unknown = j.CallExpression.check(init) ? init.callee : undefined;
       const first: unknown = j.CallExpression.check(init) ? init.arguments[0] : undefined;
-      if (j.Identifier.check(callee) && j.StringLiteral.check(first)) {
-        const getTemplate = importOf(j, path, callee.name);
-        return getTemplate?.imported === 'getTemplate' && isPackage(getTemplate.source, '@rjsf/utils')
+      // `getTemplate(…)`, or `U.getTemplate(…)` through a namespace import
+      const called: unknown = isMember(j, callee) ? callee.object : callee;
+      if (j.Identifier.check(called) && j.StringLiteral.check(first)) {
+        const getTemplate = importOf(j, path, called.name);
+        const imported = getTemplate?.imported === '*' ? propertyOf(j, callee) : getTemplate?.imported;
+        return getTemplate && imported === 'getTemplate' && isPackage(getTemplate.source, '@rjsf/utils')
           ? `templates.${first.value}`
           : undefined;
       }
@@ -401,8 +405,12 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
       return own;
     }
     let holder = at.parent as ASTPath | null;
+    // `const W = memo((props) => …)` names its component, but `const Items = list.map((item) => …)` names no component
     if (holder && j.CallExpression.check(holder.node)) {
-      holder = holder.parent as ASTPath | null;
+      const { callee } = holder.node;
+      holder = WRAPPERS.has((j.Identifier.check(callee) ? callee.name : propertyOf(j, callee)) ?? '')
+        ? (holder.parent as ASTPath | null)
+        : null;
     }
     return holder && j.VariableDeclarator.check(holder.node) ? nameOf(holder.node.id as { name?: unknown }) : undefined;
   }

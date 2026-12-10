@@ -447,6 +447,19 @@ describe('flag', () => {
       ]);
     });
 
+    it('leaves a write into a let given another value after the getTestRegistry() result', () => {
+      expect(
+        reports(
+          [
+            "import { getTestRegistry } from '@rjsf/core/testing';",
+            'let registry = getTestRegistry();',
+            'registry = { ...registry, widgets: { ...registry.widgets } };',
+            'registry.widgets.X = Mine;',
+          ].join('\n'),
+        ),
+      ).toEqual([]);
+    });
+
     it('flags an IconButton icon it no longer draws', () => {
       expect(
         reports(
@@ -537,6 +550,24 @@ describe('flag', () => {
         'flagged theme-copies-of-core-templates-removed 9',
         'flagged theme-copies-of-core-templates-removed 11',
         'flagged theme-copies-of-core-templates-removed 13',
+      ]);
+    });
+
+    it('follows a theme’s set destructured from its Theme or a namespace', () => {
+      expect(
+        reports(
+          [
+            "import { Theme } from '@rjsf/daisyui';",
+            "import * as Shadcn from '@rjsf/shadcn';",
+            'const { templates } = Theme;',
+            'const { BaseInputTemplate, FieldTemplate } = templates;',
+            'const { Templates } = Shadcn;',
+            'const D = Templates.FieldTemplate;',
+          ].join('\n'),
+        ),
+      ).toEqual([
+        'flagged theme-copies-of-core-templates-removed 4',
+        'flagged theme-copies-of-core-templates-removed 6',
       ]);
     });
 

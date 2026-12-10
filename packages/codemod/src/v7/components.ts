@@ -123,7 +123,10 @@ export function componentRoles(j: JSCodeshift, root: Collection) {
       j.CallExpression.check(wrapper) && wrapper.arguments[0] === node ? (registered.get(wrapper) ?? []) : [];
     return [...wrapped, ...(registered.get(node) ?? [])];
   };
-  /** The roles a function's or class's props type gives it: its first parameter's, then its variable's annotation */
+  /**
+   * The roles a function's or class's props type gives it: its first parameter's, then its variable's annotation; or a
+   * `memo()` or `forwardRef()` call's, from its type arguments, then its variable's annotation
+   */
   const typedRoles = (at: ASTPath): Role[] => {
     const { node } = at;
     const declarator: unknown = at.parent?.node;
@@ -137,6 +140,16 @@ export function componentRoles(j: JSCodeshift, root: Collection) {
         .filter((role) => role !== undefined);
     if (j.ClassDeclaration.check(node) || j.ClassExpression.check(node)) {
       return rolesOf(node.superTypeParameters);
+    }
+    // `forwardRef<HTMLInputElement, WidgetProps>(…)`, or `const W: Widget = memo(…)`
+    if (j.CallExpression.check(node)) {
+      const { callee } = node;
+      return WRAPPERS.has((j.Identifier.check(callee) ? callee.name : propertyOf(j, callee)) ?? '')
+        ? [
+            ...rolesOf((node as { typeParameters?: unknown }).typeParameters),
+            ...(j.VariableDeclarator.check(declarator) ? rolesOf(declarator.id) : []),
+          ]
+        : [];
     }
     if (!isFunction(j, node)) {
       return [];
