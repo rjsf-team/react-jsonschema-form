@@ -287,6 +287,19 @@ A form's components ask `registry.schemaUtils.childFillOf(schema, fill, key)`, w
 
 - FieldFill: What the defaults hand the child
 
+### constIsAjvDataReference()
+
+Returns whether a schema's `const` has a string `$data` pointer and `getSchemaType()` resolves the schema's type to a scalar. Ajv resolves the pointer during validation.
+With only a `const` reference object, `getSchemaType()` infers `object` and the helper returns `false`. Callers with a scalar field value can pass its inferred type explicitly.
+
+#### Parameters
+
+- schema: S - The schema containing the `const` to inspect
+
+#### Returns
+
+- boolean: Whether RJSF treats the `const` as an Ajv `$data` reference
+
 ### constrainsAlike\<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Says whether `newSchema` declares the same type, `const`, `enum` or constant options, `maxItems` and `default` as `oldSchema`, each `default` read as the value the defaults fill the field with under the `SchemaContext`'s `defaultFormStateBehavior`, given what they hand it on each side, see [`getFilledDefault()`](#getfilleddefaults-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype).

@@ -27,54 +27,85 @@ interface ColorListData {
 const user = userEvent.setup();
 
 describe('sanitize as a diff of the field trees before and after a change', () => {
-  it('keeps an email confirmation when a conditional activates its Ajv $data constraint', async () => {
-    const schema: RJSFSchema = {
-      type: 'object',
-      properties: {
-        contact: {
-          type: 'object',
-          properties: {
-            verifyEmail: { type: 'boolean' },
-            email: { type: 'string' },
-            confirmation: { type: 'string' },
-          },
-          if: { properties: { verifyEmail: { const: true } }, required: ['verifyEmail'] },
-          then: { properties: { confirmation: { const: { $data: '1/email' } } } },
-        },
-      },
-    };
+  describe('Ajv $data constraints activated by a conditional', () => {
     const email = 'reader@example.com';
-    const dataValidator = customizeValidator({ ajvOptionsOverrides: { $data: true } });
-    const events: IChangeEvent[] = [];
-    const onError = vi.fn();
-    const onSubmit = vi.fn();
-    const { container } = render(
-      <Form
-        schema={schema}
-        validator={dataValidator}
-        initialFormData={{ contact: { verifyEmail: false, email, confirmation: email } }}
-        onChange={(event) => events.push(event)}
-        onError={onError}
-        onSubmit={onSubmit}
-      />,
-    );
-
-    await user.click(input(container, 'root_contact_verifyEmail'));
-
+    const matchesEmail = { const: { $data: '1/email' } };
     const confirmedData = { contact: { verifyEmail: true, email, confirmation: email } };
-    expect(events[events.length - 1].formData).toEqual(confirmedData);
-    expect(input(container, 'root_contact_confirmation')).toHaveValue(email);
 
-    await submitForm(container, user);
-    expectToHaveBeenCalledWithFormData(onSubmit, confirmedData, true);
+    function renderEmailConfirmation(confirmation: RJSFSchema, whenVerified: RJSFSchema) {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          contact: {
+            type: 'object',
+            properties: { verifyEmail: { type: 'boolean' }, email: { type: 'string' }, confirmation },
+            if: { properties: { verifyEmail: { const: true } }, required: ['verifyEmail'] },
+            then: { properties: { confirmation: whenVerified } },
+          },
+        },
+      };
+      const dataValidator = customizeValidator({ ajvOptionsOverrides: { $data: true } });
+      const events: IChangeEvent[] = [];
+      const onError = vi.fn();
+      const onSubmit = vi.fn();
+      const { container } = render(
+        <Form
+          schema={schema}
+          validator={dataValidator}
+          initialFormData={{ contact: { verifyEmail: false, email, confirmation: email } }}
+          onChange={(event) => events.push(event)}
+          onError={onError}
+          onSubmit={onSubmit}
+        />,
+      );
+      return { container, events, onError, onSubmit };
+    }
 
-    await user.clear(input(container, 'root_contact_confirmation'));
-    await user.type(input(container, 'root_contact_confirmation'), 'other@example.com');
-    await submitForm(container, user);
-    expect(onError).toHaveBeenLastCalledWith(
-      expect.arrayContaining([expect.objectContaining({ name: 'const', property: '.contact.confirmation' })]),
+    it('keeps an email confirmation when a conditional activates its Ajv $data constraint', async () => {
+      const { container, events, onError, onSubmit } = renderEmailConfirmation({ type: 'string' }, matchesEmail);
+
+      await user.click(input(container, 'root_contact_verifyEmail'));
+
+      expect(events[events.length - 1].formData).toEqual(confirmedData);
+      expect(input(container, 'root_contact_confirmation')).toHaveValue(email);
+
+      await submitForm(container, user);
+      expectToHaveBeenCalledWithFormData(onSubmit, confirmedData, true);
+
+      await user.clear(input(container, 'root_contact_confirmation'));
+      await user.type(input(container, 'root_contact_confirmation'), 'other@example.com');
+      await submitForm(container, user);
+      expect(onError).toHaveBeenLastCalledWith(
+        expect.arrayContaining([expect.objectContaining({ name: 'const', property: '.contact.confirmation' })]),
+      );
+      expect(onSubmit).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the confirmation when neither schema declares its type', async () => {
+      const { container, events, onSubmit } = renderEmailConfirmation({ title: 'Confirm' }, matchesEmail);
+
+      await user.click(input(container, 'root_contact_verifyEmail'));
+
+      expect(events[events.length - 1].formData).toEqual(confirmedData);
+      await submitForm(container, user);
+      expectToHaveBeenCalledWithFormData(onSubmit, confirmedData, true);
+    });
+
+    it.each(['oneOf', 'anyOf'] as const)(
+      'keeps a confirmation when %s mixes a $data reference and a literal',
+      async (keyword) => {
+        const { container, events, onSubmit } = renderEmailConfirmation(
+          { type: 'string' },
+          { [keyword]: [matchesEmail, { const: 'none' }] },
+        );
+
+        await user.click(input(container, 'root_contact_verifyEmail'));
+
+        expect(events[events.length - 1].formData).toEqual(confirmedData);
+        await submitForm(container, user);
+        expectToHaveBeenCalledWithFormData(onSubmit, confirmedData, true);
+      },
     );
-    expect(onSubmit).toHaveBeenCalledOnce();
   });
 
   it('judges a value an array write flips the constraints of (#5250)', async () => {
