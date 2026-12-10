@@ -80,7 +80,8 @@ describe('getRenderedOptionSchema()', () => {
       expect(getRenderedOptionSchema(parent, { format: 'email', pattern: '^b', multipleOf: 3 })).toEqual({
         type: 'string',
         format: 'email',
-        pattern: '(?=[\\s\\S]*(?:^a))(?=[\\s\\S]*(?:^b))',
+        pattern: '^a',
+        allOf: [{ pattern: '^b' }],
         multipleOf: 6,
       });
     });

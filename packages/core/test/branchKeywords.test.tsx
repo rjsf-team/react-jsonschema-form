@@ -32,6 +32,18 @@ describe('a field under a then that declares a keyword of its own again', () => 
     expect(errorListMessages(node)).toEqual(['.seats must be multiple of 6']);
   });
 
+  it('keeps the pattern of both as each is written, so live validation reports each as a submit does', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { kind: { type: 'string' }, code: { type: 'string', pattern: '^a' } },
+      ...whenBig,
+      then: { properties: { code: { pattern: 'b$' } } },
+    };
+    const { node } = createFormComponent({ schema, formData: { kind: 'big' }, liveValidate: 'onChange' });
+    await user.type(elementOf(node, '#root_code'), 'x');
+    expect(errorListMessages(node)).toEqual(['.code must match pattern "b$"', '.code must match pattern "^a"']);
+  });
+
   it("offers the then's enum as it lists it, each value under the ui:enumNames entry at its position", async () => {
     const schema: RJSFSchema = {
       type: 'object',

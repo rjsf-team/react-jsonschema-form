@@ -26,7 +26,7 @@ related:
 
 Before, a keyword the branch declared replaced the one the field declared, so the form rendered and validated live against the branch's alone, though a validator given the schema applies both. Now the two are met keyword by keyword, as two entries of an `allOf` are:
 
-- A bound keeps the stricter value. Two `pattern`s both hold, a whole-number `multipleOf` is a multiple of both, and `uniqueItems` holds where either asks for it. A decimal `multipleOf`, or one whose least multiple with the field's is too large to divide by exactly, is the branch's, since such a multiple rejects values a validator's division accepts.
+- A bound keeps the stricter value. Two `pattern`s both hold, the branch's in an `allOf`, so an error names the pattern it fails as written. A whole-number `multipleOf` is a multiple of both, which live validation names in its error: `multipleOf: 2` on the field and `multipleOf: 3` in the branch report `must be multiple of 6` live, where a submit reports `must be multiple of 3`. `uniqueItems` holds where either asks for it. A decimal `multipleOf`, or one whose least multiple with the field's is too large to divide by exactly, is the branch's, since such a multiple rejects values a validator's division accepts.
 - A `not`, an `allOf` and the `dependentRequired` lists of both are kept, as they are where [a branch redeclares them](./branch-redeclaration-keeps-own-constraints.md), and so are those beneath any keyword both declare, such as a `contains`. Two `contains` that differ both hold, the branch's in an `allOf` with its own `minContains` and `maxContains`. A `dependencies` key one writes as a list of names and the other as a schema is met into one schema that requires those names too.
 - One `items` schema is met with each position of the other side's tuple and describes the items past it. A tuple under `items` and one under `prefixItems` are met into one `prefixItems` tuple.
 - A tuple an option merged beside `dependencies` declares is met with the field's own position by position, as [a `then`'s is](./then-else-tuple-meets-field-tuple-by-position.md).
@@ -65,6 +65,7 @@ To let a branch loosen a keyword, move it off the field and into each branch, wh
 ## Verify
 
 - Under each branch the field shows the limit you expect, and a value the form accepts passes validation on submit.
+- A `transformErrors` that reads `params.multipleOf` of a field both declare a `multipleOf` for gets the multiple of both while live validation runs.
 - A field a branch relabels keeps the branch's `title`, `description` and `default`.
 - An array field whose branch declares one `items` schema keeps its own tuple positions, each with the branch's constraints.
 - `retrieveSchema()` results hold the keywords of both the field and the branch.

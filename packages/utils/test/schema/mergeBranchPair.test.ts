@@ -60,6 +60,17 @@ describe('a then, else, dependencies schema or chosen option met with the field 
     expect(Reflect.get(Object(Reflect.get(met, 'items')), mark)).toBe(branchMark);
   });
 
+  it.each<[string, RJSFSchema, RJSFSchema]>([
+    [
+      "moves the branch's pattern into an allOf where the two differ, so an error names each as written",
+      { allOf: [{ minLength: 1 }], pattern: 'b$' },
+      { type: 'string', pattern: '^a', allOf: [{ minLength: 1 }, { pattern: 'b$' }] },
+    ],
+    ['keeps one pattern where both declare the same', { pattern: '^a' }, { type: 'string', pattern: '^a' }],
+  ])('%s', (_, branch, expected) => {
+    expect(mergeBranchPair({ type: 'string', pattern: '^a' }, branch)).toStrictEqual(expected);
+  });
+
   describe('two subschemas naming a $ref each', () => {
     const [base, extra]: RJSFSchema[] = [{ $ref: '#/definitions/base' }, { $ref: '#/definitions/extra', title: 'E' }];
 

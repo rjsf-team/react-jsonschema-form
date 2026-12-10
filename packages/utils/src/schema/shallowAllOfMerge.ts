@@ -430,8 +430,10 @@ const COUNTED_KEYS = ['contains', 'minContains', 'maxContains'];
 
 /** Merges the two as `branchMerger` does. Two `contains` that differ each ask for an item of their own, which one
  * keyword can't, so the branch's moves into an `allOf` with the counts it holds of its items, where the library would
- * move it alone. A keyword holding what no schema's does, such as an `enum` that is no list, makes the library throw,
- * so the branch's value of each such keyword is laid over the field's and the rest are merged
+ * move it alone. Two `pattern`s that differ would meet as one pattern neither declares, which an error then names, so the
+ * branch's moves into an `allOf` too, where a `multipleOf` stays one value, which a widget steps by. A keyword holding
+ * what no schema's does, such as an `enum` that is no list, makes the library throw, so the branch's value of each such
+ * keyword is laid over the field's and the rest are merged
  */
 function mergeReadable(own: JSONSchema7, branch: JSONSchema7): JSONSchema7Definition {
   if (
@@ -447,6 +449,10 @@ function mergeReadable(own: JSONSchema7, branch: JSONSchema7): JSONSchema7Defini
       Reflect.deleteProperty(moved, key);
     }
     return mergeReadable(own, moved);
+  }
+  if (typeof own.pattern === 'string' && typeof branch.pattern === 'string' && own.pattern !== branch.pattern) {
+    const { pattern, ...rest } = branch;
+    return mergeReadable(own, { ...rest, allOf: [...(rest.allOf ?? []), { pattern }] });
   }
   try {
     return branchMerger.mergeSchemaDefinitions(own, branch);
