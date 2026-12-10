@@ -970,6 +970,14 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               }),
             ).toStrictEqual([{ p: { k: 'b' } }, { p: { k: 'b' } }]);
           });
+          it("keeps a tuple's ui:initialValue in place of an ancestor's const on every pass (#6133)", () => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              const: { t: [{ k: 'a' }] },
+              properties: { t: { type: 'array', items: [{ type: 'object', properties: { k } }] } },
+            };
+            expect(twoPasses(schema, { t: { 'ui:initialValue': [{}] } })).toStrictEqual([{ t: [{}] }, { t: [{}] }]);
+          });
           it("fills no key from an ancestor's default the field's own const wins over on a later pass, beside its ui:initialValue (#6133)", () => {
             const n: RJSFSchema = { type: 'object', properties: { x: { type: 'number' } } };
             const schema: RJSFSchema = {
