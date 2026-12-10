@@ -34,6 +34,11 @@ dot-directories and symlinked directories are skipped; pass a symlink's target t
   schema reports `possible`, since schemas aren't read, as does one whose guide fix usually sits in another file, such
   as the Form's `templates`. One that depends on the theme runs only under it, or as `possible` where the theme isn't
   known.
+- `imports` runs first, so the other transforms find what a v6 `lib/` or `dist/` path imported at the package root. It
+  rewrites those paths by `src/v7/v6Layout.ts`: the name each v6.11.1 `lib/` file exported as `default`, and what v7
+  exports from each entry point and theme dictionary. `pnpm run build-layout` writes it from that git tag and v7's
+  source, and `test/layout.test.ts` fails once v7 stops exporting a name it lists. A path from an earlier 6.x release
+  that 6.11.1 no longer had is flagged, not rewritten.
 - `flag` runs last and rewrites nothing. It reports the entries no transform can rewrite, so it sees the other
   transforms' output and still recognises v6 code under `--only flag`. Where one read matches two entries, it reports
   the narrower one.

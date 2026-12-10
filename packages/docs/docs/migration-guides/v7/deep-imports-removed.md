@@ -35,7 +35,7 @@ Most deep imports name something the package root exports too, so import it from
 +import { getUiOptions } from '@rjsf/utils';
 ```
 
-`@rjsf/core` now exports `GridType`, `Operators`, `LAYOUT_GRID_OPTION`, `LAYOUT_GRID_UI_OPTION` and the `GridProps`, `GridSchemaType`, `LayoutGridSchemaType` and `LayoutGridFieldProps` types, which only `lib/components/fields/LayoutGridField.js` used to export. `@rjsf/utils` now exports `getMatchingPatternProperties()`, which only `lib/schema/retrieveSchema.js` used to export. `Label` from `lib/components/templates/FieldTemplate/Label.js` is exported as `FieldLabel`, see [core's Label is exported as FieldLabel](./label-is-exported-as-fieldlabel.md).
+`@rjsf/core` now exports `GridType`, `Operators`, `LAYOUT_GRID_OPTION`, `LAYOUT_GRID_UI_OPTION` and the `GridProps`, `GridSchemaType`, `LayoutGridSchemaType` and `LayoutGridFieldProps` types, which only `lib/components/fields/LayoutGridField.js` used to export. `@rjsf/utils` now exports `getMatchingPatternProperties()`, which only `lib/schema/retrieveSchema.js` used to export. `Label` from `lib/components/templates/FieldTemplate/Label.js` is exported as `FieldLabel`, see [core's Label is exported as FieldLabel](./label-is-exported-as-fieldlabel.md). The root exports some other `@rjsf/core` components under their template or field names: `DescriptionField` as `DescriptionFieldTemplate`, `ErrorList` as `ErrorListTemplate`, `TitleField` as `TitleFieldTemplate`, `UnsupportedField` as `UnsupportedFieldTemplate`, and `AnyOfField` from `lib/components/fields/MultiSchemaField.js` as `MultiSchemaField`.
 
 These have no import path any more:
 

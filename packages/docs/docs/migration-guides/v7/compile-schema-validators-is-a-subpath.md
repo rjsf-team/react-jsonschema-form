@@ -11,7 +11,7 @@ codemod: imports
 
 ## Detect
 
-- `@rjsf/validator-ajv8/lib/compileSchemaValidators` or `@rjsf/validator-ata/lib/compileSchemaValidators` in your precompile script.
+- `@rjsf/validator-ajv8/lib/compileSchemaValidators` or `@rjsf/validator-ata/lib/compileSchemaValidators` in your precompile script, or one of its `dist/compileSchemaValidators` builds (`.cjs`, `.esm.js` or `.js`).
 - Node throws `ERR_PACKAGE_PATH_NOT_EXPORTED` when the script runs.
 
 ## Change

@@ -1,6 +1,16 @@
 import type { ASTPath, Collection, JSCodeshift } from 'jscodeshift';
 
-import { bindingOf, declarationOf, isFunction, isMember, keyName, keyOf, propertyOf, typeReferences } from './ast.ts';
+import {
+  bindingOf,
+  declarationOf,
+  isFunction,
+  isMember,
+  keyName,
+  keyOf,
+  propertyOf,
+  referencesOf,
+  typeReferences,
+} from './ast.ts';
 import { isPackage, typeImportOf } from './importEdits.ts';
 
 /**
@@ -160,28 +170,6 @@ export function componentRoles(j: JSCodeshift, root: Collection) {
   /** What a function or class is to RJSF, by its registration, or else its props type */
   const roleOf = (at: ASTPath): Role | undefined => registeredRoles(at).at(-1) ?? typedRoles(at)[0];
   return { registrations, registeredRoles, typedRoles, roleOf };
-}
-
-/** The references to a declared name in the scope that declares it */
-function referencesOf(j: JSCodeshift, binding: ASTPath): ASTPath[] {
-  const { name } = binding.node as { name: string };
-  const scope = (binding.scope as { path?: ASTPath } | null)?.path;
-  return scope
-    ? j(scope)
-        .find(j.Identifier, { name })
-        .filter((path) => path.node !== binding.node && bindingOf(j, path, name)?.node === binding.node)
-        .filter(
-          (path) =>
-            !(isMember(j, path.parent?.node) && path.parent.node.property === path.node && !path.parent.node.computed),
-        )
-        .filter(
-          (path) =>
-            !(j.ObjectProperty.check(path.parent?.node) && path.parent.node.key === path.node && path.name === 'key'),
-        )
-        // `x={x}`: ast-types matches the attribute's name as an `Identifier` too
-        .filter((path) => !(j.JSXAttribute.check(path.parent?.node) && path.parent.node.name === path.node))
-        .paths()
-    : [];
 }
 
 /**
