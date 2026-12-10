@@ -21,6 +21,13 @@ was before the run. A `flagged` or `possible` entry whose code sets off a v7 run
 it to a test setup file or a development entry point yourself. A directory's `node_modules`,
 dot-directories and symlinked directories are skipped; pass a symlink's target to include it.
 
+## The upgrade skill
+
+`skills/rjsf-v7-upgrade/` is an agent skill for what the codemod leaves: it runs the codemod, works through its report,
+filters the upgrade guide to the app, and fixes the rest from type errors, run-time migration warnings and the guide's
+entries. `SKILL.md` is the main file, and `references/` holds the loops it runs. It reads the entries from the
+published guide and copies none of them.
+
 ## How it is built
 
 - `src/run.ts` walks the paths, runs the transforms over each file and builds the report. `src/cli.ts` is the command.
