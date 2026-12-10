@@ -101,8 +101,8 @@ function isFocusable(element: Node | null | undefined, view: Window & typeof glo
   );
 }
 
-/** Focuses `element` where `isFocusable()` allows it, and tells whether focus took. An element that CSS hides, that is
- * `inert` or that sits in a closed `<details>` passes `isFocusable()` yet ignores `focus()`, which no selector can tell,
+/** Focuses `element`, which the caller has checked with `isFocusable()`, unless a `[hidden]` ancestor still hides it.
+ * An element that CSS hides, that is `inert` or that sits in a closed `<details>` can still ignore `focus()`,
  * so whether it received focus is observed instead. Its own `focus` event counts, since an element whose focus handler
  * passes focus on, such as a radio group to its checked radio, took it even when focus ends where it already was. The
  * event is caught in the capture phase, ahead of any handler, because a browser skips `focusin` once a `focus` handler
