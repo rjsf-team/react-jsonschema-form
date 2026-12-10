@@ -111,6 +111,34 @@ describe('package-json', () => {
       ]);
     });
 
+    it('reports a Yarn patch of a v6 @rjsf package as possible, and leaves it', () => {
+      const patch = (range: string) => `patch:@rjsf/core@npm%3A${range}#~/.yarn/patches/@rjsf-core.patch`;
+      const source = json({
+        dependencies: { '@rjsf/core': patch('%5E6.0.0'), '@rjsf/utils': patch('7.0.0'), 'react-dom': '^19.2.0' },
+        resolutions: { '@rjsf/core@npm:6.11.1': patch('6.11.1') },
+      });
+      expect(run(source).output).toBe(source);
+      expect(reported(source)).toEqual([
+        '3 possible every-rjsf-package-moves-to-7-together',
+        '8 possible every-rjsf-package-moves-to-7-together',
+      ]);
+    });
+
+    it('reports a Yarn patch whose range it can’t decode as possible, and still raises the other ranges', () => {
+      const source = json({
+        dependencies: {
+          '@rjsf/core': 'patch:@rjsf/core@npm%3A%E0%A4%A#~/.yarn/patches/@rjsf-core.patch',
+          '@rjsf/utils': '^6.0.0',
+          'react-dom': '^19.2.0',
+        },
+      });
+      expect(run(source).output).toBe(source.replace('"^6.0.0"', `"${RAISED_TO}"`));
+      expect(reported(source)).toEqual([
+        '3 possible every-rjsf-package-moves-to-7-together',
+        '4 fixed every-rjsf-package-moves-to-7-together',
+      ]);
+    });
+
     it('keeps a byte order mark', () => {
       expect(run(`﻿${json({ dependencies: { '@rjsf/core': '^6.0.0', 'react-dom': '^19.2.0' } })}`).output).toBe(
         `﻿${json({ dependencies: { '@rjsf/core': RAISED_TO, 'react-dom': '^19.2.0' } })}`,
@@ -164,6 +192,38 @@ describe('package-json', () => {
         '7 possible every-rjsf-package-moves-to-7-together',
         '11 possible every-rjsf-package-moves-to-7-together',
       ]);
+    });
+
+    it('leaves a pin of another package under an @rjsf parent alone, and reports an @rjsf child or a catalog spec', () => {
+      const source = json({
+        dependencies: { '@rjsf/core': RAISED_TO, 'react-dom': '^19.2.0' },
+        resolutions: { '@rjsf/core/lodash': '4.17.21', '**/@rjsf/utils': 'catalog:' },
+        pnpm: { overrides: { '@rjsf/core>lodash': '^4.17.21', 'some-lib>@rjsf/utils': '^6.0.0' } },
+      });
+      expect(run(source).output).toBe(source);
+      expect(reported(source)).toEqual([
+        '8 possible every-rjsf-package-moves-to-7-together',
+        '13 possible every-rjsf-package-moves-to-7-together',
+      ]);
+      const yaml =
+        "overrides:\n  '@rjsf/core>lodash': ^4.17.21\n  some-lib>@rjsf/utils: ^6.0.0\n" +
+        "  '@rjsf/core@>=6': 6.11.1\n  '@rjsf/mui': npm:@rjsf/mui@^6.0.0\n";
+      expect(reported(yaml, 'pnpm-workspace.yaml')).toEqual([
+        '3 possible every-rjsf-package-moves-to-7-together',
+        '4 possible every-rjsf-package-moves-to-7-together',
+        '5 possible every-rjsf-package-moves-to-7-together',
+      ]);
+    });
+
+    it('leaves a pin it can’t raise alone once it allows v7', () => {
+      const source = json({
+        dependencies: { '@rjsf/core': RAISED_TO, 'react-dom': '^19.2.0' },
+        resolutions: { '**/@rjsf/utils': RAISED_TO, '@rjsf/core@6': RAISED_TO },
+        overrides: { '@rjsf/core': { '.': RAISED_TO }, 'some-lib': { '@rjsf/utils': RAISED_TO } },
+      });
+      expect(run(source).entries).toEqual([]);
+      const yaml = `overrides:\n  '**/@rjsf/utils': ${RAISED_TO}\n  '@rjsf/core@6': ${RAISED_TO}\n`;
+      expect(run(yaml, 'pnpm-workspace.yaml').entries).toEqual([]);
     });
 
     it('leaves a file that names no @rjsf package as it is, whether or not it is JSON', () => {

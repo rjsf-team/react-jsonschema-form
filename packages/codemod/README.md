@@ -51,7 +51,7 @@ dot-directories and symlinked directories are skipped; pass a symlink's target t
   package's own version, in the dependencies and in top-level `overrides`, `resolutions` and `pnpm.overrides` pins,
   and reports each raise as `fixed`. It leaves the packages v6 removed, which have no v7. It reports a pin it can't
   raise, nested or behind a glob or selector, a `catalog:` spec, whose range is in `pnpm-workspace.yaml`, a pin in
-  that file's `overrides`, and an `npm:` alias as `possible`. It flags the React, `@types/react`, antd, MUI and
+  that file's `overrides`, an `npm:` alias and a Yarn `patch:` as `possible`. It flags the React, `@types/react`, antd, MUI and
   Mantine ranges and the Node versions below what v7 needs, without raising them, since each is an upgrade of its own;
   the `@rjsf` peers v7 added or dropped; the `dist/` paths v7 doesn't publish; and a v6 UMD script.
 - `flag` runs last and rewrites nothing. It reports the entries no transform can rewrite, so it sees the other

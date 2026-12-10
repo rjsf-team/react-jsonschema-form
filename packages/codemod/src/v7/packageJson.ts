@@ -86,6 +86,22 @@ function allowsNoV7(alternative: string) {
   );
 }
 
+/** An `npm:` alias of an `@rjsf` package, or a Yarn `patch:` of one, whose range Yarn writes URI-encoded */
+const WRAPPER = /^(npm|patch):(@rjsf\/[^@/]+)@([^#]+)/;
+
+/**
+ * Whether the range a spec `WRAPPER` matches wraps, or the spec itself, allows no v7. A patch's range it can't decode
+ * counts as allowing none, so that spec is reported `possible` and the file's other ranges are still raised
+ */
+function wrapsNoV7(spec: string) {
+  const range = WRAPPER.exec(spec)?.[3];
+  try {
+    return (range === undefined ? spec : decodeURIComponent(range).replace(/^npm:/, '')).split('||').every(allowsNoV7);
+  } catch {
+    return true;
+  }
+}
+
 const COMPARATOR = /^(?:[\^~]|>=|=)?\s*v?(\d+|[x*])(?:\.(\d+|[x*]))?(?:\.(\d+|[x*]))?(?:-[\w.]+)?$/i;
 
 /**
@@ -181,8 +197,12 @@ function run(source: string, file: string): TransformResult {
   if (!source.includes('@rjsf/')) {
     return done();
   }
-  /** The `@rjsf` package a dependency or override key names, also inside a Yarn glob or an npm version selector */
-  const packageIn = (key: string) => /@rjsf\/[^/@]+/.exec(key)?.[0];
+  /**
+   * The `@rjsf` package a dependency or override key pins, also behind a Yarn glob or a version selector. pnpm's
+   * `parent>child` and Yarn's `parent/child` pin the child, and pnpm reads a `>` after a space, `|` or `@` as a comparator
+   */
+  const packageIn = (key: string) =>
+    /(?:^|\/)(@rjsf\/[^/@]+)(?:@[^/]*)?$/.exec(key.split(/(?<=[^ |@])>/).at(-1) ?? key)?.[1];
   const hasV7 = (key: string) => {
     const rjsf = packageIn(key);
     return rjsf !== undefined && !NO_V7.has(rjsf) && !pathFlag(rjsf);
@@ -193,12 +213,9 @@ function run(source: string, file: string): TransformResult {
     let section = '';
     source.split('\n').forEach((line, index) => {
       section = /^([\w-]+):/.exec(line)?.[1] ?? section;
-      const pin = /^\s+(['"]?)(@rjsf\/[^'":\s]+)\1\s*:\s*(['"]?)([^'"#]*)\3/.exec(line);
-      if (section === 'overrides' && pin && hasV7(pin[2])) {
-        const [, , key, , spec] = pin;
-        if (!/^@rjsf\/[^/@]+$/.test(key) || spec.trim().split('||').every(allowsNoV7)) {
-          report(VERSIONS, 'possible', index + 1, `raise this pin to \`${RAISED_TO}\` with the \`@rjsf\` dependencies`);
-        }
+      const pin = /^\s+(['"]?)([^'":\s]*@rjsf\/[^'":\s]+)\1\s*:\s*(['"]?)([^'"#]*)\3/.exec(line);
+      if (section === 'overrides' && pin && hasV7(pin[2]) && wrapsNoV7(pin[4].trim())) {
+        report(VERSIONS, 'possible', index + 1, `raise this pin to \`${RAISED_TO}\` with the \`@rjsf\` dependencies`);
       }
     });
     return done();
@@ -249,7 +266,7 @@ function run(source: string, file: string): TransformResult {
   // Only a range that allows no v7 is raised, so a second run, a tag or a `workspace:` spec changes nothing
   const raise = (property: ObjectProperty & { value: StringLiteral }) => {
     const spec = property.value.value;
-    const alias = /^npm:(@rjsf\/[^@/]+)@(.+)$/.exec(spec);
+    const wrapper = WRAPPER.exec(spec);
     if (spec.startsWith('catalog:')) {
       report(
         VERSIONS,
@@ -257,14 +274,17 @@ function run(source: string, file: string): TransformResult {
         lineOf(property),
         `raise it to \`${RAISED_TO}\` in its catalog in \`pnpm-workspace.yaml\``,
       );
-    } else if (alias) {
-      // An alias may install v6 beside v7 on purpose, so it is left for a person
-      if (hasV7(alias[1]) && alias[2].split('||').every(allowsNoV7)) {
+    } else if (wrapper) {
+      // An alias may install v6 beside v7 on purpose, and a patch has to be made again against v7, so each is left for
+      // a person
+      if (hasV7(wrapper[2]) && wrapsNoV7(spec)) {
         report(
           VERSIONS,
           'possible',
           lineOf(property),
-          `raise the alias's range to \`${RAISED_TO}\` unless it installs v6 beside v7 on purpose`,
+          wrapper[1] === 'npm'
+            ? `raise the alias's range to \`${RAISED_TO}\` unless it installs v6 beside v7 on purpose`
+            : `make the patch again against \`${RAISED_TO}\``,
         );
       }
     } else if (spec.split('||').every(allowsNoV7)) {
@@ -280,10 +300,12 @@ function run(source: string, file: string): TransformResult {
   const visitOverrides = (object: unknown, isTop: boolean): void => {
     for (const property of propertiesOf(object)) {
       const key = keyOf(property);
+      // npm's `{ ".": range }` pins the package itself under its `.`; one with no range of its own is reported
+      const pin = property.value.type === 'StringLiteral' ? property.value : valueOf(property.value, '.');
       if (hasV7(key)) {
         if (isTop && /^@rjsf\/[^/@]+$/.test(key) && property.value.type === 'StringLiteral') {
           raise(property as ObjectProperty & { value: StringLiteral });
-        } else {
+        } else if (pin?.type !== 'StringLiteral' || pin.value.startsWith('catalog:') || wrapsNoV7(pin.value)) {
           report(
             VERSIONS,
             'possible',
