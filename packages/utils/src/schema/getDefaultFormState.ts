@@ -2192,11 +2192,15 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // compute for themselves isn't read as a default an ancestor gave them
   props.onHandDown?.(isTupleBuilt ? inheritedDefaults : defaults, givenConst);
   // Beside `dependencies` the option is merged into the field rather than folded, so the `const` wins over the option's
-  // own there as it does in a folded one
+  // own there as it does in a folded one. A `dependencies` entry's option is the user's only where the data merging it
+  // holds a key the `const` doesn't name; where the `const` names it, its value merges the option as the first is merged
   const childrenYield =
     yieldsToParentConst ||
     (givenConst !== undefined &&
-      view.choices.some(({ dependencies, selected }) => dependencies && selected !== undefined));
+      view.choices.some(
+        ({ dependencies, entry, selected }) =>
+          dependencies && selected !== undefined && (entry === undefined || getByPath(givenConst, entry) !== undefined),
+      ));
   const defaultBasedOnSchemaType = typeDefaults<T, S, F>(
     context,
     view,
