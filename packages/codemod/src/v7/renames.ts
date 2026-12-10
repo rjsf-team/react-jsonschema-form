@@ -442,13 +442,16 @@ export const renames: Transform = {
         report({ slug: GENERIC_SYMBOL, status: 'fixed', node: specifier });
       }
     }
-    // Flagging edits nothing, so an import in a `declare module` block is flagged too
+    // Flagging edits nothing, so an import in a `declare module` block is flagged too. The rewrites above read only the
+    // top-level imports, so in a block every name this transform handles is flagged, as a re-export is
     root.find(j.ImportDeclaration).forEach(({ node }) => {
       const module = String(node.source.value);
-      for (const specifier of Object.hasOwn(GONE, module) ? (node.specifiers ?? []) : []) {
+      const nested = !declarations.includes(node);
+      for (const specifier of Object.hasOwn(REEXPORTS, module) ? (node.specifiers ?? []) : []) {
         const imported = importedName(specifier);
-        if (specifier.type === 'ImportSpecifier' && Object.hasOwn(GONE[module], imported)) {
-          const [slug, note] = GONE[module][imported];
+        const slug = REEXPORTS[module].get(imported);
+        if (specifier.type === 'ImportSpecifier' && slug && (nested || Object.hasOwn(GONE[module], imported))) {
+          const note = GONE[module][imported]?.[1] ?? 'v7 no longer exports it under this name';
           report({ slug, status: 'flagged', node: specifier, note });
         }
       }
@@ -466,10 +469,30 @@ export const renames: Transform = {
         }
       }
     });
-    // A member read through a namespace import is flagged, as a re-export is
+    /** The `declare module` block whose own import binds `name` where `path` is, or undefined for the file's imports */
+    const importBlockOf = (path: ASTPath, name: string) => {
+      for (let at = path.parent as ASTPath | null; at; at = at.parent as ASTPath | null) {
+        const block: unknown = at.node;
+        if (
+          j.TSModuleBlock.check(block) &&
+          block.body.some(
+            (statement) =>
+              j.ImportDeclaration.check(statement) &&
+              (statement.specifiers ?? []).some((specifier) => nameOf(specifier.local) === name),
+          )
+        ) {
+          return block;
+        }
+      }
+      return undefined;
+    };
+    // A member read through a namespace import is flagged, as a re-export is, one in a `declare module` block included
     for (const [module, names] of Object.entries(REEXPORTS)) {
-      for (const { local } of importsFrom(module).filter(({ imported }) => imported === '*')) {
-        for (const { node, parent } of usesOf(local)) {
+      const namespaces = root.find(j.ImportDeclaration, { source: { value: module } }).find(j.ImportNamespaceSpecifier);
+      for (const namespace of namespaces.paths()) {
+        const local = nameOf(namespace.node.local) ?? '';
+        const block = importBlockOf(namespace, local);
+        for (const { node, parent } of usesOf(local).filter((use) => importBlockOf(use, local) === block)) {
           const qualified: unknown = parent?.node;
           const name =
             (j.TSQualifiedName.check(qualified) && qualified.left === node
@@ -889,9 +912,12 @@ export const renames: Transform = {
             j.TSExportAssignment.check(node),
         )
       ) {
-        // In a declaration file `export {}` would stop its other declarations being exported; an `export` modifier doesn't
+        // In a declaration file `export {}` would stop its other declarations being exported; an `export` modifier or an
+        // import doesn't
         if (isDeclarationFile(file) && declared.length > 0) {
           declared[0] = `export ${declared[0]}`;
+        } else if (isDeclarationFile(file)) {
+          declared.push(`import {} from ${quoted(String(emptied[0].source.value))};`);
         } else {
           declared.push('export {};');
         }
