@@ -1,11 +1,11 @@
 import type { ASTPath, JSXOpeningElement } from 'jscodeshift';
 
-import { bindingOf, declarationOf, isMember, keyOf, nameOf, propertyOf, unwrap, usesOf } from './ast.ts';
+import { bindingOf, declarationOf, declaratorOf, isMember, keyOf, nameOf, propertyOf, unwrap, usesOf } from './ast.ts';
 import { componentRoles, GROUPS, groupOf, propReads } from './components.ts';
 import type { Role } from './components.ts';
 import { attributeOf, hasSpread } from './formProps.ts';
 import { isFormElement } from './forms.ts';
-import { importOf, isPackage } from './importEdits.ts';
+import { defaultImportName, importOf, isPackage } from './importEdits.ts';
 import type { TransformContext } from './types.ts';
 
 const DEPRECATED = 'display-label-raw-errors-hide-label-deprecated';
@@ -100,14 +100,28 @@ const isCapitalised = (name: string | undefined) => name !== undefined && /^[A-Z
 export function flagComponents({ j, root, forms, theme, report }: TransformContext) {
   const { registrations, roleOf } = componentRoles(j, root);
 
-  /** Whether a registration is of a widget an `@rjsf` package exports, as a theme's own `Widgets.SelectWidget` */
+  /** Whether a value is read from an `@rjsf` import, as a theme's own `Widgets.SelectWidget`, or a name holding one */
+  const isFromRjsf = (at: ASTPath, value: unknown, depth = 0): boolean => {
+    let base: unknown = unwrap(j, value as never);
+    while (isMember(j, base)) {
+      base = unwrap(j, base.object);
+    }
+    if (!j.Identifier.check(base) || depth > 3) {
+      return false;
+    }
+    if (importOf(j, at, base.name)?.source.startsWith('@rjsf/')) {
+      return true;
+    }
+    // `const { SelectWidget } = Widgets`
+    const binding = bindingOf(j, at, base.name);
+    const declarator = binding && declaratorOf(j, binding);
+    const init: unknown = (declarator?.node as { init?: unknown } | undefined)?.init;
+    return declarator !== undefined && Boolean(init) && isFromRjsf(declarator, init, depth + 1);
+  };
+  /** Whether a registration is of a widget an `@rjsf` package exports */
   const isRjsfWidget = (property: ASTPath) => {
     const { node } = property;
-    let base: unknown = j.ObjectProperty.check(node) ? unwrap(j, node.value) : undefined;
-    while (isMember(j, base)) {
-      base = base.object;
-    }
-    return j.Identifier.check(base) && importOf(j, property, base.name)?.source.startsWith('@rjsf/') === true;
+    return j.ObjectProperty.check(node) && isFromRjsf(property, node.value);
   };
   for (const { role, property } of registrations.filter(
     (registration) => groupOf(registration.role) === 'widgets' && !isRjsfWidget(registration.property),
@@ -126,6 +140,11 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     }
   }
 
+  /** The role an `@rjsf` export's name gives it: `@rjsf/core` exports its fields and templates under their registry keys */
+  const importedRole = (imported: string) => {
+    const kind = /(Field|Template|Widget)$/.exec(imported)?.[1];
+    return kind ? `${kind.toLowerCase()}s.${imported}` : `imported.${imported}`;
+  };
   /** The role of the field, widget or template a JSX element renders, read from where its component comes from */
   const renderedRole = (path: ASTPath<JSXOpeningElement>): Role | undefined => {
     const { name } = path.node;
@@ -133,6 +152,10 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
       const holder = name.object;
       // `<Templates.FieldTemplate>` through a theme's `Templates` or `Widgets`
       const set = j.JSXIdentifier.check(holder) ? importOf(j, path, holder.name) : undefined;
+      // `<Core.ObjectField>` through a namespace import
+      if (set?.imported === '*' && set.source.startsWith('@rjsf/')) {
+        return importedRole(name.property.name);
+      }
       let group = j.JSXMemberExpression.check(holder) ? holder.property.name : nameOf(holder);
       if (set?.source.startsWith('@rjsf/')) {
         group = set.imported.toLowerCase();
@@ -146,12 +169,7 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     }
     const from = importOf(j, path, local);
     if (from) {
-      // `@rjsf/core` exports its fields and templates under their registry keys, as `ObjectField`
-      const kind = /(Field|Template|Widget)$/.exec(from.imported)?.[1];
-      if (!from.source.startsWith('@rjsf/')) {
-        return undefined;
-      }
-      return kind ? `${kind.toLowerCase()}s.${from.imported}` : `imported.${from.imported}`;
+      return from.source.startsWith('@rjsf/') ? importedRole(from.imported) : undefined;
     }
     const declarator: unknown = binding.parent?.node;
     // `const Template = getTemplate('FieldTemplate', registry, options)`
@@ -187,6 +205,9 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     }
     return group && GROUPS.has(group) ? `${group}.${key}` : undefined;
   };
+  /** The name an element is written with: `X` in `<X>` and `<Templates.X>` */
+  const elementName = ({ name }: JSXOpeningElement) =>
+    j.JSXMemberExpression.check(name) ? name.property.name : nameOf(name);
   /** The `@rjsf` package an element's component, or the set it is read from, is imported from, as `mantine` */
   const packageOf = (path: ASTPath<JSXOpeningElement>) => {
     const { name } = path.node;
@@ -200,8 +221,12 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
   const isOwn = (element: ASTPath, name: string) => {
     const value = valueOf(attributeOf(element.node as JSXOpeningElement, name));
     for (let at = element.parent as ASTPath | null; at; at = at.parent as ASTPath | null) {
+      // A callback such as `items.map((item) => …)` takes no props, so `item.formData` is another value
       const isComponent =
-        j.Function.check(at.node) || j.ClassDeclaration.check(at.node) || j.ClassExpression.check(at.node);
+        j.ClassDeclaration.check(at.node) ||
+        j.ClassExpression.check(at.node) ||
+        (j.Function.check(at.node) &&
+          ((roleOf(at) ?? wrappedRole(at)) !== undefined || isCapitalised(componentName(at))));
       if (isComponent && propReads(j, at, name).some((read) => unwrap(j, read.node) === value)) {
         return true;
       }
@@ -272,8 +297,11 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
   // `getUiOptions(uiSchema).required`
   root.find(j.CallExpression).forEach((path) => {
     const { callee } = path.node;
-    const from = j.Identifier.check(callee) ? importOf(j, path, callee.name) : undefined;
-    if (from && isPackage(from.source, '@rjsf/utils') && from.imported === 'getUiOptions') {
+    // `getUiOptions(…)`, or `U.getUiOptions(…)` through a namespace import
+    const local = isMember(j, callee) ? callee.object : callee;
+    const from = j.Identifier.check(local) ? importOf(j, path, local.name) : undefined;
+    const imported = from?.imported === '*' ? propertyOf(j, callee) : from?.imported;
+    if (from && isPackage(from.source, '@rjsf/utils') && imported === 'getUiOptions') {
       for (const use of usesOf(j, path)) {
         uiOptionsRead(use, path.node.arguments.length > 1);
       }
@@ -281,14 +309,19 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
       report({ slug: DEPRECATED, status: 'possible', node: path.node, note: 'use `templateDrawsLabel()`' });
     }
   });
-  root.find(j.ImportSpecifier).forEach((path) => {
-    const declaration: unknown = path.parent?.node;
-    if (
-      j.ImportDeclaration.check(declaration) &&
-      isPackage(String(declaration.source.value), '@rjsf/utils') &&
-      nameOf(path.node.imported) === 'getDisplayLabel'
-    ) {
-      report({ slug: DEPRECATED, status: 'flagged', node: path.node, note: 'use `templateDrawsLabel()`' });
+  // `import { getDisplayLabel } from '@rjsf/utils'`, or v6's deep module, which default-exports it
+  root.find(j.ImportDeclaration).forEach(({ node: declaration }) => {
+    const source = String(declaration.source.value);
+    for (const specifier of isPackage(source, '@rjsf/utils') ? (declaration.specifiers ?? []) : []) {
+      let imported: string | undefined;
+      if (j.ImportSpecifier.check(specifier)) {
+        imported = nameOf(specifier.imported);
+      } else if (j.ImportDefaultSpecifier.check(specifier)) {
+        imported = defaultImportName(source);
+      }
+      if (imported === 'getDisplayLabel') {
+        report({ slug: DEPRECATED, status: 'flagged', node: specifier, note: 'use `templateDrawsLabel()`' });
+      }
     }
   });
   /** `withGlobals`: whether the options were read with the global options, the only `required` v7 leaves out */
@@ -330,12 +363,26 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     const declared = declarationOf(j, path, target.name);
     const init = declared && j.VariableDeclarator.check(declared.node) ? (declared.get('init') as ASTPath) : declared;
     if (options && init) {
-      const isWidget = groupOf(roleAt(init)) === 'widgets';
-      const note =
-        'v7 no longer merges `defaultProps.options` into the options it passes; read a default in the widget';
-      report({ slug: DEFAULT_PROPS, status: isWidget ? 'flagged' : 'possible', node: options, note });
+      defaultOptions(init, options);
     }
   });
+  // `static defaultProps = { options: … }` in a class
+  root.find(j.ClassProperty, { static: true }).forEach((path) => {
+    const value: unknown = path.node.value ? unwrap(j, path.node.value) : undefined;
+    const options = j.ObjectExpression.check(value)
+      ? value.properties.find((property) => keyOf(j, property) === 'options')
+      : undefined;
+    const owner = path.parent?.parent as ASTPath | undefined;
+    const isDefaultProps = !path.node.computed && nameOf(path.node.key as { name?: unknown }) === 'defaultProps';
+    if (isDefaultProps && options && owner) {
+      defaultOptions(owner, options);
+    }
+  });
+  function defaultOptions(component: ASTPath, options: unknown) {
+    const isWidget = groupOf(roleAt(component)) === 'widgets';
+    const note = 'v7 no longer merges `defaultProps.options` into the options it passes; read a default in the widget';
+    report({ slug: DEFAULT_PROPS, status: isWidget ? 'flagged' : 'possible', node: options, note });
+  }
   /** The role of a component as written, or of the function `memo()` or `forwardRef()` is given */
   function roleAt(at: ASTPath): Role | undefined {
     const inner = j.CallExpression.check(at.node) ? (at.get('arguments', 0) as ASTPath) : undefined;
@@ -361,9 +408,17 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
   }
   function hasProps(at: ASTPath) {
     const { node } = at;
-    return j.ClassDeclaration.check(node) || j.ClassExpression.check(node)
-      ? Boolean(node.superClass)
-      : (node as { params?: unknown[] }).params?.length === 1;
+    if (j.ClassDeclaration.check(node) || j.ClassExpression.check(node)) {
+      return Boolean(node.superClass);
+    }
+    const count = (node as { params?: unknown[] }).params?.length;
+    // `forwardRef((props, ref) => …)` takes the ref beside its props
+    const call: unknown = at.parent?.node;
+    const isForwardRef =
+      j.CallExpression.check(call) &&
+      call.arguments[0] === node &&
+      (j.Identifier.check(call.callee) ? call.callee.name : propertyOf(j, call.callee)) === 'forwardRef';
+    return count === 1 || (count === 2 && isForwardRef);
   }
 
   /** A read reported once, under the entry about the component it is in, else under the deprecation */
@@ -377,8 +432,12 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
   /** Whether a read tests a value for being there, as `rawErrors.length`, `!rawErrors` or `rawErrors ? … : …` */
   const isTested = (read: ASTPath): boolean => {
     const parent: unknown = read.parent?.node;
-    // `rawErrors ?? []` gives a default, which `(rawErrors ?? []).length` then tests
-    if (j.LogicalExpression.check(parent) && parent.left === read.node && parent.operator === '??') {
+    // `rawErrors ?? []` or `rawErrors || []` gives a default, which `(rawErrors ?? []).length` then tests
+    if (
+      j.LogicalExpression.check(parent) &&
+      parent.left === read.node &&
+      (parent.operator === '??' || parent.operator === '||')
+    ) {
       return isTested(read.parent as ASTPath);
     }
     return (
@@ -388,12 +447,18 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
       ((j.IfStatement.check(parent) || j.ConditionalExpression.check(parent)) && parent.test === read.node)
     );
   };
-  /** Whether a read only guards another read of the prop, as the first `rawErrors` in `!rawErrors || rawErrors.length` */
+  /**
+   * Whether a read only guards another read of the prop, as the first `rawErrors` in `!rawErrors || rawErrors.length`
+   * or `rawErrors ? rawErrors.length : 0`
+   */
   const guardsAnother = (component: ASTPath, prop: string, read: ASTPath) => {
     const negation: unknown = read.parent?.node;
     const guard = j.UnaryExpression.check(negation) && negation.operator === '!' ? (read.parent as ASTPath) : read;
     const logical: unknown = guard.parent?.node;
-    if (!(j.LogicalExpression.check(logical) && logical.left === guard.node && logical.operator !== '??')) {
+    const guards =
+      (j.LogicalExpression.check(logical) && logical.left === guard.node && logical.operator !== '??') ||
+      ((j.ConditionalExpression.check(logical) || j.IfStatement.check(logical)) && logical.test === guard.node);
+    if (!guards) {
       return false;
     }
     // Only another test: `rawErrors && rawErrors.join(', ')` lists the messages, and the guard is the test
@@ -419,12 +484,19 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     }
     return true;
   };
+  /** Whether a read is of a name destructured with a default, as `{ onKeyRename = noop }` */
+  const isDefaulted = (read: ASTPath) => {
+    const name = nameOf(read.node as { name?: unknown });
+    const binding = name === undefined ? undefined : bindingOf(j, read, name);
+    const holder: unknown = binding?.parent?.node;
+    return j.AssignmentPattern.check(holder) && holder.left === binding?.node;
+  };
   /** The calls of a component's own `onKeyRename`, `onKeyRenameBlur` or `onRemoveProperty` that don't guard it */
   function keyHandlerCalls(component: ASTPath, status: 'flagged' | 'possible') {
     for (const handler of KEY_HANDLERS) {
       const reads = propReads(j, component, handler);
-      // `if (onKeyRename) onKeyRename(key)` and `onKeyRename && onKeyRename(key)` already guard it
-      const guarded = reads.some(isTested);
+      // `if (onKeyRename) onKeyRename(key)`, `onKeyRename && onKeyRename(key)` and `{ onKeyRename = noop }` already guard it
+      const guarded = reads.some((read) => isTested(read) || isDefaulted(read));
       for (const read of guarded ? [] : reads) {
         const parent: unknown = read.parent?.node;
         if (j.CallExpression.check(parent) && !j.OptionalCallExpression.check(parent) && parent.callee === read.node) {
@@ -537,7 +609,9 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
         .find(j.JSXOpeningElement)
         .forEach((element) => {
           const rendered = renderedRole(element);
-          const isWidgetElement = groupOf(rendered) === 'widgets' || (rendered ?? '').endsWith('Widget');
+          // `const Widget = getWidget(…)` too, which no role reads
+          const isWidgetElement =
+            groupOf(rendered) === 'widgets' || (elementName(element.node) ?? '').endsWith('Widget');
           const themeHere = packageOf(element) ?? theme;
           if (
             (themeHere === 'mantine' || themeHere === null) &&
@@ -628,11 +702,14 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     // `required ? '*' : null`, or `<FormLabel required={required}>`, which draws the `*`
     for (const read of propReads(j, component, 'required')) {
       // v7's own `FieldTemplate`s still hand `required` to `WrapIfAdditionalTemplate`, which marks the key's label
-      const passed = requiredPassedOn(read).filter(
-        () =>
-          renderedRole(read.parent?.parent?.parent as ASTPath<JSXOpeningElement>) !==
-          'templates.WrapIfAdditionalTemplate',
-      );
+      // or a copy of it imported from the file beside, as the themes' own are
+      const passed = requiredPassedOn(read).filter(() => {
+        const element = read.parent?.parent?.parent as ASTPath<JSXOpeningElement>;
+        return (
+          renderedRole(element) !== 'templates.WrapIfAdditionalTemplate' &&
+          elementName(element.node) !== 'WrapIfAdditionalTemplate'
+        );
+      });
       if (isTested(read) || passed.length > 0) {
         const note = 'mark the label from `templateMarksRequired()`, which follows the presentation plan';
         report({ slug: TEMPLATE_PLAN, status: 'possible', node: passed[0] ?? read.node, note });

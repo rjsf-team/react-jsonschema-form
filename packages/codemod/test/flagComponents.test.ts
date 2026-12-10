@@ -45,6 +45,17 @@ describe('flag: custom components', () => {
       ).toEqual([]);
     });
 
+    it('leaves a widget destructured from an @rjsf package’s Widgets registered under a built-in key', () => {
+      expect(
+        reports([
+          "import Form from '@rjsf/core';",
+          "import { Widgets } from '@rjsf/mui';",
+          'const { SelectWidget, RadioWidget } = Widgets;',
+          '<Form widgets={{ SelectWidget, RadioWidget }} />;',
+        ]),
+      ).toEqual([]);
+    });
+
     it('takes the keys of a presentation for declarations, not widgets', () => {
       expect(
         reports([
@@ -138,6 +149,19 @@ describe('flag: custom components', () => {
       ]);
     });
 
+    it('takes rawErrors || [] for a default, and reports a ternary guard of another test once', () => {
+      expect(
+        reports([
+          UTILS,
+          'export const L = ({ rawErrors }: WidgetProps) => <ul>{(rawErrors || []).map((e) => <li key={e}>{e}</li>)}</ul>;',
+          "export const T = ({ rawErrors }: WidgetProps) => <div className={rawErrors ? (rawErrors.length ? 'e' : '') : ''} />;",
+        ]),
+      ).toEqual([
+        'flagged display-label-raw-errors-hide-label-deprecated 2',
+        'flagged custom-widget-error-state-from-has-widget-errors 3',
+      ]);
+    });
+
     it('takes a widget’s role from its props type read through a namespace or a deep path', () => {
       expect(
         reports([
@@ -209,6 +233,19 @@ describe('flag: custom components', () => {
       ]);
     });
 
+    it('flags options in a class widget’s static defaultProps', () => {
+      expect(
+        reports([
+          UTILS,
+          "import { Component } from 'react';",
+          'export class W extends Component<WidgetProps> {',
+          '  static defaultProps = { options: { rows: 3 } };',
+          '  render() { return null; }',
+          '}',
+        ]),
+      ).toEqual(['flagged widget-default-props-options-not-merged 4']);
+    });
+
     it('reports getInputProps() spread onto a component in a BaseInputTemplate, and not onto an input', () => {
       expect(
         reports([
@@ -239,6 +276,16 @@ describe('flag: custom components', () => {
         'possible custom-objectfield-schema-must-be-retrieved 4',
         'flagged custom-field-passes-form-data-to-array-object-field 7',
       ]);
+    });
+
+    it('reads an ObjectField through a namespace import of @rjsf/core', () => {
+      expect(
+        reports([
+          "import * as Core from '@rjsf/core';",
+          UTILS,
+          'function Mine(props: FieldProps) { return <Core.ObjectField formData={x} />; }',
+        ]),
+      ).toEqual(['flagged custom-field-passes-form-data-to-array-object-field 3']);
     });
 
     it('flags rawErrors in an ArraySchemaField, and the deprecated reads in another field', () => {
@@ -343,6 +390,22 @@ describe('flag: custom components', () => {
       expect(reports(lines)).toEqual([]);
     });
 
+    it('reports a widget a field takes from getWidget() under Mantine, by its name', () => {
+      expect(
+        reports(
+          [
+            UTILS,
+            "import { getWidget } from '@rjsf/utils';",
+            'function Mine(props: FieldProps) {',
+            "  const Widget = getWidget(props.schema, 'text', props.registry.widgets);",
+            '  return <Widget rawErrors={e} />;',
+            '}',
+          ],
+          'mantine',
+        ),
+      ).toEqual(['possible mantine-field-error-template-shows-unshown-errors 5']);
+    });
+
     it('takes the theme of a widget from the Widgets it is read from, so MUI’s gets no Mantine report', () => {
       expect(
         reports(
@@ -383,6 +446,18 @@ describe('flag: custom components', () => {
   });
 
   describe('templates', () => {
+    it('takes an item a callback is given for a copy, not the field’s own data', () => {
+      expect(
+        reports([
+          UTILS,
+          'function Mine(props: FieldProps) {',
+          '  const { ArrayField } = props.registry.fields;',
+          '  return <>{props.formData.map((item) => <ArrayField formData={item.formData} />)}</>;',
+          '}',
+        ]),
+      ).toEqual(['flagged custom-field-passes-form-data-to-array-object-field 4']);
+    });
+
     it('reads a FieldTemplate’s error state, plan, help and key handlers', () => {
       expect(
         reports([
@@ -434,6 +509,18 @@ describe('flag: custom components', () => {
           '}',
         ]),
       ).toEqual(['possible field-template-reads-the-presentation-plan 4']);
+    });
+
+    it('leaves a FieldTemplate passing required to a WrapIfAdditionalTemplate imported from beside it', () => {
+      expect(
+        reports([
+          UTILS,
+          "import WrapIfAdditionalTemplate from './WrapIfAdditionalTemplate';",
+          'export function FT({ required, children }: FieldTemplateProps) {',
+          '  return <WrapIfAdditionalTemplate required={required}>{children}</WrapIfAdditionalTemplate>;',
+          '}',
+        ]),
+      ).toEqual([]);
     });
 
     it('reports an ObjectFieldTemplate reading required, and not one passing it to its title', () => {
@@ -511,6 +598,18 @@ describe('flag: custom components', () => {
           '  return <button onClick={() => onRemoveProperty && onRemoveProperty()} />;',
           '};',
           '<Form templates={{ WrapIfAdditionalTemplate: Wrap }} />;',
+        ]),
+      ).toEqual([]);
+    });
+
+    it('leaves a key handler destructured with a default', () => {
+      expect(
+        reports([
+          UTILS,
+          'export function T({ onKeyRename = () => {}, children }: FieldTemplateProps) {',
+          '  onKeyRename(x);',
+          '  return <div>{children}</div>;',
+          '}',
         ]),
       ).toEqual([]);
     });
@@ -619,6 +718,16 @@ describe('flag: custom components', () => {
         'possible array-item-templates-lose-total-items 4',
       ]);
     });
+
+    it('reads a forwardRef() render function, which takes the ref beside its props', () => {
+      expect(
+        reports([
+          "import { forwardRef } from 'react';",
+          "import Form from '@rjsf/core';",
+          'const Custom = forwardRef((props, ref) => <i ref={ref}>{props.rawErrors}</i>);',
+        ]),
+      ).toEqual(['possible display-label-raw-errors-hide-label-deprecated 3']);
+    });
   });
 
   describe('utils', () => {
@@ -649,6 +758,21 @@ describe('flag: custom components', () => {
       ).toEqual([
         'flagged display-label-raw-errors-hide-label-deprecated 2',
         'flagged get-ui-options-returns-field-options-alone 3',
+      ]);
+    });
+
+    it('flags getDisplayLabel default-imported from v6’s deep module', () => {
+      expect(
+        reports([
+          "import getDisplayLabel from '@rjsf/utils/lib/schema/getDisplayLabel';",
+          'getDisplayLabel(v, schema);',
+        ]),
+      ).toEqual(['flagged display-label-raw-errors-hide-label-deprecated 1']);
+    });
+
+    it('reads getUiOptions() through a namespace import', () => {
+      expect(reports(["import * as U from '@rjsf/utils';", 'use(U.getUiOptions(uiSchema).definitions);'])).toEqual([
+        'flagged get-ui-options-returns-field-options-alone 2',
       ]);
     });
 
