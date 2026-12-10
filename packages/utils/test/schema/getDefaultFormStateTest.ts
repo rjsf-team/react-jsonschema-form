@@ -978,6 +978,32 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             };
             expect(twoPasses(schema, { t: { 'ui:initialValue': [{}] } })).toStrictEqual([{ t: [{}] }, { t: [{}] }]);
           });
+          const row: RJSFSchema = { type: 'object', properties: { k } };
+          it.each<[string, RJSFSchema, UiSchema, unknown]>([
+            [
+              "its own object const's key below its top level",
+              {
+                type: 'object',
+                properties: { p: { type: 'object', properties: { n: row }, const: { n: { k: 'a' } } } },
+              },
+              { p: { 'ui:initialValue': { n: {} } } },
+              { p: { n: {} } },
+            ],
+            [
+              'its own array const on a tuple',
+              { type: 'object', properties: { t: { type: 'array', items: [row], const: [{ k: 'a' }] } } },
+              { t: { 'ui:initialValue': [{}] } },
+              { t: [{}] },
+            ],
+            [
+              "an ancestor's array const",
+              { type: 'array', items: [row], const: [{ k: 'a' }] },
+              { items: [{ 'ui:initialValue': {} }] },
+              [{}],
+            ],
+          ])('keeps a ui:initialValue in place of %s on every pass (#6133)', (_name, schema, uiSchema, value) => {
+            expect(twoPasses(schema, uiSchema)).toStrictEqual([value, value]);
+          });
           it("fills no key from an ancestor's default the field's own const wins over on a later pass, beside its ui:initialValue (#6133)", () => {
             const n: RJSFSchema = { type: 'object', properties: { x: { type: 'number' } } };
             const schema: RJSFSchema = {
