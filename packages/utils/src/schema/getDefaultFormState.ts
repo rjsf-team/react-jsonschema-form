@@ -1894,8 +1894,10 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   }
   const leavesOutConst = props.leavesOutObjectConst === true && fieldConst.object !== undefined;
   const constDefault = fieldConst.isDefault && !leavesOutConst;
-  if (constDefault && !keepsInitialValue) {
-    defaults = ownValue(constSchema[CONST_KEY]);
+  // The inherited defaults the `const` wins over don't take its place beside a `ui:initialValue` either, so the field's
+  // own `default` stands in for it
+  if (constDefault) {
+    defaults = keepsInitialValue ? undefined : ownValue(constSchema[CONST_KEY]);
   }
   // A value an ancestor's `const` gives that the field's type can't hold is no value of the field, so it gives none of
   // its parts to the field's children

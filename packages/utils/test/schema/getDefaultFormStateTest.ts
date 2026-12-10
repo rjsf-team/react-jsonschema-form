@@ -970,6 +970,18 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               }),
             ).toStrictEqual([{ p: { k: 'b' } }, { p: { k: 'b' } }]);
           });
+          it("fills no key from an ancestor's default the field's own const wins over on a later pass, beside its ui:initialValue (#6133)", () => {
+            const n: RJSFSchema = { type: 'object', properties: { x: { type: 'number' } } };
+            const schema: RJSFSchema = {
+              type: 'object',
+              default: { p: { k: 'a', n: { x: 1 } } },
+              properties: {
+                p: { type: 'object', required: ['n'], properties: { k, n }, const: { k: 'a', n: { x: 2 } } },
+              },
+            };
+            const p = { k: 'a', n: {} };
+            expect(twoPasses(schema, { p: { 'ui:initialValue': { k: 'a' } } })).toStrictEqual([{ p }, { p }]);
+          });
           it('keeps it as undefined where the data holds it so, as any key', () => {
             expect(fill(ownConst(otherwise), undefined, { p: { k: 'a', other: undefined } })).toStrictEqual({
               p: { k: 'a', other: undefined },
