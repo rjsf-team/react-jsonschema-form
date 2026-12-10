@@ -355,7 +355,7 @@ export default function App() {
 
 With this configuration, an address whose `name` is `'Home'` appears as **Home**. Without an [`itemLabel`](#itemlabel-option), the control uses the translated item label and its position, for example **Item (1)**. Set `autoCollapse` to `true` to start both existing and newly added items closed. An item that already has errors to show starts open. Leave `autoCollapse` off if a widget inside the item should receive autofocus on initial render. Both options default to `false`.
 
-An item also opens when it first receives a validation error, unless the item hides its errors with `ui:hideError`. Hiding errors on a child field alone still lets the item open. With `liveValidate="onChange"`, typing in one item can open another item that has an error. Calling `form.checkValidity()` fires an `invalid` event on each invalid control and can open its item before submit.
+An item also opens when it first receives a validation error, unless the item hides its errors with `ui:hideError`. It stays closed then even when a child field shows its own errors with `ui:hideError: false`. Hiding errors on a child field alone still lets the item open. With `liveValidate="onChange"`, typing in one item can open another item that has an error. Calling `form.checkValidity()` fires an `invalid` event on each invalid control and can open its item before submit.
 
 If you use `noHtml5Validate`, an invalid item you close after submitting can stay closed on the next submit. Set `focusOnFirstError={true}` to reopen the item containing the first error and focus its field.
 
