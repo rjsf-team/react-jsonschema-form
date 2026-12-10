@@ -45,13 +45,13 @@ dot-directories and symlinked directories are skipped; pass a symlink's target t
   without changing what it does, and flags a removed export that has no one-for-one replacement.
 - `package-json` reads the `package.json`, `.nvmrc`, `.node-version` and HTML files under the paths, and those beside
   the nearest `package.json` above each path and beside the workspace root above that, searching no higher than the
-  directory it runs from, so a run on `src/` reads the app's own and the root's overrides. In a workspace, run it from
+  directory it runs from or the git root, so a run on `src/` reads the app's own and the root's overrides. In a workspace, run it from
   the root, since a run from inside a package can't see the root's overrides. It isn't scoped by imports, and edits
   `package.json` in place without parsing it again. It raises each `@rjsf/*` range that allows no v7 to `^` and this
   package's own version, in the dependencies and in top-level `overrides`, `resolutions` and `pnpm.overrides` pins,
   and reports each raise as `fixed`. It leaves the packages v6 removed, which have no v7. It reports a pin it can't
   raise, nested or behind a glob or selector, a `catalog:` spec, whose range is in `pnpm-workspace.yaml`, a pin in
-  that file's `overrides`, an `npm:` alias and a Yarn `patch:` as `possible`. It flags the React, `@types/react`, antd, MUI and
+  that file's `overrides`, an `npm:` alias, a Yarn `patch:` and a pnpm or Bun `patchedDependencies` key naming a v6 version and a pnpm override under a v6 `@rjsf` parent as `possible`. It flags the React, `@types/react`, antd, MUI and
   Mantine ranges and the Node versions below what v7 needs, without raising them, since each is an upgrade of its own;
   the `@rjsf` peers v7 added or dropped; the `dist/` paths v7 doesn't publish; and a v6 UMD script.
 - `flag` runs last and rewrites nothing. It reports the entries no transform can rewrite, so it sees the other

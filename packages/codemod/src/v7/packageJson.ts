@@ -86,6 +86,9 @@ function allowsNoV7(alternative: string) {
   );
 }
 
+/** What a patch of a v6 `@rjsf` package is reported with, since it has to be made again for v7 to install */
+const PATCH_NOTE = `make the patch again against \`${RAISED_TO}\``;
+
 /** An `npm:` alias of an `@rjsf` package, or a Yarn `patch:` of one, whose range Yarn writes URI-encoded */
 const WRAPPER = /^(npm|patch):(@rjsf\/[^@/]+)@([^#]+)/;
 
@@ -207,15 +210,31 @@ function run(source: string, file: string): TransformResult {
     const rjsf = packageIn(key);
     return rjsf !== undefined && !NO_V7.has(rjsf) && !pathFlag(rjsf);
   };
+  /**
+   * Whether `@rjsf/<name>@<range>` names only versions below 7, as a `patchedDependencies` key or the parent of a pnpm
+   * `parent>child` override does, which stops matching once the package is raised
+   */
+  const namesNoV7 = (key: string) => {
+    const named = /^(@rjsf\/[^@/]+)@(.+)$/.exec(key.trim());
+    return named !== null && hasV7(named[1]) && wrapsNoV7(named[2]);
+  };
+  const scopedUnderNoV7 = (key: string) =>
+    key
+      .split(/(?<=[^ |@])>/)
+      .slice(0, -1)
+      .some(namesNoV7);
 
   if (name === 'pnpm-workspace.yaml') {
-    // pnpm reads `overrides` here too. Its pins are reported, not raised, since this reads the YAML a line at a time
+    // pnpm reads `overrides` and `patchedDependencies` here too. They are reported, not raised, since this reads the
+    // YAML a line at a time
     let section = '';
     source.split('\n').forEach((line, index) => {
       section = /^([\w-]+):/.exec(line)?.[1] ?? section;
       const pin = /^\s+(['"]?)([^'":\s]*@rjsf\/[^'":\s]+)\1\s*:\s*(['"]?)([^'"#]*)\3/.exec(line);
-      if (section === 'overrides' && pin && hasV7(pin[2]) && wrapsNoV7(pin[4].trim())) {
+      if (section === 'overrides' && pin && ((hasV7(pin[2]) && wrapsNoV7(pin[4].trim())) || scopedUnderNoV7(pin[2]))) {
         report(VERSIONS, 'possible', index + 1, `raise this pin to \`${RAISED_TO}\` with the \`@rjsf\` dependencies`);
+      } else if (section === 'patchedDependencies' && pin && namesNoV7(pin[2])) {
+        report(VERSIONS, 'possible', index + 1, PATCH_NOTE);
       }
     });
     return done();
@@ -284,7 +303,7 @@ function run(source: string, file: string): TransformResult {
           lineOf(property),
           wrapper[1] === 'npm'
             ? `raise the alias's range to \`${RAISED_TO}\` unless it installs v6 beside v7 on purpose`
-            : `make the patch again against \`${RAISED_TO}\``,
+            : PATCH_NOTE,
         );
       }
     } else if (spec.split('||').every(allowsNoV7)) {
@@ -302,15 +321,25 @@ function run(source: string, file: string): TransformResult {
       const key = keyOf(property);
       // npm's `{ ".": range }` pins the package itself under its `.`; one with no range of its own is reported
       const pin = property.value.type === 'StringLiteral' ? property.value : valueOf(property.value, '.');
-      if (hasV7(key)) {
-        if (isTop && /^@rjsf\/[^/@]+$/.test(key) && property.value.type === 'StringLiteral') {
+      const isPlain = /^@rjsf\/[^/@]+$/.test(key);
+      // A plain key whose object has no `.` only sets the packages under it, so it pins nothing to raise
+      if ((hasV7(key) && !(isPlain && pin === undefined)) || scopedUnderNoV7(key)) {
+        if (isTop && isPlain && property.value.type === 'StringLiteral') {
           raise(property as ObjectProperty & { value: StringLiteral });
-        } else if (pin?.type !== 'StringLiteral' || pin.value.startsWith('catalog:') || wrapsNoV7(pin.value)) {
+        } else if (
+          scopedUnderNoV7(key) ||
+          // One that only sets the packages under it is judged by its selector, which matches no v7 once raised
+          (pin === undefined
+            ? wrapsNoV7(key.slice(key.lastIndexOf('@') + 1))
+            : pin.type !== 'StringLiteral' || pin.value.startsWith('catalog:') || wrapsNoV7(pin.value))
+        ) {
           report(
             VERSIONS,
             'possible',
             lineOf(property),
-            `raise this pin to \`${RAISED_TO}\` with the \`@rjsf\` dependencies`,
+            pin?.type === 'StringLiteral' && WRAPPER.exec(pin.value)?.[1] === 'patch'
+              ? PATCH_NOTE
+              : `raise this pin to \`${RAISED_TO}\` with the \`@rjsf\` dependencies`,
           );
         }
       }
@@ -319,6 +348,14 @@ function run(source: string, file: string): TransformResult {
   };
   for (const path of OVERRIDES) {
     visitOverrides(path.reduce<unknown>(valueOf, top), true);
+  }
+  // pnpm's under `pnpm`, and Bun's at the top
+  for (const property of [top, valueOf(top, 'pnpm')].flatMap((object) =>
+    propertiesOf(valueOf(object, 'patchedDependencies')),
+  )) {
+    if (namesNoV7(keyOf(property))) {
+      report(VERSIONS, 'possible', lineOf(property), PATCH_NOTE);
+    }
   }
 
   for (const property of dependencies) {

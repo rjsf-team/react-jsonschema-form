@@ -539,6 +539,18 @@ describe('run()', () => {
       expect(report.entries.map(({ file }) => file)).toContain('.nvmrc');
     });
 
+    it('searches no higher than a git root for the workspace root', () => {
+      write('package.json', '{ "workspaces": ["tools/*"], "overrides": { "@rjsf/utils": "6.11.1" } }\n');
+      write('repo/.git', 'gitdir: ../.git/worktrees/repo\n');
+      write('repo/package.json', '{ "private": true }\n');
+      write('repo/apps/a/package.json', PACKAGE_V6);
+      write('repo/apps/a/src/App.tsx', V7);
+      const report = run({ paths: ['repo/apps/a/src'], cwd, dry: true });
+      expect(report.entries.map(({ file, status }) => `${file} ${status}`)).toEqual([
+        `${join('repo', 'apps', 'a', 'package.json')} fixed`,
+      ]);
+    });
+
     it('takes a pnpm-workspace.yaml as the mark of a workspace root', () => {
       write('package.json', '{ "pnpm": { "overrides": { "@rjsf/core": "6.11.1" } } }\n');
       write('pnpm-workspace.yaml', "packages:\n  - packages/*\noverrides:\n  '@rjsf/utils': 6.11.1\n");

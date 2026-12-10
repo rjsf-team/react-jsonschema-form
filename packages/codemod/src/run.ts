@@ -75,7 +75,7 @@ function isWorkspaceRoot(directory: string) {
 /**
  * The `package-json` files of the nearest directory at or above `start` that holds a `package.json`, so a run on `src/`
  * reads the app's own, and of the workspace root above it, whose overrides would hold the raised ranges back. The search
- * stops at `cwd`, so it never changes a file outside the directory the run started in.
+ * stops at `cwd` and at a git root, so it never changes a file outside the directory the run started in or the project.
  */
 function nearestProjectFiles(start: string, cwd: string, fail: (path: string, error: unknown) => void): string[] {
   const top = resolve(cwd);
@@ -89,6 +89,10 @@ function nearestProjectFiles(start: string, cwd: string, fail: (path: string, er
       if (isRoot) {
         break;
       }
+    }
+    // A git root is the edge of the project, so a workspace in a directory above it is another project's
+    if (existsSync(join(directory, '.git'))) {
+      break;
     }
     const fromTop = relative(top, directory);
     if (fromTop === '' || fromTop === '..' || fromTop.startsWith(`..${sep}`) || isAbsolute(fromTop)) {

@@ -118,9 +118,39 @@ describe('package-json', () => {
         resolutions: { '@rjsf/core@npm:6.11.1': patch('6.11.1') },
       });
       expect(run(source).output).toBe(source);
-      expect(reported(source)).toEqual([
+      expect(run(source).entries.map(({ line, status, note }) => `${line} ${status}: ${note}`)).toEqual([
+        `3 possible: make the patch again against \`${RAISED_TO}\``,
+        `8 possible: make the patch again against \`${RAISED_TO}\``,
+      ]);
+    });
+
+    it('reports a pnpm or Bun patchedDependencies key naming a v6 @rjsf version as possible, in both files, until it names v7', () => {
+      const bun = json({
+        dependencies: { '@rjsf/core': RAISED_TO, 'react-dom': '^19.2.0' },
+        patchedDependencies: { '@rjsf/core@6.11.1': 'patches/x.patch', '@rjsf/utils@7.0.0': 'patches/y.patch' },
+      });
+      expect(reported(bun)).toEqual(['7 possible every-rjsf-package-moves-to-7-together']);
+      const source = json({
+        dependencies: { '@rjsf/core': RAISED_TO, 'react-dom': '^19.2.0' },
+        pnpm: {
+          patchedDependencies: {
+            '@rjsf/core@6.11.1': 'patches/@rjsf__core@6.11.1.patch',
+            '@rjsf/utils@7.0.0': 'patches/@rjsf__utils@7.0.0.patch',
+            '@rjsf/mui': 'patches/@rjsf__mui.patch',
+          },
+        },
+      });
+      expect(run(source).output).toBe(source);
+      expect(run(source).entries.map(({ line, status, note }) => `${line} ${status}: ${note}`)).toEqual([
+        `8 possible: make the patch again against \`${RAISED_TO}\``,
+      ]);
+      const yaml =
+        'patchedDependencies:\n  "@rjsf/core@6.11.1": patches/x.patch\n  \'@rjsf/utils@^6.0.0\': patches/y.patch\n' +
+        '  "@rjsf/mui@7.0.0": patches/z.patch\noverrides:\n  "@rjsf/validator-ajv8@6.11.1": 6.11.1\n';
+      expect(reported(yaml, 'pnpm-workspace.yaml')).toEqual([
+        '2 possible every-rjsf-package-moves-to-7-together',
         '3 possible every-rjsf-package-moves-to-7-together',
-        '8 possible every-rjsf-package-moves-to-7-together',
+        '6 possible every-rjsf-package-moves-to-7-together',
       ]);
     });
 
@@ -213,6 +243,38 @@ describe('package-json', () => {
         '4 possible every-rjsf-package-moves-to-7-together',
         '5 possible every-rjsf-package-moves-to-7-together',
       ]);
+    });
+
+    it('leaves an npm override that only sets the packages under a plain @rjsf key or a v7 selector alone, but not a v6 selector', () => {
+      const source = json({
+        dependencies: { '@rjsf/core': RAISED_TO, 'react-dom': '^19.2.0' },
+        overrides: {
+          '@rjsf/mui': { react: '19.2.0' },
+          '@rjsf/core@6': { react: '19.2.0' },
+          '@rjsf/utils@^7': { react: '19.2.0' },
+        },
+      });
+      expect(reported(source)).toEqual(['10 possible every-rjsf-package-moves-to-7-together']);
+    });
+
+    it('reports a pnpm override under a v6 @rjsf parent, which stops matching once raised, until the parent allows v7', () => {
+      const source = json({
+        dependencies: { '@rjsf/core': RAISED_TO, 'react-dom': '^19.2.0' },
+        pnpm: {
+          overrides: {
+            '@rjsf/core@6>react': '19.2.0',
+            '@rjsf/core@^7>react': '19.2.0',
+            '@rjsf/core@>=6>react': '19.2.0',
+            'some-lib>@rjsf/mui@6>react': '19.2.0',
+          },
+        },
+      });
+      expect(reported(source)).toEqual([
+        '8 possible every-rjsf-package-moves-to-7-together',
+        '11 possible every-rjsf-package-moves-to-7-together',
+      ]);
+      const yaml = "overrides:\n  '@rjsf/core@6>react': 19.2.0\n  '@rjsf/core@^7>react': 19.2.0\n";
+      expect(reported(yaml, 'pnpm-workspace.yaml')).toEqual(['2 possible every-rjsf-package-moves-to-7-together']);
     });
 
     it('leaves a pin it can’t raise alone once it allows v7', () => {
