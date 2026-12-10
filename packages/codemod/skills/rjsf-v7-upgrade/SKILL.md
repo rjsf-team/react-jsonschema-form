@@ -108,10 +108,11 @@ Follow `references/runtime-warnings.md`. It turns on v7's migration warnings in 
 
 ## 8. Every other entry
 
-For each one, search for what its _Detect_ names, apply its _Change_ where you find it, and check its _Verify_. An
-entry whose _Detect_ finds nothing is done. An entry tagged with `schema` values whose `affects` doesn't list `code` is
-about schemas and data, not code: read the app's schemas against its _Detect_, report the ones it applies to, and
-change nothing unless the user asks.
+- Entries tagged with `schema` values: follow `references/schema-audit.md`, which finds the ones the app's schemas
+  meet and reports them. Each one whose `affects` lists `code` also joins the entries below, since its _Detect_ may
+  name code no schema shows.
+- Every other entry: for each one, search for what its _Detect_ names, apply its _Change_ where you find it, and check
+  its _Verify_. An entry whose _Detect_ finds nothing is done.
 
 Run the typecheck, the tests and the build once at the end.
 
