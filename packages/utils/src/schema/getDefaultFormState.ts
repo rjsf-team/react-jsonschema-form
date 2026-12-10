@@ -1852,10 +1852,10 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const uiOptions = getUiOptions<T, S, F>(uiSchema);
   const uiInitialValue = uiOptions.initialValue;
   // A `ui:initialValue` takes the place of an ancestor's `const` on every pass, as it does of the field's own below, so
-  // the defaults beneath it aren't taken back by the `const` once the defaults were generated, nor is a key it left out
-  // filled from the `const`, which is then the field's defaults, its own or inherited
+  // the defaults beneath it aren't taken back by the `const` once the defaults were generated, nor, while the field holds
+  // data, is a key it left out filled from the `const`, which is then the field's defaults, its own or inherited
   const parentConst = uiInitialValue === undefined ? props.parentConst : undefined;
-  const keepsInitialValue = uiInitialValue !== undefined && initialDefaultsGenerated;
+  const keepsInitialValue = uiInitialValue !== undefined && initialDefaultsGenerated && rawFormData !== undefined;
   // Compute the defaults recursively: give highest priority to deepest nodes unless nestedDefaultsPrecedence is ancestorWins.
   // A value an ancestor's `const` gives the field stands in for inherited defaults that don't reach it, as for a row of
   // an array the data holds once the defaults were generated, whose defaults are read from the row

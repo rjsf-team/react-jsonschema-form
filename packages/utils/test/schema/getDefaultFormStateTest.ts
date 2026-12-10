@@ -926,6 +926,20 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               ]);
             },
           );
+          it("fills the field from an ancestor's const on a later pass whose data no longer holds it, beside its ui:initialValue", () => {
+            const uiSchema: UiSchema = { p: { 'ui:initialValue': {} } };
+            expect(
+              getDefaultFormState(
+                { validator: testValidator },
+                {
+                  schema: ancestorConst(() => ({})),
+                  uiSchema,
+                  formData: {},
+                  initialDefaultsGenerated: true,
+                },
+              ),
+            ).toStrictEqual({ p: { k: 'a' } });
+          });
           it('keeps it as undefined where the data holds it so, as any key', () => {
             expect(fill(ownConst(otherwise), undefined, { p: { k: 'a', other: undefined } })).toStrictEqual({
               p: { k: 'a', other: undefined },
