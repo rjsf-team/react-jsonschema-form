@@ -54,6 +54,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - **BREAKING CHANGE:** Fix `Form` starting an object with an object `const` with the default of a key the `const` doesn't name, from the key's own `properties` or `allOf` entry, an `additionalProperties` default or a `default` of the object or of one above it, or with the `false`, empty object or `minItems` items of a required boolean, object or array key, so the form started with data the `const` rejects; such a key starts without it unless the data or a `ui:initialValue` on the object itself holds it, or the object already differs from the `const`. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/object-const-leaves-out-keys-it-doesnt-name) ([#6138](https://github.com/rjsf-team/react-jsonschema-form/pull/6138), [#6116](https://github.com/rjsf-team/react-jsonschema-form/issues/6116))
 - Fix `Form` ignoring the `ui:initialValue` of a field with `anyOf`/`oneOf` whose uiSchema has an entry per option, unless the field was an object with its own object `const`; it starts with it, as without those entries ([#6138](https://github.com/rjsf-team/react-jsonschema-form/pull/6138), [#6116](https://github.com/rjsf-team/react-jsonschema-form/issues/6116))
 - Add `showCollapseButton` to let users collapse individual array items while keeping their values. Set `autoCollapse` to start items closed. Forms and themes can replace the default control with `ArrayFieldItemCollapseTemplate` ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
+- Fix `Form` clearing a field when a conditional activates an Ajv `$data` reference as its `const`, including on a field that declares no `type` ([#6126](https://github.com/rjsf-team/react-jsonschema-form/pull/6126))
 
 ## @rjsf/daisyui
 
@@ -62,7 +63,6 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 ## @rjsf/react-bootstrap
 
 - Add `showCollapseButton` support to array items, keeping each item's heading and buttons aligned as it opens and closes ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
-- Fix `Form` clearing a field when a conditional activates an Ajv `$data` reference as its `const`, including on a field that declares no `type` ([#6126](https://github.com/rjsf-team/react-jsonschema-form/pull/6126))
 
 ## @rjsf/utils
 
