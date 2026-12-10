@@ -300,7 +300,10 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
         propertiesOf(styleValue).some(({ key }) => key === 'flex' || key === 'flexBasis' || key === 'width'));
     const [slug, note] = ownWidth
       ? [ANTD_OWN_WIDTH, 'a column with a width of its own ignores its `span`']
-      : [ANTD_TWELFTHS, 'a `span` now counts twelfths of a row; halve one written for antd’s 24 columns'];
+      : [
+          ANTD_TWELFTHS,
+          'a `span` now counts twelfths of a row; halve one written for antd’s 24 columns. This can’t tell a migrated `span` of 12 or under from one that isn’t; the run-time warning names every `span` over 12',
+        ];
     under('antd', 'flagged', slug, span, note);
   };
 

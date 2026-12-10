@@ -9,6 +9,8 @@ export interface ReportEntry {
   /** The line in the file as it was before the run, which a rewrite may have moved */
   line: number;
   note?: string;
+  /** The run-time warnings v7 logs for this entry, on a `flagged` or `possible` one, which `runtimeCheck` turns on */
+  warning?: string[];
 }
 
 /** The theme the theme-dependent transforms assumed for the files under one `package.json` */
@@ -25,6 +27,8 @@ export interface Report {
   transforms: string[];
   themes: ThemeChoice[];
   entries: ReportEntry[];
+  /** The run-time warnings the entries name, and the line that makes them throw; absent where none names one */
+  runtimeCheck?: { ids: string[]; snippet: string };
   /** Exported components that are a `Form`, which the files importing them need `--form <name>` to have covered */
   formHints: { file: string; name: string }[];
   /** Files left as they were, because they couldn't be read, parsed or written */

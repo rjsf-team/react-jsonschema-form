@@ -255,6 +255,31 @@ describe('run()', () => {
     ]);
   });
 
+  describe('the run-time check', () => {
+    it('names the warnings of what it flags, once each, but not of what it fixed', () => {
+      write(
+        'src/App.tsx',
+        "import Form from '@rjsf/core';\nexport const A = () => <AppForm extraErrorsBlockSubmit removeEmptyOptionalObjects />;\n" +
+          'export const B = () => <Form liveValidate schema={{}} />;\n',
+      );
+      const report = run({ paths: ['src'], cwd, dry: true });
+      expect(report.entries.map(({ slug, status, warning }) => [slug, status, warning])).toEqual([
+        ['extra-errors-block-submit-by-default', 'flagged', ['removed-form-prop']],
+        ['remove-empty-optional-objects-removed', 'flagged', ['removed-form-prop']],
+        ['live-validate-live-omit-booleans-removed', 'fixed', undefined],
+      ]);
+      expect(report.runtimeCheck).toEqual({
+        ids: ['removed-form-prop'],
+        snippet: "import { setWarningOptions } from '@rjsf/utils';\nsetWarningOptions({ throwOn: ['migration'] });",
+      });
+    });
+
+    it('is left out where no flag has a warning', () => {
+      write('src/App.tsx', V6);
+      expect(run({ paths: ['src'], cwd, dry: true })).not.toHaveProperty('runtimeCheck');
+    });
+  });
+
   describe('which components are a Form', () => {
     it('traces a theme’s Form and the result of withTheme()', () => {
       write(

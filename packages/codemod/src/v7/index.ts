@@ -14,6 +14,7 @@ import { renames } from './renames.ts';
 import { signatures } from './signatures.ts';
 import type { Transform } from './types.ts';
 import { uiSchema } from './uiSchema.ts';
+import { WARNINGS } from './warnings.ts';
 
 /** Every v7 transform, in the order they run */
 export const TRANSFORMS: readonly Transform[] = [imports, renames, formProps, signatures, fieldPath, uiSchema, flag];
@@ -109,7 +110,8 @@ export function transformSource(
         if (node === undefined && steps.length > 0 && line > 0) {
           line = sourceLine(lineStart(line));
         }
-        entries.push({ transform: name, file, line, ...rest });
+        const warning = rest.status === 'fixed' ? undefined : WARNINGS[rest.slug];
+        entries.push({ transform: name, file, line, ...rest, ...(warning && { warning }) });
       },
     });
     if (edits.edits.length > 0) {
