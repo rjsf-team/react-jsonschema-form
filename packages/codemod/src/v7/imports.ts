@@ -1,6 +1,6 @@
 import type { ASTPath, ExportAllDeclaration, ExportNamedDeclaration, ImportDeclaration, Program } from 'jscodeshift';
 
-import { isBound, nameOf } from './ast.ts';
+import { isBound, isMember, nameOf, propertyOf } from './ast.ts';
 import { addNamedImport } from './importEdits.ts';
 import type { Transform } from './types.ts';
 import { V6_LAYOUT } from './v6Layout.ts';
@@ -48,7 +48,17 @@ const REMOVED_BY_ENTRY: Record<string, string[]> = {
     'schemaParser',
     'withIdRefPrefix',
     'isValueEmpty',
+    'DEFINITIONS_KEY',
+    'DEPENDENCIES_KEY',
+    'DISCRIMINATOR_PATH',
+    'ENUM_KEY',
+    'FORM_CONTEXT_NAME',
+    'IF_KEY',
+    'NAME_KEY',
+    'RJSF_PREFIX_KEY',
   ],
+  'experimental-component-update-strategy-removed': ['shouldRender', 'shallowEquals', 'ComponentUpdateStrategy'],
+  'form-ref-is-a-formref-handle': ['FormState'],
   'get-default-registry-removed': ['getDefaultRegistry'],
   'tofieldpathid-and-usedeepcomparememo-removed': ['toFieldPathId', 'FieldPathId', 'useDeepCompareMemo'],
   'path-schema-helpers-removed': ['getUsedFormData', 'getFieldNames', 'toPathSchema', 'PathSchema'],
@@ -85,6 +95,16 @@ type Target = { module: string; name: string } | { object: string; member: strin
 /** A path through a package's `lib/` or `dist/`, which v7's `exports` no longer resolve */
 const DEEP_PATH = /^(@rjsf\/[^/]+)\/(lib|dist)(?:\/(.*))?$/;
 
+/**
+ * A v6 `lib/` or `dist/` path's module, as a `lib/` path without its extension or a trailing `/index`, or `''` for the
+ * package itself. v6's `dist/*.cjs` was the per-file build of `lib/*.js`, and `compileSchemaValidators`' own builds are
+ * its subpath's; its other `dist/` files were the whole package
+ */
+function libPathOf(folder: string, rest: string) {
+  const perFile = folder === 'lib' || /\.cjs$|^compileSchemaValidators(?:\.esm)?(?:\.js)?$/.test(rest);
+  return perFile ? rest.replace(/(?:\.esm)?\.c?js$/, '').replace(/(?:^|\/)index$/, '') : '';
+}
+
 /** The entry an `@rjsf` path that no import can be rewritten from is reported under, or none for a v7 path */
 function slugOfPath(path: string): string | undefined {
   const pkg = /^@rjsf\/[^/]+/.exec(path)?.[0] ?? '';
@@ -99,6 +119,18 @@ function slugOfPath(path: string): string | undefined {
     return undefined;
   }
   return deep[2] === 'dist' ? DIST : DEEP;
+}
+
+/** The note for a path that is flagged as written: a per-file `dist/` build is its deep import, not the package */
+function pathNote(path: string, slug: string) {
+  const deep = slug === DIST || slug === DEEP ? DEEP_PATH.exec(path) : null;
+  const libPath = deep ? libPathOf(deep[2], deep[3] ?? '') : '';
+  if (libPath === 'compileSchemaValidators') {
+    return `point it at the \`${deep?.[1]}/compileSchemaValidators\` subpath; ${slug === DIST ? 'v7 publishes no `dist/` build' : NOTES[DEEP]}`;
+  }
+  return libPath && slug === DIST
+    ? `it is v6’s build of \`lib/${libPath}.js\`, a deep import; ${NOTES[DEEP]}`
+    : NOTES[slug];
 }
 
 const NOTES: Record<string, string> = {
@@ -370,8 +402,18 @@ export const imports: Transform = {
         const exported = specifier.type === 'ExportSpecifier' ? (nameOf(specifier.exported) ?? local) : undefined;
         const name = local === 'default' ? V6_LAYOUT[pkg]?.defaults?.[path] : local;
         const target = targetOf(pkg, path, name);
+        if (target && 'key' in target && exported !== undefined) {
+          flag(
+            declaration,
+            THEME_COMPONENT,
+            `re-export it from the theme's dictionary: \`const { ${target.key} } = ${target.object}${target.member};\` then \`export { ${target.key === exported ? exported : `${target.key} as ${exported}`} };\``,
+          );
+          return;
+        }
         if (!target || !('module' in target) || exported === undefined) {
-          flag(declaration, slug, missingNote(`\`${exported ?? name}\``, 're-export', name));
+          const what =
+            specifier.type === 'ExportNamespaceSpecifier' ? 'a namespace re-export' : `\`${exported ?? name}\``;
+          flag(declaration, slug, missingNote(what, 're-export', name));
           return;
         }
         targets.push(target);
@@ -453,6 +495,34 @@ export const imports: Transform = {
     /** Moves `getTestRegistry` out of a declaration of `@rjsf/core`'s root, saying whether that rewrote its source */
     function coreRoot(declaration: ImportDeclaration | ExportNamedDeclaration | ExportAllDeclaration) {
       if (j.ImportDeclaration.check(declaration)) {
+        const namespace = (declaration.specifiers ?? []).find(
+          (specifier) => specifier.type === 'ImportNamespaceSpecifier',
+        );
+        const local = nameOf(namespace?.local);
+        // Read off the namespace, or through it handed on: destructured, aliased or re-exported
+        if (
+          local &&
+          root.find(j.Identifier, { name: local }).some(({ name, parent }) => {
+            const holder: unknown = parent?.node;
+            return (
+              (name === 'object' &&
+                isMember(j, holder) &&
+                (holder.computed || propertyOf(j, holder) === 'getTestRegistry')) ||
+              (name === 'left' &&
+                j.TSQualifiedName.check(holder) &&
+                j.Identifier.check(holder.right) &&
+                holder.right.name === 'getTestRegistry') ||
+              (name === 'init' && j.VariableDeclarator.check(holder)) ||
+              (name === 'local' && j.ExportSpecifier.check(holder))
+            );
+          })
+        ) {
+          flag(
+            declaration,
+            TEST_REGISTRY,
+            `\`${local}.getTestRegistry\` is gone: import \`getTestRegistry\` from \`@rjsf/core/testing\`; ${NOTES[TEST_REGISTRY]}`,
+          );
+        }
         return testRegistry(declaration);
       }
       // `export * as T` reaches this as a named export, though it re-exports the whole module as `export *` does
@@ -500,20 +570,18 @@ export const imports: Transform = {
         return;
       }
       const [, pkg, folder, rest = ''] = deep;
-      // v6's `dist/*.cjs` was the per-file build of `lib/*.js`; its other `dist/` files were the whole package
-      const perFile = folder === 'lib' || /\.cjs$|^compileSchemaValidators$/.test(rest);
-      const libPath = perFile ? rest.replace(/\.c?js$/, '').replace(/(?:^|\/)index$/, '') : '';
+      const libPath = libPathOf(folder, rest);
       const subpath = `${pkg}/${libPath}`;
       if (libPath === '') {
         if (!(pkg === '@rjsf/core' && coreRoot(declaration))) {
           edits.replace(source, sourceText(declaration, pkg));
         }
         report({ slug, status: 'fixed', node: declaration });
-      } else if (j.ExportAllDeclaration.check(declaration)) {
-        flag(declaration, slug);
       } else if (libPath === 'compileSchemaValidators' && V6_LAYOUT[pkg]?.modules[subpath]) {
         edits.replace(source, sourceText(declaration, subpath));
         report({ slug: COMPILE, status: 'fixed', node: declaration });
+      } else if (j.ExportAllDeclaration.check(declaration)) {
+        flag(declaration, slug, pathNote(value, slug));
       } else if (j.ImportDeclaration.check(declaration)) {
         deepImport(declaration, pkg, libPath, slug);
       } else {
@@ -525,7 +593,7 @@ export const imports: Transform = {
     root.find(j.StringLiteral).forEach(({ node }) => {
       const slug = sources.has(node) ? undefined : slugOfPath(node.value);
       if (slug) {
-        flag(node, slug);
+        flag(node, slug, pathNote(node.value, slug));
       }
     });
 

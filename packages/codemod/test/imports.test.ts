@@ -159,6 +159,30 @@ describe('imports', () => {
       ]);
     });
 
+    it('names the entry of a removed constant, component-update helper or Form type, and a namespace re-export', () => {
+      const notes = (source: string) =>
+        transformSource(source, { file: 'App.tsx', only: ['imports'] }).entries.map(({ note }) => note);
+      expect(
+        notes(
+          [
+            "import { DEFINITIONS_KEY } from '@rjsf/utils/lib/constants';",
+            "import shouldRender from '@rjsf/utils/lib/shouldRender';",
+            "import type { FormState } from '@rjsf/core/lib/components/Form';",
+            "export * as T from '@rjsf/utils/lib/types';",
+          ].join('\n'),
+        ),
+      ).toEqual([
+        expect.stringMatching(
+          /^`DEFINITIONS_KEY` has no v7 export: see the `utils-exports-only-what-rjsf-packages-use`/,
+        ),
+        expect.stringMatching(
+          /^`shouldRender` has no v7 export: see the `experimental-component-update-strategy-removed`/,
+        ),
+        expect.stringMatching(/^`FormState` has no v7 export: see the `form-ref-is-a-formref-handle`/),
+        expect.stringMatching(/^a namespace re-export has no v7 export to re-export instead/),
+      ]);
+    });
+
     it('imports Label as FieldLabel, keeping its local name', () => {
       expect(fix("import Label from '@rjsf/core/lib/components/templates/FieldTemplate/Label.js';\n")).toEqual({
         output: "import { FieldLabel as Label } from '@rjsf/core';\n",
@@ -333,6 +357,16 @@ describe('imports', () => {
       ],
       ["export * from '@rjsf/utils/lib';", "export * from '@rjsf/utils';", 'fixed deep-imports-removed'],
       ["export * from '@rjsf/mui/dist/index.cjs';", "export * from '@rjsf/mui';", 'fixed esm-only-packages'],
+      [
+        "import { compileSchemaValidators } from '@rjsf/validator-ajv8/dist/compileSchemaValidators.esm.js';",
+        "import { compileSchemaValidators } from '@rjsf/validator-ajv8/compileSchemaValidators';",
+        'fixed compile-schema-validators-is-a-subpath',
+      ],
+      [
+        "import { compileSchemaValidators } from '@rjsf/validator-ajv8/dist/compileSchemaValidators.js';",
+        "import { compileSchemaValidators } from '@rjsf/validator-ajv8/compileSchemaValidators';",
+        'fixed compile-schema-validators-is-a-subpath',
+      ],
     ])('rewrites %s', (before, after, entry) => {
       expect(fix(`${before}\n`)).toEqual({ output: `${after}\n`, entries: [entry] });
     });
@@ -346,6 +380,47 @@ describe('imports', () => {
       ["import { Theme } from '@rjsf/primereact';", 'flagged primereact-theme-removed'],
     ])('flags %s', (source, entry) => {
       expect(fix(`${source}\n`)).toEqual({ output: `${source}\n`, entries: [entry] });
+    });
+
+    it('flags a re-export of a theme component under its entry, saying how to re-export it', () => {
+      const source = "export { default as Select } from '@rjsf/mui/lib/SelectWidget/SelectWidget';\n";
+      const { output, entries } = transformSource(source, { file: 'App.tsx', only: ['imports'] });
+      expect(output).toBe(source);
+      expect(entries.map(({ status, slug, note }) => [status, slug, note])).toEqual([
+        [
+          'flagged',
+          'theme-components-have-no-import-path',
+          "re-export it from the theme's dictionary: `const { SelectWidget } = Widgets;` then `export { SelectWidget as Select };`",
+        ],
+      ]);
+    });
+
+    it('tells a flagged per-file dist/ path to go to its deep import, not the root', () => {
+      const notes = transformSource(
+        [
+          "export * from '@rjsf/utils/dist/getUiOptions.cjs';",
+          "const SelectWidget = require('@rjsf/mui/dist/SelectWidget/SelectWidget.cjs').default;",
+          "const Form = require('@rjsf/core/dist/index.cjs');",
+        ].join('\n'),
+        { file: 'App.tsx', only: ['imports'] },
+      ).entries.map(({ note }) => note);
+      expect(notes).toEqual([
+        expect.stringMatching(/^it is v6’s build of `lib\/getUiOptions.js`, a deep import/),
+        expect.stringMatching(/^it is v6’s build of `lib\/SelectWidget\/SelectWidget.js`, a deep import/),
+        expect.stringMatching(/^point it at the package root/),
+      ]);
+    });
+
+    it('rewrites export * of compileSchemaValidators to its subpath, and points a require() of it there', () => {
+      expect(fix("export * from '@rjsf/validator-ajv8/lib/compileSchemaValidators';\n")).toEqual({
+        output: "export * from '@rjsf/validator-ajv8/compileSchemaValidators';\n",
+        entries: ['fixed compile-schema-validators-is-a-subpath'],
+      });
+      const [{ note }] = transformSource("require('@rjsf/validator-ajv8/lib/compileSchemaValidators');\n", {
+        file: 'App.tsx',
+        only: ['imports'],
+      }).entries;
+      expect(note).toMatch(/^point it at the `@rjsf\/validator-ajv8\/compileSchemaValidators` subpath/);
     });
 
     it('leaves the paths v7 publishes alone', () => {
@@ -440,6 +515,33 @@ describe('imports', () => {
         output: `${after}\n`,
         entries: ['flagged get-test-registry-moved-to-core-testing', ...fixed],
       });
+    });
+
+    it.each([
+      [
+        "import * as Core from '@rjsf/core/lib';",
+        "import * as Core from '@rjsf/core';",
+        ['fixed deep-imports-removed'],
+      ],
+      ["import * as Core from '@rjsf/core';", "import * as Core from '@rjsf/core';", []],
+    ])('flags `%s` when the file reads Core.getTestRegistry', (before, after, fixed) => {
+      expect(fix(`${before}\nCore.getTestRegistry({});\n`)).toEqual({
+        output: `${after}\nCore.getTestRegistry({});\n`,
+        entries: ['flagged get-test-registry-moved-to-core-testing', ...fixed],
+      });
+      expect(fix(`${before}\nCore.SchemaField;\n`).entries).toEqual(fixed);
+    });
+
+    it.each([
+      'const { getTestRegistry } = Core;',
+      "Core['getTestRegistry']({});",
+      'type R = typeof Core.getTestRegistry;',
+      'export { Core };',
+    ])('flags a namespace import of @rjsf/core when the file has `%s`', (use) => {
+      expect(fix(`import * as Core from '@rjsf/core';\n${use}\n`).entries).toEqual([
+        'flagged get-test-registry-moved-to-core-testing',
+      ]);
+      expect(fix("import * as Core from '@rjsf/core';\ntype P = Core.FormProps;\n").entries).toEqual([]);
     });
 
     it('adds it to the file’s @rjsf/core/testing import', () => {
