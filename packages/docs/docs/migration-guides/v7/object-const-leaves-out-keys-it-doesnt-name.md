@@ -10,7 +10,7 @@ related: [object-const-wins-over-defaults-beneath-it, optional-object-filled-onl
 
 ## Detect
 
-- In your schema, an object `const`, on the field or an ancestor, beside a key it doesn't name that has a `default`: a declared property's, an `allOf` entry's, an `additionalProperties` default, a `default` of the object itself or of an object between it and the `const`, or a `null` or `false` the form fills in for a key it requires.
+- In your schema, an object `const`, on the field or an ancestor, beside a key it doesn't name that has a `default`: a declared property's, an `allOf` entry's, an `additionalProperties` default, a `default` of the object itself or of an object between it and the `const`, or the `false` the form fills in for a boolean key it requires.
 - In your tests or stored values, the starting data of such a form.
 - In your code, a call to `getDefaultFormState()` with `includeUndefinedValues` on such an object, for a key it doesn't name with or without a default.
 
