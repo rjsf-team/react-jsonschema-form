@@ -469,6 +469,27 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           };
           expect(passes(schema)).toStrictEqual([{ p: { k: 'b' } }, { p: { k: 'b' } }]);
         });
+        it("still takes a property's own const over its object's inside the shown option, where the const names neither", () => {
+          const n: RJSFSchema = { type: 'object', const: { x: 2 }, properties: { x: { const: 3 } } };
+          const schema: RJSFSchema = {
+            type: 'object',
+            const: { p: { k: 'a' } },
+            properties: {
+              p: { type: 'object', properties: { k: { type: 'string' } }, anyOf: [{ properties: { n } }] },
+            },
+          };
+          expect(
+            getDefaultFormState({ validator: testValidator }, { schema, formData: { p: { k: 'a', n: {} } } }),
+          ).toStrictEqual({ p: { k: 'a', n: { x: 3 } } });
+        });
+        it("still takes the shown option's own const over an ancestor's value the field's type can't hold", () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            const: { f: 5 },
+            properties: { f: { type: 'string', anyOf: [{ const: 'b' }, { maxLength: 3 }] } },
+          };
+          expect(passes(schema)).toStrictEqual([{ f: 'b' }, { f: 'b' }]);
+        });
       });
       it("hands out the arrays an ancestor's const gives a field with a default of its own as copies", () => {
         const items = [1, 2];

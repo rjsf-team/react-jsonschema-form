@@ -1900,7 +1900,9 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
     props.onObjectConst?.();
   }
   const leavesOutConst = props.leavesOutObjectConst === true && fieldConst.object !== undefined;
-  const yieldsToParentConst = props.constOverOption === true && parentConst !== undefined;
+  // A value the field's type can't hold is no value of the field, so its own `const` still wins over it
+  const yieldsToParentConst =
+    props.constOverOption === true && parentConst !== undefined && takesValueOf<S>(schema, parentConst);
   const constDefault = fieldConst.isDefault && !leavesOutConst && !yieldsToParentConst;
   // The inherited defaults the `const` wins over don't take its place beside a `ui:initialValue` either, so the field's
   // own `default` stands in for it
@@ -2192,7 +2194,11 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const defaultBasedOnSchemaType = typeDefaults<T, S, F>(
     context,
     view,
-    props,
+    // Only the `const` the option is shown under reaches past a field it gives no value, so a `const` of the field's
+    // own wins over its children's own as it does outside an option (#4381)
+    (props.constOverOption === true) === yieldsToParentConst
+      ? props
+      : { ...props, constOverOption: yieldsToParentConst },
     defaults,
     foldedType,
     // An own object `const` the parent's wins over closes the object to the parent's keys, not its own
