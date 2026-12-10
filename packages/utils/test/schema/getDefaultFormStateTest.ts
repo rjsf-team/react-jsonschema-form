@@ -893,6 +893,19 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               });
             },
           );
+          it.each(['anyOf', 'oneOf'] as const)(
+            "leaves out a key only an %s option of the object's parent declares, unless the data already differs",
+            (xxxOf) => {
+              const schema: RJSFSchema = {
+                type: 'object',
+                required: ['p'],
+                properties: { p: { type: 'object', const: { k: 'a' }, properties: { k } } },
+                [xxxOf]: [{ properties: { p: { properties: { other: { type: 'string', default: 'Q' } } } } }],
+              };
+              expect(fill(schema)).toStrictEqual({ p: { k: 'a' } });
+              expect(fill(schema, undefined, { p: { k: 'x' } })).toStrictEqual({ p: { k: 'x', other: 'Q' } });
+            },
+          );
           it("fills it where the object's ui:initialValue leaves an array item short of a key the const names", () => {
             const schema = withConst(
               {
