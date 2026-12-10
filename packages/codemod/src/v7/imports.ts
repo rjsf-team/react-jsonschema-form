@@ -141,6 +141,12 @@ function pathReport(path: string, slug: string): [slug: string, note: string] {
   ];
 }
 
+/** The entry and note an `@rjsf` path or package name v7 doesn't publish is flagged under, for `package-json` */
+export function pathFlag(path: string): [slug: string, note: string] | undefined {
+  const slug = slugOfPath(path);
+  return slug ? pathReport(path, slug) : undefined;
+}
+
 const NOTES: Record<string, string> = {
   [SHADCN_CSS]:
     'remove the stylesheet and add `@source "../node_modules/@rjsf/shadcn/lib";` to your Tailwind CSS, adjusting the path',

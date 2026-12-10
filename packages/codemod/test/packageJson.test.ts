@@ -1,0 +1,231 @@
+import { packageJson } from '../src/v7/packageJson.ts';
+
+const json = (value: object) => `${JSON.stringify(value, null, 2)}\n`;
+const run = (source: string, file = 'package.json') => packageJson.run(source, file);
+const reported = (source: string, file?: string) =>
+  run(source, file).entries.map(({ slug, status, line }) => `${line} ${status} ${slug}`);
+
+describe('package-json', () => {
+  describe('@rjsf ranges', () => {
+    it('raises each range that allows no v7 to ^7.0.0, keeping the formatting, and reports nothing for it', () => {
+      const source =
+        '{\n\t"dependencies": {"@rjsf/core": "^6.1.0", "@rjsf/mui": "6.x", "react": "^19.2.0", "react-dom": "^19.2.0"},\n' +
+        '\t"devDependencies": { "@rjsf/utils": "~5.24.0 || ^6.0.0", "@rjsf/validator-ajv8": "6.11.1" }\n}';
+      const { output, entries } = run(source);
+      expect(output).toBe(
+        '{\n\t"dependencies": {"@rjsf/core": "^7.0.0", "@rjsf/mui": "^7.0.0", "react": "^19.2.0", "react-dom": "^19.2.0"},\n' +
+          '\t"devDependencies": { "@rjsf/utils": "^7.0.0", "@rjsf/validator-ajv8": "^7.0.0" }\n}',
+      );
+      expect(entries).toEqual([]);
+    });
+
+    it('leaves a range that allows v7, a tag, a workspace or catalog spec and an unbounded range alone', () => {
+      const source = json({
+        dependencies: {
+          '@rjsf/core': '^7.0.0-beta.1',
+          '@rjsf/utils': 'workspace:*',
+          '@rjsf/mui': 'catalog:',
+          '@rjsf/antd': 'latest',
+          '@rjsf/chakra-ui': '>=6',
+          '@rjsf/daisyui': '^6 || ^7',
+          '@rjsf/fluentui-rc': '*',
+          react: '^19.2.0',
+          'react-dom': '^19.2.0',
+        },
+      });
+      expect(run(source).output).toBe(source);
+    });
+
+    it.each(['>=6.0.0 <7.0.0', '6.0.0 - 6.11.1', '<7', '<7.0.0', '<=6.11.1', '>=5 <=6'])(
+      'raises the bounded range %s, which allows no v7',
+      (range) => {
+        expect(run(json({ dependencies: { '@rjsf/core': range, 'react-dom': '^19.2.0' } })).output).toBe(
+          json({ dependencies: { '@rjsf/core': '^7.0.0', 'react-dom': '^19.2.0' } }),
+        );
+      },
+    );
+
+    it.each(['>=6 <8', '6 - 7', '<7.0.1', '<=7', '>=6'])('leaves the range %s, which allows v7', (range) => {
+      const source = json({ dependencies: { '@rjsf/core': range, 'react-dom': '^19.2.0' } });
+      expect(run(source).output).toBe(source);
+    });
+
+    it('keeps a byte order mark', () => {
+      expect(run(`﻿${json({ dependencies: { '@rjsf/core': '^6.0.0', 'react-dom': '^19.2.0' } })}`).output).toBe(
+        `﻿${json({ dependencies: { '@rjsf/core': '^7.0.0', 'react-dom': '^19.2.0' } })}`,
+      );
+    });
+
+    it('flags a removed theme and leaves its range', () => {
+      const source = json({ dependencies: { '@rjsf/semantic-ui': '^5.0.0', '@rjsf/utils': '^7.0.0' } });
+      expect(run(source).output).toBe(source);
+      expect(reported(source)).toEqual(['3 flagged semantic-ui-theme-removed']);
+    });
+
+    it('leaves a package v6 removed, which has no v7, in dependencies and overrides', () => {
+      const source = json({
+        dependencies: { '@rjsf/material-ui': '^5.0.0', '@rjsf/validator-ajv6': '^5.0.0', 'react-dom': '^19.2.0' },
+        overrides: { '@rjsf/fluent-ui': '^5.0.0' },
+      });
+      expect(run(source).output).toBe(source);
+    });
+
+    it('raises a v6 pin in overrides, resolutions and pnpm.overrides, but not a selector or a removed theme', () => {
+      const source = json({
+        overrides: { '@rjsf/core': '^6.0.0', '@rjsf/semantic-ui': '^5.0.0' },
+        resolutions: { '@rjsf/utils': '6.11.1', '@rjsf/core@6': '6.11.1' },
+        pnpm: { overrides: { '@rjsf/validator-ajv8': '^6.0.0' } },
+      });
+      expect(run(source).output).toBe(
+        json({
+          overrides: { '@rjsf/core': '^7.0.0', '@rjsf/semantic-ui': '^5.0.0' },
+          resolutions: { '@rjsf/utils': '^7.0.0', '@rjsf/core@6': '6.11.1' },
+          pnpm: { overrides: { '@rjsf/validator-ajv8': '^7.0.0' } },
+        }),
+      );
+    });
+
+    it('leaves a file that names no @rjsf package as it is, whether or not it is JSON', () => {
+      expect(run('{ "name": "{{name}}", }').output).toBe('{ "name": "{{name}}", }');
+    });
+
+    it('throws on a file that isn’t JSON, so the run reports it and leaves it as it was', () => {
+      expect(() => run('{ "dependencies": { "@rjsf/core": "^6.0.0", } }')).toThrow(SyntaxError);
+    });
+  });
+
+  describe('the packages v7 needs newer', () => {
+    it('flags a range that allows a version below what v7 needs, wherever it is listed', () => {
+      const source = json({
+        dependencies: {
+          '@rjsf/mui': '^7.0.0',
+          '@mui/material': '^7.0.0',
+          '@mui/icons-material': '^9.0.0',
+          react: '^18.3.1 || ^19.2.0',
+        },
+        devDependencies: { '@types/react': '^19.2.0', 'react-dom': '19.2.0' },
+        peerDependencies: { react: '>=19.2' },
+      });
+      expect(run(source).entries).toEqual([
+        expect.objectContaining({
+          line: 4,
+          slug: 'mui-requires-material-9',
+          note: 'v7 needs `@mui/material` 9.0.0 or later',
+        }),
+        expect.objectContaining({ line: 6, slug: 'react-19-2-required', status: 'flagged' }),
+        expect.objectContaining({ line: 9, slug: 'types-react-19-2-18-required', status: 'flagged' }),
+      ]);
+    });
+
+    it('checks a theme’s own packages only beside that theme', () => {
+      const source = json({
+        dependencies: {
+          '@rjsf/core': '^7.0.0',
+          antd: '^5.0.0',
+          '@mantine/core': '^8.0.0',
+          '@mui/material': '^7.0.0',
+          react: '^19.2.0',
+          'react-dom': '^19.2.0',
+        },
+      });
+      expect(reported(source)).toEqual([]);
+      expect(reported(source.replace('"@rjsf/core"', '"@rjsf/antd"'))).toEqual(['4 flagged antd-requires-antd-6-7']);
+      expect(reported(source.replace('"@rjsf/core"', '"@rjsf/mantine"'))).toEqual([
+        '5 flagged mantine-requires-mantine-9-6-3',
+      ]);
+    });
+
+    it('reports a range it can’t read as possible', () => {
+      const source = json({ dependencies: { '@rjsf/core': '^7.0.0', react: 'catalog:', 'react-dom': 'latest' } });
+      expect(run(source).entries).toEqual([
+        expect.objectContaining({
+          line: 4,
+          status: 'possible',
+          note: 'can’t read `catalog:`; v7 needs `react` 19.2.0 or later',
+        }),
+        expect.objectContaining({ line: 5, status: 'possible', slug: 'react-19-2-required' }),
+      ]);
+    });
+
+    it('reports nothing in a package.json that lists no @rjsf package', () => {
+      expect(run(json({ engines: { node: '>=18' }, dependencies: { react: '^18.0.0' } })).entries).toEqual([]);
+    });
+  });
+
+  describe('peers v7 added or dropped', () => {
+    it('reports react-dom missing beside core or a theme, but not beside utils alone', () => {
+      expect(reported(json({ dependencies: { '@rjsf/mui': '^7.0.0', react: '^19.2.0' } }))).toEqual([
+        '3 possible react-dom-peer-of-core',
+      ]);
+      expect(reported(json({ dependencies: { '@rjsf/utils': '^7.0.0', react: '^19.2.0' } }))).toEqual([]);
+    });
+
+    it('reports chakra-react-select beside the chakra-ui theme', () => {
+      const source = json({
+        dependencies: { '@rjsf/chakra-ui': '^7.0.0', 'chakra-react-select': '^6.0.0', 'react-dom': '^19.2.0' },
+      });
+      expect(reported(source)).toEqual(['4 possible chakra-ui-drops-chakra-react-select-peer']);
+      expect(reported(source.replace('chakra-ui"', 'mui"'))).toEqual([]);
+    });
+
+    it('reports @testing-library/jest-dom missing beside snapshot-tests', () => {
+      const source = json({ devDependencies: { '@rjsf/snapshot-tests': '^7.0.0' } });
+      expect(reported(source)).toEqual(['3 possible snapshot-tests-no-longer-requires-jest-dom']);
+      expect(reported(source.replace('}\n}', ', "@testing-library/jest-dom": "^6.0.0" }\n}'))).toEqual([]);
+    });
+  });
+
+  describe('Node', () => {
+    it.each([
+      ['>=20', 'flagged'],
+      ['^22.0.0', 'flagged'],
+      ['^22.18.0 || ^23.0.0', 'flagged'],
+      ['^22.18.0 || ^24.11.0 || >=26.0.0', undefined],
+      ['lts/*', 'possible'],
+    ])('reads the engines range %s', (node, status) => {
+      const { entries } = run(json({ engines: { node }, dependencies: { '@rjsf/utils': '^7.0.0' } }));
+      expect(entries.map((entry) => entry.status)).toEqual(status ? [status] : []);
+    });
+
+    it.each([
+      ['20', 'flagged'],
+      ['v22.11.0', 'flagged'],
+      ['22', undefined],
+      ['v24.11', undefined],
+      ['26.1.0', undefined],
+      ['lts/iron', 'possible'],
+    ])('reads %s in .nvmrc and .node-version, where a part left out means its newest', (version, status) => {
+      for (const file of ['.nvmrc', '.node-version']) {
+        const { entries } = run(`${version}\n`, file);
+        expect(entries.map((entry) => `${entry.status} ${entry.slug}`)).toEqual(
+          status ? [`${status} node-22-18-or-later-required`] : [],
+        );
+      }
+    });
+  });
+
+  describe('paths v7 doesn’t publish', () => {
+    it('flags a dist path in any other value, such as Jest’s moduleNameMapper', () => {
+      const source = json({
+        jest: { moduleNameMapper: { '^@rjsf/(.*)$': '<rootDir>/node_modules/@rjsf/$1/dist/index.cjs' } },
+        dependencies: { '@rjsf/utils': '^7.0.0' },
+      });
+      expect(reported(source)).toEqual(['4 flagged esm-only-packages']);
+    });
+
+    it('flags a dist path and the engines range where no dependency is an @rjsf package, as in a workspace root', () => {
+      const source = json({
+        engines: { node: '>=18' },
+        jest: { moduleNameMapper: { '^@rjsf/core$': '<rootDir>/node_modules/@rjsf/core/dist/core.cjs' } },
+      });
+      expect(reported(source)).toEqual(['3 flagged node-22-18-or-later-required', '7 flagged esm-only-packages']);
+    });
+
+    it('flags a UMD script in an HTML page', () => {
+      const html =
+        '<html>\n<script src="https://unpkg.com/@rjsf/core@5.0.0/dist/core.umd.js"></script>\n' +
+        '<script type="module">import Form from "https://esm.sh/@rjsf/core";</script>\n</html>\n';
+      expect(reported(html, 'index.html')).toEqual(['2 flagged umd-bundles-removed']);
+    });
+  });
+});

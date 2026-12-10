@@ -1,9 +1,10 @@
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import type { Report } from './report.ts';
 import { createThemeFinder } from './theme.ts';
-import { TRANSFORMS, transformSource } from './v7/index.ts';
+import { TRANSFORM_NAMES, transformSource } from './v7/index.ts';
+import { packageJson, PROJECT_FILE } from './v7/packageJson.ts';
 
 export interface RunOptions {
   /** The files and directories to transform */
@@ -46,7 +47,8 @@ function sourceFiles(path: string, fail: (path: string, error: unknown) => void,
         return skipped ? [] : sourceFiles(join(path, entry.name), fail, false);
       }
       const file = join(path, entry.name);
-      return SOURCE_FILE.test(entry.name) && !(entry.isSymbolicLink() && isDirectory(file)) ? [file] : [];
+      const read = SOURCE_FILE.test(entry.name) || PROJECT_FILE.test(entry.name);
+      return read && !(entry.isSymbolicLink() && isDirectory(file)) ? [file] : [];
     });
   } catch (error) {
     if (isGiven) {
@@ -57,20 +59,40 @@ function sourceFiles(path: string, fail: (path: string, error: unknown) => void,
   }
 }
 
+/**
+ * The `package-json` files of the nearest directory at or above `start` that holds a `package.json`, so a run on `src/`
+ * reads the app's own
+ */
+function nearestProjectFiles(start: string, fail: (path: string, error: unknown) => void): string[] {
+  for (let directory = start; ; directory = dirname(directory)) {
+    if (existsSync(join(directory, 'package.json'))) {
+      try {
+        return readdirSync(directory, { withFileTypes: true })
+          .filter((entry) => entry.isFile() && PROJECT_FILE.test(entry.name))
+          .map((entry) => join(directory, entry.name));
+      } catch (error) {
+        fail(directory, error);
+        return [];
+      }
+    }
+    if (dirname(directory) === directory) {
+      return [];
+    }
+  }
+}
+
 /** Runs the v7 codemod over `paths`, rewriting files in place unless `dry`, and returns the report */
 // shortcut: one process, one file at a time; move to worker threads if a large app proves it slow
 export function run({ paths, only, dry = false, forms, theme, cwd = process.cwd() }: RunOptions): Report {
-  const unknown = only?.filter((name) => !TRANSFORMS.some((transform) => transform.name === name)) ?? [];
+  const unknown = only?.filter((name) => !TRANSFORM_NAMES.includes(name)) ?? [];
   if (unknown.length > 0) {
-    throw new Error(
-      `Unknown transform ${unknown.join(', ')}; the transforms are ${TRANSFORMS.map(({ name }) => name).join(', ')}.`,
-    );
+    throw new Error(`Unknown transform ${unknown.join(', ')}; the transforms are ${TRANSFORM_NAMES.join(', ')}.`);
   }
   const themes = createThemeFinder(cwd, theme);
   const report: Report = {
     version: 'v7',
     dry,
-    transforms: TRANSFORMS.map(({ name }) => name).filter((name) => !only || only.includes(name)),
+    transforms: TRANSFORM_NAMES.filter((name) => !only || only.includes(name)),
     themes: [],
     entries: [],
     formHints: [],
@@ -78,11 +100,25 @@ export function run({ paths, only, dry = false, forms, theme, cwd = process.cwd(
   };
   const fail = (path: string, error: unknown) =>
     report.errors.push({ file: relative(cwd, path), message: error instanceof Error ? error.message : String(error) });
-  for (const path of new Set(paths.flatMap((given) => sourceFiles(resolve(cwd, given), fail)))) {
+  const readsProject = !only || only.includes(packageJson.name);
+  const readsSource = !only || only.some((name) => name !== packageJson.name);
+  const given = paths.map((path) => resolve(cwd, path));
+  // Looked up once per directory, since a shell glob may give many files in one
+  const directories = new Set(given.map((path) => (isDirectory(path) ? path : dirname(path))));
+  const files = new Set([
+    ...given.flatMap((path) => sourceFiles(path, fail)),
+    ...(readsProject ? [...directories].flatMap((directory) => nearestProjectFiles(directory, fail)) : []),
+  ]);
+  const toRead = [...files]
+    .map((path) => ({ path, isProjectFile: PROJECT_FILE.test(basename(path)) }))
+    .filter(({ isProjectFile }) => (isProjectFile ? readsProject : readsSource));
+  for (const { path, isProjectFile } of toRead) {
     const file = relative(cwd, path);
     try {
       const source = readFileSync(path, 'utf8');
-      const result = transformSource(source, { file, only, forms, theme: themes.themeFor(path).theme });
+      const result = isProjectFile
+        ? packageJson.run(source, file)
+        : transformSource(source, { file, only, forms, theme: themes.themeFor(path).theme });
       if (!dry && result.output !== source) {
         writeFileSync(path, result.output);
       }

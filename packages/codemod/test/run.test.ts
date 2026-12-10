@@ -443,4 +443,79 @@ describe('run()', () => {
   it('rejects a transform it doesn’t have', () => {
     expect(() => run({ paths: ['.'], cwd, only: ['nope'] })).toThrow('Unknown transform nope');
   });
+
+  describe('package-json', () => {
+    const PACKAGE_V6 = '{ "dependencies": { "@rjsf/core": "^6.0.0", "react-dom": "^19.2.0" } }\n';
+    const PACKAGE_V7 = '{ "dependencies": { "@rjsf/core": "^7.0.0", "react-dom": "^19.2.0" } }\n';
+
+    it('reads the project files under a path and those of the nearest package.json above it, not its subfolders', () => {
+      write('package.json', PACKAGE_V6);
+      write('.nvmrc', '20\n');
+      write('index.html', '<script src="https://unpkg.com/@rjsf/core/dist/core.umd.js"></script>\n');
+      write('docs/index.html', '<script src="https://unpkg.com/@rjsf/core/dist/core.umd.js"></script>\n');
+      write('src/App.tsx', V6);
+      const report = run({ paths: ['src'], cwd });
+      expect(read('package.json')).toBe(PACKAGE_V7);
+      expect(read('src/App.tsx')).toBe(V7);
+      expect(report.transforms).toContain('package-json');
+      expect(report.entries.map(({ file, transform }) => `${file} ${transform}`).toSorted()).toEqual([
+        '.nvmrc package-json',
+        'index.html package-json',
+        `${join('src', 'App.tsx')} form-props`,
+      ]);
+    });
+
+    it('reads a package.json in a subfolder of a path', () => {
+      write('packages/app/package.json', PACKAGE_V6);
+      run({ paths: ['.'], cwd });
+      expect(read('packages/app/package.json')).toBe(PACKAGE_V7);
+    });
+
+    it('runs alone with --only, and is left out by an --only that doesn’t name it', () => {
+      write('package.json', PACKAGE_V6);
+      write('App.tsx', V6);
+      run({ paths: ['.'], cwd, only: ['form-props'] });
+      expect(read('package.json')).toBe(PACKAGE_V6);
+      run({ paths: ['.'], cwd, only: ['package-json'] });
+      expect(read('package.json')).toBe(PACKAGE_V7);
+      expect(read('App.tsx')).toBe(V7);
+    });
+
+    it('reads no source file when --only names it alone', () => {
+      write('package.json', PACKAGE_V6);
+      write('App.tsx', `${V6}\nconst broken = ;\n`);
+      const report = run({ paths: ['.'], cwd, only: ['package-json'] });
+      expect(report.errors).toEqual([]);
+      expect(read('package.json')).toBe(PACKAGE_V7);
+    });
+
+    it('reports a project directory it can’t list and goes on', ({ skip }) => {
+      // chmod can't lock root out of a directory, and does nothing on Windows
+      skip(process.platform === 'win32' || process.getuid?.() === 0);
+      write('app/package.json', PACKAGE_V6);
+      write('app/src/App.tsx', V6);
+      // Searchable but not listable, so its package.json is found and its files can't be listed
+      chmodSync(join(cwd, 'app'), 0o311);
+      try {
+        const report = run({ paths: ['app/src'], cwd });
+        expect(read('app/src/App.tsx')).toBe(V7);
+        expect(report.errors).toEqual([{ file: 'app', message: expect.stringContaining('EACCES') }]);
+      } finally {
+        chmodSync(join(cwd, 'app'), 0o755);
+      }
+    });
+
+    it('writes nothing with `dry`', () => {
+      write('package.json', PACKAGE_V6);
+      run({ paths: ['.'], cwd, dry: true });
+      expect(read('package.json')).toBe(PACKAGE_V6);
+    });
+
+    it('reports a package.json that isn’t JSON and goes on', () => {
+      write('package.json', '{ "dependencies": { "@rjsf/core": "^6.0.0", } }');
+      write('App.tsx', V6);
+      expect(run({ paths: ['.'], cwd }).errors).toMatchObject([{ file: 'package.json' }]);
+      expect(read('App.tsx')).toBe(V7);
+    });
+  });
 });

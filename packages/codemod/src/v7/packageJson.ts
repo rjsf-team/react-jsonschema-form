@@ -1,0 +1,275 @@
+import type { ObjectExpression, ObjectProperty, StringLiteral } from 'jscodeshift';
+
+import type { ReportEntry } from '../report.ts';
+import { applyEdits, rangeOf } from './edits.ts';
+import type { Edit } from './edits.ts';
+import { FORM_PACKAGE } from './forms.ts';
+import { pathFlag } from './imports.ts';
+import type { TransformResult } from './index.ts';
+import { parse } from './parse.ts';
+
+/** The files `package-json` reads, which the other transforms don't */
+export const PROJECT_FILE = /^(?:package\.json|\.nvmrc|\.node-version|.+\.html?)$/;
+
+const NAME = 'package-json';
+const GROUPS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
+/** Where npm, Yarn and pnpm pin a package's version across the tree */
+const OVERRIDES = [['overrides'], ['resolutions'], ['pnpm', 'overrides']];
+const NODE = 'node-22-18-or-later-required';
+const NODE_RANGE = '`^22.18.0 || ^24.11.0 || >=26.0.0`';
+const REACT_DOM = 'react-dom-peer-of-core';
+const CHAKRA_SELECT = 'chakra-ui-drops-chakra-react-select-peer';
+const JEST_DOM = 'snapshot-tests-no-longer-requires-jest-dom';
+const UMD = 'umd-bundles-removed';
+/** The packages v6 removed, which publish no v7 to raise a v5 range to */
+const NO_V7 = new Set(['@rjsf/bootstrap-4', '@rjsf/fluent-ui', '@rjsf/material-ui', '@rjsf/validator-ajv6']);
+
+/** The packages v7 needs at a version v6 didn't, by the `@rjsf` package that needs it, or any where none is given */
+const MINIMUMS: { slug: string; matches: (name: string) => boolean; minimum: Version; with?: string }[] = [
+  { slug: 'react-19-2-required', matches: (name) => name === 'react' || name === 'react-dom', minimum: [19, 2, 0] },
+  { slug: 'types-react-19-2-18-required', matches: (name) => name === '@types/react', minimum: [19, 2, 18] },
+  { slug: 'antd-requires-antd-6-7', matches: (name) => name === 'antd', minimum: [6, 7, 0], with: '@rjsf/antd' },
+  {
+    slug: 'mui-requires-material-9',
+    matches: (name) => name === '@mui/material' || name === '@mui/icons-material',
+    minimum: [9, 0, 0],
+    with: '@rjsf/mui',
+  },
+  {
+    slug: 'mantine-requires-mantine-9-6-3',
+    matches: (name) => name.startsWith('@mantine/'),
+    minimum: [9, 6, 3],
+    with: '@rjsf/mantine',
+  },
+];
+
+/** The guide entries `package-json` reports, besides the `imports` ones a path or a removed theme is reported under */
+const SLUGS = [...MINIMUMS.map(({ slug }) => slug), NODE, REACT_DOM, CHAKRA_SELECT, JEST_DOM, UMD];
+
+type Version = [major: number, minor: number, patch: number];
+/** An alternative that allows one major alone, which is what a v6 `@rjsf` range is raised from */
+const ONE_MAJOR = /^\s*[\^~=]?\s*v?(\d+)(?:\.(?:\d+|[x*])){0,2}(?:-[\w.]+)?\s*$/i;
+/** A range alternative's upper bound: a hyphen range's second version, or a `<` or `<=` comparator */
+const UPPER = /^\S+\s+-\s+v?(\d+)|(?:^|\s)<(=?)\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/;
+
+/** Whether a range alternative allows no 7.x, which is what a v6 `@rjsf` range is raised from */
+function allowsNoV7(alternative: string) {
+  const upper = UPPER.exec(alternative.trim());
+  if (!upper) {
+    return Number(ONE_MAJOR.exec(alternative)?.[1] ?? 7) < 7;
+  }
+  const [, hyphenMajor, orEqual, major, minor, patch] = upper;
+  if (hyphenMajor !== undefined || orEqual) {
+    return Number(hyphenMajor ?? major) < 7;
+  }
+  // `<7`, `<7.0` and `<7.0.0` end below 7.0.0
+  return Number(major) < 7 || (Number(major) === 7 && Number(minor ?? 0) === 0 && Number(patch ?? 0) === 0);
+}
+
+const COMPARATOR = /^(?:[\^~]|>=|=)?\s*v?(\d+|[x*])(?:\.(\d+|[x*]))?(?:\.(\d+|[x*]))?(?:-[\w.]+)?$/i;
+
+/**
+ * The lowest version each `||` alternative of a range allows, or nothing where it can't read one. A part left out or
+ * written `x` counts as `missing`: 0 in a range, but the newest in a `.nvmrc`, where `22` means the newest 22.
+ */
+// shortcut: reads `^`, `~`, `>=`, `=`, exact and x-ranges, a hyphen range's or a `>= <` pair's first bound, and
+// ignores prerelease tags; take on the semver package if ranges it can't read prove common in reports
+function lowestVersions(range: string, missing = 0): Version[] | undefined {
+  const versions: Version[] = [];
+  for (const alternative of range.split('||')) {
+    const first = alternative.trim().split(/\s+/)[0] ?? '';
+    const match = COMPARATOR.exec(first === '' ? '*' : first);
+    if (!match) {
+      return undefined;
+    }
+    const [major, minor, patch] = match.slice(1, 4).map(Number);
+    versions.push(
+      Number.isNaN(major)
+        ? [0, 0, 0]
+        : [major, Number.isNaN(minor) ? missing : minor, Number.isNaN(patch) ? missing : patch],
+    );
+  }
+  return versions;
+}
+
+const isBelow = (version: Version, minimum: Version) => {
+  const differs = version.findIndex((part, index) => part !== minimum[index]);
+  return differs >= 0 && version[differs] < minimum[differs];
+};
+/** The first minor of each LTS line before 26 that v7 supports */
+const NODE_MINORS: Record<number, number> = { 22: 18, 24: 11 };
+const nodeSupports = ([major, minor]: Version) => major >= 26 || (major in NODE_MINORS && minor >= NODE_MINORS[major]);
+const printed = (version: Version) => version.join('.');
+
+/** Runs `package-json` over one of the files `PROJECT_FILE` matches */
+function run(source: string, file: string): TransformResult {
+  const entries: ReportEntry[] = [];
+  const done = (output = source): TransformResult => ({ output, entries, exportedForms: [] });
+  const report = (slug: string, status: ReportEntry['status'], line: number, note: string) =>
+    entries.push({ slug, transform: NAME, status, file, line, note });
+  /** Reports a range that allows a version `supports` refuses, or `possible` where it can't read the range */
+  const checkRange = (
+    slug: string,
+    range: string,
+    line: number,
+    supports: (version: Version) => boolean,
+    needs: string,
+    missing?: number,
+  ) => {
+    const versions = lowestVersions(range, missing);
+    if (!versions) {
+      report(slug, 'possible', line, `can’t read \`${range}\`; ${needs}`);
+    } else if (!versions.every(supports)) {
+      report(slug, 'flagged', line, needs);
+    }
+  };
+  const lineAt = (offset: number) => source.slice(0, offset).split('\n').length;
+  const name = file.split(/[\\/]/).at(-1) ?? '';
+  const nodeNeeds = `v7 supports Node ${NODE_RANGE}`;
+
+  if (name === '.nvmrc' || name === '.node-version') {
+    checkRange(NODE, source.trim().split(/\s/)[0] ?? '', 1, nodeSupports, nodeNeeds, Infinity);
+    return done();
+  }
+  // Nothing below reports on a file naming no `@rjsf` package, so one that isn't JSON, like a template, isn't an error
+  if (!source.includes('@rjsf/')) {
+    return done();
+  }
+
+  if (name !== 'package.json') {
+    // A v6 UMD build from a CDN, in an HTML page
+    for (const match of source.matchAll(
+      /<script\b[^>]*?\bsrc\s*=\s*["']?([^"'\s>]*@rjsf\/[^"'\s>]*\/dist\/[^"'\s>]*)/gi,
+    )) {
+      report(
+        UMD,
+        'flagged',
+        lineAt(match.index),
+        `load \`${match[1]}\` as a module from an ESM CDN, such as \`import Form from 'https://esm.sh/@rjsf/core'\` in a \`<script type="module">\`, or bundle it`,
+      );
+    }
+    return done();
+  }
+
+  const json = source.replace(/^\uFEFF/, '');
+  // Validated as JSON first, since the parser also takes comments and trailing commas, which npm doesn't
+  JSON.parse(json);
+  // Parsed as an expression so each value carries its offsets, and edited in place to keep the file's formatting
+  const program = parse(`(${json})`, file).nodes()[0] as {
+    program: { body: [{ expression: ObjectExpression }] };
+  };
+  const top = program.program.body[0].expression;
+  const keyOf = (property: ObjectProperty) => (property.key as StringLiteral).value;
+  const propertiesOf = (object: unknown) =>
+    (object as ObjectExpression | undefined)?.type === 'ObjectExpression'
+      ? (object as ObjectExpression).properties.filter(
+          (property): property is ObjectProperty => property.type === 'ObjectProperty',
+        )
+      : [];
+  const valueOf = (object: unknown, key: string) =>
+    propertiesOf(object).find((property) => keyOf(property) === key)?.value;
+  const lineOf = (node: unknown) => (node as StringLiteral).loc?.start.line ?? 0;
+
+  const dependencies = GROUPS.flatMap((group) => propertiesOf(valueOf(top, group))).filter(
+    (property): property is ObjectProperty & { value: StringLiteral } => property.value.type === 'StringLiteral',
+  );
+  // A v6 pin left here would hold the raised ranges back, or fail npm's install as a conflict with them
+  // shortcut: reads a top-level `@rjsf/<name>` key alone; take on nested and selector keys if reports show them
+  const pins = OVERRIDES.flatMap((path) => propertiesOf(path.reduce<unknown>(valueOf, top))).filter(
+    (property): property is ObjectProperty & { value: StringLiteral } =>
+      property.value.type === 'StringLiteral' && /^@rjsf\/[^/@]+$/.test(keyOf(property)) && !pathFlag(keyOf(property)),
+  );
+  const names = new Set(dependencies.map(keyOf));
+  const edits: Edit[] = [];
+  // Only a range that allows no v7 is raised, so a second run, a tag or a `workspace:` spec changes nothing
+  const raise = (property: ObjectProperty & { value: StringLiteral }) => {
+    if (!NO_V7.has(keyOf(property)) && property.value.value.split('||').every(allowsNoV7)) {
+      // Inside the quotes, from the offsets in `(${json})`
+      const [start, end] = rangeOf(property.value).map((offset) => offset - 1 + source.length - json.length);
+      edits.push({ start: start + 1, end: end - 1, text: '^7.0.0' });
+    }
+  };
+  pins.forEach(raise);
+
+  for (const property of dependencies) {
+    const dependency = keyOf(property);
+    const removed = pathFlag(dependency);
+    if (removed) {
+      report(removed[0], 'flagged', lineOf(property), removed[1]);
+    } else if (dependency.startsWith('@rjsf/')) {
+      raise(property);
+    }
+    const needed = MINIMUMS.find(({ matches, with: needs }) => matches(dependency) && (!needs || names.has(needs)));
+    if (needed) {
+      const { slug, minimum } = needed;
+      checkRange(
+        slug,
+        property.value.value,
+        lineOf(property),
+        (version) => !isBelow(version, minimum),
+        `v7 needs \`${dependency}\` ${printed(minimum)} or later`,
+      );
+    }
+  }
+
+  const first = (test: (dependency: string) => boolean) => dependencies.find((property) => test(keyOf(property)));
+  const form = first((dependency) => FORM_PACKAGE.test(dependency) && !pathFlag(dependency));
+  if (form && !names.has('react-dom')) {
+    report(
+      REACT_DOM,
+      'possible',
+      lineOf(form),
+      'add `react-dom` at the version of `react`, unless the workspace installs it',
+    );
+  }
+  const chakraSelect = first((dependency) => dependency === 'chakra-react-select');
+  if (chakraSelect && names.has('@rjsf/chakra-ui')) {
+    report(CHAKRA_SELECT, 'possible', lineOf(chakraSelect), 'remove it unless your own code imports it');
+  }
+  const snapshotTests = first((dependency) => dependency === '@rjsf/snapshot-tests');
+  if (snapshotTests && !names.has('@testing-library/jest-dom')) {
+    report(
+      JEST_DOM,
+      'possible',
+      lineOf(snapshotTests),
+      'add `@testing-library/jest-dom` as a dev dependency if your tests use its matchers',
+    );
+  }
+
+  const node = valueOf(valueOf(top, 'engines'), 'node');
+  if (node?.type === 'StringLiteral') {
+    checkRange(NODE, node.value, lineOf(node), nodeSupports, nodeNeeds);
+  }
+
+  // A path v7 doesn't publish, as in Jest's `moduleNameMapper` or a bundler alias
+  const visit = (value: unknown): void => {
+    if ((value as StringLiteral)?.type === 'StringLiteral') {
+      const text = (value as StringLiteral).value;
+      const flagged = text.includes('@rjsf/') ? pathFlag(text.slice(text.indexOf('@rjsf/'))) : undefined;
+      if (flagged) {
+        report(flagged[0], 'flagged', lineOf(value), flagged[1]);
+      }
+    }
+    const elements =
+      (value as { type?: string; elements?: unknown[] })?.type === 'ArrayExpression'
+        ? (value as { elements: unknown[] }).elements
+        : [];
+    for (const element of [...elements, ...propertiesOf(value).map((property) => property.value)]) {
+      visit(element);
+    }
+  };
+  for (const property of top.properties) {
+    if (property.type === 'ObjectProperty' && !GROUPS.includes(keyOf(property))) {
+      visit(property.value);
+    }
+  }
+
+  entries.sort((a, b) => a.line - b.line);
+  return done(applyEdits(source, edits));
+}
+
+/**
+ * Raises `@rjsf/*` in a `package.json` to `^7.0.0`, and flags the other packages, the Node versions and the UMD
+ * scripts v7 needs changed. It doesn't raise those, since each is an upgrade of its own the guide doesn't cover
+ */
+export const packageJson = { name: NAME, slugs: SLUGS, run };
