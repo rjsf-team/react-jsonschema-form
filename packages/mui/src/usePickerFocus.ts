@@ -7,6 +7,14 @@ interface PickerFocusProps {
   onBlur: (id: string, value: unknown) => void;
 }
 
+function containsFocus(element: HTMLElement | null) {
+  if (!element) {
+    return false;
+  }
+  const root = element.getRootNode() as Document | ShadowRoot;
+  return element.contains(root.activeElement);
+}
+
 export default function usePickerFocus({ id, value, onFocus, onBlur }: PickerFocusProps) {
   const boundaryRef = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
@@ -24,8 +32,7 @@ export default function usePickerFocus({ id, value, onFocus, onBlur }: PickerFoc
       if (!boundary || !focused.current) {
         return;
       }
-      const next = boundary.ownerDocument.activeElement;
-      if (boundary.contains(next) || popupRef.current?.contains(next)) {
+      if (containsFocus(boundary) || containsFocus(popupRef.current)) {
         return;
       }
       focused.current = false;

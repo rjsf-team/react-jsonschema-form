@@ -79,7 +79,7 @@ export default function usePickerEditing({
 
   // Resync actual external changes, not the old value awaiting a parent echo.
   // A reset to the same value is not observable here; applications that need a fresh draft change the Form `key`
-  if (editing.sourceValue !== value || editing.adapter !== adapter) {
+  if (!Object.is(editing.sourceValue, value) || editing.adapter !== adapter) {
     setEditing({ sourceValue: value, adapter, pickerValue: savedPickerValue, checkClear: false });
   }
 
@@ -99,7 +99,7 @@ export default function usePickerEditing({
 
   useEffect(() => {
     const source = previousValue.current.proposal !== proposal ? proposal?.source : null;
-    const changed = previousValue.current.value !== value || previousValue.current.adapter !== adapter;
+    const changed = !Object.is(previousValue.current.value, value) || previousValue.current.adapter !== adapter;
     previousValue.current = { value, adapter, proposal };
     // A view response can also be a reset inside the same application callback, so Cancel keeps MUI's own baseline here
     if (source === 'view' || (!changed && source === null)) {
