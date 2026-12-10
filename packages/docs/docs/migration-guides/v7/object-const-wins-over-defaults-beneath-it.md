@@ -11,6 +11,7 @@ related: [optional-object-filled-only-by-const-starts-behind-add, all-of-const-t
 ## Detect
 
 - In your schema, an object `const` whose keys have a `default` of their own: a declared property's, an `additionalProperties` or `patternProperties` default, or one nested deeper.
+- In your schema, an object `const` on an object with `anyOf` or `oneOf`, or on an ancestor of one, whose value no option matches, where an option gives a key the `const` names a `const` of its own.
 - In your tests or stored values, the starting data of such a form.
 
 ## Change
@@ -63,6 +64,25 @@ A nested object with `anyOf` or `oneOf` starts in the option the `const`'s value
 }
 ```
 
+Where the form matches no option to the `const`'s value, as where the data holds none of an option's keys, it shows the first option, and a key the `const` names takes the `const`'s value over a `const` that option, or an object inside it, gives the key. An option list inside that option keeps its own. Under an ancestor's `const`, the form used to start with the option's value instead. With this schema, the form started as `{ "p": { "k": "b", "q": "Q" } }` and now starts as `{ "p": { "k": "a" } }`, as it already did with the `const` on `p` itself:
+
+```json
+{
+  "type": "object",
+  "const": { "p": { "k": "a" } },
+  "properties": {
+    "p": {
+      "type": "object",
+      "properties": { "k": { "type": "string" } },
+      "anyOf": [
+        { "properties": { "k": { "const": "b" }, "q": { "default": "Q" } } },
+        { "properties": { "r": { "default": "R" } } }
+      ]
+    }
+  }
+}
+```
+
 To start the form with the key's default, pass it in `formData`, or set [`constAsDefaults`](../../api-reference/form-props.md#constasdefaults) to `'never'`:
 
 ```diff
@@ -73,4 +93,5 @@ To start the form with the key's default, pass it in `formData`, or set [`constA
 ## Verify
 
 - The form starts with the values the `const` names, at every depth.
+- An object whose `const` no `anyOf`/`oneOf` option matches starts in the first option, with the `const`'s values.
 - `constAsDefaults: 'never'` still turns the `const` off, and form data still wins over it.

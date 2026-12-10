@@ -834,6 +834,12 @@ interface FoldProps<T, S extends StrictRJSFSchema, F extends FormContextType> ex
    * tell whether anything else gives an optional object a value; its children's `const`s still count
    */
   leavesOutObjectConst?: boolean;
+  /** `true` where the field lies inside the `anyOf`/`oneOf` option an object shows under an object `const`, its own or an
+   * ancestor's: the value that `const` gives it, `parentConst`, wins there over a `const` of the field's own, as the
+   * object's value is the `const`'s whichever option the form shows. `false` below an option list inside that option,
+   * whose options keep their own `const`s all the way down. Unset outside, where the field's own `const` wins
+   */
+  constOverOption?: boolean;
   /** Called where the field may take an object `const` `leavesOutObjectConst` would leave out, so a fold that never
    * calls it computes what one leaving it out would. A child's own fold doesn't call it
    */
@@ -1740,6 +1746,7 @@ function foldChild<T, S extends StrictRJSFSchema, F extends FormContextType>(
     props.nullFills?.isCollapsed,
     props.nullFills?.isAbsent,
     props.leavesOutObjectConst,
+    props.constOverOption,
     props.inheritsDeclared,
     props.ancestorConst,
   ];
@@ -1893,7 +1900,8 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
     props.onObjectConst?.();
   }
   const leavesOutConst = props.leavesOutObjectConst === true && fieldConst.object !== undefined;
-  const constDefault = fieldConst.isDefault && !leavesOutConst;
+  const constDefault =
+    fieldConst.isDefault && !leavesOutConst && !(props.constOverOption === true && parentConst !== undefined);
   // The inherited defaults the `const` wins over don't take its place beside a `ui:initialValue` either, so the field's
   // own `default` stands in for it
   if (constDefault) {
@@ -2066,6 +2074,9 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
               parentDefaults: defaults,
               parentConst,
               ancestorConst,
+              // An option list inside the option an object shows under its `const` stops the rule for good. Outside one,
+              // the object folded with its option sets it, see `objectDefaults()`
+              constOverOption: props.constOverOption === undefined ? undefined : false,
               inheritsDeclared: reachesDefault,
               onHandDown: optionHandDown,
               fieldStartsFalse,
@@ -2962,6 +2973,8 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     inheritsDeclared: reachesDefault,
     parentConst: getByPath(givenConst, key),
     ancestorConst: getByPath(ancestorConst, key),
+    constOverOption:
+      props.constOverOption ?? (props.isRenderedOption === true && objectConst !== undefined ? true : undefined),
     rawFormData: getByPath(formData, key),
     required: requiredKeys?.includes(key),
     shouldMergeDefaultsIntoFormData,

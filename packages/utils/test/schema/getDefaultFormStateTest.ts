@@ -376,6 +376,69 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
         expect(fill(schema)).toStrictEqual({ p: { q: { a: 1 } } });
         expect(fill(schema, { nestedDefaultsPrecedence: 'ancestorWins' })).toStrictEqual({ p: { q: { a: 1 } } });
       });
+      describe("an object's const in the option it shows that no option matches (#6140)", () => {
+        beforeEach(() => {
+          testValidator.setReturnValues({ isValid: asRealValidator });
+        });
+        afterEach(() => {
+          testValidator.reset?.();
+        });
+        const passes = (schema: RJSFSchema) => {
+          const first = getDefaultFormState({ validator: testValidator }, { schema });
+          const next = getDefaultFormState(
+            { validator: testValidator },
+            { schema, formData: first, initialDefaultsGenerated: true },
+          );
+          return [first, next];
+        };
+        type Properties = NonNullable<RJSFSchema['properties']>;
+        type ConstValue = Exclude<RJSFSchema['const'], undefined>;
+        const optionsWith = (contradicting: Properties, own: Properties = {}): RJSFSchema => ({
+          type: 'object',
+          properties: { k: { type: 'string' }, ...own },
+          anyOf: [{ properties: { ...contradicting, q: { default: 'Q' } } }, { properties: { r: { default: 'R' } } }],
+        });
+        describe.each<[string, (pConst: ConstValue, p: RJSFSchema) => RJSFSchema]>([
+          [
+            'its own const',
+            (pConst, p) => ({ type: 'object', required: ['p'], properties: { p: { ...p, const: pConst } } }),
+          ],
+          ["an ancestor's const", (pConst, p) => ({ type: 'object', const: { p: pConst }, properties: { p } })],
+        ])('under %s', (_name, placed) => {
+          it.each<[string, ConstValue, Properties, Properties?]>([
+            ['a key of its own', { k: 'a' }, { k: { const: 'b' } }],
+            [
+              'a nested key',
+              { k: 'a', n: { x: 1 } },
+              { n: { properties: { x: { const: 2 } } } },
+              { n: { type: 'object', properties: { x: { type: 'number' } } } },
+            ],
+          ])(
+            "takes the const's value for %s over the shown option's own const on every pass",
+            (_key, pConst, contra, own) => {
+              expect(passes(placed(pConst, optionsWith(contra, own)))).toStrictEqual([{ p: pConst }, { p: pConst }]);
+            },
+          );
+          it("stops at an option list of the shown option's own, whose option keeps its own const", () => {
+            const n: RJSFSchema = { type: 'object', properties: { x: { type: 'number' } } };
+            const schema = placed(
+              { k: 'a', n: { x: 1 } },
+              optionsWith({ n: { anyOf: [{ properties: { x: { const: 2 } } }] } }, { n }),
+            );
+            // The object then differs from its const, so the option's own keys are filled as beside none (#6119)
+            const p = { k: 'a', n: { x: 2 }, q: 'Q' };
+            expect(passes(schema)).toStrictEqual([{ p }, { p }]);
+          });
+        });
+        it("still takes a property's own const over its object's outside an option, as #4381 has it", () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            required: ['p'],
+            properties: { p: { type: 'object', properties: { k: { const: 'b' } }, const: { k: 'a' } } },
+          };
+          expect(passes(schema)).toStrictEqual([{ p: { k: 'b' } }, { p: { k: 'b' } }]);
+        });
+      });
       it("hands out the arrays an ancestor's const gives a field with a default of its own as copies", () => {
         const items = [1, 2];
         const withDefault: RJSFSchema = { type: 'object', default: { b: 1 }, properties: { a: {}, b: {} } };
