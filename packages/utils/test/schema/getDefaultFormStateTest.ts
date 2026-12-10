@@ -946,6 +946,31 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               ).toStrictEqual({ p });
             },
           );
+          it("refills the field from an ancestor's const on a later pass whose data is a null its defaults replace, beside its ui:initialValue (#6133)", () => {
+            const uiSchema: UiSchema = { p: { 'ui:initialValue': {} } };
+            expect(
+              getDefaultFormState(
+                {
+                  validator: testValidator,
+                  defaultFormStateBehavior: { mergeDefaultsIntoFormData: 'useDefaultIfFormDataUndefined' },
+                },
+                {
+                  schema: ancestorConst(unbranched),
+                  uiSchema,
+                  formData: { p: null },
+                  initialDefaultsGenerated: true,
+                },
+              ),
+            ).toStrictEqual({ p: { k: 'a' } });
+          });
+          it('leaves a key no property declares out on every pass while the field holds data, beside a ui:initialValue and a default equal to the const (#6133)', () => {
+            const [first, next] = twoPasses(
+              withConst({ properties: { k }, default: { k: 'a', z: 1 } }, { k: 'a', z: 1 }),
+              { p: { 'ui:initialValue': { k: 'b' } } },
+            );
+            expect(first).not.toHaveProperty('p.z');
+            expect(next).not.toHaveProperty('p.z');
+          });
           it('keeps it as undefined where the data holds it so, as any key', () => {
             expect(fill(ownConst(otherwise), undefined, { p: { k: 'a', other: undefined } })).toStrictEqual({
               p: { k: 'a', other: undefined },
