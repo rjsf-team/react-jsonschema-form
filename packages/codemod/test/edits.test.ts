@@ -71,6 +71,13 @@ describe('createEdits()', () => {
     expect(applyEdits(source, edits.edits)).toBe('a // c\n  d');
   });
 
+  it('removes a node that starts the file with the blank lines after it, leaving no blank first line', () => {
+    const source = 'a\n\n  b';
+    const edits = createEdits(source);
+    edits.remove({ start: 0, end: 1 });
+    expect(applyEdits(source, edits.edits)).toBe('  b');
+  });
+
   it('removes two nodes that fill a line with the line', () => {
     const source = 'a\n  b c\nd';
     const edits = createEdits(source);
@@ -145,6 +152,117 @@ describe('createEdits()', () => {
     const edits = createEdits(source);
     edits.insertSiblingAfter({ start, end: start + 4 }, 'c: 3', ',');
     expect(applyEdits(source, edits.edits)).toBe(`{${eol}  a: 1,${eol}${eol}  b: 2,${eol}  c: 3,${eol}}`);
+  });
+
+  it.each([
+    ['a run before one kept, up to it', [0, 1], '[c, d]'],
+    ['a run at the end, from the one before it', [2, 3], '[a, b]'],
+    ['runs on both sides of one kept', [0, 2, 3], '[b]'],
+    ['every item', [0, 1, 2, 3], '[]'],
+  ])('removes list items: %s', (_, indexes, expected) => {
+    const source = '[a, b, c, d]';
+    const items = [1, 4, 7, 10].map((start) => ({ start, end: start + 1 }));
+    const edits = createEdits(source);
+    edits.removeItems(items, new Set(indexes.map((index) => items[index])));
+    expect(applyEdits(source, edits.edits)).toBe(expected);
+  });
+
+  it('keeps a trailing comma after the last item kept', () => {
+    const source = '{\n  a: 1,\n  b: 2,\n}';
+    const items = [
+      { start: 4, end: 8 },
+      { start: 12, end: 16 },
+    ];
+    const edits = createEdits(source);
+    edits.removeItems(items, new Set([items[1]]));
+    expect(applyEdits(source, edits.edits)).toBe('{\n  a: 1,\n}');
+  });
+
+  it('keeps a comment after the last item kept, on its line', () => {
+    const source = '{\n  a: 1, // about a\n  b: 2\n}';
+    const items = [
+      { start: 4, end: 8 },
+      { start: 23, end: 27 },
+    ];
+    const edits = createEdits(source);
+    edits.removeItems(items, new Set([items[1]]));
+    expect(applyEdits(source, edits.edits)).toBe('{\n  a: 1, // about a\n}');
+  });
+
+  it('keeps every comment after the last item kept, on its line', () => {
+    const source = '{\n  a: 1, /* x */ /* y */\n  b: 2\n}';
+    const items = [
+      { start: 4, end: 8 },
+      { start: 28, end: 32 },
+    ];
+    const edits = createEdits(source);
+    edits.removeItems(items, new Set([items[1]]));
+    expect(applyEdits(source, edits.edits)).toBe('{\n  a: 1, /* x */ /* y */\n}');
+  });
+
+  it('takes a comment after the last item it removes, on its line, rather than leaving it on the one before', () => {
+    const source = '{\n  a: 1,\n  b: 2, // about b\n}';
+    const items = [
+      { start: 4, end: 8 },
+      { start: 12, end: 16 },
+    ];
+    const edits = createEdits(source);
+    edits.removeItems(items, new Set([items[1]]));
+    expect(applyEdits(source, edits.edits)).toBe('{\n  a: 1,\n}');
+  });
+
+  it('takes the comma after a block comment ending the last item it removes, rather than leaving a second comma', () => {
+    const source = '{\n  a: 1,\n  b: 2 /* x */,\n}';
+    const items = [
+      { start: 4, end: 8 },
+      { start: 12, end: 16 },
+    ];
+    const edits = createEdits(source);
+    edits.removeItems(items, new Set([items[1]]));
+    expect(applyEdits(source, edits.edits)).toBe('{\n  a: 1,\n}');
+  });
+
+  it('keeps the line break before a closing brace on the last removed item’s line, out of a comment before it', () => {
+    const source = '{\n  a: 1, // about a\n  b: 2 }';
+    const items = [
+      { start: 4, end: 8 },
+      { start: 23, end: 27 },
+    ];
+    const edits = createEdits(source);
+    edits.removeItems(items, new Set([items[1]]));
+    expect(applyEdits(source, edits.edits)).toBe('{\n  a: 1, // about a\n  }');
+  });
+
+  it.each([
+    ['{\n  a: 1,\n}', 4, 8],
+    ['{ a: 1 }', 2, 6],
+  ])('removes the space around an only item in %j, leaving empty braces', (source, start, end) => {
+    const items = [{ start, end }];
+    const edits = createEdits(source);
+    edits.removeItems(items, new Set(items));
+    expect(applyEdits(source, edits.edits)).toBe('{}');
+  });
+
+  it('keeps the line break ending a comment after the opening brace when removing an only item', () => {
+    const source = '{ // about it\n  a: 1,\n}';
+    const items = [{ start: 16, end: 20 }];
+    const edits = createEdits(source);
+    edits.removeItems(items, new Set(items));
+    expect(applyEdits(source, edits.edits)).toBe('{ // about it\n}');
+  });
+
+  it('puts siblings on the lines after a node that follows a blank line, without repeating the blank line', () => {
+    const source = '{\n  a: 1,\n\n  b: 2,\n}';
+    const edits = createEdits(source);
+    edits.insertSiblingAfter({ start: 13, end: 17 }, ['c: 3', 'd: 4'], ',');
+    expect(applyEdits(source, edits.edits)).toBe('{\n  a: 1,\n\n  b: 2,\n  c: 3,\n  d: 4,\n}');
+  });
+
+  it('keeps a CRLF line break between siblings after a node that follows a blank line', () => {
+    const source = '{\r\n  a: 1,\r\n\r\n  b: 2,\r\n}';
+    const edits = createEdits(source);
+    edits.insertSiblingAfter({ start: 16, end: 20 }, ['c: 3', 'd: 4'], ',');
+    expect(applyEdits(source, edits.edits)).toBe('{\r\n  a: 1,\r\n\r\n  b: 2,\r\n  c: 3,\r\n  d: 4,\r\n}');
   });
 
   it('rejects a node with no offsets', () => {

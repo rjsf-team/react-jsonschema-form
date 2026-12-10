@@ -23,6 +23,22 @@ export function rangeOf(node: unknown): [number, number] {
   return [start, end];
 }
 
+const LINE_COMMENT = String.raw`\/\/[^\r\n]*`;
+/** A block comment that ends on the line it starts on */
+const BLOCK_COMMENT = String.raw`\/\*(?:(?!\*\/)[^\r\n])*\*\/`;
+const COMMENT = `(?:${LINE_COMMENT}|${BLOCK_COMMENT})`;
+const COMMENT_AFTER = new RegExp(`^[ \\t]*${COMMENT}`);
+const COMMENT_ENDING_LINE = new RegExp(`^[ \\t]*${COMMENT}(?=[ \\t]*(?:\\r?\\n|$))`);
+/** An item's comma, after any block comments before it, which would otherwise be left behind as a second comma */
+const TRAILING_COMMA = new RegExp(`^(?:\\s*${BLOCK_COMMENT})*\\s*,`);
+const COMMA_ENDING_LINE = new RegExp(
+  `^(?:[ \\t]*${BLOCK_COMMENT})*[ \\t]*,(?:[ \\t]*${BLOCK_COMMENT})*[ \\t]*(?:${LINE_COMMENT})?(?=\\r?\\n)`,
+);
+/** The rest of a node's line: block comments, a comma and a line comment */
+const REST_OF_LINE = new RegExp(
+  `^((?:[ \\t]*${BLOCK_COMMENT})*[ \\t]*,)?(?:[ \\t]*${BLOCK_COMMENT})*[ \\t]*(?:${LINE_COMMENT})?(?=\\r?\\n)`,
+);
+
 /**
  * Collects the edits one transform makes to one file's source. Transforms change text in place, rather than having the
  * syntax tree reprinted, so everything they don't change keeps its formatting and comments.
@@ -37,8 +53,8 @@ export function createEdits(source: string) {
     const rest = source.slice(end);
     const startsLine = before.length === start || /[\r\n]/.test(before);
     // A comment after code before it on its line may be about that code too, and a directive is about the next line
-    const found = startsLine ? /^[ \t]*(?:\/\/([^\r\n]*)|\/\*((?:(?!\*\/)[^\r\n])*)\*\/)/.exec(rest) : null;
-    const comment = found && !DIRECTIVE.test(found[1] ?? found[2]) ? found[0] : '';
+    const found = startsLine ? (COMMENT_AFTER.exec(rest)?.[0] ?? '') : '';
+    const comment = DIRECTIVE.test(found.replace(/^[ \t]*(?:\/\/|\/\*)/, '')) ? '' : found;
     const endsLine = /^[ \t]*(?:\r?\n|$)/.test(rest.slice(comment.length));
     return { before, startsLine, comment, endsLine, after: /^[ \t]*/.exec(rest)?.[0] ?? '' };
   };
@@ -66,8 +82,11 @@ export function createEdits(source: string) {
       if (startsLine && !endsLine) {
         return { start, end: end + after.length, text: '' };
       }
-      return { start: start - before.length, end: end + comment.length, text: '' };
+      // At the start of the file there is no line break before the run to take, so it takes the blank lines after it
+      const blank = before.length === start ? /^(?:[ \t]*\r?\n)*/.exec(source.slice(end + comment.length))?.[0] : '';
+      return { start: start - before.length, end: end + comment.length + (blank?.length ?? 0), text: '' };
     });
+  const removeRange = (start: number, end: number) => edits.push({ start, end, text: '' });
   return {
     get edits(): Edit[] {
       return [...edits, ...removals()];
@@ -120,18 +139,63 @@ export function createEdits(source: string) {
       return startsLine && (endsLine || spansLines || /^[ \t]*\/?>/.test(source.slice(run[1])));
     },
     /**
-     * Adds a sibling after a node, separated from it as the node is from what comes before it, so a new attribute or
-     * property goes on its own line where the node is on its own line. `separator` goes between them, such as `,`.
+     * Removes some of an object literal's properties, or a list's elements, with the commas between them. A run of them
+     * goes up to the next one kept, so that one takes its place; a run at the end goes from the end of the one before it,
+     * or of its line, so a trailing comma and a comment after it there stay.
      */
-    insertSiblingAfter(node: unknown, text: string, separator = '') {
+    // shortcut: a comment between a removed item and the next goes with it; keep comments if users miss them
+    removeItems(items: readonly unknown[], dropped: ReadonlySet<unknown>) {
+      for (let first = 0; first < items.length; first += 1) {
+        if (dropped.has(items[first])) {
+          let last = first;
+          while (dropped.has(items[last + 1])) {
+            last += 1;
+          }
+          const [start] = rangeOf(items[first]);
+          const [, end] = rangeOf(items[last]);
+          const trailingComma = TRAILING_COMMA.exec(source.slice(end))?.[0].length ?? 0;
+          // A comment ending the run's last line is about the run, so it goes with it
+          const comment = COMMENT_ENDING_LINE.exec(source.slice(end + trailingComma))?.[0].length ?? 0;
+          if (last + 1 < items.length) {
+            removeRange(start, rangeOf(items[last + 1])[0]);
+          } else if (first > 0) {
+            const [, previous] = rangeOf(items[first - 1]);
+            const line = COMMA_ENDING_LINE.exec(source.slice(previous))?.[0];
+            const after = end + trailingComma + comment;
+            const rest = /^[ \t]*/.exec(source.slice(after))?.[0] ?? '';
+            // A closing bracket on the run's line keeps the line break before it, out of the kept line's comment
+            if (line && !/^(?:\r?\n|$)/.test(source.slice(after + rest.length))) {
+              removeRange(start, after + rest.length);
+            } else if (line) {
+              removeRange(previous + line.length, after);
+            } else {
+              removeRange(previous, end);
+            }
+          } else {
+            // With every item gone, the space up to the closing bracket goes too, leaving `{}` or `[]`, unless a `//`
+            // comment after the opening bracket needs the line break that ends it
+            const from = start - spaceBefore(start).length;
+            const after = end + trailingComma + comment;
+            const opens = /[{[]$/.test(source.slice(0, from));
+            const space = opens ? (/^\s*(?=[}\]])/.exec(source.slice(after))?.[0].length ?? 0) : 0;
+            removeRange(from, after + space);
+          }
+          first = last;
+        }
+      }
+    },
+    /**
+     * Adds a sibling after a node, separated from it as the node is from what comes before it, so a new attribute or
+     * property goes on its own line where the node is on its own line. `separator` goes between them, such as `,`, and
+     * between the siblings given as a list.
+     */
+    insertSiblingAfter(node: unknown, siblings: string | readonly string[], separator = '') {
       const [start, end] = rangeOf(node);
-      // One line break and the indentation after it, so a blank line before the node doesn't repeat before the sibling
+      // One line break and the indentation after it, so a blank line before the node doesn't repeat between siblings
       const space = (spaceBefore(start) || ' ').replace(/^\s*?(?=\r?\n[^\r\n]*$)/, '');
+      const text = [siblings].flat().join(`${separator}${space}`);
       // On its own line, the sibling goes after the rest of the node's line, so a comment there stays with the node
-      const rest =
-        /^((?:[ \t]*\/\*(?:(?!\*\/)[^\r\n])*\*\/)*[ \t]*,)?(?:[ \t]*\/\*(?:(?!\*\/)[^\r\n])*\*\/)*[ \t]*(?:\/\/[^\r\n]*)?(?=\r?\n)/.exec(
-          source.slice(end),
-        );
+      const rest = REST_OF_LINE.exec(source.slice(end));
       if (!/[\r\n]/.test(space) || !rest) {
         edits.push({ start: end, end, text: `${separator}${space}${text}` });
         return;

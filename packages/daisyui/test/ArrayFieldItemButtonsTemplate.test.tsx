@@ -56,6 +56,17 @@ describe('ArrayFieldItemButtonsTemplate', () => {
     ]);
   });
 
+  test('gives a collapsible item the space beside its toolbar', () => {
+    const { container } = renderForm({ 'ui:options': { showCollapseButton: true, autoCollapse: true } });
+
+    const row = container.querySelector('.rjsf-array-item');
+    const disclosure = row?.querySelector(':scope > details.rjsf-array-item-details');
+
+    expect(disclosure).toBeInTheDocument();
+    expect(disclosure?.nextElementSibling).toHaveClass('rjsf-array-item-toolbox');
+    expect(row).toHaveClass('[&>.rjsf-array-item-details]:min-w-0', '[&>.rjsf-array-item-details]:flex-1');
+  });
+
   test('translates the item names', () => {
     const { container } = renderForm({ 'ui:itemLabel': 'name' }, (str, params) =>
       str === TranslatableString.RemoveItemButton ? `Supprimer ${params?.[0]}` : englishStringTranslator(str, params),

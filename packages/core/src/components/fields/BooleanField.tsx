@@ -1,14 +1,22 @@
 import { useCallback } from 'react';
-import { fieldPathToName, getUiOptions, optionsList, resolveWidget, TranslatableString } from '@rjsf/utils';
+import {
+  fieldPathToName,
+  getUiOptions,
+  getXxxOfOptions,
+  optionsList,
+  resolveWidget,
+  TranslatableString,
+  withOptionSelectorSchema,
+} from '@rjsf/utils';
 import type { FieldProps, FormContextType, ErrorSchema, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import {
   booleanListsConstantOptions,
-  constantValued,
   getBooleanFieldWidget,
   getWidgetErrorProps,
   getWidgetLabelProps,
 } from './fieldWidgetUtils.ts';
+import { getSelectorField } from './layoutMultiSchemaFieldSelector.ts';
 
 /** The `BooleanField` component is used to render a field in the schema is boolean. It constructs `enumOptions` for the
  * two boolean values based on the various alternatives in the schema.
@@ -69,11 +77,36 @@ function BooleanField<
     }
     return value ? yes : no;
   };
+  // A selector written as a `$ref` is retrieved, so an option is labelled by the `title` it names. Only the label
+  // reads it, so one `retrieveSchema()` can't resolve is read as written rather than taking down the render
+  const retrieveOrKeep = (selector: S) => {
+    try {
+      return registry.schemaUtils.retrieveSchema(selector);
+    } catch {
+      return selector;
+    }
+  };
+  const selectorsRead = () => {
+    const selectorField = getSelectorField<T, S, F>(schema, uiOptions);
+    const xxxOf = selectorField && getXxxOfOptions<S>(schema);
+    return xxxOf
+      ? {
+          ...schema,
+          [xxxOf.key]: xxxOf.options.map((option) =>
+            withOptionSelectorSchema<S>(option, selectorField, retrieveOrKeep),
+          ),
+        }
+      : schema;
+  };
   // Read from the keyword `SchemaField` picks the widget from, so the widget and the options come from one list
   const enumOptions = booleanListsConstantOptions<S>(schema)
     ? // Without the `enum`, which `optionsList()` would list instead
-      constantValued<S>(optionsList<T, S, F>({ ...schema, enum: undefined }, uiSchema, yesNoLabel))
-    : optionsList<T, S, F>({ enum: schema.enum ?? [true, false] } as S, uiSchema, yesNoLabel);
+      optionsList<T, S, F>({ ...selectorsRead(), enum: undefined }, uiSchema, yesNoLabel)
+    : optionsList<T, S, F>(
+        { enum: Array.isArray(schema.enum) ? schema.enum : [true, false] } as S,
+        uiSchema,
+        yesNoLabel,
+      );
   const onWidgetChange = useCallback(
     (value: T | undefined, errorSchema?: ErrorSchema, id?: string) => onChange(value, fieldPath, errorSchema, id),
     [onChange, fieldPath],

@@ -35,6 +35,7 @@ const registry: Registry = {
   translateString: englishStringTranslator,
   templates: {
     ArrayFieldDescriptionTemplate: FakeTemplate,
+    ArrayFieldItemCollapseTemplate: FakeTemplate,
     ArrayFieldItemTemplate: FakeTemplate,
     ArrayFieldItemButtonsTemplate: FakeTemplate,
     ArrayFieldTemplate: FakeTemplate,
@@ -74,6 +75,7 @@ const registry: Registry = {
 
 const uiOptions: UIOptionsType = {
   ArrayFieldDescriptionTemplate: CustomTemplate,
+  ArrayFieldItemCollapseTemplate: CustomTemplate,
   ArrayFieldItemTemplate: CustomTemplate,
   ArrayFieldItemButtonsTemplate: CustomTemplate,
   ArrayFieldTemplate: CustomTemplate,

@@ -262,6 +262,8 @@ export default class AJV8Validator<
    * @param [uiSchema] - An optional uiSchema that is passed to `transformErrors` and `customValidate`
    * @param [getCustomValidateFormData] - Returns the `formData` to hand `customValidate`, with the form's
    *        defaults applied; left out, they are computed here with the default `allOf` merge
+   * @param [getFieldTitle] - Returns the title the form labels the field at a data path with, which `Form`
+   *        supplies; left out, the titles are read here, see `createFieldTitleLookup()`
    */
   validateFormData<T = unknown>(
     formData: T | undefined,
@@ -270,6 +272,7 @@ export default class AJV8Validator<
     transformErrors?: ErrorTransformer<T, S, F>,
     uiSchema?: UiSchema<T, S, F>,
     getCustomValidateFormData?: () => T,
+    getFieldTitle?: (path: string[]) => string | undefined,
   ): ValidationData<T> {
     const { result, validated } = this.validateAgainst(schema, formData);
     // A `schema` with an `$id` is validated against the schema Ajv holds under it, which is the root `isValid()` holds
@@ -289,6 +292,7 @@ export default class AJV8Validator<
       this.suppressDuplicateFiltering,
       getCustomValidateFormData,
       validatedRoot?.schema,
+      getFieldTitle,
     );
   }
 

@@ -40,7 +40,7 @@ These types are defined in [`packages/utils/src/types.ts`](https://github.com/rj
 
 **`SchemaFieldPath`** — Used when navigating a JSON Schema subtree (for example with `getFromSchema` and `findFieldInSchema` on `SchemaUtilsType`, documented under [Validator-based utility functions](#validator-based-utility-functions)). It is `string | FieldPathList`: either a dotted path or an array of segments with the same rules as `FieldPathList` (`(string | number)[]`). A numeric segment denotes an array index or an object key that is numeric. `getFromSchema` skips only `undefined` or empty-string segments, so segment **`0`** is always honored (this avoids the bug from treating `0` as a falsy path unit).
 
-**`FormFieldState`** — What a form shows beyond its schema and data, which [`getUiRequiredErrorSchema()`](#getuirequirederrorschemat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) and [`omitExtraData()`](#omitextradatat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) read to walk the fields on screen, and [`getDefaultFormState()`](#getdefaultformstatet--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) reads, through its `fieldState` prop, to compute a field's defaults from the option it shows: `selectedOption(fieldPath, options, formData, discriminator?)` returns the index of the `anyOf`/`oneOf` option the field at `fieldPath` shows among its `options`, each retrieved for `formData` (an index past them says the field shows an option outside the list, as a custom field's own, so `getDefaultFormState()` folds no option into the field and `omitExtraData()` keeps its data as it is, while `getUiRequiredErrorSchema()` follows the listed option the data matches), `isExpanded(fieldPath)` whether the user expanded the collapsed `$ref` cycle there, and the optional `drawsControlsBesideOptions(fieldPath, schema, uiSchema, formData)` whether the object field there draws its Optional Data Controls beside its `anyOf`/`oneOf` options, keeping its selected option off screen until Add; without it, one whose uiSchema names no `ui:field` does when [`hasOwnContentBesideOptions()`](#hasowncontentbesideoptions) says so, and the optional `fallbackType(fieldPath, schema, uiSchema, formData, depth)` the type the fallback UI's type selector is on for the field there, so the field on screen is the one for that type, or `undefined` where the fallback UI doesn't render it; `depth` counts the type selectors at the path from 1 for the outermost, since an `anyOf`/`oneOf` option offering types of its own renders one below the field's, and the optional `rendersArrayWidget(fieldPath, schema, uiSchema, formData)` whether `ArrayField` renders the field there as one widget, whose `[]` `ui:required` turns down; without it, an array with `items` does where its schema is a multiple select or a files array, or its uiSchema names a widget and no field other than `ArrayField` or `SchemaField`. `Form` passes its own option selections, cycle expansions and fallback UI types, and answers where the controls are drawn and which arrays render as one widget from the field its registry renders.
+**`FormFieldState`** — What a form shows beyond its schema and data, which [`getUiRequiredErrorSchema()`](#getuirequirederrorschemat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) and [`omitExtraData()`](#omitextradatat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) read to walk the fields on screen, [`getDefaultFormState()`](#getdefaultformstatet--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) reads, through its `fieldState` prop, to compute a field's defaults from the option it shows, and [`createFieldTitleLookup()`](#createfieldtitlelookup) and `SchemaUtilsType`'s `getFieldTitleLookup()` read to title each error by the option its field shows: `selectedOption(fieldPath, options, formData, discriminator?)` returns the index of the `anyOf`/`oneOf` option the field at `fieldPath` shows among its `options`, each retrieved for `formData` (an index past them says the field shows an option outside the list, as a custom field's own, so `getDefaultFormState()` folds no option into the field and `omitExtraData()` keeps its data as it is, while `getUiRequiredErrorSchema()` and `createFieldTitleLookup()` follow the listed option the data matches), `isExpanded(fieldPath)` whether the user expanded the collapsed `$ref` cycle there, and the optional `drawsControlsBesideOptions(fieldPath, schema, uiSchema, formData)` whether the object field there draws its Optional Data Controls beside its `anyOf`/`oneOf` options, keeping its selected option off screen until Add; without it, one whose uiSchema names no `ui:field` does when [`hasOwnContentBesideOptions()`](#hasowncontentbesideoptions) says so, and the optional `fallbackType(fieldPath, schema, uiSchema, formData, depth)` the type the fallback UI's type selector is on for the field there, so the field on screen is the one for that type, or `undefined` where the fallback UI doesn't render it; `depth` counts the type selectors at the path from 1 for the outermost, since an `anyOf`/`oneOf` option offering types of its own renders one below the field's, and the optional `rendersArrayWidget(fieldPath, schema, uiSchema, formData)` whether `ArrayField` renders the field there as one widget, whose `[]` `ui:required` turns down; without it, an array with `items` does where its schema is a multiple select or a files array, or its uiSchema names a widget and no field other than `ArrayField` or `SchemaField`. `Form` passes its own option selections, cycle expansions and fallback UI types, and answers where the controls are drawn and which arrays render as one widget from the field its registry renders.
 
 **`ThemePresentation`**, **`PresentationDeclaration`** and **`FieldPresentation`** — A theme's record of which parts of a field (the label, description, errors and help) each of its components draws itself, rather than leaving them to the `FieldTemplate`. A `PresentationDeclaration` names the owner of each part, `'template'`, `'self'` or, for a field that renders a single widget, `'widget'`, `labelledBy`, whether a label the template draws reaches the control through its `for` or through the control's `aria-labelledby`, and `labelPlacement`, whether a label the component draws itself sits `'above'` or `'beside'` its control; a widget's is a `WidgetPresentationDeclaration`, which has no `'widget'` owner. A `ThemePresentation` holds them by registry key under `widgets` and `fields`, plus `default`, what every widget draws for a part the layer's own entry for it doesn't declare, custom and unregistered widgets included, which [mergeThemePresentation()](#mergethemepresentation) layers beneath the layer's own entry for every key, so it overrides the parts it declares in the layers beneath, even under a key one of them declares, and `fieldDefault`, what every field draws for a part its merged entry doesn't declare, custom fields included, and what a part a field leaves to its widget falls back to when it renders none; unlike `default`, it sits beneath the merged entries rather than each layer's own, so it can't override a part a lower layer declares under a key. The merged result is a `MergedThemePresentation`. Nothing is declared on a component itself: one given directly, as a `ui:field` or `ui:widget`, takes the declaration for the first key it is registered under that declares it, so a wrapper such as `memo()` can't lose it. [getPresentationDeclaration()](#getpresentationdeclaration) resolves a field's declaration and [resolveFieldPresentation()](#resolvefieldpresentation) builds its `FieldPresentation`, the plan of where each part is drawn, under which id, and the attributes its control carries, linked as `inherited` to the plan of the field above it that renders the same id.
 
@@ -361,9 +361,10 @@ Given a `formData` object, recursively creates a `FormValidation` error handling
 
 ### createFieldTitleLookup\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>() {#createfieldtitlelookup}
 
-Used by the validator packages to name the fields of the errors of one validation.
+Used by the validator packages, and by a form for them, to name the fields of the errors of one validation.
 Returns a function that returns the title the form labels the field at a data path with, as [`getFieldTitle()`](#getfieldtitle) reads it.
 Each field is retrieved, and its option picked, once, so the paths of errors that share an ancestor share its walk, and an `anyOf`/`oneOf` above many errors picks its option once rather than once per error.
+The `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns has it as `getFieldTitleLookup(formData, uiSchema, formContext, fieldState)`, which passes its own `context` and `rootSchema`, and whose result `Form` passes its validator as the last argument of `validateFormData()`.
 
 #### Parameters
 
@@ -371,6 +372,8 @@ Each field is retrieved, and its option picked, once, so the paths of errors tha
 - rootSchema: S - The form's root schema, or that root as `retrieveSchema()` resolved it for the data, which is read as the root itself, so the validator isn't handed a root of its own to check against
 - [formData]: T - The form's data, which picks the branches and options the form renders
 - [uiSchema]: UiSchema&lt;T, S, F> - The form's uiSchema
+- [formContext]: F - The form's `formContext`, which a function-form `uiSchema.items` is called with
+- [fieldState]: FormFieldState&lt;S> - The option each field of the form shows. Without it, or where the field shows an option outside its list, a field is read under the option its data matches best
 
 #### Returns
 
@@ -1326,15 +1329,10 @@ The schema and uiSchema are walked as the form renders the data, each level retr
 An item with no title of its own takes the one `ArrayField` hands it, the array's schema `title` and the item's position, as `Tags-1`.
 An extra key the form renders through `additionalProperties` or `patternProperties` is labelled by its key, so it has no title, nor has an item of an array labelled by its key alone, nor a root the form renders as an object or an array, whose title heads the form's fields rather than labelling one, nor a field behind a `$ref` `retrieveSchema()` can't resolve.
 A root the form renders as one field, such as a string, a number, a boolean, a multi-select or one select of whole objects, is labelled with its title like any other field.
-A validator calls it with a `context` of its own, so the title can differ from the label in the cases the form knows of and the validator doesn't:
-
-- a form's `customMergeAllOf`, where the title is read from the default `allOf` merge
-- the `anyOf`/`oneOf` option the user picked, since the option is found from the data alone, so data that matches two options equally, as data failing both can, is read under the first
-- a form's `additionalPropertiesWhenAbsent`, which option matching reads, so under `'allow'` data holding a key no option declares can be read under another option than the form shows
-- the `formContext`, which a function-form `items` is called without, so one that throws without it gives no title, and logs nothing, since the form reports one that throws in it
-- a form's `widgets`, which tell whether a root's type list is rendered by the type a `ui:widget` supports, so an error on such a root can be titled where the form shows a heading
-
-The validator packages name the fields of one validation's errors with [`createFieldTitleLookup()`](#createfieldtitlelookup), which reads them as this does.
+The title follows the `customMergeAllOf`, `additionalPropertiesWhenAbsent` and `widgets` of the `context`, reads an `anyOf`/`oneOf` field under the option its data matches best, the first of two it matches equally, and calls a function-form `items` with no `formContext`, so one that throws without it gives no title, and logs nothing, since the form reports one that throws in it.
+A validator called outside a form names its errors' fields this way with a `context` holding none of the form's settings, but for the `customMergeAllOf` a precompiled validator was created with.
+A `Form` hands its validator the titles read with its own settings, its `formContext` and the option each field shows, so an error's title is the label the form shows.
+Both read the fields of one validation's errors with [`createFieldTitleLookup()`](#createfieldtitlelookup), which reads them as this does.
 
 #### Parameters
 
@@ -1572,6 +1570,26 @@ A widget that draws its own label draws it under this id, so the label and the `
 #### Returns
 
 - string: The id of the field's label
+
+### getListedOptions\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+
+Reads the constant options of `base` and whether each is listed: whether `written`, resolved with that option as its value, still offers it.
+A select offers each option the branch its own value takes allows, rather than those of the branch the current value takes.
+It lists every option the validator accepts, except an object or array option a `const` holding an ajv `$data` reference names, which it reads as a literal constant.
+It reads only `const`, `enum`, `not`, an `anyOf`/`oneOf` of constants, a lone `$ref` and a `false` branch, so an option another keyword, such as `pattern` or `minLength`, or a `const` holding a `$data` reference rejects is still listed.
+Build `uiSchema` as core's select does, since `optionsList()` reads each option's entry by its position: resolve the field's uiSchema with [`resolveUiSchema()`](#resolveuischemat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype), order its option entries against `base` with [`renderedOptionsUiSchema()`](#renderedoptionsuischemat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype), then merge the `ui:definitions` entries of the options `resolveUiSchema()` didn't reach with [`mergeOptionDefinitions()`](#mergeoptiondefinitionst--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype).
+An option that isn't listed can still be the value the field holds, so keep offering the option of any value the field holds, as core's select does, so the user can see and change it.
+
+#### Parameters
+
+- written: S - The schema as written, before its conditions are resolved for any value
+- base: S - `written` resolved with no data, or without its `if`, which the options are read from
+- uiSchema: UiSchema&lt;T, S, F> - The uiSchema labelling the options, its entries ordered against `base`
+- schemaUtils: Pick&lt;SchemaUtilsType&lt;T, S, F>, 'getRootSchema' | 'retrieveSchema'> - The `SchemaUtils` that resolves `written` for each option's value
+
+#### Returns
+
+- \{ option: EnumOptionsType&lt;S>, listed: boolean }[] | undefined: Each option with whether it is listed, or `undefined` when `base` offers no constants
 
 ### getMatchingPatternProperties\<S extends StrictRJSFSchema = RJSFSchema>()
 
@@ -2913,12 +2931,13 @@ If `ui:enumOrder` is provided, the options will be reordered accordingly.
 
 If the schema has a `oneOf` or `anyOf` (`anyOf` wins when it has both, as it does in `isSelect()`), then the value is the list of either:
 
-- The `const` values from the schema if present, except for an option that declares the property a selector names. When the options aren't all constants and there is no selector, there is no list and `undefined` is returned
-- If the schema has a discriminator (or the uiSchema a `ui:optionsSchemaSelector`), the value of that property, read from every option when they aren't all constants, and otherwise from each constant option that declares it: its `default`, else its `const`, else the only entry of its `enum`
+- The `const` values from the schema when its options are all constants, including an option that declares the property a selector names. When the options aren't all constants and there is no selector, there is no list and `undefined` is returned
+- If the schema has a discriminator (or the uiSchema a `ui:optionsSchemaSelector`) and its options aren't all constants, the value of that property in each option: its `default`, else its `const`, else the only entry of its `enum`
 
-Options that are all constants are reordered by `ui:enumOrder` as `enum` values are, unless any of them is read through a discriminator or `ui:optionsSchemaSelector`.
+Options that are all constants are reordered by `ui:enumOrder` as `enum` values are, and leave out an option whose `const` is an ajv `$data` reference, unless any of them is read through a discriminator or `ui:optionsSchemaSelector`.
+An ajv `$data` `enum` lists nothing, so its `anyOf`/`oneOf` is read instead.
 
-An option is labelled with the first of its names. One with no name is labelled by `fallbackLabel`, or with its value (as JSON for an object or array) when there is no `fallbackLabel` or it returns `undefined`, where an option of a list of constants whose selector property has no value is labelled by its constant instead:
+An option is labelled with the first of its names. One with no name is labelled by `fallbackLabel`, or with its value (as JSON for an object or array) when there is no `fallbackLabel` or it returns `undefined`, where a constant option read through a selector is labelled with the value of its selector property instead, when that has one:
 
 - An `enum` value's name is its non-empty `ui:enumNames` entry in the `uiSchema`
 - A `oneOf`/`anyOf` option's name is the `ui:title` of its entry in `uiSchema.anyOf`/`uiSchema.oneOf`, then the `title` of its selector property when there is one, then its own `title`. An empty title is kept as the label
@@ -2927,7 +2946,7 @@ An option is labelled with the first of its names. One with no name is labelled 
 
 - schema: S - The schema from which to extract the options list
 - [uiSchema]: UiSchema&lt;T, S, F> - The optional uiSchema from which to get alternate labels for the options
-- [fallbackLabel]: (value: unknown) => string | undefined - Labels an option that has no name. It is called once for each such option, before `ui:enumOrder` drops any, and for no other option. It is called with the value the option is labelled with when it returns `undefined`: the option's value, or its constant where it is an option of a list of constants whose selector property has no value
+- [fallbackLabel]: (value: unknown) => string | undefined - Labels an option that has no name. It is called once for each such option, before `ui:enumOrder` drops any, and for no other option. It is called with the option's value
 
 #### Returns
 
@@ -3166,7 +3185,7 @@ An app that swaps schemas at runtime needs it for the same reason the playground
 
 Computes the widget name a field falls back to when no `ui:widget` is specified, along with the `enumOptions` (if any) that back a `select`-like fallback.
 The default is `select` when `schema` has enumerable options, the schema's `format` when a widget is registered for it under that name or as an alias of the type the schema resolves to, or `text` otherwise.
-A select's constants written as `$ref`s are listed from the retrieved schema, which holds them resolved.
+A select's constants written as `$ref`s are listed from the retrieved schema, which holds them resolved, and a selector property written as a `$ref` is retrieved, so the option is labelled by the `title` it names.
 
 #### Parameters
 
@@ -3924,6 +3943,21 @@ A label holding only a required field's `*` would name the control "star", so a 
 
 - boolean: True when the widget draws a label with text
 
+### withOptionSelectorSchema\<S extends StrictRJSFSchema = RJSFSchema>()
+
+Returns the `option` with its selector property read as [getOptionSelectorSchema()](#getoptionselectorschemas-extends-strictrjsfschema--rjsfschema) reads it, so a selector written as a `$ref` is retrieved.
+`optionsList()` has no root schema to retrieve one with, so an option passed through this first is labelled by the `title` its selector names.
+
+#### Parameters
+
+- option: S - The option, retrieved
+- selectorField: string - The name of the selector property
+- retrieve: (selector: S) => S - Retrieves a selector written as a `$ref`
+
+#### Returns
+
+- S: The option, with its selector retrieved, or the option itself where its selector is written in place or it declares none
+
 ### withoutFieldOptions\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the uiSchema an `anyOf`/`oneOf` option's fields read, given the one `selectOptionUiSchema()` or `getOptionUiSchema()` picked for it.
@@ -4070,7 +4104,7 @@ Deprecated, and kept through v7: call `getDefaultFormState()` on the `SchemaUtil
   - schema: S - The schema for which the default state is desired
   - [formData]: T | undefined - The current formData, if any, onto which to provide any missing defaults
   - [rootSchema]: S | undefined - The root schema, used to primarily to look up `$ref`s
-  - [includeUndefinedValues=false]: boolean | "excludeObjectChildren" - Optional flag, if true, cause undefined values to be added as defaults. If "excludeObjectChildren", cause undefined values for this object and pass `includeUndefinedValues` as false when computing defaults for any nested object properties.
+  - [includeUndefinedValues=false]: boolean | "excludeObjectChildren" - Optional flag, if true, cause undefined values to be added as defaults. If "excludeObjectChildren", cause undefined values for this object and pass `includeUndefinedValues` as false when computing defaults for any nested object properties. A key an object `const` doesn't name is left out even so, since the `const` rejects the object listing it as undefined.
   - [initialDefaultsGenerated]: boolean - Optional flag, indicates whether or not initial defaults have been generated
   - [uiSchema]: UiSchema&lt;T, S, F> - Optional uiSchema, used to apply `ui:emptyValue` and `ui:initialValue` as defaults
   - [uiSchemaDefinitions]: UiSchemaDefinitions&lt;S, F> - Optional `ui:definitions`, defaulting to `uiSchema['ui:definitions']`; pass it explicitly when `uiSchema` is a sub-uiSchema that doesn't carry the root's own `ui:definitions`

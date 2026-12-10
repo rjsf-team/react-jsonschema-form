@@ -7,7 +7,9 @@ import type {
   HTMLAttributes,
   MouseEvent,
   ReactElement,
+  ReactEventHandler,
   ReactNode,
+  RefCallback,
   SyntheticEvent,
 } from 'react';
 import type { JSONSchema7 } from 'json-schema';
@@ -278,7 +280,8 @@ export interface GetDefaultFormStateProps<
   rootSchema?: S;
   /** Optional flag, if true, cause undefined values to be added as defaults. If "excludeObjectChildren", cause
    * undefined values for this object and pass `includeUndefinedValues` as false when computing defaults for any nested
-   * object properties. Defaults to false.
+   * object properties. A key an object `const` doesn't name is left out even so, since the `const` rejects the object
+   * listing it as undefined. Defaults to false.
    */
   includeUndefinedValues?: boolean | 'excludeObjectChildren';
   /** Optional flag, indicates whether or not initial defaults have been generated */
@@ -682,6 +685,8 @@ export type DeclaredTemplatesType<
   ArrayFieldDescriptionTemplate: SlotComponent<ArrayFieldDescriptionProps<T, S, F>>;
   /** The template to use while rendering the buttons for an item in an array field */
   ArrayFieldItemButtonsTemplate: SlotComponent<ArrayFieldItemButtonsTemplateProps<T, S, F>>;
+  /** The template for expanding and collapsing an array item */
+  ArrayFieldItemCollapseTemplate: SlotComponent<ArrayFieldItemCollapseTemplateProps<T, S, F>>;
   /** The template to use while rendering an item in an array field */
   ArrayFieldItemTemplate: SlotComponent<ArrayFieldItemTemplateProps<T, S, F>>;
   /** The template to use while rendering the title for an array field */
@@ -1618,6 +1623,30 @@ export interface ArrayFieldItemButtonProps {
   remove?: { title: string };
 }
 
+/** Props for the control that expands and collapses an array item's fields. */
+export type ArrayFieldItemCollapseTemplateProps<
+  T = unknown,
+  S extends StrictRJSFSchema = RJSFSchema,
+  F extends FormContextType = FormContextType,
+> = RJSFBaseProps<T, S, F> & {
+  /** The id of the item field */
+  id: string;
+  /** The item's name to display on the control */
+  label: string;
+  /** The item's fields, which stay mounted while collapsed */
+  children: ReactNode;
+  /** Whether the fields are visible */
+  expanded: boolean;
+  /** Request that the fields be shown or hidden */
+  onExpandedChange: (expanded: boolean) => void;
+  /** Spread these props on the element containing the control and fields so validation can open the item */
+  rootProps: {
+    className: string;
+    ref: RefCallback<HTMLElement>;
+    onInvalidCapture: ReactEventHandler<HTMLElement>;
+  };
+};
+
 /** The properties used to render the ArrayFieldItemTemplate */
 export type ArrayFieldItemTemplateProps<
   T = unknown,
@@ -1632,6 +1661,8 @@ export type ArrayFieldItemTemplateProps<
   className: string;
   /** Whether the array item's buttons are disabled, by the array's lock or the item's own; its inputs can stay enabled, under an item's `ui:disabled: false` */
   disabled?: boolean;
+  /** Whether the item shows an expand/collapse control above its fields */
+  hasDisclosure?: boolean;
   /** A boolean value stating whether the array item has a toolbar */
   hasToolbar: boolean;
   /** A number stating the index the array item occurs in `items` */
@@ -1649,10 +1680,13 @@ export type ArrayFieldItemTemplateProps<
    * draws itself where its declaration places it `labelPlacement: 'above'`, for which that template is handed
    * `displayLabel: false`. Under the fallback UI with a choice of types, the item's first control is the type selector,
    * whose label names the type, so a label sits above it whatever the item's title, unless `ui:label` is false or
-   * the item is hidden, which hides the selector with it. Used to assist buttons placement
+   * the item is hidden, which hides the selector with it. False when `hasDisclosure` is set so the buttons align with
+   * the summary. The field can still show its label inside the expanded item.
    */
   displayLabel?: boolean;
-  /** A boolean flag indicating whether there is a description for the field, used to assist buttons placement */
+  /** Whether to leave room for the field's description when positioning the buttons. False when `hasDisclosure` is set, even
+   * when the expanded item contains a description.
+   */
   hasDescription?: boolean;
 };
 
@@ -2181,9 +2215,9 @@ type UIOptionsDeclaredType<
      * discriminator
      */
     optionsSchemaSelector?: string;
-    /** On an array field, the property of each item's form data whose value names that item in the titles of its
-     * buttons, such as `Remove report.pdf`. A dotted path, such as `'file.name'`, reads a nested property, and `'.'`
-     * names each item by its own value, for an array of strings or numbers. Items whose value there isn't a non-empty
+    /** On an array field, the property of each item's form data whose value names that item in its disclosure summary
+     * and the titles of its buttons, such as `Remove report.pdf`. A dotted path, such as `'file.name'`, reads a nested
+     * property, and `'.'` names each item by its own value, for an array of strings or numbers. Items whose value there isn't a non-empty
      * string or a number keep the default titles. Items that share a name are numbered in the order they were added,
      * such as `Remove report.pdf (1)` and `Remove report.pdf (2)`, so while the items change through the field a number
      * stays with its item and a copy takes the next one. Remounting the field or replacing its data from outside can
@@ -2191,6 +2225,12 @@ type UIOptionsDeclaredType<
      * is ignored, and only `'.'` names items by their own value
      */
     itemLabel?: string;
+    /** On an array field, let users expand or collapse each item's fields. Defaults to false. */
+    showCollapseButton?: boolean;
+    /** Start existing and newly added items closed when `showCollapseButton` is enabled, unless the item already has
+     * errors to show. Defaults to false.
+     */
+    autoCollapse?: boolean;
     /** Flag, if set to `true`, will hide the default error display for the given field AND all of its child fields in the
      * hierarchy
      */
@@ -2634,6 +2674,12 @@ export interface ValidatorType<S extends StrictRJSFSchema = RJSFSchema, F extend
    *        so an implementation that computes the defaults itself never makes the caller compute them too. Left out,
    *        the validator computes them with whatever it knows of the form's settings, which for most implementations is
    *        nothing: the default `allOf` merge and no `defaultFormStateBehavior`
+   * @param [getFieldTitle] - Returns the title the form labels the field at a data path with, such as
+   *        `['arr', '0', 'name']`, or `undefined` for a field it labels with none, which names an error's field in its
+   *        `message`, `title` and `stack`. `Form` supplies it, from `SchemaUtilsType.getFieldTitleLookup()`, so the
+   *        titles follow the `customMergeAllOf`, `additionalPropertiesWhenAbsent`, `widgets` and `formContext` it was
+   *        given and the option each field shows. Left out, the validator reads them with `createFieldTitleLookup()`,
+   *        knowing none of those but the `customMergeAllOf` a precompiled validator was created with
    */
   validateFormData<T = unknown>(
     formData: T | undefined,
@@ -2642,6 +2688,7 @@ export interface ValidatorType<S extends StrictRJSFSchema = RJSFSchema, F extend
     transformErrors?: ErrorTransformer<T, S, F>,
     uiSchema?: UiSchema<T, S, F>,
     getCustomValidateFormData?: () => T,
+    getFieldTitle?: (path: string[]) => string | undefined,
   ): ValidationData<T>;
   /** Validates data against a schema, returning true if the data is valid, or
    * false otherwise. If the schema is invalid, then this function will return
@@ -2783,7 +2830,8 @@ export interface SchemaUtilsType<
    * @param [formData] - The current formData, if any, onto which to provide any missing defaults
    * @param [includeUndefinedValues=false] - Optional flag, if true, cause undefined values to be added as defaults.
    *          If "excludeObjectChildren", cause undefined values for this object and pass `includeUndefinedValues` as
-   *          false when computing defaults for any nested object properties.
+   *          false when computing defaults for any nested object properties. A key an object `const` doesn't name is
+   *          left out even so, since the `const` rejects the object listing it as undefined.
    * @param initialDefaultsGenerated - Indicates whether or not initial defaults have been generated
    * @param [uiSchema] - Optional uiSchema, used to apply `ui:emptyValue` and `ui:initialValue` as defaults
    * @param [uiSchemaDefinitions] - Optional `ui:definitions`, applied at every `$ref`-resolved node the same way
@@ -2939,6 +2987,24 @@ export interface SchemaUtilsType<
     formContext?: F,
     fieldState?: FormFieldState<S>,
   ): ErrorSchema<T>;
+  /** Returns a function returning the title the form labels the field at a data path with, which names the errors of
+   * one validation, see `createFieldTitleLookup()`. A form hands it to its validator, which reads the titles with a
+   * `SchemaContext` of its own otherwise, see `ValidatorType.validateFormData()`.
+   *
+   * @param [formData] - The data the form shows, which picks the branches and options the form renders
+   * @param [uiSchema] - The form's uiSchema
+   * @param [formContext] - The form's `formContext`, passed to the function form of `uiSchema.items`
+   * @param [fieldState] - The option each field shows. Without it, or where the field shows an option outside its
+   *        list, a field is read under the option its data matches best
+   * @returns - A function returning the title of the field at a data path, such as `['arr', '0', 'name']`, or
+   *          `undefined` when the form labels it with none or renders no field at the path
+   */
+  getFieldTitleLookup(
+    formData?: T,
+    uiSchema?: UiSchema<T, S, F>,
+    formContext?: F,
+    fieldState?: FormFieldState<S>,
+  ): (path: string[]) => string | undefined;
   /** Sanitize the `data` associated with the `oldSchema` so it is considered appropriate for the `newSchema`. If the
    * new schema does not contain any properties, then `undefined` is returned to clear an object. Due to the
    * nature of schemas, this sanitization happens recursively for nested objects of data. Also, any properties in the

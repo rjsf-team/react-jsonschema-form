@@ -3,10 +3,8 @@ import {
   JSON_SCHEMA_TYPES,
   ADDITIONAL_PROPERTY_FLAG,
   ANY_OF_KEY,
-  deepEquals,
   enumOptionsIsSelected,
   fieldPathEndsWithIndex,
-  getByPath,
   getDescribedControlAttributes,
   getSchemaType,
   getSelectFieldType,
@@ -25,7 +23,6 @@ import {
   ITEMS_KEY,
   mergeOptionDefinitions,
   ONE_OF_KEY,
-  optionsList,
   renderedOptionsUiSchema,
   resolveUiSchema,
   resolveDefaultWidget,
@@ -49,7 +46,6 @@ import type {
   PartPresentation,
   Registry,
   RJSFSchema,
-  SchemaUtilsType,
   StrictRJSFSchema,
   UiSchema,
   UIOptionsType,
@@ -132,8 +128,7 @@ export const ARRAY_MODE_DEFAULT_WIDGETS: Readonly<Record<'multiSelect' | 'files'
 };
 
 /** Gets the widget `StringField`, and `NumberField` through it, renders a string with: the field's own `ui:widget`, or
- * the default `resolveDefaultWidget()` picks for the schema, along with the `enumOptions` it computed on the way, each
- * valued by its constant, see `constantValued()`
+ * the default `resolveDefaultWidget()` picks for the schema, along with the `enumOptions` it computed on the way
  *
  * @param schema - The schema of the field
  * @param uiSchema - The uiSchema of the field
@@ -158,157 +153,7 @@ export function resolveStringFieldWidget<
     registry.widgets,
   );
   const { widget = defaultWidget } = uiOptions;
-  return { widget, enumOptions: constantValued<S>(enumOptions) };
-}
-
-/** Values each option of a select by its own constant, which is what the select stores. `optionsList()` values a
- * constant declaring the property a discriminator or `ui:optionsSchemaSelector` names by that property instead, which
- * the schema doesn't accept as the field's value
- *
- * @param options - The options `optionsList()` read
- * @returns - The options, each valued by its constant, or `undefined` when there is no list or one isn't a constant
- */
-export function constantValued<S extends StrictRJSFSchema = RJSFSchema>(options: EnumOptionsType<S>[] | undefined) {
-  // A list a selector reads can hold an option that isn't a constant, which `toConstant()` throws for
-  return isConstantOptionList<S>(options?.flatMap(({ schema }) => schema ?? []))
-    ? options?.map((option) => (option.schema ? { ...option, value: toConstant<S>(option.schema) } : option))
-    : undefined;
-}
-
-/** Reads the constant options of `base` and whether each is listed: whether `written`
- * resolved with that option as its value still offers it, so a select offers each option the branch its own value takes
- * allows, rather than those of the branch the current value takes
- *
- * @param written - The schema as written, before its conditions are resolved for any value
- * @param base - `written` resolved with no data, or without its `if`, which the options are read from
- * @param uiSchema - The uiSchema labelling the options, its entries ordered against `base`
- * @param schemaUtils - The `SchemaUtils` that resolves `written` for each option's value
- * @returns - Each option with whether it is listed, or `undefined` when `base` offers no constants
- */
-export function listedOptionsOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
-  written: S,
-  base: S,
-  uiSchema: UiSchema<T, S, F>,
-  schemaUtils: SchemaUtilsType<T, S, F>,
-): { option: EnumOptionsType<S>; listed: boolean }[] | undefined {
-  // Constants taking the same branch share their resolved schema, whose lists are read once for all of them
-  const valuesListed = new Map<S, Set<unknown>[]>();
-  const rootSchema = schemaUtils.getRootSchema();
-  // A `$ref` below a nested `$id`, or an `ajv-draft-04` `id`, resolves against it, which a lookup on the root can't
-  // follow. A keyword holding values holds no schema, so an `$id` in a value changes nothing; under a keyword naming
-  // its schemas, the keys are names, so one named like such a keyword is still read
-  const nestedId = (node: unknown, ofNames = false): boolean =>
-    typeof node === 'object' &&
-    node !== null &&
-    Object.entries(node).some(
-      ([key, child]) =>
-        (ofNames || !['const', 'default', 'enum', 'examples'].includes(key)) &&
-        ((isObject(child) && (typeof child.$id === 'string' || typeof child.id === 'string')) ||
-          nestedId(
-            child,
-            !ofNames &&
-              ['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas', 'dependencies'].includes(
-                key,
-              ),
-          )),
-    );
-  // Walked the first time a `$ref` is followed, so a form with none pays nothing
-  const walked: { followsRefs?: boolean } = {};
-  // A local pointer, as written; one percent-encoded, or not local, names no definition
-  const definitionOf = (ref: unknown) => {
-    if (typeof ref !== 'string' || !ref.startsWith('#/') || ref.includes('%')) {
-      return undefined;
-    }
-    walked.followsRefs ??= !nestedId(rootSchema);
-    return walked.followsRefs
-      ? getByPath(
-          rootSchema,
-          ref
-            .slice(2)
-            .split('/')
-            .map((token) => token.replaceAll('~1', '/').replaceAll('~0', '~')),
-        )
-      : undefined;
-  };
-  // A lone `$ref` is read as its definition is written, since `retrieveSchema()` merges an `allOf` or a `$ref`'s
-  // siblings where the validator applies each. `followed` ends a definition holding a `$ref` to itself, the `$ref`
-  // left as it is
-  const alone = (held: unknown, followed = new Set<unknown>()): unknown => {
-    let inner = held;
-    while (isObject(inner) && Object.keys(inner).length === 1 && '$ref' in inner && !followed.has(inner.$ref)) {
-      followed.add(inner.$ref);
-      inner = definitionOf(inner.$ref);
-    }
-    return inner;
-  };
-  // A schema with a `not` of its own keeps it in `base`, so one whose empty field resolves to none skips the walk a
-  // `$ref` costs
-  const writtenOwn = base.not === undefined ? undefined : alone(written);
-  // `retrieveSchema()` joins two valid `not`s as an `anyOf`, which `names()` reads below. Separately, a `false`
-  // branch resolves to the empty `not`; the schema's own `not` is read apart, so `written` is resolved without it
-  const ownNot: unknown = isObject(writtenOwn) ? writtenOwn.not : undefined;
-  const branched = ownNot === undefined ? written : { ...(writtenOwn as S), not: undefined };
-  // `retrieveSchema()` leaves a branch's options as written, so a lone `$ref` among them is read as its definition
-  const defined = (list: unknown) =>
-    Array.isArray(list)
-      ? list.map((each: unknown) => {
-          const definition = alone(each);
-          return isObject(definition) ? definition : each;
-        })
-      : list;
-  return constantValued<S>(optionsList<T, S, F>(base, uiSchema))?.map((option) => {
-    const { value } = option;
-    // A value that isn't an object is found by `has()` or `includes()`, so only an object is compared deeply
-    const holds = (values: Iterable<unknown>) =>
-      typeof value === 'object' && [...values].some((each) => deepEquals(each, value));
-    const resolved = schemaUtils.retrieveSchema(branched, value as T);
-    let lists = valuesListed.get(resolved);
-    if (!lists) {
-      // A branch can narrow an `anyOf` with a `oneOf`, which `optionsList()` reads only the first of, so each is read
-      // without the other, and an `enum`, which it reads before either, alone. A branch that leaves no list of constants
-      // to read, such as one adding an `anyOf` that isn't of constants, rules no option out
-      const read: S[] = [
-        ...(resolved.enum ? [resolved] : []),
-        { ...resolved, enum: undefined, oneOf: undefined, anyOf: defined(resolved.anyOf) },
-        { ...resolved, enum: undefined, anyOf: undefined, oneOf: defined(resolved.oneOf) },
-      ];
-      lists = read.flatMap((only) => {
-        const values = constantValued<S>(optionsList<T, S, F>(only, uiSchema))?.map((each) => each.value);
-        return values ? [new Set(values)] : [];
-      });
-      valuesListed.set(resolved, lists);
-    }
-    // Whether the schema a `not` holds accepts the value, read where it only names values: by `const`, by `enum`,
-    // or by an `anyOf` of such, which is what two `not`s join as. A `$ref` alone is read as its definition is
-    // written; a definition holding an `allOf` or a `$ref` beside other keywords, or a `$ref` naming none, names no
-    // value. `followed` spans the `anyOf`s too, so a definition holding a `$ref` to itself names no value
-    const names = (held: unknown, followed = new Set<unknown>()): boolean => {
-      const inner = alone(held, followed);
-      if (!isObject(inner)) {
-        return inner === true;
-      }
-      const named = inner as S;
-      return Object.keys(named).every((key) => {
-        if (key === 'const') {
-          return deepEquals(named.const, value);
-        }
-        const list = named[key as 'enum' | 'anyOf'];
-        return (
-          Array.isArray(list) &&
-          (key === 'enum'
-            ? (list as unknown[]).includes(value) || holds(list)
-            : key === 'anyOf' && list.some((each) => names(each, followed)))
-        );
-      });
-    };
-    // A branch also rules a value out without a list: `false`, which resolves to a `not` of `{}`, another `const`,
-    // or a `not` naming the value. One rejecting it by any other keyword, such as `minLength`, still offers it, and
-    // so does a `not` holding any other keyword, which the value has to meet as well to be rejected
-    const rejected =
-      (resolved.const !== undefined && !deepEquals(resolved.const, value)) || names(ownNot) || names(resolved.not);
-    const listed = !rejected && lists.every((values) => values.has(value) || holds(values));
-    return { option, listed };
-  });
+  return { widget, enumOptions };
 }
 
 /** `uiSchema` resolved for `written`, its option entries ordered against the options of `base` and the `ui:definitions`
@@ -337,7 +182,7 @@ export function orderedOptionsUiSchema<T, S extends StrictRJSFSchema, F extends 
   );
 }
 
-/** The options `listedOptionsOf()` lists, with the option of each value the field holds or has held kept, so a held
+/** The options `getListedOptions()` lists, with the option of each value the field holds or has held kept, so a held
  * value its schema doesn't list can be seen and changed, and once changed the options after it don't move up, the next
  * one into the place that has the focus
  *

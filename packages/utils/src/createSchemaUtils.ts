@@ -1,5 +1,6 @@
 import { allowsAdditionalProperties, readsAbsentAsAllowed } from './additionalPropertiesUtils.ts';
 import canExpand from './canExpand.ts';
+import createFieldTitleLookup from './createFieldTitleLookup.ts';
 import deepEquals from './deepEquals.ts';
 import logOnce from './logOnce.ts';
 import replaceEqualDeep from './replaceEqualDeep.ts';
@@ -221,7 +222,8 @@ class SchemaUtils<
    * @param [formData] - The current formData, if any, onto which to provide any missing defaults
    * @param [includeUndefinedValues=false] - Optional flag, if true, cause undefined values to be added as defaults.
    *          If "excludeObjectChildren", pass `includeUndefinedValues` as false when computing defaults for any nested
-   *          object properties.
+   *          object properties. A key an object `const` doesn't name is left out even so, since the `const` rejects the
+   *          object listing it as undefined.
    * @param initialDefaultsGenerated - Indicates whether or not initial defaults have been generated
    * @param [uiSchema] - Optional uiSchema, used to apply `ui:emptyValue` and `ui:initialValue` as defaults
    * @param [uiSchemaDefinitions] - Optional `ui:definitions`, applied at every `$ref`-resolved node the same way
@@ -433,6 +435,19 @@ class SchemaUtils<
       this.lastRetrievedSchemas.set(cacheKey, new Map([[slot, result]]));
     }
     return result;
+  }
+
+  /** Returns a function returning the title the form labels the field at a data path with, see
+   * `createFieldTitleLookup()`
+   *
+   * @param [formData] - The data the form shows, which picks the branches and options the form renders
+   * @param [uiSchema] - The form's uiSchema
+   * @param [formContext] - The form's `formContext`, passed to the function form of `uiSchema.items`
+   * @param [fieldState] - The option each field shows
+   * @returns - A function returning the title of the field at a data path
+   */
+  getFieldTitleLookup(formData?: T, uiSchema?: UiSchema<T, S, F>, formContext?: F, fieldState?: FormFieldState<S>) {
+    return createFieldTitleLookup<T, S, F>(this.context, this.rootSchema, formData, uiSchema, formContext, fieldState);
   }
 
   /** Returns an `ErrorSchema` holding a required error for every field marked `ui:required: true` (via

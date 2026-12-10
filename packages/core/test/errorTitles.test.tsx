@@ -1,7 +1,16 @@
-import type { RJSFSchema, RJSFValidationError, UiSchema } from '@rjsf/utils';
+import type { RJSFSchema, RJSFValidationError, UiSchema, ValidatorType } from '@rjsf/utils';
+import { customizeValidator } from '@rjsf/validator-ajv8';
+import { act } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
-import { createFormComponent, submitForm } from './testUtils.tsx';
+import {
+  createFormComponent,
+  createFormRef,
+  elementOf,
+  errorListMessages,
+  handleOf,
+  submitForm,
+} from './testUtils.tsx';
 import type { NoValFormProps } from './testUtils.tsx';
 
 const user = userEvent.setup();
@@ -17,9 +26,9 @@ function renderedLabel(node: Element, id: string): string {
 }
 
 /** Renders the form, submits it and returns the errors it hands `onError` */
-async function submittedErrors(props: Omit<NoValFormProps, 'onError'>) {
+async function submittedErrors(props: Omit<NoValFormProps, 'onError'>, validator?: ValidatorType) {
   const onError = vi.fn<(errors: RJSFValidationError[]) => void>();
-  const { node } = createFormComponent({ ...props, onError });
+  const { node } = createFormComponent({ ...props, onError }, validator);
   await submitForm(node, user);
   expect(onError).toHaveBeenCalledTimes(1);
   return { node, errors: onError.mock.lastCall?.[0] ?? [] };
@@ -287,4 +296,183 @@ describe("an error on the root is titled by the root's label where the form rend
       expect(errors.map((error) => error.title)).toEqual(errors.map(() => ''));
     },
   );
+});
+
+describe('an error is titled by what only the form knows of its field', () => {
+  const option = (title: string, name: string): RJSFSchema => ({
+    title,
+    type: 'object',
+    properties: { n: { type: 'string', title: name, minLength: 5 } },
+    required: ['n'],
+  });
+
+  it('takes the label of the option the user picked where the data matches another as well', async () => {
+    const onError = vi.fn<(errors: RJSFValidationError[]) => void>();
+    const { node } = createFormComponent({
+      schema: { type: 'object', properties: { o: { oneOf: [option('A', 'Name A'), option('B', 'Name B')] } } },
+      noHtml5Validate: true,
+      onError,
+    });
+    await user.selectOptions(elementOf(node, '#root_o__oneof_select'), 'B');
+    await user.type(elementOf(node, '#root_o_n'), 'x');
+    await submitForm(node, user);
+    const errors = (onError.mock.lastCall?.[0] ?? []).filter((error) => error.property === '.o.n');
+    expect(errors).not.toEqual([]);
+    expect(renderedLabel(node, 'root_o_n')).toBe('Name B');
+    expect(errors.map((error) => error.title)).toEqual(errors.map(() => 'Name B'));
+    expect(errors.map((error) => error.stack)).toEqual(errors.map((error) => `'Name B' ${error.message}`));
+  });
+
+  it("takes the title the form's customMergeAllOf keeps", async () => {
+    const customMergeAllOf = (schema: RJSFSchema): RJSFSchema => {
+      const { allOf = [], ...rest } = schema;
+      return Object.assign({}, rest, ...allOf) as RJSFSchema;
+    };
+    const { node, errors } = await submittedErrors({
+      schema: field({ type: 'string', minLength: 5, allOf: [{ title: 'One' }, { title: 'Two' }] }),
+      initialFormData: { p: 'x' },
+      customMergeAllOf,
+      noHtml5Validate: true,
+    });
+    const named = errors.filter((error) => error.property === '.p');
+    expect(named).not.toEqual([]);
+    expect(renderedLabel(node, 'root_p')).toBe('Two');
+    expect(named.map((error) => error.title)).toEqual(named.map(() => 'Two'));
+  });
+
+  it('takes the ui:title a function items uiSchema reads off the formContext', async () => {
+    const { node, errors } = await submittedErrors({
+      schema: {
+        type: 'object',
+        properties: {
+          arr: { type: 'array', items: { type: 'object', properties: { name: { type: 'string', minLength: 3 } } } },
+        },
+      },
+      initialFormData: { arr: [{ name: 'x' }] },
+      formContext: { label: 'From context' },
+      uiSchema: {
+        arr: {
+          items: (_item: unknown, _index: number, formContext?: { label: string }) => ({
+            name: { 'ui:title': formContext?.label },
+          }),
+        },
+      },
+      noHtml5Validate: true,
+    });
+    const named = errors.filter((error) => error.property === '.arr.0.name');
+    expect(named).not.toEqual([]);
+    expect(renderedLabel(node, 'root_arr_0_name')).toBe('From context');
+    expect(named.map((error) => error.title)).toEqual(named.map(() => 'From context'));
+  });
+
+  it('takes no title for a root a widget the form registers under a built-in alias leaves an object', async () => {
+    const { node, errors } = await submittedErrors({
+      schema: { type: ['object', 'string'], title: 'Value', minLength: 3 },
+      initialFormData: 'x',
+      uiSchema: { 'ui:widget': 'textarea' },
+      widgets: { textarea: () => null },
+      noHtml5Validate: true,
+    });
+    const named = errors.filter((error) => error.property === '');
+    expect(named).not.toEqual([]);
+    expect(node.querySelector('label[for="root"]')).toBeNull();
+    expect(named.map((error) => error.title)).toEqual(named.map(() => ''));
+  });
+
+  it('takes the label of the option shown where additionalPropertiesWhenAbsent lets the options take any key', async () => {
+    const { node, errors } = await submittedErrors({
+      schema: {
+        type: 'object',
+        properties: {
+          o: {
+            oneOf: [
+              { title: 'A', type: 'object', properties: { n: { type: 'string', title: 'Name A', minLength: 5 } } },
+              {
+                title: 'B',
+                type: 'object',
+                properties: { n: { type: 'string', title: 'Name B', minLength: 5 }, z: { type: 'number' } },
+              },
+            ],
+          },
+        },
+      },
+      initialFormData: { o: { n: 'x', z: 1 } },
+      additionalPropertiesWhenAbsent: 'allow',
+      noHtml5Validate: true,
+    });
+    const named = errors.filter((error) => error.property === '.o.n');
+    expect(named).not.toEqual([]);
+    const label = renderedLabel(node, 'root_o_n');
+    expect(named.map((error) => error.title)).toEqual(named.map(() => label));
+  });
+
+  it('takes the ui:title a function items uiSchema reads off the data the form shows, not a copy the validator coerced', async () => {
+    const { node, errors } = await submittedErrors(
+      {
+        schema: {
+          type: 'object',
+          properties: {
+            arr: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: { count: { type: 'number' }, name: { type: 'string', minLength: 3 } },
+              },
+            },
+          },
+        },
+        initialFormData: { arr: [{ count: '1', name: 'x' }] },
+        uiSchema: {
+          arr: { items: (item: { count?: unknown }) => ({ name: { 'ui:title': `Name of a ${typeof item.count}` } }) },
+        },
+        noHtml5Validate: true,
+      },
+      customizeValidator({ ajvOptionsOverrides: { coerceTypes: true } }),
+    );
+    const named = errors.filter((error) => error.property === '.arr.0.name');
+    expect(named).not.toEqual([]);
+    expect(renderedLabel(node, 'root_arr_0_name')).toBe('Name of a string');
+    expect(named.map((error) => error.title)).toEqual(named.map(() => 'Name of a string'));
+  });
+});
+
+describe('an error is titled by the data the form shows where extra data is omitted from the copy it validates', () => {
+  const props: Omit<NoValFormProps, 'onError'> = {
+    schema: {
+      type: 'object',
+      properties: {
+        arr: { type: 'array', items: { type: 'object', properties: { name: { type: 'string', minLength: 3 } } } },
+      },
+    },
+    initialFormData: { arr: [{ name: 'x', label: 'From data' }] },
+    uiSchema: { arr: { items: (item?: { label?: string }) => ({ name: { 'ui:title': item?.label } }) } },
+    omitExtraData: true,
+    noHtml5Validate: true,
+  };
+  const expected = ["'From data' must NOT have fewer than 3 characters"];
+
+  it('on a submit', async () => {
+    const { node } = await submittedErrors(props);
+    expect(renderedLabel(node, 'root_arr_0_name')).toBe('From data');
+    expect(errorListMessages(node)).toEqual(expected);
+  });
+
+  it('on validateForm()', () => {
+    const ref = createFormRef();
+    const { node } = createFormComponent({ ...props, ref });
+    act(() => {
+      handleOf(ref).validateForm();
+    });
+    expect(renderedLabel(node, 'root_arr_0_name')).toBe('From data');
+    expect(errorListMessages(node)).toEqual(expected);
+  });
+
+  // The blur commits the omitted data, so the field is labelled without the extra key, and so is its error
+  it("on a blur with liveOmit: 'onBlur', by the data it commits", async () => {
+    const { node } = createFormComponent({ ...props, liveValidate: 'onBlur', liveOmit: 'onBlur' });
+    await user.click(elementOf(node, '#root_arr_0_name'));
+    await user.tab();
+    expect(renderedLabel(node, 'root_arr_0_name')).toBe('name');
+    expect(errorListMessages(node)).toEqual(['.arr.0.name must NOT have fewer than 3 characters']);
+  });
 });

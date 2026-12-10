@@ -6,6 +6,7 @@ uses: [typescript, ui-schema]
 schema: []
 affects: [code]
 related: [ui-schema-entries-are-unknown]
+codemod: ui-schema
 ---
 
 ## Detect

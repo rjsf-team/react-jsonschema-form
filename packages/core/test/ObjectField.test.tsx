@@ -1565,6 +1565,21 @@ describe('ObjectField', () => {
       expect(elementOf(node, '#root_b')).toHaveFocus();
     });
 
+    it('keeps a remounted array item collapsed when restoring focus after a rename', async () => {
+      const { node } = createFormComponent({
+        schema: { type: 'object', additionalProperties: { type: 'array', items: { type: 'string' } } },
+        uiSchema: { additionalProperties: { 'ui:options': { showCollapseButton: true, autoCollapse: true } } },
+        templates: { ObjectFieldTemplate: RowsKeyedByName },
+        initialFormData: { a: ['one'] },
+      });
+
+      await renameKey(node, 'a', 'b');
+
+      const item = elementOf(node, 'details', HTMLDetailsElement);
+      expect(item.open).toBe(false);
+      expect(elementOf(item, 'summary')).toHaveFocus();
+    });
+
     // The template draws no element carrying the object's id, so only its key input and its fields' controls are found
     it.each<[string, RJSFSchema, string]>([
       ['an input', { type: 'object', properties: { inner: { type: 'string' } } }, '#root_b_inner'],

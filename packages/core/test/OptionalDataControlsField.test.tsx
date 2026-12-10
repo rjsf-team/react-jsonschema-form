@@ -65,4 +65,15 @@ describe('OptionalDataControlsField', () => {
     const onChange = await clickAdd(schema, null);
     expect(onChange).toHaveBeenCalledWith(expected, toFieldPath('optional'));
   });
+
+  test("adding data to an object with a const stores the const's value, without listing a key it doesn't name as undefined (#6116)", async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      const: { k: 'a' },
+      properties: { k: { type: 'string' }, other: { type: 'string' } },
+    };
+    const onChange = await clickAdd(schema);
+    // `toHaveBeenCalledWith` would pass on an `other: undefined` a validator's `const` check rejects
+    expect(onChange.mock.lastCall?.[0]).toStrictEqual({ k: 'a' });
+  });
 });

@@ -6,6 +6,7 @@ import {
   getClosestMatchingOptionTest,
   getFirstMatchingOptionTest,
   getFromSchemaTest,
+  getListedOptionsParityTest,
   isFilesArrayTest,
   isMultiSelectTest,
   isSelectTest,
@@ -23,6 +24,7 @@ getDisplayLabelTest(testValidator);
 getClosestMatchingOptionTest(testValidator);
 getFirstMatchingOptionTest(testValidator);
 getFromSchemaTest(testValidator);
+getListedOptionsParityTest(testValidator);
 isFilesArrayTest(testValidator);
 isMultiSelectTest(testValidator);
 isSelectTest(testValidator);

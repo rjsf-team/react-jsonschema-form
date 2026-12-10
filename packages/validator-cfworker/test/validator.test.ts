@@ -498,3 +498,36 @@ describe('CFWorkerValidator', () => {
   nestedResourceTests(validatorFor);
   mergedResourceViewTests(validatorFor);
 });
+
+describe('validateFormData() and the titles its errors name their fields by', () => {
+  const schema: RJSFSchema = {
+    type: 'object',
+    properties: { foo: { type: 'string', title: 'Foo title', minLength: 3 } },
+  };
+
+  it('names an error by the title the caller reads for its field', () => {
+    const validator = customizeValidator();
+    // `Form` reads these with its own `SchemaUtils`, so they follow its settings and the option each field shows
+    const getFieldTitle = vi.fn((path: string[]) => `Form's ${path.join('.')}`);
+    const { errors } = validator.validateFormData(
+      { foo: 'x' },
+      schema,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      getFieldTitle,
+    );
+    // The engine reports the failing `properties` at the root beside the field's own error
+    const named = errors.filter(({ property }) => property === '.foo');
+    expect(named.map(({ title }) => title)).toEqual(["Form's foo"]);
+    expect(named.map(({ stack }) => stack.startsWith("'Form's foo' "))).toEqual([true]);
+    expect(getFieldTitle).toHaveBeenCalledWith(['foo']);
+  });
+
+  it('reads the title itself when the caller supplies none', () => {
+    const validator = customizeValidator();
+    const { errors } = validator.validateFormData({ foo: 'x' }, schema);
+    expect(errors.filter(({ property }) => property === '.foo').map(({ title }) => title)).toEqual(['Foo title']);
+  });
+});

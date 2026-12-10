@@ -20,6 +20,7 @@ export default function getTestValidator(options: CustomValidatorOptionsType): T
       transformErrors?: ErrorTransformer<T>,
       uiSchema?: UiSchema<T>,
       getCustomValidateFormData?: () => T,
+      getFieldTitle?: (path: string[]) => string | undefined,
     ): ValidationData<T> {
       return validator.validateFormData(
         formData,
@@ -28,6 +29,7 @@ export default function getTestValidator(options: CustomValidatorOptionsType): T
         transformErrors,
         uiSchema,
         getCustomValidateFormData,
+        getFieldTitle,
       );
     },
     isValid(schema: RJSFSchema, formData: unknown, rootSchema: RJSFSchema): boolean {
