@@ -1013,7 +1013,7 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             ['an else', otherwise],
             ['an anyOf option', (branch: RJSFSchema): RJSFSchema => ({ anyOf: [branch] })],
           ] as [string, Branched][])(
-            "fills a key only %s declares where the data holds a null field's value as undefined, as where it holds the null",
+            "leaves out a key only %s declares where the data holds a null field the const doesn't name as undefined, which takes no null fill, and fills it where the data holds the null (#6116)",
             (_name, branched) => {
               const schema: RJSFSchema = {
                 type: 'object',
@@ -1022,9 +1022,12 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
                   p: { type: 'object', const: { k: 'a' }, properties: { k, n: { type: 'null' } }, ...branched(adds) },
                 },
               };
-              const filled = { p: { k: 'a', n: null, other: 'O' } };
-              expect(fill(schema, undefined, { p: { k: 'a', n: undefined } })).toStrictEqual(filled);
-              expect(fill(schema, undefined, { p: { k: 'a', n: null } })).toStrictEqual(filled);
+              expect(fill(schema, undefined, { p: { k: 'a', n: undefined } })).toStrictEqual({
+                p: { k: 'a', n: undefined },
+              });
+              expect(fill(schema, undefined, { p: { k: 'a', n: null } })).toStrictEqual({
+                p: { k: 'a', n: null, other: 'O' },
+              });
             },
           );
           it("fills it where the object's ui:initialValue leaves an array item short of a key the const names", () => {
