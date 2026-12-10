@@ -692,6 +692,25 @@ describe('getFilledDefault() reads what the fill writes', () => {
     expect(readAt(descendantWins, root, path)).toBeUndefined();
   });
 
+  it.each<{ name: string; other: RJSFSchema }>([
+    { name: 'inline', other: { type: 'string', default: 'O' } },
+    { name: 'through a $ref', other: { $ref: '#/definitions/O' } },
+    { name: 'through an allOf', other: { allOf: [{ type: 'string', default: 'O' }] } },
+  ])("reads nothing for a key an object const doesn't name, $name, as the fill leaves it out (#6116)", ({ other }) => {
+    const root: RJSFSchema = {
+      definitions: { O: { type: 'string', default: 'O' } },
+      type: 'object',
+      properties: {
+        p: { type: 'object', const: { k: 'a' }, properties: { k: { type: 'string' }, other } },
+        q: { type: 'object', const: { p: { k: 'a' } }, properties: { p: { $ref: '#/properties/p' } } },
+      },
+    };
+    expect(filledAt(descendantWins, root, ['p'])).toEqual({ k: 'a' });
+    expect(readAt(descendantWins, root, ['p', 'other'])).toBeUndefined();
+    expect(filledAt(descendantWins, root, ['q', 'p'])).toEqual({ k: 'a' });
+    expect(readAt(descendantWins, root, ['q', 'p', 'other'])).toBeUndefined();
+  });
+
   it("reads nothing for a field an else's const fills, though the option it shows declares a default", () => {
     for (const fill of [{}, { isRequired: true }]) {
       for (const otherwise of [2, 3]) {

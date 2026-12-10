@@ -4091,7 +4091,7 @@ Deprecated, and kept through v7: call `getDefaultFormState()` on the `SchemaUtil
   - schema: S - The schema for which the default state is desired
   - [formData]: T | undefined - The current formData, if any, onto which to provide any missing defaults
   - [rootSchema]: S | undefined - The root schema, used to primarily to look up `$ref`s
-  - [includeUndefinedValues=false]: boolean | "excludeObjectChildren" - Optional flag, if true, cause undefined values to be added as defaults. If "excludeObjectChildren", cause undefined values for this object and pass `includeUndefinedValues` as false when computing defaults for any nested object properties.
+  - [includeUndefinedValues=false]: boolean | "excludeObjectChildren" - Optional flag, if true, cause undefined values to be added as defaults. If "excludeObjectChildren", cause undefined values for this object and pass `includeUndefinedValues` as false when computing defaults for any nested object properties. A key an object `const` doesn't name is left out even so, since the `const` rejects the object listing it as undefined.
   - [initialDefaultsGenerated]: boolean - Optional flag, indicates whether or not initial defaults have been generated
   - [uiSchema]: UiSchema&lt;T, S, F> - Optional uiSchema, used to apply `ui:emptyValue` and `ui:initialValue` as defaults
   - [uiSchemaDefinitions]: UiSchemaDefinitions&lt;S, F> - Optional `ui:definitions`, defaulting to `uiSchema['ui:definitions']`; pass it explicitly when `uiSchema` is a sub-uiSchema that doesn't carry the root's own `ui:definitions`

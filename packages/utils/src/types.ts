@@ -278,7 +278,8 @@ export interface GetDefaultFormStateProps<
   rootSchema?: S;
   /** Optional flag, if true, cause undefined values to be added as defaults. If "excludeObjectChildren", cause
    * undefined values for this object and pass `includeUndefinedValues` as false when computing defaults for any nested
-   * object properties. Defaults to false.
+   * object properties. A key an object `const` doesn't name is left out even so, since the `const` rejects the object
+   * listing it as undefined. Defaults to false.
    */
   includeUndefinedValues?: boolean | 'excludeObjectChildren';
   /** Optional flag, indicates whether or not initial defaults have been generated */
@@ -2790,7 +2791,8 @@ export interface SchemaUtilsType<
    * @param [formData] - The current formData, if any, onto which to provide any missing defaults
    * @param [includeUndefinedValues=false] - Optional flag, if true, cause undefined values to be added as defaults.
    *          If "excludeObjectChildren", cause undefined values for this object and pass `includeUndefinedValues` as
-   *          false when computing defaults for any nested object properties.
+   *          false when computing defaults for any nested object properties. A key an object `const` doesn't name is
+   *          left out even so, since the `const` rejects the object listing it as undefined.
    * @param initialDefaultsGenerated - Indicates whether or not initial defaults have been generated
    * @param [uiSchema] - Optional uiSchema, used to apply `ui:emptyValue` and `ui:initialValue` as defaults
    * @param [uiSchemaDefinitions] - Optional `ui:definitions`, applied at every `$ref`-resolved node the same way
