@@ -5,7 +5,7 @@ packages: ['@rjsf/core', '@rjsf/utils']
 uses: [form, form-props]
 schema: [defaults, enums]
 affects: [data]
-related: [optional-object-filled-only-by-const-starts-behind-add, all-of-const-takes-precedence-under-const-as-defaults-always]
+related: [optional-object-filled-only-by-const-starts-behind-add, all-of-const-takes-precedence-under-const-as-defaults-always, object-const-leaves-out-keys-it-doesnt-name]
 ---
 
 ## Detect
@@ -45,7 +45,7 @@ The value an ancestor's `const` gives a nested field also takes the place of the
 }
 ```
 
-A nested object with `anyOf` or `oneOf` starts in the option the `const`'s value matches, without the defaults of keys only that option declares. With this schema, the form started as `{ "o": { "kind": "x", "p": 1 } }` and now starts as `{ "o": { "kind": "y" } }`:
+A nested object with `anyOf` or `oneOf` starts in the option the `const`'s value matches, without the defaults of keys only that option declares, unless the object already differs from the `const` through its data or its `ui:initialValue`. With this schema, the form started as `{ "o": { "kind": "x", "p": 1 } }` and now starts as `{ "o": { "kind": "y" } }`:
 
 ```json
 {

@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/bootstrap3
 
-> Every v7 breaking change that applies to a user of `@rjsf/bootstrap3`: the entries for `@rjsf/bootstrap3` and for `*`, `@rjsf/core` and `@rjsf/utils`. 310 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/bootstrap3`: the entries for `@rjsf/bootstrap3` and for `*`, `@rjsf/core` and `@rjsf/utils`. 311 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -8999,13 +8999,63 @@ A native number input, through `ui:options.inputType: 'number'` or the `updown` 
 
 - Typing `-` into the field doesn't break your handler, and the field shows RJSF's type error until the value parses.
 
+### An object const leaves out the defaults of keys it doesn't name
+
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `form`, `form-props`, `utils-api`
+- schema: `defaults`, `enums`
+- affects: `data`
+- related: [object-const-wins-over-defaults-beneath-it](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/object-const-wins-over-defaults-beneath-it.md), [optional-object-filled-only-by-const-starts-behind-add](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/optional-object-filled-only-by-const-starts-behind-add.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/object-const-leaves-out-keys-it-doesnt-name.md
+
+A key an object `const` doesn't name used to start with its `default`, giving data the `const` rejects; it now starts without it unless the data or the object's `ui:initialValue` holds it. Pass the key's value in `formData` to start with it.
+
+#### Detect
+
+- In your schema, an object `const`, on the field or an ancestor, beside a key it doesn't name that has a `default`: a declared property's, an `allOf` entry's, an `additionalProperties` default, a `default` of the object itself or of an object between it and the `const`, or the `false`, empty object or `minItems` items the form fills in for a boolean, object or array key it requires.
+- In your tests or stored values, the starting data of such a form.
+- In your code, a call to `getDefaultFormState()` with `includeUndefinedValues` on such an object, for a key it doesn't name with or without a default.
+
+#### Change
+
+An object `const` is the object's whole value. A key it doesn't name used to start with its default all the same, so the form started with data the `const` rejects. Such a key now starts without it, whoever declares the key and wherever its default comes from. With this schema, the form started as `{ "p": { "k": "a", "other": "O" } }` and now starts as `{ "p": { "k": "a" } }`:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "p": {
+      "type": "object",
+      "const": { "k": "a" },
+      "properties": { "k": { "type": "string" }, "other": { "type": "string", "default": "O" } }
+    }
+  }
+}
+```
+
+A key the form data or the object's own `ui:initialValue` holds a value for is still kept. A `ui:initialValue` set on an ancestor of the object doesn't keep it; set it on the object itself. Where the object already differs from the `const` through those, the `const` rejects it either way, so its other keys start with their defaults as beside no `const`. That includes a key only an `anyOf`/`oneOf` option of the object declares, which 6.11.1 left out even then beside the object's own `const`.
+
+To start the form with the key's default, pass it in `formData`:
+
+```diff
+- <Form schema={schema} validator={validator} />
++ <Form schema={schema} validator={validator} formData={{ p: { k: 'a', other: 'O' } }} />
+```
+
+#### Verify
+
+- An object under a `const` starts with only the keys the `const` names, unless its data or its own `ui:initialValue` holds a value for others.
+- `constAsDefaults: 'never'` still turns the `const` off, so every key starts with its default.
+- A call to `getDefaultFormState()` with `includeUndefinedValues` no longer lists a key the `const` doesn't name, with or without a default, as `undefined`, which the `const` rejects as well.
+- Under the Optional Data Controls, an optional object whose only other value was the default of a key its `const` doesn't name now starts behind its Add button.
+
 ### An object const wins over the defaults beneath it
 
 - packages: `@rjsf/core`, `@rjsf/utils`
 - uses: `form`, `form-props`
 - schema: `defaults`, `enums`
 - affects: `data`
-- related: [optional-object-filled-only-by-const-starts-behind-add](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/optional-object-filled-only-by-const-starts-behind-add.md), [all-of-const-takes-precedence-under-const-as-defaults-always](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/all-of-const-takes-precedence-under-const-as-defaults-always.md)
+- related: [optional-object-filled-only-by-const-starts-behind-add](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/optional-object-filled-only-by-const-starts-behind-add.md), [all-of-const-takes-precedence-under-const-as-defaults-always](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/all-of-const-takes-precedence-under-const-as-defaults-always.md), [object-const-leaves-out-keys-it-doesnt-name](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/object-const-leaves-out-keys-it-doesnt-name.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/object-const-wins-over-defaults-beneath-it.md
 
 A key's own `default` used to win over an object `const` above it, starting the form with data the `const` rejects; the `const` now wins at any depth. Pass the key's value in `formData`, or set `constAsDefaults: 'never'`, to start with the default.
@@ -9047,7 +9097,7 @@ The value an ancestor's `const` gives a nested field also takes the place of the
 }
 ```
 
-A nested object with `anyOf` or `oneOf` starts in the option the `const`'s value matches, without the defaults of keys only that option declares. With this schema, the form started as `{ "o": { "kind": "x", "p": 1 } }` and now starts as `{ "o": { "kind": "y" } }`:
+A nested object with `anyOf` or `oneOf` starts in the option the `const`'s value matches, without the defaults of keys only that option declares, unless the object already differs from the `const` through its data or its `ui:initialValue`. With this schema, the form started as `{ "o": { "kind": "x", "p": 1 } }` and now starts as `{ "o": { "kind": "y" } }`:
 
 ```json
 {
@@ -9635,7 +9685,7 @@ The object now starts behind its Add button and stays out of the form data, as a
 #### Verify
 
 - The form starts with the object filled again.
-- Anything else that gives the object a value still opens it: a `default` of its own or of one of its properties, a default its parent hands it, or a `ui:initialValue`.
+- Anything else that gives the object a value still opens it: a `default` of its own or of one of its properties, or a default its parent hands it, for a key the `const` names, or a `ui:initialValue`.
 
 ### A property declared beside anyOf or oneOf and in an option is read from beside them
 
