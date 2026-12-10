@@ -105,12 +105,12 @@ export function transformSource(
       importsRjsf: rjsf,
       theme,
       report: (entry) => {
-        const { line: given = 0, node, ...rest } = entry as typeof entry & { line?: number; node?: unknown };
+        const { line: given = 0, node, warns, ...rest } = entry as typeof entry & { line?: number; node?: unknown };
         let line = node === undefined ? given : sourceLine(rangeOf(node)[0]);
         if (node === undefined && steps.length > 0 && line > 0) {
           line = sourceLine(lineStart(line));
         }
-        const warning = rest.status === 'fixed' ? undefined : WARNINGS[rest.slug];
+        const warning = warns && rest.status !== 'fixed' ? WARNINGS[rest.slug] : undefined;
         entries.push({ transform: name, file, line, ...rest, ...(warning && { warning }) });
       },
     });

@@ -274,6 +274,61 @@ describe('run()', () => {
       });
     });
 
+    it('names a warning only where the flagged code is what it watches', () => {
+      write(
+        'src/App.tsx',
+        [
+          "import { shouldRender, removeOptionalEmptyObjects, retrieveSchema, createSchemaUtils } from '@rjsf/utils';",
+          'export const a = [shouldRender, removeOptionalEmptyObjects];',
+          'export const c = retrieveSchema(getValidator(), {});',
+          'export const d = createSchemaUtils(validator, {}).doesSchemaUtilsDiffer(validator, {});',
+          'export const e = { computeSkipPopulate: (v: unknown) => !!v };',
+          "export const uiSchema = { 'ui:globalOptions': { myOwnKey: true } };",
+        ].join('\n'),
+      );
+      const { entries, runtimeCheck } = run({ paths: ['src'], cwd, dry: true });
+      expect(entries.filter(({ warning }) => warning).map(({ line, warning }) => [line, warning])).toEqual([
+        [4, ['create-schema-utils-validator-arg']],
+      ]);
+      expect(entries.length).toBeGreaterThan(1);
+      expect(runtimeCheck?.ids).toEqual(['create-schema-utils-validator-arg']);
+    });
+
+    it('names the antd span warning only where a span may be over 12', () => {
+      write(
+        'src/App.tsx',
+        "import Form from '@rjsf/antd';\nexport const uiSchema = { 'ui:layoutGrid': { 'ui:row': [" +
+          "{ 'ui:col': { span: 8, children: ['a'] } }, { 'ui:col': { span: 24, children: ['b'] } }, " +
+          "{ 'ui:col': { span: width, children: ['c'] } }] } };\n",
+      );
+      const { entries } = run({ paths: ['src'], cwd, dry: true, theme: 'antd' });
+      expect(entries.map(({ slug, note, warning }) => [slug, note?.split(';')[0], warning])).toEqual([
+        ['antd-grid-span-counts-twelfths', 'a `span` now counts twelfths of a row', undefined],
+        [
+          'antd-grid-span-counts-twelfths',
+          'a `span` now counts twelfths of a row, so halve this one written for antd’s 24 columns',
+          ['antd-span-twelfths'],
+        ],
+        ['antd-grid-span-counts-twelfths', 'a `span` now counts twelfths of a row', ['antd-span-twelfths']],
+      ]);
+    });
+
+    it('names the ui:rootFieldId warning only on a uiSchema with no field key above it', () => {
+      write(
+        'src/App.tsx',
+        "import Form from '@rjsf/core';\nexport const uiSchema = { 'ui:rootFieldId': 'a', " +
+          "address: { 'ui:rootFieldId': 'b' } };\nexport const props = { uiSchema: { 'ui:rootFieldId': 'c' } };\n",
+      );
+      const { entries } = run({ paths: ['src'], cwd, dry: true });
+      expect(
+        entries.filter(({ slug }) => slug === 'ui-root-field-id-removed').map(({ line, warning }) => [line, warning]),
+      ).toEqual([
+        [2, ['ui-root-field-id-removed']],
+        [2, undefined],
+        [3, ['ui-root-field-id-removed']],
+      ]);
+    });
+
     it('is left out where no flag has a warning', () => {
       write('src/App.tsx', V6);
       expect(run({ paths: ['src'], cwd, dry: true })).not.toHaveProperty('runtimeCheck');
