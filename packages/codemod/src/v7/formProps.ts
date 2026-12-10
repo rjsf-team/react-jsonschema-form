@@ -3,14 +3,14 @@ import type { ASTNode, ASTPath, JSCodeshift, JSXAttribute, JSXOpeningElement } f
 import { keyOf, nameOf } from './ast.ts';
 import { DIRECTIVE } from './edits.ts';
 import { classMap, themedFormState } from './formFactories.ts';
-import { HANDLE, formRefs } from './formRefs.ts';
+import { formRefs } from './formRefs.ts';
 import { isFormElement } from './forms.ts';
 import type { Transform, TransformContext } from './types.ts';
 
 const LIVE = 'live-validate-live-omit-booleans-removed';
 const EXTRA_ERRORS = 'extra-errors-block-submit-by-default';
-const UPDATE_STRATEGY = 'experimental-component-update-strategy-removed';
-const REMOVE_EMPTY = 'remove-empty-optional-objects-removed';
+export const UPDATE_STRATEGY = 'experimental-component-update-strategy-removed';
+export const REMOVE_EMPTY = 'remove-empty-optional-objects-removed';
 
 /** Props v7's `Form` no longer reads, which are flagged on a component that may be a `Form` and can't be traced to one */
 const REMOVED_PROPS: Record<string, string> = {
@@ -37,17 +37,6 @@ const DROPPED_PROPS: Record<string, [slug: string, note?: string]> = {
     REMOVE_EMPTY,
     '`omitExtraData` now prunes empty optional objects, but also drops data the schema doesn’t describe',
   ],
-};
-
-/** Exports v7 removed, by package, which are flagged where they are imported */
-const REMOVED_EXPORTS: Record<string, Record<string, string>> = {
-  '@rjsf/utils': {
-    shouldRender: UPDATE_STRATEGY,
-    shallowEquals: UPDATE_STRATEGY,
-    ComponentUpdateStrategy: UPDATE_STRATEGY,
-    removeOptionalEmptyObjects: REMOVE_EMPTY,
-  },
-  '@rjsf/core': { FormState: HANDLE },
 };
 
 /** The `colSpan` keys of `@rjsf/antd`'s `formContext` that name a type, which v7 now looks up after a widget's */
@@ -319,35 +308,6 @@ export const formProps: Transform = {
           }
         }
       }
-    });
-    // Matched by package, so a file that only re-exports from @rjsf is in scope too
-    const flagRemoved = (source: unknown, name: string, line: number | undefined) => {
-      const removed =
-        typeof source === 'string' && Object.hasOwn(REMOVED_EXPORTS, source) ? REMOVED_EXPORTS[source] : {};
-      if (Object.hasOwn(removed, name)) {
-        report({
-          slug: removed[name],
-          status: 'flagged',
-          line,
-          note: `\`${name}\` was removed from ${String(source)}`,
-        });
-      }
-    };
-    root.find(j.ImportSpecifier).forEach(({ node, parent }) => {
-      flagRemoved(parent.node.source?.value, nameOf(node.imported) ?? '', node.loc?.start.line);
-    });
-    root.find(j.ExportSpecifier).forEach(({ node, parent }) => {
-      flagRemoved(parent.node.source?.value, nameOf(node.local) ?? '', node.loc?.start.line);
-    });
-    root.find(j.ImportNamespaceSpecifier).forEach(({ node, parent }) => {
-      const source: unknown = parent.node.source?.value;
-      const namespace = { name: nameOf(node.local) };
-      root.find(j.MemberExpression, { object: namespace, computed: false }).forEach(({ node: member }) => {
-        flagRemoved(source, nameOf(member.property as { name?: unknown }) ?? '', member.loc?.start.line);
-      });
-      root.find(j.TSQualifiedName, { left: namespace }).forEach(({ node: qualified }) => {
-        flagRemoved(source, nameOf(qualified.right as { name?: unknown }) ?? '', qualified.loc?.start.line);
-      });
     });
     if (!importsRjsf) {
       return;

@@ -131,6 +131,7 @@
   "error-schema-array-items-keyed-by-index",
   "errors-named-by-the-label-their-field-shows",
   "esm-only-packages",
+  "every-rjsf-package-moves-to-7-together",
   "expand-cycle-reveals-one-level-per-click",
   "experimental-component-update-strategy-removed",
   "experimental-prefix-dropped",
