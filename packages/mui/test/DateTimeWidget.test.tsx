@@ -1,5 +1,6 @@
 import { createRef, useState } from 'react';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
+import { AdapterDateFnsJalali } from '@mui/x-date-pickers/AdapterDateFnsJalali';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { DateTimeWidget as CoreDateTimeWidget } from '@rjsf/core';
@@ -8,7 +9,7 @@ import { DateTimeWidget } from '@rjsf/mui/date-pickers';
 import { englishStringTranslator, TranslatableString } from '@rjsf/utils';
 import type { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { Locale } from 'date-fns';
 
@@ -35,7 +36,7 @@ function AcceptingParent({
   onFocus,
   translateString,
 }: {
-  dateAdapter?: typeof AdapterDayjs | typeof AdapterDateFns;
+  dateAdapter?: typeof AdapterDayjs | typeof AdapterDateFns | typeof AdapterDateFnsJalali;
   initialValue?: string;
   revision?: number;
   onChange?: FormProps<{ departure: string }>['onChange'];
@@ -93,7 +94,8 @@ describe('opt-in DateTimeWidget', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it.each(['datetime-local', 'text'])('honors an explicit %s input without a provider', (inputType) => {
+  it.each(['datetime-local', 'text'])('honors an explicit %s input without a provider', async (inputType) => {
+    const user = userEvent.setup();
     const onChange = vi.fn();
     const { container } = render(
       <Form
@@ -108,13 +110,16 @@ describe('opt-in DateTimeWidget', () => {
     const input = container.querySelector(`input[type="${inputType}"]`)!;
     expect(input).not.toHaveValue('');
     expect(screen.queryByRole('button', { name: /choose date/i })).not.toBeInTheDocument();
-    fireEvent.change(input, { target: { value: '2026-04-17T09:30' } });
+    await user.click(input);
+    await user.keyboard('{Control>}a{/Control}');
+    await user.paste('2026-04-17T09:30');
     expect(onChange.mock.lastCall?.[0].formData.departure).toBe(new Date('2026-04-17T09:30').toISOString());
-    fireEvent.change(input, { target: { value: '' } });
+    await user.clear(input);
     expect(onChange.mock.lastCall?.[0].formData.departure).toBeUndefined();
   });
 
-  it('preserves the core iso-date-time wall clock without a provider', () => {
+  it('preserves the core iso-date-time wall clock without a provider', async () => {
+    const user = userEvent.setup();
     const onChange = vi.fn();
     const { container } = render(
       <Form
@@ -127,7 +132,9 @@ describe('opt-in DateTimeWidget', () => {
     );
     const input = container.querySelector('input[type="datetime-local"]')!;
     expect(input).toHaveValue('2026-04-15T23:20:30.125');
-    fireEvent.change(input, { target: { value: '2026-04-17T09:30' } });
+    await user.click(input);
+    await user.keyboard('{Control>}a{/Control}');
+    await user.paste('2026-04-17T09:30');
     expect(onChange.mock.lastCall?.[0].formData).toBe('2026-04-17T09:30:00');
   });
 
@@ -145,6 +152,21 @@ describe('opt-in DateTimeWidget', () => {
     );
     expect(screen.getByRole('button', { name: /choose date/i })).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: /minutes/i })).toHaveTextContent('20');
+  });
+
+  describe('Jalali date-times', () => {
+    pinTimeZone('UTC');
+
+    it('displays and edits a Jalali date while saving a Gregorian UTC instant', async () => {
+      const user = userEvent.setup();
+      render(<AcceptingParent dateAdapter={AdapterDateFnsJalali} initialValue='2024-04-03T12:00:30.125Z' />);
+      const day = screen.getByRole('spinbutton', { name: /^day$/i });
+      expect(day).toHaveTextContent('15');
+      expect(screen.getByRole('spinbutton', { name: /year/i })).toHaveTextContent('1403');
+      await user.click(day);
+      await user.keyboard('16');
+      expect(screen.getByRole('status', { name: 'Saved departure' })).toHaveTextContent('2024-04-04T12:00:30.125Z');
+    });
   });
 
   describe.each([

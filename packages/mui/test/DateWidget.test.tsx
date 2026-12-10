@@ -1,5 +1,6 @@
 import { createRef, useState } from 'react';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
+import { AdapterDateFnsJalali } from '@mui/x-date-pickers/AdapterDateFnsJalali';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import type { FormProps, FormRef } from '@rjsf/core';
@@ -7,12 +8,18 @@ import { DateWidget } from '@rjsf/mui/date-pickers';
 import { englishStringTranslator, TranslatableString } from '@rjsf/utils';
 import type { RJSFSchema, WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { Locale } from 'date-fns';
+import dayjs from 'dayjs';
+import timezone from 'dayjs/plugin/timezone.js';
+import utc from 'dayjs/plugin/utc.js';
 
 import pinTimeZone from '../../../testing/pinTimeZone.ts';
 import Form, { generateWidgets } from '../src/index.ts';
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
 
 const schema: RJSFSchema = {
   type: 'object',
@@ -40,7 +47,7 @@ function AcceptingParent({
   transformChange,
   translateString,
 }: {
-  dateAdapter?: typeof AdapterDayjs | typeof AdapterDateFns;
+  dateAdapter?: typeof AdapterDayjs | typeof AdapterDateFns | typeof AdapterDateFnsJalali;
   revision?: number;
   initialDate?: string;
   uiSchema?: FormProps['uiSchema'];
@@ -249,16 +256,80 @@ describe('opt-in DateWidget', () => {
     });
   });
 
+  describe.each(['America/Los_Angeles', 'Pacific/Auckland'])('Dayjs default timezone %s', (timeZone) => {
+    pinTimeZone('UTC');
+    beforeEach(() => dayjs.tz.setDefault(timeZone));
+    afterEach(() => dayjs.tz.setDefault());
+
+    it('keeps the adapter calendar date when the application timezone differs from the host', async () => {
+      const user = userEvent.setup();
+      render(<AcceptingParent />);
+      const day = screen.getByRole('spinbutton', { name: /^day$/i });
+      expect(day).toHaveTextContent('15');
+      await user.click(day);
+      await user.keyboard('16');
+      expect(screen.getByRole('status', { name: 'Saved departure' })).toHaveTextContent('2026-04-16');
+    });
+
+    it('saves the adapter calendar date from an initially empty field', async () => {
+      const user = userEvent.setup();
+      render(<AcceptingParent initialDate='' />);
+      await user.click(screen.getByRole('spinbutton', { name: /^day$/i }));
+      await user.keyboard('{Control>}a{/Control}');
+      await user.paste('04/16/2026');
+      expect(screen.getByRole('status', { name: 'Saved departure' })).toHaveTextContent('2026-04-16');
+    });
+  });
+
+  describe.each(['America/Los_Angeles', 'Pacific/Auckland'])('Jalali dates in %s', (timeZone) => {
+    pinTimeZone(timeZone);
+
+    it('displays and edits a Jalali date while saving the Gregorian calendar date', async () => {
+      const user = userEvent.setup();
+      render(<AcceptingParent dateAdapter={AdapterDateFnsJalali} initialDate='2024-04-03' />);
+      const day = screen.getByRole('spinbutton', { name: /^day$/i });
+      expect(day).toHaveTextContent('15');
+      expect(screen.getByRole('spinbutton', { name: /year/i })).toHaveTextContent('1403');
+      await user.click(day);
+      await user.keyboard('16');
+      expect(screen.getByRole('status', { name: 'Saved departure' })).toHaveTextContent('2024-04-04');
+    });
+  });
+
+  describe('a time zone name Intl rejects', () => {
+    pinTimeZone('UTC');
+
+    it('reads and saves the date through the adapter instead', async () => {
+      const user = userEvent.setup();
+      const NativeDateTimeFormat = Intl.DateTimeFormat;
+      function rejectGregorianZone(locales?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) {
+        if (options?.calendar === 'gregory') {
+          throw new RangeError('Invalid time zone specified: UTC+7');
+        }
+        return new NativeDateTimeFormat(locales, options);
+      }
+      vi.stubGlobal('Intl', Object.assign(Object.create(Intl) as typeof Intl, { DateTimeFormat: rejectGregorianZone }));
+      render(<AcceptingParent />);
+      const day = screen.getByRole('spinbutton', { name: /^day$/i });
+      expect(day).toHaveTextContent('15');
+      await user.click(day);
+      await user.keyboard('16');
+      expect(screen.getByRole('status', { name: 'Saved departure' })).toHaveTextContent('2026-04-16');
+    });
+  });
+
   it.each([
     ['Dayjs', AdapterDayjs],
     ['date-fns', AdapterDateFns],
+    ['date-fns-jalali', AdapterDateFnsJalali],
   ] as const)('does not silently normalize an impossible saved date through %s', (_name, dateAdapter) => {
     render(<AcceptingParent dateAdapter={dateAdapter} initialDate='2026-04-31' />);
     expect(screen.getByRole('spinbutton', { name: /day/i })).toHaveTextContent('DD');
     expect(screen.getByRole('status', { name: 'Saved departure' })).toHaveTextContent('2026-04-31');
   });
 
-  it.each(['date', 'text'])('honors an explicit %s input without a LocalizationProvider', (inputType) => {
+  it.each(['date', 'text'])('honors an explicit %s input without a LocalizationProvider', async (inputType) => {
+    const user = userEvent.setup();
     const onChange = vi.fn();
     const { container } = render(
       <Form
@@ -273,7 +344,9 @@ describe('opt-in DateWidget', () => {
     const input = container.querySelector(`input[type="${inputType}"]`)!;
     expect(input).toHaveValue('2026-04-15');
     expect(screen.queryByRole('button', { name: /choose date/i })).not.toBeInTheDocument();
-    fireEvent.change(input, { target: { value: '2026-04-16' } });
+    await user.click(input);
+    await user.keyboard('{Control>}a{/Control}');
+    await user.paste('2026-04-16');
     expect(onChange.mock.lastCall?.[0].formData.departure).toBe('2026-04-16');
   });
 

@@ -232,6 +232,7 @@
   "mui-ignores-form-controlled-props-in-ui-options-mui",
   "mui-part-ids-renamed",
   "mui-requires-material-9",
+  "mui-requires-x-date-pickers-9-15",
   "mui-slider-group-title-and-error-ids",
   "named-custom-field-applies-once-per-data-path",
   "nested-key-keeps-its-own-title-under-a-branch-pattern",

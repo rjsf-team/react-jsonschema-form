@@ -56,6 +56,7 @@ describe.each(['date', 'date-time'] as const)('mobile date picker interactions: 
       transformChange,
       onChange,
       onBlur,
+      uiSchema,
       scenario,
       session = 0,
       initialData: initialFormData = initialData,
@@ -64,6 +65,7 @@ describe.each(['date', 'date-time'] as const)('mobile date picker interactions: 
       transformChange?: FormProps<Data>['transformChange'];
       onChange?: FormProps<Data>['onChange'];
       onBlur?: FormProps<Data>['onBlur'];
+      uiSchema?: FormProps<Data>['uiSchema'];
       scenario?: 'transform-view' | 'reset-in-change';
       session?: number;
       initialData?: Data;
@@ -78,6 +80,7 @@ describe.each(['date', 'date-time'] as const)('mobile date picker interactions: 
             validator={validator}
             formData={formData}
             widgets={widgets}
+            uiSchema={uiSchema}
             transformChange={
               scenario === 'transform-view'
                 ? (next) => (next?.departure === picked ? { departure: resetValue } : next)
@@ -103,6 +106,40 @@ describe.each(['date', 'date-time'] as const)('mobile date picker interactions: 
       expect(dialog).toHaveClass('MuiDialog-paper');
       return dialog;
     }
+
+    describe.each([
+      [undefined, ''],
+      [undefined, null],
+      ['', undefined],
+    ] as const)('saved empty value %s with emptyValue %s', (initialValue, emptyValue) => {
+      it.each(['Cancel', 'Backspace'])('does not publish an untouched empty field on %s', async (action) => {
+        const user = userEvent.setup();
+        const formRef = createRef<FormRef<Data>>();
+        const onChange = vi.fn();
+        render(
+          <Parent
+            formRef={formRef}
+            initialData={{ departure: initialValue }}
+            uiSchema={{ departure: { 'ui:emptyValue': emptyValue } }}
+            onChange={onChange}
+          />,
+        );
+        const before = formRef.current!.getFormData();
+        if (action === 'Cancel') {
+          const dialog = await openPicker(user);
+          await user.click(within(dialog).getByRole('button', { name: /cancel/i }));
+          await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        } else {
+          const day = screen.getByRole('spinbutton', { name: /^day$/i });
+          await user.click(day);
+          expect(day).toHaveFocus();
+          await user.keyboard('{Backspace}');
+          expect(day).toHaveTextContent('DD');
+        }
+        expect(formRef.current!.getFormData()).toEqual(before);
+        expect(onChange).not.toHaveBeenCalled();
+      });
+    });
 
     it('restores the saved value after a partial deletion and mobile cancellation', async () => {
       const user = userEvent.setup();

@@ -12,6 +12,7 @@ import {
   hasWidgetErrors,
   labelValue,
   templateMarksRequired,
+  toInputValue,
   TranslatableString,
   widgetDrawsLabel,
 } from '@rjsf/utils';
@@ -89,6 +90,8 @@ function DateTimePickerWidget<
 
   return (
     <div ref={boundaryRef} onFocus={handleFocus} onBlur={handleBlur}>
+      {/* Submit the saved value instead of MUI's formatted section text */}
+      <input type='hidden' name={htmlName || id} value={toInputValue(value)} disabled={disabled} />
       <SavedPickerValueContext.Provider value={acceptedValue}>
         <DateTimePicker
           slots={{ actionBar: SavedValueActionBar }}
@@ -98,7 +101,6 @@ function DateTimePickerWidget<
           onOpen={handleOpen}
           onCancel={handleCancel}
           label={labelValue(label || undefined, hideLabel, undefined)}
-          name={htmlName || id}
           disabled={disabled}
           readOnly={readonly}
           autoFocus={autofocus}

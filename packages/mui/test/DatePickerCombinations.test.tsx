@@ -29,10 +29,12 @@ function Parent({
   formRef,
   uiSchema,
   onBlur,
+  nameGenerator,
 }: {
   formRef: React.RefObject<FormRef<Data> | null>;
   uiSchema?: FormProps<Data>['uiSchema'];
   onBlur?: FormProps<Data>['onBlur'];
+  nameGenerator?: FormProps<Data>['nameGenerator'];
 }) {
   const [formData, setFormData] = useState(initial);
   return (
@@ -41,6 +43,7 @@ function Parent({
         ref={formRef}
         schema={schema}
         uiSchema={uiSchema}
+        nameGenerator={nameGenerator}
         onBlur={onBlur}
         validator={validator}
         widgets={widgets}
@@ -113,6 +116,33 @@ describe('date picker combinations', () => {
     await user.click(within(screen.getByRole('group', { name: 'Day' })).getByRole('button', { name: /clear/i }));
     await user.click(within(screen.getByRole('group', { name: 'Time' })).getByRole('button', { name: /clear/i }));
     expect(formRef.current!.getFormData()).toEqual({ day: emptyValue, time: emptyValue });
+  });
+
+  it.each([false, true])('submits stored values once with custom names: %s', async (customNames) => {
+    const user = userEvent.setup();
+    const formRef = createRef<FormRef<Data>>();
+    const { container } = render(
+      <Parent formRef={formRef} nameGenerator={customNames ? (path) => path.join('.') : undefined} />,
+    );
+    const form = container.querySelector('form')!;
+    const dayName = customNames ? 'day' : 'root_day';
+    const timeName = customNames ? 'time' : 'root_time';
+    expect(new FormData(form).getAll(dayName)).toEqual([initial.day]);
+    expect(new FormData(form).getAll(timeName)).toEqual([initial.time]);
+    await user.click(within(screen.getByRole('group', { name: 'Day' })).getByRole('spinbutton', { name: /^day$/i }));
+    await user.keyboard('{Delete}');
+    expect(new FormData(form).getAll(dayName)).toEqual([initial.day]);
+    await user.click(within(screen.getByRole('group', { name: 'Time' })).getByRole('button', { name: /clear/i }));
+    expect(new FormData(form).getAll(timeName)).toEqual(['']);
+  });
+
+  it.each(['disabled', 'readonly'] as const)('preserves native submission rules for %s fields', (kind) => {
+    const formRef = createRef<FormRef<Data>>();
+    const uiSchema = { day: { [`ui:${kind}`]: true }, time: { [`ui:${kind}`]: true } };
+    const { container } = render(<Parent formRef={formRef} uiSchema={uiSchema} />);
+    const data = new FormData(container.querySelector('form')!);
+    expect(data.getAll('root_day')).toEqual(kind === 'disabled' ? [] : [initial.day]);
+    expect(data.getAll('root_time')).toEqual(kind === 'disabled' ? [] : [initial.time]);
   });
 
   it('does not report a queued blur after the Form is unmounted', async () => {

@@ -47,6 +47,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 ## @rjsf/mui
 
 - Add `DateWidget` and `DateTimeWidget` built on MUI X date pickers, at the opt-in [`@rjsf/mui/date-pickers`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/themes/mui/date-pickers/) subpath, with `@mui/x-date-pickers` `^9.15.0` as an optional peer dependency ([#6136](https://github.com/rjsf-team/react-jsonschema-form/pull/6136), [#4447](https://github.com/rjsf-team/react-jsonschema-form/issues/4447))
+- **BREAKING CHANGE:** Change `@rjsf/mui` to need `@mui/x-date-pickers` `^9.15.0` as an optional peer dependency, which an installed copy must satisfy even in apps that only import `@rjsf/mui`. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mui-requires-x-date-pickers-9-15) ([#6136](https://github.com/rjsf-team/react-jsonschema-form/pull/6136))
 
 ## @rjsf/utils
 

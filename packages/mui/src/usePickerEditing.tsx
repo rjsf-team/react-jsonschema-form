@@ -48,6 +48,10 @@ interface PickerEditing {
   handleCancel: () => void;
 }
 
+function isEmptyValue(value: unknown) {
+  return value == null || value === '';
+}
+
 /**
  * Coordinates the picker draft, the Form value, and MUI's Cancel baseline: drafts stay local,
  * valid edits go to the Form, and independent Form updates become Cancel's baseline
@@ -87,7 +91,7 @@ export default function usePickerEditing({
     checkedEdit.current = editing;
     const sections = fieldRef.current?.getSections();
     if (editing.pickerValue === null && sections?.length && sections.every((section) => section.value === '')) {
-      if (value !== emptyValue) {
+      if (!isEmptyValue(value) && value !== emptyValue) {
         onChange(emptyValue);
       }
     }
@@ -137,8 +141,8 @@ export default function usePickerEditing({
     }
     const { savedValue, pickerValue } = cancelFallback.current;
     setEditing((previous) => ({ ...previous, pickerValue, checkClear: false }));
-    const restoredValue = savedValue == null || savedValue === '' ? emptyValue : savedValue;
-    if (value !== restoredValue) {
+    const restoredValue = isEmptyValue(savedValue) ? emptyValue : savedValue;
+    if (value !== restoredValue && !(isEmptyValue(value) && isEmptyValue(savedValue))) {
       onChange(restoredValue);
     }
   };

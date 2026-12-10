@@ -8,15 +8,17 @@ They're opt-in: `@rjsf/mui` keeps its native date inputs until you register them
 The widgets need `@mui/x-date-pickers` 9.15 or a later 9.x version, and a date library that MUI X has an adapter for, such as `dayjs`:
 
 ```bash
-npm install @mui/x-date-pickers dayjs
+npm install @mui/x-date-pickers@^9.15.0 dayjs
 ```
 
-`@mui/x-date-pickers` is an optional peer dependency of `@rjsf/mui`, so an app that doesn't import `@rjsf/mui/date-pickers` doesn't need it.
+`@mui/x-date-pickers` is an optional peer dependency of `@rjsf/mui`, so an app that doesn't import `@rjsf/mui/date-pickers` doesn't need to install it.
+If the app already has it installed, it must be 9.15 or a later 9.x version, even when the app only imports `@rjsf/mui`.
+See [the installed picker dependency upgrade](../../../migration-guides/v7/mui-requires-x-date-pickers-9-15.md).
 
 ## Usage
 
 Wrap the form in MUI X's `LocalizationProvider` and pass the widgets through the `widgets` prop.
-The app chooses the adapter and the locale once, for the whole form:
+The app chooses an adapter supported by [MUI X's field components](https://mui.com/x/react-date-pickers/calendar-systems/) and the locale once, for the whole form:
 
 ```tsx
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
@@ -49,9 +51,11 @@ Fields with `format: 'date'` render `DateWidget` and fields with `format: 'date-
 
 ## Stored values
 
-`DateWidget` stores a `YYYY-MM-DD` string and `DateTimeWidget` stores a UTC ISO string, the same values the default widgets store.
+`DateWidget` stores a Gregorian `YYYY-MM-DD` string and `DateTimeWidget` stores a UTC ISO string, including when the adapter displays a different calendar.
 While a typed date is incomplete or invalid, the form keeps the field's last saved value.
-Clearing the field, with the picker's clear button or by deleting every section, stores its `ui:emptyValue`, `undefined` by default.
+Clearing a saved value, with the picker's clear button or by deleting every section, stores its `ui:emptyValue`, `undefined` by default.
+Cancel or Backspace on an already empty field leaves its saved `undefined`, `null` or empty string unchanged.
+Native `FormData` submissions read the saved value under the field's generated HTML name, or its `id` when no name is generated.
 
 ## Supported range
 

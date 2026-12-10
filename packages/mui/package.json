@@ -50,6 +50,7 @@
     "@rjsf/utils": "workspace:^",
     "@rjsf/validator-ajv8": "workspace:^",
     "date-fns": "4.4.0",
+    "date-fns-jalali": "4.4.0-2",
     "dayjs": "1.11.23"
   },
   "publishConfig": {

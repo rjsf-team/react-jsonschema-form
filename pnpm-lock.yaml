@@ -562,7 +562,7 @@ importers:
         version: 9.6.0(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
       '@mui/x-date-pickers':
         specifier: 9.19.0
-        version: 9.19.0(de8497ccb578d1fda09267cf3bca7c39)
+        version: 9.19.0(e9676c6bb37e3241cc80d2473d6f066b)
       '@rjsf/core':
         specifier: workspace:^
         version: link:../core
@@ -578,6 +578,9 @@ importers:
       date-fns:
         specifier: 4.4.0
         version: 4.4.0
+      date-fns-jalali:
+        specifier: 4.4.0-2
+        version: 4.4.0-2
       dayjs:
         specifier: 1.11.23
         version: 1.11.23
@@ -610,7 +613,7 @@ importers:
         version: 9.6.0(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
       '@mui/x-date-pickers':
         specifier: ^9.19.0
-        version: 9.19.0(de8497ccb578d1fda09267cf3bca7c39)
+        version: 9.19.0(e9676c6bb37e3241cc80d2473d6f066b)
       '@rjsf/antd':
         specifier: workspace:^
         version: link:../antd
@@ -7150,6 +7153,9 @@ packages:
   data-urls@8.0.0:
     resolution: {integrity: sha512-JQUCCK+/CAGbGGx618PlFZMXH81Jtj7t73CHv9dd/zVWvxgGT2zLFRjnKb+Ng46GIwcy+f7f88qd4duqllK+WQ==}
     engines: {node: ^22.14.0 || >=24.0.0}
+
+  date-fns-jalali@4.4.0-2:
+    resolution: {integrity: sha512-Sa4SdWRe1K/A/Ja8RC+kHIYQSSerMfIpLOFg7T5rK8uLQWa2DP+UhKMs+rdzLSonIWGYeist750E/5ut+oJURA==}
 
   date-fns@4.4.0:
     resolution: {integrity: sha512-+1UMbeh68lH1SegH83CGWwpb6OHHbpSgr3+s5Eww5M4CAgswBpoWS0AjTOfEJ33HiYKz1hdj/KTFprzXHmq/6w==}
@@ -15666,7 +15672,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.3
 
-  '@mui/x-date-pickers@9.19.0(de8497ccb578d1fda09267cf3bca7c39)':
+  '@mui/x-date-pickers@9.19.0(e9676c6bb37e3241cc80d2473d6f066b)':
     dependencies:
       '@babel/runtime': 8.1.4
       '@mui/material': 9.6.0(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
@@ -15685,6 +15691,7 @@ snapshots:
       '@types/react': 19.3.3
       '@types/react-dom': 19.3.0(@types/react@19.3.3)
       date-fns: 4.4.0
+      date-fns-jalali: 4.4.0-2
       dayjs: 1.11.23
 
   '@mui/x-internals@9.19.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)':
@@ -19143,6 +19150,8 @@ snapshots:
       whatwg-url: 17.3.0(@noble/hashes@1.8.0)
     transitivePeerDependencies:
       - '@noble/hashes'
+
+  date-fns-jalali@4.4.0-2: {}
 
   date-fns@4.4.0: {}
 

@@ -2,13 +2,14 @@ import { useMemo, useState } from 'react';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import type { DatePickerProps } from '@mui/x-date-pickers/DatePicker';
 import { usePickerAdapter } from '@mui/x-date-pickers/hooks';
-import type { DateValidationError } from '@mui/x-date-pickers/models';
+import type { DateValidationError, PickerValidDate } from '@mui/x-date-pickers/models';
 import { DateWidget as CoreDateWidget } from '@rjsf/core';
 import {
   getControlAttributes,
   hasWidgetErrors,
   labelValue,
   templateMarksRequired,
+  toInputValue,
   TranslatableString,
   widgetDrawsLabel,
 } from '@rjsf/utils';
@@ -16,6 +17,31 @@ import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from 
 
 import usePickerEditing, { SavedPickerValueContext, SavedValueActionBar } from '../usePickerEditing.tsx';
 import usePickerFocus from '../usePickerFocus.ts';
+
+// Convert the calendar without moving the date into the host's timezone
+function toGregorianDate(adapter: ReturnType<typeof usePickerAdapter>, value: PickerValidDate) {
+  const timeZone = adapter.getTimezone(value);
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat('en-US', {
+      calendar: 'gregory',
+      numberingSystem: 'latn',
+      timeZone: timeZone === 'system' || timeZone === 'default' ? undefined : timeZone,
+      year: 'numeric',
+      era: 'short',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(adapter.toJsDate(value));
+  } catch {
+    // Intl rejects some zone names Gregorian libraries use, such as Luxon's UTC+7; their own fields read that zone
+    const month = String(adapter.getMonth(value) + 1).padStart(2, '0');
+    const day = String(adapter.getDate(value)).padStart(2, '0');
+    return `${String(adapter.getYear(value)).padStart(4, '0')}-${month}-${day}`;
+  }
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)!.value;
+  const year = part('era') === 'BC' ? 1 - Number(part('year')) : Number(part('year'));
+  return `${String(year).padStart(4, '0')}-${part('month')}-${part('day')}`;
+}
 
 /**
  * Opt-in MUI X date picker that stores `YYYY-MM-DD` strings and reads the application's `LocalizationProvider`.
@@ -51,11 +77,7 @@ function DatePickerWidget<
       return null;
     }
     // Some adapters normalize impossible dates instead of rejecting them
-    return adapter.getYear(date) === Number(value.slice(0, 4)) &&
-      adapter.getMonth(date) + 1 === Number(value.slice(5, 7)) &&
-      adapter.getDate(date) === Number(value.slice(8, 10))
-      ? date
-      : null;
+    return toGregorianDate(adapter, date) === value ? date : null;
   }, [adapter, value]);
   const { fieldRef, pickerValue, acceptedValue, updateEdit, handleFieldEdit, handleOpen, handleCancel } =
     usePickerEditing({ value, savedPickerValue, emptyValue: options.emptyValue, onChange });
@@ -82,14 +104,13 @@ function DatePickerWidget<
     if (!updateEdit(newValue, context)) {
       return;
     }
-    const year = String(adapter.getYear(newValue)).padStart(4, '0');
-    const month = String(adapter.getMonth(newValue) + 1).padStart(2, '0');
-    const day = String(adapter.getDate(newValue)).padStart(2, '0');
-    onChange(`${year}-${month}-${day}`);
+    onChange(toGregorianDate(adapter, newValue));
   };
 
   return (
     <div ref={boundaryRef} onFocus={handleFocus} onBlur={handleBlur}>
+      {/* Submit the saved value instead of MUI's formatted section text */}
+      <input type='hidden' name={htmlName || id} value={toInputValue(value)} disabled={disabled} />
       <SavedPickerValueContext.Provider value={acceptedValue}>
         <DatePicker
           slots={{ actionBar: SavedValueActionBar }}
@@ -99,7 +120,6 @@ function DatePickerWidget<
           onChange={handleChange}
           onError={setValidationError}
           label={labelValue(label || undefined, hideLabel, undefined)}
-          name={htmlName || id}
           disabled={disabled}
           readOnly={readonly}
           autoFocus={autofocus}
