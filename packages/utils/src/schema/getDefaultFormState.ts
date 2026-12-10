@@ -844,10 +844,10 @@ interface FoldProps<T, S extends StrictRJSFSchema, F extends FormContextType> ex
    * calls it computes what one leaving it out would. A child's own fold doesn't call it
    */
   onObjectConst?: () => void;
-  /** Called with the defaults and the `const` the field hands its children, see `fieldFillOf()`. A child's own fold
-   * doesn't call it
+  /** Called with the defaults and the `const` the field hands its children, and whether that `const`'s value wins over
+   * a child's own, see `constOverOption` and `fieldFillOf()`. A child's own fold doesn't call it
    */
-  onHandDown?: (defaults: unknown, givenConst: unknown) => void;
+  onHandDown?: (defaults: unknown, givenConst: unknown, constOverOption: boolean) => void;
   /** Whether the field this is the option of, and each field that one is an option of, allows a required boolean to
    * start at `false`, see `allowsFalse()`. Asked only where a required boolean has nothing else to start at, once the
    * option has found its value is a boolean
@@ -1373,6 +1373,8 @@ interface FieldPass<S extends StrictRJSFSchema> {
 interface HandedDown {
   readonly defaults: unknown;
   readonly givenConst: unknown;
+  /** Whether the `const`'s value wins over a child's own `const`, see `FoldProps.constOverOption` */
+  readonly constOverOption: boolean;
 }
 
 /** Computes the defaults of `field` from the fold's state at it. A field that read `dependencies` or a condition, in
@@ -1429,8 +1431,8 @@ function foldField<T, S extends StrictRJSFSchema, F extends FormContextType>(
       },
       onHandDown:
         props.onHandDown &&
-        ((defaults, givenConst) => {
-          reports.handedDown = { defaults, givenConst };
+        ((defaults, givenConst, constOverOption) => {
+          reports.handedDown = { defaults, givenConst, constOverOption };
         }),
     });
     const readers = [last, ...views.flatMap(({ merged }) => merged.readers ?? []), ...passes.takeReaders()];
@@ -1444,7 +1446,7 @@ function foldField<T, S extends StrictRJSFSchema, F extends FormContextType>(
       props.onObjectConst?.();
     }
     if (pass.handedDown) {
-      props.onHandDown?.(pass.handedDown.defaults, pass.handedDown.givenConst);
+      props.onHandDown?.(pass.handedDown.defaults, pass.handedDown.givenConst, pass.handedDown.constOverOption);
     }
     if (pass.reachedDefault) {
       props.onReachedDefault?.();
@@ -2060,7 +2062,8 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
           const { onHandDown } = props;
           const optionHandDown =
             onHandDown && constDefault
-              ? (optionDefaults: unknown) => onHandDown(optionDefaults, givenConst)
+              ? (optionDefaults: unknown, _optionConst: unknown, constOverOption: boolean) =>
+                  onHandDown(optionDefaults, givenConst, constOverOption)
               : onHandDown;
           // The value the option starts at is the field's too, so the field keeps its say beside the option's own
           const fieldStartsFalse = () => allowsFalse<T, S, F>(context, view, props, true, choice.listedConstants);
@@ -2196,9 +2199,6 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
     isWholeValue,
     preferParentDefaults && defaults === null,
   );
-  // A tuple built from its items' own defaults hands them only what it inherited, as it folded them with, so what they
-  // compute for themselves isn't read as a default an ancestor gave them
-  props.onHandDown?.(isTupleBuilt ? inheritedDefaults : defaults, givenConst);
   // Beside `dependencies` the option is merged into the field rather than folded, so the `const` wins over the option's
   // own there as it does in a folded one. A `dependencies` entry's option is the user's only where the data merging it
   // holds a key the `const` doesn't name; where the `const` names it, its value merges the option as the first is merged
@@ -2209,6 +2209,9 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
         ({ dependencies, entry, selected }) =>
           dependencies && selected !== undefined && (entry === undefined || getByPath(givenConst, entry) !== undefined),
       ));
+  // A tuple built from its items' own defaults hands them only what it inherited, as it folded them with, so what they
+  // compute for themselves isn't read as a default an ancestor gave them
+  props.onHandDown?.(isTupleBuilt ? inheritedDefaults : defaults, givenConst, childrenYield);
   const defaultBasedOnSchemaType = typeDefaults<T, S, F>(
     context,
     view,
@@ -4412,7 +4415,7 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
   rootSchema: S,
   fill: FieldFill,
 ): FilledField {
-  let handedDown: HandedDown = { defaults: undefined, givenConst: undefined };
+  let handedDown: HandedDown = { defaults: undefined, givenConst: undefined, constOverOption: false };
   let reachedDefault = false;
   // A handed-out schema stands for the field it was retrieved from, which the fold would plan again with no data. A copy
   // is planned from its own keywords, in the field's place, so its `$ref`s resolve where they were written. The extra
@@ -4440,13 +4443,14 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
         // What a fill hands down is what its field's own defaults gave it, see `FieldFill.inheritedDefault`
         inheritsDeclared: parentDefaults !== undefined,
         parentConst: fill.inheritedConst,
+        constOverOption: fill.inheritedConstWins,
         required: fill.isRequired,
         nullFills,
         onNullFill: () => {
           holdsNull = true;
         },
-        onHandDown: (defaults, givenConst) => {
-          handedDown = { defaults, givenConst };
+        onHandDown: (defaults, givenConst, constOverOption) => {
+          handedDown = { defaults, givenConst, constOverOption };
         },
         onReachedDefault: () => {
           reachedDefault = true;

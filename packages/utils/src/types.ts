@@ -253,6 +253,10 @@ export interface FieldFill {
   inheritedDefault?: unknown;
   /** The value an ancestor's `const` gives the field, which wins over the field's own `default` */
   inheritedConst?: unknown;
+  /** Whether `inheritedConst` wins over a `const` of the field's own too, as inside the `anyOf`/`oneOf` option a field
+   * shows under an object `const`. Outside one, the field's own `const` wins
+   */
+  inheritedConstWins?: boolean;
   /** Whether the field is required where it sits: a property its object lists in `required`, undefined where that
    * object lists none, so its own properties read their requiredness as the root's do, or an item whose array is
    * required. Undefined for the root

@@ -533,6 +533,12 @@ describe('getFilledDefault() writes an object default key by key, as the fill bu
 });
 
 describe('getFilledDefault() reads what the fill writes', () => {
+  /** An object whose own `k` decides from data, so `getFilledDefault()` fills it by itself, beside options */
+  const withOptions: RJSFSchema = {
+    type: 'object',
+    properties: { k: { type: 'string', const: 'b', if: { minLength: 1 }, then: {} } },
+    anyOf: [{ properties: { q: { default: 'Q' } } }, { properties: { r: { default: 'R' } } }],
+  };
   /** The value `getDefaultFormState()` writes at `path` of `root` holding no data */
   const filledAt = (context: SchemaContext, root: RJSFSchema, path: (string | number)[]): unknown =>
     path.reduce<unknown>(
@@ -626,6 +632,16 @@ describe('getFilledDefault() reads what the fill writes', () => {
       },
       path: ['s'],
     },
+    ...(
+      [
+        ['its own', { required: ['p'], properties: { p: { ...withOptions, const: { k: 'a' } } } }],
+        ["an ancestor's", { const: { p: { k: 'a' } }, properties: { p: withOptions } }],
+      ] satisfies [string, RJSFSchema][]
+    ).map(([whose, root]) => ({
+      name: `a property's own const that ${whose} object const wins over beside its options, read by itself (#6144)`,
+      root: { type: 'object', ...root } satisfies RJSFSchema,
+      path: ['p', 'k'],
+    })),
   ])('reads $name as the fill writes it', ({ context = descendantWins, root, path }) => {
     const filled = filledAt(context, root, path);
     expect(filled).not.toBeUndefined();
