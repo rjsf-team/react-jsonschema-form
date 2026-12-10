@@ -287,7 +287,7 @@ A form's components ask `registry.schemaUtils.childFillOf(schema, fill, key)`, w
 
 - FieldFill: What the defaults hand the child
 
-### constIsAjvDataReference()
+### constIsAjvDataReference\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns whether a schema's `const` has a string `$data` pointer and `getSchemaType()` resolves the schema's type to a scalar. Ajv resolves the pointer during validation.
 With only a `const` reference object, `getSchemaType()` infers `object` and the helper returns `false`. Callers with a scalar field value can pass its inferred type explicitly.

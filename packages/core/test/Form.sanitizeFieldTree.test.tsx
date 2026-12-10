@@ -91,19 +91,19 @@ describe('sanitize as a diff of the field trees before and after a change', () =
       expectToHaveBeenCalledWithFormData(onSubmit, confirmedData, true);
     });
 
+    // The select lists the reference object as a literal choice, so the email it can't show would be submitted unseen
     it.each(['oneOf', 'anyOf'] as const)(
-      'keeps a confirmation when %s mixes a $data reference and a literal',
+      'clears a confirmation the select of a %s holding a $data reference cannot show',
       async (keyword) => {
-        const { container, events, onSubmit } = renderEmailConfirmation(
+        const { container, events } = renderEmailConfirmation(
           { type: 'string' },
           { [keyword]: [matchesEmail, { const: 'none' }] },
         );
 
         await user.click(input(container, 'root_contact_verifyEmail'));
 
-        expect(events[events.length - 1].formData).toEqual(confirmedData);
-        await submitForm(container, user);
-        expectToHaveBeenCalledWithFormData(onSubmit, confirmedData, true);
+        expect(events[events.length - 1].formData).toEqual({ contact: { verifyEmail: true, email } });
+        expect(elementOf(container, '#root_contact_confirmation', HTMLSelectElement)).toHaveValue('');
       },
     );
   });
