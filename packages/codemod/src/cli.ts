@@ -4,14 +4,20 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { run } from './run.ts';
+import { v7Diff } from './v7Diff.ts';
 
 const USAGE = `Usage: rjsf-codemod v7 <path...> [options]
+       rjsf-codemod v7-diff <cases.json>
 
   --only <names>   run only these transforms, comma-separated
   --dry            report what would change and write no source file
   --form <names>   also treat these components as a Form, comma-separated
   --theme <name>   the theme that renders the files, such as mui; read from package.json by default
   --strict         exit 1 when a file couldn't be read, parsed or written
+
+v7-diff installs v6.11.1 and this v7 of @rjsf/utils and @rjsf/validator-ajv8 in temporary directories, computes
+each case's defaults, retrieved schema and validation errors under both, and writes where they differ to
+rjsf-v7-diff.json.
 `;
 
 const print = (line: string) => process.stdout.write(`${line}\n`);
@@ -22,7 +28,18 @@ const list = (value: string | undefined) =>
     .map((name) => name.trim())
     .filter(Boolean);
 
-function main(): number {
+async function diff(casesFile: string): Promise<number> {
+  const differences = await v7Diff(casesFile);
+  const reportFile = join(process.cwd(), 'rjsf-v7-diff.json');
+  writeFileSync(reportFile, `${JSON.stringify(differences, null, 2)}\n`);
+  for (const { name, sample, part, path, v6, v7 } of differences) {
+    print(`${name} #${sample} ${part}${path}: v6 ${JSON.stringify(v6)}, v7 ${JSON.stringify(v7)}`);
+  }
+  print(`${differences.length} differences. Report: ${reportFile}`);
+  return 0;
+}
+
+async function main(): Promise<number> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
@@ -35,6 +52,9 @@ function main(): number {
     },
   });
   const [version, ...paths] = positionals;
+  if (version === 'v7-diff' && paths.length === 1 && !values.help) {
+    return diff(paths[0]);
+  }
   const only = list(values.only);
   if (values.help || version !== 'v7' || paths.length === 0 || only?.length === 0) {
     (values.help ? print : printError)(USAGE);
@@ -75,7 +95,7 @@ function main(): number {
 }
 
 try {
-  process.exitCode = main();
+  process.exitCode = await main();
 } catch (error) {
   printError(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;

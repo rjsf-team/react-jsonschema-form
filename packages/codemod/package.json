@@ -33,6 +33,8 @@
     "jscodeshift": "^17.4.0"
   },
   "devDependencies": {
+    "@rjsf/utils": "workspace:^",
+    "@rjsf/validator-ajv8": "workspace:^",
     "@types/jscodeshift": "^17.3.0"
   },
   "publishConfig": {

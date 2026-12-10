@@ -21,16 +21,31 @@ was before the run. A `flagged` or `possible` entry whose code sets off a v7 run
 it to a test setup file or a development entry point yourself. A directory's `node_modules`,
 dot-directories and symlinked directories are skipped; pass a symlink's target to include it.
 
+## Comparing what v6 and v7 compute for a schema
+
+```sh
+rjsf-codemod v7-diff cases.json
+```
+
+`cases.json` is an array of `{ "name", "schema", "formData"?, "v6Options"?, "v7Options"? }`: a root schema, the form
+data to compute on (the starting data alone where it is left out), v6's `experimental_defaultFormStateBehavior` and
+what v7's `SchemaContext` is given beside the validator. Each place the starting data, the resolved schema or the
+validation errors differ, and each sample a version throws on, goes into `rjsf-v7-diff.json`.
+
 ## The upgrade skill
 
 `skills/rjsf-v7-upgrade/` is an agent skill for what the codemod leaves: it runs the codemod, works through its report,
 filters the upgrade guide to the app, and fixes the rest from type errors, run-time migration warnings and the guide's
-entries. `SKILL.md` is the main file, and `references/` holds the loops it runs. It reads the entries from the
+entries. `SKILL.md` is the main file, and `references/` holds the loops it runs; `schema-audit.md` runs `v7-diff`. It reads the entries from the
 published guide and copies none of them.
 
 ## How it is built
 
 - `src/run.ts` walks the paths, runs the transforms over each file and builds the report. `src/cli.ts` is the command.
+- `src/v7Diff.ts` is `v7-diff`. It installs v6.11.1, the last v6, and this package's v7 of `@rjsf/utils` and
+  `@rjsf/validator-ajv8` in temporary directories of their own, since they want different React peers, and runs
+  `src/v7DiffRunner.ts` in each. `test/v7Diff.test.ts` runs the comparison on the workspace's v7, and
+  `RJSF_V7_DIFF_NPM=1 pnpm test` runs it end to end against npm.
 - `src/v7/` holds the transforms. Each source transform is a `Transform` listed in `TRANSFORMS` in `src/v7/index.ts`,
   and `package-json`, which reads project files and not source, is listed beside them in `TRANSFORM_NAMES`. A source
   transform finds
