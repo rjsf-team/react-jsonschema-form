@@ -89,7 +89,29 @@ describe('renames', () => {
         lines(
           "import { getValidationSchemas } from '@rjsf/utils';",
           'const m = getValidationSchemas<',
-          '  RJSFSchema>(root);',
+          '  RJSFSchema',
+          '>(root);',
+        ),
+      );
+    });
+
+    it('keeps a comment on the kept type argument’s line', () => {
+      const { output } = fix(
+        lines(
+          "import { schemaParser } from '@rjsf/utils';",
+          'const m = schemaParser<',
+          '  any,',
+          '  RJSFSchema, // the schema type',
+          '  any,',
+          '>(root);',
+        ),
+      );
+      expect(output).toBe(
+        lines(
+          "import { getValidationSchemas } from '@rjsf/utils';",
+          'const m = getValidationSchemas<',
+          '  RJSFSchema // the schema type',
+          '>(root);',
         ),
       );
     });
@@ -113,6 +135,23 @@ describe('renames', () => {
           'flagged utils-exports-only-what-rjsf-packages-use',
         ],
       });
+    });
+
+    it('leaves a re-export from another module of an imported name alone', () => {
+      const { output } = fix(
+        lines(
+          "import { schemaParser } from '@rjsf/utils';",
+          "export { schemaParser } from './other';",
+          'schemaParser(root);',
+        ),
+      );
+      expect(output).toBe(
+        lines(
+          "import { getValidationSchemas } from '@rjsf/utils';",
+          "export { schemaParser } from './other';",
+          'getValidationSchemas(root);',
+        ),
+      );
     });
 
     it('flags one read through a namespace import', () => {
@@ -570,12 +609,51 @@ describe('renames', () => {
       );
     });
 
+    it('keeps the statement before a removed label apart from the one after it, without a `;`', () => {
+      const { output } = fix(
+        lines(
+          "import { TranslatableString } from '@rjsf/utils'",
+          'switch (key) {',
+          '  case TranslatableString.ArrayItemTitle:',
+          '    x = a',
+          '  case TranslatableString.InvalidObjectField:',
+          '    [a, b] = [b, a]',
+          '}',
+        ),
+      );
+      expect(output).toBe(
+        lines(
+          "import { TranslatableString } from '@rjsf/utils'",
+          'switch (key) {',
+          '  case TranslatableString.ArrayItemTitle:',
+          '    x = a;',
+          '    [a, b] = [b, a]',
+          '}',
+        ),
+      );
+    });
+
     it('flags another use', () => {
       const source = lines(
         "import { TranslatableString } from '@rjsf/utils';",
         'if (key === TranslatableString.InvalidObjectField) {}',
       );
       expect(fix(source).entries).toEqual(['flagged translatable-string-invalid-object-field-removed']);
+    });
+
+    it('flags a computed read and a `typeof` of it', () => {
+      const source = lines(
+        "import { TranslatableString } from '@rjsf/utils';",
+        "const k = TranslatableString['InvalidObjectField'];",
+        'type K = typeof TranslatableString.InvalidObjectField;',
+      );
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: [
+          'flagged translatable-string-invalid-object-field-removed',
+          'flagged translatable-string-invalid-object-field-removed',
+        ],
+      });
     });
   });
 

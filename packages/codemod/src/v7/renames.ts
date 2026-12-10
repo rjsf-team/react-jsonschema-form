@@ -237,7 +237,10 @@ export const renames: Transform = {
         j.ImportNamespaceSpecifier.check(parent) ||
         (isMember(j, parent) && parent.property === node && !parent.computed) ||
         (j.TSQualifiedName.check(parent) && parent.right === node) ||
-        (j.ExportSpecifier.check(parent) && parent.exported === node && parent.local !== node)
+        (j.ExportSpecifier.check(parent) && parent.exported === node && parent.local !== node) ||
+        // `export { … } from '…'` names the other module's export, not the file's binding
+        (j.ExportSpecifier.check(parent) &&
+          Boolean((path.parent?.parent?.node as { source?: unknown } | undefined)?.source))
       ) {
         return false;
       }
@@ -342,11 +345,18 @@ export const renames: Transform = {
             if (args && dropped.size === args.params.length) {
               edits.replace(args, '');
             } else if (args) {
+              edits.removeItems(args.params, dropped);
+              // `removeItems` keeps the last kept one's comma and comment before a run it removes; a type argument
+              // list can't end in a comma, so that comma goes
               const lastKept = args.params.findLastIndex((param) => !dropped.has(param));
-              edits.removeItems(args.params.slice(0, lastKept + 1), dropped);
-              // Dropped ones after the last kept go up to the `>`, since a type argument list can't end in a comma
-              if (lastKept < args.params.length - 1) {
-                edits.replace({ start: rangeOf(args.params[lastKept])[1], end: rangeOf(args)[1] - 1 }, '');
+              const next = args.params.at(lastKept + 1);
+              if (next) {
+                const [, end] = rangeOf(args.params[lastKept]);
+                const between = edits.text({ start: end, end: rangeOf(next)[0] });
+                const comma = /^(?:\s|\/\*[\s\S]*?\*\/)*,/.exec(between)?.[0].length ?? 0;
+                if (comma > 0) {
+                  edits.replace({ start: end + comma - 1, end: end + comma }, '');
+                }
               }
             }
           }
@@ -569,7 +579,16 @@ export const renames: Transform = {
     for (const path of translatable ? usesOf(translatable) : []) {
       const member = path.parent as ASTPath | undefined;
       const at: unknown = member?.parent?.node;
-      if (propertyOf(j, member?.node) === 'InvalidObjectField' && member) {
+      const read: unknown = member?.node;
+      // `TranslatableString['InvalidObjectField']` and `typeof TranslatableString.InvalidObjectField` name it too; a
+      // type reference to it is flagged with the `typeof` rewrites
+      const property =
+        propertyOf(j, read) ??
+        (isMember(j, read) && j.StringLiteral.check(read.property) ? read.property.value : undefined) ??
+        (j.TSQualifiedName.check(read) && j.TSTypeQuery.check(at)
+          ? nameOf(read.right as { name?: unknown })
+          : undefined);
+      if (property === 'InvalidObjectField' && member) {
         const owner = member.parent?.parent?.node as unknown;
         if (j.SwitchCase.check(at) && at.test === member.node && j.SwitchStatement.check(owner)) {
           removeCase(owner.cases, at);
@@ -609,8 +628,11 @@ export const renames: Transform = {
       const [, testEnd] = rangeOf(removed.test);
       const colon = edits.text(removed).indexOf(':', testEnd - caseStart);
       const [, previousEnd] = rangeOf(previous);
-      // From the case before to this label's colon, so its statements stay where they are
-      edits.replace({ start: previousEnd, end: caseStart + colon + 1 }, '');
+      // From the case before to this label's colon, so its statements stay where they are; a statement left without its
+      // `;` would run into the next one, as `a\n[b] = c` reads `a[b] = c`
+      const open =
+        (j.ExpressionStatement.check(last) || j.VariableDeclaration.check(last)) && !edits.text(last).endsWith(';');
+      edits.replace({ start: previousEnd, end: caseStart + colon + 1 }, open ? ';' : '');
     }
 
     // `Form` props that lost their `experimental_` prefix
