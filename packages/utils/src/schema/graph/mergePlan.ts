@@ -1127,6 +1127,23 @@ function flattenRef<S extends StrictRJSFSchema>(
   return keywords;
 }
 
+/** Whether the chain of references from `node` ends at a `false`, which allows no value whatever the keywords along
+ * the chain declare. `flattenRef()` reads a boolean target as declaring no keyword, which is what a `true` means
+ */
+function refReachesFalse<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, node: ObjectNode<S>): boolean {
+  const seen = new Set<NodeId>();
+  let current = node;
+  while (current.ref !== undefined && !seen.has(current.ref)) {
+    seen.add(current.ref);
+    const target = graph.node(current.ref);
+    if (target.kind !== 'schema') {
+      return target.kind === 'boolean' && !target.value;
+    }
+    current = asTarget(graph, target);
+  }
+  return false;
+}
+
 /** Returns the keywords `node` declares itself, its `$ref` aside, each provided by the node under `refPath` */
 function ownProviders<S extends StrictRJSFSchema>(
   node: ObjectNode<S>,
@@ -1750,6 +1767,11 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       this.noValue = holdsNoValue(this.declared);
     }
     const schema = keywordSchema(node.raw, keywords);
+    if (refReachesFalse(this.graph, asTarget(this.graph, node))) {
+      // Read as the `{ not: {} }` a `false` met directly reads as, see `booleanSchema()`; it rejects what any other
+      // `not` beside it would
+      Reflect.set(schema, NOT_KEY, {});
+    }
     const ref: unknown = Reflect.get(node.raw, REF_KEY);
     if (typeof ref === 'string') {
       Reflect.set(schema, RJSF_REF_KEY, ref);
