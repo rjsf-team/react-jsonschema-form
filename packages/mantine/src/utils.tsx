@@ -1,5 +1,17 @@
 import type { ReactElement, ReactNode } from 'react';
 import { Fragment, use, useCallback, useMemo } from 'react';
+import {
+  Box,
+  extractStyleProps,
+  filterProps,
+  Grid,
+  Input,
+  InputWrapperContext,
+  STYLE_PROPS_DATA,
+  Title,
+  useInputProps,
+  useProps,
+} from '@mantine/core';
 import type {
   __BaseInputProps,
   BoxProps,
@@ -15,29 +27,6 @@ import type {
   StylesApiProps,
   TextInputProps,
 } from '@mantine/core';
-import {
-  Box,
-  extractStyleProps,
-  filterProps,
-  Grid,
-  Input,
-  InputWrapperContext,
-  STYLE_PROPS_DATA,
-  Title,
-  useInputProps,
-  useProps,
-} from '@mantine/core';
-import type {
-  ControlAttributes,
-  FormContextType,
-  GenericObjectType,
-  Registry,
-  ReservedUiOptionName,
-  RJSFSchema,
-  StrictRJSFSchema,
-  UiSchema,
-  WidgetProps,
-} from '@rjsf/utils';
 import {
   errorId,
   getControlAttributes,
@@ -58,9 +47,20 @@ import {
   widgetDrawsLabel,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type {
+  ControlAttributes,
+  FormContextType,
+  GenericObjectType,
+  Registry,
+  ReservedUiOptionName,
+  RJSFSchema,
+  StrictRJSFSchema,
+  UiSchema,
+  WidgetProps,
+} from '@rjsf/utils';
 
-import type { MantineGlobalUiOptionsKeys } from './globalUiOptions.ts';
 import { MANTINE_GLOBAL_UI_OPTIONS_KEYS } from './globalUiOptions.ts';
+import type { MantineGlobalUiOptionsKeys } from './globalUiOptions.ts';
 import { GroupSuccessIdContext } from './GroupSuccessIdContext.ts';
 
 /** The keys `T` declares. `keyof T` is `string` for a type with an index signature, as `UIOptionsType` and
@@ -784,11 +784,13 @@ const numberInputOwnKeyRecord: Record<
   handlersRef: true,
   hideControls: true,
   isAllowed: true,
+  largeStep: true,
   onMaxReached: true,
   onMinReached: true,
   onValueChange: true,
   prefix: true,
   selectAllOnFocus: true,
+  smallStep: true,
   startValue: true,
   stepHoldDelay: true,
   stepHoldInterval: true,

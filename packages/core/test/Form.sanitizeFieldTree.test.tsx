@@ -1,12 +1,12 @@
-import { createRef, useState } from 'react';
-import type { DefaultFormStateBehavior, RJSFSchema, UiSchema } from '@rjsf/utils';
-import { buttonId, createSchemaUtils, getByPath } from '@rjsf/utils';
+import { createRef, memo, useState } from 'react';
+import { buttonId, createSchemaUtils, getByPath, isSchemaObject } from '@rjsf/utils';
+import type { DefaultFormStateBehavior, RegistryFieldsType, RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
-import type { FormRef, IChangeEvent } from '../src/index.ts';
 import Form from '../src/index.ts';
+import type { FormRef, IChangeEvent } from '../src/index.ts';
 import { AcceptingParent, createParentLog, elementOf, handleOf, input, TransformingParent } from './testUtils.tsx';
 
 interface ColorListData {
@@ -751,7 +751,6 @@ describe('sanitize as a diff of the field trees before and after a change', () =
         <Form<PetData>
           schema={schema}
           validator={validator}
-          // oxlint-disable-next-line typescript/no-deprecated -- pins the v6 echo pattern, passing back what onChange reported as `formData`
           formData={value}
           onChange={(event) => {
             log.reported.push(event.formData);
@@ -1132,7 +1131,6 @@ describe('sanitize as a diff of the field trees before and after a change', () =
         <Form<SwapData>
           schema={schema}
           validator={validator}
-          // oxlint-disable-next-line typescript/no-deprecated -- pins the v6 echo pattern, passing back what onChange reported as `formData`
           formData={value}
           onChange={(event) => {
             events.push(event);
@@ -1213,7 +1211,6 @@ describe('sanitize as a diff of the field trees before and after a change', () =
           ref={ref}
           schema={schema}
           validator={validator}
-          // oxlint-disable-next-line typescript/no-deprecated -- pins the v6 echo pattern, passing back what onChange reported as `formData`
           formData={value}
           onChange={(event) => {
             log?.reported.push(event.formData);
@@ -1951,7 +1948,8 @@ describe('sanitize as a diff of the field trees before and after a change', () =
 
     it.each([
       { from: ['string', 'number'], to: ['number', 'string', 'number'], expected: { v: 'a' }, outcome: 'keeps' },
-      { from: ['string', 'string'], to: ['string', 'number'], expected: {}, outcome: 'drops' },
+      { from: ['string', 'null'], to: ['string', 'number'], expected: { v: 'a' }, outcome: 'keeps' },
+      { from: ['string', 'null'], to: ['number', 'null'], expected: {}, outcome: 'drops' },
     ])('$outcome a value whose type list changes from $from to $to', ({ from, to, expected }) => {
       const typed = (type: string[]): RJSFSchema => ({ type: 'object', properties: { v: { type } as RJSFSchema } });
       const ref = createRef<FormRef>();
@@ -1961,6 +1959,416 @@ describe('sanitize as a diff of the field trees before and after a change', () =
       rerender(<Form ref={ref} schema={typed(to)} {...props} />);
 
       expect(ref.current?.getFormData()).toStrictEqual(expected);
+    });
+
+    describe('a type change clears a value only when the new type cannot hold it (#5944)', () => {
+      interface TypedData {
+        nullable?: boolean;
+        s?: string | null;
+        i?: number;
+        l?: (string | null)[];
+      }
+
+      it('keeps the values a new schema widens the type of, a property as an item', () => {
+        const before: RJSFSchema = {
+          type: 'object',
+          properties: {
+            s: { type: 'string' },
+            i: { type: 'integer' },
+            l: { type: 'array', items: { type: 'string' } },
+          },
+        };
+        const after: RJSFSchema = {
+          type: 'object',
+          properties: {
+            s: { type: ['string', 'null'] },
+            i: { type: 'number' },
+            l: { type: 'array', items: { type: ['string', 'null'] } },
+          },
+        };
+        const ref = createRef<FormRef<TypedData>>();
+        const props = { validator, initialFormData: { s: 'hello', i: 3, l: ['a'] } };
+        const { rerender } = render(<Form ref={ref} schema={before} {...props} />);
+
+        rerender(<Form ref={ref} schema={after} {...props} />);
+
+        expect(ref.current?.getFormData()).toStrictEqual({ s: 'hello', i: 3, l: ['a'] });
+      });
+
+      it('keeps the values a condition widens the type of', async () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { nullable: { type: 'boolean' }, s: { type: 'string' }, i: { type: 'integer' } },
+          if: { properties: { nullable: { const: true } }, required: ['nullable'] },
+          then: { properties: { s: { type: ['string', 'null'] }, i: { type: 'number' } } },
+        };
+        const ref = createRef<FormRef<TypedData>>();
+        const { container } = render(
+          <Form ref={ref} schema={schema} validator={validator} initialFormData={{ s: 'hello', i: 3 }} />,
+        );
+
+        await user.click(elementOf(container, '#root_nullable'));
+
+        expect(ref.current?.getFormData()).toStrictEqual({ nullable: true, s: 'hello', i: 3 });
+      });
+
+      it.each<[string, RJSFSchema['type']]>([
+        ['alone', 'string'],
+        ['with its type', ['string', 'null']],
+      ])('clears a string a date input cannot show as its format changes %s', (_, type) => {
+        const before: RJSFSchema = {
+          type: 'object',
+          properties: {
+            p: { type: 'string' },
+            q: { type: 'string' },
+            l: { type: 'array', items: { type: 'string' } },
+          },
+        };
+        const date: RJSFSchema = { type, format: 'date' };
+        const after: RJSFSchema = {
+          type: 'object',
+          properties: { p: date, q: date, l: { type: 'array', items: date } },
+        };
+        const ref = createRef<FormRef>();
+        const props = { validator, initialFormData: { p: 'x', q: '2026-01-02', l: ['x', '2026-01-02'] } };
+        const { rerender } = render(<Form ref={ref} schema={before} {...props} />);
+
+        rerender(<Form ref={ref} schema={after} {...props} />);
+
+        expect(ref.current?.getFormData()).toStrictEqual({ q: '2026-01-02', l: ['2026-01-02'] });
+      });
+
+      describe('where the uiSchema names the widget', () => {
+        const Memo = memo(() => <span>memo</span>);
+        const p: UiSchema = { 'ui:widget': 'text' };
+        const DATE: RJSFSchema = { type: 'string', format: 'date' };
+        const objectOf = (property: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { p: property } });
+        const arrayOf = (items: RJSFSchema): RJSFSchema => objectOf({ type: 'array', items });
+        const widget = (name: UiSchema['ui:widget']): UiSchema => ({ p: { 'ui:widget': name } });
+        const defined: RJSFSchema = {
+          ...objectOf({ $ref: '#/definitions/d' }),
+          definitions: { d: DATE },
+        };
+        const optionOf = (property: RJSFSchema): RJSFSchema =>
+          objectOf({ anyOf: [{ title: 'A', type: 'object', properties: { q: property } }] });
+        const extraOf = (property: RJSFSchema): RJSFSchema => ({ type: 'object', additionalProperties: property });
+        const KEPT = { p: 'x' };
+        const SPELLED_OUT = { p: 'March 5, 2026' };
+        const AT_TEN = { p: '2026-01-02T10:00:00Z' };
+        const own = () => <span>field</span>;
+        const OWN_FIELDS: RegistryFieldsType = { LayoutOwnField: own, OwnById: own };
+
+        it.each<[string, UiSchema, unknown, unknown, RJSFSchema?, RJSFSchema?]>([
+          ['text', { p }, KEPT, KEPT],
+          ['text through ui:options', { p: { 'ui:options': { widget: 'text' } } }, KEPT, KEPT],
+          ['a text inputType', { p: { 'ui:options': { inputType: 'text' } } }, KEPT, KEPT],
+          ['a text inputType of a date widget', { p: { 'ui:widget': 'date', 'ui:inputType': 'text' } }, KEPT, KEPT],
+          ['a date inputType', { p: { 'ui:inputType': 'date' } }, KEPT, {}],
+          ['a number inputType', { p: { 'ui:inputType': 'number' } }, KEPT, {}],
+          [
+            'a text inputType alt-date does not read',
+            { p: { 'ui:widget': 'alt-date', 'ui:inputType': 'text' } },
+            KEPT,
+            {},
+          ],
+          ['a component', widget(() => <span>custom</span>), KEPT, KEPT],
+          ['a memo component', widget(Memo), KEPT, KEPT],
+          ['a custom name', widget('next-week'), KEPT, KEPT],
+          ['hidden', widget('hidden'), KEPT, KEPT],
+          ['a ui:field', { p: { 'ui:field': () => <span>field</span> } }, KEPT, KEPT],
+          ['a ui:field beside date', { p: { 'ui:field': () => <span>field</span>, 'ui:widget': 'date' } }, KEPT, KEPT],
+          ['a registered ui:field', { p: { 'ui:field': 'LayoutOwnField' } }, KEPT, KEPT],
+          ['an empty ui:field', { p: { 'ui:field': '' } }, KEPT, {}],
+          ['a ui:field naming nothing', { p: { 'ui:field': 'NoField' } }, KEPT, {}],
+          [
+            'a registered $id',
+            {},
+            KEPT,
+            KEPT,
+            objectOf({ $id: 'OwnById', type: 'string' }),
+            objectOf({ $id: 'OwnById', ...DATE }),
+          ],
+          [
+            'a registered $id on the object holding it',
+            {},
+            { p: { p: 'x' } },
+            { p: { p: 'x' } },
+            objectOf({ $id: 'OwnById', ...objectOf({ type: 'string' }) }),
+            objectOf({ $id: 'OwnById', ...objectOf(DATE) }),
+          ],
+          [
+            'a $id that is only an identifier',
+            {},
+            KEPT,
+            {},
+            { $id: 'https://example.com/a', ...objectOf({ type: 'string' }) },
+            { $id: 'https://example.com/a', ...objectOf(DATE) },
+          ],
+          ['a stock ui:field', { p: { 'ui:field': 'StringField' } }, KEPT, {}],
+          [
+            'a ui:field on the object holding it',
+            { p: { 'ui:field': () => <span>field</span>, q: widget('date').p } },
+            { p: { q: 'x' } },
+            { p: { q: 'x' } },
+            objectOf({ type: 'object', properties: { q: { type: 'string' } } }),
+            objectOf({ type: 'object', properties: { q: DATE } }),
+          ],
+          [
+            'a ui:field on an object further up',
+            { p: { 'ui:field': () => <span>field</span> } },
+            { p: { p: { p: 'x' } } },
+            { p: { p: { p: 'x' } } },
+            objectOf(objectOf(objectOf({ type: 'string' }))),
+            objectOf(objectOf(objectOf(DATE))),
+          ],
+          ['a ui:field on a root', { 'ui:field': () => <span>field</span> }, KEPT, KEPT],
+          [
+            'a ui:field on the item holding it',
+            { p: { items: { 'ui:field': () => <span>field</span> } } },
+            { p: [{ p: 'x' }] },
+            { p: [{ p: 'x' }] },
+            arrayOf(objectOf({ type: 'string' })),
+            arrayOf(objectOf(DATE)),
+          ],
+          [
+            'a ui:field beside options naming none',
+            { p: { 'ui:field': () => <span>field</span>, anyOf: [{ q: { 'ui:title': 'Q' } }] } },
+            { p: { q: 'x' } },
+            { p: { q: 'x' } },
+            optionOf({ type: 'string' }),
+            optionOf(DATE),
+          ],
+          ['a LayoutGridField on the object holding it', { 'ui:field': 'LayoutGridField' }, KEPT, {}],
+          ['time, a string it shows', widget('time'), { p: '10:00' }, { p: '10:00' }],
+          ['TimeWidget, a string it shows', widget('TimeWidget'), { p: '10:00' }, { p: '10:00' }],
+          ['alt-datetime, a string it shows', widget('alt-datetime'), AT_TEN, AT_TEN],
+          ['time, a string it cannot show', widget('time'), KEPT, {}],
+          ['date-time, a string it cannot show', widget('date-time'), KEPT, {}],
+          ['iso-date-time, a string it cannot show', widget('iso-date-time'), KEPT, {}],
+          ['iso-time, a string it cannot show', widget('iso-time'), KEPT, {}],
+          ['iso-time, a string it shows', widget('iso-time'), { p: '10:00' }, { p: '10:00' }],
+          ['a name like a date widget', widget('alt-time'), KEPT, KEPT],
+          ['alt-date, a date-time it shows', widget('alt-date'), AT_TEN, AT_TEN],
+          ['AltDateWidget, a spelled out date', widget('AltDateWidget'), SPELLED_OUT, SPELLED_OUT],
+          [
+            'datetime under iso-date-time, a string it cannot show',
+            widget('datetime'),
+            SPELLED_OUT,
+            {},
+            objectOf({ type: 'string' }),
+            objectOf({ type: 'string', format: 'iso-date-time' }),
+          ],
+          [
+            'alt-datetime under iso-date-time, a string it shows',
+            widget('alt-datetime'),
+            SPELLED_OUT,
+            SPELLED_OUT,
+            objectOf({ type: 'string' }),
+            objectOf({ type: 'string', format: 'iso-date-time' }),
+          ],
+          ['date', widget('date'), KEPT, {}],
+          ['alt-date', widget('alt-date'), KEPT, {}],
+          ['DateWidget', widget('DateWidget'), KEPT, {}],
+          ['none', { p: { 'ui:title': 'P' } }, KEPT, {}],
+          [
+            'text for an item',
+            { p: { items: p } },
+            { p: ['x'] },
+            { p: ['x'] },
+            arrayOf({ type: 'string' }),
+            arrayOf(DATE),
+          ],
+          [
+            'date for an item',
+            { p: { items: widget('date').p } },
+            { p: ['x'] },
+            { p: [] },
+            arrayOf({ type: 'string' }),
+            arrayOf(DATE),
+          ],
+          [
+            'a function for an item',
+            { p: { items: () => p } },
+            { p: ['x'] },
+            { p: ['x'] },
+            arrayOf({ type: 'string' }),
+            arrayOf(DATE),
+          ],
+          [
+            'a component for an array of objects',
+            widget(Memo),
+            { p: [{ p: 'x' }] },
+            { p: [{ p: 'x' }] },
+            arrayOf(objectOf({ type: 'string' })),
+            arrayOf(objectOf(DATE)),
+          ],
+          [
+            'hidden for an array, whose items render',
+            widget('hidden'),
+            { p: ['x'] },
+            { p: [] },
+            arrayOf({ type: 'string' }),
+            arrayOf(DATE),
+          ],
+          [
+            'a component for an array',
+            widget(Memo),
+            { p: ['x'] },
+            { p: ['x'] },
+            arrayOf({ type: 'string' }),
+            arrayOf(DATE),
+          ],
+          [
+            'text in ui:definitions',
+            { 'ui:definitions': { '#/definitions/d': p } },
+            KEPT,
+            KEPT,
+            objectOf({ type: 'string' }),
+            defined,
+          ],
+          [
+            'text for an extra key',
+            { additionalProperties: p },
+            KEPT,
+            KEPT,
+            extraOf({ type: 'string' }),
+            extraOf(DATE),
+          ],
+          ['text for a key of that name', { p }, KEPT, {}, extraOf({ type: 'string' }), extraOf(DATE)],
+          [
+            'text in an option',
+            { p: { anyOf: [{ q: p }] } },
+            { p: { q: 'x' } },
+            { p: { q: 'x' } },
+            optionOf({ type: 'string' }),
+            optionOf(DATE),
+          ],
+          [
+            'text beside an option naming none',
+            { p: { q: p, anyOf: [{ q: { 'ui:title': 'Q' } }] } },
+            { p: { q: 'x' } },
+            { p: {} },
+            optionOf({ type: 'string' }),
+            optionOf(DATE),
+          ],
+        ])(
+          'judges a string by %s as a date format comes',
+          (_, uiSchema, data, expected, before = objectOf({ type: 'string' }), after = objectOf(DATE)) => {
+            const ref = createRef<FormRef>();
+            const props = {
+              validator,
+              uiSchema,
+              initialFormData: data,
+              widgets: { 'next-week': Memo, 'alt-time': Memo },
+              fields: OWN_FIELDS,
+            };
+            const { rerender } = render(<Form ref={ref} schema={before} {...props} />);
+
+            rerender(<Form ref={ref} schema={after} {...props} />);
+
+            expect(ref.current?.getFormData()).toStrictEqual(expected);
+          },
+        );
+
+        it.each<[string, UiSchema, UiSchema, unknown]>([
+          ['keeps', {}, { p }, KEPT],
+          ['clears', { p }, {}, {}],
+        ])('%s a string as the uiSchema that comes with the format shows it', (_, before, after, expected) => {
+          const ref = createRef<FormRef>();
+          const props = { validator, initialFormData: KEPT };
+          const { rerender } = render(
+            <Form ref={ref} schema={objectOf({ type: 'string' })} uiSchema={before} {...props} />,
+          );
+
+          rerender(<Form ref={ref} schema={objectOf(DATE)} uiSchema={after} {...props} />);
+
+          expect(ref.current?.getFormData()).toStrictEqual(expected);
+        });
+
+        it('keeps a string a text input shows as an edit brings a date format', async () => {
+          const ref = createRef<FormRef>();
+          const { container } = render(
+            <Form
+              ref={ref}
+              validator={validator}
+              schema={{
+                type: 'object',
+                properties: { mode: { type: 'string' }, p: { type: 'string' } },
+                if: { properties: { mode: { const: 'd' } }, required: ['mode'] },
+                then: { properties: { p: { format: 'date' } } },
+              }}
+              uiSchema={{ p }}
+              initialFormData={{ p: 'next week' }}
+            />,
+          );
+
+          await user.type(input(container, 'root_mode'), 'd');
+
+          expect(ref.current?.getFormData()).toStrictEqual({ mode: 'd', p: 'next week' });
+          expect(input(container, 'root_p')).toHaveValue('next week');
+        });
+      });
+
+      it.each<[string, RJSFSchema, RJSFSchema]>([
+        ['const', { const: 'none' }, { const: '2026-01-02' }],
+        ['enum', { enum: ['none'] }, { enum: ['2026-01-02'] }],
+      ])('replaces a string a date input cannot show by the new %s', (_, old, next) => {
+        const listOf = (items: RJSFSchema): RJSFSchema => ({
+          type: 'object',
+          properties: { p: items, l: { type: 'array', items } },
+        });
+        const ref = createRef<FormRef>();
+        const props = { validator, initialFormData: { p: 'none', l: ['none'] } };
+        const before = listOf({ type: 'string', ...old });
+        const after = listOf({ type: 'string', format: 'date', ...next });
+        const { rerender } = render(<Form ref={ref} schema={before} {...props} />);
+
+        rerender(<Form ref={ref} schema={after} {...props} />);
+
+        const expected = old.const === undefined ? [] : ['2026-01-02'];
+        expect(ref.current?.getFormData()).toStrictEqual({ p: '2026-01-02', l: expected });
+        expect(
+          createSchemaUtils({ validator }, after).sanitizeDataForNewSchema(after, before, props.initialFormData),
+        ).toEqual({ p: '2026-01-02', l: expected });
+      });
+
+      it.each<[string, RJSFSchema, unknown]>([
+        ['a text input', { type: ['number', 'string'] }, 'x'],
+        ['a multi-select', { type: 'array', uniqueItems: true, items: { type: 'string', enum: ['x', 'y'] } }, ['x']],
+      ])('keeps a string %s shows as its format changes', (_, p, value) => {
+        const schemaOf = (property: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { p: property } });
+        const dated = isSchemaObject(p.items)
+          ? { ...p, items: { ...p.items, format: 'date' } }
+          : { ...p, format: 'date' };
+        const ref = createRef<FormRef>();
+        const props = { validator, initialFormData: { p: value } };
+        const { rerender } = render(<Form ref={ref} schema={schemaOf(p)} {...props} />);
+
+        rerender(<Form ref={ref} schema={schemaOf(dated)} {...props} />);
+
+        expect(ref.current?.getFormData()).toStrictEqual({ p: value });
+        expect(
+          createSchemaUtils({ validator }, schemaOf(dated)).sanitizeDataForNewSchema(
+            schemaOf(dated),
+            schemaOf(p),
+            props.initialFormData,
+          ),
+        ).toEqual({ p: value });
+      });
+
+      it('agrees with sanitizeDataForNewSchema()', () => {
+        const typed = (s: RJSFSchema['type'], i: RJSFSchema['type']): RJSFSchema => ({
+          type: 'object',
+          properties: { s: { type: s }, i: { type: i }, l: { type: 'array', items: { type: s } } },
+        });
+        const before = typed('string', 'integer');
+        const after = typed(['string', 'null'], 'number');
+        const data = { s: 'hello', i: 3, l: ['a'] };
+
+        expect(createSchemaUtils({ validator }, after).sanitizeDataForNewSchema(after, before, data)).toStrictEqual(
+          data,
+        );
+      });
     });
 
     it('keeps a clear whose type list is only reordered, rather than refilling its default', () => {
@@ -2243,11 +2651,11 @@ describe('sanitizing an array as sanitizeDataForNewSchema() does (#5786)', () =>
       expected: [1],
     },
     {
-      name: 'drops the items whose type narrows from number to integer, as any type change does',
+      name: 'drops the items a type narrowing from number to integer cannot hold',
       from: typedItems('number'),
       to: typedItems('integer'),
       data: [1, 1.5],
-      expected: [],
+      expected: [1],
     },
     {
       name: 'drops each item past the prefix whose type changed, keeping the array',
@@ -3667,37 +4075,47 @@ describe('sanitizing an array as sanitizeDataForNewSchema() does (#5786)', () =>
   });
   // `LayoutMultiSchemaField` writes the selector, so a switch keeps it out of the keys put back. Here the old selector
   // value is what the defaults fill the new option's selector with too, so judging it would keep it
-  it('keeps the selector LayoutMultiSchemaField writes when switching to an option whose selector the defaults fill alike', async () => {
-    const schema: RJSFSchema = {
-      type: 'object',
-      default: { p: { kind: 'a' } },
-      properties: {
-        p: {
-          type: 'object',
-          discriminator: { propertyName: 'kind' },
-          oneOf: [
-            { title: 'A', properties: { kind: { type: 'string', default: 'a' } } },
-            { title: 'B', properties: { kind: { type: 'string', default: 'b' } } },
-          ],
+  it.each<{ name: string; selector: RJSFSchema; uiOptions: UiSchema }>([
+    { name: 'the discriminator', selector: { discriminator: { propertyName: 'kind' } }, uiOptions: {} },
+    {
+      name: 'a key the discriminator is not',
+      selector: {},
+      uiOptions: { 'ui:options': { optionsSchemaSelector: 'kind', widget: 'radio' } },
+    },
+  ])(
+    'keeps the selector LayoutMultiSchemaField writes, $name, when switching to an option whose selector the defaults fill alike',
+    async ({ selector, uiOptions }) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        default: { p: { kind: 'a' } },
+        properties: {
+          p: {
+            type: 'object',
+            ...selector,
+            oneOf: [
+              { title: 'A', properties: { kind: { type: 'string', default: 'a' } } },
+              { title: 'B', properties: { kind: { type: 'string', default: 'b' } } },
+            ],
+          },
         },
-      },
-    };
-    const ref = createRef<FormRef<Record<string, unknown>>>();
-    const { container } = render(
-      <Form
-        ref={ref}
-        schema={schema}
-        uiSchema={{ p: { 'ui:field': 'LayoutMultiSchemaField', 'ui:fieldReplacesAnyOrOneOf': true } }}
-        validator={validator}
-        defaultFormStateBehavior={{ nestedDefaultsPrecedence: 'ancestorWins' }}
-      />,
-    );
-    expect(handleOf(ref).getFormData()).toEqual({ p: { kind: 'a' } });
+      };
+      const ref = createRef<FormRef<Record<string, unknown>>>();
+      const { container } = render(
+        <Form
+          ref={ref}
+          schema={schema}
+          uiSchema={{ p: { 'ui:field': 'LayoutMultiSchemaField', 'ui:fieldReplacesAnyOrOneOf': true, ...uiOptions } }}
+          validator={validator}
+          defaultFormStateBehavior={{ nestedDefaultsPrecedence: 'ancestorWins' }}
+        />,
+      );
+      expect(handleOf(ref).getFormData()).toEqual({ p: { kind: 'a' } });
 
-    await user.click(input(container, 'root_p__1'));
+      await user.click(input(container, 'root_p__1'));
 
-    expect(handleOf(ref).getFormData()).toEqual({ p: { kind: 'b' } });
-  });
+      expect(handleOf(ref).getFormData()).toEqual({ p: { kind: 'b' } });
+    },
+  );
   // An item is filled out by its array's `required`, and written whatever `emptyObjectFields` says of a property
   it.each<{ name: string; behavior: DefaultFormStateBehavior; expected: unknown }>([
     {
@@ -4515,6 +4933,101 @@ describe('judging a field by the value the fill writes for it (#5825)', () => {
     };
   };
 
+  it.each<[string, RJSFSchema, unknown]>([
+    ['an array', { type: 'array', items: { type: 'string' } }, ['q']],
+    ['a string', { type: 'string' }, 'abc'],
+  ])('clears %s where the new schema declares no type but renders an object', (_, v, value) => {
+    const typed = (schema: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { v: schema } });
+    const to: RJSFSchema = { properties: { x: { type: 'string', default: 'd' } } };
+    const { form, utils } = sanitizedBoth(typed(v), typed(to), { v: value });
+
+    expect(form).toEqual({ v: { x: 'd' } });
+    expect(utils).toEqual({});
+  });
+
+  it.each<[string, RJSFSchema]>([
+    ['additionalProperties', { additionalProperties: { type: 'string' } }],
+    ['patternProperties', { patternProperties: { '^x': { type: 'string' } } }],
+  ])('clears a value the object an untyped %s renders cannot show', (_, to) => {
+    const typed = (schema: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { v: schema } });
+    const { form, utils } = sanitizedBoth(typed({ type: 'string' }), typed(to), { v: 'abc' });
+
+    expect(form).toEqual({});
+    expect(utils).toEqual({});
+  });
+
+  it('keeps an item an option holds, beside the properties its untyped field declares', () => {
+    const listOf = (items: RJSFSchema): RJSFSchema => ({
+      type: 'object',
+      properties: { list: { type: 'array', items } },
+    });
+    const to = listOf({ properties: { x: { type: 'string' } }, oneOf: [{ type: 'number' }, { type: 'object' }] });
+    const { form, utils } = sanitizedBoth(listOf({ type: 'number' }), to, { list: [5] });
+
+    expect(form).toEqual({ list: [5] });
+    expect(utils).toEqual({ list: [5] });
+  });
+
+  it.each<[string, RJSFSchema, RJSFSchema, unknown, unknown]>([
+    [
+      'the items of the array option',
+      { type: 'array', items: { type: 'string' } },
+      { anyOf: [{ type: 'array', items: { type: 'number' } }, { type: 'null' }] },
+      ['a', 1],
+      [1],
+    ],
+    [
+      'the properties of the object option',
+      { type: 'object', properties: { a: { type: 'string' }, b: { type: 'string' } } },
+      { anyOf: [{ type: 'object', properties: { b: { type: 'string' } } }, { type: 'null' }] },
+      { a: 'x', b: 'y' },
+      { b: 'y' },
+    ],
+    [
+      'the properties of the field and its option',
+      { type: 'object', properties: { a: { type: 'string' }, b: { type: 'string' }, c: { type: 'string' } } },
+      { properties: { c: { type: 'string' } }, oneOf: [{ properties: { b: { type: 'string' } } }] },
+      { a: 'x', b: 'y', c: 'z' },
+      { b: 'y', c: 'z' },
+    ],
+    [
+      'the items of a nested option',
+      { type: ['array', 'string'], items: { type: 'string' } },
+      { oneOf: [{ anyOf: [{ type: 'null' }, { type: 'array', items: { type: 'number' } }] }, { type: 'string' }] },
+      ['a', 1],
+      [1],
+    ],
+    [
+      'the constants of a select over whole arrays',
+      { type: 'array', items: { type: 'string' } },
+      { anyOf: [{ const: ['a'] }, { const: ['b'] }] },
+      ['b'],
+      ['b'],
+    ],
+    [
+      'the default the field declares beside its options',
+      { type: 'array', items: { type: 'string' }, default: ['a'] },
+      { default: ['b'], anyOf: [{ type: 'array', items: { type: 'string' } }, { type: 'null' }] },
+      ['a'],
+      ['b'],
+    ],
+  ])('judges a container whose new schema drops the type by %s', (_, from, to, value, expected) => {
+    const typed = (v: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { v } });
+
+    expect(sanitizedBoth(typed(from), typed(to), { v: value })).toEqual({
+      form: { v: expected },
+      utils: { v: expected },
+    });
+  });
+
+  it('clears a value no untyped option of the new schema holds', () => {
+    const typed = (schema: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { v: schema } });
+    const to: RJSFSchema = { anyOf: [{ type: 'object', properties: { a: { type: 'string' } } }, { type: 'number' }] };
+    const { utils } = sanitizedBoth(typed({ type: 'string' }), typed(to), { v: 'a' });
+
+    expect(utils).toEqual({});
+  });
+
   it("swaps an array item holding its array's old default at its index for the new one (#5826)", () => {
     const listWith = (d: string[]): RJSFSchema => ({
       type: 'object',
@@ -4567,40 +5080,52 @@ describe('judging a field by the value the fill writes for it (#5825)', () => {
     },
   );
 
-  it.each<{ name: string; from: RJSFSchema; to: RJSFSchema; list: unknown[] }>(
-    (() => {
-      const row: RJSFSchema = {
-        type: 'object',
-        required: ['f'],
-        properties: { a: { type: 'string' }, f: { type: 'boolean' } },
+  describe('a row whose array takes another item type', () => {
+    const row: RJSFSchema = {
+      type: 'object',
+      required: ['f'],
+      properties: { a: { type: 'string' }, f: { type: 'boolean' } },
+    };
+    const rows = [
+      { a: 'x', f: false },
+      { a: 'u', f: false },
+    ];
+
+    it('is kept where the new type holds it, the one holding its old entry taking the new default', () => {
+      const { form, utils } = sanitizedBoth(
+        {
+          type: 'object',
+          properties: {
+            list: { type: 'array', default: [{ a: 'x' }], items: { ...row, type: ['object', 'string'] } },
+          },
+        },
+        { type: 'object', properties: { list: { type: 'array', default: [{ a: 'y' }], items: row } } },
+        { list: rows },
+      );
+      const expected = {
+        list: [
+          { a: 'y', f: false },
+          { a: 'u', f: false },
+        ],
       };
-      const rows = [
-        { a: 'x', f: false },
-        { a: 'u', f: false },
-      ];
-      return [
+      expect(form).toEqual(expected);
+      expect(utils).toEqual(expected);
+    });
+
+    it('is dropped where the new type cannot hold it, though it holds its old entry at its index', () => {
+      const { form, utils } = sanitizedBoth(
         {
-          name: 'object row the new defaults fill key by key',
-          from: { type: 'array', default: [{ a: 'x' }], items: { ...row, type: ['object', 'string'] } },
-          to: { type: 'array', default: [{ a: 'y' }], items: row },
-          list: rows,
+          type: 'object',
+          properties: {
+            list: { type: 'array', default: [[{ a: 'x' }]], items: { type: 'array', items: row } },
+          },
         },
-        {
-          name: 'array row judged item by item',
-          from: { type: 'array', default: [[{ a: 'x' }]], items: { type: 'array', items: row } },
-          to: { type: 'array', default: ['s'], items: { type: 'string' } },
-          list: [[rows[0]], [rows[1]]],
-        },
-      ];
-    })(),
-  )('drops a rejected $name, though it holds its old entry at its index', ({ from, to, list }) => {
-    const { form, utils } = sanitizedBoth(
-      { type: 'object', properties: { list: from } },
-      { type: 'object', properties: { list: to } },
-      { list },
-    );
-    expect(form).toEqual({ list: [] });
-    expect(utils).toEqual({ list: [] });
+        { type: 'object', properties: { list: { type: 'array', default: ['s'], items: { type: 'string' } } } },
+        { list: [[rows[0]], [rows[1]]] },
+      );
+      expect(form).toEqual({ list: [] });
+      expect(utils).toEqual({ list: [] });
+    });
   });
 
   // The array still equals its old filled default as a whole, but no default reached the key the fill computed
@@ -5098,4 +5623,197 @@ describe('judging a field by the value the fill writes for it (#5825)', () => {
     const { utils } = sanitizedBoth(schemaWith(7), schemaWith(8), { o: undefined, w: 'k' });
     expect(utils).toStrictEqual({ w: 'k' });
   });
+});
+
+describe('judging the keys of an object no condition reads by one fill of the form without them (#5836)', () => {
+  // Only into an object holding no key does the fill seed the extra keys its `default` names, here through the
+  // `additionalProperties` uiSchema's `ui:initialValue`, so with `y` beside it `x` was the user's
+  // An option's layer declares properties, none of them the extra key, even one `Object.prototype` names
+  it.each([
+    { key: 'x', option: undefined },
+    ...['x', 'toString', 'constructor'].flatMap((key) => ['oneOf', 'anyOf'].map((option) => ({ key, option }))),
+  ])(
+    'keeps an extra key the fill seeds only into the object emptied of every key, $key under $option',
+    ({ key, option }) => {
+      const schemaWith = (additionalProperties: RJSFSchema['additionalProperties']): RJSFSchema => ({
+        type: 'object',
+        properties: {
+          h: {
+            type: 'object',
+            additionalProperties,
+            default: { [key]: 'dx' },
+            ...(option && { [option]: [{ title: 'P', properties: { p: { type: 'string' } } }] }),
+          },
+        },
+      });
+      const uiSchema: UiSchema = { h: { additionalProperties: { 'ui:initialValue': 'iv' } } };
+      const initialFormData = { h: { [key]: 'iv', y: 'vy' } };
+      const ref = createRef<FormRef>();
+      const { rerender } = render(
+        <Form
+          ref={ref}
+          schema={schemaWith({ type: 'string' })}
+          uiSchema={uiSchema}
+          validator={validator}
+          initialFormData={initialFormData}
+        />,
+      );
+      rerender(
+        <Form
+          ref={ref}
+          schema={schemaWith(true)}
+          uiSchema={uiSchema}
+          validator={validator}
+          initialFormData={initialFormData}
+        />,
+      );
+
+      expect(handleOf(ref).getFormData()).toEqual(initialFormData);
+    },
+  );
+});
+
+describe('judging an extra key by the value the fill writes for it, an allOf in its subschema (#5954)', () => {
+  const extraKey: RJSFSchema = { allOf: [{ type: 'string' }, { default: 'a' }] };
+  const keywords = {
+    additionalProperties: { additionalProperties: extraKey },
+    patternProperties: { patternProperties: { '^c': extraKey } },
+    unevaluatedProperties: { unevaluatedProperties: extraKey },
+    'a $ref to an allOf': {
+      $defs: { Extra: extraKey },
+      additionalProperties: { $ref: '#/$defs/Extra' },
+    },
+  } satisfies Record<string, RJSFSchema>;
+
+  it.each(
+    (['oneOf', 'anyOf'] as const).flatMap((list) =>
+      (Object.keys(keywords) as (keyof typeof keywords)[]).flatMap((keyword) =>
+        (['skipDefaults', 'populateDefaults'] as const).map((allOf) => ({ list, keyword, allOf })),
+      ),
+    ),
+  )(
+    'replaces the value it filled from the object default by the new option default, $keyword under $list, $allOf',
+    async ({ list, keyword, allOf }) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        default: { c: 'p' },
+        ...keywords[keyword],
+        [list]: [
+          { title: 'S', properties: { kind: { const: 's' } } },
+          { title: 'T', properties: { kind: { const: 't' }, c: { type: 'string', default: 't' } } },
+        ],
+      };
+      const ref = createRef<FormRef>();
+      const { container } = render(
+        <Form
+          ref={ref}
+          schema={schema}
+          validator={validator}
+          initialFormData={{ kind: 's' }}
+          defaultFormStateBehavior={{ allOf }}
+        />,
+      );
+      // `populateDefaults` merges the key's own `default` over the object's, as for a property the object declares
+      const filled = allOf === 'populateDefaults' ? 'a' : 'p';
+      expect(handleOf(ref).getFormData()).toEqual({ kind: 's', c: filled });
+
+      await user.selectOptions(elementOf(container, `#root__${list.toLowerCase()}_select`), 'T');
+
+      expect(handleOf(ref).getFormData()).toEqual({ kind: 't', c: 't' });
+    },
+  );
+
+  it.each(['skipDefaults', 'populateDefaults'] as const)(
+    'replaces the value the add button filled an extra key with by the new option default, under %s',
+    async (allOf) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        additionalProperties: extraKey,
+        oneOf: [
+          { title: 'S', properties: { kind: { const: 's' } } },
+          { title: 'T', properties: { kind: { const: 't' }, newKey: { type: 'string', default: 't' } } },
+        ],
+      };
+      const ref = createRef<FormRef>();
+      const { container } = render(
+        <Form
+          ref={ref}
+          schema={schema}
+          validator={validator}
+          initialFormData={{ kind: 's' }}
+          defaultFormStateBehavior={{ allOf }}
+        />,
+      );
+      await user.click(elementOf(container, `#${buttonId('root__XxxOf', 'add')}`));
+      expect(handleOf(ref).getFormData()).toEqual({ kind: 's', newKey: 'a' });
+
+      await user.selectOptions(elementOf(container, '#root__oneof_select'), 'T');
+
+      expect(handleOf(ref).getFormData()).toEqual({ kind: 't', newKey: 't' });
+    },
+  );
+
+  it.each(['skipDefaults', 'populateDefaults'] as const)(
+    "replaces the value it filled from the object default where the old option's additionalProperties merges into the object's, under %s",
+    async (allOf) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        default: { c: 'p' },
+        additionalProperties: extraKey,
+        oneOf: [
+          { title: 'S', properties: { kind: { const: 's' } }, additionalProperties: { type: 'string' } },
+          { title: 'T', properties: { kind: { const: 't' }, c: { type: 'string', default: 't' } } },
+        ],
+      };
+      const ref = createRef<FormRef>();
+      const { container } = render(
+        <Form
+          ref={ref}
+          schema={schema}
+          validator={validator}
+          initialFormData={{ kind: 's' }}
+          defaultFormStateBehavior={{ allOf }}
+        />,
+      );
+      expect(handleOf(ref).getFormData()).toEqual({ kind: 's', c: allOf === 'populateDefaults' ? 'a' : 'p' });
+
+      await user.selectOptions(elementOf(container, '#root__oneof_select'), 'T');
+
+      expect(handleOf(ref).getFormData()).toEqual({ kind: 't', c: 't' });
+    },
+  );
+
+  it.each(['skipDefaults', 'populateDefaults'] as const)(
+    'keeps an object holding only a key the add button filled, as the user added it, under %s',
+    async (allOf) => {
+      const holder = (fill: RJSFSchema): RJSFSchema => ({
+        type: 'object',
+        additionalProperties: { type: 'string', default: 'x' },
+        ...fill,
+      });
+      const schema: RJSFSchema = {
+        type: 'object',
+        oneOf: [
+          { title: 'S', properties: { kind: { const: 's' }, o: holder({}) } },
+          { title: 'T', properties: { kind: { const: 't' }, o: holder({ default: { d: 't' } }) } },
+        ],
+      };
+      const ref = createRef<FormRef>();
+      const { container } = render(
+        <Form
+          ref={ref}
+          schema={schema}
+          validator={validator}
+          initialFormData={{ kind: 's' }}
+          defaultFormStateBehavior={{ allOf }}
+        />,
+      );
+      await user.click(elementOf(container, `#${buttonId('root_o', 'add')}`));
+      expect(handleOf(ref).getFormData()).toEqual({ kind: 's', o: { newKey: 'x' } });
+
+      await user.selectOptions(elementOf(container, '#root__oneof_select'), 'T');
+
+      expect(handleOf(ref).getFormData()).toEqual({ kind: 't', o: { newKey: 'x' } });
+    },
+  );
 });

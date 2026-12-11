@@ -9,6 +9,7 @@ import asNumber from './asNumber.ts';
 import callerInputProps from './callerInputProps.ts';
 import callWithDeferredThrow from './callWithDeferredThrow.ts';
 import createErrorHandler from './createErrorHandler.ts';
+import createFieldTitleLookup from './createFieldTitleLookup.ts';
 import createRootSchemaGuard from './createRootSchemaGuard.ts';
 import createSchemaUtils from './createSchemaUtils.ts';
 import dateElementLabel, { dateElementAriaLabel } from './dateElementLabel.ts';
@@ -50,8 +51,8 @@ import getControlAttributes from './getControlAttributes.ts';
 import getControlDescribedBy from './getControlDescribedBy.ts';
 import getControlFallbackName from './getControlFallbackName.ts';
 import type { DateElementFormat, DateElementProp } from './getDateElementProps.ts';
-import type { DateTimeLocalValueResult } from './getDateTimeLocalValue.ts';
 import getDateTimeLocalValue from './getDateTimeLocalValue.ts';
+import type { DateTimeLocalValueResult } from './getDateTimeLocalValue.ts';
 import getDecimalSeparator from './getDecimalSeparator.ts';
 import getDeprecatedHandling from './getDeprecatedHandling.ts';
 import getDescribedControlAttributes from './getDescribedControlAttributes.ts';
@@ -59,8 +60,9 @@ import getDiscriminatorFieldFromSchema from './getDiscriminatorFieldFromSchema.t
 import getErrorsToDraw from './getErrorsToDraw.ts';
 import getExampleSuggestions from './getExampleSuggestions.ts';
 import getFieldClassNames from './getFieldClassNames.ts';
-import type { FieldLabelSources } from './getFieldLabel.ts';
 import getFieldLabel from './getFieldLabel.ts';
+import type { FieldLabelSources } from './getFieldLabel.ts';
+import getFieldTitle from './getFieldTitle.ts';
 import getFreePropertyNames from './getFreePropertyNames.ts';
 import getGroupAttributes from './getGroupAttributes.ts';
 import type { GroupRole } from './getGroupAttributes.ts';
@@ -68,11 +70,13 @@ import getGroupLabelling from './getGroupLabelling.ts';
 import getInheritedOptionUiSchema from './getInheritedOptionUiSchema.ts';
 import getItemUiSchemaForItem from './getItemUiSchemaForItem.ts';
 import getLabelId from './getLabelId.ts';
+import getListedOptions from './getListedOptions.ts';
 import getOptionSelectorSchema from './getOptionSelectorSchema.ts';
+import getOptionSelectorValue from './getOptionSelectorValue.ts';
 import getOptionUiSchema, { selectOptionUiSchema, withoutFieldOptions } from './getOptionUiSchema.ts';
 import getOptionValueFormat from './getOptionValueFormat.ts';
-import type { PresentationSource, PresentationSubject } from './getPresentationDeclaration.ts';
 import getPresentationDeclaration, { WIDGET_FIELD_PRESENTATION } from './getPresentationDeclaration.ts';
+import type { PresentationSource, PresentationSubject } from './getPresentationDeclaration.ts';
 import getPropertySchema from './getPropertySchema.ts';
 import getRenderedOptionSchema from './getRenderedOptionSchema.ts';
 import getRenderedOptionUiSchema from './getRenderedOptionUiSchema.ts';
@@ -86,7 +90,6 @@ import getTemplates from './getTemplates.ts';
 import getTestIds from './getTestIds.ts';
 import getUiOptions from './getUiOptions.ts';
 import getUnionTypes from './getUnionTypes.ts';
-import type { WidgetAliasFor } from './getWidget.tsx';
 import {
   DEFAULT_BOOLEAN_WIDGET,
   getFieldTypeForUiSchema,
@@ -94,6 +97,7 @@ import {
   getWidgetType,
   resolveWidget,
 } from './getWidget.tsx';
+import type { WidgetAliasFor } from './getWidget.tsx';
 import getWidgetDescription from './getWidgetDescription.ts';
 import getXxxOfKey from './getXxxOfKey.ts';
 import getXxxOfOptions from './getXxxOfOptions.ts';
@@ -103,8 +107,8 @@ import hasAdditionalKeyLabel from './hasAdditionalKeyLabel.ts';
 import { hashObject, schemaKey } from './hashObject.ts';
 import hasSchemaMarker from './hasSchemaMarker.ts';
 import type { SchemaFlagMarker } from './hasSchemaMarker.ts';
-import type { VisibleErrorsProps } from './hasVisibleErrors.ts';
 import hasVisibleErrors from './hasVisibleErrors.ts';
+import type { VisibleErrorsProps } from './hasVisibleErrors.ts';
 import hasWidget from './hasWidget.ts';
 import hasWidgetErrors from './hasWidgetErrors.ts';
 import {
@@ -162,7 +166,7 @@ import omitConsumedStyling from './omitConsumedStyling.ts';
 import optionsList from './optionsList.ts';
 import orderProperties from './orderProperties.ts';
 import padTimeSeconds from './padTimeSeconds.ts';
-import { getByPath, hasByPath, propertyToPath, setByPath, toPath, unsetByPath } from './pathUtils.ts';
+import { getByPath, hasByPath, pathToProperty, propertyToPath, setByPath, toPath, unsetByPath } from './pathUtils.ts';
 import type { ObjectPath } from './pathUtils.ts';
 import pickGlobalUiOptions from './pickGlobalUiOptions.ts';
 import rangeSpec from './rangeSpec.ts';
@@ -170,16 +174,31 @@ import ratingStarValues from './ratingStarValues.ts';
 import rendersOwnFieldBesideOption, { hasOwnContentBesideOptions } from './rendersOwnFieldBesideOption.ts';
 import replaceEqualDeep from './replaceEqualDeep.ts';
 import resolveDefaultWidget from './resolveDefaultWidget.ts';
-import type { FieldPresentationInputs } from './resolveFieldPresentation.ts';
 import resolveFieldPresentation from './resolveFieldPresentation.ts';
+import type { FieldPresentationInputs } from './resolveFieldPresentation.ts';
 import resolveUiSchema, { mergeOptionDefinitions } from './resolveUiSchema.ts';
+import {
+  findFieldInSchema as findFieldInSchemaApi,
+  findSelectedOptionInXxxOf as findSelectedOptionInXxxOfApi,
+  getClosestMatchingOption as getClosestMatchingOptionApi,
+  getDefaultFormState as getDefaultFormStateApi,
+  getFirstMatchingOption as getFirstMatchingOptionApi,
+  getFromSchema as getFromSchemaApi,
+  isFilesArray as isFilesArrayApi,
+  isMultiSelect as isMultiSelectApi,
+  isSelect as isSelectApi,
+  omitExtraData as omitExtraDataApi,
+  retrieveSchema as retrieveSchemaApi,
+  sanitizeDataForNewSchema as sanitizeDataForNewSchemaApi,
+} from './schema/index.ts';
+import { getScoringTarget, getValidationTarget } from './schema/retrieveSchema.ts';
 import schemaRequiresTrueValue from './schemaRequiresTrueValue.ts';
 import { keywordShape, normalizeUri, resolveUri } from './schemaUri.ts';
 import SelectedOptionDescription from './SelectedOptionDescription.tsx';
 import type { SelectedOptionDescriptionProps } from './SelectedOptionDescription.tsx';
 import setOwn from './setOwn.ts';
-import type { SharedCopyPart } from './sharedCopyParts.ts';
 import sharedCopyParts from './sharedCopyParts.ts';
+import type { SharedCopyPart } from './sharedCopyParts.ts';
 import shouldRenderOptionalField, { getOptionalDataControlsType } from './shouldRenderOptionalField.ts';
 import templateDrawsDescription from './templateDrawsDescription.ts';
 import templateDrawsLabel from './templateDrawsLabel.ts';
@@ -194,23 +213,24 @@ import toInputValue from './toInputValue.ts';
 import toNumericValue from './toNumericValue.ts';
 import uiBooleanOption from './uiBooleanOption.ts';
 import unwrapErrorHandler from './unwrapErrorHandler.ts';
-import type { DateElementProps, UseAltDateWidgetResult } from './useAltDateWidgetProps.tsx';
 import useAltDateWidgetProps, { DateElement } from './useAltDateWidgetProps.tsx';
-import type { FileInfoType, UseFileWidgetPropsResult } from './useFileWidgetProps.ts';
+import type { DateElementProps, UseAltDateWidgetResult } from './useAltDateWidgetProps.tsx';
 import useFileWidgetProps from './useFileWidgetProps.ts';
-import type { UseOptionFocusHandlersResult } from './useOptionFocusHandlers.ts';
+import type { FileInfoType, UseFileWidgetPropsResult } from './useFileWidgetProps.ts';
 import useOptionFocusHandlers from './useOptionFocusHandlers.ts';
-import type { UseSelectFocusHandlersResult } from './useSelectFocusHandlers.ts';
+import type { UseOptionFocusHandlersResult } from './useOptionFocusHandlers.ts';
 import useSelectFocusHandlers from './useSelectFocusHandlers.ts';
-import type { UseTimeWidgetPropsResult } from './useTimeWidgetProps.ts';
+import type { UseSelectFocusHandlersResult } from './useSelectFocusHandlers.ts';
 import useTimeWidgetProps from './useTimeWidgetProps.ts';
+import type { UseTimeWidgetPropsResult } from './useTimeWidgetProps.ts';
 import utcToLocal from './utcToLocal.ts';
 import validationDataMerge from './validationDataMerge.ts';
-import type { WidgetAriaPropsInput } from './widgetAriaProps.ts';
 import widgetAriaProps from './widgetAriaProps.ts';
+import type { WidgetAriaPropsInput } from './widgetAriaProps.ts';
 import widgetDrawsLabel from './widgetDrawsLabel.ts';
 import widgetDrawsLabelText from './widgetDrawsLabelText.ts';
 import { rootSchemaIdOf, withRootIdRefPrefix } from './withIdRefPrefix.ts';
+import withOptionSelectorSchema from './withOptionSelectorSchema.ts';
 
 export type * from './types.ts';
 export { TranslatableString } from './enums.ts';
@@ -231,6 +251,7 @@ export {
   PATTERN_PROPERTIES_KEY,
   PINNED_TYPE_FLAG,
   PROPERTIES_KEY,
+  REUSES_DEFAULTS_FLAG,
   READONLY_KEY,
   REQUIRED_KEY,
   SUBMIT_BTN_OPTIONS_KEY,
@@ -264,35 +285,77 @@ export {
   constrainsValue,
   expandRefCycle,
   getAdditionalPropertyType,
-  getDefaultFormState,
   getItemSchema,
   getOpenPrefixLength,
   getPrefixLength,
-  getValidationTarget,
   isTupleSchema,
-  namesEveryType,
+  isValidOption,
+  optionPlace,
+  renderedOptionTitles,
+  renderedOptionsUiSchema,
+  formatChangeClears,
+  typeChangeClears,
 } from './schema/index.ts';
-/** @public The validator-based API that `createSchemaUtils()` binds, which consumers call directly with a validator */
+/** @public The schemas the form validates and scores an `anyOf`/`oneOf` option with, which a custom validator or field
+ * checking an option as the form does reads, as `isValidOption()` does
+ */
+export { getScoringTarget, getValidationTarget };
+/** @public */
 export {
-  childFillOf,
-  constrainsAlike,
-  findFieldInSchema,
-  findSelectedOptionInXxxOf,
-  getClosestMatchingOption,
   // oxlint-disable-next-line typescript/no-deprecated -- deprecated, and kept exported through v7
   getDisplayLabel,
-  getFieldDefault,
-  getFilledDefault,
-  getFirstMatchingOption,
-  getFromSchema,
-  getUiRequiredErrorSchema,
-  isFilesArray,
-  isMultiSelect,
-  isSelect,
-  omitExtraData,
-  retrieveSchema,
-  sanitizeDataForNewSchema,
 } from './schema/index.ts';
+// The validator-based API that `createSchemaUtils()` binds. Each is deprecated here, on the name consumers import,
+// rather than on its implementation, which the methods and one another keep calling. `getDisplayLabel()` above is
+// deprecated on its implementation instead, since its method is deprecated with it
+/** @public
+ * @deprecated Kept through v7: call `findFieldInSchema()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const findFieldInSchema = findFieldInSchemaApi;
+/** @public
+ * @deprecated Kept through v7: call `findSelectedOptionInXxxOf()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const findSelectedOptionInXxxOf = findSelectedOptionInXxxOfApi;
+/** @public
+ * @deprecated Kept through v7: call `getClosestMatchingOption()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const getClosestMatchingOption = getClosestMatchingOptionApi;
+/** @public
+ * @deprecated Kept through v7: call `getDefaultFormState()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const getDefaultFormState = getDefaultFormStateApi;
+/** @public
+ * @deprecated Kept through v7: call `getFirstMatchingOption()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const getFirstMatchingOption = getFirstMatchingOptionApi;
+/** @public
+ * @deprecated Kept through v7: call `getFromSchema()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const getFromSchema = getFromSchemaApi;
+/** @public
+ * @deprecated Kept through v7: call `isFilesArray()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const isFilesArray = isFilesArrayApi;
+/** @public
+ * @deprecated Kept through v7: call `isMultiSelect()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const isMultiSelect = isMultiSelectApi;
+/** @public
+ * @deprecated Kept through v7: call `isSelect()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const isSelect = isSelectApi;
+/** @public
+ * @deprecated Kept through v7: call `omitExtraData()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const omitExtraData = omitExtraDataApi;
+/** @public
+ * @deprecated Kept through v7: call `retrieveSchema()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const retrieveSchema = retrieveSchemaApi;
+/** @public
+ * @deprecated Kept through v7: call `sanitizeDataForNewSchema()` on the `SchemaUtilsType` that `createSchemaUtils()` returns
+ */
+export const sanitizeDataForNewSchema = sanitizeDataForNewSchemaApi;
 
 export type {
   AdditionalPropertyKeySelectProps,
@@ -338,6 +401,7 @@ export {
   callerInputProps,
   callWithDeferredThrow,
   createErrorHandler,
+  createFieldTitleLookup,
   createRootSchemaGuard,
   createSchemaUtils,
   DateElement,
@@ -397,10 +461,11 @@ export {
   getItemUiSchemaForItem,
   getItemsUiSchemaKey,
   getLabelId,
+  getListedOptions,
   getMatchingPatternProperties,
   getOptionalDataControlsType,
   getOptionSelectorSchema,
-  getOptionUiSchema,
+  getOptionSelectorValue,
   getPresentationDeclaration,
   getPropertySchema,
   getOptionValueFormat,
@@ -514,6 +579,7 @@ export {
   fieldPathToName,
   toPath,
   propertyToPath,
+  pathToProperty,
   uiBooleanOption,
   unsetByPath,
   unwrapErrorHandler,
@@ -528,6 +594,7 @@ export {
   widgetAriaProps,
   widgetDrawsLabel,
   widgetDrawsLabelText,
+  withOptionSelectorSchema,
   withoutFieldOptions,
   withRootIdRefPrefix,
   rootSchemaIdOf,
@@ -542,6 +609,10 @@ export {
  * own packages, `prefixItems` included
  */
 export { allowAdditionalItems, isFixedItems };
+/** @public The title the form labels one field with, which the validator packages read for many fields at once through
+ * `createFieldTitleLookup()`
+ */
+export { getFieldTitle };
 /** @public Set from an app's development entry point or a test setup to make chosen warnings throw, which no other RJSF
  * package's source does
  */
@@ -558,3 +629,7 @@ export { SHARED_COPY_ID } from './constants.ts';
  * parts
  */
 export { optionDescriptionId, optionHelpId, selectedOptionDescriptionId } from './idGenerators.ts';
+/** @public The uiSchema of the `anyOf`/`oneOf` option at an index, as `AnyOfField` resolves it, which a custom field
+ * rendering an option reads
+ */
+export { getOptionUiSchema };

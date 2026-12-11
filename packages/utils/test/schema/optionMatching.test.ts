@@ -1,14 +1,14 @@
+import { getValidationSchemas, ID_KEY, schemaKey } from '../../src/index.ts';
 import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
+import { calculateIndexScore } from '../../src/schema/getClosestMatchingOption.ts';
 import {
+  findSelectedOptionInXxxOf,
   getClosestMatchingOption,
   getDefaultFormState,
   getFirstMatchingOption,
-  getValidationSchemas,
-  ID_KEY,
   omitExtraData,
   retrieveSchema,
-  schemaKey,
-} from '../../src/index.ts';
+} from '../../src/schema/index.ts';
 import looseSchema from './graph/looseSchema.ts';
 import { miniValidator } from './graph/miniValidator.ts';
 
@@ -150,6 +150,19 @@ describe('matching options through the schema graph', () => {
         { k: 'y', a: 'x' },
         0,
       ],
+      [
+        'leaving a key its dependentSchemas declare to them',
+        [
+          { properties: { a: { type: 'string' } } },
+          {
+            properties: { k: { type: 'string' } },
+            dependentSchemas: { k: { properties: { a: { type: 'number' } } } },
+            additionalProperties: true,
+          },
+        ],
+        { k: 'y', a: 'x' },
+        0,
+      ],
     ])('%s', (_, options, formData, expected) => {
       const rootSchema: RJSFSchema = { type: 'object', properties: { v: { anyOf: options } } };
       const retrieved = options.map((option) => retrieveSchema({ validator }, option, rootSchema, formData));
@@ -202,7 +215,7 @@ describe('matching options through the schema graph', () => {
     );
     expect(Object.keys(retrieved.properties ?? {})).toEqual(['y']);
   });
-  it('scores the views retrieveSchema() hands out for the options apart from the options they were retrieved from', () => {
+  it('scores an option holding a condition as the view retrieveSchema() hands out for it (#5990)', () => {
     const conditional: RJSFSchema = {
       type: 'object',
       properties: { kind: { type: 'string' } },
@@ -213,12 +226,54 @@ describe('matching options through the schema graph', () => {
     const rootSchema: RJSFSchema = { anyOf: [conditional, declared] };
     const context = { validator: miniValidator() };
     const formData = { kind: 'a', n: 1 };
-    // The raw option leaves `n` to its condition, which only its view takes, so the two score the data differently
-    expect(getClosestMatchingOption(context, rootSchema, formData, [conditional, declared], 0)).toBe(1);
+    expect(getClosestMatchingOption(context, rootSchema, formData, [conditional, declared], 0)).toBe(0);
+    expect(getClosestMatchingOption(context, rootSchema, { kind: 'z', n: 1 }, [conditional, declared], 0)).toBe(1);
     const views = retrieveSchema(context, rootSchema, rootSchema, formData, true).anyOf ?? [];
     const objectViews = views.filter((view): view is RJSFSchema => typeof view === 'object');
     expect(objectViews).toHaveLength(2);
     expect(getClosestMatchingOption(context, rootSchema, formData, objectViews, 0)).toBe(0);
+  });
+  it.each<[string, unknown, RJSFSchema, RJSFSchema]>([
+    ['a string', 'a', { minLength: 1 }, { if: { const: 'a' }, then: { type: 'string' } }],
+    ['an array', [1], { minItems: 1 }, { if: { minItems: 1 }, then: { type: 'array' } }],
+  ])(
+    'scores the branch of an option holding a condition that applies to %s (#5990)',
+    (_, formData, open, conditional) => {
+      const rootSchema: RJSFSchema = { anyOf: [open, conditional] };
+      const context = { validator: miniValidator() };
+      expect(getClosestMatchingOption(context, rootSchema, formData, [open, conditional])).toBe(1);
+      const views = retrieveSchema(context, rootSchema, rootSchema, formData, true).anyOf ?? [];
+      const objectViews = views.filter((view): view is RJSFSchema => typeof view === 'object');
+      expect(getClosestMatchingOption(context, rootSchema, formData, objectViews)).toBe(1);
+    },
+  );
+  it('scores as an extra key one that only a then without an if declares (#5990)', () => {
+    const option: RJSFSchema = { additionalProperties: true, then: B_NUMBER };
+    const other: RJSFSchema = { properties: { z: { type: 'string' } } };
+    const rootSchema: RJSFSchema = { anyOf: [other, option] };
+    const context = { validator: miniValidator() };
+    expect(calculateIndexScore(context, rootSchema, option, { b: 1 })).toBe(1);
+    const view = retrieveSchema(context, option, rootSchema, { b: 1 });
+    expect(calculateIndexScore(context, rootSchema, view, { b: 1 })).toBe(1);
+  });
+  it('scores the branch of an option two resources share by the $ref of the resource listing it (#5990)', () => {
+    const shared: RJSFSchema[] = [
+      { properties: { kind: { type: 'string' } } },
+      { properties: { kind: { type: 'string' } }, if: { required: ['kind'] }, then: { $ref: '#/$defs/more' } },
+    ];
+    const resource = (id: string, more: RJSFSchema): RJSFSchema => ({
+      $id: id,
+      $defs: { more },
+      type: 'object',
+      properties: { w: { anyOf: shared } },
+    });
+    const r1 = resource('https://example.com/r1', { properties: { z: { type: 'string' } } });
+    const r2 = resource('https://example.com/r2', { properties: { n: { type: 'number' } } });
+    const rootSchema: RJSFSchema = { type: 'object', properties: { r1, r2 } };
+    const context = { validator: miniValidator() };
+    const formData = { w: { kind: 'a', n: 1 } };
+    expect(calculateIndexScore(context, rootSchema, r2, formData)).toBe(3);
+    expect(calculateIndexScore(context, rootSchema, r1, formData)).toBe(2);
   });
   it('picks for data mutated in place since the last call what it holds now, at any depth', () => {
     const options: RJSFSchema[] = [
@@ -587,6 +642,43 @@ describe('matching options through the schema graph', () => {
       v: { b: 1 },
     });
   });
+  it('scores an option whose then declares an extra key of the data beside an allOf entry whose $ref resolves to nothing, without throwing', () => {
+    const options: RJSFSchema[] = [
+      { type: 'object', properties: { a: { type: 'string' } } },
+      {
+        allOf: [{ $ref: '#/definitions/missing' }],
+        if: { required: ['k'] },
+        then: { properties: { x: { type: 'string' } } },
+        additionalProperties: true,
+      },
+    ];
+    const rootSchema: RJSFSchema = { type: 'object', properties: { v: { anyOf: options } } };
+    const validator = { ...miniValidator(), isValid: () => false };
+    expect(() => getClosestMatchingOption({ validator }, rootSchema, { x: 'a', k: 1 }, options)).not.toThrow();
+  });
+  it("scores a property's options under 'allow' where the property holds an allOf entry whose $ref resolves to nothing, without throwing", () => {
+    const options: RJSFSchema[] = [
+      {
+        properties: {
+          p: {
+            allOf: [{ $ref: '#/definitions/missing' }],
+            anyOf: [{ properties: { a: {} } }, { properties: { b: {} } }],
+          },
+        },
+      },
+      { properties: { q: {} } },
+    ];
+    const rootSchema: RJSFSchema = { anyOf: options };
+    const validator = { ...miniValidator(), isValid: () => false };
+    expect(() =>
+      getClosestMatchingOption(
+        { validator, additionalPropertiesWhenAbsent: 'allow' },
+        rootSchema,
+        { p: { a: 1 } },
+        options,
+      ),
+    ).not.toThrow();
+  });
   it('scores options over a chain of definitions linked through properties too deep to walk by recursion', () => {
     const depth = 3000;
     const definitions: Record<string, RJSFSchema> = {};
@@ -774,5 +866,60 @@ describe('scoring an option with keys of the data stubbed into it', () => {
   });
   it('scores non-object data by the same schema', () => {
     expect(matching(options, 'text').schemas).toEqual([scored]);
+  });
+});
+
+// A merge of lists builds A×X and A×Y from option A, so both pin `kind: 'a'` (#5957)
+describe('options sharing the value of the discriminator property', () => {
+  const option = (kind: string, key: string, pin: RJSFSchema = { const: kind }): RJSFSchema => ({
+    title: `${kind}${key}`,
+    properties: { kind: pin, [key]: { type: 'string' } },
+    required: ['kind', key],
+  });
+  const options = [option('a', 'x'), option('a', 'y'), option('b', 'x'), option('b', 'y')];
+  const rootSchema: RJSFSchema = { type: 'object', discriminator: { propertyName: 'kind' }, oneOf: options };
+  const context = { validator: miniValidator() };
+  it('picks the one the rest of the data matches, where the first holding the value would be taken', () => {
+    expect(getClosestMatchingOption(context, rootSchema, { kind: 'a', y: 'yy' }, options, -1, 'kind')).toBe(1);
+    expect(getFirstMatchingOption(context, { kind: 'a', y: 'yy' }, options, rootSchema, 'kind')).toBe(1);
+  });
+  it('picks the one scoring best among them where the rest of the data matches none', () => {
+    const needing = options.map((entry) => ({ ...entry, required: [...(entry.required ?? []), 'n'] }));
+    expect(getClosestMatchingOption(context, rootSchema, { kind: 'b', y: 'yy' }, needing, -1, 'kind')).toBe(3);
+  });
+  it('picks the first of them where the rest of the data tells none apart', () => {
+    expect(getClosestMatchingOption(context, rootSchema, { kind: 'b' }, options, -1, 'kind')).toBe(2);
+    expect(getFirstMatchingOption(context, { kind: 'b' }, options, rootSchema, 'kind')).toBe(2);
+  });
+  it('keeps the selected one of them where the rest of the data tells none apart', () => {
+    expect(getClosestMatchingOption(context, rootSchema, { kind: 'b' }, options, 3, 'kind')).toBe(3);
+  });
+  // `LayoutGridField` reads the selected option through `findSelectedOptionInXxxOf()`
+  it('finds the one the rest of the data matches for a layout grid', () => {
+    expect(findSelectedOptionInXxxOf(context, rootSchema, rootSchema, 'kind', 'oneOf', { kind: 'a', y: 'yy' })).toEqual(
+      options[1],
+    );
+    expect(findSelectedOptionInXxxOf(context, rootSchema, rootSchema, 'kind', 'oneOf', { kind: 'b' })).toEqual(
+      options[2],
+    );
+  });
+  it('finds the one the rest of the data matches for a layout grid where an enum pins the value', () => {
+    const pinned = [
+      option('a', 'x', { enum: ['a'] }),
+      option('a', 'y', { enum: ['a'] }),
+      option('b', 'x', { enum: ['b'] }),
+    ];
+    const schema: RJSFSchema = { ...rootSchema, oneOf: pinned };
+    expect(findSelectedOptionInXxxOf(context, schema, schema, 'kind', 'oneOf', { kind: 'a', y: 'yy' })).toEqual(
+      pinned[1],
+    );
+    expect(findSelectedOptionInXxxOf(context, schema, schema, 'kind', 'oneOf', { kind: 'c' })).toBeUndefined();
+  });
+  it('picks the one holding the value without scoring it where no other option shares the value', () => {
+    const validator = miniValidator();
+    const unique = [option('a', 'x'), option('b', 'y')];
+    expect(getClosestMatchingOption({ validator }, rootSchema, { kind: 'b' }, unique, -1, 'kind')).toBe(1);
+    expect(getFirstMatchingOption({ validator }, { kind: 'b' }, unique, rootSchema, 'kind')).toBe(1);
+    expect(validator.calls).toBe(0);
   });
 });

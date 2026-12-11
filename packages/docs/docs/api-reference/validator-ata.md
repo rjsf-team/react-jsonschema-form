@@ -10,15 +10,15 @@ See the [Validation documentation](../usage/validation.md) for examples of using
 - AJV-only options (`AjvClass`, `ajvFormatOptions`, `ajvOptionsOverrides`) are not accepted. The closest equivalent is `ataOptionsOverrides`, which is spread on top of the default `ata-validator` options.
 - The `ata-validator` format set is always installed, so there is no opt-in flag for formats.
 - A `localizer` gets copies of the errors with the property names in their `missingProperty` and `property` params quoted, such as `'foo'`, so that the validator can replace them in its messages with the property's `title` or `ui:title`. Only the `message` it sets on each error is kept.
-- Precompiled validators (`compileSchemaValidators` / `createPrecompiledValidator`) are supported. `ata-validator`'s `bundleStandalone` output is adapted into the validator function map the precompiled consumer expects. Error output matches the non-precompiled validator, including per-field errors for schema-valued `additionalProperties` (with `ata-validator` `>= 0.17.4`); an invalid `anyOf` reports a single error on the field, the same as the runtime path. One constraint carries over from the standalone (AOT) path: custom formats must be a RegExp or pre-anchored string pattern, since a function checker cannot be serialized into the bundle and is rejected at compile time. `ata-validator` compiles each schema as a document of its own and resolves a `$ref` only to an entry of the `definitions` or `$defs` in it, so each schema is compiled as a document carrying every subschema of the root it reaches through a `$ref`, such as a definition, a property or the root itself, as a definition of its own in one container, the `$ref` renamed to it. A `$ref` beside other keywords is compiled as an `allOf` entry beside them. A `$ref` that names nothing in the root, or one into another document, leaves a schema with no compiled function, which throws `was not compiled to a standalone validator` when the form validates against it.
+- Precompiled validators (`compileSchemaValidators` / `createPrecompiledValidator`) are supported. `ata-validator`'s `bundleStandalone` output is adapted into the validator function map the precompiled consumer expects. Error output matches the non-precompiled validator, including per-field errors for schema-valued `additionalProperties` (with `ata-validator` `>= 0.17.4`); an invalid `anyOf` reports a single error on the field, the same as the runtime path. One constraint carries over from the standalone (AOT) path: custom formats must be a RegExp or pre-anchored string pattern, since a function checker cannot be serialized into the bundle and is rejected at compile time. For the same reason, a `patternFallback` function in `ataOptionsOverrides` is left out of the bundle with a warning. `'reject'` applies when the bundle is compiled: `compileSchemaValidatorsCode()` throws for a pattern outside ata's linear-time engine, such as `^(a+)+\1$`, naming the pattern and where it is. `ata-validator` compiles each schema as a document of its own and resolves a `$ref` only to an entry of the `definitions` or `$defs` in it, so each schema is compiled as a document carrying every subschema of the root it reaches through a `$ref`, such as a definition, a property or the root itself, as a definition of its own in one container, the `$ref` renamed to it. A `$ref` beside other keywords is compiled as an `allOf` entry beside them. A `$ref` that names nothing in the root or in an `additionalMetaSchemas` or `ataOptionsOverrides.schemas` entry, or one into another document, leaves a schema with no compiled function, which throws `was not compiled to a standalone validator` when the form validates against it.
 
 ## Types
 
-There are a few TypeScript types that are exported by `@rjsf/validator-ata` in support of the APIs. These types can be found on GitHub [here](https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/validator-ata/src/types.ts). The package also re-exports `ata-validator`'s `ValidationError`, the type of the errors `rawValidation()` returns, so an app doesn't need `ata-validator` as its own dependency to name it.
+There are a few TypeScript types that are exported by `@rjsf/validator-ata` in support of the APIs. These types are defined in [`packages/validator-ata/src/types.ts`](https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/validator-ata/src/types.ts) on GitHub. The package also re-exports `ata-validator`'s `ValidationError`, the type of the errors `rawValidation()` returns, so an app doesn't need `ata-validator` as its own dependency to name it.
 
 ## APIs
 
-### customizeValidator&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### customizeValidator\<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Creates and returns an `ATAValidator`, an implementation of `ValidatorType` customized with the given `options` if provided.
 If a `localizer` is provided, it is used to translate the messages generated by the underlying `ata-validator` validation.
@@ -31,7 +31,7 @@ A form given its own validator from `customizeValidator()` keeps its own cache.
 - [options=\{}]: CustomValidatorOptionsType - The optional map of `CustomValidatorOptionsType` options that are used to create the `ValidatorType` instance. Supported options:
   - `additionalMetaSchemas`: Additional schemas registered for cross-schema `$ref` resolution
   - `customFormats`: Custom format checkers; values can be functions, RegExps, or pre-anchored regex source strings
-  - `ataOptionsOverrides`: Overrides spread on top of the default `ata-validator` options (e.g. `coerceTypes`, `removeAdditional`, `verbose`, `abortEarly`)
+  - `ataOptionsOverrides`: Overrides spread on top of the default `ata-validator` options (e.g. `coerceTypes`, `removeAdditional`, `verbose`, `abortEarly`). A `patternFallback` other than `'platform'` needs `ata-validator`'s pattern fallback code, which its browser and edge (`workerd`, `edge-light`) builds leave out: there, without `import 'ata-validator/pattern-fallback'` once in the app, every validation fails with `patternFallback needs import 'ata-validator/pattern-fallback'`. Under pnpm, that import needs `ata-validator` as a direct dependency of the app, at the version `@rjsf/validator-ata` resolves, so both load the same copy
   - `extenderFn`: A function called against the constructed `Validator` instance for additional setup; returning a different instance is supported
   - `suppressDuplicateFiltering`: Controls filtering of duplicate `anyOf`/`oneOf` errors using the `SuppressDuplicateFilteringType` type. `'none'` (default) filters duplicates for both; `'anyOf'` suppresses filtering for `anyOf` (oneOf duplicates still filtered); `'oneOf'` suppresses filtering for `oneOf` (anyOf duplicates still filtered); `'all'` disables all duplicate filtering.
 - [localizer]: Localizer | undefined - If provided, is used to localize a list of `ata-validator` `ValidationError`s after running the form validation
@@ -40,26 +40,34 @@ A form given its own validator from `customizeValidator()` keeps its own cache.
 
 - ATAValidator&lt;S, F>: The custom validator implementation resulting from the set of parameters provided
 
-### compileSchemaValidators&lt;S extends StrictRJSFSchema = RJSFSchema>()
+### compileSchemaValidators\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Compiles a schema into an output file that can be loaded later as a precompiled validator.
 The main reasons for using a precompiled validator are reducing code size, improving startup time by skipping schema compilation, and avoiding dynamic code generation when a browser's Content Security Policy forbids it.
 Under the hood this calls `ata-validator`'s `bundleStandalone` and wraps the result in the map the precompiled consumer expects.
 
-> NOTE: Custom formats passed through `options.customFormats` must be a RegExp or a pre-anchored string pattern. A function checker cannot be serialized into the standalone bundle and is rejected at compile time.
+:::note
+
+Custom formats passed through `options.customFormats` must be a RegExp or a pre-anchored string pattern. A function checker cannot be serialized into the standalone bundle and is rejected at compile time.
+
+:::
 
 #### Parameters
 
 - schema: S - The schema to be compiled into a set of precompiled validator functions
 - output: string - The name of the file into which the precompiled validator functions are generated
-- [options=\{}]: CustomValidatorOptionsType - The options accepted by `customizeValidator()`. The schemas compiled are the ones [`getValidationSchemas()`](utility-functions.md#getvalidationschemass-extends-strictrjsfschema--rjsfschema) lists. The `customizeValidator()` options have limits: `extenderFn`, extra schemas without an `$id` and the `ataOptionsOverrides` keys `coerceTypes`, `removeAdditional` and `keywords` cannot be carried into the generated file and are ignored with a warning, the generated file never fills in `default` values, and `suppressDuplicateFiltering` belongs to `createPrecompiledValidator()`. See the precompiled section of `usage/validation.md`
+- [options=\{}]: CustomValidatorOptionsType - The options accepted by `customizeValidator()`. The schemas compiled are the ones [`getValidationSchemas()`](utility-functions.md#getvalidationschemass-extends-strictrjsfschema--rjsfschema) lists. The `customizeValidator()` options have limits: `extenderFn`, extra schemas without an `$id` and the `ataOptionsOverrides` keys `coerceTypes`, `removeAdditional` and `keywords`, and a `patternFallback` function, cannot be carried into the generated file and are ignored with a warning, `patternFallback: 'reject'` makes the compile throw for a pattern outside ata's linear-time engine, the generated file never fills in `default` values, and `suppressDuplicateFiltering` belongs to `createPrecompiledValidator()`. See the precompiled section of `usage/validation.md`
 
-### createPrecompiledValidator&lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+### createPrecompiledValidator\<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Creates and returns an `ATAPrecompiledValidator`, an implementation of `ValidatorType` that uses the precompiled validator functions.
 If a `localizer` is provided, it is used to translate the messages generated by the underlying `ata-validator` validation.
 
-> NOTE: The `validateFns` parameter is an object obtained by importing from a precompiled validation file created via the `compileSchemaValidators()` function.
+:::note
+
+The `validateFns` parameter is an object obtained by importing from a precompiled validation file created via the `compileSchemaValidators()` function.
+
+:::
 
 #### Parameters
 

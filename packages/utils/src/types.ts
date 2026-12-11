@@ -7,11 +7,14 @@ import type {
   HTMLAttributes,
   MouseEvent,
   ReactElement,
+  ReactEventHandler,
   ReactNode,
+  RefCallback,
   SyntheticEvent,
 } from 'react';
 import type { JSONSchema7 } from 'json-schema';
 
+import type { REUSES_DEFAULTS_FLAG } from './constants.ts';
 import type { TranslatableString } from './enums.ts';
 import type { DateElementFormat } from './getDateElementProps.ts';
 import './jsonSchemaAugmentation.ts';
@@ -41,9 +44,11 @@ declare class SlotComponentClass<P> extends Component<object> {
 export type SlotComponent<P> = Bivariant<[props: P], ReactNode | Promise<ReactNode>> | typeof SlotComponentClass<P>;
 
 /** Map the JSONSchema7 to our own type so that we can easily bump to a more recent version at some future date and only
- * have to update this one type.
+ * have to update this one type. An interface, since an alias is written out as `JSONSchema7` wherever a declaration
+ * infers it, and only `@rjsf/utils` depends on the types of `json-schema`.
  */
-export type StrictRJSFSchema = JSONSchema7;
+// oxlint-disable-next-line typescript/no-empty-object-type -- the interface only names the type it extends
+export interface StrictRJSFSchema extends JSONSchema7 {}
 
 /** The schema RJSF reads: JSON Schema draft 7 with the keywords of later drafts, OpenAPI and Ajv that RJSF supports,
  * which `jsonSchemaAugmentation.ts` declares. A schema with keywords of its own declares them by augmenting
@@ -95,10 +100,13 @@ export interface ArrayMinItems {
    * `SchemaContext`, schema, and root schema.
    * If the function returns true, the array will not be populated with default values.
    * If the function returns false, the array will be populated with default values according to the `populate` option.
-   * @param context - The `SchemaContext` in effect, to pass along to any schema function the callback calls. Within a
-   *        `oneOf` of a primitive type under `constAsDefaults: 'skipOneOf'`, its `constAsDefaults` is `'never'`
+   * @param context - The `SchemaContext` in effect, to pass to `createSchemaUtils()` with the root schema for any
+   *        schema function the callback calls. Within an option of a `oneOf`/`anyOf` of several const values, unless
+   *        `constAsDefaults` is `'always'`, and, under `constAsDefaults: 'skipOneOf'`, within the option of a non-empty
+   *        `oneOf` on a field with a single primitive `type` or none, or on a select over object or array const values
+   *        with a single `type` or none, its `constAsDefaults` is `'never'`
    * @param schema - The array schema whose defaults are being computed
-   * @param [rootSchema] - The root schema that will be forwarded to all the APIs
+   * @param [rootSchema] - The root schema that will be forwarded to all the APIs; the defaults always pass it
    * @returns A boolean indicating whether to skip populating the array with default values.
    */
   computeSkipPopulate?: <S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>(
@@ -166,17 +174,25 @@ export interface DefaultFormStateBehavior {
    */
   mergeDefaultsIntoFormData?: 'useFormDataIfPresent' | 'useDefaultIfFormDataUndefined';
   /** Optional enumerated flag controlling how const values are merged into the form data as defaults when dealing with
-   * undefined values, defaulting to `always`. The defaulting behavior for this flag will always be controlled by the
-   * `emptyObjectField` flag value. For instance, if `populateRequiredDefaults` is set and the const value is not
-   * required, it will not be set.
-   * - `always`: A const value will always be merged into the form as a default. If there is are const values in a
-   *        `oneOf` (for instance to create an enumeration with title different from the values), the first const value
-   *        will be defaulted
-   * - `skipOneOf`: If const is in a `oneOf` it will NOT pick the first value as a default
+   * undefined values. The defaulting behavior for this flag will always be controlled by the `emptyObjectField` flag
+   * value. For instance, if `populateRequiredDefaults` is set and the const value is not required, it will not be set.
+   * - `always`: A const value will always be merged into the form as a default. If there are const values in a
+   *        `oneOf`/`anyOf` (for instance to create an enumeration with title different from the values), the first
+   *        const value will be defaulted
+   * - `skipOneOf`: Deprecated, leave the flag unset instead. A `oneOf`/`anyOf` of several const values is left unpicked,
+   *        as it is with the flag unset. It differs from unset only for a non-empty `oneOf` on a field with a single
+   *        primitive `type` or none, or on a select over object or array const values with a single `type` or none: no
+   *        const inside the option that field shows, such as the const of a property the option declares or the one
+   *        const value of the `oneOf`, is used as a default
    * - `never`: A const value will never be used as a default
    *
-   * Left unset, a const value is used as a default as under `always`, but only an explicit `always` lets it take the
-   * place of a value the `formData` holds, or of a `default` that names none of the constants of a `oneOf`/`anyOf`.
+   * Left unset, a field's own const value, and the const of a property inside the `oneOf`/`anyOf` option a field
+   * shows, is used as a default as under `always`, while a `oneOf`/`anyOf` whose options are several const values is a
+   * choice left unpicked, as an `enum` is: it starts on the value its `default` names, and is otherwise left empty. A
+   * `oneOf`/`anyOf` of one const value leaves nothing to choose, so that value is used as a default, except that a
+   * `default` wins over it. Only an explicit `always` picks the first const value of a list of several, lets a const
+   * value take the place of a value the `formData` holds, or of a `default` that names none of the constants of a
+   * `oneOf`/`anyOf`.
    */
   constAsDefaults?: 'always' | 'skipOneOf' | 'never';
   /** Optional enumerated flag controlling how defaults defined on multiple levels are merged together for overlapping
@@ -187,7 +203,8 @@ export interface DefaultFormStateBehavior {
   nestedDefaultsPrecedence?: 'descendantWins' | 'ancestorWins';
   /** Optional enumerated flag controlling whether a boolean listed in its parent's `required` array, with no `default`
    * of its own, is populated with `false`, defaulting to `populateFalse`.
-   * - `populateFalse`: A required boolean with no `default` is set to `false`
+   * - `populateFalse`: A required boolean with no `default` is set to `false`, unless the values its schema lists leave
+   *        `false` out
    * - `skip`: No value is synthesized; the property stays `undefined` until the user answers it, so `required` remains
    *        a validation concern
    */
@@ -221,6 +238,10 @@ export interface SchemaContext<S extends StrictRJSFSchema = RJSFSchema, F extend
    * list on the type it resolves to. Only the names are read.
    */
   readonly widgets?: Readonly<Record<string, unknown>>;
+  /** Set by `Form`, which hands `getDefaultFormState()` back the state it returned with an edit, so the defaults of
+   * what the edit left alone are reused, see `REUSES_DEFAULTS_FLAG`
+   */
+  readonly [REUSES_DEFAULTS_FLAG]?: true;
 }
 
 /** What the defaults hand a field, which they fill it by, see `getFilledDefault()`. `{}` is the root's. A field's
@@ -259,7 +280,8 @@ export interface GetDefaultFormStateProps<
   rootSchema?: S;
   /** Optional flag, if true, cause undefined values to be added as defaults. If "excludeObjectChildren", cause
    * undefined values for this object and pass `includeUndefinedValues` as false when computing defaults for any nested
-   * object properties. Defaults to false.
+   * object properties. A key an object `const` doesn't name is left out even so, since the `const` rejects the object
+   * listing it as undefined. Defaults to false.
    */
   includeUndefinedValues?: boolean | 'excludeObjectChildren';
   /** Optional flag, indicates whether or not initial defaults have been generated */
@@ -344,7 +366,11 @@ export type SchemaFieldPath = string | FieldPathList;
  * option each field offering `anyOf`/`oneOf` options shows, and the collapsed `$ref` cycles the user expanded
  */
 export interface FormFieldState<S extends StrictRJSFSchema = RJSFSchema> {
-  /** The index of the option the field at `fieldPath` shows among its `options`, each retrieved for `formData` */
+  /** The index of the option the field at `fieldPath` shows among its `options`, each retrieved for `formData`, -1 for
+   * none. An index past them says the field shows an option outside them, as a custom field's own, whose data the
+   * schema doesn't describe: the defaults then fold no option into the field and `omitExtraData()` keeps its data as
+   * it is, while the `ui:required` walk, which checks the data as validation does, follows the listed option it matches
+   */
   selectedOption(fieldPath: FieldPath, options: S[], formData: unknown, discriminator?: string): number;
   /** Whether the user expanded the collapsed `$ref` cycle at `fieldPath` */
   isExpanded(fieldPath: FieldPath): boolean;
@@ -399,8 +425,9 @@ export interface RJSFValidationError {
    * for more info)
    */
   params?: Record<string, unknown>;
-  /** A string in Javascript property accessor notation to the data path of the field with the error. For example,
-   * `.name` or `['first-name']`
+  /** A string in Javascript property accessor notation to the data path of the field with the error, as
+   * `pathToProperty()` writes it. For example, `.name`, `.list.0.name` or, for a key that is empty or holds a `.`, `[`
+   * or `]`, `['a.b'].name`; `propertyToPath()` reads it back
    */
   property?: string;
   /** JSON pointer to the schema of the keyword that failed validation. For example, `#/fields/firstName/required`.
@@ -658,6 +685,8 @@ export type DeclaredTemplatesType<
   ArrayFieldDescriptionTemplate: SlotComponent<ArrayFieldDescriptionProps<T, S, F>>;
   /** The template to use while rendering the buttons for an item in an array field */
   ArrayFieldItemButtonsTemplate: SlotComponent<ArrayFieldItemButtonsTemplateProps<T, S, F>>;
+  /** The template for expanding and collapsing an array item */
+  ArrayFieldItemCollapseTemplate: SlotComponent<ArrayFieldItemCollapseTemplateProps<T, S, F>>;
   /** The template to use while rendering an item in an array field */
   ArrayFieldItemTemplate: SlotComponent<ArrayFieldItemTemplateProps<T, S, F>>;
   /** The template to use while rendering the title for an array field */
@@ -1567,8 +1596,6 @@ export type ArrayFieldItemButtonsTemplateProps<
   hasRemove: boolean;
   /** A number stating the index the array item occurs in `items` */
   index: number;
-  /** A number stating the total number `items` in the array */
-  totalItems: number;
   /** Callback function that adds a new item below this item, or does nothing where its button can't act. React clears the event's `currentTarget` once dispatch ends, so it is `null` in a handler that reads it after an `await` */
   onAddItem: (event?: SyntheticEvent<HTMLElement>) => void;
   /** Callback function that copies this item below itself, or does nothing where its button can't act. Its event follows the same rule as `onAddItem`'s */
@@ -1596,6 +1623,30 @@ export interface ArrayFieldItemButtonProps {
   remove?: { title: string };
 }
 
+/** Props for the control that expands and collapses an array item's fields. */
+export type ArrayFieldItemCollapseTemplateProps<
+  T = unknown,
+  S extends StrictRJSFSchema = RJSFSchema,
+  F extends FormContextType = FormContextType,
+> = RJSFBaseProps<T, S, F> & {
+  /** The id of the item field */
+  id: string;
+  /** The item's name to display on the control */
+  label: string;
+  /** The item's fields, which stay mounted while collapsed */
+  children: ReactNode;
+  /** Whether the fields are visible */
+  expanded: boolean;
+  /** Request that the fields be shown or hidden */
+  onExpandedChange: (expanded: boolean) => void;
+  /** Spread these props on the element containing the control and fields so validation can open the item */
+  rootProps: {
+    className: string;
+    ref: RefCallback<HTMLElement>;
+    onInvalidCapture: ReactEventHandler<HTMLElement>;
+  };
+};
+
 /** The properties used to render the ArrayFieldItemTemplate */
 export type ArrayFieldItemTemplateProps<
   T = unknown,
@@ -1610,12 +1661,12 @@ export type ArrayFieldItemTemplateProps<
   className: string;
   /** Whether the array item's buttons are disabled, by the array's lock or the item's own; its inputs can stay enabled, under an item's `ui:disabled: false` */
   disabled?: boolean;
+  /** Whether the item shows an expand/collapse control above its fields */
+  hasDisclosure?: boolean;
   /** A boolean value stating whether the array item has a toolbar */
   hasToolbar: boolean;
   /** A number stating the index the array item occurs in `items` */
   index: number;
-  /** A number stating the total number `items` in the array */
-  totalItems: number;
   /** Whether the array item's buttons are read-only, by the array's lock or the item's own; its inputs can stay editable, under an item's `ui:readonly: false` */
   readonly?: boolean;
   /** A stable, unique key for the array item */
@@ -1629,10 +1680,13 @@ export type ArrayFieldItemTemplateProps<
    * draws itself where its declaration places it `labelPlacement: 'above'`, for which that template is handed
    * `displayLabel: false`. Under the fallback UI with a choice of types, the item's first control is the type selector,
    * whose label names the type, so a label sits above it whatever the item's title, unless `ui:label` is false or
-   * the item is hidden, which hides the selector with it. Used to assist buttons placement
+   * the item is hidden, which hides the selector with it. False when `hasDisclosure` is set so the buttons align with
+   * the summary. The field can still show its label inside the expanded item.
    */
   displayLabel?: boolean;
-  /** A boolean flag indicating whether there is a description for the field, used to assist buttons placement */
+  /** Whether to leave room for the field's description when positioning the buttons. False when `hasDisclosure` is set, even
+   * when the expanded item contains a description.
+   */
   hasDescription?: boolean;
 };
 
@@ -2061,12 +2115,26 @@ type MakeUIType<Type> = {
   [Property in keyof Type as `ui:${string & Property}`]: Type[Property];
 };
 
-/** The per-field template overrides `ui:options` supports, i.e. all the properties of `TemplatesType` except
- * "ButtonTemplates". Shared by `UIOptionsType` (the open, unnarrowed vocabulary) and `CommonUiOptions` (the
- * closed vocabulary's always-available common options), so the two lists can't drift apart.
+/** The per-field template overrides named by `Names`: each takes the component itself, the name of a template
+ * registered in `templates`, which `getTemplate()` looks up, or `null` for the registry's own template
  */
-type UIOptionsTemplateOverrides<T, S extends StrictRJSFSchema, F extends FormContextType> = Pick<
-  TemplatesType<T, S, F>,
+type TemplateOverrides<
+  T,
+  S extends StrictRJSFSchema,
+  F extends FormContextType,
+  Names extends OverridableTemplateName,
+> = {
+  [K in Names]?: DeclaredTemplatesType<T, S, F>[K] | string | null;
+};
+
+/** The per-field template overrides the open vocabulary, `UIOptionsType`, declares. `getTemplate()` honours every
+ * `OverridableTemplateName`, but the rest already take any value through the open `ui:` namespace, and declaring them
+ * here would narrow that; the closed vocabulary's `CommonUiOptions` declares them all
+ */
+type UIOptionsTemplateOverrides<T, S extends StrictRJSFSchema, F extends FormContextType> = TemplateOverrides<
+  T,
+  S,
+  F,
   | 'ArrayFieldDescriptionTemplate'
   | 'ArrayFieldItemTemplate'
   | 'ArrayFieldTemplate'
@@ -2084,14 +2152,14 @@ type UIOptionsTemplateOverrides<T, S extends StrictRJSFSchema, F extends FormCon
 >;
 
 /** This type represents all the known supported options in the `ui:options` property, without the open vocabulary
- * `UIOptionsType` adds, so that their names can be listed as `ReservedUiOptionName`. It also contains all the
- * properties, optionally, of `TemplatesType` except "ButtonTemplates"
+ * `UIOptionsType` adds, so that their names can be listed as `ReservedUiOptionName`. It also contains,
+ * optionally, the template overrides of `UIOptionsTemplateOverrides`
  */
 type UIOptionsDeclaredType<
   T = unknown,
   S extends StrictRJSFSchema = RJSFSchema,
   F extends FormContextType = FormContextType,
-> = Partial<UIOptionsTemplateOverrides<T, S, F>> &
+> = UIOptionsTemplateOverrides<T, S, F> &
   GlobalUISchemaOptionsKeys & {
     /** Allows RJSF to override the default field implementation by specifying either the name of a field that is used
      * to look up an implementation from the `fields` list or an actual one-off `Field` component implementation itself
@@ -2147,9 +2215,9 @@ type UIOptionsDeclaredType<
      * discriminator
      */
     optionsSchemaSelector?: string;
-    /** On an array field, the property of each item's form data whose value names that item in the titles of its
-     * buttons, such as `Remove report.pdf`. A dotted path, such as `'file.name'`, reads a nested property, and `'.'`
-     * names each item by its own value, for an array of strings or numbers. Items whose value there isn't a non-empty
+    /** On an array field, the property of each item's form data whose value names that item in its disclosure summary
+     * and the titles of its buttons, such as `Remove report.pdf`. A dotted path, such as `'file.name'`, reads a nested
+     * property, and `'.'` names each item by its own value, for an array of strings or numbers. Items whose value there isn't a non-empty
      * string or a number keep the default titles. Items that share a name are numbered in the order they were added,
      * such as `Remove report.pdf (1)` and `Remove report.pdf (2)`, so while the items change through the field a number
      * stays with its item and a copy takes the next one. Remounting the field or replacing its data from outside can
@@ -2157,6 +2225,12 @@ type UIOptionsDeclaredType<
      * is ignored, and only `'.'` names items by their own value
      */
     itemLabel?: string;
+    /** On an array field, let users expand or collapse each item's fields. Defaults to false. */
+    showCollapseButton?: boolean;
+    /** Start existing and newly added items closed when `showCollapseButton` is enabled, unless the item already has
+     * errors to show. Defaults to false.
+     */
+    autoCollapse?: boolean;
     /** Flag, if set to `true`, will hide the default error display for the given field AND all of its child fields in the
      * hierarchy
      */
@@ -2325,12 +2399,15 @@ interface UiOptionsComponentPart<T, S extends StrictRJSFSchema, F extends FormCo
 
 /** @internal Common `ui:*` options valid on any field regardless of its type, kept separate from a `Checks` union
  * since they aren't type-specific vocabulary - available whenever `Checks` narrows the vocabulary, same as they
- * always are through `UIOptionsType` when it doesn't. Includes the same per-field template overrides and
- * `GlobalUISchemaOptions` keys the open vocabulary carries, since those are also type-agnostic and unrecoverable
- * through `Checks` otherwise.
+ * always are through `UIOptionsType` when it doesn't. Includes every per-field template override `getTemplate()`
+ * honours and the `GlobalUISchemaOptions` keys the open vocabulary carries, since those are also type-agnostic and
+ * unrecoverable through `Checks` otherwise.
  */
-type CommonUiOptions<T, S extends StrictRJSFSchema, F extends FormContextType> = Partial<
-  UIOptionsTemplateOverrides<T, S, F>
+type CommonUiOptions<T, S extends StrictRJSFSchema, F extends FormContextType> = TemplateOverrides<
+  T,
+  S,
+  F,
+  OverridableTemplateName
 > &
   GlobalUISchemaOptionsKeys & {
     help?: string | ReactElement;
@@ -2454,11 +2531,17 @@ export type UiSchema<
      * based on the item's data and index. Beside a `prefixItems` schema it applies to the items past the tuple, as the
      * schema's `items` does.
      * When using a function, it receives the item data, index, and optionally the form context as parameters.
+     * The item data is `undefined` for a new row with no default. An array rendered as one multi-select widget has no
+     * single item, so to render it the function is called with `undefined` as the item data and `0` as the index.
+     * A function that returns `null` or `undefined` leaves that item its default UI.
      */
     items?:
       | UiSchema<ArrayElement<T>, S, F>
       | UiSchema<ArrayElement<T>, S, F>[]
-      | Bivariant<[itemData: ArrayElement<T>, index: number, formContext?: F], UiSchema<ArrayElement<T>, S, F>>;
+      | Bivariant<
+          [itemData: ArrayElement<T> | undefined, index: number, formContext?: F],
+          UiSchema<ArrayElement<T>, S, F> | null | undefined
+        >;
     /** The uiSchema for each position of a `prefixItems` tuple, positionally */
     prefixItems?: UiSchema<ArrayElement<T>, S, F>[];
     /** The uiSchema applied to properties added through the schema's `additionalProperties`, typed by the data those
@@ -2511,8 +2594,8 @@ export type StrictUiSchema<
       | StrictUiSchema<Checks, ArrayElement<T>, S, F>
       | StrictUiSchema<Checks, ArrayElement<T>, S, F>[]
       | Bivariant<
-          [itemData: ArrayElement<T>, index: number, formContext?: F],
-          StrictUiSchema<Checks, ArrayElement<T>, S, F>
+          [itemData: ArrayElement<T> | undefined, index: number, formContext?: F],
+          StrictUiSchema<Checks, ArrayElement<T>, S, F> | null | undefined
         >;
     /** As `UiSchema`'s `prefixItems` */
     prefixItems?: StrictUiSchema<Checks, ArrayElement<T>, S, F>[];
@@ -2591,6 +2674,12 @@ export interface ValidatorType<S extends StrictRJSFSchema = RJSFSchema, F extend
    *        so an implementation that computes the defaults itself never makes the caller compute them too. Left out,
    *        the validator computes them with whatever it knows of the form's settings, which for most implementations is
    *        nothing: the default `allOf` merge and no `defaultFormStateBehavior`
+   * @param [getFieldTitle] - Returns the title the form labels the field at a data path with, such as
+   *        `['arr', '0', 'name']`, or `undefined` for a field it labels with none, which names an error's field in its
+   *        `message`, `title` and `stack`. `Form` supplies it, from `SchemaUtilsType.getFieldTitleLookup()`, so the
+   *        titles follow the `customMergeAllOf`, `additionalPropertiesWhenAbsent`, `widgets` and `formContext` it was
+   *        given and the option each field shows. Left out, the validator reads them with `createFieldTitleLookup()`,
+   *        knowing none of those but the `customMergeAllOf` a precompiled validator was created with
    */
   validateFormData<T = unknown>(
     formData: T | undefined,
@@ -2599,6 +2688,7 @@ export interface ValidatorType<S extends StrictRJSFSchema = RJSFSchema, F extend
     transformErrors?: ErrorTransformer<T, S, F>,
     uiSchema?: UiSchema<T, S, F>,
     getCustomValidateFormData?: () => T,
+    getFieldTitle?: (path: string[]) => string | undefined,
   ): ValidationData<T>;
   /** Validates data against a schema, returning true if the data is valid, or
    * false otherwise. If the schema is invalid, then this function will return
@@ -2721,7 +2811,8 @@ export interface SchemaUtilsType<
    */
   findFieldInSchema(schema: S, path: SchemaFieldPath, formData?: T): FoundFieldType<S>;
   /** Finds the option of `schema['any/oneOf']` a field renders for `formData`: with a discriminator, the option whose
-   * `properties[discriminator].default` or `.const` matches the `formData[discriminator]` value, and with none, the option
+   * `properties[discriminator].default` or `.const` matches the `formData[discriminator]` value, or whose `.enum` holds
+   * it, the one `getClosestMatchingOption()` picks for the data among several holding it, and with none, the option
    * `getClosestMatchingOption()` picks for the data.
    *
    * @param schema - The schema element in which to search for the selected oneOf option
@@ -2739,7 +2830,8 @@ export interface SchemaUtilsType<
    * @param [formData] - The current formData, if any, onto which to provide any missing defaults
    * @param [includeUndefinedValues=false] - Optional flag, if true, cause undefined values to be added as defaults.
    *          If "excludeObjectChildren", cause undefined values for this object and pass `includeUndefinedValues` as
-   *          false when computing defaults for any nested object properties.
+   *          false when computing defaults for any nested object properties. A key an object `const` doesn't name is
+   *          left out even so, since the `const` rejects the object listing it as undefined.
    * @param initialDefaultsGenerated - Indicates whether or not initial defaults have been generated
    * @param [uiSchema] - Optional uiSchema, used to apply `ui:emptyValue` and `ui:initialValue` as defaults
    * @param [uiSchemaDefinitions] - Optional `ui:definitions`, applied at every `$ref`-resolved node the same way
@@ -2798,6 +2890,9 @@ export interface SchemaUtilsType<
    * @param [selectedOption] - The index of the currently selected option, defaulted to -1 if not specified
    * @param [discriminatorField] - The optional name of the field within the options object whose value is used to
    *          determine which option is selected
+   * @param [offeredBy] - The schema of the field offering the options, as written where it offers them, which says
+   *          whether an option takes the data's extra keys an absent keyword takes (see `getClosestMatchingOption()`); it
+   *          has no effect on the options `retrieveSchema()` hands out, so pass copies of a retrieved field's options
    * @returns - The index of the option that is the closest match to the `formData` or the `selectedOption` if no match
    */
   getClosestMatchingOption(
@@ -2805,6 +2900,7 @@ export interface SchemaUtilsType<
     options: S[],
     selectedOption?: number,
     discriminatorField?: string,
+    offeredBy?: S,
   ): number;
   /** Given the `formData` and list of `options`, attempts to find the index of the first option that matches the data.
    * Always returns the first option if there is nothing that matches.
@@ -2854,7 +2950,7 @@ export interface SchemaUtilsType<
    * @param schema - The schema to use for filtering the `formData`
    * @param [formData] - The formData to filter
    * @param [fieldState] - The option each field shows, so a field offering `anyOf`/`oneOf` options keeps the data its
-   *        shown option describes. Without it, the option the data matches best
+   *        shown option describes. Without it, the option a field holding no selection shows for the data
    * @returns The new form data, with any fields not defined in the schema removed
    */
   omitExtraData(schema: S, formData?: T, fieldState?: FormFieldState<S>): T | undefined;
@@ -2891,18 +2987,38 @@ export interface SchemaUtilsType<
     formContext?: F,
     fieldState?: FormFieldState<S>,
   ): ErrorSchema<T>;
+  /** Returns a function returning the title the form labels the field at a data path with, which names the errors of
+   * one validation, see `createFieldTitleLookup()`. A form hands it to its validator, which reads the titles with a
+   * `SchemaContext` of its own otherwise, see `ValidatorType.validateFormData()`.
+   *
+   * @param [formData] - The data the form shows, which picks the branches and options the form renders
+   * @param [uiSchema] - The form's uiSchema
+   * @param [formContext] - The form's `formContext`, passed to the function form of `uiSchema.items`
+   * @param [fieldState] - The option each field shows. Without it, or where the field shows an option outside its
+   *        list, a field is read under the option its data matches best
+   * @returns - A function returning the title of the field at a data path, such as `['arr', '0', 'name']`, or
+   *          `undefined` when the form labels it with none or renders no field at the path
+   */
+  getFieldTitleLookup(
+    formData?: T,
+    uiSchema?: UiSchema<T, S, F>,
+    formContext?: F,
+    fieldState?: FormFieldState<S>,
+  ): (path: string[]) => string | undefined;
   /** Sanitize the `data` associated with the `oldSchema` so it is considered appropriate for the `newSchema`. If the
-   * new schema does not contain any properties, then `undefined` is returned to clear all the form data. Due to the
+   * new schema does not contain any properties, then `undefined` is returned to clear an object. Due to the
    * nature of schemas, this sanitization happens recursively for nested objects of data. Also, any properties in the
-   * old schema that are non-existent in the new schema, or that it declares with another type, are removed from the
-   * data at every level, as is a property whose value the new schema rejects. A property the data holds as `undefined`
-   * stays so where both schemas constrain it alike, and is otherwise removed unless a value replaces it.
+   * old schema that are non-existent in the new schema, or that hold a value the `type` it changes them to can't hold
+   * or a string the date or time `format` it changes them to can't show, are removed from the data at every level, as is
+   * a property whose value the new schema rejects. A property the data holds as `undefined` stays so where both schemas
+   * constrain it alike, and is otherwise removed unless a value replaces it. Scalar `data` is returned as it is where the
+   * new schema holds it and, for a string, a new date or time `format` can show it.
    *
    * @param [newSchema] - The new schema for which the data is being sanitized
    * @param [oldSchema] - The old schema from which the data originated
    * @param [data={}] - The form data associated with the schema, defaulting to an empty object when undefined
    * @returns - The new form data, without the fields uniquely associated with the old schema. Will return `undefined`
-   *      if the new schema is not an object containing properties, or where its object or array `const` rejects the
+   *      if the new schema holds none of the data, or where its object or array `const` rejects the
    *      data, and a copy of that `const` where the data holds the old schema's
    */
   sanitizeDataForNewSchema(newSchema?: S, oldSchema?: S, data?: unknown): T;

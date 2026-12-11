@@ -2,13 +2,12 @@
 import type { ChangeEvent, MouseEvent } from 'react';
 import { useState } from 'react';
 import { act, render, renderHook, screen } from '@testing-library/react';
-import type { UserEvent } from '@testing-library/user-event';
 import { userEvent } from '@testing-library/user-event';
+import type { UserEvent } from '@testing-library/user-event';
 
 import { elementOf } from '../../../testing/elementOf.ts';
 import getDateElementProps from '../src/getDateElementProps.ts';
 import { ariaDescribedByIds } from '../src/idGenerators.ts';
-import type { DateElementProp, Registry, UseAltDateWidgetResult, WidgetProps } from '../src/index.ts';
 import {
   DateElement,
   englishStringTranslator,
@@ -17,6 +16,7 @@ import {
   useAltDateWidgetProps,
   widgetAriaProps,
 } from '../src/index.ts';
+import type { DateElementProp, Registry, UseAltDateWidgetResult, WidgetProps } from '../src/index.ts';
 import parseDateString from '../src/parseDateString.ts';
 import { TEMPLATE, planField } from './testUtils/presentation.ts';
 

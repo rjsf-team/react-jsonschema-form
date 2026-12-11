@@ -34,7 +34,7 @@ import isObject, { isSchemaObject } from '../../isObject.ts';
 import { getByPath } from '../../pathUtils.ts';
 import { keywordShape } from '../../schemaUri.ts';
 import type { FormContextType, GenericObjectType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../../types.ts';
-import { CONTAINER_KEYWORDS } from '../schemaKeywords.ts';
+import { CONTAINER_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS } from '../schemaKeywords.ts';
 import KeyedMemo from './keyedMemo.ts';
 import { childPointer, isRootPointer } from './parseSchemaGraph.ts';
 import type { NodeId, ObjectNode, SchemaGraph } from './parseSchemaGraph.ts';
@@ -130,9 +130,12 @@ function targetAt<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, id: NodeId,
 /** The role of an `anyOf`/`oneOf` option in `Reached` */
 const OPTION_ROLE = 'option';
 
+/** The role of a `then` or an `else` in `Reached` */
+const BRANCH_ROLE = 'branch';
+
 /** A subschema a form validates data against, reached from the subschema holding it as the `role` says: `if` for its
- * `if`, `option` for one of its `anyOf`/`oneOf` options, or `dependencies/<key>` for a `oneOf` option of its
- * `dependencies` entry `key`
+ * `if`, `branch` for its `then` or `else`, `option` for one of its `anyOf`/`oneOf` options, or `dependencies/<key>` for
+ * a `oneOf` option of its `dependencies` or `dependentSchemas` entry `key`
  */
 interface Reached {
   readonly role: string;
@@ -149,17 +152,27 @@ function reachedFrom<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, id: Node
   const condition = graph.child(id, IF_KEY);
   if (condition !== undefined) {
     reached.push({ role: IF_KEY, id: condition, place: childPointer(place, [IF_KEY]) });
+    // A `then` or `else` with no `if` beside it applies to no value. A boolean branch accepts every value or none,
+    // which needs no validator to say
+    for (const keyword of [THEN_KEY, ELSE_KEY]) {
+      const branch = graph.child(id, keyword);
+      if (branch !== undefined && graph.node(branch).kind === 'schema') {
+        reached.push({ role: BRANCH_ROLE, id: branch, place: childPointer(place, [keyword]) });
+      }
+    }
   }
   for (const keyword of [ANY_OF_KEY, ONE_OF_KEY]) {
     for (const [index, option] of graph.subschemas(id, keyword)) {
       reached.push({ role: OPTION_ROLE, id: option, place: childPointer(place, [keyword, index]) });
     }
   }
-  for (const [key, dependency] of graph.subschemas(id, DEPENDENCIES_KEY)) {
-    for (const provider of scopeAt(graph, dependency, childPointer(place, [DEPENDENCIES_KEY, key]))) {
-      for (const [index, option] of graph.subschemas(provider.node.id, ONE_OF_KEY)) {
-        const role = `${DEPENDENCIES_KEY}/${key}`;
-        reached.push({ role, id: option, place: placeBelow(provider.place, [ONE_OF_KEY, index]), key });
+  for (const keyword of DEPENDENT_SCHEMA_KEYWORDS) {
+    for (const [key, dependency] of graph.subschemas(id, keyword)) {
+      for (const provider of scopeAt(graph, dependency, childPointer(place, [keyword, key]))) {
+        for (const [index, option] of graph.subschemas(provider.node.id, ONE_OF_KEY)) {
+          const role = `${DEPENDENCIES_KEY}/${key}`;
+          reached.push({ role, id: option, place: placeBelow(provider.place, [ONE_OF_KEY, index]), key });
+        }
       }
     }
   }
@@ -216,9 +229,9 @@ function optionPlace<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, id: Node
 const pointers = new KeyedMemo<object | null>();
 
 /** Returns `{ $ref }` naming the node `id` at a place the root holds it, which a validator resolves against the root it
- * is given: where it is an option, or else an `if`, which is where `validationTargets()` lists a pointer, or else where
- * it was first found. Undefined for a node with no place there or a boolean one, which holds no `$ref` for a pointer to
- * keep in reach and which ata reads as `true` behind a `$ref`.
+ * is given: where it is an option, or else an `if`, `then` or `else`, which is where `validationTargets()` lists a
+ * pointer, or else where it was first found. Undefined for a node with no place there or a boolean one, which holds no
+ * `$ref` for a pointer to keep in reach and which ata reads as `true` behind a `$ref`.
  *
  * @param graph - The graph of the root
  * @param id - The node to name
@@ -226,7 +239,11 @@ const pointers = new KeyedMemo<object | null>();
  */
 export function pointerTo<S extends StrictRJSFSchema = RJSFSchema>(graph: SchemaGraph<S>, id: NodeId): S | undefined {
   const pointer = pointers.get([graph, id], () => {
-    const place = placeAs(graph, OPTION_ROLE, id) ?? placeAs(graph, IF_KEY, id) ?? firstPlace(graph, id);
+    const place =
+      placeAs(graph, OPTION_ROLE, id) ??
+      placeAs(graph, IF_KEY, id) ??
+      placeAs(graph, BRANCH_ROLE, id) ??
+      firstPlace(graph, id);
     return place === undefined || graph.node(id).kind !== 'schema' ? null : refAt(place);
   });
   return isSchemaObject<S>(pointer) ? pointer : undefined;
@@ -248,29 +265,23 @@ export function targetOf<S extends StrictRJSFSchema = RJSFSchema>(graph: SchemaG
   return node.kind === 'schema' ? node.raw : booleanSchema(node, graph.rawRoot);
 }
 
-/** A subschema in an option's scope, the place the walk of the scope reached it at, and whether it reached it through a
- * `dependentSchemas` entry
- */
+/** A subschema in an option's scope and the place the walk of the scope reached it at */
 interface Member<S extends StrictRJSFSchema> {
   readonly node: ObjectNode<S>;
   readonly place: Place;
-  readonly dependent: boolean;
 }
 
 /** Which subschemas `scopeAt()` follows besides a `$ref` and the `allOf` entries: `unconditional` none, `conditional`
- * the `then`/`else` and the `dependencies` schemas, which apply only for some data, and `scored` the `dependentSchemas`
- * entries as well. Only scoring reads those, as it copies them, see `derive()`: what the form reads of a scope, such as
- * the declarations of a discriminator, is the `conditional` scope, which leaves the `dependentSchemas` entries out.
+ * the `then`/`else` and the `dependencies` and `dependentSchemas` schemas, which apply only for some data
  */
-type Follow = 'unconditional' | 'conditional' | 'scored';
+type Follow = 'unconditional' | 'conditional';
 
 /** Returns the nodes whose keywords apply wherever the node `id` applies: the node, what its `$ref` resolves to and its
  * `allOf` entries, and the conditional subschemas `follow` names. Each is followed the same way, at the place it is
  * reached at from `place`: below it, or where a `$ref` names. A place is listed once, so one object the root holds in
  * two places of the scope is listed at each, as two equal copies of it would be; a node with no place is listed once.
- * One reached both through a `dependentSchemas` entry and outside one is listed for each, so the members reached
- * outside one are the `conditional` scope. An object reached again below itself, which only a root holding itself
- * through its own objects does, is not followed.
+ * An object reached again below itself, which only a root holding itself through its own objects does, is not
+ * followed.
  */
 function scopeAt<S extends StrictRJSFSchema>(
   graph: SchemaGraph<S>,
@@ -280,11 +291,11 @@ function scopeAt<S extends StrictRJSFSchema>(
 ): Member<S>[] {
   const seen = new Set<string>();
   const members: Member<S>[] = [];
-  const visit = (next: NodeId | undefined, at: Place, above: ReadonlySet<NodeId>, dependent: boolean) => {
+  const visit = (next: NodeId | undefined, at: Place, above: ReadonlySet<NodeId>) => {
     if (next === undefined || above.has(next)) {
       return;
     }
-    const key = dependent ? `${placeKey(next, at)} dependent` : placeKey(next, at);
+    const key = placeKey(next, at);
     if (seen.has(key)) {
       return;
     }
@@ -293,26 +304,24 @@ function scopeAt<S extends StrictRJSFSchema>(
     if (node.kind !== 'schema') {
       return;
     }
-    members.push({ node, place: at, dependent });
+    members.push({ node, place: at });
     const inner = new Set(above).add(next);
-    visit(node.ref, refPlace(node), new Set(), dependent);
+    visit(node.ref, refPlace(node), new Set());
     graph
       .subschemas(next, ALL_OF_KEY)
-      .forEach(([index, member]) => visit(member, placeBelow(at, [ALL_OF_KEY, index]), inner, dependent));
+      .forEach(([index, member]) => visit(member, placeBelow(at, [ALL_OF_KEY, index]), inner));
     if (follow === 'unconditional') {
       return;
     }
-    visit(graph.child(next, THEN_KEY), placeBelow(at, [THEN_KEY]), inner, dependent);
-    visit(graph.child(next, ELSE_KEY), placeBelow(at, [ELSE_KEY]), inner, dependent);
-    (follow === 'scored' ? [DEPENDENCIES_KEY, DEPENDENT_SCHEMAS_KEY] : [DEPENDENCIES_KEY]).forEach((keyword) =>
+    visit(graph.child(next, THEN_KEY), placeBelow(at, [THEN_KEY]), inner);
+    visit(graph.child(next, ELSE_KEY), placeBelow(at, [ELSE_KEY]), inner);
+    DEPENDENT_SCHEMA_KEYWORDS.forEach((keyword) =>
       graph
         .subschemas(next, keyword)
-        .forEach(([entry, dependency]) =>
-          visit(dependency, placeBelow(at, [keyword, entry]), inner, dependent || keyword === DEPENDENT_SCHEMAS_KEY),
-        ),
+        .forEach(([entry, dependency]) => visit(dependency, placeBelow(at, [keyword, entry]), inner)),
     );
   };
-  visit(id, place, new Set(), false);
+  visit(id, place, new Set());
   return members;
 }
 
@@ -333,7 +342,7 @@ function isScopeOf<S extends StrictRJSFSchema>(
 }
 
 /** Returns the nodes `scopeAt()` lists for the node `id` reached at no place in particular: the node, what its `$ref`
- * resolves to and its `allOf` entries, and for `conditional` its `then`/`else` and `dependencies` schemas too. The
+ * resolves to and its `allOf` entries, and for `conditional` its `then`/`else` and dependent schemas too. The
  * defaults read a field's scope on every call, so each is walked once per graph, node and follow
  *
  * @param graph - The graph of the root
@@ -344,7 +353,7 @@ function isScopeOf<S extends StrictRJSFSchema>(
 export function scopeOf<S extends StrictRJSFSchema = RJSFSchema>(
   graph: SchemaGraph<S>,
   id: NodeId,
-  follow: 'unconditional' | 'conditional' = 'conditional',
+  follow: Follow = 'conditional',
 ): readonly ObjectNode<S>[] {
   const keys = [graph, id, follow];
   const known = scopes.peek(keys);
@@ -419,7 +428,7 @@ function declaredInScope<S extends StrictRJSFSchema>(
   graph: SchemaGraph<S>,
   id: NodeId,
   key: string,
-  follow: 'unconditional' | 'conditional',
+  follow: Follow,
 ): NodeId[] {
   return scopeOf<S>(graph, id, follow).flatMap((node) => graph.child(node.id, PROPERTIES_KEY, key) ?? []);
 }
@@ -485,8 +494,36 @@ export function declaredPropertyTarget<S extends StrictRJSFSchema = RJSFSchema>(
  */
 const declaredPropertyTargets = new KeyedMemo<object | null>();
 
-/** Returns the schema a dependency's `oneOf` option reached at `place` is matched on: an object whose `key` holds what
- * the option says the property holds, or undefined where the option declares no property `key`
+/** Whether `properties` may hold Ajv's `$data`, as do those holding a reference, whose target may hold one, and those
+ * `JSON.stringify()` can't write: a schema holding itself, or a BigInt
+ */
+export function mayHoldDataRef(properties: object): boolean {
+  try {
+    return /"\$(data|ref|dynamicRef|recursiveRef)"/.test(JSON.stringify(properties));
+  } catch {
+    return true;
+  }
+}
+
+/** Returns whether the declarations of the property `key` the option `id` holds read only the value at `key`: each
+ * holds no Ajv `$data`, the one standard keyword that reads another key of the data. A declaration that is a `$ref` is
+ * read where it points; one holding any other reference may reach a `$data`, so it doesn't count. A custom keyword
+ * that reads another key through Ajv's `parentData` isn't seen, as it isn't for an `if` (see `conditionReads()` in
+ * the merge plan)
+ */
+export function readsOnlyOwnValue<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, id: NodeId, key: string): boolean {
+  return declaredProperties(graph, id, key).every((declaration) => {
+    const node = graph.node(declaration);
+    const target = node.kind === 'schema' && node.pureRef && node.ref !== undefined ? graph.node(node.ref) : node;
+    return target.kind !== 'schema' || !mayHoldDataRef(target.raw);
+  });
+}
+
+/** Returns the schema a dependency's `oneOf` option reached at `place` is matched on: its declaration of the property
+ * `key`, which the value the data holds for `key` is checked against, see `CheckedCondition.property`, where that
+ * declaration reads only that value, see `readsOnlyOwnValue()`; otherwise an object whose `key` holds the declaration,
+ * checked against the whole object, since Ajv's `$data` in it may read another key. Undefined where the option declares
+ * no property `key`
  */
 function dependencyConditionAt<S extends StrictRJSFSchema>(
   graph: SchemaGraph<S>,
@@ -495,8 +532,8 @@ function dependencyConditionAt<S extends StrictRJSFSchema>(
   key: string,
 ): S | undefined {
   const property = declaredPropertyTargetAt(graph, option, place, key);
-  return property === undefined
-    ? undefined
+  return property === undefined || readsOnlyOwnValue(graph, option, key)
+    ? property
     : schemaFrom(graph.rawRoot, { type: 'object', properties: { [key]: property } });
 }
 
@@ -526,15 +563,14 @@ export function dependencyCondition<S extends StrictRJSFSchema = RJSFSchema>(
 const dependencyConditions = new KeyedMemo<object | null>();
 
 /** Which of the keywords in an option's scope scoring drops: the `required`s with the `dependencies` entries listing
- * names, and the `additionalProperties: false`s
+ * names
  */
 interface Loosening {
   required: boolean;
-  additionalProperties: boolean;
 }
 
 /** The `Loosening` that drops nothing, for a subschema outside an option's scope */
-const KEPT: Loosening = { required: false, additionalProperties: false };
+const KEPT: Loosening = { required: false };
 
 /** A part of the data a subschema applies to, see `PART_OF_KEYWORD`: the properties whose names `test` takes, written
  * as one `name`, as one `pattern`, or as the rest of them, which leaves those matching the `claimed` patterns to them;
@@ -705,7 +741,6 @@ function loosens<S extends StrictRJSFSchema>(
       (REQUIRED_KEY in raw ||
         DEPENDENT_REQUIRED_KEY in raw ||
         Object.values(isObject(raw[DEPENDENCIES_KEY]) ? raw[DEPENDENCIES_KEY] : {}).some(Array.isArray))) ||
-    (loosening.additionalProperties && raw[ADDITIONAL_PROPERTIES_KEY] === false) ||
     recursiveChoices(graph).holds(node.id)
   );
 }
@@ -790,7 +825,7 @@ function onWay(key: string | NodeId, places: ReadonlySet<string>, nodes: Readonl
 }
 
 /** Returns a copy of the node `id` reached at `place` without what `loosening` drops, from the node and from the nodes
- * `scopeOf()` lists, a dropped `additionalProperties: false` turned into `true`. A `$ref` among them is read as JSON
+ * `scopeOf()` lists. A `$ref` among them is read as JSON
  * Schema reads one, as an `allOf` entry beside the keywords next to it, since a pointer cannot subtract from what it
  * names. The subschemas under the copy's other keywords are named by `pointed()` at their places below `place`, so each
  * `$ref` below them resolves against the `$id`s above it there, and the copy drops its `$id`, which would rebase them.
@@ -859,7 +894,7 @@ function derive<S extends StrictRJSFSchema>(
     // A copy is made once per place, loosening, cut and what it depends on, so a part reached along many paths, as
     // definitions that each name the next twice over reach one, is copied once rather than once per path
     const childAbove = viaRef ? new Set<NodeId>() : innerAbove;
-    const key = [childKey, as.required, as.additionalProperties, below].join(' ');
+    const key = [childKey, as.required, below].join(' ');
     const made = copies.made.get(key) ?? [];
     copies.made.set(key, made);
     // A part reached along routes that put another place on the way to it in some and not in others is copied once
@@ -982,9 +1017,6 @@ function derive<S extends StrictRJSFSchema>(
       copy[keyword] = Object.fromEntries(kept);
     }
   }
-  if (loosening.additionalProperties && copy[ADDITIONAL_PROPERTIES_KEY] === false) {
-    copy[ADDITIONAL_PROPERTIES_KEY] = true;
-  }
   return schemaFrom(graph.rawRoot, copy);
 }
 
@@ -1063,26 +1095,25 @@ function withSharedCopies<S extends StrictRJSFSchema>(target: S, shared: Readonl
 
 /** Returns what the `anyOf`/`oneOf` option `id` reached at `place` is scored with: `{ $ref }` naming the place, or,
  * where something in its scope states a `required`, lists names under `dependencies`, holds a part leading to a
- * recursive choice, see `recursiveChoices()`, or, with `relax`, sets `additionalProperties: false`, the copy `derive()`
- * makes without them. A user who has yet to fill in a key the option requires is still matched to it. The `required`s
- * are kept where nothing in the scope `holdsDeclaredKey()` reads, which leaves out `dependentSchemas` entries, declares
- * `properties`: an option such as `{ required: ['email'] }` describes nothing else for the data to fit, and is chosen
- * by the keys it requires, where no declared key it holds stands in for them.
+ * recursive choice, see `recursiveChoices()`, the copy `derive()` makes without them. A user who has yet to fill in a
+ * key the option requires is still matched to it. The `required`s are kept where nothing in the scope, which
+ * `holdsDeclaredKey()` reads, declares `properties`: an option such as `{ required: ['email'] }` describes nothing else
+ * for the data to fit, and is chosen by the keys it requires, where no declared key it holds stands in for them. With
+ * `looseRequired` they are loosened anyway, as for an option merged with one declaring `properties`.
  */
 function scoringTargetAt<S extends StrictRJSFSchema>(
   graph: SchemaGraph<S>,
   id: NodeId,
   place: Place,
-  relax: boolean,
+  looseRequired = false,
 ): S {
   const node = graph.node(id);
   if (node.kind !== 'schema') {
     return targetOf(graph, id);
   }
-  const scope = scopeAt(graph, id, undefined, 'scored');
+  const scope = scopeAt(graph, id, undefined);
   const loosening = {
-    required: scope.some(({ node: member, dependent }) => !dependent && isObject(member.raw.properties)),
-    additionalProperties: relax,
+    required: looseRequired || scope.some(({ node: member }) => isObject(member.raw.properties)),
   };
   return place !== undefined && !scope.some(({ node: member }) => loosens(graph, member, loosening))
     ? targetAt(graph, id, place)
@@ -1107,32 +1138,47 @@ function scoringCopy<S extends StrictRJSFSchema>(
     : withSharedCopies(copy, copies.shared, graph.laterDialect ? '$defs' : DEFINITIONS_KEY);
 }
 
-/** Returns what an `anyOf`/`oneOf` option is scored with, see `scoringTargetAt()`, the option named where the root
- * holds it as an option. The schema depends on the root, the node and `relax` alone, so a precompiled validator finds
- * it under the key it was compiled under.
+/** Returns whether something in the scope of `id` declares `properties`, which has scoring loosen its `required`s,
+ * see `scoringTargetAt()`
  *
  * @param graph - The graph of the root
  * @param id - The option's node
- * @param relax - Whether an `additionalProperties: false` is relaxed too, as pruning extra data relaxes it
+ * @returns - Whether scoring loosens the option's `required`s
+ */
+export function declaresProperties<S extends StrictRJSFSchema = RJSFSchema>(
+  graph: SchemaGraph<S>,
+  id: NodeId,
+): boolean {
+  return scopeOf(graph, id).some((member) => isObject(member.raw.properties));
+}
+
+/** Returns what an `anyOf`/`oneOf` option is scored with, see `scoringTargetAt()`, the option named where the root
+ * holds it as an option. The schema depends on the root, the node and `looseRequired` alone, so a precompiled
+ * validator finds it under the key it was compiled under.
+ *
+ * @param graph - The graph of the root
+ * @param id - The option's node
+ * @param [looseRequired=false] - Whether the option's `required`s are loosened even where it declares no `properties`,
+ *        see `optionMatches()`
  * @returns - The schema to score the option with
  */
 export function scoringTarget<S extends StrictRJSFSchema = RJSFSchema>(
   graph: SchemaGraph<S>,
   id: NodeId,
-  relax: boolean,
+  looseRequired = false,
 ): S {
-  const keys = [graph, id, relax];
+  const keys = [graph, id, looseRequired];
   const memoized = scoringTargets.peek(keys);
   if (isSchemaObject<S>(memoized)) {
     return memoized;
   }
-  const target = scoringTargetAt(graph, id, optionPlace(graph, id), relax);
+  const target = scoringTargetAt(graph, id, optionPlace(graph, id), looseRequired);
   scoringTargets.set(keys, target);
   return target;
 }
 
-/** The schemas `scoringTarget()` returns, per graph, node and `relax`: an option is matched on every edit, and a
- * validator hashes a schema it is handed to find what it compiled for it
+/** The schemas `scoringTarget()` returns, per graph, node and `looseRequired`: an option is matched on every
+ * edit, and a validator hashes a schema it is handed to find what it compiled for it
  */
 const scoringTargets = new KeyedMemo<object>();
 
@@ -1250,7 +1296,14 @@ function readChildren<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, id: Nod
 }
 
 /** The keywords holding the subschemas `reachedFrom()` reaches */
-const REACHING_KEYWORDS = new Set([IF_KEY, ANY_OF_KEY, ONE_OF_KEY, DEPENDENCIES_KEY]);
+const REACHING_KEYWORDS = new Set<string>([
+  IF_KEY,
+  THEN_KEY,
+  ELSE_KEY,
+  ANY_OF_KEY,
+  ONE_OF_KEY,
+  ...DEPENDENT_SCHEMA_KEYWORDS,
+]);
 
 /** The keywords holding subschemas a validator applies only where a `$ref` names one */
 const DEFINITIONS_KEYWORDS = new Set(CONTAINER_KEYWORDS);
@@ -1981,13 +2034,17 @@ function forEachPlace<S extends StrictRJSFSchema>(
   }
 }
 
-/** Returns every schema the form hands a validator for the root of `graph`: the root itself; each `if`; each
- * `anyOf`/`oneOf` option, as a pointer and as scored, plain and relaxed, which for a boolean option is the schema it
- * reads as, `{}` or `{ not: {} }`, and `{}` where an option is a boolean; the property each option declares under any
- * `discriminator.propertyName` in the root; and the condition each `oneOf` option of a `dependencies` schema is matched
- * on. Each is listed at every place the root holds it, see `forEachPlace()`, and named by that place, so the list
- * depends on the root's content alone, never on form data nor on which objects the root shares: one object the root
- * holds in two places is listed at each, as two equal copies of it would be, and the form names it at either.
+/** Returns every schema the form hands a validator for the root of `graph`: the root itself; each `if`, `then` and
+ * `else`, a branch being checked where the defaults of a field cycle, see `getDefaultFormState()`; each
+ * `anyOf`/`oneOf` option, as a pointer and as scored, which for a boolean option is the schema it
+ * reads as, `{}` or `{ not: {} }`, and so again with its `required` left out, as the source of a merged option is
+ * scored, listed whether or not its list is merged and a copy of its own only where its scope declares no
+ * `properties`; `{}` where an option is a boolean; the property each option declares under any
+ * `discriminator.propertyName` in the root; and the condition each `oneOf` option of a `dependencies` or
+ * `dependentSchemas` schema is matched on. Each is listed at every place the root holds it, see `forEachPlace()`, and
+ * named by that place, so the list depends on the root's content alone, never on form data nor on which objects the
+ * root shares: one object the root holds in two places is listed at each, as two equal copies of it would be, and the
+ * form names it at either.
  *
  * @param graph - The graph of the root
  * @returns - The schemas, the root first
@@ -2019,7 +2076,7 @@ function reachedTargets<S extends StrictRJSFSchema>(
   discriminators: ReadonlySet<string>,
 ): S[] {
   const { id, place, key } = reached;
-  if (reached.role === IF_KEY) {
+  if (reached.role === IF_KEY || reached.role === BRANCH_ROLE) {
     return [targetAt(graph, id, place)];
   }
   if (key !== undefined) {
@@ -2028,7 +2085,9 @@ function reachedTargets<S extends StrictRJSFSchema>(
   }
   const targets = [
     targetAt(graph, id, place),
-    scoringTargetAt(graph, id, place, false),
+    scoringTargetAt(graph, id, place),
+    // Loosened as an option merged with one declaring `properties` is scored, see `optionMatches()`; equal copies
+    // are compiled once
     scoringTargetAt(graph, id, place, true),
   ];
   if (graph.node(id).kind === 'boolean') {

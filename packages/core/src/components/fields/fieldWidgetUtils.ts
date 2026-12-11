@@ -1,3 +1,38 @@
+import { useState } from 'react';
+import {
+  JSON_SCHEMA_TYPES,
+  ADDITIONAL_PROPERTY_FLAG,
+  ANY_OF_KEY,
+  enumOptionsIsSelected,
+  fieldPathEndsWithIndex,
+  getDescribedControlAttributes,
+  getSchemaType,
+  getSelectFieldType,
+  getSchemaOwnTypes,
+  getUiOptions,
+  getXxxOfKey,
+  getXxxOfOptions,
+  guessType,
+  hasSchemaMarker,
+  hasWidget,
+  isConstantOptionList,
+  isConstantSelect,
+  isCustomWidget,
+  isObject,
+  isTupleSchema,
+  ITEMS_KEY,
+  mergeOptionDefinitions,
+  ONE_OF_KEY,
+  renderedOptionsUiSchema,
+  resolveUiSchema,
+  resolveDefaultWidget,
+  RJSF_REF_KEY,
+  toConstant,
+  UI_GLOBAL_OPTIONS_KEY,
+  UI_OPTIONS_KEY,
+  UI_WIDGET_KEY,
+  uiBooleanOption,
+} from '@rjsf/utils';
 import type {
   ContainerFieldTemplateProps,
   EnumOptionsType,
@@ -17,36 +52,8 @@ import type {
   Widget,
   WidgetProps,
 } from '@rjsf/utils';
-import {
-  JSON_SCHEMA_TYPES,
-  ADDITIONAL_PROPERTY_FLAG,
-  ANY_OF_KEY,
-  fieldPathEndsWithIndex,
-  getDescribedControlAttributes,
-  getSchemaType,
-  getSelectFieldType,
-  getSchemaOwnTypes,
-  getUiOptions,
-  getXxxOfKey,
-  guessType,
-  hasSchemaMarker,
-  hasWidget,
-  isConstantOptionList,
-  isConstantSelect,
-  isCustomWidget,
-  isObject,
-  isTupleSchema,
-  ITEMS_KEY,
-  ONE_OF_KEY,
-  resolveDefaultWidget,
-  toConstant,
-  UI_GLOBAL_OPTIONS_KEY,
-  UI_OPTIONS_KEY,
-  UI_WIDGET_KEY,
-  uiBooleanOption,
-} from '@rjsf/utils';
-import type { JSONSchema7TypeName } from 'json-schema';
 
+import type { SchemaTypeName } from '../schemaTypeName.ts';
 import { getFirstOption, getSelectorField, resolveSelectorWidget } from './layoutMultiSchemaFieldSelector.ts';
 
 /**
@@ -54,7 +61,7 @@ import { getFirstOption, getSelectorField, resolveSelectorWidget } from './layou
  * type for a schema that allows no particular one.
  * @param schema - The schema being rendered by the fallback UI.
  */
-export function getFallbackTypes<S extends StrictRJSFSchema = RJSFSchema>(schema: S): JSONSchema7TypeName[] {
+export function getFallbackTypes<S extends StrictRJSFSchema = RJSFSchema>(schema: S): SchemaTypeName[] {
   return getSchemaOwnTypes<S>(schema) ?? [...JSON_SCHEMA_TYPES];
 }
 
@@ -147,6 +154,57 @@ export function resolveStringFieldWidget<
   );
   const { widget = defaultWidget } = uiOptions;
   return { widget, enumOptions };
+}
+
+/** `uiSchema` resolved for `written`, its option entries ordered against the options of `base` and the `ui:definitions`
+ * entries of those options applied, as `SchemaField`'s single select orders them
+ *
+ * @param written - The schema the uiSchema was written for
+ * @param uiSchema - The uiSchema as written
+ * @param base - The schema whose options the entries are ordered against
+ * @param registry - The registry
+ * @returns - The uiSchema with its entries ordered against `base`'s options
+ */
+export function orderedOptionsUiSchema<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  written: S,
+  uiSchema: UiSchema<T, S, F> | undefined,
+  base: S,
+  registry: Registry<T, S, F>,
+) {
+  return withOptionDefinitions<T, S, F>(
+    withRenderedOptionEntries<T, S, F>(
+      resolveUiSchema<T, S, F>(written, uiSchema, registry),
+      base,
+      registry.rootSchema,
+    ),
+    base,
+    registry,
+  );
+}
+
+/** The options `getListedOptions()` lists, with the option of each value the field holds or has held kept, so a held
+ * value its schema doesn't list can be seen and changed, and once changed the options after it don't move up, the next
+ * one into the place that has the focus
+ *
+ * @param listedOptions - The options, each with whether it is listed
+ * @param held - The values the field holds
+ * @returns - The options offered, or `undefined` when there are none to list
+ */
+export function useKeptOptions<S extends StrictRJSFSchema = RJSFSchema>(
+  listedOptions: { option: EnumOptionsType<S>; listed: boolean }[] | undefined,
+  held: unknown[],
+) {
+  const [keptValues, setKeptValues] = useState<unknown[]>([]);
+  const newlyKept = (listedOptions ?? [])
+    .filter(({ option: { value }, listed }) => !listed && !enumOptionsIsSelected<S>(value, keptValues))
+    .filter(({ option: { value } }) => enumOptionsIsSelected<S>(value, held))
+    .map(({ option }) => option.value);
+  if (newlyKept.length > 0) {
+    setKeptValues([...keptValues, ...newlyKept]);
+  }
+  return listedOptions?.flatMap(({ option, listed }) =>
+    listed || enumOptionsIsSelected<S>(option.value, keptValues) ? [option] : [],
+  );
 }
 
 /** The keyword a field offering `schema`'s options reads its ids and uiSchema from. A field named on an empty list keeps
@@ -654,6 +712,66 @@ export function getSelectSchemaInfo<S extends StrictRJSFSchema = RJSFSchema>(ret
   };
 }
 
+/** Returns `uiSchema` with its `anyOf`/`oneOf` entries in the order of the options `view` offers, as
+ * `renderedOptionsUiSchema()` orders them, for `optionsList()`, which reads each option's entry by its position. An
+ * `allOf` entry narrowing the field's list leaves fewer options than the entries describe
+ *
+ * @param uiSchema - The field's uiSchema
+ * @param view - The field's schema as `retrieveSchema()` handed it out, not a copy, which can't be traced
+ * @param rootSchema - The root schema
+ * @returns - The uiSchema with its entries in rendered order, or `uiSchema` itself where they already are
+ */
+export function withRenderedOptionEntries<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  uiSchema: UiSchema<T, S, F>,
+  view: S,
+  rootSchema: S,
+): UiSchema<T, S, F> {
+  const keyword = getXxxOfKey<S>(view);
+  const entries = keyword && renderedOptionsUiSchema<T, S, F>(uiSchema, view, rootSchema);
+  return !keyword || !entries || entries === uiSchema[keyword] ? uiSchema : { ...uiSchema, [keyword]: entries };
+}
+
+/** Returns the `ui:definitions` key of an option's `$ref`, where `ui:definitions` has an entry for it
+ *
+ * @param option - The option, with its own `$ref` resolved, if one is
+ * @param [uiSchemaDefinitions] - The form's `ui:definitions`
+ * @returns - The key, or undefined
+ */
+export function optionDefinitionRef<S extends StrictRJSFSchema>(
+  option: S,
+  uiSchemaDefinitions: object | undefined,
+): string | undefined {
+  const ref: unknown = Reflect.get(option, RJSF_REF_KEY) ?? option.$ref;
+  return typeof ref === 'string' && uiSchemaDefinitions && Object.hasOwn(uiSchemaDefinitions, ref) ? ref : undefined;
+}
+
+/** Returns `uiSchema` with the `ui:definitions` entry of each option `view` offers merged under that option's entry, as
+ * `mergeOptionDefinitions()` merges it, for entries in the order of those options. `resolveUiSchema()` merges none for
+ * a field whose schema as written offers two lists, as one with an `allOf` list beside its own does
+ *
+ * @param uiSchema - The field's uiSchema, its entries in the order of the options `view` offers
+ * @param view - The field's schema as `retrieveSchema()` handed it out
+ * @param registry - The registry containing `uiSchemaDefinitions`
+ * @returns - The uiSchema with the definitions merged, or `uiSchema` itself where there are none to merge
+ */
+export function withOptionDefinitions<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  uiSchema: UiSchema<T, S, F>,
+  view: S,
+  registry: Registry<T, S, F>,
+): UiSchema<T, S, F> {
+  const listed = getXxxOfOptions<S>(view);
+  const given: unknown = listed && uiSchema[listed.key];
+  const entries: UiSchema<T, S, F>[] = Array.isArray(given) ? given : [];
+  const merged =
+    listed &&
+    mergeOptionDefinitions<T, S, F>(
+      listed.options.map((option) => optionDefinitionRef<S>(option, registry.uiSchemaDefinitions)),
+      entries,
+      registry,
+    );
+  return !listed || merged === entries ? uiSchema : { ...uiSchema, [listed.key]: merged };
+}
+
 /** Returns `uiSchema` without a `ui:widget` in either of the spellings `getUiOptions()` reads, for a control that has no
  * implementation of it, since `getWidget()` throws rather than falling back
  *
@@ -685,7 +803,7 @@ export function withoutUiWidget<T, S extends StrictRJSFSchema, F extends FormCon
  */
 export function fallbackValueKeepsWidget<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schema: S,
-  type: JSONSchema7TypeName,
+  type: SchemaTypeName,
   widget: UIOptionsType<T, S, F>['widget'],
   widgets: Registry<T, S, F>['widgets'],
 ): boolean {
@@ -703,7 +821,7 @@ export function fallbackValueKeepsWidget<T, S extends StrictRJSFSchema, F extend
  */
 export function fallbackValueUiSchema<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schema: S,
-  type: JSONSchema7TypeName,
+  type: SchemaTypeName,
   uiSchema: UiSchema<T, S, F>,
   widgets: Registry<T, S, F>['widgets'],
 ): UiSchema<T, S, F> {

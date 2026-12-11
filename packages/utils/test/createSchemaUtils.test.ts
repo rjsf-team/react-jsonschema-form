@@ -1,12 +1,5 @@
 import type { MockInstance } from 'vitest';
 
-import type {
-  DefaultFormStateBehavior,
-  RJSFSchema,
-  SchemaContext,
-  SchemaUtilsType,
-  ValidatorType,
-} from '../src/index.ts';
 import {
   createSchemaUtils,
   getValidationTarget,
@@ -16,6 +9,13 @@ import {
   PROPERTIES_KEY,
   REF_KEY,
   SCHEMA_KEY,
+} from '../src/index.ts';
+import type {
+  DefaultFormStateBehavior,
+  RJSFSchema,
+  SchemaContext,
+  SchemaUtilsType,
+  ValidatorType,
 } from '../src/index.ts';
 import { miniValidator } from './schema/graph/miniValidator.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';
@@ -96,6 +96,12 @@ describe('createSchemaUtils()', () => {
     const requiredUtils = createSchemaUtils({ validator: testValidator }, requiredSchema);
     const errorSchema = requiredUtils.getUiRequiredErrorSchema({ nick: { 'ui:required': true } }, {});
     expect(errorSchema).toEqual({ nick: { __errors: ["must have required property 'nick'"] } });
+  });
+
+  it('getFieldTitleLookup()', () => {
+    const titled: RJSFSchema = { type: 'object', properties: { nick: { type: 'string', title: 'Nick' } } };
+    const titleOf = createSchemaUtils({ validator: testValidator }, titled).getFieldTitleLookup({});
+    expect(titleOf(['nick'])).toEqual('Nick');
   });
 
   describe('2020-12 schema', () => {

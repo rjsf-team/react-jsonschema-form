@@ -39,7 +39,7 @@ This are the rules which are used when injecting the defaults:
 - When the value is an object in the form data, the defaults are deeply merged into the form data, using the rules defined here for the deep merge.
 - Then the value is an array in the form data, defaults are only injected in existing array items. No new array items will be created, even if the schema has minItems or additional items defined.
 
-A boolean property that is listed in its parent's `required` array and has no `default` of its own is populated with `false`. You can turn this off using the [`requiredBooleanDefault`](../api-reference/form-props.md#requiredbooleandefault) flag, so that the property stays `undefined` until the user answers it.
+A boolean property that is listed in its parent's `required` array and has no `default` of its own is populated with `false`, unless the values its schema lists leave `false` out, as [`requiredBooleanDefault`](../api-reference/form-props.md#requiredbooleandefault) describes. You can turn this off using the [`requiredBooleanDefault`](../api-reference/form-props.md#requiredbooleandefault) flag, so that the property stays `undefined` until the user answers it.
 
 ### Merging of defaults within the schema
 
@@ -52,7 +52,11 @@ For arrays this is not the case. Defining an array, when a parent also defines a
 The `ArrayField` component provides a UI to add, copy, remove and reorder array items, and these buttons carry an inline SVG icon.
 If you want to provide your own icons or texts for these buttons, you can easily do so using CSS:
 
-> NOTE this only applies to the `@rjsf/core` theme
+:::note
+
+This only applies to the `@rjsf/core` theme.
+
+:::
 
 ```css
 .rjsf-button-icon {
@@ -79,7 +83,10 @@ If you want to provide your own icons or texts for these buttons, you can easily
 
 Use a ref when an action needs to read, update or submit the form programmatically. Type it as `FormRef<T>`, where `T` is your form-data type:
 
-```tsx
+```tsx skip-check
+import { useRef } from 'react';
+import { FormRef } from '@rjsf/core';
+
 const formRef = useRef<FormRef<MyData>>(null);
 ```
 
@@ -115,7 +122,7 @@ function DraftEditor() {
 }
 ```
 
-`getFormData()` returns the form's current value: the seed your props handed it on mount or at the last `reset()`, filled in with the schema's defaults, and every edit made since, including one React has yet to show in the inputs.
+`getFormData()` returns the form's current value: the seed your props handed it on mount or at the last `reset()`, or the `formData` you last passed, filled in with the schema's defaults, and every edit made since, including one React has yet to show in the inputs.
 
 Inside `onChange`, use `event.formData` to read the edit being reported. Treat data from both the event and the handle as read-only.
 
@@ -159,7 +166,7 @@ function Editor() {
 
 Use `setFieldValue(path, value)` to edit a field. The path can be a dotted string or an array of path segments. Use `''` or `[]` to replace the complete value, and pass `undefined` to clear a field. Under [`mergeDefaultsIntoFormData`](../api-reference/form-props.md#mergedefaultsintoformdata) `'useDefaultIfFormDataUndefined'`, a field with a `default` gets it back instead.
 
-```tsx
+```tsx skip-check
 // Change one field.
 formRef.current?.setFieldValue('address.city', 'Paris');
 formRef.current?.setFieldValue(['address', 'city'], 'Paris');
@@ -168,15 +175,17 @@ formRef.current?.setFieldValue(['address', 'city'], 'Paris');
 formRef.current?.setFieldValue('', { address: { city: 'Paris', country: 'France' } });
 ```
 
-The form stores the edit immediately and reports it through `onChange`. Several calls in one event build on each other, since each reads the form's current value. A `formData` passed after mount does not replace the value: call `reset(data)` to show it as the form's clean baseline, `setFieldValue('', data)` to apply it as an edit, which leaves the form dirty, or remount the form under a `key`.
+The form stores the edit immediately and reports it through `onChange`. Several calls in one event build on each other, since each reads the form's current value. An `initialFormData` passed after mount does not replace the value, where a new [`formData`](../api-reference/form-props.md#formdata) does: call `reset(data)` to show it as the form's clean baseline, `setFieldValue('', data)` to apply it as an edit, which leaves the form dirty, or remount the form under a `key`.
 
 ## Command timing
 
-Use event handlers for actions such as saving, resetting and validating. Other data reaches the form through `reset(data)` where it arrives, or `setFieldValue('', data)` when it is an edit, or a remount under a `key`; a `formData` passed after mount is ignored.
+Use event handlers for actions such as saving, resetting and validating. Other data reaches the form through `reset(data)` where it arrives, or `setFieldValue('', data)` when it is an edit, or a remount under a `key`, or as a new [`formData`](../api-reference/form-props.md#formdata); an `initialFormData` passed after mount is ignored.
 
 An existing integration may need to issue a command when props change. Use a passive `useEffect` for that synchronization. For example, a descendant receiving a stable `formRef` can validate when its supplied schema changes:
 
-```tsx
+```tsx skip-check
+import { useEffect } from 'react';
+
 useEffect(() => {
   formRef.current?.validateForm();
 }, [formRef, schema]);
@@ -190,4 +199,4 @@ Under `liveValidate: 'onBlur'`, a blur in the same event as an edit validates th
 
 A form that has unmounted drops a change that reaches it late: `setFieldValue()` or `reset()` through a handle you kept, or a field's change, such as the value a debounced widget flushes as it unmounts or a file that finishes reading. It neither changes the data nor calls `onChange`, as in v6, so the late change of one record is never stored as the data of the form that replaced it. React asks that content an `<Activity>` hides be treated as unmounted, so a hidden form does the same until it is shown again: it drops a field's change, blur and focus, `setFieldValue()`, `reset()` and `submit()`, and `validateForm()` returns its result without calling `onError`. Its data and errors are kept for when it is shown. In development, the first `setFieldValue()`, `reset()` or `submit()` a hidden or unmounted form drops is warned about once, since the call itself is a sign that the caller has not noticed the form is hidden; a field's late change is dropped silently, as a widget flushing a draft from its Effect cleanup is expected to arrive then.
 
-Form stores edits synchronously through `useSyncExternalStore`. Wrapping a handle call in `startTransition()` does not make it non-blocking. See the [migration guide](../migration-guides/v7.x%20upgrade%20guide.md#form-owns-its-data-breaking-change) for examples of timing-dependent code to update.
+Form stores edits synchronously through `useSyncExternalStore`. Wrapping a handle call in `startTransition()` does not make it non-blocking. See the [upgrade guide entry](../migration-guides/v7/onchange-runs-before-the-inputs-update.md) for examples of timing-dependent code to update.

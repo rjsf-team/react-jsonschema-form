@@ -1,15 +1,13 @@
-import type { ErrorSchema, FormValidation, RJSFSchema, RJSFValidationError, UiSchema } from '@rjsf/utils';
 import {
   createSchemaUtils,
   ErrorSchemaBuilder,
-  getFirstMatchingOption,
   getValidationTarget,
   hashObject,
   isObject,
   mergeSchemas,
   noop,
-  retrieveSchema,
 } from '@rjsf/utils';
+import type { ErrorSchema, FormValidation, RJSFSchema, RJSFValidationError, UiSchema } from '@rjsf/utils';
 import type { ValidationError } from 'ata-validator';
 import type { Mock } from 'vitest';
 
@@ -65,7 +63,7 @@ describe('ATAPrecompiledValidator', () => {
         expect(validator.ensureSameRootSchema(copy)).toBe(true);
       });
       it('using resolved rootSchema returns true each time it is asked', () => {
-        const resolvedRootSchema = retrieveSchema({ validator }, rootSchema, rootSchema);
+        const resolvedRootSchema = createSchemaUtils({ validator }, rootSchema).retrieveSchema(rootSchema);
         expect(validator.ensureSameRootSchema(resolvedRootSchema)).toBe(true);
         expect(validator.ensureSameRootSchema(resolvedRootSchema)).toBe(true);
       });
@@ -496,12 +494,18 @@ describe('ATAPrecompiledValidator checking a rootSchema it is handed', () => {
       conditionalSchema,
     );
     const formData = { a: 'yes' };
-    const resolvedRootSchema = retrieveSchema({ validator }, conditionalSchema, conditionalSchema, formData);
+    const resolvedRootSchema = createSchemaUtils({ validator }, conditionalSchema).retrieveSchema(
+      conditionalSchema,
+      formData,
+    );
     expect(resolvedRootSchema.properties).toHaveProperty('b');
 
     // Answering every condition `false` takes the `else` branch instead, so the branch really does decide the result
     const otherValidator = { isValid: vi.fn(() => false), validateFormData: vi.fn(), rawValidation: vi.fn() };
-    const otherResolved = retrieveSchema({ validator: otherValidator }, conditionalSchema, conditionalSchema, formData);
+    const otherResolved = createSchemaUtils({ validator: otherValidator }, conditionalSchema).retrieveSchema(
+      conditionalSchema,
+      formData,
+    );
     expect(otherResolved.properties).toHaveProperty('c');
     expect(otherResolved).not.toEqual(resolvedRootSchema);
     expect(otherValidator.isValid).toHaveBeenCalled();
@@ -530,7 +534,10 @@ describe('ATAPrecompiledValidator with a customMergeAllOf', () => {
       customMergeAllOf,
     });
     const formData = { name: 'x' };
-    const resolvedRootSchema = retrieveSchema({ validator, customMergeAllOf }, allOfSchema, allOfSchema, formData);
+    const resolvedRootSchema = createSchemaUtils({ validator, customMergeAllOf }, allOfSchema).retrieveSchema(
+      allOfSchema,
+      formData,
+    );
     expect(resolvedRootSchema.title).toBe('Custom merge');
     expect(validator.validateFormData(formData, resolvedRootSchema).errors).toEqual([]);
   });
@@ -540,7 +547,10 @@ describe('ATAPrecompiledValidator with a customMergeAllOf', () => {
       customMergeAllOf,
     });
     const formData = { name: 'x' };
-    const resolvedRootSchema = retrieveSchema({ validator, customMergeAllOf }, allOfSchema, allOfSchema, formData);
+    const resolvedRootSchema = createSchemaUtils({ validator, customMergeAllOf }, allOfSchema).retrieveSchema(
+      allOfSchema,
+      formData,
+    );
     expect(validator.isValid(allOfSchema, formData, resolvedRootSchema)).toBe(true);
   });
 
@@ -549,14 +559,20 @@ describe('ATAPrecompiledValidator with a customMergeAllOf', () => {
       customMergeAllOf,
     });
     const formData = { name: 'x' };
-    const resolvedRootSchema = retrieveSchema({ validator, customMergeAllOf }, allOfSchema, allOfSchema, formData);
+    const resolvedRootSchema = createSchemaUtils({ validator, customMergeAllOf }, allOfSchema).retrieveSchema(
+      allOfSchema,
+      formData,
+    );
     expect(validator.rawValidation(resolvedRootSchema, formData).errors).toBeUndefined();
   });
 
   it('rejects that root schema when constructed without the customMergeAllOf, which resolves it the default way', () => {
     const validator = new ATAPrecompiledValidator(loadModule(compileSchemaValidatorsCode(allOfSchema)), allOfSchema);
     const formData = { name: 'x' };
-    const resolvedRootSchema = retrieveSchema({ validator, customMergeAllOf }, allOfSchema, allOfSchema, formData);
+    const resolvedRootSchema = createSchemaUtils({ validator, customMergeAllOf }, allOfSchema).retrieveSchema(
+      allOfSchema,
+      formData,
+    );
     expect(() => validator.rawValidation(resolvedRootSchema, formData)).toThrow(
       'The schema associated with the precompiled validator differs from the rootSchema provided for validation',
     );
@@ -586,10 +602,40 @@ describe('an option whose patternProperties or additionalProperties take keys fr
     const checked = getValidationTarget(retrieved[0], schema);
     expect(validator.isValid(checked, subFormData, schema)).toBe(valid);
     // option 1 also takes the data, so the pick says whether option 0 matched rather than falling back to it
-    expect(getFirstMatchingOption({ validator }, subFormData, retrieved, schema)).toBe(picked);
+    expect(schemaUtils.getFirstMatchingOption(subFormData, retrieved)).toBe(picked);
   });
   it('throws for the stubbed schema as it stands', () => {
     const stubbed = schemaUtils.retrieveSchema(options[0], { s_a: 'x' });
     expect(() => validator.isValid(stubbed, { s_a: 'x' }, schema)).toThrow(/No precompiled validator function/);
+  });
+});
+
+describe('validateFormData() and the titles its errors name their fields by', () => {
+  const schema: RJSFSchema = {
+    type: 'object',
+    properties: { foo: { type: 'string', title: 'Foo title', minLength: 3 } },
+  };
+
+  it('names an error by the title the caller reads for its field', () => {
+    const validator = new ATAPrecompiledValidator(loadModule(compileSchemaValidatorsCode(schema)), schema);
+    // `Form` reads these with its own `SchemaUtils`, so they follow its settings and the option each field shows
+    const getFieldTitle = vi.fn((path: string[]) => `Form's ${path.join('.')}`);
+    const { errors } = validator.validateFormData(
+      { foo: 'x' },
+      schema,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      getFieldTitle,
+    );
+    expect(errors.map(({ title }) => title)).toEqual(["Form's foo"]);
+    expect(errors.map(({ stack }) => stack.startsWith("'Form's foo' "))).toEqual([true]);
+    expect(getFieldTitle).toHaveBeenCalledWith(['foo']);
+  });
+
+  it('reads the title itself when the caller supplies none', () => {
+    const validator = new ATAPrecompiledValidator(loadModule(compileSchemaValidatorsCode(schema)), schema);
+    expect(validator.validateFormData({ foo: 'x' }, schema).errors.map(({ title }) => title)).toEqual(['Foo title']);
   });
 });

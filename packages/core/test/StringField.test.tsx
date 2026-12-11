@@ -1,3 +1,4 @@
+import { TranslatableString, utcToLocal } from '@rjsf/utils';
 import type {
   ErrorSchema,
   FieldPath,
@@ -7,8 +8,7 @@ import type {
   UiSchema,
   WidgetProps,
 } from '@rjsf/utils';
-import { TranslatableString, utcToLocal } from '@rjsf/utils';
-import { fireEvent, act, screen } from '@testing-library/react';
+import { fireEvent, act, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 import StringField from '../src/components/fields/StringField.tsx';
@@ -1021,6 +1021,361 @@ describe('StringField', () => {
       await user.selectOptions(select, [optionFor('a'), optionFor('c')]);
 
       expectToHaveBeenCalledWithFormData(onChange, ['a', 'c'], 'root');
+    });
+    describe('of object constants declaring the property a selector names (#6086)', () => {
+      const option = (k: string): RJSFSchema => ({ const: { k }, title: k, properties: { k: { const: k } } });
+      const oneOf = [option('a'), option('b')];
+      const cases: [string, RJSFSchema, UiSchema][] = [
+        ['a ui:optionsSchemaSelector', { oneOf }, { 'ui:optionsSchemaSelector': 'k' }],
+        ['a discriminator', { discriminator: { propertyName: 'k' }, oneOf }, {}],
+      ];
+
+      it.each(cases)(
+        'stores the constant of the option picked under %s, which is valid',
+        async (_, schema, uiSchema) => {
+          const { node, onChange, onSubmit, onError } = createFormComponent({ schema, uiSchema });
+          const select = screen.getByRole('combobox');
+
+          await user.selectOptions(select, 'a');
+          expectToHaveBeenCalledWithFormData(onChange, { k: 'a' }, 'root');
+          expect(getSelectedOptionValue(select as HTMLSelectElement)).toEqual('a');
+
+          await submitForm(node, user);
+          expect(onError).not.toHaveBeenCalled();
+          expectToHaveBeenCalledWithFormData(onSubmit, { k: 'a' }, true);
+        },
+      );
+      it.each(cases)('disables the option a ui:enumDisabled names by its constant under %s', (_, schema, uiSchema) => {
+        createFormComponent({ schema, uiSchema: { ...uiSchema, 'ui:enumDisabled': [{ k: 'a' }] } });
+
+        expect(screen.getByRole('option', { name: 'a' })).toBeDisabled();
+        expect(screen.getByRole('option', { name: 'b' })).toBeEnabled();
+      });
+      it.each(cases)('groups the option a ui:optgroups names by its constant under %s', (_, schema, uiSchema) => {
+        createFormComponent({ schema, uiSchema: { ...uiSchema, 'ui:optgroups': { G: [{ k: 'b' }] } } });
+
+        expect(
+          within(screen.getByRole('group', { name: 'G' }))
+            .getAllByRole('option')
+            .map((o) => o.textContent),
+        ).toEqual(['b']);
+      });
+    });
+    it('stores the number constant of the option a number select picks under a discriminator (#6086)', async () => {
+      const option = (n: number, k: string): RJSFSchema => ({ const: n, title: k, properties: { k: { const: k } } });
+      const schema: RJSFSchema = {
+        type: 'number',
+        discriminator: { propertyName: 'k' },
+        oneOf: [option(1, 'a'), option(2, 'b')],
+      };
+      const { node, onChange, onSubmit, onError } = createFormComponent({ schema });
+
+      await user.selectOptions(screen.getByRole('combobox'), 'b');
+      expectToHaveBeenCalledWithFormData(onChange, 2, 'root');
+
+      await submitForm(node, user);
+      expect(onError).not.toHaveBeenCalled();
+      expectToHaveBeenCalledWithFormData(onSubmit, 2, true);
+    });
+    it.each([
+      [
+        'declares the discriminator property without pinning it',
+        { title: 'a', const: { k: 'a' }, properties: { k: { type: 'string' } } },
+        { k: 'a' },
+      ],
+      [
+        'does not hold the discriminator property it pins',
+        { title: 'a', const: { id: 1 }, properties: { k: { const: 'A' } } },
+        { id: 1 },
+      ],
+    ] satisfies [string, RJSFSchema, unknown][])(
+      'stores the constant of an option picked under a discriminator that %s (#6092)',
+      async (_, option, constant) => {
+        const schema: RJSFSchema = {
+          discriminator: { propertyName: 'k' },
+          oneOf: [option, { title: 'z', const: { k: 'z' } }],
+        };
+        const { node, onChange, onSubmit, onError } = createFormComponent({ schema });
+        const select = screen.getByRole('combobox');
+
+        await user.selectOptions(select, 'a');
+        expectToHaveBeenCalledWithFormData(onChange, constant, 'root');
+        expect(getSelectedOptionValue(select as HTMLSelectElement)).toEqual('a');
+
+        await submitForm(node, user);
+        expect(onError).not.toHaveBeenCalled();
+        expectToHaveBeenCalledWithFormData(onSubmit, constant, true);
+      },
+    );
+    it.each([
+      ['a discriminator', { discriminator: { propertyName: 'k' } }, {}],
+      ['a ui:optionsSchemaSelector', {}, { 'ui:optionsSchemaSelector': 'k' }],
+    ] satisfies [string, RJSFSchema, UiSchema][])(
+      'labels an untitled option declaring the property of %s without pinning it by its constant (#6092)',
+      async (_, selector, uiSchema) => {
+        const option = (k: string): RJSFSchema => ({ const: { k }, properties: { k: { type: 'string' } } });
+        const schema: RJSFSchema = { ...selector, oneOf: [option('a'), option('b')] };
+        const { node, onSubmit, onError } = createFormComponent({ schema, uiSchema });
+        expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['', '{"k":"a"}', '{"k":"b"}']);
+
+        await user.selectOptions(screen.getByRole('combobox'), '{"k":"b"}');
+        await submitForm(node, user);
+        expect(onError).not.toHaveBeenCalled();
+        expectToHaveBeenCalledWithFormData(onSubmit, { k: 'b' }, true);
+      },
+    );
+    it('labels an option by the title its selector written as a $ref names (#6109)', async () => {
+      const schema: RJSFSchema = {
+        definitions: { A: { const: 'a', title: 'TA' } },
+        discriminator: { propertyName: 'k' },
+        oneOf: [
+          { const: { k: 'a' }, properties: { k: { $ref: '#/definitions/A' } } },
+          { const: { k: 'b' }, properties: { k: { const: 'b' } } },
+        ],
+      };
+      const { node, onSubmit } = createFormComponent({ schema });
+      expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['', 'TA', 'b']);
+
+      await user.selectOptions(screen.getByRole('combobox'), 'TA');
+      await submitForm(node, user);
+      expectToHaveBeenCalledWithFormData(onSubmit, { k: 'a' }, true);
+    });
+    it("drops saved data its discriminator names an option of, which is no option's constant (#6109)", async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          p: {
+            discriminator: { propertyName: 'k' },
+            oneOf: [
+              { title: 'A', const: { k: 'a' }, properties: { k: { const: 'a' } } },
+              { title: 'B', const: { k: 'b' }, properties: { k: { const: 'b' } } },
+            ],
+          },
+        },
+      };
+      const { node, onSubmit } = createFormComponent({ schema, formData: { p: { k: 'a', x: 1 } } });
+
+      await submitForm(node, user);
+      expectToHaveBeenCalledWithFormData(onSubmit, {}, true);
+    });
+    describe('of constants beside an if/then/else on its own value (#6087)', () => {
+      const offered = () =>
+        screen
+          .getAllByRole('option')
+          .map((option) => option.textContent)
+          .filter(Boolean);
+      const formOf = (p: RJSFSchema, value?: unknown, uiSchema: UiSchema = {}) =>
+        createFormComponent({
+          schema: { type: 'object', properties: { p } },
+          uiSchema: { p: uiSchema },
+          formData: value === undefined ? {} : { p: value },
+        });
+      // The validator accepts `a` and `x` only
+      const branched: RJSFSchema = {
+        type: 'string',
+        enum: ['a', 'b', 'x'],
+        if: { const: 'a' },
+        then: { enum: ['a', 'b'] },
+        else: { enum: ['x'] },
+      };
+
+      it.each<[string, RJSFSchema]>([
+        ['false', { type: 'string', enum: ['a', 'b'], if: { const: 'a' }, then: false }],
+        [
+          'a not of its constant',
+          { type: 'string', enum: ['a', 'b'], if: { const: 'a' }, then: { not: { const: 'a' } } },
+        ],
+      ])('offers no option its branch rejects with %s', (_, p) => {
+        formOf(p);
+        expect(offered()).toEqual(['b']);
+      });
+      // The validator applies a `$ref`'s definition as written, against the nearest `$id`
+      it.each<[string, RJSFSchema, string[]]>([
+        ['an allOf of two constants, which accepts no value', { not: { $ref: '#/$defs/AC' } }, ['a', 'b']],
+        ['true, which accepts every value', { not: { $ref: '#/$defs/Always' } }, ['b']],
+        [
+          'its constant, below a nested $id giving the $ref another base',
+          { $id: 'https://example.com/p', $defs: { A: { const: 'z' } }, not: { $ref: '#/$defs/A' } },
+          ['a', 'b'],
+        ],
+      ])('offers what the validator does where its branch holds a not of a $ref to %s', (_, then, options) => {
+        createFormComponent({
+          schema: {
+            type: 'object',
+            $defs: { A: { const: 'a' }, AC: { allOf: [{ const: 'a' }, { const: 'c' }] }, Always: true },
+            properties: { p: { type: 'string', enum: ['a', 'b'], if: { const: 'a' }, then } },
+          },
+        });
+        expect(offered()).toEqual(options);
+      });
+      it('offers the current value its branch rejects, so it can be seen and changed', () => {
+        formOf({ type: 'string', enum: ['a', 'b'], if: { const: 'a' }, then: false }, 'a');
+        expect(offered()).toEqual(['a', 'b']);
+      });
+      it.each<[string, string | undefined, string[]]>([
+        ['no value', undefined, ['a', 'x']],
+        ['a value of one branch', 'a', ['a', 'x']],
+        ['a value of the other', 'x', ['a', 'x']],
+        ['a value its branch rejects', 'b', ['a', 'b', 'x']],
+      ])('offers the option of each branch with %s', (_, value, options) => {
+        formOf(branched, value);
+        expect(offered()).toEqual(options);
+      });
+      it('moves to the other branch, keeping the option of a rejected value it held', async () => {
+        const { onChange } = formOf(branched, 'b');
+        const select = screen.getByRole('combobox');
+
+        await user.selectOptions(select, 'x');
+        expectToHaveBeenCalledWithFormData(onChange, { p: 'x' }, 'root_p');
+        expect(offered()).toEqual(['a', 'b', 'x']);
+
+        await user.selectOptions(select, 'a');
+        expectToHaveBeenCalledWithFormData(onChange, { p: 'a' }, 'root_p');
+        expect(offered()).toEqual(['a', 'b', 'x']);
+      });
+      it('keeps the focus on the radio picked after a rejected value', async () => {
+        formOf(branched, 'b', { 'ui:widget': 'radio' });
+
+        await user.click(screen.getByRole('radio', { name: 'x' }));
+
+        expect(screen.getByRole('radio', { name: 'x' })).toHaveFocus();
+        expect(screen.getAllByRole('radio')).toHaveLength(3);
+      });
+      it('labels each option by its own ui:enumNames entry where the branch narrows the enum', () => {
+        formOf(branched, 'x', { 'ui:enumNames': ['A', 'B', 'X'] });
+        expect(offered()).toEqual(['A', 'X']);
+      });
+      it('resolves a branch’s relative $ref within the resource of its own $id', () => {
+        createFormComponent({
+          schema: {
+            type: 'object',
+            properties: {
+              inner: {
+                $id: 'https://example.com/inner',
+                type: 'object',
+                $defs: { ab: { enum: ['a', 'b'] }, x: { enum: ['x'] } },
+                properties: {
+                  p: {
+                    type: 'string',
+                    enum: ['a', 'b', 'x'],
+                    if: { const: 'a' },
+                    then: { $ref: '#/$defs/ab' },
+                    else: { $ref: '#/$defs/x' },
+                  },
+                },
+              },
+            },
+          },
+          formData: { inner: { p: 'x' } },
+        });
+        expect(offered()).toEqual(['a', 'x']);
+      });
+      it('offers the oneOf option of each branch, labelled by its title', () => {
+        const constant = (v: string): RJSFSchema => ({ const: v, title: v.toUpperCase() });
+        formOf(
+          {
+            type: 'string',
+            oneOf: [constant('a'), constant('b'), constant('x')],
+            if: { const: 'a' },
+            then: { oneOf: [constant('a'), constant('b')] },
+            else: { oneOf: [constant('x')] },
+          },
+          'x',
+        );
+        expect(offered()).toEqual(['A', 'X']);
+      });
+      it('labels each oneOf option by its own uiSchema entry where the branch narrows the oneOf', () => {
+        formOf(
+          {
+            type: 'string',
+            oneOf: [{ const: 'a' }, { const: 'b' }, { const: 'x' }],
+            if: { const: 'a' },
+            then: { oneOf: [{ const: 'a' }, { const: 'b' }] },
+            else: { oneOf: [{ const: 'x' }] },
+          },
+          'x',
+          { oneOf: [{ 'ui:title': 'A' }, { 'ui:title': 'B' }, { 'ui:title': 'X' }] },
+        );
+        expect(offered()).toEqual(['A', 'X']);
+      });
+      it('offers only the enum options the branch’s oneOf of constants accepts', () => {
+        formOf(
+          {
+            type: 'string',
+            enum: ['a', 'b', 'x'],
+            if: { const: 'a' },
+            then: { oneOf: [{ const: 'a' }, { const: 'b' }] },
+            else: { oneOf: [{ const: 'x' }] },
+          },
+          'x',
+        );
+        expect(offered()).toEqual(['a', 'x']);
+      });
+      it('offers the object constant of each branch, whose if no data takes a branch for', () => {
+        const constant = (k: string): RJSFSchema => ({ const: { k }, title: k.toUpperCase() });
+        formOf(
+          {
+            type: 'object',
+            oneOf: [constant('a'), constant('b'), constant('x')],
+            if: { properties: { k: { const: 'a' } } },
+            then: { oneOf: [constant('a'), constant('b')] },
+            else: { oneOf: [constant('x')] },
+          },
+          { k: 'x' },
+        );
+        expect(offered()).toEqual(['A', 'X']);
+        expect(screen.getByRole('combobox')).toHaveDisplayValue('X');
+      });
+      it('offers the options of the schema a custom field hands it at the same path', () => {
+        function OnlyX(props: FieldProps) {
+          const { StringField: Field } = props.registry.fields;
+          return <Field {...props} schema={{ ...props.schema, enum: ['x'] }} />;
+        }
+        formOf(branched, 'x', { 'ui:field': OnlyX });
+        expect(offered()).toEqual(['x']);
+      });
+      it('labels the options from the uiSchema a custom field hands it with the same schema', () => {
+        function Labelled(props: FieldProps) {
+          const { StringField: Field } = props.registry.fields;
+          return (
+            <Field
+              {...props}
+              uiSchema={{ ...props.uiSchema, 'ui:field': undefined, 'ui:enumNames': ['A', 'B', 'X'] }}
+            />
+          );
+        }
+        // Holding `x` labels its one option `A` (#6103): the fallback reads `ui:enumNames` against `x`'s branch
+        formOf(branched, 'a', { 'ui:field': Labelled });
+        expect(offered()).toEqual(['A', 'B']);
+      });
+      // #6103 tracks these: each hands the field a schema already resolved for its value
+      it.each<[string, RJSFSchema, unknown]>([
+        ['an array item', { type: 'array', items: branched }, ['x']],
+        ['a $ref', { $ref: '#/$defs/P' }, 'x'],
+        [
+          'an allOf',
+          {
+            type: 'string',
+            enum: ['a', 'b', 'x'],
+            allOf: [{ if: { const: 'a' }, then: { enum: ['a', 'b'] }, else: { enum: ['x'] } }],
+          },
+          'x',
+        ],
+        ['an anyOf option', { anyOf: [branched, { type: 'number' }] }, 'x'],
+      ])('still offers only the options of its value’s branch for an if reached through %s', (_, p, value) => {
+        createFormComponent({
+          schema: { type: 'object', properties: { p }, $defs: { P: branched } },
+          formData: { p: value },
+        });
+        // An `anyOf` renders its option selector before the field's own select
+        const select = screen.getAllByRole('combobox').at(-1)!;
+        expect(
+          within(select)
+            .getAllByRole('option')
+            .map((option) => option.textContent)
+            .filter(Boolean),
+        ).toEqual(['x']);
+      });
     });
   });
 

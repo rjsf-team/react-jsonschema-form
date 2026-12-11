@@ -5,6 +5,8 @@ const { themes } = require('prism-react-renderer');
 const lightCodeTheme = themes.github;
 const darkCodeTheme = themes.dracula;
 
+const { parseFrontMatter, sidebarItemsGenerator } = require('./plugins/upgrade-guide/sidebar.js');
+
 const currentProjectVersion = require('./package.json').version;
 
 /** @type {import('@docusaurus/types').Config} */
@@ -26,7 +28,7 @@ const config = {
 
   onBrokenLinks: 'throw',
   onBrokenAnchors: 'throw',
-  onBrokenMarkdownLinks: 'warn',
+  markdown: { parseFrontMatter, hooks: { onBrokenMarkdownLinks: 'throw' } },
 
   // Even if you don't use internalization, you can use this field to set useful
   // metadata like html lang. For example, if your site is Chinese, you may want
@@ -44,6 +46,7 @@ const config = {
         docs: {
           routeBasePath: '/',
           sidebarPath: require.resolve('./sidebars.js'),
+          sidebarItemsGenerator,
           editUrl: 'https://github.com/rjsf-team/react-jsonschema-form/tree/main/packages/docs/',
           lastVersion: 'current',
           versions: {
@@ -77,6 +80,8 @@ const config = {
       }),
     ],
   ],
+
+  plugins: ['./plugins/upgrade-guide'],
 
   themeConfig:
     /** @type {import('@docusaurus/preset-classic').ThemeConfig} */

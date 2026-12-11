@@ -25,8 +25,9 @@ export type WarningCategory = 'migration' | 'config';
 
 /** Each warning ID and its category. An ID names a kind of problem rather than one message, so it stays the same across
  * fields, renames and rewordings
+ * @testSeam Exported for utils' own tests, which hold each `migration` ID to an upgrade-guide entry that names it
  */
-const WARNING_CATEGORIES = {
+export const WARNING_CATEGORIES = {
   'antd-span-twelfths': 'migration',
   'antd-span-own-width': 'migration',
   'create-schema-utils-validator-arg': 'migration',
@@ -35,8 +36,12 @@ const WARNING_CATEGORIES = {
   'layout-grid-renders-nothing': 'migration',
   'option-field-ignored': 'migration',
   'form-data-not-passed-through': 'migration',
-  'form-data-ignored': 'migration',
   'form-data-both-seeds': 'migration',
+  'form-data-ownership-changed': 'migration',
+  'live-validate-boolean': 'migration',
+  'removed-form-prop': 'migration',
+  'reset-seeded-with-event': 'migration',
+  'ui-root-field-id-removed': 'migration',
   'global-ui-options-key-not-read': 'config',
   'ui-widget-options-object': 'config',
   'ui-widget-element': 'config',

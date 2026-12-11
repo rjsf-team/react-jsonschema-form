@@ -1,4 +1,12 @@
-import { CONST_KEY, ENUM_KEY } from '../constants.ts';
+import {
+  ADDITIONAL_PROPERTIES_KEY,
+  ALL_OF_KEY,
+  CONST_KEY,
+  ENUM_KEY,
+  PATTERN_PROPERTIES_KEY,
+  PROPERTIES_KEY,
+  REF_KEY,
+} from '../constants.ts';
 import guessType from '../guessType.ts';
 import { isSchemaObject } from '../isObject.ts';
 import { getByPath } from '../pathUtils.ts';
@@ -8,10 +16,13 @@ import type { AdoptedSchema, SchemaNode } from './graph/parseSchemaGraph.ts';
 import {
   declaredProperties,
   declaredPropertyTarget,
+  declaresProperties,
   holdsDeclaredKey,
   scoringTarget,
+  targetOf,
 } from './graph/validationTargets.ts';
 import { constrainsValue } from './schemaKeywords.ts';
+import { sourcesOf } from './shallowAllOfMerge.ts';
 
 /** An option as matching reads it: the node it stands for, or a boolean option given as one */
 export type OptionNode<S extends StrictRJSFSchema = RJSFSchema> = AdoptedSchema<S> | boolean;
@@ -94,23 +105,25 @@ function statesValue<S extends StrictRJSFSchema = RJSFSchema>(
   return stated.length > 0 && stated.every((values) => values.includes(value));
 }
 
-/** Returns the index of the first option whose discriminator property says by its `const` or `enum` alone that it holds
+/** Returns the indexes of the options whose discriminator property says by its `const` or `enum` alone that it holds
  * the data's value for `discriminatorField`, which needs no validator: at least one declaration `declaredProperties()`
  * finds states a `const` or `enum`, each one that does holds the value, and every other one holds no keyword
  * constraining a value but a `type` allowing it. An option with a declaration that is a boolean, is of type `object` or
  * `array`, or constrains the value otherwise, such as by a `pattern`, a `$ref` or an `allOf`, is left for the validator,
- * and so are the options after it, since the first option that matches is the one wanted.
+ * and so are the options after it where it comes before the first that says so, since the first option that matches is
+ * the one wanted. Every later option saying so is returned too, as options sharing the value, such as those a merge of
+ * lists builds from one option, are told apart by the rest of the data.
  *
  * @param options - The options
  * @param formData - The data being matched
  * @param [discriminatorField] - The name of the property the options are told apart by
- * @returns - The index of the option, or undefined when no option says so
+ * @returns - The indexes of the options, in their order, or undefined when no option says so
  */
 export function simpleDiscriminatorMatch<S extends StrictRJSFSchema = RJSFSchema>(
   options: readonly OptionNode<S>[],
   formData: unknown,
   discriminatorField?: string,
-): number | undefined {
+): number[] | undefined {
   if (!formData || !discriminatorField) {
     return undefined;
   }
@@ -118,15 +131,19 @@ export function simpleDiscriminatorMatch<S extends StrictRJSFSchema = RJSFSchema
   if (value === undefined) {
     return undefined;
   }
+  const held: number[] = [];
   for (const [index, option] of options.entries()) {
     const states = typeof option === 'boolean' ? false : statesValue(option, discriminatorField, value);
     // An option only the validator can tell holds the value or not comes before any later option matching by its
     // `const` or `enum` alone, and the first option that matches is the one wanted
-    if (states !== false) {
-      return states ? index : undefined;
+    if (states === undefined && held.length === 0) {
+      return undefined;
+    }
+    if (states === true) {
+      held.push(index);
     }
   }
-  return undefined;
+  return held.length > 0 ? held : undefined;
 }
 
 /** Returns whether some declaration of `discriminatorField` that `declaredProperties()` finds in the option can reject
@@ -153,16 +170,39 @@ function discriminates<S extends StrictRJSFSchema = RJSFSchema>(
   });
 }
 
+/** Returns the written options `option` was built from, by a merge of lists or a closer, see `validatedNodes()`, or
+ * undefined for an option as written
+ */
+export function builtSources<S extends StrictRJSFSchema>({
+  graph,
+  node,
+}: AdoptedSchema<S>): OptionNode<S>[] | undefined {
+  const declared = graph.node(node);
+  const raw = declared.kind === 'schema' ? declared.raw : undefined;
+  const sources = sourcesOf(raw);
+  // A closed copy of one written option is built from that one alone
+  return sources[0] !== raw ? sources.map((source) => optionNodeOf<S>(source, graph.rawRoot)) : undefined;
+}
+
+/** Returns the nodes data is validated against to match `option`: for an option a merge of lists built, the options it
+ * was built from, since data meets the pair where it meets each, and a precompiled validator compiled each of those as
+ * a subschema of the root but not the pair, which has no place in it; or else `option` itself
+ */
+function validatedNodes<S extends StrictRJSFSchema>(option: AdoptedSchema<S>): OptionNode<S>[] {
+  return builtSources(option) ?? [option];
+}
+
 /** Returns whether `option` matches `formData`. With a `discriminatorField` the option names a property for, and whose
  * declarations of it can tell it from the others, see `discriminates()`, only that property is checked, against the
  * data's value for it. Otherwise the data has to hold a key the option declares, see `holdsDeclaredKey()`, and
  * validate against the option as scored, see `scoringTarget()`, which reads a property or item recurring along with a
- * recursive choice as the types it takes. A boolean option matches whatever it says.
+ * recursive choice as the types it takes. An option a merge of lists built is checked against each option it was built
+ * from, see `validatedNodes()`, each with its `required`s loosened where the merged option declares `properties`. A
+ * boolean option matches whatever it says.
  *
  * @param context - The `SchemaContext` whose `validator` checks the option
  * @param formData - The data being matched
  * @param option - The option
- * @param relax - Whether the option's `additionalProperties: false` is relaxed for scoring
  * @param [discriminatorField] - The name of the property the options are told apart by
  * @returns - Whether the option matches
  */
@@ -170,23 +210,51 @@ export function optionMatches<S extends StrictRJSFSchema = RJSFSchema, F extends
   context: SchemaContext<S, F>,
   formData: unknown,
   option: OptionNode<S>,
-  relax: boolean,
   discriminatorField?: string,
 ): boolean {
   if (typeof option === 'boolean') {
     return option;
   }
   const { graph, node } = option;
+  const validated = validatedNodes(option);
   if (discriminatorField) {
     const value = getByPath(formData, discriminatorField);
-    const discriminator = declaredPropertyTarget(graph, node, discriminatorField);
-    if (discriminator !== undefined && discriminates<S>(option, discriminatorField, value)) {
-      return context.validator.isValid(discriminator, value, graph.rawRoot);
+    const discriminators = validated.map((source) =>
+      typeof source === 'boolean' ? undefined : declaredPropertyTarget(source.graph, source.node, discriminatorField),
+    );
+    if (discriminators.some((one) => one !== undefined) && discriminates<S>(option, discriminatorField, value)) {
+      return discriminators.every((one) => one === undefined || context.validator.isValid(one, value, graph.rawRoot));
     }
   }
+  const looseRequired = validated.length > 1 && declaresProperties(graph, node);
+  // A closed copy holds the keys its written option declares, which it is validated against, so one the closer left no
+  // key of doesn't take any data
+  const [only] = validated;
+  const declaring = validated.length === 1 && typeof only === 'object' ? only : { graph, node };
+  // A pair a closer left no key of holds the keys the options it was built from declare, as a closed copy of one does.
+  // A closer strips only the pair's own keys, so one holding a `$ref` or an `allOf` keeps what those declare
+  const declared = graph.node(node);
+  const keyed = validated.filter(
+    (source): source is Exclude<OptionNode<S>, boolean> =>
+      typeof source === 'object' && declaresProperties(source.graph, source.node),
+  );
+  const emptied =
+    validated.length > 1 &&
+    keyed.length > 0 &&
+    declared.kind === 'schema' &&
+    [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, ADDITIONAL_PROPERTIES_KEY, REF_KEY, ALL_OF_KEY].every(
+      (key) => !Object.hasOwn(declared.raw, key),
+    );
   return (
-    holdsDeclaredKey(context, graph, node, formData) &&
-    context.validator.isValid(scoringTarget(graph, node, relax), formData, graph.rawRoot)
+    (emptied
+      ? keyed.some((source) => holdsDeclaredKey(context, source.graph, source.node, formData))
+      : holdsDeclaredKey(context, declaring.graph, declaring.node, formData)) &&
+    validated.every(
+      (source) =>
+        source === true ||
+        (source !== false &&
+          context.validator.isValid(scoringTarget(source.graph, source.node, looseRequired), formData, graph.rawRoot)),
+    )
   );
 }
 
@@ -210,15 +278,33 @@ export function firstMatchingOption<
   if (formData === undefined) {
     return 0;
   }
-  const index =
-    simpleDiscriminatorMatch(options, formData, discriminatorField) ??
-    options.findIndex((option) => optionMatches<S, F>(context, formData, option, false, discriminatorField));
-  return Math.max(index, 0);
+  const shared = simpleDiscriminatorMatch(options, formData, discriminatorField);
+  if (shared === undefined) {
+    return Math.max(
+      options.findIndex((option) => optionMatches<S, F>(context, formData, option, discriminatorField)),
+      0,
+    );
+  }
+  // Options sharing the data's discriminator value are told apart by validating the data against each as written, since
+  // the copy matching scores passes over a missing `required` key; the first of them where none holds the data
+  return shared.length === 1
+    ? shared[0]
+    : (shared.find((at) => {
+        const option = options[at] as AdoptedSchema<S>;
+        return validatedNodes(option).every(
+          (source) =>
+            source === true ||
+            (source !== false &&
+              context.validator.isValid(targetOf(source.graph, source.node), formData, option.graph.rawRoot)),
+        );
+      }) ?? shared[0]);
 }
 
 /** Given the `formData` and list of `options`, attempts to find the index of the first option that matches the data.
  * Always returns the first option if there is nothing that matches. Each option is matched as the subschema of the
- * root it stands for.
+ * root it stands for. Where several options hold the data's `discriminatorField` value by their `const` or `enum`, such
+ * as the options a merge of lists builds from one option, the first of them the data is valid against as a whole is
+ * returned, or the first of them where it is valid against none.
  *
  * @param context - The `SchemaContext` whose `validator` is used to match the options
  * @param formData - The current formData, if any, used to figure out a match

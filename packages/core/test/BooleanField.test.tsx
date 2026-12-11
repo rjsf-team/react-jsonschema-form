@@ -1,9 +1,10 @@
-import type { FieldProps, RJSFSchema, UiSchema, WidgetProps } from '@rjsf/utils';
 import { fieldLabelId } from '@rjsf/utils';
+import type { FieldProps, RJSFSchema, UiSchema, WidgetProps } from '@rjsf/utils';
 import { userEvent } from '@testing-library/user-event';
 
 import {
   createFormComponent,
+  elementOf,
   expectToHaveBeenCalledWithFormData,
   getSelectedOptionValue,
   setupConsoleWarnSuppression,
@@ -535,6 +536,14 @@ describe('BooleanField', () => {
       (label: Element) => label.textContent,
     );
     expect(labels).toEqual(['Yes', 'No']);
+  });
+
+  it('offers yes and no on radio widgets for an ajv $data enum, which lists nothing', () => {
+    const { node } = createFormComponent({
+      schema: { type: 'boolean', enum: { $data: '1/other' } } as unknown as RJSFSchema,
+      uiSchema: { 'ui:widget': 'radio' },
+    });
+    expect(radioTexts(node)).toEqual(['Yes', 'No']);
   });
 
   it('should support enum option ordering for radio widgets', () => {
@@ -1075,6 +1084,56 @@ describe('BooleanField', () => {
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ formData: false }), 'root');
   });
 
+  it.each<[string, RJSFSchema, UiSchema]>([
+    ['a discriminator', { discriminator: { propertyName: 'kind' } }, {}],
+    ['a ui:optionsSchemaSelector', {}, { 'ui:optionsSchemaSelector': 'kind' }],
+  ])(
+    'should select the constant where the options declare the property %s names (#6086)',
+    async (_, selector, uiSchema) => {
+      const option = (value: boolean, kind: string): RJSFSchema => ({
+        const: value,
+        title: kind,
+        properties: { kind: { const: kind } },
+      });
+      const { node, onChange } = createFormComponent({
+        schema: { type: 'boolean', ...selector, oneOf: [option(true, 'A'), option(false, 'B')] },
+        uiSchema: { 'ui:widget': 'select', ...uiSchema },
+      });
+
+      await user.selectOptions(rootSelect(node), 'B');
+      expectToHaveBeenCalledWithFormData(onChange, false, 'root');
+    },
+  );
+
+  it('should label an untitled option read through a ui:optionsSchemaSelector Yes or No by its constant (#6109)', () => {
+    const option = (value: boolean, kind: string): RJSFSchema => ({
+      const: value,
+      properties: { kind: { const: kind } },
+    });
+    const { node } = createFormComponent({
+      schema: { type: 'boolean', oneOf: [option(true, 'y'), option(false, 'n')] },
+      uiSchema: { 'ui:widget': 'select', 'ui:optionsSchemaSelector': 'kind' },
+    });
+
+    expect(texts(node)).toEqual(['', 'Yes', 'No']);
+  });
+
+  it('should label an option by the title its selector written as a $ref names (#6109)', () => {
+    const { node } = createFormComponent({
+      schema: {
+        type: 'boolean',
+        definitions: { Y: { const: 'y', title: 'Yeah' } },
+        oneOf: [
+          { const: true, properties: { kind: { $ref: '#/definitions/Y' } } },
+          { const: false, properties: { kind: { const: 'n' } } },
+        ],
+      },
+      uiSchema: { 'ui:widget': 'select', 'ui:optionsSchemaSelector': 'kind' },
+    });
+
+    expect(texts(node)).toEqual(['', 'Yeah', 'No']);
+  });
+
   describe('an enum beside constant options', () => {
     it('should offer every constant option, leaving one the enum excludes to validation', () => {
       const { node } = createFormComponent({
@@ -1085,7 +1144,7 @@ describe('BooleanField', () => {
       expect(texts(node)).toEqual(['', 'Yes', 'No']);
     });
 
-    it('should show the default the constant options give as selected', () => {
+    it('should start a required one on its placeholder where the enum leaves out the false its options offer', () => {
       const { node } = createFormComponent({
         schema: {
           type: 'object',
@@ -1104,7 +1163,7 @@ describe('BooleanField', () => {
         uiSchema: { a: { 'ui:widget': 'select' } },
       });
 
-      expect(getSelectedOptionValue(node.querySelector<HTMLSelectElement>('select#root_a')!)).toBe('No way');
+      expect(getSelectedOptionValue(elementOf(node, 'select#root_a', HTMLSelectElement))).toBe('');
     });
 
     it('should keep a chosen option the enum excludes, and fail it on submit', async () => {

@@ -1,5 +1,5 @@
-import type { FieldProps, RJSFSchema } from '@rjsf/utils';
 import { noop, toFieldPath, TranslatableString, englishStringTranslator } from '@rjsf/utils';
+import type { FieldProps, RJSFSchema } from '@rjsf/utils';
 import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
@@ -64,5 +64,16 @@ describe('OptionalDataControlsField', () => {
   ])('adding data to a nullable %s holding null stores the container', async (_, schema, expected) => {
     const onChange = await clickAdd(schema, null);
     expect(onChange).toHaveBeenCalledWith(expected, toFieldPath('optional'));
+  });
+
+  test("adding data to an object with a const stores the const's value, without listing a key it doesn't name as undefined (#6116)", async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      const: { k: 'a' },
+      properties: { k: { type: 'string' }, other: { type: 'string' } },
+    };
+    const onChange = await clickAdd(schema);
+    // `toHaveBeenCalledWith` would pass on an `other: undefined` a validator's `const` check rejects
+    expect(onChange.mock.lastCall?.[0]).toStrictEqual({ k: 'a' });
   });
 });

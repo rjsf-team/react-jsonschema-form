@@ -1,11 +1,12 @@
 import { use, useCallback } from 'react';
-import type { FieldPath, FormContextType, SchemaUtilsType, StrictRJSFSchema, UiSchema } from '@rjsf/utils';
 import {
   ADDITIONAL_PROPERTY_FLAG,
   deepEquals,
   deepEqualsUndefinedAsMissing,
+  getDiscriminatorFieldFromSchema,
   getRenderedOptionSchema,
-  getValidationTarget,
+  getSchemaType,
+  isValidOption,
   getXxxOfKey,
   hasSchemaMarker,
   isConstant,
@@ -13,11 +14,15 @@ import {
   isWholeValueSelect,
   toConstant,
 } from '@rjsf/utils';
+import type { FieldPath, FormContextType, SchemaUtilsType, StrictRJSFSchema, UiSchema } from '@rjsf/utils';
 
 import AdditionalEntryContext from '../components/fields/AdditionalEntryContext.ts';
 import { declaresProperty, storedValue } from '../components/fields/fieldWidgetUtils.ts';
 import type { OptionSwitchData } from '../components/fields/formDataForNewOption.ts';
+import ShownOptionContext from '../components/fields/ShownOptionContext.ts';
+import { holdsClear } from '../components/keepClears.ts';
 import type { MoveOutcome } from '../components/keyMove.ts';
+import { storedIndexAt, storedIndexesOf } from './useOptionSelection.ts';
 import type { OptionSelectionState } from './useOptionSelection.ts';
 import useSendMove from './useSendMove.ts';
 
@@ -33,10 +38,10 @@ interface OptionSwitch<T, S extends StrictRJSFSchema, F extends FormContextType>
   oldUiSchema: UiSchema<T, S, F> | undefined;
   /** The uiSchema the field of the option switched to renders with */
   newUiSchema: UiSchema<T, S, F> | undefined;
-  /** The index of the option switched away from, in the list the field stores its selection by, -1 where none was
-   * shown
-   */
+  /** The index of the option switched away from, among `options`, -1 where none was shown */
   oldIndex: number;
+  /** The options the field renders, which `oldIndex` indexes, where it renders any */
+  options?: readonly unknown[];
 }
 
 /** Whether the field of an option as it is rendered renders a field per item. A select over whole arrays renders one
@@ -49,6 +54,10 @@ interface OptionSwitch<T, S extends StrictRJSFSchema, F extends FormContextType>
 function rendersItemFields<S extends StrictRJSFSchema>(rendered: S): boolean {
   return !isWholeValueSelect<S>(rendered) && getXxxOfKey<S>(rendered) === undefined;
 }
+
+/** The keywords that describe an array's items, `unevaluatedItems` describing those past a tuple that declares nothing
+ * else for them */
+const ITEMS_KEYWORDS = ['items', 'prefixItems', 'additionalItems', 'unevaluatedItems'] as const;
 
 /** Whether the options of `schema` a switch leaves and selects render the items of an array alike, as
  * `MultiSchemaField` renders each option with what it inherits from `schema`. `uniqueItems` can turn enumerated items
@@ -73,11 +82,14 @@ function rendersItemsAlike<T, S extends StrictRJSFSchema, F extends FormContextT
     rendersItemFields<S>(oldRendered) &&
     rendersItemFields<S>(newRendered) &&
     (oldRendered.items !== undefined || oldRendered.prefixItems !== undefined) &&
-    deepEquals(oldRendered.items, newRendered.items) &&
-    deepEquals(oldRendered.prefixItems, newRendered.prefixItems) &&
-    deepEquals(oldRendered.additionalItems, newRendered.additionalItems) &&
+    ITEMS_KEYWORDS.every((keyword) => deepEquals(oldRendered[keyword], newRendered[keyword])) &&
     oldRendered.uniqueItems === newRendered.uniqueItems
   );
+}
+
+/** Whether the `type` a schema holding options declares beside them, if any, allows `null` */
+function ownTypeAllowsNull<S extends StrictRJSFSchema>({ type, nullable }: S): boolean {
+  return type === undefined || nullable === true || [type].flat().includes('null');
 }
 
 /** Returns what sends the change of a `oneOf`/`anyOf` field at `fieldPath` whose option is switched. The option's
@@ -101,6 +113,10 @@ function rendersItemsAlike<T, S extends StrictRJSFSchema, F extends FormContextT
 export default function useSendOptionSwitch(fieldPath: FieldPath) {
   const sendMove = useSendMove(fieldPath);
   const isEntryPath = use(AdditionalEntryContext) === fieldPath;
+  // A custom field can hand on the options in another order, or copies of them, so the option switched away from is
+  // named by its place among the ones `SchemaField` renders, which is the list the form reads the index in
+  const shown = use(ShownOptionContext);
+  const listed = shown?.fieldPath === fieldPath ? shown.options : undefined;
   return useCallback(
     <T, S extends StrictRJSFSchema, F extends FormContextType, V>(
       schema: S,
@@ -109,7 +125,11 @@ export default function useSendOptionSwitch(fieldPath: FieldPath) {
       { formData: newFormData, held: heldBefore }: OptionSwitchData<V>,
       send: (value: V | undefined) => void,
     ) => {
-      const { oldOption, newOption, oldIndex } = optionSwitch;
+      const { oldOption, newOption } = optionSwitch;
+      const oldIndex = storedIndexAt(storedIndexesOf(listed, optionSwitch.options), optionSwitch.oldIndex);
+      // The form can't judge keys against an option the schema doesn't list, so it puts none back for the switch from
+      // one: the data the field sends is what the switch leaves, as everything else inside such an option is the field's
+      const isOutside = listed !== undefined && oldIndex >= listed.length;
       const kept = schema.properties ?? {};
       // An item only keeps its errors while it still holds what it held: one an option's `default` replaced is another
       // value under the same index
@@ -138,27 +158,36 @@ export default function useSendOptionSwitch(fieldPath: FieldPath) {
       const held = typeof formData === 'object' && formData !== null ? Object.keys(formData) : [];
       const gone = new Set([...Object.keys(declaredByOld), ...held].filter((key) => !isKept(key)));
       const isEntry = isEntryPath || hasSchemaMarker(schema, ADDITIONAL_PROPERTY_FLAG);
-      // An entry's `null` option holds `null` rather than the `''` of a cleared value, which no such option takes and
-      // which would reload as another option. Elsewhere it holds nothing, see `formDataForNewOption()`
+      // A `null` option holds `null`, the one value it takes, wherever its field is: holding nothing would fail a
+      // `required` naming the field, and the `''` of a cleared entry would reload as another option. A declared field
+      // whose own `type` leaves `null` out is the exception, since no value fits its `null` option: it holds nothing, so
+      // an optional one can still be submitted
       const isNullOption =
         newOption !== undefined &&
-        (newOption.type === 'null' || (isConstant<S>(newOption) && toConstant<S>(newOption) === null));
+        (getSchemaType<S>(newOption) === 'null' || (isConstant<S>(newOption) && toConstant<S>(newOption) === null));
+      const holdsNull = isEntry || ownTypeAllowsNull(schema);
+      // `formDataForNewOption()` gives `null` or `undefined` for a `null` option depending on how it is written
       const value =
-        isEntry && newFormData === undefined && isNullOption
-          ? (null as V)
+        isNullOption && (newFormData === undefined || newFormData === null)
+          ? storedValue(holdsNull ? (null as V) : undefined, fieldPath, isEntry)
           : storedValue(newFormData, fieldPath, isEntry);
+      // The switch clears the discriminator where the option switched to writes no value for it, see
+      // `formDataForNewOption()`, and the form keeps that clear rather than fill a `default` naming another option
+      const discriminator = getDiscriminatorFieldFromSchema<S>(schema);
+      const clearedKeys = discriminator !== undefined && holdsClear(value, discriminator) ? [discriminator] : undefined;
       return sendMove(
         {
           value,
           newKeyOf: (key) => (gone.has(key) && !Object.hasOwn(declaredByNew, key) ? undefined : key),
           newOwnKeyOf: (key) => (gone.has(key) ? undefined : key),
+          clearedKeys,
           dropsOwnErrors: true,
-          ...(oldIndex >= 0 && { switchedFrom: { index: oldIndex, held: heldBefore } }),
+          ...(oldIndex >= 0 && { switchedFrom: { index: oldIndex, held: isOutside ? undefined : heldBefore } }),
         },
         () => send(value),
       );
     },
-    [sendMove, fieldPath, isEntryPath],
+    [sendMove, fieldPath, isEntryPath, listed],
   );
 }
 
@@ -184,10 +213,7 @@ export function selectSwitchedOption<T, S extends StrictRJSFSchema, F extends Fo
   } else if (
     outcome.kind === 'rewritten' &&
     !deepEquals(outcome.kept, outcome.edited) &&
-    !(
-      newOption !== undefined &&
-      schemaUtils.getValidator().isValid(getValidationTarget<S>(newOption, rootSchema), outcome.kept, rootSchema)
-    )
+    !(newOption !== undefined && isValidOption<S, F>(schemaUtils.getValidator(), newOption, outcome.kept, rootSchema))
   ) {
     selectOption(to, []);
   }

@@ -1,6 +1,6 @@
 import { isObject } from '@rjsf/utils';
-import type { ValidatorOptions } from 'ata-validator';
 import { Validator } from 'ata-validator';
+import type { ValidatorOptions } from 'ata-validator';
 
 import type { AtaFormatChecker, CustomValidatorOptionsType } from './types.ts';
 
@@ -10,9 +10,9 @@ import type { AtaFormatChecker, CustomValidatorOptionsType } from './types.ts';
  * `@rjsf/validator-ajv8`'s defaults (`allErrors`-equivalent behavior is
  * ata's default).
  */
-export const ATA_CONFIG: ValidatorOptions = {
+export const ATA_CONFIG = {
   verbose: true,
-} as const;
+} as const satisfies ValidatorOptions;
 
 /** Color names + hex + `rgb()` regex source. Mirrors the pattern shipped by
  * `@rjsf/validator-ajv8` so RJSF schemas using `format: 'color'` keep
@@ -26,8 +26,9 @@ export const COLOR_FORMAT_REGEX =
  */
 export const DATA_URL_FORMAT_REGEX = /^data:([a-z]+\/[a-z0-9-+.]+)?;(?:name=(.*);)?base64,(.*)$/;
 
-/** A fragment-only `$id` that ata reads as an `$anchor`, by the plain-name pattern it matches them with. ata keeps any
- * other fragment-only `$id`, such as `#` or `#/x`, as the `$id`.
+/** A fragment-only `$id` that ata reads as an `$anchor`, by the plain-name pattern it matches them with. ata takes a
+ * root schema with any other fragment-only `$id`, such as `#1` or `#/x`, but a `$ref` to it names nothing, as JSON
+ * Schema allows no such `$id` and no anchor of that name, so data reaching one fails. `$ref: '#'` names the root.
  */
 export const ANCHOR_ID_REGEX = /^#[A-Za-z][A-Za-z0-9_.:-]*$/;
 
@@ -76,9 +77,10 @@ export default function createAtaInstance(schema: object, options: CustomValidat
   if (Array.isArray(additionalMetaSchemas)) {
     for (const meta of additionalMetaSchemas) {
       const id = (meta as { $id?: unknown } | null)?.$id;
-      // ata reads a fragment-only `$id` as an anchor, which registers the entry under no `$id` and breaks every `$ref`
-      // (ata-core/ata-validator#121), so it is refused as an entry without an `$id` is
-      if (typeof id === 'string' && ANCHOR_ID_REGEX.test(id)) {
+      // ata registers no entry under an `$id` that is only a fragment, an anchor or not, and refuses it as one without
+      // an `$id` (ata-core/ata-validator#121). Refused here first, to name the option and the `$id`. A lone `#` is the
+      // one such `$id` ata takes.
+      if (typeof id === 'string' && id.length > 1 && id.startsWith('#')) {
         throw new Error(`Schema in additionalMetaSchemas must have an $id other than a fragment, not ${id}`);
       }
       validator.addSchema(meta);

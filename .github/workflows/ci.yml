@@ -17,14 +17,13 @@ jobs:
       - uses: actions/checkout@v7
       # The deploy job runs only on main and takes its artifacts from the build leg matching `.nvmrc`, so a `.nvmrc`
       # no build leg lists would pass every PR and fail only after merge. This runs before `setup-node`, which would
-      # accept `v26` or `lts/*`. Netlify's `NODE_VERSION` outranks `.nvmrc`, and nodenv reads only `.node-version`.
+      # accept `v26` or `lts/*`. nodenv reads only `.node-version`.
       - name: Check the Node version files agree with the build matrix
         run: |
           v=$(tr -d '\r' < .nvmrc)
           [[ $v =~ ^[0-9]+$ ]] || { echo "::error::.nvmrc ($v) is not a bare major"; exit 1; }
           yq '.jobs.build.strategy.matrix."node-version"[]' .github/workflows/ci.yml | grep -qx "$v.x" || { echo "::error::no build matrix leg is $v.x, the .nvmrc version"; exit 1; }
           [ "$(tr -d '\r' < .node-version)" = "$v" ] || { echo "::error::.node-version doesn't match .nvmrc ($v)"; exit 1; }
-          grep -qE "^ *NODE_VERSION = \"$v\"" netlify.toml || { echo "::error::netlify.toml's NODE_VERSION doesn't match .nvmrc ($v)"; exit 1; }
       - uses: pnpm/action-setup@v6
         with:
           run_install: false
@@ -62,12 +61,6 @@ jobs:
         id: nvmrc
         run: echo "node-version=$(tr -d '\r' < .nvmrc).x" >> "$GITHUB_OUTPUT"
 
-      - name: Build with Netlify badge
-        run: pnpm run build-serial
-        env:
-          VITE_SHOW_NETLIFY_BADGE: true
-          NODE_OPTIONS: --max_old_space_size=4096
-
       - name: Build
         run: pnpm run build-serial
         env:
@@ -75,6 +68,8 @@ jobs:
 
       - name: Check the build kept each 'use client' directive
         run: node scripts/checkUseClientBuild.mts
+      - name: Check the declarations' imports
+        run: node scripts/checkDeclarationImports.mts
 
       - if: matrix.node-version == steps.nvmrc.outputs.node-version
         uses: actions/upload-artifact@v7
@@ -142,5 +137,7 @@ jobs:
           keep_history: true
           target_branch: gh-pages
           build_dir: dist
+          # Pages would otherwise run Jekyll over the tree, which renders the upgrade guide's `.md` copies to `.html`.
+          jekyll: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

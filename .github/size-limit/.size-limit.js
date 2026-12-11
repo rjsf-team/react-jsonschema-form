@@ -16,17 +16,17 @@ const ROOT = join(__dirname, '..', '..');
  */
 const PACKAGES = {
   '@rjsf/core': {
-    installed: '54.5 kB',
-    canaries: [{ label: 'Form', import: 'Form', limit: '54 kB' }],
+    installed: '60.75 kB',
+    canaries: [{ label: 'Form', import: 'Form', limit: '60.5 kB' }],
   },
   '@rjsf/utils': {
-    installed: '66.5 kB',
-    own: '60.5 kB',
+    installed: '87.75 kB',
+    own: '81 kB',
     canaries: [{ label: 'getUiOptions', import: '{ getUiOptions }', limit: '1.1 kB' }],
   },
   '@rjsf/validator-ajv8': {
-    installed: '39.75 kB',
-    own: '4 kB',
+    installed: '40 kB',
+    own: '4.25 kB',
     canaries: [{ label: 'createPrecompiledValidator', import: '{ createPrecompiledValidator }', limit: '2 kB' }],
     nodeOnly: ['./compileSchemaValidators'],
   },

@@ -56,18 +56,19 @@ const schema: RJSFSchema = {
   },
 };
 
-const log = (type) => console.log.bind(console, type);
+const log = (type: string) => console.log.bind(console, type);
 
-render(
-  <Form
-    schema={schema}
-    validator={validator}
-    onChange={log('changed')}
-    onSubmit={log('submitted')}
-    onError={log('errors')}
-  />,
-  document.getElementById('app')
-);
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      validator={validator}
+      onChange={log('changed')}
+      onSubmit={log('submitted')}
+      onError={log('errors')}
+    />
+  );
+}
 ```
 
 ## Theming
@@ -110,26 +111,4 @@ Apache 2
             This project initially started as a <a href="https://github.com/mozilla-services">mozilla-services</a> project.
         </td>
     </tr>
-    <tr>
-        <th>
-            <img src="https://user-images.githubusercontent.com/1689183/51487090-4ea04f80-1d57-11e9-9a91-79b7ef8d2013.png" alt='browserstack logo'  style={{maxHeight: '100px'}}/>
-        </th>
-        <td>
-            Testing is powered by <a href="https://www.browserstack.com/" >BrowserStack</a>.
-        </td>
-    </tr>
-    <tr>
-        <th>
-            <img src="https://www.netlify.com/img/global/badges/netlify-color-accent.svg" alt='netlify logo'  style={{maxHeight: '100px'}}/>
-        </th>
-        <td>
-            Deploy Previews are provided by <a href="https://www.netlify.com">Netlify</a>.
-        </td>
-    </tr>
 </table>
-
-## Who uses react-jsonschema-form?
-
-- ...
-
-Add your own company / organization by making a [pull request](https://github.com/rjsf-team/react-jsonschema-form/pulls).

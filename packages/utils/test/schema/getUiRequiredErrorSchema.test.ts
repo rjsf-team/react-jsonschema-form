@@ -1,3 +1,4 @@
+import { toErrorList } from '../../src/index.ts';
 import type {
   FormFieldState,
   GenericObjectType,
@@ -5,7 +6,7 @@ import type {
   RJSFSchema,
   UiSchema,
 } from '../../src/index.ts';
-import { getUiRequiredErrorSchema, toErrorList } from '../../src/index.ts';
+import { getUiRequiredErrorSchema } from '../../src/schema/index.ts';
 import getTestValidator from '../testUtils/getTestValidator.ts';
 
 const testValidator = getTestValidator({});
@@ -593,6 +594,28 @@ describe('getUiRequiredErrorSchema()', () => {
     expect(errors[0].property).toBe('.thing.aField');
   });
 
+  // An entry of `uiSchema.oneOf` describes the option as written, so B×C, at 2 of the rebuilt list, reads B's (#5930)
+  it('reads a ui:required in the entry of the option the shown option of a rebuilt list was built from', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        p: {
+          type: 'object',
+          oneOf: [
+            { properties: { a: { type: 'string' }, c: { type: 'string' } } },
+            { properties: { bb: { type: 'string' }, bz: { type: 'string' } } },
+          ],
+          allOf: [{ oneOf: [{ properties: { c: { type: 'string' } } }, { properties: { d: { type: 'string' } } }] }],
+        },
+      },
+    };
+    const uiSchema: UiSchema = { p: { oneOf: [{}, { bz: { 'ui:required': true } }] } };
+    const errorSchema = getUiRequiredErrorSchema({ validator: testValidator }, schema, uiSchema, {
+      p: { bb: 'y', c: 'z' },
+    });
+    expect(toErrorList(errorSchema).map(({ property }) => property)).toEqual(['.p.bz']);
+  });
+
   it('reports a ui:required field inside a selected oneOf branch that is itself a raw $ref', () => {
     // resolveSelectedBranch() must expand $ref options (resolveAnyOfOrOneOfRefs: true), the same way ObjectField
     // does when rendering, or the merged branch schema has no `properties` and aField is never visited.
@@ -991,8 +1014,36 @@ describe('getUiRequiredErrorSchema()', () => {
     expect(asked).toEqual([{}, {}]);
     // One empty schema on every walk, so a form state matching the options finds what it remembers for them
     expect(asked[0]).toBe(asked[1]);
-    // Nor does an index past the options, which a caller's form state can return
+    // An index past the options walks the listed option the data matches, which no data matches here
     expect(errorsWhenShown(2)).toEqual([]);
+  });
+
+  it('walks the listed option the data matches where the form state says the field shows one outside them', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        thing: {
+          type: 'object',
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            { properties: { kind: { const: 'A' }, a: { type: 'string' } } },
+            { properties: { kind: { const: 'B' }, b: { type: 'string' } } },
+          ],
+        },
+      },
+    };
+    const uiSchema: UiSchema = { thing: { a: { 'ui:required': true }, b: { 'ui:required': true } } };
+    const errorSchema = getUiRequiredErrorSchema(
+      { validator: testValidator },
+      schema,
+      uiSchema,
+      { thing: { kind: 'B' } },
+      undefined,
+      undefined,
+      undefined,
+      { selectedOption: (_fieldPath, options) => options.length, isExpanded: () => false },
+    );
+    expect(toErrorList(errorSchema).map(({ property }) => property)).toEqual(['.thing.b']);
   });
 
   it('does not treat a primitive value at an object-schema node as satisfying a ui:required child, matching computeDefaults isObject(rawFormData) handling', () => {

@@ -2,11 +2,12 @@ import type { FormContextType, RJSFSchema, StrictRJSFSchema, TemplatesType } fro
 
 import ArrayFieldDescriptionTemplate from './ArrayFieldDescriptionTemplate.tsx';
 import ArrayFieldItemButtonsTemplate from './ArrayFieldItemButtonsTemplate.tsx';
+import ArrayFieldItemCollapseTemplate from './ArrayFieldItemCollapseTemplate.tsx';
 import ArrayFieldItemTemplate from './ArrayFieldItemTemplate.tsx';
 import ArrayFieldTemplate from './ArrayFieldTemplate.tsx';
 import ArrayFieldTitleTemplate from './ArrayFieldTitleTemplate.tsx';
-import type { CoreBaseInputTemplateProps } from './BaseInputTemplate.tsx';
 import BaseInputTemplate from './BaseInputTemplate.tsx';
+import type { CoreBaseInputTemplateProps } from './BaseInputTemplate.tsx';
 import { generateButtonTemplates } from './ButtonTemplates/index.ts';
 import CyclicSchemaExpandTemplate from './CyclicSchemaExpandTemplate.tsx';
 import DescriptionFieldTemplate from './DescriptionField.tsx';
@@ -30,6 +31,7 @@ export { default as FieldLabel, type LabelProps as FieldLabelProps } from './Fie
 export {
   ArrayFieldDescriptionTemplate,
   ArrayFieldItemButtonsTemplate,
+  ArrayFieldItemCollapseTemplate,
   ArrayFieldItemTemplate,
   ArrayFieldTemplate,
   ArrayFieldTitleTemplate,
@@ -60,6 +62,7 @@ export function generateTemplates<
     ArrayFieldDescriptionTemplate,
     ArrayFieldItemTemplate,
     ArrayFieldItemButtonsTemplate,
+    ArrayFieldItemCollapseTemplate,
     ArrayFieldTemplate,
     ArrayFieldTitleTemplate,
     ButtonTemplates: generateButtonTemplates<T, S, F>(),

@@ -1,6 +1,6 @@
 import { memo } from 'react';
-import type { FormContextType, IconButtonProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { joinClassNames, TranslatableString } from '@rjsf/utils';
+import type { FormContextType, IconButtonProps, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 /** Renders a Bootstrap 3 `btn` with a glyphicon
  */

@@ -15,6 +15,7 @@ The base field types in JSON Schema include:
 Here is an example of a string field:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -22,7 +23,9 @@ const schema: RJSFSchema = {
   type: 'string',
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 ## Titles and descriptions
@@ -32,6 +35,7 @@ Fields can have titles and descriptions specified by the `title` keyword in the 
 Descriptions render as markdown once a markdown-capable `MarkdownTemplate` is registered; see [MarkdownTemplate](../advanced-customization/custom-templates.md#markdowntemplate). The default renders them as plain text.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -41,16 +45,19 @@ const schema: RJSFSchema = {
   type: 'string',
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 ## Deprecated fields
 
 The JSON Schema `deprecated` keyword can be used to indicate that a field is no longer supported.
 
-The `deprecated` keyword is a JSON Schema Draft 2019-09 feature. You may need to configure your schema validator to properly recognize it. See the [Validation](../usage/validation.md#ajvclass) documentation for more details.
+The `deprecated` keyword comes from JSON Schema 2019-09. It describes the field and checks nothing, so the form reads it whichever validator it is given, the default draft-07 `@rjsf/validator-ajv8` included. See [JSON Schema versions](./versions.md) for the other keywords of the newer drafts.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -59,7 +66,9 @@ const schema: RJSFSchema = {
   deprecated: true,
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 By default, RJSF will append ` (deprecated)` to the field label. You can customize this behavior using the `deprecatedHandling` option in the uiSchema. See [deprecatedHandling](../api-reference/uiSchema.md#deprecatedhandling) for more details.
@@ -69,6 +78,7 @@ By default, RJSF will append ` (deprecated)` to the field label. You can customi
 All base schema types support the `enum` attribute, which restricts the user to select among a list of options. For example:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -77,7 +87,9 @@ const schema: RJSFSchema = {
   enum: ['one', 'two', 'three'],
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 ### Custom labels for `enum` fields
@@ -85,6 +97,7 @@ render(<Form schema={schema} validator={validator} />, document.getElementById('
 JSON Schema supports the following approaches to enumerations using `oneOf`/`anyOf`; react-jsonschema-form supports it as well.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -109,11 +122,15 @@ const schema: RJSFSchema = {
   ],
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
   type: 'number',
@@ -124,12 +141,15 @@ const schema: RJSFSchema = {
   ],
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 If you use `enum` in your JSON Schema, you may instead specify `ui:enumNames` in your `uiSchema`, which RJSF can use to label an enumeration. `ui:enumNames` can be an array, matched by index:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -142,12 +162,15 @@ const uiSchema: UiSchema = {
   'ui:enumNames': ['one', 'two', 'three'],
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 Or a map, matched by value:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -160,7 +183,9 @@ const uiSchema: UiSchema = {
   'ui:enumNames': { 1: 'one', 2: 'two', 3: 'three' },
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 ### Ordering `enum` fields
@@ -168,6 +193,7 @@ render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, docum
 To control the display order of enum options, use `ui:enumOrder`. Use `'*'` to represent all remaining values in their original schema order. Unlisted values not covered by `'*'` are dropped. It orders the options of an `anyOf`/`oneOf` made of constants by their constants in the same way.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -180,7 +206,9 @@ const uiSchema: UiSchema = {
   'ui:enumOrder': ['cherry', '*', 'apple'],
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 ### Disabled attribute for `enum` fields
@@ -188,6 +216,7 @@ render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, docum
 To disable an option, use the `ui:enumDisabled` property in the uiSchema.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -200,7 +229,9 @@ const uiSchema: UiSchema = {
   'ui:enumDisabled': [true],
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 ## Nullable types
@@ -209,6 +240,7 @@ JSON Schema supports specifying multiple types in an array.
 A nullable type, in which an element is either a given type or equal to `null`, renders as a field for that type.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -216,15 +248,25 @@ const schema: RJSFSchema = {
   type: ['string', 'null'],
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 ## Multiple types
 
-A schema that allows more than one type has no single field that can render every one of them, so by default it renders the field of the first type in the list that JSON Schema defines other than `null`, or of another listed type when only that type has the `ui:widget` it names, and the other types are unreachable.
+No single field can render every type, so a field whose schema allows more than one type renders the field of one of them:
+
+- the first listed type that JSON Schema defines, other than `null`,
+- unless only one listed type has the `ui:widget` the field names: then that type.
+
+A select, an `enum` or constant `oneOf`/`anyOf` options, is the exception: its options fix its values, so one whose type list names several types other than `null` renders as a string select, which keeps each option's value as it is.
+
+By default the other types can't be entered.
 Turning on the [`useFallbackUiForUnsupportedType`](../api-reference/form-props.md#usefallbackuiforunsupportedtype) prop renders such a field with a selector of exactly the types the schema allows, alongside the field for the type currently selected.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -232,12 +274,15 @@ const schema: RJSFSchema = {
   type: ['string', 'boolean', 'null'],
 };
 
-render(<Form schema={schema} validator={validator} useFallbackUiForUnsupportedType />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} useFallbackUiForUnsupportedType />;
+}
 ```
 
 The same selector, offering every JSON Schema type, is rendered for a property the schema puts no constraint on at all — an `additionalProperties: true` entry, or one whose schema is empty:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -246,7 +291,9 @@ const schema: RJSFSchema = {
   additionalProperties: true,
 };
 
-render(<Form schema={schema} validator={validator} useFallbackUiForUnsupportedType />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} useFallbackUiForUnsupportedType />;
+}
 ```
 
 Switching the type converts the value that is already there where it can — a number becomes its string spelling, a string becomes the number it reads as — and starts from an empty value where it cannot, such as when switching to an object or an array, or to a number from text that reads as no number at all.

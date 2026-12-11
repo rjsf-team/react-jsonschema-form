@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
-import type { FormContextType, Registry, RJSFSchema, StrictRJSFSchema, UiSchema } from '@rjsf/utils';
 import { getTemplates, getUiOptions } from '@rjsf/utils';
+import type { FormContextType, Registry, RJSFSchema, StrictRJSFSchema, UiSchema } from '@rjsf/utils';
 
 import { EMPTY_UI_SCHEMA } from './constants.ts';
 

@@ -1,4 +1,3 @@
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import {
   DateElement,
   getGroupAttributes,
@@ -6,6 +5,7 @@ import {
   TranslatableString,
   useAltDateWidgetProps,
 } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 /** The `AltDateWidget` is an alternative widget for rendering date properties. Its list of date parts sits in the
  * `group` carrying the field's id, named by the template's label through `aria-labelledby`, since no part carries that

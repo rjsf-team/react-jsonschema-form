@@ -1,6 +1,6 @@
 {
   "name": "@rjsf/validator-ajv8",
-  "version": "7.0.0-beta.1",
+  "version": "7.0.0-beta.3",
   "main": "lib/index.js",
   "typings": "lib/index.d.ts",
   "type": "module",
@@ -10,6 +10,14 @@
     ".": {
       "@rjsf/source": "./src/index.ts",
       "default": "./lib/index.js"
+    },
+    "./2019": {
+      "@rjsf/source": "./src/2019/index.ts",
+      "default": "./lib/2019/index.js"
+    },
+    "./2020": {
+      "@rjsf/source": "./src/2020/index.ts",
+      "default": "./lib/2020/index.js"
     },
     "./compileSchemaValidators": {
       "@rjsf/source": "./src/compileSchemaValidators.ts",
@@ -60,5 +68,9 @@
     "type": "git",
     "url": "git+https://github.com/rjsf-team/react-jsonschema-form.git"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "funding": {
+    "type": "opencollective",
+    "url": "https://opencollective.com/react-jsonschema-form"
+  }
 }

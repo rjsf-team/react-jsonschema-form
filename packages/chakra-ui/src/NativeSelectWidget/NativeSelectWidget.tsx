@@ -1,7 +1,6 @@
 import type { ChangeEvent, FocusEvent } from 'react';
 import { useMemo } from 'react';
 import { NativeSelect } from '@chakra-ui/react';
-import type { FormContextType, IndexedEnumOptionType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import {
   enumOptionsIndexForValue,
   enumOptionsValueForIndex,
@@ -15,6 +14,7 @@ import {
   widgetDrawsLabelText,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { FormContextType, IndexedEnumOptionType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 import { Field } from '../components/ui/field.tsx';
 import { getChakra } from '../utils.ts';

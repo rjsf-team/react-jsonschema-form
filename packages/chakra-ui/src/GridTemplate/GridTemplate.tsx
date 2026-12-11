@@ -1,7 +1,7 @@
-import type { GridItemProps, GridProps } from '@chakra-ui/react';
 import { Grid, GridItem } from '@chakra-ui/react';
-import type { GridTemplateProps } from '@rjsf/utils';
+import type { GridItemProps, GridProps } from '@chakra-ui/react';
 import { logGridSpanWarning } from '@rjsf/utils';
+import type { GridTemplateProps } from '@rjsf/utils';
 
 // The props, and keys of a row's `style` or `css`, that give it a column template of its own
 const TEMPLATE_KEYS = [

@@ -1,5 +1,5 @@
-import type { RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { ID_KEY, REF_KEY, schemaKey, getValidationSchemas, withRootIdRefPrefix } from '@rjsf/utils';
+import type { RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import type { Ajv } from 'ajv';
 // Node's ESM resolver has no directory-index lookup, so the file has to be named explicitly.
 import uri from 'ajv/dist/runtime/uri.js';
@@ -8,6 +8,7 @@ import standaloneCode from 'ajv/dist/standalone/index.js';
 import ajvRootSchemaId from './ajvRootSchemaId.ts';
 import createAjvInstance from './createAjvInstance.ts';
 import { changesData } from './dataForValidation.ts';
+import dialectMismatch from './dialectMismatch.ts';
 import type { CustomValidatorOptionsType } from './types.ts';
 import withPartIdsUnder from './withPartIdsUnder.ts';
 
@@ -92,7 +93,14 @@ export function compileSchemaValidatorsCode<S extends StrictRJSFSchema = RJSFSch
   );
   // The schemas are added once the instance says which keyword it reads an identifier from, see `withPartIdsUnder()`
   for (const [key, compiled] of Object.entries(schemas)) {
-    ajv.addSchema(withPartIdsUnder(compiled, ajv.opts.schemaId), key);
+    try {
+      ajv.addSchema(withPartIdsUnder(compiled, ajv.opts.schemaId), key);
+    } catch (error) {
+      // The code is compiled with the Ajv class of the schema's draft, which no entry point of this package hands over
+      const passAjvClass = (subpath: string) =>
+        `Pass the Ajv class of "ajv${subpath && `/dist${subpath}.js`}" as the "AjvClass" option.`;
+      throw dialectMismatch(ajv, compiled, passAjvClass) ?? error;
+    }
   }
 
   const code = standaloneCode.default(ajv, exportNames);

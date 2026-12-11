@@ -1,5 +1,5 @@
-import type { RJSFSchema, UiSchema } from '@rjsf/utils';
 import { englishStringTranslator, TranslatableString } from '@rjsf/utils';
+import type { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { render } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -54,6 +54,17 @@ describe('ArrayFieldItemButtonsTemplate', () => {
       'Copy invoice.pdf',
       'Remove invoice.pdf',
     ]);
+  });
+
+  test('gives a collapsible item the space beside its toolbar', () => {
+    const { container } = renderForm({ 'ui:options': { showCollapseButton: true, autoCollapse: true } });
+
+    const row = container.querySelector('.rjsf-array-item');
+    const disclosure = row?.querySelector(':scope > details.rjsf-array-item-details');
+
+    expect(disclosure).toBeInTheDocument();
+    expect(disclosure?.nextElementSibling).toHaveClass('rjsf-array-item-toolbox');
+    expect(row).toHaveClass('[&>.rjsf-array-item-details]:min-w-0', '[&>.rjsf-array-item-details]:flex-1');
   });
 
   test('translates the item names', () => {

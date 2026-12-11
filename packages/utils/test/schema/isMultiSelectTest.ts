@@ -1,5 +1,6 @@
+import { createSchemaUtils } from '../../src/index.ts';
 import type { RJSFSchema } from '../../src/index.ts';
-import { createSchemaUtils, isMultiSelect } from '../../src/index.ts';
+import { isMultiSelect } from '../../src/schema/index.ts';
 import type { TestValidatorType } from './types.ts';
 
 export default function isMultiSelectTest(testValidator: TestValidatorType) {

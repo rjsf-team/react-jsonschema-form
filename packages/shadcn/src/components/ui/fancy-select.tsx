@@ -5,8 +5,8 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 
 import { cn } from '../../lib/utils.ts';
-import type { CommandListNameProps } from './command.tsx';
 import { Command, CommandGroup, CommandItem, CommandList } from './command.tsx';
+import type { CommandListNameProps } from './command.tsx';
 
 /**
  * Represents an item in the fancy select dropdown

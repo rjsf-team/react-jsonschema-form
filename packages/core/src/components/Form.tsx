@@ -11,6 +11,14 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import {
+  getTemplates,
+  getUiOptions,
+  joinClassNames,
+  ROOT_FIELD_PATH,
+  SUBMIT_BTN_OPTIONS_KEY,
+  UI_OPTIONS_KEY,
+} from '@rjsf/utils';
 import type {
   CustomValidator,
   ErrorSchema,
@@ -34,14 +42,6 @@ import type {
   NameGeneratorFunction,
   PartialTemplatesType,
 } from '@rjsf/utils';
-import {
-  getTemplates,
-  getUiOptions,
-  joinClassNames,
-  ROOT_FIELD_PATH,
-  SUBMIT_BTN_OPTIONS_KEY,
-  UI_OPTIONS_KEY,
-} from '@rjsf/utils';
 import { useFormStatus } from 'react-dom';
 
 import isDevelopment from '../isDevelopment.ts';
@@ -50,10 +50,10 @@ import TemplateWarnEntryContext from './fields/TemplateWarnEntryContext.ts';
 import FormDataContext from './FormDataContext.ts';
 import { createFormModel } from './formModel.ts';
 import type { FormRef } from './FormRef.ts';
-import type { ClearedPaths, RevealedPaths, TouchedPaths } from './formState.ts';
 import { deriveState, initialState } from './formState.ts';
+import type { ClearedPaths, RevealedPaths, TouchedPaths } from './formState.ts';
 import type { IChangeEvent } from './IChangeEvent.ts';
-import type { UiState, UiStateReader } from './uiState.ts';
+import type { BaselineUiState, UiState } from './uiState.ts';
 import UiStateContext from './UiStateContext.ts';
 
 /** `T` itself for any concrete type, but not a position TypeScript infers `T` from. `FormProps` wraps the configuration
@@ -78,14 +78,10 @@ export interface FormProps<
   children?: ReactNode;
   /** The uiSchema for the form */
   uiSchema?: UiSchema<Uninferred<T>, S, F>;
-  /** Another name for `initialFormData`, taken over it when both are passed: the seed of the form's data, read when
-   * the form mounts and when `reset()` is called. It is only a seed: the form owns its data after that, so passing back
-   * what `onChange` reported changes nothing, and passing another value, such as a record that arrives after mount, is
-   * ignored, with a warning in development only. To show other data, remount the form with a `key`, or call
-   * `setFieldValue('', data)` on its ref.
-   *
-   * @deprecated Use `initialFormData`, which this is another name for. The form reads it only on mount and on
-   * `reset()`, which the name `formData` hides by reading as a controlled value.
+  /** The form's data: whenever another value is passed, the form shows it, filled in with the schema's defaults. An
+   * edit is shown as it is made and reported through `onChange`, and passing the value passed before, or a copy of
+   * it, leaves the edit shown; `transformChange` is what refuses one. Taken over `initialFormData` when both are
+   * passed.
    */
   formData?: T;
   /** The seed of the form's data, like `defaultValue` on an `<input>`: read when the form mounts and when `reset()` is
@@ -219,7 +215,7 @@ export interface FormProps<
    * validation is performed for each change. If `onBlur` is provided, then
    * live validation will be performed when a field that was updated is blurred (as a performance optimization).
    */
-  liveValidate?: 'onChange' | 'onBlur';
+  liveValidate?: 'onChange' | 'onBlur' | undefined;
   /** Which errors live validation shows. `'all'`, the default, shows every error. `'field'` shows a field's errors only
    * once `liveValidate`'s trigger fired for it, the user changing it under `'onChange'` or blurring it under
    * `'onBlur'`, and every error once a submit was attempted or `FormRef.validateForm()` ran, until `reset()`. An
@@ -237,7 +233,7 @@ export interface FormProps<
    * is performed for each change. If `onBlur` is provided, then live omit
    * will be performed when a field that was updated is blurred (as a performance optimization).
    */
-  liveOmit?: 'onChange' | 'onBlur';
+  liveOmit?: 'onChange' | 'onBlur' | undefined;
   /** If set to true, then extra form data values that are not in any form field will be removed whenever `onSubmit` is
    * called. Set to `false` by default.
    */
@@ -335,10 +331,11 @@ export interface FormState<
   clearedPaths: ClearedPaths;
   /** Where `liveValidate`'s trigger fired, which decides the errors `liveErrors: 'field'` shows */
   revealed: RevealedPaths;
-  /** The option selections the baseline is derived under, whenever a prop change or an omission derives it again: none
-   * for the baseline the form mounted with, and those shown at the last `reset()` for the one it seeded
+  /** The option selections the baseline was taken under, which `reset()` goes back to along with its data, and which
+   * the baseline is derived under whenever a prop change or an omission derives it again: none for the baseline the
+   * form mounted with, and those shown at the last `reset(saved)` for the one it seeded
    */
-  baselineUiState: UiStateReader;
+  baselineUiState: BaselineUiState;
   /** Whether there is data to live-validate when a prop changes: the props seeded the form with data, rather than
    * leaving it to the schema's defaults, or it has been edited since it mounted or was last reset
    */
@@ -362,6 +359,18 @@ export interface FormState<
   retrievedSchema: S;
   /** The form's option selections and cycle expansions, see `createUiState()` */
   uiState: UiState;
+  /** The `formData` prop the data was last derived from, and the data that derivation gave. An operation leaves both
+   * alone, so data that is no longer `data` holds edits the parent has yet to pass back
+   */
+  controlled?: {
+    from: T;
+    data: T | undefined;
+    /** The latest values the form has held as its data since, which the model adds as it commits each. One of them
+     * passed later, or a copy of it, is an edit the parent stored late, not news: the form holds the edits made
+     * after it
+     */
+    reported: unknown[];
+  };
   /** Flag indicating whether the initial form defaults have been generated */
   initialDefaultsGenerated: boolean;
   /** The registry (re)computed only when props changed */
@@ -521,14 +530,13 @@ function Form<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends Fo
   // Each commit tells the model the props and the state it rendered, which operations start from, through the
   // `Handoff` rendered below; the attachment is the `Attachment` after it
   const handOff = () => model.committed(props, state, published);
-  // oxlint-disable-next-line typescript/no-deprecated -- the form still reads the deprecated alias
-  const { formData: formDataProp, initialFormData } = props;
   useEffect(() => {
     if (isDevelopment) {
-      model.warnIfFormDataIgnored(formDataProp);
-      model.warnIfBothSeedsPassed(formDataProp, initialFormData);
+      model.warnIfBothSeedsPassed(props.formData, props.initialFormData);
+      model.warnIfOwnershipChanged(props.formData);
+      model.warnIfV6Props(props);
     }
-  }, [model, formDataProp, initialFormData]);
+  }, [model, props]);
   useImperativeHandle(ref, () => model.handle, [model]);
 
   const {

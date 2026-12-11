@@ -1,19 +1,7 @@
 import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type {
-  ArrayFieldItemButtonProps,
-  ArrayFieldTemplateProps,
-  ErrorSchema,
-  FieldPath,
-  FieldProps,
-  FormContextType,
-  Registry,
-  RJSFSchema,
-  StrictRJSFSchema,
-  UiSchema,
-  UIOptionsType,
-} from '@rjsf/utils';
 import {
   getByPath,
+  getListedOptions,
   toPath,
   deepEquals,
   getItemSchema,
@@ -26,23 +14,40 @@ import {
   isObject,
   isSchemaObject,
   isTupleSchema,
-  optionsList,
   resolveWidget,
   shouldRenderOptionalField,
   toFieldPath,
+  toErrorList,
   fieldPathToId,
   fieldPathToName,
   TranslatableString,
   templateMarksRequired,
+} from '@rjsf/utils';
+import type {
+  ArrayFieldItemButtonProps,
+  ArrayFieldItemCollapseTemplateProps,
+  ArrayFieldTemplateProps,
+  ErrorSchema,
+  FieldPath,
+  FieldProps,
+  FormContextType,
+  Registry,
+  RJSFSchema,
+  StrictRJSFSchema,
+  TemplatesType,
+  UiSchema,
+  UIOptionsType,
 } from '@rjsf/utils';
 
 import fieldLabelForLog from '../../fieldLabelForLog.ts';
 import useReadFieldData from '../../hooks/useReadFieldData.ts';
 import useSendMove from '../../hooks/useSendMove.ts';
 import useWarnIfFormDataNotPassedThrough from '../../hooks/useWarnIfFormDataNotPassedThrough.ts';
-import { EMPTY_UI_SCHEMA } from '../constants.ts';
+import { registerItem, revealCollapsedItems } from '../arrayItemFocus.ts';
+import { ARRAY_ITEM_DETAILS_CLASS, EMPTY_UI_SCHEMA } from '../constants.ts';
 import { moveOfItems } from '../keyMove.ts';
 import type { KeyMove } from '../keyMove.ts';
+import NativeCollapseTemplate from '../templates/ArrayFieldItemCollapseTemplate.tsx';
 import { rendersTypeSelector } from './FallbackField.tsx';
 import {
   ARRAY_MODE_DEFAULT_WIDGETS,
@@ -53,7 +58,9 @@ import {
   getFieldErrorProps,
   getWidgetErrorProps,
   getWidgetLabelProps,
+  orderedOptionsUiSchema,
   storedValue,
+  useKeptOptions,
   withFallbackItems,
   withGlobalUiOptions,
 } from './fieldWidgetUtils.ts';
@@ -147,7 +154,8 @@ function isItemRequired<S extends StrictRJSFSchema = RJSFSchema>(itemSchema: S) 
 
 /** Whether the array's options let it add an item at all, whatever its number of items. A tuple can only add an item
  * that a schema describes past its positions: the `items` beside `prefixItems`, or the `additionalItems` beside a tuple
- * `items`, and none past a `false` position, which ends it
+ * `items`, or the `unevaluatedItems` of a tuple declaring neither, and none past a `false` position, which ends it. A list whose
+ * `items` is `false` allows no item
  */
 function isAddable<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schema: S,
@@ -155,7 +163,8 @@ function isAddable<T, S extends StrictRJSFSchema, F extends FormContextType>(
   isTuple: boolean,
 ) {
   return (
-    uiOptions.addable !== false && (!isTuple || isObject(getItemSchema<S>(schema, getOpenPrefixLength<S>(schema))))
+    uiOptions.addable !== false &&
+    (isTuple ? isObject(getItemSchema<S>(schema, getOpenPrefixLength<S>(schema))) : schema.items !== false)
   );
 }
 
@@ -326,16 +335,39 @@ function ArrayAsMultiSelect<
     name,
     onSelectChange,
     htmlName,
+    fieldPath,
   } = props;
   // A `null` held by a `type` list naming `array` is no selection, where the widget would read it as one and keep it
   // beside the option checked. Any other value that isn't an array is the one selection it holds
   const items: T[] = props.formData ?? [];
   const { schemaUtils, globalUiOptions } = registry;
-  const itemsSchema = schemaUtils.retrieveSchema(schema.items as S, items);
+  // Each item is checked with its own value, never the array's, so the options are those of the items with no value,
+  // each kept below where the items resolved for it as the item's value still offer it. Memoized since items that merge
+  // in the option the value matches, beside `dependencies`, would otherwise be a new schema each render
+  const itemsSchema = useMemo(() => schemaUtils.retrieveSchema(schema.items as S), [schema.items, schemaUtils]);
   // For computing `enumOptions`, fallback to the array property's uiSchema if there is no `items` schema
   // Avoids a breaking change reported in https://github.com/rjsf-team/react-jsonschema-form/issues/4985
-  const itemsUiSchema = (uiSchema?.items ?? uiSchema) as UiSchema<T[], S, F>;
-  const enumOptions = optionsList<T[], S, F>(itemsSchema, itemsUiSchema);
+  // A multi-select has no one item to call an `items` function with, so it is called with none. Memoized since the
+  // function returns a new uiSchema each call, which the options below would be read again for
+  const itemsUiSchema = useMemo(
+    () => getItemUiSchemaForItem<T[], S, F>(uiSchema, undefined, 0, registry.formContext, fieldPath) ?? uiSchema,
+    [uiSchema, registry.formContext, fieldPath],
+  ) as UiSchema<T[], S, F>;
+  // Memoized since tracing the entries compares each option with each written one. Matches `SchemaField`'s single
+  // select, so the `ui:definitions` entries of the options and of an `items` `$ref` apply here too
+  const orderedItemsUiSchema = useMemo(
+    () => orderedOptionsUiSchema<T[], S, F>(schema.items as S, itemsUiSchema, itemsSchema, registry),
+    [schema.items, itemsUiSchema, itemsSchema, registry],
+  );
+  // Memoized apart from the selection, which only adds back the options it holds or held
+  const listedOptions = useMemo(
+    () => getListedOptions<T[], S, F>(schema.items as S, itemsSchema, orderedItemsUiSchema, schemaUtils),
+    [schema.items, itemsSchema, orderedItemsUiSchema, schemaUtils],
+  );
+  // A selected value keeps its option where the items don't list it for itself, so it can be cleared
+  const enumOptions = useKeptOptions<S>(listedOptions, items);
+  // The options naming the items' values are read from the items uiSchema too, as a single select of them reads them
+  const { enumDisabled, optgroups } = getUiOptions<T[], S, F>(orderedItemsUiSchema);
   const {
     widget = ARRAY_MODE_DEFAULT_WIDGETS.multiSelect,
     title: uiTitle,
@@ -352,7 +384,12 @@ function ArrayAsMultiSelect<
       onChange={onSelectChange}
       onBlur={onBlur}
       onFocus={onFocus}
-      options={{ ...options, enumOptions }}
+      options={{
+        ...options,
+        enumDisabled: options.enumDisabled ?? enumDisabled,
+        optgroups: options.optgroups ?? optgroups,
+        enumOptions,
+      }}
       schema={schema}
       uiSchema={uiSchema}
       registry={registry}
@@ -509,6 +546,10 @@ function itemNameFrom(value: unknown): string | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? String(value) : undefined;
 }
 
+function numberedItemLabel(translateString: Registry['translateString'], name: string, number: number) {
+  return translateString(TranslatableString.ItemNameWithNumber, [name, String(number)]);
+}
+
 /** Numbers the names that more than one item has, `a (1)` and `a (2)`, in the order the items sharing each name were
  * added to the array, given as each entry's `order`. A number then stays with its item when items are moved, copied or
  * edited, and a copy takes the next one. A numbered name already in use, as another item's own name or an earlier
@@ -531,8 +572,7 @@ function numberSharedNames(
     .flatMap(([name, order], index) => (name !== null && (counts.get(name) ?? 0) > 1 ? [{ name, order, index }] : []))
     .sort((a, b) => a.order - b.order || a.index - b.index);
   for (const { name, index } of shared) {
-    const numberedAs = (number: number) =>
-      translateString(TranslatableString.ItemNameWithNumber, [name, String(number)]);
+    const numberedAs = (number: number) => numberedItemLabel(translateString, name, number);
     let number = nextNumbers.get(name) ?? 1;
     let numbered = numberedAs(number);
     // With a working format at most `taken.size` numbers are in use, so a free one is found within the bound. A format
@@ -596,11 +636,23 @@ function useButtonTitle(
   );
 }
 
+function getFirstNamedIndex(showCollapseButton: boolean, fixedItemCount: number | undefined, canCopy: boolean) {
+  if (showCollapseButton) {
+    return 0;
+  }
+
+  // Only the last fixed item can have a Copy button.
+  const baseFixedCount = fixedItemCount ?? 0;
+  const copySlotOffset = canCopy ? 1 : 0;
+
+  return Math.max(baseFixedCount - copySlotOffset, 0);
+}
+
 /** The names `ui:options.itemLabel` gives the items of an array, read from each item's data at that path, or from the
  * item itself for `'.'`. Items are named when their options give them buttons, not when a button shows right now, as a
  * lone item can't move and an array at `maxItems` can't copy, so that reaching those limits doesn't renumber them. A
- * tuple passes its `fixedItemCount`: its fixed items can only show Copy, and only the last of them, so that one is named
- * only when Copy can ever show, which in a tuple also needs a schema for the items past it.
+ * tuple passes its `fixedItemCount`: its fixed items can only show Copy, and only the last of them. With disclosures,
+ * every item needs a name, including a fixed item with no toolbar.
  */
 function useItemNames<T, S extends StrictRJSFSchema, F extends FormContextType>(
   keyedItems: readonly KeyedFormDataType<T>[],
@@ -610,6 +662,7 @@ function useItemNames<T, S extends StrictRJSFSchema, F extends FormContextType>(
   fixedItemCount?: number,
 ): (string | undefined)[] | undefined {
   const { itemLabel } = uiOptions;
+  const showCollapseButton = uiOptions.showCollapseButton === true;
   // A uiSchema from JSON isn't type-checked, so a value other than a path leaves the items unnamed rather than throwing
   const labelled = typeof itemLabel === 'string' && itemLabel !== '';
   const isTuple = fixedItemCount !== undefined;
@@ -618,7 +671,7 @@ function useItemNames<T, S extends StrictRJSFSchema, F extends FormContextType>(
     [labelled, isTuple, fixedItemCount, schema, uiOptions],
   );
   const { orderable, removable } = itemButtonOptions(uiOptions);
-  const hasButtons = orderable || removable || canCopy;
+  const hasButtons = orderable || removable || canCopy || showCollapseButton;
   const path = useMemo(() => {
     if (!labelled || !hasButtons) {
       return undefined;
@@ -630,19 +683,19 @@ function useItemNames<T, S extends StrictRJSFSchema, F extends FormContextType>(
     const segments = toPath(itemLabel);
     return segments.length > 0 ? segments : undefined;
   }, [labelled, hasButtons, itemLabel]);
-  // Of a tuple's fixed items, only the last can show Copy, since a copy goes below its item
-  const firstNamedIndex = Math.max((fixedItemCount ?? 0) - (canCopy ? 1 : 0), 0);
+  const firstNamedIndex = getFirstNamedIndex(showCollapseButton, fixedItemCount, canCopy);
   // Serialized, so that the numbering below reruns only when a name or the items' order changes, not on every edit to
   // another field
   const namesKey = useMemo(
     () =>
-      path &&
-      JSON.stringify(
-        keyedItems.map(({ order, item }, index) => [
-          index < firstNamedIndex ? null : (itemNameFrom(path.length === 0 ? item : getByPath(item, path)) ?? null),
-          order,
-        ]),
-      ),
+      path
+        ? JSON.stringify(
+            keyedItems.map(({ order, item }, index) => [
+              index < firstNamedIndex ? null : (itemNameFrom(path.length === 0 ? item : getByPath(item, path)) ?? null),
+              order,
+            ]),
+          )
+        : undefined,
     [keyedItems, path, firstNamedIndex],
   );
   const { translateString } = registry;
@@ -652,6 +705,54 @@ function useItemNames<T, S extends StrictRJSFSchema, F extends FormContextType>(
         ? undefined
         : numberSharedNames(JSON.parse(namesKey) as [string | null, number][], translateString),
     [namesKey, translateString],
+  );
+}
+
+function ArrayItemDisclosure<T, S extends StrictRJSFSchema, F extends FormContextType>({
+  autoCollapse,
+  errorSchema,
+  template: Template,
+  ...props
+}: Pick<
+  ArrayFieldItemCollapseTemplateProps<T, S, F>,
+  'id' | 'label' | 'children' | 'schema' | 'uiSchema' | 'registry'
+> & {
+  autoCollapse?: boolean;
+  errorSchema?: ErrorSchema;
+  template: TemplatesType<T, S, F>['ArrayFieldItemCollapseTemplate'];
+}) {
+  const hasErrors = useMemo(() => !!errorSchema && toErrorList(errorSchema).length > 0, [errorSchema]);
+  const [expanded, setExpanded] = useState(autoCollapse !== true || hasErrors);
+  const [hadErrors, setHadErrors] = useState(hasErrors);
+  if (hasErrors !== hadErrors) {
+    setHadErrors(hasErrors);
+    if (hasErrors) {
+      setExpanded(true);
+    }
+  }
+
+  const customTemplate = Template !== NativeCollapseTemplate;
+  const ref = useCallback(
+    (node: HTMLElement | null) => registerItem(node, { customTemplate, expanded, hasErrors, setExpanded }),
+    [customTemplate, expanded, hasErrors],
+  );
+
+  return (
+    <Template
+      {...props}
+      expanded={expanded}
+      onExpandedChange={setExpanded}
+      rootProps={{
+        className: ARRAY_ITEM_DETAILS_CLASS,
+        ref,
+        onInvalidCapture: ({ currentTarget, target }) => {
+          if (revealCollapsedItems(target as HTMLElement)) {
+            // WebKit needs the new layout before it can focus the first invalid field.
+            currentTarget.getBoundingClientRect();
+          }
+        },
+      }}
+    />
   );
 }
 
@@ -694,7 +795,6 @@ function ArrayFieldItemInner<
   onBlur: FieldProps<T[], S, F>['onBlur'];
   onFocus: FieldProps<T[], S, F>['onFocus'];
   onChange: FieldProps<T[], S, F>['onChange'];
-  totalItems: number;
   handleAddItem: (event: ArrayButtonEvent, index?: number) => void;
   handleCopyItem: (event: ArrayButtonEvent, index: number) => void;
   handleRemoveItem: (event: ArrayButtonEvent, index: number) => void;
@@ -725,7 +825,6 @@ function ArrayFieldItemInner<
     onBlur,
     onFocus,
     onChange,
-    totalItems,
     title,
     itemName,
     handleAddItem,
@@ -745,7 +844,7 @@ function ArrayFieldItemInner<
   const fieldPath = toFieldPath(index, parentFieldPath);
   const fieldId = fieldPathToId(fieldPath, globalFormOptions);
   const ItemSchemaField = ArraySchemaField || SchemaField;
-  const { ArrayFieldItemTemplate } = getTemplates<T[], S, F>(registry, uiOptions);
+  const { ArrayFieldItemTemplate, ArrayFieldItemCollapseTemplate } = getTemplates<T[], S, F>(registry, uiOptions);
   const itemFieldProps: FieldProps<T[], S, F> = {
     name,
     title,
@@ -782,6 +881,7 @@ function ArrayFieldItemInner<
     disabled: itemDisabled,
     readonly: itemReadonly,
     hidden: itemHidden,
+    hideError: itemHideError,
   } = useSchemaFieldPlan<T[], S, F>(itemFieldProps);
   const typeSelectorFirst =
     fieldToRender?.FieldComponent === registry.fields.FallbackField &&
@@ -849,8 +949,34 @@ function ArrayFieldItemInner<
   const onMoveUpItem = useButtonHandler(movesUp, handleReorderItems, index, index - 1);
   const onMoveDownItem = useButtonHandler(movesDown, handleReorderItems, index, index + 1);
 
+  let children = <ItemSchemaField {...itemFieldProps} />;
+  const hasDisclosure = uiOptions.showCollapseButton === true && !itemHidden;
+  if (hasDisclosure) {
+    const position = index + 1;
+    let label = itemName;
+    if (label === undefined) {
+      const itemTitle = translateString(TranslatableString.ArrayItemTitle);
+      label = (itemTitle && numberedItemLabel(translateString, itemTitle, position)) || title || String(position);
+    }
+
+    children = (
+      <ArrayItemDisclosure
+        template={ArrayFieldItemCollapseTemplate}
+        id={fieldId}
+        schema={itemSchema}
+        uiSchema={itemUiSchema}
+        registry={registry}
+        autoCollapse={uiOptions.autoCollapse}
+        errorSchema={itemHideError ? undefined : itemErrorSchema}
+        label={label}
+      >
+        {children}
+      </ArrayItemDisclosure>
+    );
+  }
+
   const templateProps = {
-    children: <ItemSchemaField {...itemFieldProps} />,
+    children,
     buttonsProps: {
       id: fieldId,
       disabled: lockedDisabled,
@@ -861,7 +987,6 @@ function ArrayFieldItemInner<
       hasMoveDown: has.moveDown,
       hasRemove: has.remove,
       index,
-      totalItems,
       onAddItem,
       onCopyItem,
       onRemoveItem,
@@ -876,15 +1001,16 @@ function ArrayFieldItemInner<
     className: 'rjsf-array-item',
     disabled: lockedDisabled,
     hasToolbar: has.toolbar,
+    hasDisclosure,
     index,
-    totalItems,
     readonly: lockedReadonly,
     registry,
     schema: itemSchema,
     uiSchema: itemUiSchema,
     parentUiSchema,
-    displayLabel,
-    hasDescription,
+    // Line the toolbar up with the summary, which has neither a label nor a description above it.
+    displayLabel: !hasDisclosure && displayLabel,
+    hasDescription: !hasDisclosure && hasDescription,
   };
   return <ArrayFieldItemTemplate {...templateProps} />;
 }
@@ -973,7 +1099,7 @@ function NormalArray<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F ext
       const itemErrorSchema = errorSchema?.[index];
 
       // Compute the item UI schema using the helper method
-      const itemUiSchema = getItemUiSchemaForItem<T[], S, F>(uiSchema, itemCast, index, formContext, fieldPath);
+      const itemUiSchema = getItemUiSchemaForItem<T[], S, F>(uiSchema, item, index, formContext, fieldPath);
 
       const itemProps = {
         itemKey: key,
@@ -1000,7 +1126,6 @@ function NormalArray<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F ext
         autofocus: autofocus && index === 0,
         onBlur,
         onFocus,
-        totalItems: keyedFormData.length,
         handleAddItem,
         handleCopyItem,
         handleRemoveItem,
@@ -1108,7 +1233,7 @@ function FixedArray<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
       const rawItemSchema = isSchemaObject<S>(describedItem) ? describedItem : ({} as S);
       // A position reads its `prefixItems` or `items` entry, and an item past the tuple its `items` or `additionalItems`
       // uiSchema, mirroring the keyword that describes it
-      const itemUiSchema = getItemUiSchemaForItem<T[], S, F>(uiSchema, itemCast, index, formContext, fieldPath, schema);
+      const itemUiSchema = getItemUiSchemaForItem<T[], S, F>(uiSchema, item, index, formContext, fieldPath, schema);
       const itemErrorSchema = errorSchema?.[index];
 
       const itemProps = {
@@ -1138,7 +1263,6 @@ function FixedArray<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
         autofocus: autofocus && index === 0,
         onBlur,
         onFocus,
-        totalItems: keyedFormData.length,
         onChange,
         handleAddItem,
         handleCopyItem,

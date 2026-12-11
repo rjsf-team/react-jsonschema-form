@@ -1,7 +1,12 @@
 # Quickstart
 
 Let's walk through setup of a form after installing the dependency properly.
-NOTE: As of version 5, the `Form` now requires you to provide a `validator` implementation. We recommend the one from `@rjsf/validator-ajv8`.
+
+:::note
+
+The `Form` requires you to provide a `validator` implementation. We recommend the one from `@rjsf/validator-ajv8`.
+
+:::
 
 ## Form schema
 
@@ -17,8 +22,12 @@ const schema: RJSFSchema = {
   type: 'string',
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
+
+To show `App` in a React app without a framework, such as one made with Vite, render it with `createRoot(document.getElementById('root')!).render(<App />)` from `react-dom/client` (leave out the `!` in a JavaScript entry such as `main.jsx`).
 
 You can also render an object with multiple fields with the below schema:
 
@@ -40,7 +49,9 @@ const schema: RJSFSchema = {
   },
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 For more information and examples of JSON Schema properties that this library supports, see [Using JSON Schema](json-schema/single.md).
@@ -64,7 +75,9 @@ const uiSchema: UiSchema = {
   'ui:classNames': 'custom-css-class',
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 To customize object fields in the uiSchema, the structure of the
@@ -98,7 +111,9 @@ const uiSchema: UiSchema = {
   },
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 ## Form initialization
@@ -127,10 +142,16 @@ const formData = {
   done: true,
 };
 
-render(<Form schema={schema} initialFormData={formData} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} initialFormData={formData} validator={validator} />;
+}
 ```
 
-> Note: If your form has a single field, pass a single value to `initialFormData`. ex: `initialFormData="Charlie"`
+:::note
+
+If your form has a single field, pass a single value to `initialFormData`. ex: `initialFormData="Charlie"`
+
+:::
 
 The form reads `initialFormData` when it mounts, so a parent re-rendering with it leaves the user's edits in place.
 
@@ -140,14 +161,15 @@ You can use event handlers such as `onChange`, `onError`, `onSubmit`, `onFocus`,
 
 ### Keeping a copy of the data
 
-`<Form />` owns its data, as an [uncontrolled input](https://react.dev/reference/react-dom/components/input#providing-an-initial-value-for-an-input) does: `initialFormData` seeds it when the form mounts (the deprecated `formData` prop is another name for that seed). To keep a copy of the value in your own state, store what `onChange` reports, as in the below example. To show another record, remount the form under a `key`.
+`<Form />` owns its data, as an [uncontrolled input](https://react.dev/reference/react-dom/components/input#providing-an-initial-value-for-an-input) does, when you pass it `initialFormData`, which seeds it when the form mounts. Passed [`formData`](./api-reference/form-props.md#formdata) instead, it also shows each new value you pass after mount. To keep a copy of the value in your own state, store what `onChange` reports, as in the below example. To show another record, remount the form under a `key`.
 
 ```tsx
+import { useState } from 'react';
 import Form from '@rjsf/core';
 import validator from '@rjsf/validator-ajv8';
 
 const App = () => {
-  const [formData, setFormData] = React.useState<string>();
+  const [formData, setFormData] = useState<string>();
   return (
     <Form
       schema={{ type: 'string' }}
@@ -158,7 +180,7 @@ const App = () => {
   );
 };
 
-render(<App />, document.getElementById('app'));
+export default App;
 ```
 
 ## Server components
@@ -177,6 +199,8 @@ export default function Page() {
 A server component can pass only props that React can send to the client: the schemas, the data, the default `validator` and `@rjsf/core/markdown`'s `MarkdownTemplate`, which reach `Form` as client references.
 Anything that is a function, or holds one, has to come from a module that starts with `'use client'`: event handlers such as `onChange` and `onSubmit`, `customValidate`, `transformErrors`, any widget, field or template other than `MarkdownTemplate`, a theme's own exports and `getDefaultRegistry()`'s included, and a validator made with `customizeValidator()` or `createPrecompiledValidator()`.
 The same goes for `withTheme()` and a theme's `generateForm()`, and for every export of `@rjsf/chakra-ui` and `@rjsf/fluentui-rc`, whose whole entry is a client module: call them in a client module.
+
+Many samples in these docs call hooks such as `useState` or `useRef`, or pass functions such as `onChange`, `widgets` or `templates` (other than `MarkdownTemplate`), or any other prop that holds a function, such as a validator from `customizeValidator()`. To use one as a page in the Next.js App Router, put `'use client'` at the top of its file.
 
 In server code, such as a server component, a Server Action or a Route Handler, the default `validator` is only a reference, so its methods can't be called there; to validate data on the server, make a validator with `customizeValidator()`.
 

@@ -1,4 +1,3 @@
-import type { DefaultFormStateBehavior, RJSFMarkedSchema, SchemaUtilsType, RJSFSchema } from '../../src/index.ts';
 import {
   createSchemaUtils,
   getItemSchema,
@@ -6,9 +5,11 @@ import {
   getPrefixLength,
   GUESSED_TYPE_FLAG,
   isTupleSchema,
-  sanitizeDataForNewSchema,
   setByPath,
 } from '../../src/index.ts';
+import type { DefaultFormStateBehavior, RJSFMarkedSchema, SchemaUtilsType, RJSFSchema } from '../../src/index.ts';
+import { sanitizeDataForNewSchema } from '../../src/schema/index.ts';
+import { DEPENDENCY_SPELLINGS } from '../testUtils/dependencySpellings.ts';
 import { FIRST_ONE_OF, oneOfData, oneOfSchema, SECOND_ONE_OF } from '../testUtils/testData.ts';
 import { check } from './graph/miniValidator.ts';
 import type { TestValidatorType } from './types.ts';
@@ -279,14 +280,12 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
         firstName: undefined,
       });
     });
-    it('returns input formData when the new schema matches the data for the new schema rather than the old', () => {
+    it('keeps a value the new type holds, though the old schema gave its key another type', () => {
       const newSchema = schemaUtils.retrieveSchema(SECOND_ONE_OF, oneOfSchema);
       const oldSchema = structuredClone(schemaUtils.retrieveSchema(FIRST_ONE_OF, oneOfSchema));
       // Change the type of name to trigger a fall-thru
       setByPath(oldSchema, ['properties', 'name', 'type'], 'boolean');
-      // By changing the type, the name will be marked as undefined
-      const expected = { ...oneOfData, name: undefined };
-      expect(schemaUtils.sanitizeDataForNewSchema(newSchema, oldSchema, oneOfData)).toEqual(expected);
+      expect(schemaUtils.sanitizeDataForNewSchema(newSchema, oldSchema, oneOfData)).toEqual(oneOfData);
     });
     it('returns input formData when the new schema and old schema match on a default', () => {
       const oldSchema: RJSFSchema = {
@@ -832,74 +831,47 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
         sanitizeDataForNewSchema({ validator: testValidator }, rootSchema, newSchema, oldSchema, { oldField: 'test' }),
       ).toEqual({});
     });
-    it('resolves a dependency nested inside a property before sanitizing its data (#5250)', () => {
-      // The root schema itself has no top-level `dependencies`, so its own retrieved form is identical whether
-      // `animal` is "Cat" or "Fish" -- only calling retrieveSchema() on the `m` property itself (as
-      // sanitizeDataForNewSchema now does) picks up the active `food` branch for the current `animal` value.
-      const rootSchema: RJSFSchema = {
-        type: 'object',
-        properties: {
-          m: {
-            type: 'object',
-            properties: {
-              animal: { type: 'string', enum: ['Cat', 'Fish'] },
-            },
-            dependencies: {
-              animal: {
-                oneOf: [
-                  { properties: { animal: { enum: ['Cat'] }, food: { type: 'string', enum: ['meat'] } } },
-                  { properties: { animal: { enum: ['Fish'] }, food: { type: 'string', enum: ['worms'] } } },
-                ],
-              },
-            },
-          },
-        },
-      };
-      // The old and new schema for `m` are identical here, so its dependency is only resolved once (not once per
-      // side); that resolution checks both oneOf branches: the "Cat" branch matches, the "Fish" branch does not.
-      testValidator.setReturnValues({ isValid: [true, false] });
-      expect(
-        sanitizeDataForNewSchema({ validator: testValidator }, rootSchema, rootSchema, rootSchema, {
-          m: { animal: 'Cat', food: 'worms' },
-        }),
-      ).toEqual({ m: { animal: 'Cat', food: 'meat' } });
-    });
-    it('resolves a dependency nested inside array items, per item, before sanitizing its data (#5250)', () => {
-      const rootSchema: RJSFSchema = {
-        type: 'array',
-        items: {
+    it.each(DEPENDENCY_SPELLINGS)(
+      'resolves a dependency nested inside a property before sanitizing its data (#5250) (%s)',
+      (_, spell) => {
+        // The root schema itself has no top-level `dependencies`, so its own retrieved form is identical whether
+        // `animal` is "Cat" or "Fish" -- only calling retrieveSchema() on the `m` property itself (as
+        // sanitizeDataForNewSchema now does) picks up the active `food` branch for the current `animal` value.
+        const rootSchema: RJSFSchema = spell({
           type: 'object',
           properties: {
-            animal: { type: 'string', enum: ['Cat', 'Fish'] },
-          },
-          dependencies: {
-            animal: {
-              oneOf: [
-                { properties: { animal: { enum: ['Cat'] }, food: { type: 'string', enum: ['meat'] } } },
-                { properties: { animal: { enum: ['Fish'] }, food: { type: 'string', enum: ['worms'] } } },
-              ],
+            m: {
+              type: 'object',
+              properties: {
+                animal: { type: 'string', enum: ['Cat', 'Fish'] },
+              },
+              dependencies: {
+                animal: {
+                  oneOf: [
+                    { properties: { animal: { enum: ['Cat'] }, food: { type: 'string', enum: ['meat'] } } },
+                    { properties: { animal: { enum: ['Fish'] }, food: { type: 'string', enum: ['worms'] } } },
+                  ],
+                },
+              },
             },
           },
-        },
-      };
-      // Each of the two array items resolves its own dependency independently: item 0 matches the "Cat" branch,
-      // item 1 matches the "Fish" branch. The old and new items schema is identical, so each item's dependency is
-      // only resolved once (not once per side).
-      testValidator.setReturnValues({ isValid: [true, false, false, true] });
-      expect(
-        sanitizeDataForNewSchema({ validator: testValidator }, rootSchema, rootSchema, rootSchema, [
-          { animal: 'Cat', food: 'worms' },
-          { animal: 'Fish', food: 'meat' },
-        ]),
-      ).toEqual([
-        { animal: 'Cat', food: 'meat' },
-        { animal: 'Fish', food: 'worms' },
-      ]);
-    });
-    it('resolves an items schema whose object type and dependency are only reachable through allOf, not a direct $ref (#5250)', () => {
-      const rootSchema: RJSFSchema = {
-        definitions: {
-          Animal: {
+        });
+        // The old and new schema for `m` are identical here, so its dependency is only resolved once (not once per
+        // side); that resolution checks both oneOf branches: the "Cat" branch matches, the "Fish" branch does not.
+        testValidator.setReturnValues({ isValid: [true, false] });
+        expect(
+          sanitizeDataForNewSchema({ validator: testValidator }, rootSchema, rootSchema, rootSchema, {
+            m: { animal: 'Cat', food: 'worms' },
+          }),
+        ).toEqual({ m: { animal: 'Cat', food: 'meat' } });
+      },
+    );
+    it.each(DEPENDENCY_SPELLINGS)(
+      'resolves a dependency nested inside array items, per item, before sanitizing its data (#5250) (%s)',
+      (_, spell) => {
+        const rootSchema: RJSFSchema = spell({
+          type: 'array',
+          items: {
             type: 'object',
             properties: {
               animal: { type: 'string', enum: ['Cat', 'Fish'] },
@@ -913,34 +885,70 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
               },
             },
           },
-        },
-        type: 'array',
-        // No direct `$ref` on `items` itself -- the object type and the nested dependency are only visible after
-        // resolving the `allOf` wrapper, which the array-items type check must do to detect them (#5250).
-        items: {
-          allOf: [{ $ref: '#/definitions/Animal' }],
-        },
-      };
-      testValidator.setReturnValues({ isValid: [true, false, false, true] });
-      expect(
-        sanitizeDataForNewSchema({ validator: testValidator }, rootSchema, rootSchema, rootSchema, [
-          { animal: 'Cat', food: 'worms' },
-          { animal: 'Fish', food: 'meat' },
-        ]),
-      ).toEqual([
-        { animal: 'Cat', food: 'meat' },
-        { animal: 'Fish', food: 'worms' },
-      ]);
-    });
+        });
+        // Each of the two array items resolves its own dependency independently: item 0 matches the "Cat" branch,
+        // item 1 matches the "Fish" branch. The old and new items schema is identical, so each item's dependency is
+        // only resolved once (not once per side).
+        testValidator.setReturnValues({ isValid: [true, false, false, true] });
+        expect(
+          sanitizeDataForNewSchema({ validator: testValidator }, rootSchema, rootSchema, rootSchema, [
+            { animal: 'Cat', food: 'worms' },
+            { animal: 'Fish', food: 'meat' },
+          ]),
+        ).toEqual([
+          { animal: 'Cat', food: 'meat' },
+          { animal: 'Fish', food: 'worms' },
+        ]);
+      },
+    );
+    it.each(DEPENDENCY_SPELLINGS)(
+      'resolves an items schema whose object type and dependency are only reachable through allOf, not a direct $ref (#5250) (%s)',
+      (_, spell) => {
+        const rootSchema: RJSFSchema = spell({
+          definitions: {
+            Animal: {
+              type: 'object',
+              properties: {
+                animal: { type: 'string', enum: ['Cat', 'Fish'] },
+              },
+              dependencies: {
+                animal: {
+                  oneOf: [
+                    { properties: { animal: { enum: ['Cat'] }, food: { type: 'string', enum: ['meat'] } } },
+                    { properties: { animal: { enum: ['Fish'] }, food: { type: 'string', enum: ['worms'] } } },
+                  ],
+                },
+              },
+            },
+          },
+          type: 'array',
+          // No direct `$ref` on `items` itself -- the object type and the nested dependency are only visible after
+          // resolving the `allOf` wrapper, which the array-items type check must do to detect them (#5250).
+          items: {
+            allOf: [{ $ref: '#/definitions/Animal' }],
+          },
+        });
+        testValidator.setReturnValues({ isValid: [true, false, false, true] });
+        expect(
+          sanitizeDataForNewSchema({ validator: testValidator }, rootSchema, rootSchema, rootSchema, [
+            { animal: 'Cat', food: 'worms' },
+            { animal: 'Fish', food: 'meat' },
+          ]),
+        ).toEqual([
+          { animal: 'Cat', food: 'meat' },
+          { animal: 'Fish', food: 'worms' },
+        ]);
+      },
+    );
     it('keeps the items of an array whose type list also allows null, as it does for a plain array', () => {
       const oldSchema: RJSFSchema = { type: ['array', 'null'], items: { type: 'string' }, minItems: 1 };
       const newSchema: RJSFSchema = { type: ['null', 'array'], items: { type: 'string' }, maxItems: 3 };
       expect(schemaUtils.sanitizeDataForNewSchema(newSchema, oldSchema, ['x', 'y'])).toEqual(['x', 'y']);
     });
-    it('returns undefined for array data when the type list of either schema resolves to a type other than array', () => {
+    it('keeps an array the new type list holds, though the old one resolves to a type other than array', () => {
       const oldSchema: RJSFSchema = { type: ['string', 'array'], items: { type: 'string' } };
       const newSchema: RJSFSchema = { type: ['array', 'null'], items: { type: 'string' } };
-      expect(schemaUtils.sanitizeDataForNewSchema(newSchema, oldSchema, ['x'])).toBeUndefined();
+      expect(schemaUtils.sanitizeDataForNewSchema(newSchema, oldSchema, ['x'])).toEqual(['x']);
     });
     it('keeps the value of a property both schemas give the same type list in separate schemas', () => {
       const oldSchema: RJSFSchema = {
@@ -972,10 +980,295 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
       const newSchema: RJSFSchema = { type: 'object', properties: { name: { type: ['number', 'null'] } } };
       expect(schemaUtils.sanitizeDataForNewSchema(newSchema, oldSchema, { name: 'x' })).toEqual({ name: undefined });
     });
-    it('clears the value of a property whose type list allows more types than the other names', () => {
-      const oldSchema: RJSFSchema = { type: 'object', properties: { name: { type: ['string', 'null'] } } };
-      const newSchema: RJSFSchema = { type: 'object', properties: { name: { type: ['string'] } } };
-      expect(schemaUtils.sanitizeDataForNewSchema(newSchema, oldSchema, { name: 'x' })).toEqual({ name: undefined });
+    it.each<[string, unknown, RJSFSchema['type'], RJSFSchema['type'], unknown]>([
+      ['keeps a string as its type is listed', 'x', 'string', ['string'], 'x'],
+      ['keeps a string as its type widens', 'x', 'string', ['string', 'null'], 'x'],
+      ['keeps a string as its type list narrows to it', 'x', ['string', 'null'], ['string'], 'x'],
+      ['clears a null its narrowed type list leaves out', null, ['string', 'null'], ['string'], undefined],
+      ['keeps an integer as its type widens to number', 3, 'integer', 'number', 3],
+      ['keeps a whole number as its type narrows to integer', 1, 'number', 'integer', 1],
+      ['clears a fraction as its type narrows to integer', 1.5, 'number', 'integer', undefined],
+      ['keeps a boolean as its type widens', true, 'boolean', ['boolean', 'string'], true],
+      ['keeps an array as its type widens', ['a'], 'array', ['array', 'null'], ['a']],
+      ['keeps a value the old type did not hold either', 5, 'string', ['number', 'null'], 5],
+      ['keeps a value as its type is dropped', 'x', 'string', undefined, 'x'],
+    ])('%s (#5944)', (_, value, from, to, expected) => {
+      const typed = (type: RJSFSchema['type']): RJSFSchema => ({
+        type: 'object',
+        properties: { v: { ...(type && { type }), items: { type: 'string' } } },
+      });
+      expect(schemaUtils.sanitizeDataForNewSchema(typed(to), typed(from), { v: value })).toEqual({ v: expected });
+    });
+    it.each<[string, RJSFSchema, RJSFSchema, unknown, unknown]>([
+      ['keeps a string', { type: 'string' }, { type: 'string', minLength: 9 }, 'x', 'x'],
+      ['keeps a string a type list holds', { type: 'string' }, { type: ['string', 'null'] }, 'x', 'x'],
+      ['keeps a number', { type: 'integer' }, { type: 'number' }, 3, 3],
+      ['keeps a boolean', { type: 'boolean' }, { type: 'boolean', title: 'B' }, false, false],
+      [
+        'keeps a null nullable: true allows',
+        { type: ['string', 'null'] },
+        { type: 'string', nullable: true },
+        null,
+        null,
+      ],
+      ['clears a null the type leaves out', { type: ['string', 'null'] }, { type: 'string' }, null, undefined],
+      ['clears a string', { type: 'string' }, { type: 'number' }, 'x', undefined],
+      ['clears a string for a schema naming no type', { type: 'string' }, {}, 'x', undefined],
+      [
+        'keeps a string constant options beside no type list',
+        { type: 'string' },
+        { oneOf: [{ const: 'x' }, { const: 'y' }] },
+        'x',
+        'x',
+      ],
+      [
+        'clears a string constant options beside no type leave out',
+        { type: 'string' },
+        { oneOf: [{ const: 'y' }, { const: 'z' }] },
+        'x',
+        undefined,
+      ],
+      ['keeps a string the enum lists', { type: 'string' }, { type: 'string', enum: ['x'] }, 'x', 'x'],
+      ['clears a string the enum leaves out', { type: 'string' }, { type: 'string', enum: ['y'] }, 'x', undefined],
+      ['keeps a string equal to the const', { type: 'string' }, { type: 'string', const: 'x' }, 'x', 'x'],
+      ['clears a string the const rejects', { type: 'string' }, { type: 'string', const: 'y' }, 'x', undefined],
+      [
+        'keeps a string a type list shows in a text input',
+        { type: ['number', 'string'] },
+        { type: ['number', 'string'], format: 'date' },
+        'x',
+        'x',
+      ],
+      ['clears a string a date input hides', { type: 'string' }, { type: 'string', format: 'date' }, 'x', undefined],
+      [
+        'keeps a string a date input hides where the format is the same',
+        { type: 'string', format: 'date' },
+        { type: 'string', format: 'date', title: 'B' },
+        'x',
+        'x',
+      ],
+    ])('%s as a whole (#5944)', (_, oldSchema, newSchema, data, expected) => {
+      expect(schemaUtils.sanitizeDataForNewSchema(newSchema, oldSchema, data)).toEqual(expected);
+    });
+    it('keeps a scalar a type list naming object beside properties holds (#5944)', () => {
+      const newSchema: RJSFSchema = { type: ['string', 'object'], properties: { a: { type: 'string' } } };
+      expect(schemaUtils.sanitizeDataForNewSchema(newSchema, { type: 'string' }, 'x')).toBe('x');
+      expect(schemaUtils.sanitizeDataForNewSchema({ ...newSchema, type: ['object', 'null'] }, {}, null)).toEqual({});
+    });
+    it('drops an item a date input hides though its enum lists it, as a property is cleared (#5944)', () => {
+      const schemaOf = (text: RJSFSchema): RJSFSchema => ({
+        type: 'object',
+        properties: { p: text, l: { type: 'array', items: text } },
+      });
+      expect(
+        schemaUtils.sanitizeDataForNewSchema(
+          schemaOf({ type: 'string', format: 'date', enum: ['x', '2026-01-02'] }),
+          schemaOf({ type: 'string' }),
+          { p: 'x', l: ['x', '2026-01-02'] },
+        ),
+      ).toEqual({ l: ['2026-01-02'] });
+    });
+    it('clears a string a date input hides from a property and drops it as an item (#5944)', () => {
+      const schemaOf = (text: RJSFSchema): RJSFSchema => ({
+        type: 'object',
+        properties: { p: text, q: text, l: { type: 'array', items: text } },
+      });
+      expect(
+        schemaUtils.sanitizeDataForNewSchema(
+          schemaOf({ type: 'string', format: 'date' }),
+          schemaOf({ type: 'string' }),
+          {
+            p: 'x',
+            q: '2026-01-02',
+            l: ['x', '2026-01-02'],
+          },
+        ),
+      ).toEqual({ q: '2026-01-02', l: ['2026-01-02'] });
+    });
+    it('sanitizes a container whose type the new schema drops by the keys and items it declares, as Form does', () => {
+      const sanitize = (to: RJSFSchema, from: RJSFSchema, v: unknown) =>
+        schemaUtils.sanitizeDataForNewSchema(
+          { type: 'object', properties: { v: to } },
+          { type: 'object', properties: { v: from } },
+          { v },
+        );
+      const object: RJSFSchema = { type: 'object', properties: { a: { type: 'string' } } };
+      expect(sanitize({ properties: { b: { type: 'string' } } }, object, { a: 'x', b: 'y' })).toEqual({
+        v: { b: 'y' },
+      });
+      expect(sanitize({ properties: { a: { type: 'number' } } }, object, { a: 'x' })).toEqual({ v: {} });
+      const filled = { ...object, default: { a: 'x' } };
+      expect(sanitize({ properties: object.properties, default: { a: 'y' } }, filled, { a: 'x' })).toEqual({
+        v: { a: 'y' },
+      });
+      const list: RJSFSchema = { type: 'array', items: { type: ['string', 'number'] } };
+      expect(sanitize({ items: { type: 'number' } }, list, ['a', 1])).toEqual({ v: [1] });
+    });
+    it('judges the type of an item by the branch its own value picks, as Form does', () => {
+      testValidator.setReturnValues?.({ isValid: (_, value) => typeof value === 'number' });
+      const items = (schema: RJSFSchema): RJSFSchema => ({ type: 'array', items: schema });
+      const conditional: RJSFSchema = { if: { type: 'number' }, then: { type: 'number' }, else: { type: 'string' } };
+      expect(
+        schemaUtils.sanitizeDataForNewSchema(items(conditional), items({ type: ['number', 'string'] }), [5, 'a']),
+      ).toStrictEqual([5, 'a']);
+      // The branch the array picks holds the item, the one the item picks doesn't
+      testValidator.setReturnValues?.({ isValid: (_, value) => typeof value !== 'string' || value.length >= 3 });
+      const byLength: RJSFSchema = { if: { minLength: 3 }, then: { type: 'string' }, else: { type: 'number' } };
+      expect(
+        schemaUtils.sanitizeDataForNewSchema(items(byLength), items({ type: ['number', 'string'] }), ['ab']),
+      ).toStrictEqual([]);
+      testValidator.reset?.();
+    });
+    it('reads the type an untyped schema holds a value by off what it renders and off its options', () => {
+      const object: RJSFSchema = { type: 'object', properties: { a: { type: 'string' } } };
+      const definitions: RJSFSchema['definitions'] = { object, number: { type: 'number' } };
+      const refUtils = createSchemaUtils({ validator: testValidator }, { definitions });
+      const sanitize = (to: RJSFSchema, v: unknown) =>
+        refUtils.sanitizeDataForNewSchema(
+          { type: 'object', properties: { v: to } },
+          { type: 'object', properties: { v: { type: ['string', 'integer'] } } },
+          { v },
+        );
+      expect(sanitize({ additionalProperties: { type: 'string' } }, 'abc')).toEqual({});
+      expect(sanitize({ patternProperties: { '^x': { type: 'string' } } }, 'abc')).toEqual({});
+      const refs: RJSFSchema = { anyOf: [{ $ref: '#/definitions/object' }, { $ref: '#/definitions/number' }] };
+      expect(sanitize(refs, 'abc')).toEqual({});
+      expect(sanitize(refs, 5)).toEqual({ v: 5 });
+      expect(sanitize({ anyOf: [{ properties: object.properties }, { type: 'number' }] }, 'abc')).toEqual({});
+      const besideOptions: RJSFSchema = { properties: object.properties, oneOf: [{ type: 'number' }, object] };
+      expect(sanitize(besideOptions, 5)).toEqual({ v: 5 });
+      expect(sanitize(besideOptions, 'abc')).toEqual({});
+      const besideUntyped: RJSFSchema = { properties: object.properties, oneOf: [{ title: 'x' }, { type: 'number' }] };
+      expect(sanitize(besideUntyped, 'abc')).toEqual({});
+      expect(sanitize({ anyOf: [true, { type: 'number' }] }, 'abc')).toEqual({ v: 'abc' });
+      expect(sanitize({ anyOf: [{ anyOf: [{ type: 'number' }, { type: 'null' }] }, object] }, 'abc')).toEqual({
+        v: 'abc',
+      });
+    });
+    describe('a container whose new schema drops the type is sanitized as the option holding it', () => {
+      const string: RJSFSchema = { type: 'string' };
+      const number: RJSFSchema = { type: 'number' };
+      const nullType: RJSFSchema = { type: 'null' };
+      const listOf = (items: RJSFSchema, extra: RJSFSchema = {}): RJSFSchema => ({ type: 'array', items, ...extra });
+      const objectOf = (properties: RJSFSchema['properties'], extra: RJSFSchema = {}): RJSFSchema => ({
+        type: 'object',
+        properties,
+        ...extra,
+      });
+      const definitions: RJSFSchema['definitions'] = {
+        numbers: listOf(number),
+        cycle: { minItems: 0, anyOf: [{ minItems: 1, anyOf: [{ $ref: '#/definitions/cycle' }] }, nullType] },
+      };
+      const sanitize = (from: RJSFSchema, to: RJSFSchema, v: unknown) =>
+        createSchemaUtils({ validator: testValidator }, { definitions }).sanitizeDataForNewSchema(
+          objectOf({ v: to }),
+          objectOf({ v: from }),
+          { v },
+        );
+      const ab = objectOf({ a: string, b: string });
+      const b = objectOf({ b: string });
+      const xy = { a: 'x', b: 'y' };
+      const pair = (k: string, other: string): RJSFSchema =>
+        objectOf({ k: { const: k }, [other]: string }, { required: ['k'] });
+
+      beforeEach(() => {
+        testValidator.setReturnValues({ isValid: (schema, data, root) => check(schema, data, root) });
+      });
+      afterEach(() => {
+        testValidator.reset?.();
+      });
+
+      it.each<[string, RJSFSchema, RJSFSchema, unknown, unknown]>([
+        ['an array option', listOf(string), { anyOf: [listOf(number), nullType] }, ['a', 1], [1]],
+        ['an option after another', listOf(string), { oneOf: [nullType, listOf(number)] }, ['a', 1], [1]],
+        [
+          'an old type list',
+          { type: ['array', 'string'], items: string },
+          { anyOf: [listOf(number), string] },
+          ['a', 1],
+          [1],
+        ],
+        ['a $ref option', listOf(string), { anyOf: [{ $ref: '#/definitions/numbers' }, nullType] }, ['a', 1], [1]],
+        ['a nested option', listOf(string), { anyOf: [{ anyOf: [listOf(number), nullType] }, string] }, ['a', 1], [1]],
+        ['a true option', listOf(string), { anyOf: [true, nullType] }, ['a', 1], ['a', 1]],
+        ['a select over whole arrays', listOf(string), { anyOf: [{ const: ['a'] }, { const: ['b'] }] }, ['b'], ['b']],
+        ['an object option', ab, { anyOf: [b, nullType] }, xy, { b: 'y' }],
+        [
+          'an option beside properties of the field',
+          ab,
+          { properties: { c: string }, anyOf: [b, nullType] },
+          xy,
+          { b: 'y' },
+        ],
+        [
+          'an option picked by a discriminator',
+          objectOf({ k: string, a: string, b: string }),
+          { discriminator: { propertyName: 'k' }, oneOf: [pair('p', 'a'), pair('q', 'b')] },
+          { k: 'q', ...xy },
+          { k: 'q', b: 'y' },
+        ],
+        ['options on both sides', { type: 'object', oneOf: [ab] }, { anyOf: [b, nullType] }, xy, { b: 'y' }],
+        [
+          'options the old schema names nothing for',
+          { type: 'object', oneOf: [{ $ref: '#/definitions/gone' }], properties: ab.properties },
+          { anyOf: [b, nullType] },
+          xy,
+          { b: 'y' },
+        ],
+        [
+          'an option declaring the new default',
+          listOf(string, { default: ['a'] }),
+          { anyOf: [listOf(string, { default: ['b'] }), nullType] },
+          ['a'],
+          ['b'],
+        ],
+        [
+          'an option under the default of the field',
+          listOf(string, { default: ['a'] }),
+          { default: ['b'], anyOf: [listOf(string), nullType] },
+          ['a'],
+          ['b'],
+        ],
+        [
+          'an option declaring a default over the one of the field',
+          listOf(string, { default: ['a'] }),
+          { default: ['b'], anyOf: [listOf(string, { default: ['c'] }), nullType] },
+          ['a'],
+          ['c'],
+        ],
+        [
+          'an option that cannot hold the default of the field',
+          objectOf({ a: string }, { default: { a: 'x' } }),
+          { default: null, anyOf: [objectOf({ a: string }), nullType] },
+          { a: 'x' },
+          null,
+        ],
+      ])('%s', (_, from, to, value, expected) => {
+        expect(sanitize(from, to, value)).toStrictEqual({ v: expected });
+      });
+
+      it('keeps the value where its options lead back to themselves', () => {
+        testValidator.setReturnValues({ isValid: () => true });
+        expect(sanitize(listOf(string), { $ref: '#/definitions/cycle' }, ['a'])).toStrictEqual({ v: ['a'] });
+      });
+    });
+    it('keeps a null a nullable option of the new schema holds', () => {
+      const typed = (v: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { v } });
+      const options: RJSFSchema = { anyOf: [{ type: ['string'], nullable: true }, { type: 'boolean' }] };
+      expect(
+        schemaUtils.sanitizeDataForNewSchema(typed(options), typed({ type: ['number', 'null'] }), { v: null }),
+      ).toEqual({ v: null });
+      expect(schemaUtils.sanitizeDataForNewSchema(typed(options), typed({ type: 'number' }), { v: 5 })).toEqual({});
+    });
+    it('keeps a null as the new schema adds nullable: true', () => {
+      const typed = (v: RJSFSchema): RJSFSchema => ({ type: 'object', properties: { v } });
+      expect(
+        schemaUtils.sanitizeDataForNewSchema(
+          typed({ type: 'string', nullable: true }),
+          typed({ type: ['number', 'null'] }),
+          { v: null },
+        ),
+      ).toEqual({ v: null });
     });
     it('keeps the value of a typeless property whose const is an array, which declares no array to sanitize', () => {
       const oldSchema: RJSFSchema = { type: 'object', properties: { pair: { const: [1, 2] }, b: { type: 'string' } } };
@@ -1098,6 +1391,29 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
         const schema = prefixed({ type: 'number' });
         expect(schemaUtils.sanitizeDataForNewSchema(schema, schema, [1, 'a'])).toStrictEqual([1, 'a']);
       });
+      it.each(['prefixItems', 'items'] as const)(
+        'drops an item past a %s tuple that the new unevaluatedItems rejects, where nothing else describes it',
+        (tupleKey) => {
+          const schema: RJSFSchema = {
+            type: 'array',
+            [tupleKey]: [{ type: 'number' }],
+            unevaluatedItems: { type: 'string', enum: ['a'] },
+          };
+          expect(schemaUtils.sanitizeDataForNewSchema(schema, {}, [1, 'b', 'a'])).toStrictEqual([1, 'a']);
+        },
+      );
+      it.each(['items', 'unevaluatedItems'] as const)(
+        'is cleared where it holds an item past a tuple whose new %s is false',
+        (restKey) => {
+          const schema: RJSFSchema = { type: 'array', prefixItems: [{ type: 'number' }], [restKey]: false };
+          expect(schemaUtils.sanitizeDataForNewSchema(schema, {}, [1, 'b'])).toBeUndefined();
+          expect(schemaUtils.sanitizeDataForNewSchema(schema, {}, [1])).toStrictEqual([1]);
+        },
+      );
+      it('reads an item past a tuple against the items beside it, rather than against an unevaluatedItems', () => {
+        const schema: RJSFSchema = { ...prefixed({ type: 'number' }), unevaluatedItems: { type: 'number' } };
+        expect(schemaUtils.sanitizeDataForNewSchema(schema, {}, [1, 'a', 2])).toStrictEqual([1, 'a']);
+      });
       it('drops an item past the prefix the new items reject, and is cleared where a prefix item is rejected', () => {
         const schema = prefixed({ type: 'number', enum: [1] });
         expect(schemaUtils.sanitizeDataForNewSchema(schema, {}, [1, 'b', 'a'])).toStrictEqual([1, 'a']);
@@ -1138,9 +1454,9 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
         expect(schemaUtils.sanitizeDataForNewSchema(shorter, longer, ['a', undefined])).toStrictEqual(['a']);
         const items = (type: 'string' | 'number'): RJSFSchema => ({ type: 'array', items: { type } });
         expect(schemaUtils.sanitizeDataForNewSchema(items('string'), items('number'), [undefined])).toStrictEqual([]);
-        expect(schemaUtils.sanitizeDataForNewSchema(items('string'), items('number'), [undefined, 'b'])).toStrictEqual(
-          [],
-        );
+        expect(schemaUtils.sanitizeDataForNewSchema(items('string'), items('number'), [undefined, 'b'])).toStrictEqual([
+          'b',
+        ]);
       });
       it('clears the array for an unfilled item at a position the new schema allows none at', () => {
         const closed: RJSFSchema = { type: 'array', items: [{ type: 'string' }], additionalItems: false };
@@ -1426,11 +1742,11 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
       expect(schemaUtils.sanitizeDataForNewSchema({ type: 'array', items }, { items }, [null])).toStrictEqual([null]);
       testValidator.reset?.();
     });
-    it('keeps the items whose type widens from integer to number, and drops those it changes otherwise', () => {
+    it('keeps the items the new type holds, and drops the others', () => {
       const items = (type: RJSFSchema['type']): RJSFSchema => ({ type: 'array', items: { type } });
       expect(schemaUtils.sanitizeDataForNewSchema(items('number'), items('integer'), [1, 2])).toStrictEqual([1, 2]);
       expect(schemaUtils.sanitizeDataForNewSchema(items('string'), items('integer'), [1, 2])).toStrictEqual([]);
-      expect(schemaUtils.sanitizeDataForNewSchema(items('integer'), items('number'), [1, 1.5])).toStrictEqual([]);
+      expect(schemaUtils.sanitizeDataForNewSchema(items('integer'), items('number'), [1, 1.5])).toStrictEqual([1]);
     });
     it('drops the items of an array whose items change type', () => {
       const oldSchema: RJSFSchema = {
@@ -2093,9 +2409,10 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
         const tuple: RJSFSchema = { type: 'array', items: [{ type: 'string' }, { type: 'number' }] };
         expect(schemaUtils.sanitizeDataForNewSchema(tuple, { type: 'array' }, [1, 'a'])).toStrictEqual([1, 'a']);
       });
-      it('drops an item the old prefixItems typed differently from the new items', () => {
+      it('drops an item the new items cannot hold, where the old prefixItems typed it differently', () => {
         const prefixed = { type: 'array', prefixItems: [{ type: 'number' }] } as RJSFSchema;
-        expect(schemaUtils.sanitizeDataForNewSchema(enumList, prefixed, ['a'])).toStrictEqual([]);
+        expect(schemaUtils.sanitizeDataForNewSchema(enumList, prefixed, [1])).toStrictEqual([]);
+        expect(schemaUtils.sanitizeDataForNewSchema(enumList, prefixed, ['a'])).toStrictEqual(['a']);
       });
       it('is sanitized against new prefixItems position by position, rather than shifting the items they describe', () => {
         const prefixed = { ...enumList, prefixItems: [{ type: 'string' }] } as RJSFSchema;
@@ -2870,7 +3187,7 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
         };
         expect(sanitize(consts, listOf(B), { list: [{ a: 'x', f: false }] })).toEqual({ list: [yRow] });
       });
-      it('drops a rejected row judged key by key or item by item, as Form does, though it holds its old entry', () => {
+      it('keeps the rows the narrowed type holds, as Form does, the one holding its old entry taking the new default', () => {
         const rows = [
           { a: 'x', f: false },
           { a: 'u', f: false },
@@ -2881,7 +3198,15 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
             list: { type: 'array', default: [{ a: 'x' }], items: { ...rowOf(B), type: ['object', 'string'] } },
           },
         };
-        expect(sanitize(listOf(B, [{ a: 'y' }]), narrowed, { list: rows })).toEqual({ list: [] });
+        expect(sanitize(listOf(B, [{ a: 'y' }]), narrowed, { list: rows })).toEqual({
+          list: [
+            { a: 'y', f: false },
+            { a: 'u', f: false },
+          ],
+        });
+      });
+      it('drops a rejected row judged item by item, as Form does, though it holds its old entry', () => {
+        const row = { a: 'x', f: false };
         const nested: RJSFSchema = {
           type: 'object',
           properties: { list: { type: 'array', default: [[{ a: 'x' }]], items: { type: 'array', items: rowOf(B) } } },
@@ -2890,7 +3215,7 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
           type: 'object',
           properties: { list: { type: 'array', default: ['s'], items: { type: 'string' } } },
         };
-        expect(sanitize(strings, nested, { list: [[rows[0]], [rows[1]]] })).toEqual({ list: [] });
+        expect(sanitize(strings, nested, { list: [[row], [{ a: 'u', f: false }]] })).toEqual({ list: [] });
       });
       it('keeps a multi-select holding more than its old default, whose values take nothing at their positions', () => {
         const choiceOf = (d: RJSFSchema['default']): RJSFSchema => ({

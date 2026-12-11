@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import type { FormProps } from '@rjsf/core';
-import type { RJSFSchema, UiSchema } from '@rjsf/utils';
 import { bracketNameGenerator, dotNotationNameGenerator } from '@rjsf/utils';
+import type { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { render } from '@testing-library/react';
 
@@ -592,5 +592,17 @@ export function arrayTests(Form: ComponentType<FormProps>) {
       expect(container).not.toHaveTextContent('Some tags');
       expect(container).not.toHaveTextContent('Other desc');
     });
+  });
+
+  test('a collapsed array item keeps its field and exposes its name in the summary', () => {
+    const schema: RJSFSchema = { type: 'array', items: { type: 'string' } };
+    const uiSchema: UiSchema = { 'ui:options': { showCollapseButton: true, autoCollapse: true, itemLabel: '.' } };
+    const { getByDisplayValue } = render(
+      <Form schema={schema} uiSchema={uiSchema} validator={validator} initialFormData={['Home']} />,
+    );
+    const disclosure = getByDisplayValue('Home').closest('details');
+    expect(disclosure).not.toBeNull();
+    expect(disclosure).not.toHaveAttribute('open');
+    expect(disclosure?.querySelector('summary')).toHaveTextContent('Home');
   });
 }

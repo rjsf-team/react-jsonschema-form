@@ -1,8 +1,8 @@
 import type { MarkdownTemplateProps } from '@rjsf/utils';
 import { render, within } from '@testing-library/react';
 
-import type { RichDescriptionProps } from '../src/index.ts';
 import { RichDescription } from '../src/index.ts';
+import type { RichDescriptionProps } from '../src/index.ts';
 import MarkdownTemplate from '../src/markdown.tsx';
 import { getTestRegistry } from '../src/testing.ts';
 

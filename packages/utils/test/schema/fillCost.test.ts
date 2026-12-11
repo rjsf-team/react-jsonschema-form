@@ -1,5 +1,5 @@
 import type { FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../../src/index.ts';
-import { getDefaultFormState, sanitizeDataForNewSchema } from '../../src/index.ts';
+import { getDefaultFormState, sanitizeDataForNewSchema } from '../../src/schema/index.ts';
 import type { FieldFill } from '../../src/types.ts';
 import { miniValidator } from './graph/miniValidator.ts';
 

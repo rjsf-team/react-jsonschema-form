@@ -5,10 +5,10 @@ import Button from '@mui/material/Button';
 import ButtonGroup from '@mui/material/ButtonGroup';
 import Drawer from '@mui/material/Drawer';
 import Typography from '@mui/material/Typography';
-import type { FormProps, FormRef, IChangeEvent } from '@rjsf/core';
 import Form from '@rjsf/core';
-import type { DefaultFormStateBehavior, RJSFSchema, UiSchema, ValidatorType } from '@rjsf/utils';
+import type { FormProps, FormRef, IChangeEvent } from '@rjsf/core';
 import { DEFAULT_ID_PREFIX, DEFAULT_ID_SEPARATOR, isObject } from '@rjsf/utils';
+import type { DefaultFormStateBehavior, RJSFSchema, UiSchema, ValidatorType } from '@rjsf/utils';
 import localValidator from '@rjsf/validator-ajv8';
 
 import base64 from '../utils/base64.ts';
@@ -16,7 +16,7 @@ import CopyLink from './CopyLink.tsx';
 import RawValidatorTest from './RawValidatorTest.tsx';
 import ValidatorSelector from './ValidatorSelector.tsx';
 
-export const DRAWER_WIDTH = '280px';
+const DRAWER_WIDTH = '280px';
 
 function OptionsButtons({ playGroundFormRef }: { playGroundFormRef: RefObject<FormRef | null> }) {
   const submitClick = useCallback(() => {
@@ -128,8 +128,7 @@ const liveSettingsBooleanSchema: RJSFSchema = {
         },
         constAsDefaults: {
           type: 'string',
-          title: 'const as default behavior',
-          default: 'always',
+          title: 'const as default behavior (unset by default)',
           oneOf: [
             {
               type: 'string',
@@ -138,7 +137,8 @@ const liveSettingsBooleanSchema: RJSFSchema = {
             },
             {
               type: 'string',
-              title: 'If const is in a `oneOf` it will NOT pick the first value as a default',
+              title:
+                'Deprecated: a `oneOf`/`anyOf` of several const values is left unpicked, as it is with the flag unset',
               enum: ['skipOneOf'],
             },
             {
@@ -218,7 +218,8 @@ const liveSettingsBooleanSchema: RJSFSchema = {
           oneOf: [
             {
               type: 'string',
-              title: 'A required boolean with no default is set to false',
+              title:
+                'A required boolean with no default is set to false, unless the values its schema lists leave false out',
               enum: ['populateFalse'],
             },
             {

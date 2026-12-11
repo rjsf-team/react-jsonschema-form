@@ -1,6 +1,6 @@
 import { Alert, Title, List } from '@mantine/core';
-import type { ErrorListProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { TranslatableString } from '@rjsf/utils';
+import type { ErrorListProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 
 import { ExclamationCircle } from './icons.tsx';
 

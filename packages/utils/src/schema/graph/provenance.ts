@@ -1,7 +1,7 @@
 import { RJSF_PROVENANCE_KEY } from '../../constants.ts';
 import type { RJSFSchema, StrictRJSFSchema } from '../../types.ts';
 import { seedsKey } from './mergePlan.ts';
-import type { Seed } from './mergePlan.ts';
+import type { DeclaredTypes, Seed } from './mergePlan.ts';
 import type { NodeId, SchemaGraph } from './parseSchemaGraph.ts';
 
 /** The plan sets of a field's ancestors since its chain last restarted, which the set-equality guard checks a field's
@@ -23,11 +23,21 @@ interface ProvenanceFields {
   /** For an `anyOf`/`oneOf` option, the set and `setKey` of the plan of the field offering it: an option whose own plan
    * adds nothing to that set renders nothing beside the selector
    */
-  readonly optionOf?: { readonly setKey: string; readonly set: ReadonlySet<NodeId> };
+  readonly optionOf?: {
+    readonly setKey: string;
+    readonly set: ReadonlySet<NodeId>;
+  };
+  /** For an `anyOf`/`oneOf` option, and a copy of one, what the field offering it declares of its `type`: the option is
+   * retrieved and its defaults computed as part of that field, so its `if`s are checked as the field's are, see
+   * `PlanPolicy.declared`
+   */
+  readonly declared?: DeclaredTypes;
   /** For an `anyOf`/`oneOf` option, whether it stubs the extra keys of its data itself, which it does when the field
    * offering it renders no field of its own beside it to stub them with
    */
   readonly stubsOwnExtraKeys?: boolean;
+  /** For an extra key its parent stubs, which each view of it is flagged as and typed as the stub is */
+  readonly extraKey?: boolean;
 }
 
 /** A copy's provenance: the field it is the schema of, by the graph it was planned in and the seeds and chain the
@@ -45,6 +55,9 @@ export interface Provenance<S extends StrictRJSFSchema = RJSFSchema> extends Pro
 interface InternTable {
   readonly chains: Map<string, GuardChain>;
   readonly provenances: Map<string, object>;
+  /** The provenance of a field of one node, seeded as written, by that node: a schema a caller passes is one, whose
+   * provenance is read on every call */
+  readonly roots: Map<NodeId, object>;
 }
 
 const tables = new WeakMap<object, InternTable>();
@@ -66,7 +79,7 @@ const provenanceGraphs = new WeakMap<object, SchemaGraph<StrictRJSFSchema>>();
 function tableOf(graph: object): InternTable {
   let table = tables.get(graph);
   if (table === undefined) {
-    table = { chains: new Map(), provenances: new Map() };
+    table = { chains: new Map(), provenances: new Map(), roots: new Map() };
     tables.set(graph, table);
   }
   return table;
@@ -124,7 +137,9 @@ function intern<S extends StrictRJSFSchema>(
     seedsKey(fields.seeds),
     fields.chain?.id,
     fields.optionOf?.setKey,
+    JSON.stringify(fields.declared),
     fields.stubsOwnExtraKeys,
+    fields.extraKey,
   ].join('|');
   const interned = table.provenances.get(key);
   if (isProvenanceOf(interned, graph)) {
@@ -139,7 +154,9 @@ function intern<S extends StrictRJSFSchema>(
     ),
     chain: fields.chain,
     optionOf: fields.optionOf,
+    declared: fields.declared,
     stubsOwnExtraKeys: fields.stubsOwnExtraKeys,
+    extraKey: fields.extraKey,
   };
   // A printed schema shows its stamp through this rather than the whole graph the stamp points into, as the diff of a
   // failed comparison prints it
@@ -154,13 +171,26 @@ function intern<S extends StrictRJSFSchema>(
  *
  * @param graph - The graph the field is planned in
  * @param seeds - The field's seeds
+ * @param [declared] - For an option, what the field offering it declares of its `type`, see `Provenance.declared`
  * @returns - The interned provenance
  */
 export function rootProvenance<S extends StrictRJSFSchema = RJSFSchema>(
   graph: SchemaGraph<S>,
   seeds: readonly Seed[],
+  declared?: DeclaredTypes,
 ): Provenance<S> {
-  return intern(graph, { seeds });
+  const [seed] = seeds;
+  if (seeds.length !== 1 || seed.refPath.length > 0 || seed.scope !== undefined || declared !== undefined) {
+    return intern(graph, { seeds, declared });
+  }
+  const { roots } = tableOf(graph);
+  const known = roots.get(seed.node);
+  if (isProvenanceOf(known, graph)) {
+    return known;
+  }
+  const provenance = intern(graph, { seeds });
+  roots.set(seed.node, provenance);
+  return provenance;
 }
 
 /** Returns the provenance of a child of the field `parent` is the provenance of
@@ -189,6 +219,65 @@ export function stamp<S extends StrictRJSFSchema = RJSFSchema>(schema: S, proven
   return { ...schema, [RJSF_PROVENANCE_KEY]: provenance };
 }
 
+/** The provenance of the field each copy's field was copied from, see `copyProvenance()` */
+const copiedFields = new WeakMap<object, Provenance>();
+
+/** Returns the provenance of the field a copy of a schema handed out for `copied` is the schema of: a child of
+ * `copied` holding `fields`, recorded as its copy, see `copiedFieldOf()`
+ *
+ * @param copied - The provenance of the field the copy was made of
+ * @param fields - The copy's seeds, chain and flags
+ * @param graph - The graph the copy is adopted in
+ * @returns - The interned provenance
+ */
+export function copyProvenance<S extends StrictRJSFSchema = RJSFSchema>(
+  copied: Provenance<S>,
+  fields: ProvenanceFields,
+  graph: SchemaGraph<S>,
+): Provenance<S> {
+  const copy = childProvenance(copied, fields, graph);
+  copiedFields.set(copy, copied);
+  return copy;
+}
+
+/** Returns the provenance of the field the copy `provenance` is the field of was copied from, or undefined where it is
+ * no copy's. A copy's own node holds the lists it copied as they were handed out, so the lists as written are read
+ * from that field
+ *
+ * @param provenance - The provenance
+ * @returns - The provenance of the field copied, if any
+ */
+export function copiedFieldOf<S extends StrictRJSFSchema = RJSFSchema>(
+  provenance: Provenance<S>,
+): Provenance<S> | undefined {
+  return copiedFields.get(provenance) as Provenance<S> | undefined;
+}
+
+/** Returns `provenance` for an extra key its parent stubs, see `ProvenanceFields.extraKey`
+ *
+ * @param provenance - The provenance of the key's subschema as retrieved
+ * @returns - The interned provenance
+ */
+export function extraKeyProvenance<S extends StrictRJSFSchema = RJSFSchema>(provenance: Provenance<S>): Provenance<S> {
+  return intern(provenance.graph, { ...provenance, extraKey: true }, provenance.parent);
+}
+
+/** Returns the provenance `schema` was stamped with, whatever graph it was planned in
+ *
+ * @param schema - The schema to read the stamp off
+ * @returns - The provenance, or undefined for an unstamped schema
+ */
+export function provenanceOf<S extends StrictRJSFSchema = RJSFSchema>(schema: unknown): Provenance<S> | undefined {
+  const provenance: unknown =
+    typeof schema === 'object' && schema !== null ? Reflect.get(schema, RJSF_PROVENANCE_KEY) : undefined;
+  return isInterned<S>(provenance) ? provenance : undefined;
+}
+
+/** Whether `value` is a provenance interned for some graph, as `isProvenanceOf()` tells one for a given graph */
+function isInterned<S extends StrictRJSFSchema>(value: unknown): value is Provenance<S> {
+  return typeof value === 'object' && value !== null && provenanceGraphs.has(value);
+}
+
 /** Returns the provenance `schema` was stamped with, when it was planned in `graph` or in a graph extending it. A
  * stamp from another graph is one from an earlier root, so the schema is a call root of this one.
  *
@@ -200,7 +289,6 @@ export function readProvenance<S extends StrictRJSFSchema = RJSFSchema>(
   schema: unknown,
   graph: SchemaGraph<S>,
 ): Provenance<S> | undefined {
-  const provenance: unknown =
-    typeof schema === 'object' && schema !== null ? Reflect.get(schema, RJSF_PROVENANCE_KEY) : undefined;
+  const provenance = provenanceOf<S>(schema);
   return isProvenanceOf(provenance, graph) ? provenance : undefined;
 }

@@ -3,20 +3,12 @@
  * omitExtraData work correctly when given an AJV8PrecompiledValidator whose schemas were
  * compiled from a oneOf/anyOf that contains options with `additionalProperties: false`.
  *
- * The critical property under test: omitExtraData's handleOneOf relaxes
- * `additionalProperties:false → true` before scoring options, and the compile list holds the
- * relaxed form of every option the schema graph names, so that precompiled validators can find
- * them via isValid() without throwing.
+ * The critical property under test: the compile list holds the scored form of every option the
+ * schema graph names, so that precompiled validators can find them via isValid() without throwing.
  */
 
-import type { RJSFSchema } from '@rjsf/utils';
-import {
-  createSchemaUtils,
-  getClosestMatchingOption,
-  getFirstMatchingOption,
-  getValidationTarget,
-  omitExtraData,
-} from '@rjsf/utils';
+import { createSchemaUtils, getValidationTarget } from '@rjsf/utils';
+import type { RJSFSchema, SchemaUtilsType } from '@rjsf/utils';
 
 import { compileSchemaValidatorsCode } from '../src/compileSchemaValidators.ts';
 import { createPrecompiledValidator, customizeValidator } from '../src/index.ts';
@@ -51,9 +43,6 @@ const STRICT_OPTIONS: RJSFSchema[] = [
 /** oneOf with direct additionalProperties:false on each branch */
 const STRICT_ONEOF_SCHEMA: RJSFSchema = { type: 'object', oneOf: STRICT_OPTIONS };
 
-/** Copies of the options the compile list does not hold, which a caller may hand the matchers to ignore extra keys */
-const RELAXED_COPIES = STRICT_OPTIONS.map((option) => ({ ...option, additionalProperties: true }));
-
 /** oneOf where each branch is a $ref to a definition that has additionalProperties:false */
 const STRICT_ONEOF_REF_SCHEMA: RJSFSchema = {
   definitions: {
@@ -82,84 +71,53 @@ const STRICT_ONEOF_REF_SCHEMA: RJSFSchema = {
 
 describe('precompiled validator integration: oneOf with additionalProperties:false', () => {
   describe('direct options (no $ref)', () => {
-    let validator: ReturnType<typeof buildPrecompiledValidator>;
+    let schemaUtils: SchemaUtilsType;
 
     beforeAll(() => {
-      validator = buildPrecompiledValidator(STRICT_ONEOF_SCHEMA);
+      schemaUtils = createSchemaUtils(
+        { validator: buildPrecompiledValidator(STRICT_ONEOF_SCHEMA) },
+        STRICT_ONEOF_SCHEMA,
+      );
     });
 
     describe('getFirstMatchingOption()', () => {
       it('returns 0 when formData matches the first strict option exactly', () => {
         const options = STRICT_OPTIONS;
-        expect(getFirstMatchingOption({ validator }, { kind: 'a', foo: 'hello' }, options, STRICT_ONEOF_SCHEMA)).toBe(
-          0,
-        );
+        expect(schemaUtils.getFirstMatchingOption({ kind: 'a', foo: 'hello' }, options)).toBe(0);
       });
 
       it('returns 1 when formData matches the second strict option exactly', () => {
         const options = STRICT_OPTIONS;
-        expect(getFirstMatchingOption({ validator }, { kind: 'b', bar: 'world' }, options, STRICT_ONEOF_SCHEMA)).toBe(
-          1,
-        );
-      });
-      it('matches uncompiled copies of the options that allow extra keys', () => {
-        const formData = { kind: 'a', foo: 'hello', extra: 'data' };
-        expect(() =>
-          getFirstMatchingOption({ validator }, formData, RELAXED_COPIES, STRICT_ONEOF_SCHEMA),
-        ).not.toThrow();
-        expect(getFirstMatchingOption({ validator }, formData, RELAXED_COPIES, STRICT_ONEOF_SCHEMA)).toBe(0);
+        expect(schemaUtils.getFirstMatchingOption({ kind: 'b', bar: 'world' }, options)).toBe(1);
       });
     });
 
     describe('getClosestMatchingOption()', () => {
       it('returns 0 for formData matching the first strict option', () => {
         const options = STRICT_OPTIONS;
-        expect(
-          getClosestMatchingOption({ validator }, STRICT_ONEOF_SCHEMA, { kind: 'a', foo: 'hello' }, options, 0),
-        ).toBe(0);
+        expect(schemaUtils.getClosestMatchingOption({ kind: 'a', foo: 'hello' }, options, 0)).toBe(0);
       });
 
       it('returns 1 for formData matching the second strict option, also with a key no option declares', () => {
         const options = STRICT_OPTIONS;
-        expect(
-          getClosestMatchingOption({ validator }, STRICT_ONEOF_SCHEMA, { kind: 'b', bar: 'world' }, options, 0),
-        ).toBe(1);
-        expect(
-          getClosestMatchingOption(
-            { validator },
-            STRICT_ONEOF_SCHEMA,
-            { kind: 'b', bar: 'hello', extra: 'ignored' },
-            options,
-            0,
-          ),
-        ).toBe(1);
-      });
-      it('scores uncompiled copies of the options that allow extra keys', () => {
-        expect(() =>
-          getClosestMatchingOption({ validator }, STRICT_ONEOF_SCHEMA, { kind: 'a', extra: 'data' }, RELAXED_COPIES, 0),
-        ).not.toThrow();
-        expect(
-          getClosestMatchingOption(
-            { validator },
-            STRICT_ONEOF_SCHEMA,
-            { kind: 'b', bar: 'world', extra: 'data' },
-            RELAXED_COPIES,
-            0,
-          ),
-        ).toBe(1);
+        expect(schemaUtils.getClosestMatchingOption({ kind: 'b', bar: 'world' }, options, 0)).toBe(1);
+        expect(schemaUtils.getClosestMatchingOption({ kind: 'b', bar: 'hello', extra: 'ignored' }, options, 0)).toBe(1);
       });
     });
 
     describe('omitExtraData()', () => {
       it('filters formData to the matching branch without extra keys', () => {
         expect(
-          omitExtraData({ validator }, STRICT_ONEOF_SCHEMA, STRICT_ONEOF_SCHEMA, { kind: 'a', foo: 'hello' }),
+          schemaUtils.omitExtraData(STRICT_ONEOF_SCHEMA, {
+            kind: 'a',
+            foo: 'hello',
+          }),
         ).toEqual({ kind: 'a', foo: 'hello' });
       });
 
-      it('does not throw when formData contains extra keys (exercises the relaxation path)', () => {
+      it('does not throw when formData contains a key no branch declares', () => {
         expect(() =>
-          omitExtraData({ validator }, STRICT_ONEOF_SCHEMA, STRICT_ONEOF_SCHEMA, {
+          schemaUtils.omitExtraData(STRICT_ONEOF_SCHEMA, {
             kind: 'a',
             foo: 'hello',
             extra: 'drop',
@@ -169,7 +127,7 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
 
       it('drops extra keys when formData matches the first branch', () => {
         expect(
-          omitExtraData({ validator }, STRICT_ONEOF_SCHEMA, STRICT_ONEOF_SCHEMA, {
+          schemaUtils.omitExtraData(STRICT_ONEOF_SCHEMA, {
             kind: 'a',
             foo: 'hello',
             extra: 'drop',
@@ -179,7 +137,7 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
 
       it('drops extra keys when formData matches the second branch', () => {
         expect(
-          omitExtraData({ validator }, STRICT_ONEOF_SCHEMA, STRICT_ONEOF_SCHEMA, {
+          schemaUtils.omitExtraData(STRICT_ONEOF_SCHEMA, {
             kind: 'b',
             bar: 'world',
             extra: 'drop',
@@ -189,17 +147,37 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
     });
   });
 
+  describe('an option whose additionalProperties: false forbids a key of the data', () => {
+    const options: RJSFSchema[] = [
+      { properties: { a: { type: 'string' }, b: { type: 'string' } }, additionalProperties: false },
+      { properties: { a: { type: 'string' }, d: { type: 'string' } } },
+    ];
+    const schema: RJSFSchema = { type: 'object', oneOf: options };
+    const formData = { a: 'x', b: 'y', z: 1 };
+    it.each([
+      ['precompiled', buildPrecompiledValidator(schema)],
+      ['runtime', customizeValidator()],
+    ])('omitExtraData() keeps the option a field shows for the data, under a %s validator', (_, validator) => {
+      const schemaUtils = createSchemaUtils({ validator }, schema);
+      expect(schemaUtils.getClosestMatchingOption(formData, options)).toBe(1);
+      expect(schemaUtils.omitExtraData(schema, formData)).toEqual({ a: 'x' });
+    });
+  });
+
   describe('$ref options (branches defined via $ref to strict definitions)', () => {
-    let validator: ReturnType<typeof buildPrecompiledValidator>;
+    let schemaUtils: SchemaUtilsType;
 
     beforeAll(() => {
-      validator = buildPrecompiledValidator(STRICT_ONEOF_REF_SCHEMA);
+      schemaUtils = createSchemaUtils(
+        { validator: buildPrecompiledValidator(STRICT_ONEOF_REF_SCHEMA) },
+        STRICT_ONEOF_REF_SCHEMA,
+      );
     });
 
     describe('omitExtraData()', () => {
       it('does not throw when formData contains extra keys', () => {
         expect(() =>
-          omitExtraData({ validator }, STRICT_ONEOF_REF_SCHEMA, STRICT_ONEOF_REF_SCHEMA, {
+          schemaUtils.omitExtraData(STRICT_ONEOF_REF_SCHEMA, {
             kind: 'a',
             foo: 'hello',
             extra: 'drop',
@@ -209,7 +187,7 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
 
       it('drops extra keys when formData matches the first $ref branch', () => {
         expect(
-          omitExtraData({ validator }, STRICT_ONEOF_REF_SCHEMA, STRICT_ONEOF_REF_SCHEMA, {
+          schemaUtils.omitExtraData(STRICT_ONEOF_REF_SCHEMA, {
             kind: 'a',
             foo: 'hello',
             extra: 'drop',
@@ -219,7 +197,7 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
 
       it('drops extra keys when formData matches the second $ref branch', () => {
         expect(
-          omitExtraData({ validator }, STRICT_ONEOF_REF_SCHEMA, STRICT_ONEOF_REF_SCHEMA, {
+          schemaUtils.omitExtraData(STRICT_ONEOF_REF_SCHEMA, {
             kind: 'b',
             bar: 'world',
             extra: 'drop',
@@ -255,7 +233,7 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
         const options = DEPENDENCY_ONEOF_SCHEMA.oneOf as RJSFSchema[];
         // `MultiSchemaField` scores the option it retrieved and then validates it by its place in the root, which
         // does not depend on which of the dependencies the data has filled in
-        const chosen = getClosestMatchingOption({ validator }, DEPENDENCY_ONEOF_SCHEMA, formData, options, 0);
+        const chosen = schemaUtils.getClosestMatchingOption(formData, options, 0);
         const retrieved = schemaUtils.retrieveSchema(options[chosen], formData);
         expect(
           validator.isValid(getValidationTarget(retrieved, DEPENDENCY_ONEOF_SCHEMA), formData, DEPENDENCY_ONEOF_SCHEMA),
@@ -320,7 +298,7 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
     it.each([[{}], [{ a: 'q' }], [{ a: 'x' }]])('scores the option it retrieved for %s', (formData) => {
       const validator = buildPrecompiledValidator(CONDITIONAL_ONEOF_SCHEMA);
       const schemaUtils = createSchemaUtils({ validator }, CONDITIONAL_ONEOF_SCHEMA);
-      const chosen = getClosestMatchingOption({ validator }, CONDITIONAL_ONEOF_SCHEMA, formData, options, 0);
+      const chosen = schemaUtils.getClosestMatchingOption(formData, options, 0);
       const retrieved = schemaUtils.retrieveSchema(options[chosen], formData);
       // the option the data selects has a compiled validator even when the `if` doesn't hold
       expect(
@@ -541,6 +519,35 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
     });
   });
 
+  describe('a field whose defaults cycle (#5916)', () => {
+    // The `else` fills the `'e'` that selects the `then`, whose `'d'` selects the `else` again; the `then` rejects the
+    // `{ a: 'e' }` the `else` fills where it requires `z`
+    const takesBack: RJSFSchema = {
+      type: 'object',
+      properties: { a: { type: 'string' } },
+      if: { properties: { a: { const: 'e' } }, required: ['a'] },
+      then: { properties: { a: { default: 'd' }, t: { type: 'number', default: 1 } } },
+      else: { properties: { a: { default: 'e' } } },
+    };
+    const requiringZ: RJSFSchema = { ...takesBack, then: { ...(takesBack.then as RJSFSchema), required: ['z'] } };
+    const number = (conditional: RJSFSchema): RJSFSchema => ({
+      type: 'object',
+      properties: { x: { type: 'number', default: 5, ...conditional } },
+    });
+    it.each<[string, RJSFSchema, unknown]>([
+      ['whose passes both meet their if', takesBack, { a: 'e' }],
+      ['one of whose passes its then rejects', requiringZ, { a: 'd', t: 1 }],
+      ['of a number whose then rejects its default', number({ if: { maximum: 7 }, then: { const: 10 } }), { x: 10 }],
+      ['of a number whose else rejects its default', number({ if: { minimum: 7 }, else: { const: 10 } }), { x: 10 }],
+      ['on a property', { type: 'object', properties: { p: requiringZ } }, { p: { a: 'd', t: 1 } }],
+    ])('fills %s as the runtime validator does', (_, schema, expected) => {
+      const precompiled = createSchemaUtils({ validator: buildPrecompiledValidator(schema) }, schema);
+      const runtime = createSchemaUtils({ validator: customizeValidator() }, schema);
+      expect(precompiled.getDefaultFormState(schema, {})).toEqual(expected);
+      expect(runtime.getDefaultFormState(schema, {})).toEqual(expected);
+    });
+  });
+
   describe('a boolean if', () => {
     const branches: RJSFSchema = {
       then: { properties: { t: { type: 'string', default: 't' } } },
@@ -587,8 +594,8 @@ describe('an option whose patternProperties or additionalProperties take keys fr
       const schemaUtils = createSchemaUtils({ validator }, root);
       const retrieved = options.map((option) => schemaUtils.retrieveSchema(option, data));
       return [
-        getFirstMatchingOption({ validator }, data, retrieved, root, discriminator),
-        getClosestMatchingOption({ validator }, root, data, retrieved, 0, discriminator),
+        schemaUtils.getFirstMatchingOption(data, retrieved, discriminator),
+        schemaUtils.getClosestMatchingOption(data, retrieved, 0, discriminator),
       ];
     });
   }
@@ -901,5 +908,35 @@ describe('findFieldInSchema() through options with no discriminator', () => {
     expect(precompiled.findFieldInSchema(schema, path, formData)).toEqual(
       live.findFieldInSchema(schema, path, formData),
     );
+  });
+});
+
+describe('the errors of a precompiled validator handed its root resolved for the data, as live validation hands it', () => {
+  it('are named by the fields of the root it was built for', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      allOf: [
+        {
+          properties: {
+            // Checked outside the options, so the first matches and each validator reports the error on `x`
+            q: {
+              type: 'object',
+              oneOf: [
+                { properties: { x: { type: 'string', title: 'X' } } },
+                { properties: { y: { type: 'number' } }, required: ['y'] },
+              ],
+              patternProperties: { '^x$': { minLength: 3 } },
+            },
+          },
+        },
+      ],
+    };
+    const validator = buildPrecompiledValidator(schema);
+    const formData = { q: { x: 'x' } };
+    const { errors } = validator.validateFormData(
+      formData,
+      createSchemaUtils({ validator }, schema).retrieveSchema(schema, formData),
+    );
+    expect(errors).toContainEqual(expect.objectContaining({ property: '.q.x', title: 'X' }));
   });
 });

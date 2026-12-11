@@ -1,3 +1,18 @@
+import {
+  deepEquals,
+  getByPath,
+  getDiscriminatorFieldFromSchema,
+  getOptionSelectorValue,
+  getPropertySchema,
+  getSchemaType,
+  getUiOptions,
+  getXxxOfOptions,
+  isObject,
+  optionsList,
+  PROPERTIES_KEY,
+  resolveWidget,
+  withOptionSelectorSchema,
+} from '@rjsf/utils';
 import type {
   EnumOptionsType,
   FormContextType,
@@ -9,62 +24,37 @@ import type {
   UIOptionsType,
   Widget,
 } from '@rjsf/utils';
-import {
-  CONST_KEY,
-  DEFAULT_KEY,
-  getByPath,
-  getDiscriminatorFieldFromSchema,
-  getOptionSelectorSchema,
-  getPropertySchema,
-  getSchemaType,
-  getUiOptions,
-  getXxxOfOptions,
-  isObject,
-  optionsList,
-  PROPERTIES_KEY,
-  resolveWidget,
-} from '@rjsf/utils';
 
 /** Gets the index of the selected option in the list of `options`, using the `selectorField` to search inside each
- * `option` for the `properties[selectorField].default(or const)` that matches the given `value`
+ * `option` for the `properties[selectorField].default` (or `const`, or only `enum` entry) that matches the given
+ * `value`, or, where none does, the `enum` that holds it, as `pinsValue()` reads it. Options a merge of lists built from
+ * the same option share its value, so where several hold it, `pick` chooses among their indices
  *
  * @param options - The list of schemas each representing a choice in the `oneOf`
  * @param selectorField - The name of the field that is common in all of the schemas that represents the selector field
  * @param value - The current value of the selector field from the data
+ * @param [pick] - Chooses among the indices of several options holding `value`, the first of them when not given
  * @returns - The index of the selected option, or -1 when none matches
  */
 export function getSelectedOptionIndex<S extends StrictRJSFSchema = RJSFSchema>(
   options: EnumOptionsType<S>[],
   selectorField: string,
   value: unknown,
+  pick?: (indices: number[]) => number,
 ): number {
-  const defaultValue = '!@#!@$@#$!@$#';
-  return options.findIndex(({ schema: option }) => {
-    const selector = option![PROPERTIES_KEY]?.[selectorField];
-    const result = getByPath(selector, DEFAULT_KEY, getByPath(selector, CONST_KEY, defaultValue));
-    return result === value;
+  const pinning = options.flatMap(({ schema: option }, index) => {
+    // Pinned as `optionsList()` reads it, so options its widget entries give one value are all named by it, and one
+    // pinning none isn't named by data holding none
+    const pinned = getOptionSelectorValue<S>(getPropertySchema<S>(option, selectorField));
+    return pinned !== undefined && pinned === value ? [index] : [];
   });
-}
-
-/** Returns the `option` with its selector property read as `getOptionSelectorSchema()` reads it, so a selector written
- * as a `$ref` is retrieved
- *
- * @param option - The option, retrieved
- * @param selectorField - The name of the selector property
- * @param retrieve - Retrieves a selector written as a `$ref`
- * @returns - The option, with its selector retrieved
- */
-function withOptionSelectorSchema<S extends StrictRJSFSchema = RJSFSchema>(
-  option: S,
-  selectorField: string,
-  retrieve: (selector: S) => S,
-): S {
-  const written = option[PROPERTIES_KEY]?.[selectorField];
-  const selector = getOptionSelectorSchema<S>(option, selectorField, retrieve);
-  // The option keeps the identity `retrieveSchema()` gives it where its selector is read as written
-  return selector === undefined || selector === written
-    ? option
-    : { ...option, [PROPERTIES_KEY]: { ...option[PROPERTIES_KEY], [selectorField]: selector } };
+  const holding =
+    pinning.length > 0
+      ? pinning
+      : options.flatMap(({ schema: option }, index) =>
+          getPropertySchema<S>(option, selectorField).enum?.some((entry) => deepEquals(entry, value)) ? [index] : [],
+        );
+  return holding.length > 1 && pick ? pick(holding) : (holding[0] ?? -1);
 }
 
 /** Computes the `enumOptions` array from the schema.
@@ -100,7 +90,13 @@ export function computeEnumOptions<
   if (!enumOptions && xxxOf) {
     throw new Error(`No enumOptions were computed from the schema ${JSON.stringify(tempSchema)}`);
   }
-  return enumOptions ?? [];
+  // `optionsList()` values a constant by itself, while this field sets the selector property's value in the data and
+  // matches a pick by it
+  return (enumOptions ?? []).map((option) =>
+    selectorField && option.schema && getByPath(option.schema[PROPERTIES_KEY], selectorField) !== undefined
+      ? { ...option, value: getOptionSelectorValue<S>(getPropertySchema<S>(option.schema, selectorField)) }
+      : option,
+  );
 }
 
 /** Gets the name of the property that selects the option: `ui:optionsSchemaSelector`, or else the discriminator

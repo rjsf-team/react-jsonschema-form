@@ -9,6 +9,7 @@ react-jsonschema-form supports custom widgets for oneOf, anyOf, and allOf.
 ## oneOf
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -34,12 +35,15 @@ const schema: RJSFSchema = {
   ],
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 ## anyOf
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -67,7 +71,9 @@ const schema: RJSFSchema = {
   ],
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
 
 ## allOf
@@ -75,6 +81,7 @@ render(<Form schema={schema} validator={validator} />, document.getElementById('
 When `allOf` is specified in a schema, react-jsonschema-form uses the [@x0k/json-schema-merge](https://github.com/x0k/json-schema-merge/) library to merge the specified subschemas to create a combined subschema that is valid. For example, the below schema evaluates to a combined subschema of `{type: "boolean"}`:
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -90,5 +97,22 @@ const schema: RJSFSchema = {
   ],
 };
 
-render(<Form schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} />;
+}
 ```
+
+A field with a `oneOf` or `anyOf` of its own beside one in an `allOf` entry, or in the `then` or `else` that applies, written on the field or on the parent object as `then: { properties: { p: { oneOf: [...] } } }`, or in a parent's `dependencies` schema, or the option of its `anyOf` or `oneOf` the data picks, declaring the field's list, offers each of its own options merged with each of the other list's, since the data has to match both.
+A branch's tuple, under `items` or `prefixItems`, is met with the field's own position by position, so each position keeps the constraints of both declarations, and a list both declare at a position is merged the same way.
+Options equal but for their annotations count as one. Under `oneOf` an option both lists hold pairs only with itself, since data meeting it and another option fails the list holding both. Under `anyOf` an option built from every option another was built from, and more, is left out, since data meeting it meets that other too, which holds for any number of lists. So a list that repeats the field's own, as a `then` repeating a property's declaration to make it required does, leaves the field's list as it is, and one narrowing or relabelling it offers just the options it keeps.
+A list an option of each list holds, such as an `anyOf` in each, is narrowed inside their pair as these lists are, a `then` or `else` option's annotations winning inside it too, and its options are labelled after both.
+Each pair keeps the constraints of both options, and a `then` or `else` option's `title`, `description`, `default` and other annotations win over those of the field's option, while the field's option's win over those of an `allOf` entry's, as an `allOf` keeps the first's, a `$ref`'s definition's included, but for `readOnly` and `writeOnly`, which either option sets, and `examples`, which both give. A pair whose options name different `$ref`s or `const`s, a `const` the other's `enum` leaves out, or `type`s no value meets both of, is left out, and where every pair is, the `then` or `else` list replaces the field's own, as it does under a `customMergeAllOf`.
+So a field whose own options and the branch's are all `$ref`s, as a discriminated union often names them, none naming a definition the other list names, keeps the branch's list alone, and nothing the form renders sets a property only the field's own options declare.
+Only the annotations written on a `then` or `else` option that adds constraints to the field's option win: where it names a definition by `$ref`, the definition's annotations, and those of the options of a list the definition holds, give way to the field's option's, as an `allOf` entry's do. A `$ref` option repeating the field's option but for its annotations relabels it by its definition's annotations, unless the field's option is written as the same `$ref`, see below.
+A `LayoutMultiSchemaField` whose `ui:optionsSchemaSelector` reads the same value from two options, as from two merged options or two that don't pin it, hands its widget each option's index as its value, and writes the picked option's selector value into the data.
+An entry of `uiSchema.oneOf` or `uiSchema.anyOf` describes the field's own option at its index, so each merged option takes the entry of the field's option it was built from.
+A field whose lists sit only in `allOf` entries has no list of its own for the entries to describe, so each entry describes the merged option at its position, as it does each option of a `then` or `else` list that replaces the field's own, except that a constant option naming by `$ref` a definition the field's own list names takes the entry of that option, wherever it sits.
+Each merged option is labelled with the names of the options it was built from, as "B, C": the field's own option by its entry's `ui:title`, or the `ui:title` of the `ui:definitions` entry its `$ref` names, or else its `title`, and the other by its `title`, an option written as a `$ref` taking its definition's `title` where none is written beside it.
+Where one of them is named, an untitled one is named by its place in its list, as "A, Option 2".
+Options equal but for their annotations only relabel each other, so they are named once, by the one whose annotations the option renders: a `then`, `else` or `dependencies` option over the option it is merged over, wherever either is written, and otherwise the first the merge took. So a `then` relabelling `A` as "New A" labels the option "New A", and an `allOf` entry's "A2" leaves it "A", unless the field's uiSchema entry gives `A` a `ui:title`, which names it alone.
+One written with the same name only repeats the other, which keeps its name and place; one naming the same `$ref` as the field's option as written relabels it only by the annotations written beside it, so a bare one keeps the field's name. Once another list has merged with or relabelled the option, as an `allOf` entry's or a `dependencies` list does, a bare one relabels it by its definition's annotations, so a `title` written beside the field's `$ref` gives way to the definition's. An option repeating more than one option of a list it wins over keeps their names.

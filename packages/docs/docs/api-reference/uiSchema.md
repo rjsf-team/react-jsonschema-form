@@ -71,19 +71,31 @@ The `GlobalUISchemaOptions` type takes a `UserExtensions` parameter for options 
 Declare the options against it, then hand them to the uiSchema, and name their keys in the `Form`'s [`globalUiOptionsKeys`](form-props.md#globaluioptionskeys) prop, so every field hands them to its widget in its `options`, beneath the field's own, and a template reads them with `getUiOptions(uiSchema, registry.globalUiOptions)`:
 
 ```tsx
-import { Form } from '@rjsf/core';
-import { GlobalUISchemaOptions, UiSchema, WidgetProps } from '@rjsf/utils';
+import Form from '@rjsf/core';
+import { GlobalUISchemaOptions, RJSFSchema, UiSchema, WidgetProps } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
 
+const schema: RJSFSchema = { type: 'string' };
 const globalOptions: GlobalUISchemaOptions<{ density?: 'compact' | 'comfortable' }> = { density: 'compact' };
 const uiSchema: UiSchema = { 'ui:globalOptions': globalOptions };
 
 function DensityWidget({ options }: WidgetProps) {
   // `options` doesn't carry the extension's types, so check the option's value before use
   const density = options.density === 'compact' ? 'compact' : 'comfortable';
-  // ...
+  return <div className={density} />;
 }
 
-<Form schema={schema} uiSchema={uiSchema} validator={validator} globalUiOptionsKeys={['density']} />;
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      uiSchema={uiSchema}
+      validator={validator}
+      widgets={{ TextWidget: DensityWidget }}
+      globalUiOptionsKeys={['density']}
+    />
+  );
+}
 ```
 
 A component reads them from `registry.globalUiOptions`, which doesn't carry the extension's types, so check each option's value before use, as `DensityWidget` does with `options`.
@@ -149,7 +161,9 @@ const uiSchema: UiSchema = {
   },
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 #### Local Overrides
@@ -161,6 +175,8 @@ You can override specific properties from `ui:definitions` by providing values a
 When using `oneOf` or `anyOf` with branches that have properties with the same name, each branch's `$ref` maps to its own entry in `ui:definitions`, ensuring correct UI is applied:
 
 ```tsx
+import { RJSFSchema, UiSchema } from '@rjsf/utils';
+
 const schema: RJSFSchema = {
   definitions: {
     person: { type: 'object', properties: { name: { type: 'string' } } },
@@ -228,7 +244,11 @@ The `ui:options` property cannot be nested inside itself and thus is the last ex
 
 All the properties that follow can be specified in the `uiSchema` in either of the two equivalent ways.
 
-> NOTE: The properties specific to array items can be found [here](../json-schema/arrays.md#array-item-uischema-options). For advanced dynamic UI schema capabilities for array items, see the [Dynamic UI Schema Examples](./dynamic-ui-schema-examples.md).
+:::note
+
+The properties specific to array items are listed under [Array item uiSchema options](../json-schema/arrays.md#array-item-uischema-options). For advanced dynamic UI schema capabilities for array items, see the [Dynamic UI Schema Examples](./dynamic-ui-schema-examples.md).
+
+:::
 
 ### widget
 
@@ -320,7 +340,9 @@ const uiSchema: UiSchema = {
   },
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 ### autocomplete
@@ -429,7 +451,9 @@ const uiSchema: UiSchema = {
   },
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 ### disabled
@@ -437,7 +461,11 @@ render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, docum
 The `ui:disabled` uiSchema directive will disable all child widgets from a given field.
 On an array item, it disables the item's move, copy and remove buttons too, see [Disabling specific items](../json-schema/arrays.md#disabling-specific-items).
 
-> Note: If you're wondering about the difference between a `disabled` field and a `readonly` one: Marking a field as read-only will render it greyed out, but its text value will be selectable. Disabling it will prevent its value to be selected at all.
+:::note
+
+If you're wondering about the difference between a `disabled` field and a `readonly` one: Marking a field as read-only will render it greyed out, but its text value will be selectable. Disabling it will prevent its value to be selected at all.
+
+:::
 
 ### enableMarkdownInDescription
 
@@ -456,10 +484,9 @@ const schema: RJSFSchema = { type: 'string', description: '**bolded** text in th
 const uiSchema: UiSchema = {
   'ui:enableMarkdownInDescription': true,
 };
-render(
-  <Form schema={schema} uiSchema={uiSchema} validator={validator} templates={{ MarkdownTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} templates={{ MarkdownTemplate }} />;
+}
 ```
 
 It can also be enabled globally by setting the `enableMarkdownInDescription` option to `true` in the `ui:globalOptions`
@@ -478,10 +505,9 @@ const uiSchema: UiSchema = {
   },
 };
 
-render(
-  <Form schema={schema} uiSchema={uiSchema} validator={validator} templates={{ MarkdownTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} templates={{ MarkdownTemplate }} />;
+}
 ```
 
 ### enableMarkdownInHelp
@@ -501,10 +527,9 @@ const uiSchema: UiSchema = {
   'ui:enableMarkdownInHelp': true,
   'ui:help': '**bolded** text in the help',
 };
-render(
-  <Form schema={schema} uiSchema={uiSchema} validator={validator} templates={{ MarkdownTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} templates={{ MarkdownTemplate }} />;
+}
 ```
 
 It can also be enabled globally by setting the `enableMarkdownInHelp` option to `true` in the `ui:globalOptions`
@@ -524,10 +549,9 @@ const uiSchema: UiSchema = {
   'ui:help': '**bolded** text in the help',
 };
 
-render(
-  <Form schema={schema} uiSchema={uiSchema} validator={validator} templates={{ MarkdownTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} templates={{ MarkdownTemplate }} />;
+}
 ```
 
 ### enableOptionalDataFieldForType
@@ -555,6 +579,10 @@ An `additionalProperties` entry never shows the controls, whatever this directiv
 Here is an example of what the UI will look like when enabled using the following `Form` configuration:
 
 ```tsx
+import Form from '@rjsf/core';
+import { DefaultFormStateBehavior, RJSFSchema, UiSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
 const schema: RJSFSchema = {
   title: 'test',
   properties: {
@@ -574,26 +602,26 @@ const schema: RJSFSchema = {
     },
   },
 };
-const uiSchema = {
+const uiSchema: UiSchema = {
   'ui:globalOptions': {
     enableOptionalDataFieldForType: ['object', 'array'],
   },
 };
-const defaultFormStateBehavior = {
+const defaultFormStateBehavior: DefaultFormStateBehavior = {
   // Set the emptyObjectFields to only populate required defaults to highlight the code working
   emptyObjectFields: 'populateRequiredDefaults',
 };
 
-render(
-  <Form
-    schema={schema}
-    validator={validator}
-    uiSchema={uiSchema}
-    defaultFormStateBehavior={defaultFormStateBehavior}
-    templates={{ OptionalDataControlsTemplate }}
-  />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      validator={validator}
+      uiSchema={uiSchema}
+      defaultFormStateBehavior={defaultFormStateBehavior}
+    />
+  );
+}
 ```
 
 #### Add Optional Data Controls
@@ -608,14 +636,20 @@ render(
 
 The `ui:emptyValue` uiSchema directive provides the value to store whenever a field is blank — whether it was emptied by typing, by clicking the `ui:allowClearTextInputs` clear button, was never filled in on initial render, or is blank again after a form reset. It defaults to `undefined`, which omits the field from the form data entirely.
 
-> Note: because it now populates untouched fields too, `ui:emptyValue` can change what validation reports for a field the user never interacted with. A non-empty `emptyValue` (e.g. `''`) can trip a schema constraint the field would otherwise never see — `minLength`, `pattern`, `format`, or an `enum` that doesn't include that value — on an optional field. On a schema-required field, it has the opposite effect: an `emptyValue` present from the first render satisfies `required` even though the user never entered anything, so pair it with a schema constraint (like `minLength`) if an effectively-empty value shouldn't be allowed to pass as complete.
->
-> Note: for array items, the plain-object and array (per-tuple-position) forms of `uiSchema.items` are both applied when computing defaults (including a `minItems` filler item or a new row added via the array's "Add" button, which uses `uiSchema.additionalItems` instead when it's added past a fixed/tuple `items` schema; an item at a `prefixItems` position uses its `uiSchema.prefixItems` entry); the dynamic `(itemData, index, formContext) => UiSchema` function form can't be resolved before there's item data to call it with, so it's ignored for that purpose (it still works normally for rendering existing items).
+:::note
+
+Because it populates untouched fields too, `ui:emptyValue` can change what validation reports for a field the user never interacted with. A non-empty `emptyValue` (e.g. `''`) can trip a schema constraint the field would otherwise never see — `minLength`, `pattern`, `format`, or an `enum` that doesn't include that value — on an optional field. On a schema-required field, it has the opposite effect: an `emptyValue` present from the first render satisfies `required` even though the user never entered anything, so pair it with a schema constraint (like `minLength`) if an effectively-empty value shouldn't be allowed to pass as complete.
+
+For array items, the plain-object and array (per-tuple-position) forms of `uiSchema.items` are both applied when computing defaults (including a `minItems` filler item or a new row added via the array's "Add" button, which uses `uiSchema.additionalItems` instead when it's added past a fixed/tuple `items` schema; an item at a `prefixItems` position uses its `uiSchema.prefixItems` entry); the dynamic `(itemData, index, formContext) => UiSchema | null | undefined` function form can't be resolved before there's item data to call it with, so it's ignored for that purpose (it still works normally for rendering existing items).
+
+:::
 
 ### enumDisabled
 
 To disable an option, use the `enumDisabled` property in uiSchema.
 A primitive value matches strictly, and an object or array value by deep equality.
+
+A multi-select (an array with `uniqueItems` whose `items` list constants) reads `ui:enumDisabled`, `ui:optgroups` and its other options from `uiSchema.items`, or from the array's own uiSchema without one, though the array's own `ui:enumDisabled` and `ui:optgroups` win over those of `uiSchema.items`. It renders as one widget with no single item, so a function `items` is called with `undefined` as the item data and `0` as the index, not once per item, and the array form's first entry is read. Validation still calls the function with each selected value and its index, so write it to take both.
 
 ```tsx
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
@@ -681,6 +715,8 @@ Options keep their schema order when any of them is read through a discriminator
 A `ui:title` in `uiSchema.anyOf`/`uiSchema.oneOf` still names the option at its position in the schema, wherever the order shows it.
 
 ```tsx
+import { RJSFSchema, UiSchema } from '@rjsf/utils';
+
 const schema: RJSFSchema = {
   type: 'string',
   anyOf: [
@@ -727,7 +763,7 @@ const uiSchema: UiSchema = {
 };
 ```
 
-![](https://i.imgur.com/scJUuZo.png)
+![A Password field with its input masked as dots and the help text "Hint: Make it strong!" below it](./password-widget-help.png)
 
 `ui:help` also accepts a `ReactElement`, which is rendered as-is; for markup in a string, use `ui:enableMarkdownInHelp`.
 
@@ -752,7 +788,7 @@ A `FieldTemplate` is handed the errors on the other terms: its `rawErrors` is `u
 
 ### initialValue
 
-The `ui:initialValue` uiSchema directive pre-fills a field on initial render and after a form reset. It takes priority over `schema.default`, but never overrides form data that has already been provided. This is useful for a field, often hidden, that a particular form wants to fix to a known value without changing the underlying schema:
+The `ui:initialValue` uiSchema directive pre-fills a field on initial render and after a form reset. It takes priority over `schema.default`, but never overrides form data that has already been provided. It takes the place of an object or array `const` on the field or on an ancestor too, on every pass while the field holds a value, so the `const` then fills none of the field's keys or items, not even one the data has lost. This is useful for a field, often hidden, that a particular form wants to fix to a known value without changing the underlying schema:
 
 ```tsx
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
@@ -772,9 +808,13 @@ const uiSchema: UiSchema = {
 };
 ```
 
-> Note: `ui:initialValue` is applied as an ordinary default, the same way `schema.default` is, so it comes back after the field is cleared (`onChange` storing `undefined` re-triggers default computation, which reapplies it) rather than leaving the field genuinely empty. If a field needs to be clearable, pair `ui:initialValue` with a distinct [`ui:emptyValue`](#emptyvalue) rather than relying on it alone.
->
-> The same [array-items caveat as `ui:emptyValue`](#emptyvalue) applies to array items too.
+:::note
+
+`ui:initialValue` is applied as an ordinary default, the same way `schema.default` is, so it comes back after the field is cleared (`onChange` storing `undefined` re-triggers default computation, which reapplies it) rather than leaving the field genuinely empty. If a field needs to be clearable, pair `ui:initialValue` with a distinct [`ui:emptyValue`](#emptyvalue) rather than relying on it alone.
+
+The same [array-items caveat as `ui:emptyValue`](#emptyvalue) applies to array items too.
+
+:::
 
 ### inputType
 
@@ -808,7 +848,9 @@ const uiSchema: UiSchema = {
   },
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 They can also be omitted globally by setting the `label` option to `false` in the `ui:globalOptions` uiSchema directive.
@@ -825,7 +867,9 @@ const uiSchema: UiSchema = {
   },
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 ### optgroups
@@ -874,7 +918,9 @@ const uiSchema: UiSchema = {
   },
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 ### optionValueFormat
@@ -914,7 +960,9 @@ const fieldUiSchema: UiSchema = {
   },
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 ### order
@@ -935,7 +983,9 @@ const uiSchema: UiSchema = {
   'ui:placeholder': 'http://',
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 Fields using `enum` can also use `ui:placeholder`. The value will be used as the text for the empty option in the select widget.
@@ -950,7 +1000,9 @@ const uiSchema: UiSchema = {
   'ui:placeholder': 'Choose an option',
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 ### readonly
@@ -958,7 +1010,11 @@ render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, docum
 The `ui:readonly` uiSchema directive will mark all child widgets from a given field as read-only. This is equivalent to setting the `readOnly` property in the schema.
 On an array item, either one disables the item's move, copy and remove buttons too, see [Disabling specific items](../json-schema/arrays.md#disabling-specific-items).
 
-> Note: If you're wondering about the difference between a `disabled` field and a `readonly` one: Marking a field as read-only will render it greyed out, but its text value will be selectable. Disabling it will prevent its value to be selected at all.
+:::note
+
+If you're wondering about the difference between a `disabled` field and a `readonly` one: Marking a field as read-only will render it greyed out, but its text value will be selectable. Disabling it will prevent its value to be selected at all.
+
+:::
 
 ### required
 
@@ -1021,7 +1077,9 @@ const uiSchema: UiSchema = {
   },
 };
 
-render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} />;
+}
 ```
 
 ### title
@@ -1138,7 +1196,11 @@ const uiSchema: UiSchema = {
 };
 ```
 
-> NOTE: Because the third element in the `schema` does not have an associated element in the `uiSchema`, it will keep its original title.
+:::note
+
+Because the third element in the `schema` does not have an associated element in the `uiSchema`, it will keep its original title.
+
+:::
 
 ### oneOf
 
@@ -1179,7 +1241,11 @@ const uiSchema: UiSchema = {
 };
 ```
 
-> NOTE: Because the third element in the `schema` does not have an associated element in the `uiSchema`, it will keep its original title.
+:::note
+
+As in the [`anyOf`](#anyof) example, the third element keeps its original title.
+
+:::
 
 ## Theme Options
 
@@ -1189,7 +1255,7 @@ const uiSchema: UiSchema = {
 
 ## Type-safe UiSchema
 
-`UiSchema<T>` checks that a nested key names a real field of `T` (see the [v7 upgrade guide](../migration-guides/v7.x%20upgrade%20guide.md#uischemat-checks-field-names-breaking-change)), but by default it does not check the _values_ given to a field's `ui:widget`/`ui:field`/`ui:options` against that field's type - a widget name that doesn't apply to the field it's on (`{ 'ui:widget': 'RangeWidget' }` on a `string` field), or a typo in a `ui:`-prefixed option name (`ui:wigdet`), still only surfaces at runtime, if at all.
+`UiSchema<T>` checks that a nested key names a real field of `T` (see the [v7 upgrade guide](../migration-guides/v7/ui-schema-rejects-field-names-not-in-form-data.md)), but by default it does not check the _values_ given to a field's `ui:widget`/`ui:field`/`ui:options` against that field's type - a widget name that doesn't apply to the field it's on (`{ 'ui:widget': 'RangeWidget' }` on a `string` field), or a typo in a `ui:`-prefixed option name (`ui:wigdet`), still only surfaces at runtime, if at all.
 
 `StrictUiSchema<Checks, T, S, F>` is the opt-in form of `UiSchema` that closes that gap. Pass it a `Checks` union and it narrows `ui:widget`, `ui:field` and `ui:options` (and their `ui:`-prefixed equivalents, e.g. `ui:placeholder`) to only the values valid for each field's form-data type, recursing into nested objects/arrays the same way. `@rjsf/utils` itself has no widgets of its own, so it has no vocabulary to pass - each theme exports its own `Checks` union next to its widgets; `@rjsf/core` exports `CoreUiOptionsChecks`, describing its own built-in widget/field/option vocabulary:
 
@@ -1254,14 +1320,28 @@ const uiSchema: Wrap<UiOptionsCheck<boolean, ToggleThen>> = { active: { 'ui:widg
 `FormProps['uiSchema']` is typed as the open `UiSchema<T, S, F>`, so an inline `uiSchema` object literal passed directly as a JSX prop gets no narrowing at all. A variable declared as `const uiSchema: StrictUiSchema<CoreUiOptionsChecks, FormData> = {...}` doesn't help either: its closed `ui:options` has no index signature, so that declared type isn't assignable to the open `UiSchema` the prop expects. Check the object literal against the closed form with TypeScript's `satisfies` operator instead. `satisfies` validates the expression while leaving the expression's own type in place, so the value still fits the prop, inline or through a `const uiSchema = {...} satisfies StrictUiSchema<CoreUiOptionsChecks, FormData>`, with no cast:
 
 ```tsx
-<Form
-  schema={schema}
-  uiSchema={
-    {
-      // Compile error: RangeWidget is not valid for `bio`, a string field.
-      bio: { 'ui:widget': 'RangeWidget' },
-    } satisfies StrictUiSchema<CoreUiOptionsChecks, FormData>
-  }
-  validator={validator}
-/>
+import Form, { CoreUiOptionsChecks } from '@rjsf/core';
+import { RJSFSchema, StrictUiSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+interface FormData {
+  bio?: string;
+}
+
+const schema: RJSFSchema = { type: 'object', properties: { bio: { type: 'string' } } };
+
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      uiSchema={
+        {
+          // @ts-expect-error: RangeWidget is not valid for `bio`, a string field
+          bio: { 'ui:widget': 'RangeWidget' },
+        } satisfies StrictUiSchema<CoreUiOptionsChecks, FormData>
+      }
+      validator={validator}
+    />
+  );
+}
 ```

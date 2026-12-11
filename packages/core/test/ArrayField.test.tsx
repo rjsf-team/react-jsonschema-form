@@ -1,6 +1,15 @@
 import type { MouseEvent } from 'react';
 import { startTransition, StrictMode, useEffect, useId, useLayoutEffect, useState } from 'react';
+import {
+  englishStringTranslator,
+  fieldLabelId,
+  isPlainObject,
+  noop,
+  toInputValue,
+  TranslatableString,
+} from '@rjsf/utils';
 import type {
+  ArrayFieldItemCollapseTemplateProps,
   ArrayFieldTemplateProps,
   ArrayFieldItemButtonsTemplateProps,
   ArrayFieldItemTemplateProps,
@@ -14,27 +23,22 @@ import type {
   RJSFSchema,
   TitleFieldProps,
   UiSchema,
+  ValidatorType,
   WidgetProps,
   FormValidation,
 } from '@rjsf/utils';
-import {
-  englishStringTranslator,
-  fieldLabelId,
-  isPlainObject,
-  noop,
-  toInputValue,
-  TranslatableString,
-} from '@rjsf/utils';
-import validator from '@rjsf/validator-ajv8';
+import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import { Ajv2019 } from 'ajv/dist/2019.js';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import { flushSync } from 'react-dom';
 
 import ArrayField from '../src/components/fields/ArrayField.tsx';
 import SchemaField from '../src/components/fields/SchemaField.tsx';
 import CoreArrayFieldItemButtonsTemplate from '../src/components/templates/ArrayFieldItemButtonsTemplate.tsx';
+import Form, { ArrayFieldItemCollapseTemplate, withTheme } from '../src/index.ts';
 import type { IChangeEvent } from '../src/index.ts';
-import Form from '../src/index.ts';
 import {
   AcceptingParent,
   createFormComponent,
@@ -716,6 +720,12 @@ describe('ArrayField', () => {
       await user.click(elementOf(node, '.rjsf-array-item-move-down'));
 
       await waitFor(() => expectToHaveBeenCalledWithFormData(onChange, ['bar', 'foo'], 'root'));
+    });
+
+    it('should not provide an add button if items is false, which allows no item', () => {
+      const { node } = createFormComponent({ schema: { type: 'array', items: false }, initialFormData: [] });
+
+      expect(node.querySelector('.rjsf-array-item-add')).toBeNull();
     });
 
     it('should not provide an add button if length equals maxItems', () => {
@@ -1428,6 +1438,747 @@ describe('ArrayField', () => {
     });
   });
 
+  describe('collapsible array items', () => {
+    const schema: RJSFSchema = { type: 'array', items: { type: 'string', minLength: 2 } };
+    const initialFormData = ['Alpha', 'Beta'];
+    const uiSchema = { 'ui:options': { showCollapseButton: true, autoCollapse: true } };
+
+    function ButtonPanel({
+      children,
+      expanded,
+      label,
+      onExpandedChange,
+      rootProps,
+    }: ArrayFieldItemCollapseTemplateProps) {
+      return (
+        <div {...rootProps}>
+          <button type='button' aria-expanded={expanded} onClick={() => onExpandedChange(!expanded)}>
+            {label}
+          </button>
+          <div hidden={!expanded}>{children}</div>
+        </div>
+      );
+    }
+
+    function NativePanel(props: ArrayFieldItemCollapseTemplateProps) {
+      return (
+        <ArrayFieldItemCollapseTemplate {...props}>
+          <div hidden={!props.expanded}>{props.children}</div>
+        </ArrayFieldItemCollapseTemplate>
+      );
+    }
+
+    it('overrides the theme collapse template for just one array', () => {
+      const ThemedForm = withTheme({ templates: { ArrayFieldItemCollapseTemplate: ButtonPanel } });
+      const options = { ...uiSchema['ui:options'], itemLabel: '.' };
+
+      render(
+        <ThemedForm
+          validator={validator}
+          schema={{ type: 'object', properties: { first: schema, second: schema } }}
+          initialFormData={{ first: ['Alpha'], second: ['Beta'] }}
+          uiSchema={{
+            first: { 'ui:options': options },
+            second: { 'ui:options': { ...options, ArrayFieldItemCollapseTemplate } },
+          }}
+        />,
+      );
+
+      expect(screen.getByRole('button', { name: 'Alpha' })).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByText('Beta', { selector: 'summary' })).toBeVisible();
+    });
+
+    it('keeps edited fields mounted and expanded when a custom panel moves', async () => {
+      const { node, onSubmit } = createFormComponent({
+        schema,
+        initialFormData,
+        uiSchema: { 'ui:options': { ...uiSchema['ui:options'], itemLabel: '.' } },
+        templates: { ArrayFieldItemCollapseTemplate: ButtonPanel },
+      });
+      const first = input(node, 'root_0');
+      const toggle = screen.getByRole('button', { name: 'Alpha' });
+
+      await user.click(toggle);
+      await user.type(first, ' edited');
+      await user.click(toggle);
+
+      expect(first).not.toBeVisible();
+      expect(input(node, 'root_0')).toBe(first);
+
+      await user.click(toggle);
+      await user.click(elementOf(node, '.rjsf-array-item-move-down'));
+
+      expect(input(node, 'root_1')).toBe(first);
+      expect(first).toBeVisible();
+      expect(input(node, 'root_0')).not.toBeVisible();
+
+      await submitForm(node, user);
+
+      expectToHaveBeenCalledWithFormData(onSubmit, ['Beta', 'Alpha edited'], true);
+    });
+
+    it('opens a custom panel and focuses the invalid field on submit', async () => {
+      const { node } = createFormComponent({
+        schema,
+        initialFormData: ['Alpha', 'B'],
+        uiSchema: { 'ui:options': { ...uiSchema['ui:options'], itemLabel: '.' } },
+        templates: { ArrayFieldItemCollapseTemplate: ButtonPanel },
+        noHtml5Validate: true,
+        focusOnFirstError: true,
+      });
+
+      const toggle = screen.getByRole('button', { name: 'B' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+      await submitForm(node, user);
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(input(node, 'root_1')).toBeVisible();
+      expect(input(node, 'root_1')).toHaveFocus();
+      expect(screen.getByRole('button', { name: 'Alpha' })).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('focuses the invalid field when an effect validates a form with a custom collapse template', () => {
+      const ref = createFormRef();
+      const onError = vi.fn();
+      const report = vi.spyOn(console, 'error');
+
+      function ValidatesOnMount() {
+        useEffect(() => {
+          handleOf(ref).validateForm();
+        }, []);
+
+        return (
+          <Form
+            ref={ref}
+            schema={schema}
+            validator={validator}
+            initialFormData={['Alpha', 'B']}
+            uiSchema={uiSchema}
+            templates={{ ArrayFieldItemCollapseTemplate: ButtonPanel }}
+            focusOnFirstError
+            onError={onError}
+          />
+        );
+      }
+
+      const { container } = render(<ValidatesOnMount />);
+
+      expect(onError).toHaveBeenCalledOnce();
+      expect(input(container, 'root_0')).not.toBeVisible();
+      const invalid = input(container, 'root_1');
+      expect(invalid).toHaveFocus();
+
+      invalid.blur();
+      act(() => {
+        handleOf(ref).validateForm();
+      });
+
+      expect(invalid).toHaveFocus();
+      expect(onError).toHaveBeenCalledTimes(2);
+      expect(report.mock.calls.flat().join(' ')).not.toContain('flushSync');
+      report.mockRestore();
+    });
+
+    it('preserves focus moved by onError while a custom panel opens', async () => {
+      const { node, container } = createFormComponent({
+        schema,
+        initialFormData: ['Alpha', 'B'],
+        uiSchema,
+        templates: { ArrayFieldItemCollapseTemplate: ButtonPanel },
+        noHtml5Validate: true,
+        focusOnFirstError: true,
+        onError: () => form.focus(),
+      });
+      const form = elementOf(container, 'form', HTMLFormElement);
+      form.tabIndex = -1;
+
+      await submitForm(node, user);
+
+      expect(input(node, 'root_1')).toBeVisible();
+      expect(form).toHaveFocus();
+    });
+
+    it('respects focus moved within a shadow root while a custom panel opens', () => {
+      const ref = createFormRef();
+      const host = document.body.appendChild(document.createElement('div'));
+      const root = host.attachShadow({ mode: 'open' });
+      const container = root.appendChild(document.createElement('div'));
+      const summary = root.appendChild(document.createElement('button'));
+      const trigger = root.appendChild(document.createElement('button'));
+      const { unmount } = render(
+        <Form
+          ref={ref}
+          schema={schema}
+          validator={validator}
+          initialFormData={['B']}
+          uiSchema={uiSchema}
+          templates={{ ArrayFieldItemCollapseTemplate: ButtonPanel }}
+          focusOnFirstError
+          onError={() => summary.focus()}
+        />,
+        { container },
+      );
+
+      trigger.focus();
+      act(() => {
+        handleOf(ref).validateForm();
+      });
+
+      expect(root.activeElement).toBe(summary);
+      expect(input(container, 'root_0')).toBeVisible();
+
+      unmount();
+      host.remove();
+    });
+
+    it('honors the last focus request when two custom panels open together', () => {
+      const ref = createFormRef();
+      const { node } = createFormComponent({
+        ref,
+        schema,
+        initialFormData,
+        uiSchema,
+        templates: { ArrayFieldItemCollapseTemplate: ButtonPanel },
+      });
+
+      act(() => {
+        handleOf(ref).focusOnError({ property: '[1]', stack: '' });
+        handleOf(ref).focusOnError({ property: '[0]', stack: '' });
+      });
+
+      expect(input(node, 'root_0')).toHaveFocus();
+    });
+
+    it('restores the first panel when a named focus candidate in another panel accepts focus', () => {
+      const ref = createFormRef();
+
+      function GroupMember({ id, value }: WidgetProps) {
+        return (
+          <input
+            id={id}
+            name='root_0'
+            defaultValue={String(value)}
+            style={value === 'Alpha' ? { display: 'none' } : {}}
+          />
+        );
+      }
+
+      const { node } = createFormComponent({
+        ref,
+        schema,
+        initialFormData,
+        uiSchema: { ...uiSchema, items: { 'ui:widget': GroupMember } },
+        templates: { ArrayFieldItemCollapseTemplate: ButtonPanel },
+      });
+      const first = input(node, 'root_0');
+      vi.spyOn(first, 'focus').mockImplementation(() => {});
+
+      act(() => handleOf(ref).focusOnError({ property: '[0]', stack: '' }));
+
+      expect(first).not.toBeVisible();
+      expect(input(node, 'root_1')).toHaveFocus();
+      expect(node.querySelector('[aria-expanded]')).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('opens a collapsed panel once when its first focus candidate ignores focus', () => {
+      const ref = createFormRef();
+      const renders: boolean[] = [];
+
+      function Panel(props: ArrayFieldItemCollapseTemplateProps) {
+        useLayoutEffect(() => {
+          renders.push(props.expanded);
+        }, [props.expanded]);
+        return <ButtonPanel {...props} />;
+      }
+
+      function Choice({ id }: WidgetProps) {
+        return (
+          <span id={id}>
+            <button type='button' style={{ display: 'none' }}>
+              Hidden choice
+            </button>
+            <button type='button'>Visible choice</button>
+          </span>
+        );
+      }
+
+      const { node } = createFormComponent({
+        ref,
+        schema,
+        initialFormData: ['Alpha'],
+        uiSchema: { ...uiSchema, items: { 'ui:widget': Choice } },
+        templates: { ArrayFieldItemCollapseTemplate: Panel },
+      });
+      // A CSS-hidden button ignores focus in the browser. jsdom has no layout.
+      vi.spyOn(elementOf(node, 'button[style]', HTMLButtonElement), 'focus').mockImplementation(() => {});
+
+      act(() => handleOf(ref).focusOnError({ property: '[0]', stack: '' }));
+
+      expect(screen.getByRole('button', { name: 'Visible choice' })).toHaveFocus();
+      expect(renders).toEqual([false, true]);
+    });
+
+    it('opens a custom panel for native validation', async () => {
+      const { node, onSubmit } = createFormComponent({
+        schema: {
+          type: 'array',
+          items: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+        },
+        initialFormData: [{ name: 'Alpha' }, {}],
+        uiSchema,
+        templates: { ArrayFieldItemCollapseTemplate: ButtonPanel },
+      });
+
+      const field = input(node, 'root_1_name');
+      expect(field.closest('details')).toBeNull();
+      expect(field).not.toBeVisible();
+
+      await submitForm(node, user);
+
+      expect(field).toBeVisible();
+      expect(input(node, 'root_0_name')).not.toBeVisible();
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it('closes both nested panels again when their field does not take focus', () => {
+      const ref = createFormRef();
+      const { node } = createFormComponent({
+        ref,
+        schema: { type: 'array', items: schema },
+        initialFormData: [['Alpha']],
+        uiSchema: {
+          ...uiSchema,
+          items: {
+            'ui:options': { ...uiSchema['ui:options'], itemLabel: '.', ArrayFieldItemCollapseTemplate: ButtonPanel },
+          },
+        },
+      });
+      const outer = elementOf(node, 'details', HTMLDetailsElement);
+      const toggle = screen.getByText('Alpha', { selector: 'button' });
+      const field = input(node, 'root_0_0');
+
+      const focus = vi.spyOn(field, 'focus').mockImplementation(() => {
+        expect(outer.open).toBe(true);
+        expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        expect(field).toBeVisible();
+      });
+
+      act(() => handleOf(ref).focusOnError({ property: '[0][0]', stack: '' }));
+
+      expect(focus).toHaveBeenCalledOnce();
+      expect(outer.open).toBe(false);
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it.each([
+      ['native', ArrayFieldItemCollapseTemplate],
+      ['custom', ButtonPanel],
+    ] as const)('keeps an invalid %s panel open when its field cannot take focus', async (_, Template) => {
+      const { node } = createFormComponent({
+        schema,
+        initialFormData: ['Alpha', 'B'],
+        uiSchema,
+        templates: { ArrayFieldItemCollapseTemplate: Template },
+        noHtml5Validate: true,
+        focusOnFirstError: true,
+      });
+      const field = input(node, 'root_1');
+      const focus = vi.spyOn(field, 'focus').mockImplementation(() => {});
+
+      await submitForm(node, user);
+
+      expect(focus).toHaveBeenCalledOnce();
+      expect(field).toBeVisible();
+      expect(input(node, 'root_0')).not.toBeVisible();
+    });
+
+    it('restores a panel the user closed after seeing its error when the field cannot take focus', async () => {
+      const { node } = createFormComponent({
+        schema,
+        initialFormData: ['B'],
+        uiSchema: { 'ui:options': { ...uiSchema['ui:options'], itemLabel: '.' } },
+        templates: { ArrayFieldItemCollapseTemplate: ButtonPanel },
+        noHtml5Validate: true,
+        focusOnFirstError: true,
+      });
+      const toggle = screen.getByRole('button', { name: 'B' });
+
+      await submitForm(node, user);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+      await user.click(toggle);
+      const focus = vi.spyOn(input(node, 'root_0'), 'focus').mockImplementation(() => {});
+      await submitForm(node, user);
+
+      expect(focus).toHaveBeenCalledOnce();
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it.each(['form', 'field wrapper'])('leaves a native panel closed when the %s is hidden', (hidden) => {
+      const ref = createFormRef();
+      const { node } = createFormComponent({ ref, schema, initialFormData, uiSchema });
+      const panel = elementOf(node, 'details', HTMLDetailsElement);
+      const open = vi.spyOn(panel, 'open', 'set');
+      const wrapper = hidden === 'form' ? node : elementOf(panel, ':has(> input)');
+      wrapper.setAttribute('hidden', '');
+
+      act(() => handleOf(ref).focusOnError({ property: '[0]', stack: '' }));
+
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('leaves a nested native panel closed when a field wrapper inside it is hidden', () => {
+      const ref = createFormRef();
+      const { node } = createFormComponent({
+        ref,
+        schema: { type: 'array', items: schema },
+        initialFormData: [['Alpha']],
+        uiSchema: {
+          'ui:options': { ...uiSchema['ui:options'], ArrayFieldItemCollapseTemplate: ButtonPanel },
+          items: uiSchema,
+        },
+      });
+      const panel = elementOf(node, 'details', HTMLDetailsElement);
+      const open = vi.spyOn(panel, 'open', 'set');
+      elementOf(panel, ':has(> input)').setAttribute('hidden', '');
+
+      act(() => handleOf(ref).focusOnError({ property: '[0][0]', stack: '' }));
+
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('keeps items visible when only autoCollapse is set', () => {
+      const { node } = createFormComponent({
+        schema,
+        initialFormData,
+        uiSchema: { 'ui:options': { autoCollapse: true } },
+      });
+
+      expect(node.querySelector('summary')).toBeNull();
+      expect(input(node, 'root_0')).toBeVisible();
+    });
+
+    it('starts open when autoCollapse is a string in a JSON uiSchema', () => {
+      const { node } = createFormComponent({
+        schema,
+        initialFormData,
+        uiSchema: JSON.parse('{"ui:options":{"showCollapseButton":true,"autoCollapse":"false"}}'),
+      });
+
+      expect(elementOf(node, 'details', HTMLDetailsElement).open).toBe(true);
+      expect(input(node, 'root_0')).toBeVisible();
+    });
+
+    it('can collapse an expanded item and submit its edited value', async () => {
+      const { node, onSubmit } = createFormComponent({
+        schema,
+        initialFormData,
+        uiSchema: { 'ui:options': { showCollapseButton: true } },
+      });
+      const first = input(node, 'root_0');
+      expect(first).toBeVisible();
+
+      await user.type(first, ' edited');
+      await user.click(elementOf(node, 'summary'));
+
+      expect(first).not.toBeVisible();
+      expect(input(node, 'root_1')).toBeVisible();
+
+      await submitForm(node, user);
+      expectToHaveBeenCalledWithFormData(onSubmit, ['Alpha edited', 'Beta'], true);
+    });
+
+    it('keeps the expanded item open when it moves to another position', async () => {
+      const { node } = createFormComponent({
+        schema,
+        initialFormData,
+        uiSchema: { 'ui:options': { showCollapseButton: true, autoCollapse: true, itemLabel: '.' } },
+      });
+
+      expect(input(node, 'root_0')).not.toBeVisible();
+      expect(input(node, 'root_1')).not.toBeVisible();
+
+      await user.click(screen.getByText('Alpha', { selector: 'summary' }));
+      await user.click(elementOf(node, '.rjsf-array-item-move-down'));
+
+      expect(input(node, 'root_0')).toHaveValue('Beta');
+      expect(input(node, 'root_0')).not.toBeVisible();
+      expect(input(node, 'root_1')).toHaveValue('Alpha');
+      expect(input(node, 'root_1')).toBeVisible();
+    });
+
+    it('labels fixed items even when there are no item buttons', () => {
+      const translateString = vi.fn(englishStringTranslator);
+      const { node } = createFormComponent({
+        schema: { type: 'array', items: [{ type: 'string' }, { type: 'string' }], additionalItems: false },
+        initialFormData,
+        uiSchema: { 'ui:options': { showCollapseButton: true, itemLabel: '.', orderable: false, removable: false } },
+        translateString,
+      });
+
+      expect(Array.from(node.querySelectorAll('summary'), (summary) => summary.textContent)).toEqual(['Alpha', 'Beta']);
+      expect(translateString.mock.calls.map(([key]) => key)).not.toContain(TranslatableString.ItemNameWithNumber);
+    });
+
+    it('opens the invalid item when the form focuses its first error', async () => {
+      const { node, onError } = createFormComponent({
+        schema,
+        initialFormData: ['Alpha', 'B'],
+        uiSchema,
+        noHtml5Validate: true,
+        focusOnFirstError: true,
+      });
+
+      expect(input(node, 'root_1')).not.toBeVisible();
+
+      await submitForm(node, user);
+
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(input(node, 'root_0')).not.toBeVisible();
+      expect(input(node, 'root_1')).toBeVisible();
+      expect(input(node, 'root_1')).toHaveFocus();
+    });
+
+    it('focuses a field when its native disclosure has just closed', () => {
+      const ref = createFormRef();
+      const { node } = createFormComponent({
+        ref,
+        schema,
+        initialFormData,
+        uiSchema: { 'ui:options': { showCollapseButton: true } },
+      });
+      const details = elementOf(node, 'details', HTMLDetailsElement);
+      const field = input(node, 'root_0');
+
+      // Close the item before its queued toggle event reaches React.
+      elementOf(details, 'summary', HTMLElement).click();
+      expect(details.open).toBe(false);
+
+      act(() => handleOf(ref).focusOnError({ property: '[0]', stack: '' }));
+
+      expect(details.open).toBe(true);
+      expect(field).toHaveFocus();
+    });
+
+    it('opens a custom disclosure and its inner panel before focusing the field', () => {
+      const ref = createFormRef();
+      const { node } = createFormComponent({
+        ref,
+        schema,
+        initialFormData,
+        uiSchema,
+        templates: { ArrayFieldItemCollapseTemplate: NativePanel },
+      });
+
+      const field = input(node, 'root_0');
+      expect(field).not.toBeVisible();
+
+      act(() => handleOf(ref).focusOnError({ property: '[0]', stack: '' }));
+
+      expect(field).toBeVisible();
+      expect(field).toHaveFocus();
+    });
+
+    it.each([true, false])(
+      'keeps a just-opened native panel visible when its field accepts focus: %s',
+      (acceptsFocus) => {
+        const ref = createFormRef();
+        const { node } = createFormComponent({
+          ref,
+          schema,
+          initialFormData,
+          uiSchema,
+          templates: { ArrayFieldItemCollapseTemplate: NativePanel },
+        });
+        const field = input(node, 'root_0');
+        const details = elementOf(node, 'details', HTMLDetailsElement);
+        const focus = vi.spyOn(field, 'focus');
+        if (!acceptsFocus) {
+          focus.mockImplementation(() => {});
+        }
+
+        // A synchronous click opens the details before the toggle handler reveals the custom panel.
+        elementOf(details, 'summary', HTMLElement).click();
+        expect(details.open).toBe(true);
+        expect(field).not.toBeVisible();
+
+        act(() => handleOf(ref).focusOnError({ property: '[0]', stack: '' }));
+
+        expect(focus).toHaveBeenCalledOnce();
+        expect(field).toBeVisible();
+        expect(document.activeElement === field).toBe(acceptsFocus);
+      },
+    );
+
+    it.each([false, true])('restores nested disclosures when focus fails with the outer item open: %s', (outerOpen) => {
+      const ref = createFormRef();
+      const { node } = createFormComponent({
+        ref,
+        schema: { type: 'array', items: schema },
+        initialFormData: [['Alpha']],
+        uiSchema: { ...uiSchema, items: uiSchema },
+      });
+      const [outer, inner] = node.querySelectorAll('details');
+      outer.open = outerOpen;
+
+      // jsdom has no layout. A control hidden by CSS would ignore focus() in a browser.
+      const focus = vi.spyOn(input(node, 'root_0_0'), 'focus').mockImplementation(() => {
+        expect(outer.open && inner.open).toBe(true);
+      });
+
+      act(() => handleOf(ref).focusOnError({ property: '[0][0]', stack: '' }));
+
+      expect(focus).toHaveBeenCalledOnce();
+      expect(outer.open).toBe(outerOpen);
+      expect(inner.open).toBe(false);
+    });
+
+    it.each([false, true])('starts an invalid item open only when it shows its errors (hideError: %s)', (hideError) => {
+      const { node } = createFormComponent({
+        schema,
+        initialFormData,
+        extraErrors: { 0: { __errors: ['Check this entry'] } },
+        uiSchema: { ...uiSchema, items: { 'ui:hideError': hideError } },
+      });
+      const [invalid, valid] = node.querySelectorAll('details');
+
+      expect(invalid.open).toBe(!hideError);
+      expect(valid.open).toBe(false);
+    });
+
+    it('uses the position when the translator supplies no item title', () => {
+      const { node } = createFormComponent({
+        schema,
+        initialFormData,
+        uiSchema,
+        translateString: (key, params) =>
+          key === TranslatableString.ArrayItemTitle ? '' : englishStringTranslator(key, params),
+      });
+
+      expect(Array.from(node.querySelectorAll('summary'), (summary) => summary.textContent)).toEqual(['1', '2']);
+    });
+
+    it('does not count a fixed item without buttons when JSON supplies a string for showCollapseButton', () => {
+      const { node } = createFormComponent({
+        schema: { type: 'array', items: [{ type: 'string' }], additionalItems: { type: 'string' } },
+        initialFormData: ['Alpha', 'Alpha'],
+        uiSchema: { 'ui:options': { itemLabel: '.', showCollapseButton: 'true' as unknown as boolean } },
+      });
+
+      expect(node.querySelector('summary')).toBeNull();
+      expect(node.querySelector('.rjsf-array-item-remove')).toHaveAttribute('title', 'Remove Alpha');
+    });
+
+    it('preserves edited form data when the disclosure option changes', async () => {
+      const props = { schema, initialFormData };
+      const { node, rerender } = createFormComponent(props);
+      const original = input(node, 'root_0');
+
+      await user.type(original, ' edited');
+      rerender({ ...props, uiSchema });
+
+      const wrapped = input(node, 'root_0');
+      expect(wrapped).not.toBe(original);
+      expect(wrapped).toHaveValue('Alpha edited');
+
+      rerender(props);
+      expect(input(node, 'root_0')).toHaveValue('Alpha edited');
+    });
+
+    it('shows an item-level error without moving focus and lets the user close the item again', async () => {
+      const itemSchema: RJSFSchema = {
+        type: 'object',
+        properties: { name: { type: 'string' } },
+        additionalProperties: { type: 'string' },
+        minProperties: 2,
+      };
+      const options = { showCollapseButton: true, autoCollapse: true, itemLabel: 'name' };
+      const props = {
+        schema: { type: 'array', items: itemSchema } satisfies RJSFSchema,
+        initialFormData: [{ name: 'Alpha', city: 'Austin' }, { name: 'Beta' }],
+        uiSchema: { 'ui:options': options },
+        noHtml5Validate: true,
+        showErrorList: false as const,
+      };
+      const { node, rerender } = createFormComponent(props);
+      expect(input(node, 'root_1_name')).not.toBeVisible();
+
+      await submitForm(node, user);
+
+      const message = screen.getByText('must NOT have fewer than 2 properties');
+      expect(message).toBeVisible();
+      expect(input(node, 'root_0_name')).not.toBeVisible();
+      expect(elementOf(node, '[type=submit]')).toHaveFocus();
+
+      await user.click(screen.getByText('Beta', { selector: 'summary' }));
+      rerender({ ...props, uiSchema: { 'ui:options': { ...options, copyable: true } } });
+
+      expect(message).toBeInTheDocument();
+      expect(message).not.toBeVisible();
+    });
+
+    it('reveals a required field when native validation prevents submission', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'array',
+          items: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+        },
+        initialFormData: [{ name: 'Alpha' }, {}],
+        uiSchema,
+      });
+
+      expect(input(node, 'root_1_name')).not.toBeVisible();
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalled();
+      expect(input(node, 'root_0_name')).not.toBeVisible();
+      expect(input(node, 'root_1_name')).toBeVisible();
+    });
+
+    it('updates the layout only when native validation opens an item and leaves focus to the browser', () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'array',
+          items: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+        },
+        initialFormData: [{}],
+        uiSchema,
+      });
+      const field = input(node, 'root_0_name');
+      const details = elementOf(node, 'details', HTMLDetailsElement);
+      const summary = elementOf(details, 'summary', HTMLElement);
+      const layout = vi.spyOn(details, 'getBoundingClientRect');
+      // Focus the summary without opening the item before validation.
+      summary.focus();
+
+      act(() => {
+        expect(field.checkValidity()).toBe(false);
+      });
+
+      expect(details.open).toBe(true);
+      expect(layout).toHaveBeenCalledOnce();
+      expect(summary).toHaveFocus();
+
+      expect(field.checkValidity()).toBe(false);
+      expect(layout).toHaveBeenCalledOnce();
+      expect(summary).toHaveFocus();
+    });
+
+    it('keeps a hidden item hidden without adding a disclosure', () => {
+      const { node } = createFormComponent({
+        schema,
+        initialFormData,
+        uiSchema: { ...uiSchema, items: { 'ui:widget': 'hidden' } },
+      });
+
+      expect(node.querySelector('summary')).toBeNull();
+      expect(node.querySelector('input[type=hidden]')).toHaveValue('Alpha');
+    });
+  });
+
   describe('Multiple choices list', () => {
     const schema: RJSFSchema = {
       type: 'array',
@@ -1822,6 +2573,589 @@ describe('ArrayField', () => {
         });
 
         expect(node.querySelectorAll('.rjsf-checkbox-inline')).toHaveLength(3);
+      });
+    });
+
+    describe('labelled by ui:definitions (#6034)', () => {
+      const refs = (...names: string[]) => names.map((name) => ({ $ref: `#/$defs/${name}` }));
+      const $defs: RJSFSchema['$defs'] = {
+        A: { const: 'a' },
+        B: { const: 'b' },
+        C: { const: 'c' },
+        Never: false,
+        Always: true,
+        ToB: { $ref: '#/$defs/B' },
+        BC: { allOf: [{ const: 'b' }, { const: 'c' }] },
+        AOrB: { $ref: '#/$defs/A', const: 'b' },
+        Loop: { $ref: '#/$defs/Loop' },
+        AOrSelf: { anyOf: [{ const: 'a' }, { $ref: '#/$defs/AOrSelf' }] },
+        Lang: { type: 'string', oneOf: refs('A', 'B', 'C') },
+        Abc: { type: 'string', enum: ['a', 'b', 'c'] },
+      };
+      const definitions = {
+        '#/$defs/A': { 'ui:title': 'A-def' },
+        '#/$defs/B': { 'ui:title': 'B-def' },
+        '#/$defs/C': { 'ui:title': 'C-def' },
+        '#/$defs/Lang': { oneOf: [{ 'ui:title': 'A-lang' }] },
+        '#/$defs/Abc': { 'ui:enumNames': ['A-abc', 'B-abc', 'C-abc'] },
+      };
+      const langsOf = (items: RJSFSchema): RJSFSchema => ({
+        type: 'object',
+        $defs,
+        properties: { langs: { type: 'array', uniqueItems: true, items } },
+      });
+      const branched: RJSFSchema = {
+        type: 'string',
+        enum: ['a', 'b', 'x'],
+        if: { const: 'a' },
+        then: { enum: ['a', 'b'] },
+        else: { enum: ['x'] },
+      };
+      const optionLabels = () =>
+        Array.from(screen.getByRole('listbox').querySelectorAll('option'), (option) => option.textContent);
+
+      it.each<[string, RJSFSchema, string[]]>([
+        ['a oneOf', { type: 'string', oneOf: refs('A', 'B', 'C') }, ['A-def', 'B-def', 'C-def']],
+        ['an anyOf', { type: 'string', anyOf: refs('A', 'B', 'C') }, ['A-def', 'B-def', 'C-def']],
+        ['a $ref to a oneOf with an entry of its own', { $ref: '#/$defs/Lang' }, ['A-lang', 'B-def', 'C-def']],
+        ['a $ref to an enum with an entry of its own', { $ref: '#/$defs/Abc' }, ['A-abc', 'B-abc', 'C-abc']],
+      ])('as a multiple select of %s', async (_, items, labels) => {
+        const { onChange } = createFormComponent({
+          schema: langsOf(items),
+          uiSchema: { 'ui:definitions': definitions },
+        });
+        const select = screen.getByRole('listbox');
+
+        expect(Array.from(select.querySelectorAll('option'), (option) => option.textContent)).toEqual(labels);
+        await user.selectOptions(select, labels[labels.length - 1]);
+
+        expectToHaveBeenCalledWithFormData(onChange, { langs: ['c'] }, 'root_langs');
+      });
+      it('as checkboxes', async () => {
+        const { node, onChange } = createFormComponent({
+          schema: langsOf({ type: 'string', oneOf: refs('A', 'B', 'C') }),
+          uiSchema: { 'ui:definitions': definitions, langs: { 'ui:widget': 'checkboxes' } },
+        });
+
+        expect(Array.from(node.querySelectorAll('#root_langs input + span'), (label) => label.textContent)).toEqual([
+          'A-def',
+          'B-def',
+          'C-def',
+        ]);
+        await user.click(screen.getByLabelText('C-def'));
+
+        expectToHaveBeenCalledWithFormData(onChange, { langs: ['c'] }, 'root_langs');
+      });
+
+      // The options name the items' values, so the items uiSchema sets them as a single select of the items reads it,
+      // and the array's own, the nearer one, wins where both do (#6045)
+      it.each<[string, UiSchema, string[]]>([
+        ['their ui:definitions entry', { 'ui:definitions': { '#/$defs/Abc': { 'ui:enumDisabled': ['a'] } } }, ['a']],
+        ['the items uiSchema', { langs: { items: { 'ui:enumDisabled': ['a'] } } }, ['a']],
+        [
+          'the array over the items',
+          { langs: { 'ui:enumDisabled': ['b'], items: { 'ui:enumDisabled': ['a'] } } },
+          ['b'],
+        ],
+        [
+          'the items where the array leaves it undefined',
+          { langs: { 'ui:enumDisabled': undefined, items: { 'ui:enumDisabled': ['a'] } } },
+          ['a'],
+        ],
+        ['an items function', { langs: { items: () => ({ 'ui:enumDisabled': ['a'] }) } }, ['a']],
+        ['the first entry of an items list', { langs: { items: [{ 'ui:enumDisabled': ['a'] }] } }, ['a']],
+        [
+          'the array where an items function returns null',
+          { langs: { 'ui:enumDisabled': ['b'], items: () => null } },
+          ['b'],
+        ],
+      ])('disables the options %s names', (_, uiSchema, disabled) => {
+        createFormComponent({ schema: langsOf({ $ref: '#/$defs/Abc' }), uiSchema });
+        const options = Array.from(screen.getByRole('listbox').querySelectorAll('option'));
+
+        expect(options.filter((option) => option.disabled).map((option) => option.textContent)).toEqual(disabled);
+      });
+      // The array's `ui:enumDisabled` reaches the widget whatever the items uiSchema is, so its labels show the fallback
+      it('labels the options as the array names them where an items function returns null', () => {
+        createFormComponent({
+          schema: langsOf({ $ref: '#/$defs/Abc' }),
+          uiSchema: { langs: { 'ui:enumNames': ['A', 'B', 'C'], items: () => null } },
+        });
+
+        expect(optionLabels()).toEqual(['A', 'B', 'C']);
+      });
+      it.each<[string, UiSchema['items']]>([
+        ['the items uiSchema', { 'ui:enumDisabled': ['a'] }],
+        ['an items function', () => ({ 'ui:enumDisabled': ['a'] })],
+      ])('disables the checkboxes %s names', (_, items) => {
+        createFormComponent({
+          schema: langsOf({ $ref: '#/$defs/Abc' }),
+          uiSchema: { langs: { 'ui:widget': 'checkboxes', items } },
+        });
+
+        expect(screen.getByLabelText('a')).toBeDisabled();
+        expect(screen.getByLabelText('b')).toBeEnabled();
+      });
+      it('calls an items function once, with no item, however often the selection changes', async () => {
+        const items = vi.fn(() => ({ 'ui:enumDisabled': ['a'] }));
+        const formContext = { locale: 'en' };
+        createFormComponent({ schema: langsOf({ $ref: '#/$defs/Abc' }), uiSchema: { langs: { items } }, formContext });
+
+        await user.selectOptions(screen.getByRole('listbox'), ['b', 'c']);
+
+        expect(items.mock.calls).toEqual([[undefined, 0, formContext]]);
+      });
+      it('calls an items function again once the form context changes', () => {
+        const items = (_: unknown, __: number, context: { off: string[] }) => ({ 'ui:enumDisabled': context.off });
+        const props = { schema: langsOf({ $ref: '#/$defs/Abc' }), uiSchema: { langs: { items } } };
+        const { rerender } = createFormComponent({ ...props, formContext: { off: ['a'] } });
+
+        rerender({ ...props, formContext: { off: ['b'] } });
+
+        const disabled = Array.from(screen.getByRole('listbox').querySelectorAll('option:disabled'));
+        expect(disabled.map((option) => option.textContent)).toEqual(['b']);
+      });
+      it('logs an items function that throws with no item, and disables nothing', () => {
+        const consoleErrorStub = vi.spyOn(console, 'error').mockImplementation(noop);
+        createFormComponent({
+          schema: langsOf({ $ref: '#/$defs/Abc' }),
+          uiSchema: { langs: { items: (item: string) => ({ 'ui:enumDisabled': [item.trim()] }) } },
+        });
+
+        expect(consoleErrorStub).toHaveBeenLastCalledWith(
+          'Error executing dynamic uiSchema.items function for langs[0]:',
+          expect.any(Error),
+        );
+        expect(screen.getByRole('listbox').querySelectorAll('option:disabled')).toHaveLength(0);
+        consoleErrorStub.mockRestore();
+      });
+      // Each item is checked against the items schema with its own value, never the array's, so an option is offered
+      // where the items schema resolved for it as the item's value still lists it (#6044)
+      it.each<[string, RJSFSchema, string[]]>([
+        ["an if/then/else on each item's value", branched, ['a', 'x']],
+        [
+          'an if no item can meet',
+          { type: 'string', enum: ['a', 'b'], if: { type: 'array' }, then: { enum: ['a'] } },
+          ['a', 'b'],
+        ],
+        ['a const left undefined', { type: 'string', enum: ['a', 'b'], const: undefined }, ['a', 'b']],
+      ])('offers the options the items schema lists with each as the item, for %s', async (_, items, offered) => {
+        const { onChange } = createFormComponent({ schema: langsOf(items), formData: { langs: ['a'] } });
+        const select = screen.getByRole('listbox');
+
+        expect(optionLabels()).toEqual(offered);
+        await user.selectOptions(select, offered);
+
+        expectToHaveBeenCalledWithFormData(onChange, { langs: offered }, 'root_langs');
+        expect(optionLabels()).toEqual(offered);
+      });
+      it("offers each object constant where an if that {} meets doesn't hold for it (#6055)", () => {
+        createFormComponent({
+          schema: langsOf({
+            type: 'object',
+            enum: [{ k: 1 }, { k: 3 }],
+            if: { properties: { k: { const: 2 } } },
+            then: { enum: [{ k: 1 }] },
+          }),
+          uiSchema: { langs: { items: { 'ui:enumNames': ['One', 'Three'] } } },
+        });
+
+        expect(optionLabels()).toEqual(['One', 'Three']);
+      });
+      it.each<[string, RJSFSchema]>([
+        ['false', { type: 'string', enum: ['a', 'b'], if: { const: 'b' }, then: false }],
+        ['another constant', { type: 'string', enum: ['a', 'b'], if: { const: 'b' }, then: { const: 'a' } }],
+        [
+          'a not of its constant',
+          { type: 'string', enum: ['a', 'b'], if: { const: 'b' }, then: { not: { const: 'b' } } },
+        ],
+        [
+          'a not of an enum holding it',
+          { type: 'string', enum: ['a', 'b'], if: { const: 'b' }, then: { not: { enum: ['b'] } } },
+        ],
+        [
+          'a not of a $ref to its constant',
+          { oneOf: [{ const: 'a' }, { const: 'b' }], if: { const: 'b' }, then: { not: { $ref: '#/$defs/B' } } },
+        ],
+        [
+          'a not of a $ref to a $ref to its constant',
+          { oneOf: [{ const: 'a' }, { const: 'b' }], if: { const: 'b' }, then: { not: { $ref: '#/$defs/ToB' } } },
+        ],
+        [
+          'two nots, one of its constant',
+          {
+            type: 'string',
+            enum: ['a', 'b'],
+            if: { const: 'b' },
+            then: { allOf: [{ not: { const: 'b' } }, { not: { const: 'z' } }] },
+          },
+        ],
+        [
+          'a oneOf narrowing the anyOf',
+          { anyOf: [{ const: 'a' }, { const: 'b' }], if: { const: 'a' }, else: { oneOf: [{ const: 'a' }] } },
+        ],
+        [
+          'a oneOf narrowing the enum',
+          { type: 'string', enum: ['a', 'b'], if: { const: 'a' }, else: { oneOf: [{ const: 'a' }] } },
+        ],
+        [
+          'a oneOf of $refs narrowing the anyOf',
+          { anyOf: refs('A', 'B'), if: { const: 'a' }, else: { oneOf: refs('A') } },
+        ],
+        [
+          'false beside a not of the items own',
+          { type: 'string', enum: ['a', 'b'], not: { const: 'z' }, if: { const: 'b' }, then: false },
+        ],
+        [
+          'a not of its constant beside a not of the items own',
+          { type: 'string', enum: ['a', 'b'], not: { const: 'z' }, if: { const: 'b' }, then: { not: { const: 'b' } } },
+        ],
+        [
+          'a not of its constant in an allOf beside a not of the items own',
+          { type: 'string', enum: ['a', 'b'], not: { const: 'z' }, allOf: [{ not: { const: 'b' } }] },
+        ],
+      ])('offers no option the branch its value takes rejects with %s (#6054)', (_, items) => {
+        createFormComponent({ schema: langsOf(items) });
+
+        expect(optionLabels()).toEqual(['a']);
+      });
+      it.each<[string, RJSFSchema['not'], string[]]>([
+        ['its constant beside a keyword it does not read', { const: 'b', minLength: 2 }, ['a', 'b']],
+        ['an enum holding the value beside another constant', { const: 'b', enum: ['a', 'b'] }, ['a']],
+        ['a $ref to false, which accepts no value', { $ref: '#/$defs/Never' }, ['a', 'b']],
+        ['a $ref beside a constant it does not name', { $ref: '#/$defs/A', const: 'b' }, ['a', 'b']],
+        ['a $ref naming no definition', { $ref: '#/$defs/Missing' }, ['a', 'b']],
+        // The validator applies a definition as written, where `retrieveSchema()` merges it into one `const`
+        ['a $ref to an allOf of two constants, which accepts no value', { $ref: '#/$defs/BC' }, ['a', 'b']],
+        ['a $ref to a $ref beside another constant, which accepts no value', { $ref: '#/$defs/AOrB' }, ['a', 'b']],
+        ['a $ref to true, which accepts every value', { $ref: '#/$defs/Always' }, []],
+        ['a $ref to itself', { $ref: '#/$defs/Loop' }, ['a', 'b']],
+        ['a $ref to an anyOf holding a $ref to itself', { $ref: '#/$defs/AOrSelf' }, ['b']],
+      ])('offers what the validator does under a not of %s', (_, not, offered) => {
+        createFormComponent({ schema: langsOf({ type: 'string', enum: ['a', 'b'], not }) });
+
+        expect(optionLabels()).toEqual(offered);
+      });
+      it.each(['$id', 'id'])(
+        'offers the option a not of a $ref names where a nested %s may give the $ref another base',
+        (keyword) => {
+          createFormComponent({
+            schema: langsOf({
+              [keyword]: 'https://example.com/items',
+              $defs: { B: { const: 'z' } },
+              type: 'string',
+              enum: ['a', 'b'],
+              not: { $ref: '#/$defs/B' },
+            }),
+          });
+
+          expect(optionLabels()).toEqual(['a', 'b']);
+        },
+      );
+      it('offers the option a not of a $ref names where a nested $id may give the $ref another base under a property named enum', () => {
+        createFormComponent({
+          schema: {
+            type: 'object',
+            $defs,
+            properties: {
+              enum: {
+                $id: 'https://example.com/langs',
+                $defs: { B: { const: 'z' } },
+                type: 'array',
+                uniqueItems: true,
+                items: { type: 'string', enum: ['a', 'b'], not: { $ref: '#/$defs/B' } },
+              },
+            },
+          },
+        });
+
+        expect(optionLabels()).toEqual(['a', 'b']);
+      });
+      it('follows a $ref in a not where an $id appears only in a value', () => {
+        createFormComponent({
+          schema: langsOf({ type: 'string', enum: ['a', 'b'], not: { $ref: '#/$defs/B' }, examples: [{ $id: 'x' }] }),
+        });
+
+        expect(optionLabels()).toEqual(['a']);
+      });
+      it('offers the option a not of a percent-encoded $ref names, which the validator decodes', () => {
+        createFormComponent({
+          schema: {
+            ...langsOf({ type: 'string', enum: ['a', 'b'], not: { $ref: '#/$defs/A%20B' } }),
+            $defs: { ...$defs, 'A B': { const: 'a' }, 'A%20B': { const: 'b' } },
+          },
+        });
+
+        expect(optionLabels()).toEqual(['a', 'b']);
+      });
+      it('offers no object option a not of an enum names by an equal object', () => {
+        createFormComponent({ schema: langsOf({ enum: [{ k: 'a' }, { k: 'b' }], not: { enum: [{ k: 'b' }] } }) });
+
+        expect(optionLabels()).toEqual(['{"k":"a"}']);
+      });
+      it('offers the object option neither the items nor its branch names by a not, though merging their consts does', () => {
+        createFormComponent({
+          schema: langsOf({
+            enum: [{ lang: 'en', region: 'US' }, { lang: 'en' }, { lang: 'fr', region: 'US' }],
+            not: { const: { lang: 'en' } },
+            if: { required: ['region'], properties: { region: { const: 'US' } } },
+            then: { not: { const: { region: 'US' } } },
+          }),
+        });
+
+        expect(optionLabels()).toEqual(['{"lang":"en","region":"US"}', '{"lang":"fr","region":"US"}']);
+      });
+      // Neither `not`'s `const` equals an object holding both keys, so the validator accepts every option
+      it('offers every object option where two added nots reject none of them', () => {
+        createFormComponent({
+          schema: langsOf({
+            enum: [{ lang: 'en', region: 'US' }, { lang: 'en' }, { lang: 'fr', region: 'US' }],
+            if: { required: ['region'], properties: { region: { const: 'US' } } },
+            then: { not: { const: { lang: 'en' } } },
+            dependencies: { region: { not: { const: { region: 'US' } } } },
+          }),
+        });
+
+        expect(optionLabels()).toEqual(['{"lang":"en","region":"US"}', '{"lang":"en"}', '{"lang":"fr","region":"US"}']);
+      });
+      // Where the items reach their own `not` through a `$ref` they keep, `retrieveSchema()` joins it with a branch's
+      // as an `anyOf`, so an option either names is left out
+      const required: RJSFSchema['if'] = { required: ['region'], properties: { region: { const: 'US' } } };
+      const sibling: RJSFSchema = { $ref: '#/$defs/Langs', title: 'Languages' };
+      const nested: RJSFSchema['$defs'] = { Other: { $id: 'https://example.com/other' } };
+      it.each<[string, RJSFSchema, RJSFSchema['$defs'], RJSFSchema['if']]>([
+        ['has a sibling, under an if reading the value', sibling, {}, required],
+        ['has a sibling, under an if: {}', sibling, {}, {}],
+        ['has a sibling, under an if: true', sibling, {}, true],
+        [
+          'a nested $id keeps from following, under an if reading the value',
+          { $ref: '#/$defs/Langs' },
+          nested,
+          required,
+        ],
+        ['a nested $id keeps from following, under an if: {}', { $ref: '#/$defs/Langs' }, nested, {}],
+      ])('leaves out the object option the items own not names through a $ref that %s', (_, items, more, ifs) => {
+        const Langs: RJSFSchema = {
+          enum: [{ lang: 'en', region: 'US' }, { lang: 'en' }, { lang: 'fr', region: 'US' }],
+          not: { const: { lang: 'en' } },
+          if: ifs,
+          then: { not: { const: { region: 'US' } } },
+        };
+        createFormComponent({ schema: { ...langsOf(items), $defs: { ...$defs, Langs, ...more } } });
+
+        expect(optionLabels()).toEqual(['{"lang":"en","region":"US"}', '{"lang":"fr","region":"US"}']);
+      });
+      it.each<[string, RJSFSchema, RJSFSchema['$defs']]>([
+        ['has a sibling', { $ref: '#/$defs/NotB', title: 'Languages' }, {}],
+        ['a nested $id keeps from following', { $ref: '#/$defs/NotB' }, nested],
+      ])('leaves out the option the items own not names through a $ref that %s', (_, items, more) => {
+        const NotB: RJSFSchema = { type: 'string', enum: ['a', 'b'], not: { const: 'b' } };
+        createFormComponent({ schema: { ...langsOf(items), $defs: { ...$defs, NotB, ...more } } });
+
+        expect(optionLabels()).toEqual(['a']);
+      });
+      it.each<[string, RJSFSchema]>([
+        ['an if: true', { type: 'string', enum: ['a', 'b'], if: true, then: { not: { const: 'b' } } }],
+        ['an allOf', { type: 'string', enum: ['a', 'b'], allOf: [{ not: { const: 'b' } }] }],
+      ])(
+        'offers no option the not of %s names where the items keep a $ref with a sibling to a definition with no not of its own',
+        (_, NoNot) => {
+          createFormComponent({
+            schema: { ...langsOf({ $ref: '#/$defs/NoNot', title: 'Languages' }), $defs: { ...$defs, NoNot } },
+          });
+
+          expect(optionLabels()).toEqual(['a']);
+        },
+      );
+      it.each<[string, RJSFSchema]>([
+        ['enum', { enum: [{ k: 'x' }, { k: 'y' }] }],
+        ['anyOf', { anyOf: [{ const: { k: 'x' } }, { const: { k: 'y' } }] }],
+      ])('offers the %s options beside a oneOf a discriminator reads its own values from', (_, listed) => {
+        const shape = (k: string): RJSFSchema => ({ type: 'object', properties: { k: { const: k } } });
+        createFormComponent({
+          schema: langsOf({
+            ...listed,
+            discriminator: { propertyName: 'k' },
+            oneOf: [shape('x'), shape('y')],
+          }),
+        });
+
+        expect(optionLabels()).toEqual(['{"k":"x"}', '{"k":"y"}']);
+      });
+      // An option the items don't list for itself stays once it was selected, so it can be cleared, and clearing it moves
+      // no other option into its place under the user's focus
+      it('keeps the option of a selected value the items schema rejects for itself', async () => {
+        const { onChange } = createFormComponent({
+          schema: langsOf(branched),
+          formData: { langs: ['b'] },
+        });
+        const select = screen.getByRole('listbox');
+
+        expect(optionLabels()).toEqual(['a', 'b', 'x']);
+        await user.deselectOptions(select, 'b');
+
+        expectToHaveBeenCalledWithFormData(onChange, { langs: [] }, 'root_langs');
+        expect(optionLabels()).toEqual(['a', 'b', 'x']);
+      });
+      it('picks no other option where the user presses Space again on the one just cleared', async () => {
+        const { onChange } = createFormComponent({
+          schema: langsOf(branched),
+          uiSchema: { langs: { 'ui:widget': 'checkboxes' } },
+          formData: { langs: ['b'] },
+        });
+        screen.getByLabelText('b').focus();
+
+        await user.keyboard(' ');
+
+        expectToHaveBeenCalledWithFormData(onChange, { langs: [] }, 'root_langs');
+        expect(screen.getByLabelText('b')).toHaveFocus();
+
+        await user.keyboard(' ');
+
+        expectToHaveBeenCalledWithFormData(onChange, { langs: ['b'] }, 'root_langs');
+      });
+      it('keeps the option of a value the items schema rejects that arrives after the first render', async () => {
+        const schema = langsOf(branched);
+        const { rerender, onChange } = createFormComponent({ schema, formData: { langs: [] } });
+        expect(optionLabels()).toEqual(['a', 'x']);
+
+        rerender({ schema, formData: { langs: ['b'] } });
+        expect(optionLabels()).toEqual(['a', 'b', 'x']);
+        await user.deselectOptions(screen.getByRole('listbox'), 'b');
+
+        expectToHaveBeenCalledWithFormData(onChange, { langs: [] }, 'root_langs');
+        expect(optionLabels()).toEqual(['a', 'b', 'x']);
+      });
+      it('offers the options a ui:optionsSchemaSelector in the items uiSchema reads', () => {
+        const option = (k: string): RJSFSchema => ({ const: { k }, title: k, properties: { k: { const: k } } });
+        createFormComponent({
+          schema: langsOf({ oneOf: [option('a'), option('b')] }),
+          uiSchema: { langs: { items: { 'ui:optionsSchemaSelector': 'k' } } },
+        });
+
+        expect(optionLabels()).toEqual(['a', 'b']);
+      });
+      it('offers an option whose branch adds an anyOf of no constants under a ui:optionsSchemaSelector', () => {
+        const option = (k: string): RJSFSchema => ({ const: { k }, title: k, properties: { k: { const: k } } });
+        createFormComponent({
+          schema: langsOf({
+            oneOf: [option('a'), option('b')],
+            if: { const: { k: 'a' } },
+            then: { anyOf: [{ minLength: 1 }, { pattern: 'z' }] },
+          }),
+          uiSchema: { langs: { items: { 'ui:optionsSchemaSelector': 'k' } } },
+        });
+
+        expect(optionLabels()).toEqual(['a', 'b']);
+      });
+      describe('of object constants declaring the property a selector names (#6086)', () => {
+        const option = (k: string): RJSFSchema => ({ const: { k }, title: k, properties: { k: { const: k } } });
+        const oneOf = [option('a'), option('b')];
+        const discriminated = { discriminator: { propertyName: 'k' }, oneOf };
+        const cases: [string, RJSFSchema, UiSchema][] = [
+          ['a ui:optionsSchemaSelector', { oneOf }, { 'ui:optionsSchemaSelector': 'k' }],
+          ['a discriminator', discriminated, {}],
+        ];
+
+        it.each(cases)(
+          'stores the constant of the option picked under %s, which is valid',
+          async (_, items, uiSchema) => {
+            const { node, onChange, onSubmit, onError } = createFormComponent({
+              schema: langsOf(items),
+              uiSchema: { langs: { items: uiSchema } },
+            });
+
+            await user.selectOptions(screen.getByRole('listbox'), 'a');
+            expectToHaveBeenCalledWithFormData(onChange, { langs: [{ k: 'a' }] }, 'root_langs');
+            expect(screen.getByRole<HTMLOptionElement>('option', { name: 'a' }).selected).toBe(true);
+
+            await submitForm(node, user);
+            expect(onError).not.toHaveBeenCalled();
+            expectToHaveBeenCalledWithFormData(onSubmit, { langs: [{ k: 'a' }] }, true);
+          },
+        );
+        it.each(cases)('disables the option a ui:enumDisabled names by its constant under %s', (_, items, uiSchema) => {
+          createFormComponent({
+            schema: langsOf(items),
+            uiSchema: { langs: { items: { ...uiSchema, 'ui:enumDisabled': [{ k: 'a' }] } } },
+          });
+
+          expect(screen.getByRole('option', { name: 'a' })).toBeDisabled();
+          expect(screen.getByRole('option', { name: 'b' })).toBeEnabled();
+        });
+        // The option's constant is the item, so the items' `const`, `not` and `false` are checked against it, not against
+        // the value the selector reads
+        it.each<[string, RJSFSchema, string[]]>([
+          ['false', { if: { properties: { k: { const: 'a' } } }, then: false }, ['b']],
+          ['a not of the value the selector reads', { not: { const: 'a' } }, ['a', 'b']],
+          ['a const', { if: { properties: { k: { const: 'a' } } }, then: { const: { k: 'a' } } }, ['a', 'b']],
+        ])(
+          'offers the options the items accept under a ui:optionsSchemaSelector where they hold %s',
+          (_, rule, offered) => {
+            createFormComponent({
+              schema: langsOf({ oneOf, ...rule }),
+              uiSchema: { langs: { items: { 'ui:optionsSchemaSelector': 'k' } } },
+            });
+
+            expect(optionLabels()).toEqual(offered);
+          },
+        );
+        it('offers only the options the items accept under a discriminator', () => {
+          createFormComponent({ schema: langsOf({ ...discriminated, if: { const: { k: 'b' } }, then: false }) });
+
+          expect(optionLabels()).toEqual(['a']);
+        });
+        it.each(cases)(
+          'labels an untitled option declaring the property without pinning it by its constant under %s (#6092)',
+          (_, items, uiSchema) => {
+            const untitled = (k: string): RJSFSchema => ({ const: { k }, properties: { k: { type: 'string' } } });
+            createFormComponent({
+              schema: langsOf({ ...items, oneOf: [untitled('a'), untitled('b')] }),
+              uiSchema: { langs: { items: uiSchema } },
+            });
+
+            expect(optionLabels()).toEqual(['{"k":"a"}', '{"k":"b"}']);
+          },
+        );
+        it.each(cases)('offers the anyOf options beside a oneOf holding true under %s', (_, items, uiSchema) => {
+          createFormComponent({
+            schema: langsOf({ ...items, anyOf: oneOf, oneOf: [true] }),
+            uiSchema: { langs: { items: uiSchema } },
+          });
+
+          expect(optionLabels()).toEqual(['a', 'b']);
+        });
+      });
+      it('offers an option whose branch adds an anyOf that lists no values', () => {
+        createFormComponent({
+          schema: langsOf({
+            type: 'string',
+            oneOf: [{ const: 'a' }, { const: 'b' }],
+            if: { const: 'a' },
+            then: { anyOf: [{ minLength: 1 }, { pattern: 'z' }] },
+          }),
+        });
+
+        expect(optionLabels()).toEqual(['a', 'b']);
+      });
+      it('offers an object option the branch it takes lists as an equal copy', () => {
+        createFormComponent({
+          schema: langsOf({
+            if: { properties: { v: { const: 1 } }, required: ['v'] },
+            then: { enum: [{ v: 2 }, { v: 1 }] },
+            else: { enum: [{ v: 1 }, { v: 3 }] },
+          }),
+        });
+
+        expect(optionLabels()).toEqual(['{"v":1}', '{"v":3}']);
+      });
+      it.each<[string, UiSchema['items']]>([
+        ['the items uiSchema', { 'ui:options': { optgroups: { First: ['a', 'b'] } } }],
+        ['an items function', () => ({ 'ui:options': { optgroups: { First: ['a', 'b'] } } })],
+      ])('groups the options as %s names them', (_, items) => {
+        createFormComponent({ schema: langsOf({ $ref: '#/$defs/Abc' }), uiSchema: { langs: { items } } });
+
+        expect(screen.getByRole('group', { name: 'First' }).querySelectorAll('option')).toHaveLength(2);
       });
     });
 
@@ -2684,6 +4018,133 @@ describe('ArrayField', () => {
     });
   });
 
+  describe('a tuple whose items past it only unevaluatedItems describes (#2241)', () => {
+    const unevaluatedItems: RJSFSchema = { type: 'number', default: 5 };
+    const prefixed: RJSFSchema = { type: 'array', prefixItems: [{ type: 'string' }], unevaluatedItems };
+    const draft07Tuple: RJSFSchema = { type: 'array', items: [{ type: 'string' }], unevaluatedItems };
+    const validator2019 = customizeValidator({ AjvClass: Ajv2019 });
+    const validator2020 = customizeValidator({ AjvClass: Ajv2020 });
+
+    describe.each<[string, RJSFSchema, ValidatorType, string]>([
+      ['prefixItems, with the default draft-07 validator', prefixed, validator, 'items'],
+      ['prefixItems, with a 2020-12 validator', prefixed, validator2020, 'items'],
+      ['a tuple items, with the default draft-07 validator', draft07Tuple, validator, 'additionalItems'],
+      ['a tuple items, with a 2019-09 validator', draft07Tuple, validator2019, 'additionalItems'],
+    ])('past %s', (_, schema, formValidator, uiSchemaKey) => {
+      it('renders them with it, removable where the positions are not, and offers Add', () => {
+        const { node } = createFormComponent({ schema, initialFormData: ['a', 1] }, formValidator);
+
+        expect(node.querySelector('#root_0')).toHaveValue('a');
+        expect(node.querySelector('#root_1')).toHaveAttribute('inputmode', 'decimal');
+        expect(node.querySelector('#root_1')).toHaveValue('1');
+        expect(node.querySelector('#root_0__remove')).toBeNull();
+        expect(node.querySelector('#root_1__remove')).not.toBeNull();
+        expect(node.querySelector('.rjsf-array-item-add')).not.toBeNull();
+      });
+
+      it('adds a row holding its default, read with the uiSchema of the items past the tuple', async () => {
+        const { node, onChange } = createFormComponent(
+          { schema, initialFormData: ['a'], uiSchema: { [uiSchemaKey]: { 'ui:title': 'Extra' } } },
+          formValidator,
+        );
+
+        await user.click(elementOf(node, '#root__add'));
+
+        expect(node.querySelector('#root_1')).toHaveValue('5');
+        expect(node.querySelector('label[for="root_1"]')).toHaveTextContent('Extra');
+        expectToHaveBeenCalledWithFormData(onChange, ['a', 5], 'root');
+      });
+
+      it('keeps them on a submit that omits extra data', async () => {
+        const { node, onSubmit } = createFormComponent(
+          { schema, initialFormData: ['a', 1, 2], omitExtraData: true },
+          formValidator,
+        );
+
+        await submitForm(node, user);
+
+        expectToHaveBeenCalledWithFormData(onSubmit, ['a', 1, 2], true);
+      });
+
+      it('renders no field for them and offers no Add where it is false', () => {
+        const { node } = createFormComponent(
+          { schema: { ...schema, unevaluatedItems: false }, initialFormData: ['a', 1] },
+          formValidator,
+        );
+
+        expect(node.querySelectorAll('input')).toHaveLength(1);
+        expect(node.querySelector('.rjsf-array-item-add')).toBeNull();
+      });
+    });
+
+    it.each<[string, RJSFSchema, ValidatorType]>([
+      ['prefixItems under a 2020-12 validator', prefixed, validator2020],
+      ['a tuple items under a 2019-09 validator', draft07Tuple, validator2019],
+    ])('shows the error of an item past %s on its row', async (_, schema, formValidator) => {
+      const { node } = createFormComponent(
+        { schema, initialFormData: ['a', 'b'], noHtml5Validate: true },
+        formValidator,
+      );
+
+      await submitForm(node, user);
+
+      expect(fieldErrorsById(node)).toEqual({ root_1: ['must be number'] });
+    });
+
+    it('renders the items past the tuple with the items beside it, where the array declares both', () => {
+      const { node } = createFormComponent({
+        schema: { ...prefixed, items: { type: 'boolean' } },
+        initialFormData: ['a', true],
+      });
+
+      expect(node.querySelector('#root_1')).toBeChecked();
+    });
+
+    it('reads it beside the tuple an allOf entry declares', () => {
+      const { node } = createFormComponent({
+        schema: { type: 'array', allOf: [{ prefixItems: [{ type: 'string' }] }], unevaluatedItems },
+        initialFormData: ['a', 1],
+      });
+
+      expect(node.querySelector('#root_1')).toHaveValue('1');
+      expect(node.querySelector('.rjsf-array-item-add')).not.toBeNull();
+    });
+
+    it.each<[string, (tuple: RJSFSchema[]) => RJSFSchema]>([
+      ['prefixItems', (prefixItems) => ({ prefixItems })],
+      ['a tuple items', (items) => ({ items })],
+    ])('renders the items past %s with what the array and its then both declare for them', (_, tuple) => {
+      const { node } = createFormComponent({
+        schema: {
+          definitions: { own: { type: 'number' }, branch: { title: 'Extra' } },
+          type: 'array',
+          ...tuple([{ type: 'string' }]),
+          unevaluatedItems: { $ref: '#/definitions/own' },
+          if: true,
+          then: { unevaluatedItems: { $ref: '#/definitions/branch' } },
+        },
+        initialFormData: ['a', 1],
+      });
+
+      expect(node.querySelector('#root_1')).toHaveAttribute('inputmode', 'decimal');
+      expect(node.querySelector('label[for="root_1"]')).toHaveTextContent('Extra');
+    });
+
+    it('renders the items past the tuple with what every allOf entry declares for them', () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'array',
+          prefixItems: [{ type: 'string' }],
+          allOf: [{ unevaluatedItems: { title: 'Extra' } }, { unevaluatedItems: { type: 'number' } }],
+        },
+        initialFormData: ['a', 1],
+      });
+
+      expect(node.querySelector('#root_1')).toHaveAttribute('inputmode', 'decimal');
+      expect(node.querySelector('label[for="root_1"]')).toHaveTextContent('Extra');
+    });
+  });
+
   describe('Multiple number choices list', () => {
     const schema: RJSFSchema = {
       type: 'array',
@@ -3006,7 +4467,6 @@ describe('ArrayField', () => {
             schema={{ type: 'array', items: { type: 'string' } }}
             uiSchema={{ 'ui:options': { itemLabel: '.', copyable: true } }}
             validator={validator}
-            // oxlint-disable-next-line typescript/no-deprecated -- pins the v6 echo pattern, passing back what onChange reported as `formData`
             formData={data}
             onChange={(event) => apply(() => setData(event.formData))}
           />
@@ -3493,6 +4953,17 @@ describe('ArrayField', () => {
       expect([...node.querySelectorAll('.rjsf-array-item-copy')].map((button) => button.getAttribute('title'))).toEqual(
         ['Copy x (1)', 'Copy x (2)'],
       );
+    });
+
+    it('uses the same shared name for the collapse control and the toolbar of a tuple item', () => {
+      const { node } = createFormComponent({
+        schema: { type: 'array', items: [{ type: 'string' }], additionalItems: { type: 'string' } },
+        initialFormData: ['a', 'a'],
+        uiSchema: { 'ui:options': { itemLabel: '.', showCollapseButton: true, removable: true } },
+      });
+
+      expect([...node.querySelectorAll('summary')].map((summary) => summary.textContent)).toEqual(['a (1)', 'a (2)']);
+      expect(node.querySelector('.rjsf-array-item-remove')).toHaveAttribute('title', 'Remove a (2)');
     });
 
     it('names the additional items of a fixed-items array', () => {
@@ -4997,6 +6468,23 @@ describe('ArrayField', () => {
       expect(highPrioritySelect).toBeInTheDocument();
     });
 
+    it('should render the default UI for an item whose dynamic uiSchema function returns null or undefined', () => {
+      const schema: RJSFSchema = {
+        type: 'array',
+        items: { type: 'object', properties: { name: { type: 'string' } } },
+      };
+      const returns = [null, undefined, { name: { 'ui:widget': 'textarea' } }];
+      const uiSchema: UiSchema = { items: (_, index) => returns[index] };
+      const formData = [{ name: 'a' }, { name: 'b' }, { name: 'c' }];
+
+      const { node } = createFormComponent({ schema, uiSchema, initialFormData: formData });
+
+      const items = node.querySelectorAll('.rjsf-array-item');
+      expect(items[0].querySelector('input[type="text"]')).toHaveValue('a');
+      expect(items[1].querySelector('input[type="text"]')).toHaveValue('b');
+      expect(items[2].querySelector('textarea')).toHaveValue('c');
+    });
+
     it('should handle errors in dynamic uiSchema function gracefully', () => {
       const schema: RJSFSchema = {
         type: 'array',
@@ -5103,7 +6591,7 @@ describe('ArrayField', () => {
       const uiSchema: UiSchema<{ name?: string; visible?: boolean }[]> = {
         items: (itemData) => {
           // Return empty uiSchema for items where visible is false
-          if (!itemData.visible) {
+          if (!itemData?.visible) {
             return {};
           }
           return {
@@ -6000,7 +7488,6 @@ describe('ArrayField', () => {
           <Form
             schema={schema}
             validator={validator}
-            // oxlint-disable-next-line typescript/no-deprecated -- pins the v6 echo pattern, passing back what onChange reported as `formData`
             formData={data}
             templates={{ ArrayFieldItemTemplate: ExposedArrayKeyItemTemplate }}
             onChange={(event) => {

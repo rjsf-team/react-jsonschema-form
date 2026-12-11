@@ -1,5 +1,6 @@
 import { allowsAdditionalProperties, readsAbsentAsAllowed } from './additionalPropertiesUtils.ts';
 import canExpand from './canExpand.ts';
+import createFieldTitleLookup from './createFieldTitleLookup.ts';
 import deepEquals from './deepEquals.ts';
 import logOnce from './logOnce.ts';
 import replaceEqualDeep from './replaceEqualDeep.ts';
@@ -58,6 +59,13 @@ class SchemaUtils<
    * its own rather than evicting the plain one.
    */
   private readonly lastRetrievedSchemas = new WeakMap<object, Map<string, S>>();
+  /** The result handed out for each schema `retrieveSchema()` resolved to. A field whose data moves between the
+   * branches of a condition resolves to one of the schemas `retrieveSchema()` keeps per field (`KEPT_VIEWS`), each
+   * its own object, so the result for one seen before is handed back as it is rather than compared again with the last
+   * result, which is the other branch's. Data deciding the field more ways than that gets a schema built anew, which is
+   * compared again
+   */
+  private readonly seenResults = new WeakMap<S, S>();
 
   /** Constructs the `SchemaUtils` instance with the given `context` and `rootSchema` stored as instance variables
    *
@@ -192,7 +200,8 @@ class SchemaUtils<
   }
 
   /** Finds the option of `schema['any/oneOf']` a field renders for `formData`: with a discriminator, the option whose
-   * `properties[discriminator].default` or `.const` matches the `formData[discriminator]` value, and with none, the option
+   * `properties[discriminator].default` or `.const` matches the `formData[discriminator]` value, or whose `.enum` holds
+   * it, the one `getClosestMatchingOption()` picks for the data among several holding it, and with none, the option
    * `getClosestMatchingOption()` picks for the data.
    *
    * @param schema - The schema element in which to search for the selected oneOf option
@@ -213,7 +222,8 @@ class SchemaUtils<
    * @param [formData] - The current formData, if any, onto which to provide any missing defaults
    * @param [includeUndefinedValues=false] - Optional flag, if true, cause undefined values to be added as defaults.
    *          If "excludeObjectChildren", pass `includeUndefinedValues` as false when computing defaults for any nested
-   *          object properties.
+   *          object properties. A key an object `const` doesn't name is left out even so, since the `const` rejects the
+   *          object listing it as undefined.
    * @param initialDefaultsGenerated - Indicates whether or not initial defaults have been generated
    * @param [uiSchema] - Optional uiSchema, used to apply `ui:emptyValue` and `ui:initialValue` as defaults
    * @param [uiSchemaDefinitions] - Optional `ui:definitions`, applied at every `$ref`-resolved node the same way
@@ -292,6 +302,9 @@ class SchemaUtils<
    * @param [selectedOption] - The index of the currently selected option, defaulted to -1 if not specified
    * @param [discriminatorField] - The optional name of the field within the options object whose value is used to
    *          determine which option is selected
+   * @param [offeredBy] - The schema of the field offering the options, as written where it offers them, which says
+   *          whether an option takes the data's extra keys an absent keyword takes (see `getClosestMatchingOption()`); it
+   *          has no effect on the options `retrieveSchema()` hands out, so pass copies of a retrieved field's options
    * @returns - The index of the option that is the closest match to the `formData` or the `selectedOption` if no match
    */
   getClosestMatchingOption(
@@ -299,6 +312,7 @@ class SchemaUtils<
     options: S[],
     selectedOption?: number,
     discriminatorField?: string,
+    offeredBy?: S,
   ): number {
     return getClosestMatchingOption<T, S, F>(
       this.context,
@@ -307,6 +321,7 @@ class SchemaUtils<
       options,
       selectedOption,
       discriminatorField,
+      offeredBy,
     );
   }
 
@@ -401,23 +416,38 @@ class SchemaUtils<
     const cacheKey = schema !== null && typeof schema === 'object' ? schema : undefined;
     const slot = `${Boolean(resolveAnyOfOrOneOfRefs)}|${selectedOption}`;
     const results = cacheKey && this.lastRetrievedSchemas.get(cacheKey);
-    const result = replaceEqualDeep(
-      results?.get(slot),
-      retrieveSchema<T, S, F>(
-        this.context,
-        schema,
-        this.rootSchema,
-        rawFormData,
-        resolveAnyOfOrOneOfRefs,
-        selectedOption,
-      ),
+    const retrieved = retrieveSchema<T, S, F>(
+      this.context,
+      schema,
+      this.rootSchema,
+      rawFormData,
+      resolveAnyOfOrOneOfRefs,
+      selectedOption,
     );
+    let result = this.seenResults.get(retrieved);
+    if (!result) {
+      result = replaceEqualDeep(results?.get(slot), retrieved);
+      this.seenResults.set(retrieved, result);
+    }
     if (results) {
       results.set(slot, result);
     } else if (cacheKey) {
       this.lastRetrievedSchemas.set(cacheKey, new Map([[slot, result]]));
     }
     return result;
+  }
+
+  /** Returns a function returning the title the form labels the field at a data path with, see
+   * `createFieldTitleLookup()`
+   *
+   * @param [formData] - The data the form shows, which picks the branches and options the form renders
+   * @param [uiSchema] - The form's uiSchema
+   * @param [formContext] - The form's `formContext`, passed to the function form of `uiSchema.items`
+   * @param [fieldState] - The option each field shows
+   * @returns - A function returning the title of the field at a data path
+   */
+  getFieldTitleLookup(formData?: T, uiSchema?: UiSchema<T, S, F>, formContext?: F, fieldState?: FormFieldState<S>) {
+    return createFieldTitleLookup<T, S, F>(this.context, this.rootSchema, formData, uiSchema, formContext, fieldState);
   }
 
   /** Returns an `ErrorSchema` holding a required error for every field marked `ui:required: true` (via
@@ -452,17 +482,19 @@ class SchemaUtils<
   }
 
   /** Sanitize the `data` associated with the `oldSchema` so it is considered appropriate for the `newSchema`. If the
-   * new schema does not contain any properties, then `undefined` is returned to clear all the form data. Due to the
+   * new schema does not contain any properties, then `undefined` is returned to clear an object. Due to the
    * nature of schemas, this sanitization happens recursively for nested objects of data. Also, any properties in the
-   * old schemas that are non-existent in the new schema, or that it declares with another type, are removed from the
-   * data at every level, as is a property whose value the new schema rejects. A property the data holds as `undefined`
-   * stays so where both schemas constrain it alike, and is otherwise removed unless a value replaces it.
+   * old schemas that are non-existent in the new schema, or that hold a value the `type` it changes them to can't hold
+   * or a string the date or time `format` it changes them to can't show, are removed from the data at every level, as is
+   * a property whose value the new schema rejects. A property the data holds as `undefined` stays so where both schemas
+   * constrain it alike, and is otherwise removed unless a value replaces it. Scalar `data` is returned as it is where the
+   * new schema holds it and, for a string, a new date or time `format` can show it.
    *
    * @param [newSchema] - The new schema for which the data is being sanitized
    * @param [oldSchema] - The old schema from which the data originated
    * @param [data={}] - The form data associated with the schema, defaulting to an empty object when undefined
    * @returns - The new form data, without the fields uniquely associated with the old schema. Will return `undefined`
-   *      if the new schema is not an object containing properties, or where its object or array `const` rejects the
+   *      if the new schema holds none of the data, or where its object or array `const` rejects the
    *      data, and a copy of that `const` where the data holds the old schema's
    */
   sanitizeDataForNewSchema(newSchema?: S, oldSchema?: S, data?: unknown): T {

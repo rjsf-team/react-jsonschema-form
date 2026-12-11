@@ -15,7 +15,7 @@ import {
   SCHEMA_KEY,
 } from '../../constants.ts';
 import isObject, { isSchemaObject } from '../../isObject.ts';
-import { DECLARED_ABOVE_KEY, JOINED_SCHEMAS_KEY } from '../../schemaMarkers.ts';
+import { DECLARED_ABOVE_KEY, JOINED_SCHEMAS_KEY, REF_PAIR_KEY } from '../../schemaMarkers.ts';
 import { isSubschemaKeyword, keywordShape, normalizeUri, resolveUri } from '../../schemaUri.ts';
 import type { RJSFSchema, StrictRJSFSchema } from '../../types.ts';
 import { schemaFrom } from './schemaFrom.ts';
@@ -93,8 +93,8 @@ export interface SchemaGraph<S extends StrictRJSFSchema = RJSFSchema> {
   readonly root: NodeId;
   /** The graph this one extends with a schema from outside the root, for a graph `adoptSchema()` returned */
   readonly base?: SchemaGraph<S>;
-  /** Whether the root is draft 2019-09 or 2020-12, under which `$anchor` names a location, an `$id` beside a `$ref`
-   * starts a resource, and `$defs` holds definitions
+  /** Whether the root declares draft 2019-09 or 2020-12, under which an `$id` beside a `$ref` starts a resource and
+   * `$defs` holds definitions
    */
   readonly laterDialect: boolean;
   /** How many nodes the graph holds: every id from 0 below it names one */
@@ -114,6 +114,10 @@ export interface SchemaGraph<S extends StrictRJSFSchema = RJSFSchema> {
    * parsed from it
    */
   byObject(raw: object, outerBase?: string): NodeId | undefined;
+  /** Whether the root graph reached the object node `id` in two or more places, as a root holding one object twice
+   * does; a graph extending it answers only for the schemas it parsed itself
+   */
+  isShared(id: NodeId): boolean;
   /** Returns the node `raw` parsed to, parsing a schema from outside the root into a graph that extends this one with
    * it, once per content and base. A call root such as the `{ allOf: [property, ...patterns] }` a caller builds, or an
    * option spread over its parent, is such a schema: its `$ref`s resolve against the root like any other, or against
@@ -276,11 +280,17 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
   readonly root: NodeId;
   readonly base?: Graph<S>;
   readonly laterDialect: boolean;
+  /** Whether `$anchor` names a location: under the drafts that define it, and under a root declaring no `$schema`,
+   * whose draft is the validator's to pick and which every validator reads the keyword under. A root declaring any
+   * other `$schema`, as draft-07, reads it as no keyword
+   */
+  private readonly readsAnchors: boolean;
   private readonly rootBase: string;
   private readonly offset: number;
   private readonly own: SchemaNode<S>[] = [];
   /** The nodes parsed from each object, in the order they were: one per base URI it was reached under */
   private readonly objects = new WeakMap<object, ObjectNode<S>[]>();
+  private readonly shared = new Set<NodeId>();
   /** The nodes parsed from data, which a `$ref` reached through a keyword holding no subschemas */
   private readonly dataNodes = new Set<NodeId>();
   private readonly pointers = new Map<string, NodeId>();
@@ -298,6 +308,7 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
     // A `$schema` ending in an empty fragment names the same dialect as one without it
     const dialect = stringKeyword(rawRoot, SCHEMA_KEY)?.replace(/#$/, '');
     this.laterDialect = dialect === JSON_SCHEMA_DRAFT_2020_12 || dialect === JSON_SCHEMA_DRAFT_2019_09;
+    this.readsAnchors = dialect === undefined || this.laterDialect;
     const rootId = stringKeyword(rawRoot, ID_KEY);
     this.rootBase = rootId === undefined ? '' : resolveUri('', rootId);
     this.offset = base === undefined ? 0 : base.offset + base.own.length;
@@ -325,6 +336,10 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
 
   byObject(raw: object, outerBase?: string): NodeId | undefined {
     return (outerBase === undefined ? undefined : this.knownObject(raw, outerBase))?.id ?? this.knownObject(raw)?.id;
+  }
+
+  isShared(id: NodeId): boolean {
+    return this.shared.has(id);
   }
 
   child(id: NodeId, keyword: string, key?: string): NodeId | undefined {
@@ -496,7 +511,9 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
     if (nodes === undefined) {
       this.objects.set(node.raw, [node]);
     } else {
+      // Reached again under another base, the object is held in two places as much as one reached under the same base
       nodes.push(node);
+      nodes.forEach(({ id }) => this.shared.add(id));
     }
   }
 
@@ -508,6 +525,7 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
     if (known !== undefined) {
       if (!this.pointers.has(pointer)) {
         this.pointers.set(pointer, known.id);
+        this.shared.add(known.id);
       }
       return known;
     }
@@ -548,7 +566,7 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
   }
 
   private register(node: ObjectNode<S>, startsResource: boolean): void {
-    const anchor = this.laterDialect ? stringKeyword(node.raw, '$anchor') : undefined;
+    const anchor = this.readsAnchors ? stringKeyword(node.raw, '$anchor') : undefined;
     if (!startsResource && anchor === undefined) {
       return;
     }
@@ -805,6 +823,7 @@ const MARKERS: readonly symbol[] = [
   PINNED_TYPE_FLAG,
   DECLARED_ABOVE_KEY,
   JOINED_SCHEMAS_KEY,
+  REF_PAIR_KEY,
 ];
 
 /** The key of a primitive in a `contentKey()`, apart from a string, which is quoted there to set it apart from these;

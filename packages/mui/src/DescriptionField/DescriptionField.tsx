@@ -1,6 +1,7 @@
-import type { TypographyProps } from '@mui/material/Typography';
 import Typography from '@mui/material/Typography';
+import type { TypographyProps } from '@mui/material/Typography';
 import { RichDescription } from '@rjsf/core';
+import { getUiOptions } from '@rjsf/utils';
 import type {
   DescriptionFieldProps,
   FormContextType,
@@ -8,7 +9,6 @@ import type {
   RJSFSchema,
   StrictRJSFSchema,
 } from '@rjsf/utils';
-import { getUiOptions } from '@rjsf/utils';
 
 import { computeSxProps, getMuiProps } from '../util.ts';
 

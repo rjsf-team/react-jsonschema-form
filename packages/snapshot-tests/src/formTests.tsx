@@ -1,8 +1,8 @@
 import type { ComponentType } from 'react';
 import type { FormProps } from '@rjsf/core';
 import MarkdownTemplate from '@rjsf/core/markdown';
-import type { RJSFSchema, ErrorSchema, GenericObjectType, UiSchema, DefaultFormStateBehavior } from '@rjsf/utils';
 import { bracketNameGenerator, dotNotationNameGenerator } from '@rjsf/utils';
+import type { RJSFSchema, ErrorSchema, GenericObjectType, UiSchema, DefaultFormStateBehavior } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { render, screen } from '@testing-library/react';
 

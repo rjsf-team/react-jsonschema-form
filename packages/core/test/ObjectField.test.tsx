@@ -1,4 +1,14 @@
 import { useState } from 'react';
+import {
+  englishStringTranslator,
+  fieldLabelId,
+  isObject,
+  isPlainObject,
+  noop,
+  ROOT_FIELD_PATH,
+  TranslatableString,
+  UI_GLOBAL_OPTIONS_KEY,
+} from '@rjsf/utils';
 import type {
   EnumValue,
   RJSFSchema,
@@ -16,16 +26,6 @@ import type {
   PartPlacement,
   Registry,
   UiSchema,
-} from '@rjsf/utils';
-import {
-  englishStringTranslator,
-  fieldLabelId,
-  isObject,
-  isPlainObject,
-  noop,
-  ROOT_FIELD_PATH,
-  TranslatableString,
-  UI_GLOBAL_OPTIONS_KEY,
 } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { act, render, screen, waitFor } from '@testing-library/react';
@@ -1565,6 +1565,21 @@ describe('ObjectField', () => {
       expect(elementOf(node, '#root_b')).toHaveFocus();
     });
 
+    it('keeps a remounted array item collapsed when restoring focus after a rename', async () => {
+      const { node } = createFormComponent({
+        schema: { type: 'object', additionalProperties: { type: 'array', items: { type: 'string' } } },
+        uiSchema: { additionalProperties: { 'ui:options': { showCollapseButton: true, autoCollapse: true } } },
+        templates: { ObjectFieldTemplate: RowsKeyedByName },
+        initialFormData: { a: ['one'] },
+      });
+
+      await renameKey(node, 'a', 'b');
+
+      const item = elementOf(node, 'details', HTMLDetailsElement);
+      expect(item.open).toBe(false);
+      expect(elementOf(item, 'summary')).toHaveFocus();
+    });
+
     // The template draws no element carrying the object's id, so only its key input and its fields' controls are found
     it.each<[string, RJSFSchema, string]>([
       ['an input', { type: 'object', properties: { inner: { type: 'string' } } }, '#root_b_inner'],
@@ -2710,6 +2725,42 @@ describe('ObjectField', () => {
 
       expectToHaveBeenCalledWithFormData(onChange, { count: 0, newKey: undefined }, 'root');
       expect(node.querySelector('#root_count')).toHaveValue('0');
+    });
+
+    it('should seed from the uiSchema entry of the written option the shown option of a rebuilt list was built from (#5930)', async () => {
+      // The object shows B×C, at 2 of the list its allOf rebuilds, which reads the entry of B, at 1 of its own list.
+      // The entry arrives after mount, since one there at mount would have filled the declared property in already
+      const schema: RJSFSchema = {
+        type: 'object',
+        additionalProperties: { type: 'string' },
+        oneOf: [
+          { properties: { a: { type: 'string' }, c: { type: 'string' } } },
+          { properties: { bb: { type: 'string' }, bz: { type: 'string' } } },
+        ],
+        allOf: [{ oneOf: [{ properties: { c: { type: 'string' } } }, { properties: { d: { type: 'string' } } }] }],
+      };
+      const formData = { bb: 'y', c: 'z' };
+      const { node, onChange, rerender } = createFormComponent({
+        schema,
+        uiSchema: { additionalProperties: { 'ui:initialValue': 'AP' } },
+        initialFormData: formData,
+      });
+      rerender({
+        schema,
+        uiSchema: {
+          additionalProperties: { 'ui:initialValue': 'AP' },
+          oneOf: [{}, { bz: { 'ui:initialValue': 'from B' } }],
+        },
+        initialFormData: formData,
+      });
+
+      await user.click(node.querySelector('.rjsf-object-property-expand')!);
+      const keyInput = elementOf(node, '#root_newKey__key');
+      await user.clear(keyInput);
+      await user.type(keyInput, 'bz');
+      await user.tab();
+
+      expectToHaveBeenCalledWithFormData(onChange, { bb: 'y', c: 'z', bz: 'from B', newKey: undefined }, 'root');
     });
 
     it('should seed from the uiSchema entry of a declared name whose schema equals the additionalProperties one', async () => {
@@ -3924,6 +3975,21 @@ describe('ObjectField', () => {
         expectToHaveBeenCalledWithFormData(onChange, { newKey: expected }, 'root');
       },
     );
+    it('should add the constant of the first enabled option of a select of object constants under a discriminator (#6086)', async () => {
+      const option = (k: string): RJSFSchema => ({ const: { k }, title: k, properties: { k: { const: k } } });
+      const { onChange } = createFormComponent({
+        schema: {
+          ...schema,
+          additionalProperties: { discriminator: { propertyName: 'k' }, oneOf: [option('a'), option('b')] },
+        },
+        uiSchema: { additionalProperties: { 'ui:enumDisabled': [{ k: 'a' }] } },
+        initialFormData: {},
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Add Item' }));
+
+      expectToHaveBeenCalledWithFormData(onChange, { newKey: { k: 'b' } }, 'root');
+    });
 
     // The select widgets read a `ui:enumDisabled` that isn't a list as disabling nothing, so the seed does too
     it('should add the first option of a select whose ui:enumDisabled is not a list', async () => {
@@ -4886,6 +4952,103 @@ describe('ObjectField', () => {
       const { node } = createFormComponent({ schema, additionalPropertiesWhenAbsent: 'allow' });
 
       expect(addButtonOf(node)).toBeNull();
+    });
+
+    it.each<[string, RJSFSchema['additionalProperties']]>([
+      ['true', true],
+      ['{}', {}],
+    ])(
+      'offers the add button and renders the extra keys of an object whose additionalProperties is %s beside an allOf (#5886)',
+      (_, additionalProperties) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          additionalProperties,
+          allOf: [{ properties: { a: { type: 'string' } } }],
+        };
+        const { node } = createFormComponent({ schema, initialFormData: { a: 'x', extra: 'y' } });
+
+        expect(addButtonOf(node)).not.toBeNull();
+        expect(node.querySelector('#root_extra')).toHaveValue('y');
+      },
+    );
+
+    it.each<[string, RJSFSchema['additionalProperties']]>([
+      ['true', true],
+      ['{}', {}],
+    ])(
+      'offers the add button and renders the extra keys of a property whose additionalProperties is %s in an option an allOf holding options of its own merges with (#5958)',
+      (_, additionalProperties) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          oneOf: [{ properties: { p: { type: 'object', additionalProperties } } }],
+          allOf: [{ oneOf: [{ properties: { p: { properties: { a: { type: 'string' } } } } }] }],
+        };
+        const { node } = createFormComponent({ schema, initialFormData: { p: { a: 'x', extra: 'y' } } });
+
+        expect(addButtonOf(node)).not.toBeNull();
+        expect(node.querySelector('#root_p_extra')).toHaveValue('y');
+      },
+    );
+
+    it.each<[string, (subschema: RJSFSchema) => RJSFSchema]>([
+      ['a pattern property', (subschema) => ({ patternProperties: { '^p': subschema } })],
+      ['an additional property', (subschema) => ({ additionalProperties: subschema })],
+    ])(
+      'offers the add button and renders the extra keys of %s whose additionalProperties: true an allOf merges with another declaration of it (#5958)',
+      (_, holding) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          allOf: [
+            holding({ type: 'object', additionalProperties: true }),
+            holding({ properties: { a: { type: 'string' } } }),
+          ],
+        };
+        const { node } = createFormComponent({ schema, initialFormData: { p: { a: 'x', extra: 'y' } } });
+
+        expect(node.querySelectorAll('.rjsf-object-property-expand')).toHaveLength(2);
+        expect(node.querySelector('#root_p_extra')).toHaveValue('y');
+      },
+    );
+
+    it("leaves out of a merged option the property the other option's unevaluatedProperties: false rejects (#5958)", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        oneOf: [{ properties: { b: { type: 'number' } }, additionalProperties: true }],
+        allOf: [{ oneOf: [{ properties: { c: { type: 'string' } }, unevaluatedProperties: false }] }],
+      };
+      const { node } = createFormComponent({ schema });
+
+      expect(node.querySelector('#root_c')).not.toBeNull();
+      expect(node.querySelector('#root_b')).toBeNull();
+    });
+
+    it("renders the properties an allOf entry's unevaluatedProperties: false rejects only where the keyword sits beside the allOf (#5958)", () => {
+      const own: RJSFSchema = { type: 'object', properties: { own: { type: 'string' } } };
+      const a: RJSFSchema = { properties: { a: { type: 'string' } } };
+      const ids = (schema: RJSFSchema) =>
+        [...createFormComponent({ schema }).node.querySelectorAll('input')].map((input) => input.id);
+
+      expect(ids({ ...own, allOf: [{ ...a, unevaluatedProperties: false }] })).toEqual(['root_a']);
+      expect(ids({ ...own, allOf: [{ oneOf: [a], unevaluatedProperties: false }] })).toEqual(['root_a']);
+      expect(ids({ ...own, unevaluatedProperties: false, allOf: [a] })).toEqual(['root_own', 'root_a']);
+    });
+
+    it("renders the property an if declares beside the entry's unevaluatedProperties: false, and not one nothing in the entry declares (#5958)", () => {
+      const string: RJSFSchema = { type: 'string' };
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { kind: string, own: string },
+        allOf: [
+          {
+            if: { properties: { kind: { const: 'a' } }, required: ['kind'] },
+            then: { properties: { x: string } },
+            unevaluatedProperties: false,
+          },
+        ],
+      };
+      const { node } = createFormComponent({ schema, initialFormData: { kind: 'a' } });
+
+      expect([...node.querySelectorAll('input')].map((input) => input.id)).toEqual(['root_kind', 'root_x']);
     });
 
     it('offers the add button once the setting changes to allow', () => {

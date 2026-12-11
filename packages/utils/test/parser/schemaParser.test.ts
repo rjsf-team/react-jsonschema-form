@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '../../src/index.ts';
 import { getValidationSchemas, ID_KEY, noop, resetLogOnce, schemaKey } from '../../src/index.ts';
+import type { RJSFSchema } from '../../src/index.ts';
 import {
   PROPERTY_DEPENDENCIES,
   RECURSIVE_REF,
@@ -147,16 +147,30 @@ describe('getValidationSchemas()', () => {
     expect(Object.values(getValidationSchemas(rootSchema))).toContainEqual(expect.objectContaining({ $ref: pointer }));
   });
 
-  it('lists each if by pointer, whether or not it has an else (#5453)', () => {
+  it('lists each if and each branch by pointer, whether or not it has an else (#5453)', () => {
     const schema: RJSFSchema = {
       type: 'object',
       properties: { a: { type: 'string' }, nested: { if: { required: ['b'] }, then: { required: ['c'] } } },
       if: { properties: { a: { const: 'x' } }, required: ['a'] },
       then: { properties: { extra: { type: 'string' } } },
     };
-    expect(listed(schema)).toEqual([schema, { $ref: '#/if' }, { $ref: '#/properties/nested/if' }]);
+    expect(listed(schema)).toEqual([
+      schema,
+      { $ref: '#/if' },
+      { $ref: '#/then' },
+      { $ref: '#/properties/nested/if' },
+      { $ref: '#/properties/nested/then' },
+    ]);
   });
-  it('lists each if of a schema whose allOf, dependencies and condition multiply into 8192 forms once, without warning', () => {
+  it('lists no then or else without an if beside it, which applies to no value (#5916)', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { nested: { then: { title: 'n' }, else: { title: 'm' } } },
+      then: { title: 'x' },
+    };
+    expect(listed(schema)).toEqual([schema]);
+  });
+  it('lists each if and branch of a schema whose allOf, dependencies and condition multiply into 8192 forms once, without warning', () => {
     resetLogOnce();
     const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(noop);
     const oneSided = (key: string): RJSFSchema => ({
@@ -174,10 +188,11 @@ describe('getValidationSchemas()', () => {
       };
     };
     // 256 dependency paths, 16 allOf forms and 2 for the condition would give 8192 forms, but the graph lists a
-    // pointer to each `if` rather than the forms their combinations resolve to, so there is no limit to pass
-    const conditions = ['#/if', '#/allOf/0/if', '#/allOf/1/if', '#/allOf/2/if', '#/allOf/3/if'].map(($ref) => ({
-      $ref,
-    }));
+    // pointer to each `if` and branch rather than the forms their combinations resolve to, so there is no limit to pass
+    const conditions = ['#', '#/allOf/0', '#/allOf/1', '#/allOf/2', '#/allOf/3'].flatMap((at) => [
+      { $ref: `${at}/if` },
+      { $ref: `${at}/then` },
+    ]);
     expect(listed(schemaWith(8))).toEqual([schemaWith(8), ...conditions]);
     expect(listed(schemaWith(2))).toEqual([schemaWith(2), ...conditions]);
     expect(consoleWarnSpy).not.toHaveBeenCalled();
@@ -216,11 +231,6 @@ describe('getValidationSchemas()', () => {
       { $ref: '#/properties/v/oneOf/0' },
       { type: 'object', properties: { a: { $ref: '#/properties/v/oneOf/0/properties/a' } } },
       { $ref: '#/properties/v/oneOf/1' },
-      {
-        type: 'object',
-        properties: { b: { $ref: '#/properties/v/oneOf/1/properties/b' } },
-        additionalProperties: true,
-      },
     ]);
   });
 
@@ -239,7 +249,7 @@ describe('getValidationSchemas()', () => {
     };
     const rootSchema: RJSFSchema = { type: 'object', properties: { v: { oneOf: [option, strict] } } };
     // Scoring reads an option where it sits rather than the copy retrieved with the data's keys stubbed into it, so
-    // one scored form serves whatever keys the data holds, and the strict option gets one plain and one relaxed
+    // one scored form serves whatever keys the data holds
     const name = { $ref: '#/properties/v/oneOf/1/properties/name' };
     expect(listed(rootSchema)).toEqual([
       rootSchema,
@@ -251,7 +261,6 @@ describe('getValidationSchemas()', () => {
       },
       { $ref: '#/properties/v/oneOf/1' },
       { type: 'object', properties: { name }, additionalProperties: false },
-      { type: 'object', properties: { name }, additionalProperties: true },
     ]);
   });
   it('lists an option with no names of its own by pointer alone, which it is scored by whatever its keys hold', () => {
@@ -304,7 +313,7 @@ describe('getValidationSchemas()', () => {
     expect(kinds).toEqual([{ $ref: '#/definitions/S/oneOf/0/properties/kind' }]);
   });
 
-  it("lists the condition each option of a dependency's oneOf is matched on", () => {
+  it("lists the declaration each option of a dependency's oneOf is matched on by the dependency's value", () => {
     const schema: RJSFSchema = {
       definitions: { refOption: { properties: { pet: { const: 'cat' } } } },
       properties: { pet: { type: 'string' } },
@@ -314,11 +323,40 @@ describe('getValidationSchemas()', () => {
     };
     expect(listed(schema)).toEqual(
       expect.arrayContaining([
-        { type: 'object', properties: { pet: { $ref: '#/dependencies/pet/oneOf/0/properties/pet' } } },
-        { type: 'object', properties: { pet: { $ref: '#/definitions/refOption/properties/pet' } } },
+        { $ref: '#/dependencies/pet/oneOf/0/properties/pet' },
+        { $ref: '#/definitions/refOption/properties/pet' },
       ]),
     );
   });
+
+  it("lists the condition each option of a dependentSchemas entry's oneOf is matched on, where the entry sits (#2241)", () => {
+    const schema: RJSFSchema = {
+      definitions: { refOption: { properties: { pet: { const: 'cat' } } } },
+      properties: { pet: { type: 'string' } },
+      dependentSchemas: {
+        pet: { oneOf: [{ properties: { pet: { const: 'dog' } } }, { $ref: '#/definitions/refOption' }] },
+      },
+    };
+    expect(listed(schema)).toEqual(
+      expect.arrayContaining([
+        { $ref: '#/dependentSchemas/pet/oneOf/0/properties/pet' },
+        { $ref: '#/definitions/refOption/properties/pet' },
+      ]),
+    );
+  });
+
+  it.each(['dependencies', 'dependentSchemas'] as const)(
+    'lists the condition of a %s entry that is a $ref to the oneOf, below a property holding nothing else to list',
+    (keyword) => {
+      const schema: RJSFSchema = {
+        definitions: { pets: { oneOf: [{ properties: { pet: { const: 'dog' } } }] } },
+        properties: {
+          owner: { properties: { pet: { type: 'string' } }, [keyword]: { pet: { $ref: '#/definitions/pets' } } },
+        },
+      };
+      expect(listed(schema)).toContainEqual({ $ref: '#/definitions/pets/oneOf/0/properties/pet' });
+    },
+  );
 
   it('percent-encodes a pointer token a URI fragment cannot hold as it stands', () => {
     const schema: RJSFSchema = { properties: { 'a b/c%': { if: { type: 'string' } } } };

@@ -2,8 +2,8 @@ import { arrayTests } from '@rjsf/snapshot-tests';
 import validator from '@rjsf/validator-ajv8';
 import { render } from '@testing-library/react';
 
-import type { UiSchema as AntdUiSchema } from '../src/index.ts';
 import Form from '../src/index.ts';
+import type { UiSchema as AntdUiSchema } from '../src/index.ts';
 
 arrayTests(Form);
 

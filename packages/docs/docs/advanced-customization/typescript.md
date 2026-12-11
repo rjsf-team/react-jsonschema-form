@@ -10,7 +10,10 @@ The [types and functions](../api-reference/utility-functions.md) exported by `@r
 Every other library in the `@rjsf/*` ecosystem use these same generics in their functions and React component definitions.
 For instance, in the `@rjsf/core` library the definitions of the `Form` component and the `withTheme()` and `generateTheme()` functions are as follows:
 
-```ts
+```ts skip-check
+import { FormProps, ThemeProps } from '@rjsf/core';
+import { FormContextType, RJSFSchema, Registry, StrictRJSFSchema, ThemePresentation } from '@rjsf/utils';
+
 export default function Form<
   T = unknown,
   S extends StrictRJSFSchema = RJSFSchema,
@@ -39,7 +42,7 @@ export function generateTheme<
 The defaults describe the general case, where RJSF cannot know the shape of your data: the schema decides it at runtime.
 Because `T` defaults to `unknown` rather than `any`, code that reads `formData` without naming its type has to narrow it first.
 Providing custom types for these generics is the way to avoid that, and is useful whenever the caller is working with typed `formData`, `schema` or `formContext` props.
-`Form` infers `T` from the `initialFormData` prop (or its deprecated alias `formData`) when one is passed, so naming it is only needed when there is no seed to infer from.
+`Form` infers `T` from the `initialFormData` or the `formData` prop when one is passed, so naming it is only needed when there is no data to infer from.
 The validator has no `T`: `ValidatorType<S, F>` puts the form data type on `validateFormData<T>()`, so one validator serves every form.
 
 ## Overriding generics
@@ -71,13 +74,15 @@ const formData: FormData = {};
 
 const validator = customizeValidator();
 
-render(<Form<FormData> schema={schema} validator={validator} initialFormData={formData} />, document.getElementById('app'));
+export default function App() {
+  return <Form<FormData> schema={schema} validator={validator} initialFormData={formData} />;
+}
 ```
 
 ### S
 
 The generic `S` is used to represent the type of the `schema` property passed into `Form`.
-It has to extend `StrictRJSFSchema`, the `JSONSchema7` of `@types/json-schema`, and defaults to `RJSFSchema`, which is the same type.
+It has to extend `StrictRJSFSchema`, an interface that extends the `JSONSchema7` of `@types/json-schema` and adds nothing to it, and defaults to `RJSFSchema`, which is the same type.
 A type of your own that extends it can declare a keyword on the root schema, and you can override this generic with it as follows:
 
 ```tsx
@@ -103,7 +108,9 @@ const schema: MySchema = {
 
 const validator = customizeValidator<MySchema>();
 
-render(<Form<FormData, MySchema> schema={schema} validator={validator} />, document.getElementById('app'));
+export default function App() {
+  return <Form<FormData, MySchema> schema={schema} validator={validator} />;
+}
 ```
 
 A subschema is still a `JSONSchema7Definition`, so a keyword declared this way type-checks on the root alone; to declare one at every depth, see [Keywords of your own](#keywords-of-your-own).
@@ -113,10 +120,10 @@ Type the schema as `RJSFSchema` and the data with `T` instead.
 
 #### Keywords of your own
 
-`RJSFSchema` is the `JSONSchema7` of `@types/json-schema`, which `@rjsf/utils` augments with the later-draft, OpenAPI and Ajv keywords RJSF or its validators read.
+`RJSFSchema` is an interface extending the `JSONSchema7` of `@types/json-schema`, which `@rjsf/utils` augments with the later-draft, OpenAPI and Ajv keywords RJSF or its validators read.
 Declare a keyword RJSF doesn't read the same way, so that it type-checks at every depth of a schema:
 
-```ts
+```ts skip-check
 import type { RJSFSchema } from '@rjsf/utils';
 
 declare module 'json-schema' {
@@ -178,10 +185,9 @@ const formContext: FormContext = {
 
 const validator = customizeValidator<RJSFSchema, FormContext>();
 
-render(
-  <Form<any, RJSFSchema, FormContext> schema={schema} validator={validator} formContext={formContext} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form<any, RJSFSchema, FormContext> schema={schema} validator={validator} formContext={formContext} />;
+}
 ```
 
 ## Overriding generics in core
@@ -221,7 +227,7 @@ const ThemedForm = withTheme<FormData, MySchema, FormContext>(theme);
 
 const validator = customizeValidator<MySchema, FormContext>();
 
-const Demo = () => <ThemedForm schema={schema} uiSchema={uiSchema} validator={validator} />;
+const Demo = () => <ThemedForm schema={schema} validator={validator} />;
 ```
 
 ## Overriding generics in other themes
@@ -236,10 +242,12 @@ If you are doing something like the following to create a new theme based on `@r
 
 ```tsx
 import React from 'react';
-import type { SlotComponent, WidgetProps } from '@rjsf/utils';
+import type { RJSFSchema, SlotComponent, WidgetProps } from '@rjsf/utils';
 import { type ThemeProps, withTheme } from '@rjsf/core';
 import validator from '@rjsf/validator-ajv8';
 import { type MuiBaseInputTemplateProps, Templates, Theme } from '@rjsf/mui';
+
+const schema: RJSFSchema = { type: 'string' };
 
 // `BaseInputTemplateProps` doesn't declare `TextField`'s `size`, which `MuiBaseInputTemplateProps` does
 const OldBaseInputTemplate: SlotComponent<MuiBaseInputTemplateProps> = Templates.BaseInputTemplate;
@@ -259,7 +267,7 @@ const myTheme: ThemeProps = {
 
 const ThemedForm = withTheme(myTheme);
 
-const Demo = () => <ThemedForm schema={schema} uiSchema={uiSchema} validator={validator} />;
+const Demo = () => <ThemedForm schema={schema} validator={validator} />;
 ```
 
 Then you would use the new `generateTheme()` and `generateForm()` functions as follows:
@@ -316,7 +324,11 @@ const validator = customizeValidator<MySchema, FormContext>();
 // You could also do since they are effectively the same:
 // const ThemedForm = generateForm<FormData, MySchema, FormContext>(myTheme);
 
-const Demo = () => <ThemedForm schema={schema} uiSchema={uiSchema} validator={validator} />;
+const Demo = () => <ThemedForm schema={schema} validator={validator} />;
 ```
 
-> NOTE: The same approach works for extending `widgets` and `fields` as well.
+:::note
+
+The same approach works for extending `widgets` and `fields` as well.
+
+:::

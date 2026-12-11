@@ -1,5 +1,8 @@
+import { createSchemaUtils, isValidOption, noop } from '../../src/index.ts';
 import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
-import { createSchemaUtils, getFirstMatchingOption, noop } from '../../src/index.ts';
+import { getFirstMatchingOption } from '../../src/schema/index.ts';
+import { REQUIRED_ONLY_PAIR_FORM_DATA, SCHEMA_REQUIRED_ONLY_PAIR } from '../testUtils/parsedSchemaData.ts';
+import { check } from './graph/miniValidator.ts';
 import type { TestValidatorType } from './types.ts';
 
 /** Returns a validator that records every schema it is asked to validate and fails all of them. What the augmentation
@@ -7,12 +10,12 @@ import type { TestValidatorType } from './types.ts';
  * records it rather than from whichever one this suite is running against, and failing every option is what makes
  * scoring reach them all.
  */
-function recordingValidator() {
+function recordingValidator(answer = false) {
   const validated: RJSFSchema[] = [];
   const validator: ValidatorType = {
     isValid: (schema: RJSFSchema) => {
       validated.push(schema);
-      return false;
+      return answer;
     },
     rawValidation: () => ({}),
     validateFormData: () => ({ errors: [], errorSchema: {} }),
@@ -63,6 +66,137 @@ export default function getFirstMatchingOptionTest(testValidator: TestValidatorT
       const root: RJSFSchema = { oneOf: options };
       expect(getFirstMatchingOption({ validator }, { id: 'a' }, options, root)).toEqual(0);
       expect(validated).toEqual([{ $ref: '#/oneOf/0' }, { $ref: '#/oneOf/1' }]);
+    });
+    // A merged option has no place in the root, so no precompiled function; each option it was built from has one (#5979)
+    it('scores an option a merge of lists built by the options it was built from, a boolean one included', () => {
+      const { validated, validator } = recordingValidator();
+      const root: RJSFSchema = {
+        type: 'object',
+        discriminator: { propertyName: 'kind' },
+        oneOf: [{ properties: { kind: { const: 'a' } } }, true],
+        if: true,
+        then: { oneOf: [{ properties: { x: { type: 'string' } } }] },
+      };
+      const formData = { kind: 'b', x: 'xx' };
+      const { oneOf = [] } = createSchemaUtils({ validator: testValidator }, root).retrieveSchema(root, formData);
+      expect(oneOf).toHaveLength(2);
+      getFirstMatchingOption({ validator }, formData, oneOf as RJSFSchema[], root, 'kind');
+      expect(validated).toEqual([{ $ref: '#/oneOf/0/properties/kind' }, { $ref: '#/then/oneOf/0' }]);
+    });
+    // The merged option loosens a `required` where an option it was built from declares `properties`, so data that has
+    // yet to fill in the key matches it, as it does where it is scored merged (#5979)
+    it('matches an option merged with one stating only a required to data that has yet to fill the key in', () => {
+      testValidator.setReturnValues({ isValid: (schema, data, root) => check(schema, data, root) });
+      try {
+        const schemaUtils = createSchemaUtils({ validator: testValidator }, SCHEMA_REQUIRED_ONLY_PAIR);
+        const p = SCHEMA_REQUIRED_ONLY_PAIR.properties?.p as RJSFSchema;
+        const { oneOf = [] } = schemaUtils.retrieveSchema(p, REQUIRED_ONLY_PAIR_FORM_DATA);
+        expect(schemaUtils.getFirstMatchingOption(REQUIRED_ONLY_PAIR_FORM_DATA, oneOf as RJSFSchema[])).toBe(2);
+      } finally {
+        testValidator.reset?.();
+      }
+    });
+    describe('isValidOption()', () => {
+      const root: RJSFSchema = {
+        type: 'object',
+        discriminator: { propertyName: 'kind' },
+        oneOf: [{ properties: { kind: { const: 'a' } }, required: ['kind'] }, true],
+        if: true,
+        then: { oneOf: [{ properties: { x: { type: 'string' } } }] },
+      };
+      it.each<[string, boolean, RJSFSchema]>([
+        ['validated', false, { $ref: '#/oneOf/0' }],
+        ['scored', true, { properties: { kind: { $ref: '#/oneOf/0/properties/kind' } } }],
+      ])('checks an option as written as it is %s', (_, scoring, target) => {
+        const { validated, validator } = recordingValidator(true);
+        const option = root.oneOf?.[0] as RJSFSchema;
+        expect(isValidOption(validator, option, {}, root, scoring)).toBe(true);
+        expect(validated).toEqual([target]);
+      });
+      // A merged option has no place in the root, so a precompiled validator holds no function for it
+      it('checks an option a merge of lists built against each option it was built from, a true one by itself', () => {
+        const { validated, validator } = recordingValidator(true);
+        const { oneOf = [] } = createSchemaUtils({ validator: testValidator }, root).retrieveSchema(root, {});
+        expect(isValidOption(validator, oneOf[1] as RJSFSchema, {}, root)).toBe(true);
+        expect(validated).toEqual([{ $ref: '#/then/oneOf/0' }]);
+        validated.length = 0;
+        expect(isValidOption(validator, oneOf[0] as RJSFSchema, {}, root, true)).toBe(true);
+        expect(validated).toEqual([
+          { properties: { kind: { $ref: '#/oneOf/0/properties/kind' } } },
+          { $ref: '#/then/oneOf/0' },
+        ]);
+      });
+      it("scores a merged option's sources stating only a required with it loosened, as getFirstMatchingOption() does", () => {
+        testValidator.setReturnValues({ isValid: (schema, data, root) => check(schema, data, root) });
+        try {
+          const schemaUtils = createSchemaUtils({ validator: testValidator }, SCHEMA_REQUIRED_ONLY_PAIR);
+          const p = SCHEMA_REQUIRED_ONLY_PAIR.properties?.p as RJSFSchema;
+          const { oneOf = [] } = schemaUtils.retrieveSchema(p, REQUIRED_ONLY_PAIR_FORM_DATA);
+          const companyE = oneOf[2] as RJSFSchema;
+          expect(
+            isValidOption(testValidator, companyE, REQUIRED_ONLY_PAIR_FORM_DATA, SCHEMA_REQUIRED_ONLY_PAIR, true),
+          ).toBe(true);
+        } finally {
+          testValidator.reset?.();
+        }
+      });
+      it('checks an option a closer closed against the option it stands for', () => {
+        const { validated, validator } = recordingValidator(false);
+        const closing: RJSFSchema = {
+          type: 'object',
+          oneOf: [{ properties: { b: { type: 'string' } } }, { properties: { c: { type: 'string' } } }],
+          allOf: [{ properties: { b: {} }, unevaluatedProperties: false }],
+        };
+        const { oneOf = [] } = createSchemaUtils({ validator: testValidator }, closing).retrieveSchema(closing, {});
+        expect(oneOf[1]).toEqual({});
+        expect(isValidOption(validator, oneOf[1] as RJSFSchema, {}, closing)).toBe(false);
+        expect(validated).toEqual([{ $ref: '#/oneOf/1' }]);
+      });
+    });
+    it('scores an option of a list both options of a merged pair hold by the options it was built from', () => {
+      const { validated, validator } = recordingValidator();
+      const atLeastOne = (...keys: string[]): RJSFSchema => ({
+        properties: Object.fromEntries(keys.map((key) => [key, { type: 'string' }])),
+        anyOf: keys.map((key) => ({ required: [key] })),
+      });
+      const root: RJSFSchema = {
+        type: 'object',
+        oneOf: [atLeastOne('a1', 'a2')],
+        if: true,
+        then: { oneOf: [atLeastOne('x')] },
+      };
+      const formData = { a2: 'q', x: 'q' };
+      const { oneOf = [] } = createSchemaUtils({ validator: testValidator }, root).retrieveSchema(root, formData);
+      const { anyOf = [] } = oneOf[0] as RJSFSchema;
+      expect(anyOf).toHaveLength(2);
+      getFirstMatchingOption({ validator }, formData, anyOf as RJSFSchema[], root);
+      // Each option fails at its first source, the field's own
+      expect(validated).toEqual([{ $ref: '#/oneOf/0/anyOf/0' }, { $ref: '#/oneOf/0/anyOf/1' }]);
+    });
+    it('matches a merged pair a closer left no key of by the keys its options declare', () => {
+      const string: RJSFSchema = { type: 'string' };
+      const root: RJSFSchema = {
+        type: 'object',
+        anyOf: [
+          { title: 'B', properties: { b: string } },
+          { title: 'C', properties: { c: string } },
+        ],
+        allOf: [{ properties: { c: {}, z: {} }, unevaluatedProperties: false }],
+        if: true,
+        then: {
+          anyOf: [
+            { title: 'Z', properties: { z: string } },
+            { title: 'W', properties: { w: string } },
+          ],
+        },
+      };
+      const { anyOf = [] } = createSchemaUtils({ validator: testValidator }, root).retrieveSchema(root, {});
+      // B, W
+      expect(anyOf[1]).toEqual({ title: 'W' });
+      const options = anyOf as RJSFSchema[];
+      expect(getFirstMatchingOption({ validator: testValidator }, { c: 'x' }, options, root)).toBe(2);
+      expect(getFirstMatchingOption({ validator: testValidator }, { other: 'x' }, options, root)).toBe(0);
+      expect(getFirstMatchingOption({ validator: testValidator }, { w: 'x' }, options, root)).toBe(1);
     });
     it('scores an option without a key the data holds as no match, without asking the validator', () => {
       const { validated, validator } = recordingValidator();

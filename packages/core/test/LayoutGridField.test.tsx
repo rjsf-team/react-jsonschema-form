@@ -1,5 +1,24 @@
 import type { ChangeEvent, ComponentType, FocusEvent, ReactElement } from 'react';
 import { forwardRef, memo } from 'react';
+import {
+  DEFAULT_ID_PREFIX,
+  ErrorSchemaBuilder,
+  getUiOptions,
+  LOOKUP_MAP_NAME,
+  ONE_OF_KEY,
+  PROPERTIES_KEY,
+  toFieldPath,
+  fieldPathToId,
+  fieldPathToList,
+  ROOT_FIELD_PATH,
+  UI_FIELD_KEY,
+  UI_GLOBAL_OPTIONS_KEY,
+  getByPath,
+  hasByPath,
+  toPath,
+  UI_OPTIONS_KEY,
+  createSchemaUtils,
+} from '@rjsf/utils';
 import type {
   ErrorSchema,
   FieldPath,
@@ -11,31 +30,11 @@ import type {
   RJSFSchema,
   UiSchema,
 } from '@rjsf/utils';
-import {
-  DEFAULT_ID_PREFIX,
-  ErrorSchemaBuilder,
-  getUiOptions,
-  LOOKUP_MAP_NAME,
-  ONE_OF_KEY,
-  PROPERTIES_KEY,
-  retrieveSchema,
-  toFieldPath,
-  fieldPathToId,
-  fieldPathToList,
-  ROOT_FIELD_PATH,
-  UI_FIELD_KEY,
-  UI_GLOBAL_OPTIONS_KEY,
-  getByPath,
-  hasByPath,
-  toPath,
-  UI_OPTIONS_KEY,
-} from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { MockInstance } from 'vitest';
 
-import type { LayoutGridFieldProps } from '../src/components/fields/LayoutGridField.tsx';
 import LayoutGridField, {
   computeArraySchemasIfPresent,
   computeFieldUiSchema,
@@ -48,6 +47,7 @@ import LayoutGridField, {
   LAYOUT_GRID_OPTION,
   Operators,
 } from '../src/components/fields/LayoutGridField.tsx';
+import type { LayoutGridFieldProps } from '../src/components/fields/LayoutGridField.tsx';
 import { getTestRegistry } from '../src/testing.ts';
 import { SAMPLE_SCHEMA, sampleUISchema, SIMPLE_ONEOF, SIMPLE_ONEOF_OPTIONS } from './testData/layoutData.ts';
 import { createFormComponent, setupConsoleErrorSuppression, setupConsoleWarnSuppression } from './testUtils.tsx';
@@ -1377,10 +1377,8 @@ describe('LayoutGridField', () => {
     });
     test('returns schema, isRequired: true, isReadonly: undefined, options: undefined, and fieldPath when simple schema is used', () => {
       const path = 'ranges';
-      const schema = retrieveSchema(
-        { validator },
+      const schema = createSchemaUtils({ validator }, SAMPLE_SCHEMA).retrieveSchema(
         getByPath<RJSFSchema>(SAMPLE_SCHEMA, [PROPERTIES_KEY, path]),
-        SAMPLE_SCHEMA,
         {},
       );
       expect(getSchemaDetailsForField(sampleSchemaRegistry, path, SAMPLE_SCHEMA, {}, FIELD_PATH)).toEqual({

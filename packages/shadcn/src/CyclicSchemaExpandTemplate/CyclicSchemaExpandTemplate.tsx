@@ -1,5 +1,5 @@
-import type { CyclicSchemaExpandProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { expandButtonId, TranslatableString } from '@rjsf/utils';
+import type { CyclicSchemaExpandProps, FormContextType, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import { AlertCircle } from 'lucide-react';
 
 import { Alert, AlertDescription } from '../components/ui/alert.tsx';

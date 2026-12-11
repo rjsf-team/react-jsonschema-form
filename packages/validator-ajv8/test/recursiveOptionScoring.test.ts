@@ -10,14 +10,8 @@
  * carrying an `$id`, which a precompiled validator has to have compiled.
  */
 
+import { getByPath, isPlainObject, createSchemaUtils } from '@rjsf/utils';
 import type { RJSFSchema } from '@rjsf/utils';
-import {
-  getByPath,
-  getClosestMatchingOption,
-  getFirstMatchingOption,
-  isPlainObject,
-  retrieveSchema,
-} from '@rjsf/utils';
 import { Ajv2019 } from 'ajv/dist/2019.js';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 
@@ -43,13 +37,13 @@ describe('scoring an option that references itself', () => {
     ['a child nested two deep', { child: { child: {} } }],
     ['a child alongside a filled-in key', { label: 'x', child: {} }],
   ])('matches the recursive option for %s', (_case, formData) => {
-    expect(getFirstMatchingOption({ validator }, formData, OPTIONS, SCHEMA)).toBe(1);
+    expect(createSchemaUtils({ validator }, SCHEMA).getFirstMatchingOption(formData, OPTIONS)).toBe(1);
   });
 
   it('still declines an option when the data holds none of the keys it declares', () => {
     // The assertion has to keep applying at the top level: `{}` holds nothing either option declares, so there is no
     // match to make and the first option is the documented fallback
-    expect(getFirstMatchingOption({ validator }, {}, OPTIONS, SCHEMA)).toBe(0);
+    expect(createSchemaUtils({ validator }, SCHEMA).getFirstMatchingOption({}, OPTIONS)).toBe(0);
   });
 
   it('compiles and matches an option describing a map, which declares no keys to assert', () => {
@@ -66,7 +60,7 @@ describe('scoring an option that references itself', () => {
     const spy = vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
       warnings.push(String(args[0]));
     });
-    const matched = getFirstMatchingOption({ validator }, { anyKey: 'x' }, options, schema);
+    const matched = createSchemaUtils({ validator }, schema).getFirstMatchingOption({ anyKey: 'x' }, options);
     spy.mockRestore();
     expect(matched).toBe(0);
     expect(warnings).toEqual([]);
@@ -87,7 +81,10 @@ describe('scoring an option that references itself', () => {
     const spy = vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
       warnings.push(String(args[0]));
     });
-    const matched = getFirstMatchingOption({ validator: customizeValidator({ AjvClass }) }, { b: 1 }, options, schema);
+    const matched = createSchemaUtils({ validator: customizeValidator({ AjvClass }) }, schema).getFirstMatchingOption(
+      { b: 1 },
+      options,
+    );
     spy.mockRestore();
     expect(matched).toBe(1);
     expect(warnings).toEqual([]);
@@ -102,9 +99,11 @@ describe('scoring an option that references itself', () => {
     };
     const options = schema.oneOf as RJSFSchema[];
     const precompiled = createPrecompiledValidator(evalValidatorCode(compileSchemaValidatorsCode(schema)), schema);
-    expect(getFirstMatchingOption({ validator: precompiled }, { c: 1 }, options, schema)).toBe(1);
+    expect(createSchemaUtils({ validator: precompiled }, schema).getFirstMatchingOption({ c: 1 }, options)).toBe(1);
     // The `required` an option declares is dropped for scoring, so a key the user has yet to fill in still matches
-    expect(getFirstMatchingOption({ validator: precompiled }, { b: undefined }, options, schema)).toBe(0);
+    expect(
+      createSchemaUtils({ validator: precompiled }, schema).getFirstMatchingOption({ b: undefined }, options),
+    ).toBe(0);
   });
 });
 
@@ -160,12 +159,14 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
   ];
 
   it.each(['Value', 'WrappedValue', 'Tree'])('checks the type of a property leading to %s', (below) => {
-    expect(getFirstMatchingOption({ validator }, { v: 5 }, optionsBelow(below), ROOT)).toBe(1);
+    expect(createSchemaUtils({ validator }, ROOT).getFirstMatchingOption({ v: 5 }, optionsBelow(below))).toBe(1);
   });
 
   it('merges the option the data matches into a schema whose dependencies offer them', () => {
     const schema: RJSFSchema = { ...ROOT, type: 'object', dependencies: { x: ['v'] }, oneOf: optionsBelow('Value') };
-    expect(retrieveSchema({ validator }, schema, schema, { v: 5 }).properties?.v).toEqual({ type: 'number' });
+    expect(createSchemaUtils({ validator }, schema).retrieveSchema(schema, { v: 5 }).properties?.v).toEqual({
+      type: 'number',
+    });
   });
 
   it.each(['Value', 'Tree'])('tells options apart by what sits beside a property leading to %s', (below) => {
@@ -174,9 +175,13 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
         meta: { type: 'object', properties: { kind: { const: kind }, tree: { $ref: `#/definitions/${below}` } } },
       },
     });
-    expect(getClosestMatchingOption({ validator }, ROOT, { meta: { kind: 'b' } }, [metaOf('a'), metaOf('b')], -1)).toBe(
-      1,
-    );
+    expect(
+      createSchemaUtils({ validator }, ROOT).getClosestMatchingOption(
+        { meta: { kind: 'b' } },
+        [metaOf('a'), metaOf('b')],
+        -1,
+      ),
+    ).toBe(1);
   });
 
   it('tells options apart by a const in the node a property names, where that node recurs', () => {
@@ -185,10 +190,11 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
       { properties: { w: { $ref: '#/definitions/B' } } },
     ];
     const formData = { w: { kind: 'B' } };
-    expect(getFirstMatchingOption({ validator }, formData, options, ROOT)).toBe(1);
-    expect(getClosestMatchingOption({ validator }, ROOT, formData, options, -1)).toBe(1);
+    const schemaUtils = createSchemaUtils({ validator }, ROOT);
+    expect(schemaUtils.getFirstMatchingOption(formData, options)).toBe(1);
+    expect(schemaUtils.getClosestMatchingOption(formData, options, -1)).toBe(1);
     const schema: RJSFSchema = { ...ROOT, type: 'object', dependencies: { x: ['w'] }, oneOf: options };
-    expect(retrieveSchema({ validator }, schema, schema, formData).properties?.w).toEqual({
+    expect(createSchemaUtils({ validator }, schema).retrieveSchema(schema, formData).properties?.w).toEqual({
       $ref: '#/definitions/B',
     });
   });
@@ -201,7 +207,7 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
       { type: 'object', properties: { other: { type: 'number' } } },
       { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], ...beside },
     ];
-    expect(getFirstMatchingOption({ validator }, { name: 'x', ...data }, options, ROOT)).toBe(1);
+    expect(createSchemaUtils({ validator }, ROOT).getFirstMatchingOption({ name: 'x', ...data }, options)).toBe(1);
   });
 
   it.each([
@@ -227,7 +233,7 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
       { properties: { w: { $ref: '#/definitions/Cat' } } },
       { properties: { w: { $ref: '#/definitions/Dog' } } },
     ];
-    expect(getFirstMatchingOption({ validator }, { w: { kind: 'dog' } }, options, root)).toBe(1);
+    expect(createSchemaUtils({ validator }, root).getFirstMatchingOption({ w: { kind: 'dog' } }, options)).toBe(1);
   });
 
   it('checks the type of a property leading to a oneOf of recurring objects that states no type itself', () => {
@@ -246,7 +252,7 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
       { properties: { v: { $ref: '#/definitions/Expr' } } },
       { properties: { v: { type: 'number' } } },
     ];
-    expect(getFirstMatchingOption({ validator }, { v: 5 }, options, root)).toBe(1);
+    expect(createSchemaUtils({ validator }, root).getFirstMatchingOption({ v: 5 }, options)).toBe(1);
   });
 
   it.each([
@@ -276,7 +282,7 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
         { properties: { v: { $ref: '#/definitions/Node' } } },
         { properties: { v: { type: 'number' } } },
       ];
-      expect(getFirstMatchingOption({ validator }, { v: 5 }, options, root)).toBe(1);
+      expect(createSchemaUtils({ validator }, root).getFirstMatchingOption({ v: 5 }, options)).toBe(1);
     },
   );
 
@@ -313,7 +319,7 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
         { properties: { v: { $ref: '#/definitions/Node' } } },
         { properties: { v: other as RJSFSchema } },
       ];
-      expect(getFirstMatchingOption({ validator }, formData, options, root)).toBe(1);
+      expect(createSchemaUtils({ validator }, root).getFirstMatchingOption(formData, options)).toBe(1);
     },
   );
 
@@ -367,7 +373,7 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
     }
     const counting = customizeValidator();
     const isValid = vi.spyOn(counting, 'isValid');
-    expect(getFirstMatchingOption({ validator: counting }, { v: value }, options, root)).toBe(0);
+    expect(createSchemaUtils({ validator: counting }, root).getFirstMatchingOption({ v: value }, options)).toBe(0);
     // Validating both subschemas holding X at every level would double the work per level of the data, so no schema
     // the validator is handed may reach X
     expect(isValid).toHaveBeenCalled();
@@ -405,11 +411,9 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
       { properties: { v: { type: 'object', properties: { kind: { const: 'q' } } } } },
     ];
     expect(
-      getFirstMatchingOption(
-        { validator: customizeValidator({ AjvClass: Ajv2020 }) },
+      createSchemaUtils({ validator: customizeValidator({ AjvClass: Ajv2020 }) }, root).getFirstMatchingOption(
         { v: { kind: 'q' } },
         options,
-        root,
       ),
     ).toBe(1);
   });
@@ -438,7 +442,10 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
       { properties: { v: other as RJSFSchema } },
     ];
     expect(
-      getFirstMatchingOption({ validator: customizeValidator({ AjvClass: Ajv2019 }) }, { v: value }, options, root),
+      createSchemaUtils({ validator: customizeValidator({ AjvClass: Ajv2019 }) }, root).getFirstMatchingOption(
+        { v: value },
+        options,
+      ),
     ).toBe(1);
   });
 
@@ -468,11 +475,9 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
       ];
       // Cutting the `$ref` to `Tree` down to its type would hide `child` from the `unevaluatedProperties` beside it
       expect(
-        getFirstMatchingOption(
-          { validator: customizeValidator({ AjvClass: Ajv2019 }) },
+        createSchemaUtils({ validator: customizeValidator({ AjvClass: Ajv2019 }) }, root).getFirstMatchingOption(
           { w: { child: {} } },
           options,
-          root,
         ),
       ).toBe(0);
     },
@@ -503,11 +508,9 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
       ];
       // A cut `type` repeating an entry fails to compile, so the option would match nothing
       expect(
-        getFirstMatchingOption(
-          { validator: customizeValidator({ AjvClass: Ajv2020 }) },
+        createSchemaUtils({ validator: customizeValidator({ AjvClass: Ajv2020 }) }, root).getFirstMatchingOption(
           { child: value },
           options,
-          root,
         ),
       ).toBe(1);
     },
@@ -536,7 +539,10 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
       const root: RJSFSchema = { definitions: { X: nodeSchema } };
       const options: RJSFSchema[] = [{ properties: { v: { $ref: '#/definitions/X' } } }, { properties: { v: other } }];
       expect(
-        getFirstMatchingOption({ validator: customizeValidator({ AjvClass: Ajv2019 }) }, { v: value }, options, root),
+        createSchemaUtils({ validator: customizeValidator({ AjvClass: Ajv2019 }) }, root).getFirstMatchingOption(
+          { v: value },
+          options,
+        ),
       ).toBe(1);
     },
   );
@@ -553,11 +559,9 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
       { type: 'object', properties: { kind: { const: 'r' }, next: { $ref: '#/$defs/Expr' } } },
     ];
     expect(
-      getFirstMatchingOption(
-        { validator: customizeValidator({ AjvClass: Ajv2020 }) },
+      createSchemaUtils({ validator: customizeValidator({ AjvClass: Ajv2020 }) }, root).getFirstMatchingOption(
         { kind: 'r', next: null },
         options,
-        root,
       ),
     ).toBe(1);
   });
@@ -572,9 +576,12 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
       },
     ];
     expect(
-      getFirstMatchingOption({ validator: customizeValidator({ AjvClass: Ajv2019 }) }, { a: 'x' }, options, {
-        oneOf: options,
-      }),
+      createSchemaUtils(
+        { validator: customizeValidator({ AjvClass: Ajv2019 }) },
+        {
+          oneOf: options,
+        },
+      ).getFirstMatchingOption({ a: 'x' }, options),
     ).toBe(1);
   });
 
@@ -602,7 +609,7 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
     const counting = customizeValidator({ AjvClass: Ajv2020 });
     const isValid = vi.spyOn(counting, 'isValid');
     const data = { kind: 'r', next: { kind: 'p', next: { kind: 'q', next: null } } };
-    expect(getFirstMatchingOption({ validator: counting }, data, options, root)).toBe(1);
+    expect(createSchemaUtils({ validator: counting }, root).getFirstMatchingOption(data, options)).toBe(1);
     expect(isValid).toHaveBeenCalled();
     const named = (schema: unknown) =>
       isPlainObject(schema) && typeof schema.$ref === 'string'
@@ -612,15 +619,22 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
     expect(isValid.mock.calls.filter(([schema]) => JSON.stringify(named(schema)).includes('#/$defs/Expr'))).toEqual([]);
   });
 
-  it('keeps the required of an option whose only properties sit in a dependentSchemas entry', () => {
-    const options: RJSFSchema[] = [
-      { type: 'object', required: ['email'], dependentSchemas: { a: { properties: { b: { type: 'string' } } } } },
-      { type: 'object', required: ['phone'] },
-    ];
-    for (const matching of [validator, customizeValidator({ AjvClass: Ajv2020 })]) {
-      expect(getFirstMatchingOption({ validator: matching }, { phone: '1' }, options, { oneOf: options })).toBe(1);
-    }
-  });
+  it.each(['dependencies', 'dependentSchemas'])(
+    'matches an option whose only properties sit in a %s entry by a key the entry declares, and turns it down for data holding none',
+    (keyword) => {
+      const options: RJSFSchema[] = [
+        { type: 'object', required: ['email'], [keyword]: { a: { properties: { b: { type: 'string' } } } } },
+        { type: 'object', required: ['phone'] },
+      ];
+      for (const matching of [validator, customizeValidator({ AjvClass: Ajv2020 })]) {
+        const matched = (data: object) =>
+          createSchemaUtils({ validator: matching }, { oneOf: options }).getFirstMatchingOption(data, options);
+        expect(matched({ phone: '1' })).toBe(1);
+        // The declared key stands in for the `required` the data has yet to meet, which scoring then leaves out
+        expect(matched({ phone: '1', b: 'x' })).toBe(0);
+      }
+    },
+  );
 
   it('keeps the properties a then below a $ref declares for an unevaluatedProperties: false in the option, where they lead to a recursive choice', () => {
     const expression = (kind: string): RJSFSchema => ({
@@ -642,11 +656,9 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
     ];
     // Leaving `next` out of the copy would have the `unevaluatedProperties: false` reject it, and no option match
     expect(
-      getFirstMatchingOption(
-        { validator: customizeValidator({ AjvClass: Ajv2019 }) },
+      createSchemaUtils({ validator: customizeValidator({ AjvClass: Ajv2019 }) }, root).getFirstMatchingOption(
         { kind: 'p', next: { kind: 'q', next: null } },
         options,
-        root,
       ),
     ).toBe(1);
   });
@@ -672,7 +684,9 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
     const counting = customizeValidator({ AjvClass: Ajv2020 });
     const isValid = vi.spyOn(counting, 'isValid');
     // `Base`'s copy still declares `child`, so the `unevaluatedProperties` beside it sees what it did, and `k` is checked
-    expect(getFirstMatchingOption({ validator: counting }, { w: { k: 'b', child: null } }, options, root)).toBe(1);
+    expect(
+      createSchemaUtils({ validator: counting }, root).getFirstMatchingOption({ w: { k: 'b', child: null } }, options),
+    ).toBe(1);
     expect(isValid).toHaveBeenCalled();
     expect(isValid.mock.calls.filter(([schema]) => JSON.stringify(schema).includes('#/$defs/C'))).toEqual([]);
   });
@@ -683,9 +697,12 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
       { properties: { a: { type: 'string' }, b: { type: 'string' } }, dependentRequired: { a: ['b'] } },
     ];
     expect(
-      getFirstMatchingOption({ validator: customizeValidator({ AjvClass: Ajv2020 }) }, { a: 'x' }, options, {
-        oneOf: options,
-      }),
+      createSchemaUtils(
+        { validator: customizeValidator({ AjvClass: Ajv2020 }) },
+        {
+          oneOf: options,
+        },
+      ).getFirstMatchingOption({ a: 'x' }, options),
     ).toBe(1);
   });
 
@@ -713,11 +730,9 @@ describe('scoring an option whose property leads to a choice that recurs (#4990)
     const validatorFns = evalValidatorCode(compileSchemaValidatorsCode(build().root, {}));
     const { options, root } = build();
     expect(
-      getFirstMatchingOption(
-        { validator: createPrecompiledValidator(validatorFns, root) },
+      createSchemaUtils({ validator: createPrecompiledValidator(validatorFns, root) }, root).getFirstMatchingOption(
         { x: { n: null } },
         options,
-        root,
       ),
     ).toBe(0);
   });

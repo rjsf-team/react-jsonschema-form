@@ -1,3 +1,4 @@
+import { createElement } from 'react';
 import type { ButtonHTMLAttributes } from 'react';
 
 import type {
@@ -172,6 +173,23 @@ describe('UiSchema type', () => {
     const ui: Known = { pair: { items: { city: { 'ui:title': 'City' } } } };
 
     expect(ui.pair?.items).toBeDefined();
+  });
+
+  it('types the item an items function takes as possibly undefined, as a new row or a multi-select passes it (#6112)', () => {
+    const ui: Known = {
+      tags: {
+        items: (item) => {
+          expectTypeOf(item).toEqualTypeOf<string | undefined>();
+          return null;
+        },
+      },
+    };
+    // @ts-expect-error: TS18048, the item is possibly undefined
+    const unguarded: Known = { tags: { items: (item) => ({ 'ui:title': item.trim() }) } };
+    // A parameter annotated without `undefined` still compiles, since the function type is bivariant
+    const annotated: Known = { tags: { items: (item: string) => ({ 'ui:title': item }) } };
+
+    expect([ui.tags?.items, unguarded.tags?.items, annotated.tags?.items]).toHaveLength(3);
   });
 
   it('treats a value that holds no form fields of its own as a leaf', () => {
@@ -434,6 +452,36 @@ describe('StrictUiSchema (vocabulary narrowing)', () => {
 
     expect(viaPrefix.bio?.['ui:placeholder']).toBe('Tell us about yourself');
     expect(viaOptions.bio?.['ui:options']?.placeholder).toBe('Tell us about yourself');
+  });
+
+  it("accepts a registered template's name, null and an items function returning null or undefined in a StrictUiSchema", () => {
+    type Checked = StrictUiSchema<ExampleChecks, { bio: string; tags: string[] }>;
+
+    const ui: Checked = {
+      'ui:ObjectFieldTemplate': 'MyObjectFieldTemplate',
+      'ui:GridTemplate': null,
+      bio: { 'ui:options': { FieldTemplate: 'MyFieldTemplate' }, 'ui:FieldTemplate': null },
+      tags: {
+        items: (item, index) => {
+          // A new row or a multi-select passes `undefined` (#6112)
+          expectTypeOf(item).toEqualTypeOf<string | undefined>();
+          return index === 0 ? null : undefined;
+        },
+        'ui:CyclicSchemaExpandTemplate': 'MyCyclic',
+      },
+    };
+
+    expect(ui['ui:ObjectFieldTemplate']).toBe('MyObjectFieldTemplate');
+  });
+
+  it('types every template getTemplate() honours, also those the open UiSchema leaves open', () => {
+    const ui: StrictUiSchema<ExampleChecks, { bio: string }> = {
+      // @ts-expect-error: TS2322, an element is not a template
+      'ui:MultiSchemaFieldTemplate': createElement('div'),
+    };
+    const open: UiSchema<{ bio: string }> = { 'ui:MultiSchemaFieldTemplate': createElement('div') };
+
+    expect(open['ui:MultiSchemaFieldTemplate']).toEqual(ui['ui:MultiSchemaFieldTemplate']);
   });
 
   it('still type-checks the fixed keys of a field whose shape also has an index signature (additionalProperties)', () => {

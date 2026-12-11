@@ -1,10 +1,3 @@
-import type {
-  FormContextType,
-  ObjectFieldTemplatePropertyType,
-  ObjectFieldTemplateProps,
-  RJSFSchema,
-  StrictRJSFSchema,
-} from '@rjsf/utils';
 import {
   getContainerAttributes,
   descriptionId,
@@ -14,6 +7,13 @@ import {
   buttonId,
   titleDrawsOptionalDataControl,
   joinClassNames,
+} from '@rjsf/utils';
+import type {
+  FormContextType,
+  ObjectFieldTemplatePropertyType,
+  ObjectFieldTemplateProps,
+  RJSFSchema,
+  StrictRJSFSchema,
 } from '@rjsf/utils';
 
 /** The `ObjectFieldTemplate` is the template to use to render all the inner properties of an object along with the

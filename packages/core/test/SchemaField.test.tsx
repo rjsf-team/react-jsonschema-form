@@ -1,22 +1,4 @@
 import { Activity, Suspense, forwardRef, lazy, memo } from 'react';
-import type {
-  ArrayFieldItemTemplateProps,
-  CyclicSchemaExpandProps,
-  ErrorSchema,
-  Field,
-  FieldProps,
-  GenericObjectType,
-  RJSFSchema,
-  UiSchema,
-  DescriptionFieldProps,
-  FormValidation,
-  FieldErrorProps,
-  FieldHelpProps,
-  FieldTemplateProps,
-  ObjectFieldTemplateProps,
-  ThemePresentation,
-  WidgetProps,
-} from '@rjsf/utils';
 import {
   DEFAULT_ID_PREFIX,
   DEFAULT_ID_SEPARATOR,
@@ -27,10 +9,31 @@ import {
   mergeThemePresentation,
   toFieldPath,
   toInputValue,
+  REUSES_DEFAULTS_FLAG,
 } from '@rjsf/utils';
-import validator from '@rjsf/validator-ajv8';
+import type {
+  ArrayFieldItemTemplateProps,
+  CyclicSchemaExpandProps,
+  ErrorSchema,
+  Field,
+  FieldProps,
+  GenericObjectType,
+  RJSFSchema,
+  UiSchema,
+  ValidatorType,
+  DescriptionFieldProps,
+  FormValidation,
+  FieldErrorProps,
+  FieldHelpProps,
+  FieldTemplateProps,
+  ObjectFieldTemplateProps,
+  ThemePresentation,
+  WidgetProps,
+} from '@rjsf/utils';
+import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 
 import BooleanField from '../src/components/fields/BooleanField.tsx';
 import SchemaField from '../src/components/fields/SchemaField.tsx';
@@ -40,6 +43,7 @@ import {
   createFormComponent,
   createFormRef,
   elementOf,
+  fieldErrorsById,
   getSelectedOptionValue,
   handleOf,
   renderInActivity,
@@ -61,7 +65,8 @@ describe('SchemaField', () => {
           a: { type: 'string' },
         },
       };
-      const schemaUtils = createSchemaUtils({ validator }, schema);
+      // As `Form` builds its own, see `REUSES_DEFAULTS_FLAG`
+      const schemaUtils = createSchemaUtils({ validator, [REUSES_DEFAULTS_FLAG]: true }, schema);
 
       createFormComponent({
         schema,
@@ -104,7 +109,8 @@ describe('SchemaField', () => {
           a: { type: 'string' },
         },
       };
-      const schemaUtils = createSchemaUtils({ validator }, schema);
+      // As `Form` builds its own, see `REUSES_DEFAULTS_FLAG`
+      const schemaUtils = createSchemaUtils({ validator, [REUSES_DEFAULTS_FLAG]: true }, schema);
 
       createFormComponent({
         schema,
@@ -2454,6 +2460,15 @@ describe('SchemaField', () => {
         ['string anyOf', { type: 'string', anyOf: [{ const: 'a' }, { const: 'b' }] }, {}],
         ['number', { type: 'number', oneOf: [{ const: 1 }, { const: 2 }] }, {}],
         ['typeless', { oneOf: [{ const: 'a' }, { const: 'b' }] }, {}],
+        [
+          'string beside an ajv $data enum',
+          {
+            type: 'string',
+            enum: { $data: '1/other' },
+            oneOf: [{ const: 'a' }, { const: 'b' }],
+          } as unknown as RJSFSchema,
+          {},
+        ],
         ['boolean select', { type: 'boolean', oneOf: [{ const: true }, { const: false }] }, selectUi],
         ['string as radios', stringConstants, { 'ui:widget': 'radio' }],
         ['boolean defaulted to a checkbox', { type: 'boolean', oneOf: [{ const: true }, { const: false }] }, {}],
@@ -3613,7 +3628,7 @@ describe('SchemaField', () => {
 
     describe('template-override warnings from SchemaField', () => {
       const consoleWarnSuppression = setupConsoleWarnSuppression();
-      const typo = 'Typo' as unknown as UiSchema['ui:FieldTemplate'];
+      const typo = 'Typo';
 
       it('warns once for an invalid ui:FieldTemplate, naming the field, and renders the default', () => {
         createFormComponent({
@@ -3651,8 +3666,8 @@ describe('SchemaField', () => {
             ],
           },
           uiSchema: {
-            'ui:FieldTemplate': 'Typo' as unknown as UiSchema['ui:FieldTemplate'],
-            anyOf: [{ 'ui:FieldTemplate': 'Typo' as unknown as UiSchema['ui:FieldTemplate'] }],
+            'ui:FieldTemplate': 'Typo',
+            anyOf: [{ 'ui:FieldTemplate': 'Typo' }],
           },
           initialFormData: { b: 'x' },
         });
@@ -3681,7 +3696,7 @@ describe('SchemaField', () => {
             ],
           },
           uiSchema: {
-            anyOf: [{ 'ui:FieldTemplate': 'Typo' as unknown as UiSchema['ui:FieldTemplate'] }],
+            anyOf: [{ 'ui:FieldTemplate': 'Typo' }],
           },
           initialFormData: { b: 'x' },
         });
@@ -3705,8 +3720,8 @@ describe('SchemaField', () => {
             ],
           },
           uiSchema: {
-            'ui:FieldTemplate': 'Parent' as unknown as UiSchema['ui:FieldTemplate'],
-            anyOf: [{ 'ui:FieldTemplate': 'Option' as unknown as UiSchema['ui:FieldTemplate'] }],
+            'ui:FieldTemplate': 'Parent',
+            anyOf: [{ 'ui:FieldTemplate': 'Option' }],
           },
           initialFormData: { b: 'x' },
         });
@@ -3728,8 +3743,8 @@ describe('SchemaField', () => {
           uiSchema: {
             anyOf: [
               {
-                'ui:FieldTemplate': 'Outer' as unknown as UiSchema['ui:FieldTemplate'],
-                anyOf: [{ 'ui:FieldTemplate': 'Inner' as unknown as UiSchema['ui:FieldTemplate'] }],
+                'ui:FieldTemplate': 'Outer',
+                anyOf: [{ 'ui:FieldTemplate': 'Inner' }],
               },
             ],
           },
@@ -4008,9 +4023,9 @@ describe('SchemaField', () => {
           uiSchema: {
             'ui:definitions': {
               '#/$defs/A': { b: { 'ui:options': { FieldTemplate: typo } } },
-              '#/$defs/B': { 'ui:FieldTemplate': 'Inner' as unknown as typeof typo },
+              '#/$defs/B': { 'ui:FieldTemplate': 'Inner' },
             },
-            a: { b: { 'ui:FieldTemplate': 'AlsoBad' as unknown as typeof typo } },
+            a: { b: { 'ui:FieldTemplate': 'AlsoBad' } },
           },
         });
 
@@ -4273,7 +4288,7 @@ describe('SchemaField', () => {
           },
           uiSchema: {
             additionalProperties: {
-              anyOf: [{ 'ui:FieldTemplate': 'Typo' as unknown as UiSchema['ui:FieldTemplate'] }],
+              anyOf: [{ 'ui:FieldTemplate': 'Typo' }],
             },
           },
           initialFormData: { k1: { b: 'x' }, k2: { b: 'y' } },
@@ -4410,6 +4425,30 @@ describe('SchemaField', () => {
               type: 'object',
               properties: { x: { type: 'string', default: 'x' } },
               dependencies: { x: { properties: { y: ref } } },
+            }),
+            ['root_name', 'root_child_x'],
+            'root_child_y__expand',
+            ['root_name', 'root_child_x', 'root_child_y_name', 'root_child_y_child_x'],
+            'root_child_y_child_y__expand',
+          ],
+          [
+            'a dependentSchemas entry that is the recursive $ref',
+            withName({
+              type: 'object',
+              properties: { x: { type: 'string', default: 'x' } },
+              dependentSchemas: { x: ref },
+            }),
+            ['root_name'],
+            'root_child__expand',
+            ['root_name', 'root_child_x', 'root_child_name'],
+            'root_child_child__expand',
+          ],
+          [
+            'a dependentSchemas entry declaring the recursive property',
+            withName({
+              type: 'object',
+              properties: { x: { type: 'string', default: 'x' } },
+              dependentSchemas: { x: { properties: { y: ref } } },
             }),
             ['root_name', 'root_child_x'],
             'root_child_y__expand',
@@ -4792,6 +4831,66 @@ describe('SchemaField', () => {
           expect(node.querySelector('#root_kids_0_kids_0_kids__add')).toBeInTheDocument();
           expect(node.querySelectorAll('button[id$="__expand"]')).toHaveLength(0);
         });
+      });
+    });
+  });
+
+  describe('a $ref to an $anchor under a root declaring no $schema (#2241)', () => {
+    const named: RJSFSchema = { $anchor: 'name', type: 'string', title: 'Anchored', minLength: 2 };
+    const validators: [string, ValidatorType][] = [
+      ['the default draft-07 validator', validator],
+      ['a 2020-12 validator', customizeValidator({ AjvClass: Ajv2020 })],
+    ];
+
+    describe.each(validators)('with %s', (_, formValidator) => {
+      it('renders the subschema declaring the name, and reports its errors on the field', async () => {
+        const { node } = createFormComponent(
+          {
+            schema: { type: 'object', $defs: { n: named }, properties: { a: { $ref: '#name' } } },
+            initialFormData: { a: 'x' },
+            noHtml5Validate: true,
+          },
+          formValidator,
+        );
+        expect(screen.getByLabelText('Anchored')).toHaveAttribute('id', 'root_a');
+
+        await submitForm(node, user);
+
+        expect(fieldErrorsById(node)).toEqual({ root_a: ['must NOT have fewer than 2 characters'] });
+      });
+
+      it('renders one a nested $defs declares', () => {
+        createFormComponent(
+          {
+            schema: {
+              type: 'object',
+              $defs: { outer: { $defs: { n: named } } },
+              properties: { a: { $ref: '#name' } },
+            },
+          },
+          formValidator,
+        );
+        expect(screen.getByLabelText('Anchored')).toHaveAttribute('id', 'root_a');
+      });
+
+      it('offers one an anyOf option names, selected for the data it matches', async () => {
+        const { node, onChange } = createFormComponent(
+          {
+            schema: {
+              type: 'object',
+              $defs: { n: named },
+              properties: { a: { anyOf: [{ type: 'number', title: 'Number' }, { $ref: '#name' }] } },
+            },
+            initialFormData: { a: 'text' },
+          },
+          formValidator,
+        );
+        expect(getSelectedOptionValue(elementOf(node, '#root_a__anyof_select', HTMLSelectElement))).toBe('Anchored');
+        expect(node.querySelector('#root_a')).toHaveValue('text');
+
+        await user.type(elementOf(node, '#root_a'), '!');
+
+        expect(onChange.mock.lastCall?.[0].formData).toEqual({ a: 'text!' });
       });
     });
   });

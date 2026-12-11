@@ -3,15 +3,6 @@ import type { ComponentType } from 'react';
 
 import { setupConsoleWarnSuppression } from '../../../testing/consoleSuppression.ts';
 import getTemplate from '../src/getTemplate.ts';
-import type {
-  CustomTemplateEntries,
-  DeclaredTemplatesType,
-  MergedClassMap,
-  Registry,
-  SlotComponent,
-  TemplatesType,
-  UIOptionsType,
-} from '../src/index.ts';
 import {
   createSchemaUtils,
   englishStringTranslator,
@@ -20,6 +11,15 @@ import {
   mergeThemePresentation,
   pickGlobalUiOptions,
   resetLogOnce,
+} from '../src/index.ts';
+import type {
+  CustomTemplateEntries,
+  DeclaredTemplatesType,
+  MergedClassMap,
+  Registry,
+  SlotComponent,
+  TemplatesType,
+  UIOptionsType,
 } from '../src/index.ts';
 import getTestValidator from './testUtils/getTestValidator.ts';
 import { GLOBAL_FORM_OPTIONS } from './testUtils/testData.ts';
@@ -35,6 +35,7 @@ const registry: Registry = {
   translateString: englishStringTranslator,
   templates: {
     ArrayFieldDescriptionTemplate: FakeTemplate,
+    ArrayFieldItemCollapseTemplate: FakeTemplate,
     ArrayFieldItemTemplate: FakeTemplate,
     ArrayFieldItemButtonsTemplate: FakeTemplate,
     ArrayFieldTemplate: FakeTemplate,
@@ -74,6 +75,7 @@ const registry: Registry = {
 
 const uiOptions: UIOptionsType = {
   ArrayFieldDescriptionTemplate: CustomTemplate,
+  ArrayFieldItemCollapseTemplate: CustomTemplate,
   ArrayFieldItemTemplate: CustomTemplate,
   ArrayFieldItemButtonsTemplate: CustomTemplate,
   ArrayFieldTemplate: CustomTemplate,
@@ -114,7 +116,7 @@ describe('getTemplate', () => {
   });
 
   it("hands the entryLabel the template's name, the option the override is read under", () => {
-    const invalidOptions: UIOptionsType = Object.fromEntries([['FieldTemplate', 'Typo']]);
+    const invalidOptions: UIOptionsType = { FieldTemplate: 'Typo' };
     const entryLabel = vi.fn((key: string) => `"root" (${key})`);
     getTemplate('FieldTemplate', registry, invalidOptions, entryLabel);
     expect(entryLabel).toHaveBeenCalledExactlyOnceWith('FieldTemplate');
@@ -139,7 +141,7 @@ describe('getTemplate', () => {
   );
 
   it('renders the registry template silently for an explicit own null', () => {
-    const ownOptions: UIOptionsType = Object.fromEntries([['FieldTemplate', null]]);
+    const ownOptions: UIOptionsType = { FieldTemplate: null };
     const entryLabel = () => '"root"';
     expect(getTemplate('FieldTemplate', registry, ownOptions, entryLabel)).toBe(FakeTemplate);
     expect(warnSuppression.consoleSpy).not.toHaveBeenCalled();
@@ -160,7 +162,7 @@ describe('getTemplate', () => {
     };
     const customTemplates: Record<string, unknown> = invalidRegistry.templates;
     customTemplates.Invalid = createElement(FakeTemplate);
-    const options: UIOptionsType = Object.fromEntries([['FieldTemplate', 'Invalid']]);
+    const options: UIOptionsType = { FieldTemplate: 'Invalid' };
     const entryLabel = () => '"root"';
     expect(getTemplate('FieldTemplate', invalidRegistry, options, entryLabel)).toBe(FakeTemplate);
     expect(warnSuppression.consoleSpy).toHaveBeenCalledExactlyOnceWith(
@@ -170,11 +172,11 @@ describe('getTemplate', () => {
 
   it('names the field in the warning when given its label', () => {
     const fieldOptions: UIOptionsType = {
-      FieldTemplate: 'Typo' as unknown as UIOptionsType['FieldTemplate'],
+      FieldTemplate: 'Typo',
     };
     getTemplate('FieldTemplate', registry, fieldOptions, () => '"root_a" (a)');
     const objectOptions: UIOptionsType = {
-      ObjectFieldTemplate: 'Typo' as unknown as UIOptionsType['ObjectFieldTemplate'],
+      ObjectFieldTemplate: 'Typo',
     };
     getTemplates(registry, objectOptions, () => '"root_b" (b)');
     expect(warnSuppression.consoleSpy.mock.calls).toEqual([

@@ -1,3 +1,4 @@
+import { deepEquals, logOnce, ID_KEY, rootSchemaIdOf, schemaKey, withRootIdRefPrefix } from '@rjsf/utils';
 import type {
   CustomValidator,
   ErrorTransformer,
@@ -9,7 +10,6 @@ import type {
   ValidatorType,
   RawValidationResult,
 } from '@rjsf/utils';
-import { deepEquals, logOnce, ID_KEY, rootSchemaIdOf, schemaKey, withRootIdRefPrefix } from '@rjsf/utils';
 import type { ValidationError, Validator } from 'ata-validator';
 
 import createAtaInstance, { ANCHOR_ID_REGEX } from './createAtaInstance.ts';
@@ -234,6 +234,8 @@ export default class ATAValidator<
    * @param [uiSchema] - An optional uiSchema that is passed to `transformErrors` and `customValidate`
    * @param [getCustomValidateFormData] - Returns the `formData` to hand `customValidate`, with the form's
    *        defaults applied; left out, they are computed here with the default `allOf` merge
+   * @param [getFieldTitle] - Returns the title the form labels the field at a data path with, which `Form`
+   *        supplies; left out, the titles are read here, see `createFieldTitleLookup()`
    */
   validateFormData<T = unknown>(
     formData: T | undefined,
@@ -242,6 +244,7 @@ export default class ATAValidator<
     transformErrors?: ErrorTransformer<T, S, F>,
     uiSchema?: UiSchema<T, S, F>,
     getCustomValidateFormData?: () => T,
+    getFieldTitle?: (path: string[]) => string | undefined,
   ): ValidationData<T> {
     const rawErrors = this.rawValidation(schema, formData);
     return processRawValidationErrors(
@@ -254,6 +257,8 @@ export default class ATAValidator<
       uiSchema,
       this.suppressDuplicateFiltering,
       getCustomValidateFormData,
+      undefined,
+      getFieldTitle,
     );
   }
 

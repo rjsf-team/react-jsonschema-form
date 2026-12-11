@@ -8,14 +8,14 @@ import { Theme as MuiTheme } from '@rjsf/mui';
 import { Theme as BootstrapTheme } from '@rjsf/react-bootstrap';
 import { Theme as shadcnTheme } from '@rjsf/shadcn';
 import v8Validator, { customizeValidator } from '@rjsf/validator-ajv8';
+import AJV8_2019 from '@rjsf/validator-ajv8/2019';
+import AJV8_2020 from '@rjsf/validator-ajv8/2020';
 import ataValidator, { customizeValidator as customizeAtaValidator } from '@rjsf/validator-ata';
 import cfworkerValidator, { customizeValidator as customizeCfworkerValidator } from '@rjsf/validator-cfworker';
 import localize_es from 'ajv-i18n/localize/es/index.js';
-import { Ajv2019 } from 'ajv/dist/2019.js';
-import { Ajv2020 } from 'ajv/dist/2020.js';
 
-import type { PlaygroundProps } from './components/index.ts';
 import Playground from './components/index.ts';
+import type { PlaygroundProps } from './components/index.ts';
 import Layout from './layout/index.ts';
 import shadcnAmethystHaze from './themes/shadcn/amethyst-haze.css?url';
 import shadcnCaffeine from './themes/shadcn/caffeine.css?url';
@@ -33,8 +33,6 @@ import rjsfThemeStylesheet from '@rjsf/core/rjsf-theme.css?url';
 import rjsfStylesheet from '@rjsf/core/rjsf.css?url';
 
 const esV8Validator = customizeValidator({}, localize_es);
-const AJV8_2019 = customizeValidator({ AjvClass: Ajv2019 });
-const AJV8_2020 = customizeValidator({ AjvClass: Ajv2020 });
 const AJV8_DISC = customizeValidator({ ajvOptionsOverrides: { discriminator: true } });
 const AJV8_DATA_REF = customizeValidator({ ajvOptionsOverrides: { $data: true } });
 const ataCoerce = customizeAtaValidator({ ataOptionsOverrides: { coerceTypes: true } });

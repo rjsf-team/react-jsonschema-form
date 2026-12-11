@@ -70,6 +70,16 @@ describe('getStaticItemsUiSchema()', () => {
       expect(getStaticItemsUiSchema(uiSchema, 1, schema)).toBe(restUiSchema);
     });
 
+    it('reads the items an unevaluatedItems describes from the key the items past their tuple read', () => {
+      const unevaluatedItems: RJSFSchema = { type: 'string' };
+      const prefixed: RJSFSchema = { type: 'array', prefixItems: [{ type: 'string' }], unevaluatedItems };
+      expect(getItemsUiSchemaKey(prefixed, 1)).toBe('items');
+      expect(getStaticItemsUiSchema({ items: restUiSchema }, 1, prefixed)).toBe(restUiSchema);
+      const tuple: RJSFSchema = { type: 'array', items: [{ type: 'string' }], unevaluatedItems };
+      expect(getItemsUiSchemaKey(tuple, 1)).toBe('additionalItems');
+      expect(getStaticItemsUiSchema({ additionalItems: restUiSchema }, 1, tuple)).toBe(restUiSchema);
+    });
+
     it('reads a list item from uiSchema.items', () => {
       const schema: RJSFSchema = { type: 'array', items: { type: 'string' } };
       expect(getStaticItemsUiSchema({ items: restUiSchema, additionalItems: firstUiSchema }, 2, schema)).toBe(

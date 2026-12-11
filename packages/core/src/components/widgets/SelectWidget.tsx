@@ -1,6 +1,5 @@
 import type { ChangeEvent, FocusEvent, SyntheticEvent } from 'react';
 import { useCallback, useMemo } from 'react';
-import type { FormContextType, IndexedEnumOptionType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 import {
   enumOptionSelectedValue,
   enumOptionValueDecoder,
@@ -14,6 +13,7 @@ import {
   widgetAriaProps,
   widgetDrawsLabel,
 } from '@rjsf/utils';
+import type { FormContextType, IndexedEnumOptionType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 /** A multiple select only ever reports its selection in document order, and `optgroups` is presentational, so the
  * options are put back into enum order via `enumIndexByPosition` before they reach form data: turning a group on or

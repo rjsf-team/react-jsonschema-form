@@ -1,5 +1,4 @@
 import { use, useCallback, useMemo } from 'react';
-import type { ErrorSchema, FieldProps, FormContextType, RJSFSchema, StrictRJSFSchema, UiSchema } from '@rjsf/utils';
 import {
   ADDITIONAL_PROPERTIES_KEY,
   ADDITIONAL_PROPERTY_FLAG,
@@ -17,13 +16,15 @@ import {
   optionSelectorId,
   PATTERN_PROPERTIES_KEY,
   resolveWidget,
-  RJSF_REF_KEY,
+  renderedOptionTitles,
+  renderedOptionsUiSchema,
   selectOptionUiSchema,
   shouldRenderOptionalField,
   TranslatableString,
   UNEVALUATED_PROPERTIES_KEY,
   withoutFieldOptions,
 } from '@rjsf/utils';
+import type { ErrorSchema, FieldProps, FormContextType, RJSFSchema, StrictRJSFSchema, UiSchema } from '@rjsf/utils';
 
 import fieldLabelForLog from '../../fieldLabelForLog.ts';
 import useOptionSelection from '../../hooks/useOptionSelection.ts';
@@ -34,6 +35,7 @@ import {
   displaysLabel,
   getWidgetErrorProps,
   getWidgetLabelProps,
+  optionDefinitionRef,
   optionsKeywordOf,
   withoutOptionalControls,
 } from './fieldWidgetUtils.ts';
@@ -56,20 +58,6 @@ const EXTRA_KEY_KEYWORDS = [ADDITIONAL_PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, U
 
 /** The widgets the option index has an implementation of that would show the index as a number to edit */
 const VALUE_ENTRY_WIDGETS = new Set<unknown>(['text', 'updown', 'range', 'TextWidget', 'UpDownWidget', 'RangeWidget']);
-
-/** Returns the `ui:definitions` key of an option's `$ref`, where `ui:definitions` has an entry for it
- *
- * @param option - The option, with its own `$ref` resolved, if one is
- * @param [uiSchemaDefinitions] - The form's `ui:definitions`
- * @returns - The key, or undefined
- */
-function optionDefinitionRef<S extends StrictRJSFSchema>(
-  option: S,
-  uiSchemaDefinitions: object | undefined,
-): string | undefined {
-  const ref: unknown = Reflect.get(option, RJSF_REF_KEY) ?? option.$ref;
-  return typeof ref === 'string' && uiSchemaDefinitions && Object.hasOwn(uiSchemaDefinitions, ref) ? ref : undefined;
-}
 
 /** The `AnyOfField` component is used to render a field in the schema that is an `anyOf`, `allOf` or `oneOf`. It shows
  * the option `useOptionSelection()` holds for the field, selects another when the user picks one, and cleans up any
@@ -151,13 +139,14 @@ function AnyOfField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
     let given: UiSchema<T, S, F>[] = [];
     if (uiSchema && xxxOfKey in uiSchema) {
       if (Array.isArray(uiSchema[xxxOfKey])) {
-        given = uiSchema[xxxOfKey];
+        // Each option reads the entry of the option of the field's list as written that it was built from
+        given = renderedOptionsUiSchema<T, S, F>(uiSchema, schema, rootSchema) ?? [];
       } else {
         logOnce(`uiSchema.${xxxOfKey} is not an array for ${fieldLabelForLog(id, fieldPath)}`);
       }
     }
     return mergeOptionDefinitions<T, S, F>(JSON.parse(optionRefs), given, { rootSchema, uiSchemaDefinitions });
-  }, [xxxOfKey, uiSchema, id, fieldPath, optionRefs, rootSchema, uiSchemaDefinitions]);
+  }, [xxxOfKey, uiSchema, schema, id, fieldPath, optionRefs, rootSchema, uiSchemaDefinitions]);
 
   // Then we pick the one that matches the selected option index, if one exists otherwise default to the main uiSchema
   const optionUiSchema = selectOptionUiSchema<T, S, F>(optionsUiSchema, uiSchema, selectedOption);
@@ -289,6 +278,7 @@ function AnyOfField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
           oldUiSchema: optionUiSchema,
           newUiSchema: newOptionUiSchema,
           oldIndex: selectedOption,
+          options,
         },
         formData,
         switched,
@@ -341,7 +331,8 @@ function AnyOfField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
   // index isn't, renders the option, not this selector. Where every option has a `uiSchema` entry of its own none
   // inherits it, so such a widget is written for the selector
   const selectorSchema = { type: 'number' } as const;
-  const rendersOnOption = optionsUiSchema.length < options.length && VALUE_ENTRY_WIDGETS.has(widget);
+  const rendersOnOption =
+    options.some((_, index) => optionsUiSchema[index] === undefined) && VALUE_ENTRY_WIDGETS.has(widget);
   const { Widget } = resolveWidget<T, S, F>(
     selectorSchema,
     !rendersOnOption && hasWidget<T, S, F>(selectorSchema, widget, widgets) ? widget : 'select',
@@ -355,10 +346,18 @@ function AnyOfField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
     ? TranslatableString.TitleOptionPrefix
     : TranslatableString.OptionPrefix;
   const translateParams = title ? [title] : [];
+  // An option a merge of lists built is named by each option it was built from, so two built from the same option of
+  // the field's own list read apart
+  const optionTitles = useMemo(
+    () => renderedOptionTitles<T, S, F>(uiSchema, schema, rootSchema, translateString, uiSchemaDefinitions),
+    [uiSchema, schema, rootSchema, translateString, uiSchemaDefinitions],
+  );
   const enumOptions = options.map((opt, index) => {
     const { title: uiTitle } = getUiOptions<T, S, F>(optionsUiSchema[index]);
+    const merged = optionTitles?.[index];
     return {
-      label: (uiTitle ?? opt.title) || translateString(translateEnum, translateParams.concat(String(index + 1))),
+      label:
+        (merged ?? uiTitle ?? opt.title) || translateString(translateEnum, translateParams.concat(String(index + 1))),
       value: index,
     };
   });

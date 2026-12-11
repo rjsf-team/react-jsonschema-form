@@ -4,7 +4,7 @@
 
 ### Example 1: Traditional Static uiSchema (No Changes Required)
 
-```typescript
+```ts
 import { UiSchema } from '@rjsf/utils';
 
 // This continues to work exactly as before
@@ -21,7 +21,7 @@ const uiSchema: UiSchema = {
 
 ### Example 2: Dynamic uiSchema with Function
 
-```typescript
+```ts
 import { UiSchema, FormContextType } from '@rjsf/utils';
 
 interface GuestData {
@@ -82,7 +82,7 @@ const uiSchema: UiSchema = {
 
 ### Example 3: Using Form Context
 
-```typescript
+```ts
 import { UiSchema, FormContextType } from '@rjsf/utils';
 
 interface ParticipantData {
@@ -112,9 +112,9 @@ const uiSchema: UiSchema<any, any, MyFormContext> = {
 };
 ```
 
-### Example 4: Falsy Return Values
+### Example 4: Returning null or undefined
 
-```typescript
+```ts
 import { UiSchema, FormContextType } from '@rjsf/utils';
 
 interface ItemData {
@@ -142,17 +142,12 @@ const uiSchema: UiSchema = {
 };
 ```
 
-### Example 5: Dynamic UI for Fixed Arrays
+### Example 5: Fixed Arrays
 
-For fixed/tuple arrays (where schema.items is an array), the dynamic function can be applied to each position:
+For fixed/tuple arrays (where schema.items is an array), `uiSchema.items` takes an array of uiSchemas, one per position. Each one is static: a function in that array isn't called, so a position's UI can't depend on its item's data.
 
-```typescript
+```ts
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
-
-interface DetailsData {
-  age?: number;
-  role?: string;
-}
 
 const schema: RJSFSchema = {
   type: 'array',
@@ -167,26 +162,17 @@ const uiSchema: UiSchema = {
   items: [
     { 'ui:placeholder': 'Enter first name' }, // Static UI for first item
     { 'ui:placeholder': 'Enter last name' }, // Static UI for second item
-    // Dynamic UI for third item based on its data
-    (itemData: DetailsData | undefined, index: number): UiSchema => {
-      if (itemData?.role === 'admin') {
-        return {
-          age: { 'ui:widget': 'hidden' },
-          role: { 'ui:help': 'Admin role selected' },
-        };
-      }
-      return {
-        age: { 'ui:widget': 'updown' },
-        role: { 'ui:widget': 'select' },
-      };
-    },
+    {
+      age: { 'ui:widget': 'updown' },
+      role: { 'ui:help': 'The role this person holds' },
+    }, // Static UI for third item
   ],
 };
 ```
 
 ## Schema Example
 
-```typescript
+```ts
 import { RJSFSchema } from '@rjsf/utils';
 
 const schema: RJSFSchema = {
@@ -228,9 +214,10 @@ const schema: RJSFSchema = {
 
 ## Key Behaviors
 
-- **Falsy Returns**: If your function returns a falsy value (e.g., `null` or `undefined`), the UI for that specific item will fall back to its default rendering. This allows you to conditionally apply custom UI only when needed.
+- **Returning `null` or `undefined`**: If your function returns `null` or `undefined`, the UI for that specific item will fall back to its default rendering. This allows you to conditionally apply custom UI only when needed.
 - **Error Handling**: If your function throws an error, it will be caught and logged to the console. The form will continue to work, using default UI for the affected item.
 - **New Items**: When a new item is added to the array, `itemData` will be `undefined` or contain default values from the schema. Always use optional chaining (`?.`) to safely access properties.
+- **Multi-selects**: An array rendered as one multi-select widget (`uniqueItems` with `items` that list constants) has no single item, so to render it the function is called with `undefined` as `itemData` and `0` as the index, and the `ui:enumDisabled`, `ui:optgroups` and other options it returns apply to the whole widget. Validation still calls it with each selected value and its index, so the function has to handle both. The result is kept until the array's uiSchema, the form context or the field's path changes, so there the function must depend only on its arguments.
 
 ## Performance Considerations
 
@@ -246,10 +233,11 @@ When using dynamic `uiSchema.items` functions, keep in mind:
 
 Example of a performance-optimized approach:
 
-```typescript
+```tsx
 import React, { PropsWithChildren, useMemo } from 'react';
 import Form from '@rjsf/core';
-import { RJSFSchema, UiSchema, FormContextType, IChangeEvent } from '@rjsf/utils';
+import { RJSFSchema, UiSchema, FormContextType } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
 
 interface ItemData {
   type?: string;
@@ -286,7 +274,7 @@ function MyFormComponent({ schema, formData }: PropsWithChildren<MyFormProps>) {
     }
   };
 
-  return <Form schema={schema} uiSchema={uiSchema} initialFormData={formData} />;
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} initialFormData={formData} />;
 }
 
 // Placeholder for the expensive computation function

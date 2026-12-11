@@ -1,5 +1,5 @@
-import type { RJSFSchema } from '../../src/index.ts';
 import { createSchemaUtils, getByPath, PROPERTIES_KEY } from '../../src/index.ts';
+import type { RJSFSchema } from '../../src/index.ts';
 import { ANSWER_1, CHOICES, testAnyOfSchema, testOneOfSchema } from '../testUtils/testData.ts';
 import type { TestValidatorType } from './types.ts';
 
@@ -311,6 +311,16 @@ export default function findFieldInSchemaTest(testValidator: TestValidatorType) 
         expect(schemaUtils.findFieldInSchema(schema, '')).toEqual(NOT_FOUND);
         expect(schemaUtils.findFieldInSchema(schema, 'a.')).toEqual(NOT_FOUND);
       });
+      it("finds a property keyed '' a key list names", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { '': { type: 'object', properties: { '': { type: 'string' } }, required: [''] } },
+        };
+        expect(schemaUtils.findFieldInSchema(schema, ['', ''])).toEqual({
+          field: { type: 'string' },
+          isRequired: true,
+        });
+      });
       it('does not find a key additionalProperties forbids, or one a schema says nothing about', () => {
         expect(schemaUtils.findFieldInSchema({ type: 'object', additionalProperties: false }, 'x')).toEqual(NOT_FOUND);
         expect(schemaUtils.findFieldInSchema({ type: 'object' }, 'x')).toEqual(NOT_FOUND);
@@ -345,6 +355,18 @@ export default function findFieldInSchemaTest(testValidator: TestValidatorType) 
         const schema: RJSFSchema = { type: 'array', prefixItems: [{ type: 'string' }] };
         expect(schemaUtils.findFieldInSchema(schema, '0').field).toEqual({ type: 'string' });
       });
+      it.each(['prefixItems', 'items'] as const)(
+        'finds the item past a %s tuple that only unevaluatedItems describes',
+        (tupleKey) => {
+          const schema: RJSFSchema = {
+            type: 'array',
+            [tupleKey]: [{ type: 'string' }],
+            unevaluatedItems: { type: 'number' },
+          };
+          expect(schemaUtils.findFieldInSchema(schema, '0').field).toEqual({ type: 'string' });
+          expect(schemaUtils.findFieldInSchema(schema, '1').field).toEqual({ type: 'number' });
+        },
+      );
       it('follows an item that is a $ref', () => {
         const utils = createSchemaUtils({ validator: testValidator }, { definitions: { item: simpleSchema } });
         expect(utils.findFieldInSchema({ type: 'array', items: { $ref: '#/definitions/item' } }, '0.name')).toEqual({

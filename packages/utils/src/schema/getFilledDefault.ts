@@ -1,14 +1,17 @@
-import { ALL_OF_KEY, ANY_OF_KEY, DEPENDENCIES_KEY, IF_KEY, ONE_OF_KEY, REF_KEY } from '../constants.ts';
+import { additionalPropertiesKeyword, getMatchingPatternProperties } from '../additionalPropertiesUtils.ts';
+import { ADDITIONAL_PROPERTY_FLAG, ALL_OF_KEY, ANY_OF_KEY, IF_KEY, ONE_OF_KEY, REF_KEY } from '../constants.ts';
+import hasSchemaMarker from '../hasSchemaMarker.ts';
 import isObject from '../isObject.ts';
 import isPlainObject from '../isPlainObject.ts';
 import { getByPath } from '../pathUtils.ts';
 import type { FieldFill, FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../types.ts';
+import { fieldFillOf, isLeftOutBesideConst, reachedDefaultAt, writesPropertyDefault } from './getDefaultFormState.ts';
 import type { FilledField } from './getDefaultFormState.ts';
-import { fieldFillOf, reachedDefaultAt, writesPropertyDefault } from './getDefaultFormState.ts';
 import { getItemSchema } from './getItemSchema.ts';
 import KeyedMemo from './graph/keyedMemo.ts';
 import { refDefinition } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
+import { holdsDependencies } from './schemaKeywords.ts';
 
 /** Returns the value `getDefaultFormState()` fills the field `schema` describes with when the field holds no data,
  * given `fill`, what the defaults hand it: the default its ancestors hand it, the value an ancestor's `const` gives it,
@@ -26,9 +29,10 @@ import nodeOfSchema from './graph/nodeOfSchema.ts';
  *
  * A field `childFillOf()` handed its fill is read off its parent's fill wherever the parent's fill read the field as
  * the schema it was handed: where its subschema decides nothing from data, with no `if`, `dependencies` or
- * `anyOf`/`oneOf` it reaches through its `$ref`s and `allOf`, and the parent's fill wrote it. So one fill of the root
- * serves every field below it that decides nothing from data, and a field that does is filled by itself, with what its
- * parent's fill hands it.
+ * `anyOf`/`oneOf` it reaches through its `$ref`s and `allOf`, nor does any of the parent's `patternProperties` its name
+ * matches, or for an extra key no pattern matches the parent's `additionalProperties` or `unevaluatedProperties`, and
+ * the parent's fill wrote it. So one fill of the root serves every field below it that decides nothing from data, and a
+ * field that does is filled by itself, with what its parent's fill hands it.
  *
  * @param context - The `SchemaContext` whose `defaultFormStateBehavior` the defaults are computed under
  * @param schema - The field's schema, already retrieved
@@ -179,8 +183,10 @@ const writtenValues = new KeyedMemo<Written | typeof UNREAD>();
 
 /** What the parent's fill wrote for the field `fill` was made for, where the parent's fill read it as the schema it was
  * handed, `undefined` for a declared property the parent's fill left out. `UNREAD` where `fill` is no child's, the
- * field's subschema decides anything from data, or the parent wrote nothing the field's value could be read from, as
- * for an item past its array's default or an extra key
+ * field's subschema or one of the parent's `patternProperties` its name matches, or for an extra key no pattern
+ * matches its `additionalProperties` or `unevaluatedProperties`, decides anything from data, or the parent wrote
+ * nothing the field's value could be read from, as for an item past its array's default or an extra key its default
+ * doesn't name
  */
 function writtenOf(fill: FieldFill): Written | typeof UNREAD {
   const origin = origins.get(fill);
@@ -189,7 +195,18 @@ function writtenOf(fill: FieldFill): Written | typeof UNREAD {
   }
   return writtenValues.get([fill], () => {
     const { context, parentSchema, rootSchema, parentFill, key, childSchema } = origin;
-    if (readsData(childSchema, rootSchema)) {
+    // The parent's fill merges into a property each `patternProperties` subschema its name matches, else into an extra
+    // key its `additionalProperties`, or its `unevaluatedProperties` where it names none, whose `if` the property's
+    // retrieved stub holds evaluated away. Taking one the fill doesn't merge would fill the property by itself through
+    // a stub that may read otherwise than the fill, as an `allOf` merged into it does
+    const patterns =
+      typeof key === 'string'
+        ? Object.values(getMatchingPatternProperties(parentSchema, key) as Record<string, unknown>)
+        : [];
+    const isExtraKey =
+      typeof key === 'string' && (childSchema === undefined || hasSchemaMarker(childSchema, ADDITIONAL_PROPERTY_FLAG));
+    const mergedIn = isExtraKey && patterns.length === 0 ? [additionalPropertiesKeyword(parentSchema)] : patterns;
+    if ([childSchema, ...mergedIn].some((schema) => readsData(schema, rootSchema))) {
       return UNREAD;
     }
     const parentWritten = writtenOf(parentFill);
@@ -200,13 +217,15 @@ function writtenOf(fill: FieldFill): Written | typeof UNREAD {
     const value: unknown = getByPath(parentValue, [key]);
     // A property the parent's fill left out is one it wrote nothing for, unless the schema handed in reads otherwise
     // than the fill does: `retrieveSchema()` merges an `allOf`, its own or its `$ref`'s, the fill only under
-    // `allOf: 'populateDefaults'`
+    // `allOf: 'populateDefaults'`. One the parent's `const` doesn't name is left out whatever its schema reads
     const isLeftOut =
-      typeof key === 'string' &&
-      isObject(childSchema) &&
-      !(ALL_OF_KEY in childSchema) &&
-      !(REF_KEY in childSchema) &&
-      isPlainObject(parentValue);
+      isLeftOutBesideConst(parentValue, key) ||
+      (typeof key === 'string' &&
+        !isExtraKey &&
+        isObject(childSchema) &&
+        !(ALL_OF_KEY in childSchema) &&
+        !(REF_KEY in childSchema) &&
+        isPlainObject(parentValue));
     return value === undefined && !isLeftOut ? UNREAD : { value, reachedDefault: reachedDefaultAt(parentValue, key) };
   });
 }
@@ -216,7 +235,7 @@ const readsDataAnswers = new KeyedMemo<boolean>();
 
 /** Whether the field `schema` describes decides anything from its data, so its schema retrieved for data may differ
  * from the one the fill reads with none: whether it, or a subschema it reaches through its `$ref`s and `allOf`, holds
- * an `if`, a `dependencies` or `anyOf`/`oneOf` options, which the fill chooses from even when an `allOf` offers them.
+ * an `if`, one of the `DEPENDENCY_KEYWORDS` or `anyOf`/`oneOf` options, which the fill chooses from even when an `allOf` offers them.
  * Anything that is no schema decides nothing
  */
 function readsData(schema: unknown, rootSchema: RJSFSchema, seen = new Set<object>()): boolean {
@@ -233,7 +252,7 @@ function readsData(schema: unknown, rootSchema: RJSFSchema, seen = new Set<objec
   const allOf: unknown = schema[ALL_OF_KEY];
   const reads =
     IF_KEY in schema ||
-    DEPENDENCIES_KEY in schema ||
+    holdsDependencies(schema) ||
     ANY_OF_KEY in schema ||
     ONE_OF_KEY in schema ||
     (Array.isArray(allOf) && allOf.some((member) => readsData(member, rootSchema, seen))) ||

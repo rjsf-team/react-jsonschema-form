@@ -1,3 +1,4 @@
+import { createRootSchemaGuard, ID_KEY, REF_KEY, schemaKey } from '@rjsf/utils';
 import type {
   CustomValidator,
   ErrorTransformer,
@@ -10,7 +11,6 @@ import type {
   ValidatorType,
   RawValidationResult,
 } from '@rjsf/utils';
-import { createRootSchemaGuard, ID_KEY, REF_KEY, schemaKey } from '@rjsf/utils';
 import type { ErrorObject } from 'ajv';
 
 import { copyForValidation } from './dataForValidation.ts';
@@ -178,6 +178,8 @@ export default class AJV8PrecompiledValidator<
    * @param [uiSchema] - An optional uiSchema that is passed to `transformErrors` and `customValidate`
    * @param [getCustomValidateFormData] - Returns the `formData` to hand `customValidate`, with the form's
    *        defaults applied; left out, they are computed here with the default `allOf` merge
+   * @param [getFieldTitle] - Returns the title the form labels the field at a data path with, which `Form`
+   *        supplies; left out, the titles are read here, see `createFieldTitleLookup()`
    */
   validateFormData<T = unknown>(
     formData: T | undefined,
@@ -186,6 +188,7 @@ export default class AJV8PrecompiledValidator<
     transformErrors?: ErrorTransformer<T, S, F>,
     uiSchema?: UiSchema<T, S, F>,
     getCustomValidateFormData?: () => T,
+    getFieldTitle?: (path: string[]) => string | undefined,
   ): ValidationData<T> {
     const rawErrors = this.rawValidation(schema, formData);
     return processRawValidationErrors(
@@ -198,6 +201,9 @@ export default class AJV8PrecompiledValidator<
       uiSchema,
       this.suppressDuplicateFiltering,
       getCustomValidateFormData,
+      // The validator checks options and conditions under its own root, whatever resolution of it `schema` is
+      this.rootSchema,
+      getFieldTitle,
     );
   }
 

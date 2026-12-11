@@ -1,5 +1,5 @@
 import type { StrictRJSFSchema, ValidatorType } from '../src/index.ts';
-import { getFromSchema } from '../src/index.ts';
+import { getFromSchema } from '../src/schema/index.ts';
 
 interface Data {
   name: string;

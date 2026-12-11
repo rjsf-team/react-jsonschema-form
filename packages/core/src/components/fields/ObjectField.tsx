@@ -1,17 +1,5 @@
 import type { FocusEvent } from 'react';
 import { memo, use, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type {
-  EnumOptionsType,
-  ErrorSchema,
-  FieldPath,
-  FieldProps,
-  FormContextType,
-  GenericObjectType,
-  Registry,
-  RJSFSchema,
-  StrictRJSFSchema,
-  UiSchema,
-} from '@rjsf/utils';
 import {
   ADDITIONAL_PROPERTY_FLAG,
   enumOptionsIsDisabled,
@@ -32,7 +20,6 @@ import {
   getFreePropertyNames,
   getMatchingPatternProperties,
   getFieldTypeForWidget,
-  getOptionUiSchema,
   getRenderedOptionSchema,
   getRenderedOptionUiSchema,
   getTemplates,
@@ -49,12 +36,26 @@ import {
   fieldPathToList,
   toFieldPath,
   fieldPathToId,
+  renderedOptionsUiSchema,
+  selectOptionUiSchema,
   resolveUiSchema,
   isObject,
   logOnce,
   TranslatableString,
   templateMarksRequired,
   withoutFieldOptions,
+} from '@rjsf/utils';
+import type {
+  EnumOptionsType,
+  ErrorSchema,
+  FieldPath,
+  FieldProps,
+  FormContextType,
+  GenericObjectType,
+  Registry,
+  RJSFSchema,
+  StrictRJSFSchema,
+  UiSchema,
 } from '@rjsf/utils';
 
 import useReadFieldData from '../../hooks/useReadFieldData.ts';
@@ -657,10 +658,16 @@ export default function ObjectField<
       const xxxOfKey = getXxxOfKey<S>(currentSchema);
       return {
         properties: optionProperties,
-        uiSchema: xxxOfKey ? getOptionUiSchema<T, S, F>(uiSchema, xxxOfKey, shown.index) : uiSchema,
+        uiSchema: xxxOfKey
+          ? selectOptionUiSchema<T, S, F>(
+              renderedOptionsUiSchema<T, S, F>(uiSchema, currentSchema, rootSchema),
+              uiSchema,
+              shown.index,
+            )
+          : uiSchema,
       };
     },
-    [uiSchema],
+    [uiSchema, rootSchema],
   );
 
   /** Returns the schema the object says describes `key`: the one it, or the option it shows, declares under that name,
@@ -782,7 +789,11 @@ export default function ObjectField<
                 optionsResolvedKeySchema,
                 openedOption,
                 resolvedKeyUiSchema,
-                getOptionUiSchema<T, S, F>(resolvedKeyUiSchema, xxxOf.key, 0),
+                selectOptionUiSchema<T, S, F>(
+                  renderedOptionsUiSchema<T, S, F>(resolvedKeyUiSchema, optionsResolvedKeySchema, rootSchema),
+                  resolvedKeyUiSchema,
+                  0,
+                ),
               ),
               resolvedKeyUiSchema,
               xxxOf.key,

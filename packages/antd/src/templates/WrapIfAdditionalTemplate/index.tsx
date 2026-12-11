@@ -1,10 +1,3 @@
-import type {
-  FormContextType,
-  RJSFSchema,
-  StrictRJSFSchema,
-  UiSchema,
-  WrapIfAdditionalTemplateProps,
-} from '@rjsf/utils';
 import {
   ADDITIONAL_PROPERTY_FLAG,
   additionalKeyId,
@@ -16,6 +9,13 @@ import {
   isAdditionalRemoveDisabled,
   TranslatableString,
   UI_OPTIONS_KEY,
+} from '@rjsf/utils';
+import type {
+  FormContextType,
+  RJSFSchema,
+  StrictRJSFSchema,
+  UiSchema,
+  WrapIfAdditionalTemplateProps,
 } from '@rjsf/utils';
 import { Col, Row, Form, Input } from 'antd';
 

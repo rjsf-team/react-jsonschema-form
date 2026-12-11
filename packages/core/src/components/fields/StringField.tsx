@@ -1,13 +1,23 @@
 import { useCallback, useMemo } from 'react';
-import type { FieldProps, FormContextType, RJSFSchema, StrictRJSFSchema, ErrorSchema } from '@rjsf/utils';
-import { fieldPathToName, getPresentationDeclaration, getUiOptions, resolveWidget, uiBooleanOption } from '@rjsf/utils';
+import {
+  fieldPathToName,
+  getListedOptions,
+  getPresentationDeclaration,
+  getUiOptions,
+  resolveWidget,
+  uiBooleanOption,
+} from '@rjsf/utils';
+import type { FieldProps, FormContextType, RJSFSchema, StrictRJSFSchema, ErrorSchema, UiSchema } from '@rjsf/utils';
 
 import {
   displaysLabel,
   getWidgetErrorProps,
   getWidgetLabelProps,
+  orderedOptionsUiSchema,
   resolveStringFieldWidget,
+  useKeptOptions,
 } from './fieldWidgetUtils.ts';
+import { useWrittenSchema } from './WrittenSchemaContext.ts';
 
 /** The `StringField` component is used to render a schema field that represents a string type
  *
@@ -40,7 +50,28 @@ function StringField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F ext
   const { title: schemaTitle } = schema;
   const { widgets, globalUiOptions } = registry;
   const uiOptions = getUiOptions<T, S, F>(uiSchema, globalUiOptions);
-  const { widget, enumOptions } = resolveStringFieldWidget<T, S, F>(schema, uiSchema, registry, uiOptions);
+  const { widget, enumOptions: optionsOfValue } = resolveStringFieldWidget<T, S, F>(
+    schema,
+    uiSchema,
+    registry,
+    uiOptions,
+  );
+  const written = useWrittenSchema(fieldPath, schema, uiSchema);
+  const writtenSchema = written?.schema as S | undefined;
+  const writtenUiSchema = written?.uiSchema as UiSchema<T, S, F> | undefined;
+  // Each option is offered by the branch its own value takes rather than the one the value held takes. The `if` is
+  // dropped to read every option, since an object or array field's `if` is checked against `{}` with no data
+  const branches = optionsOfValue !== undefined && writtenSchema !== undefined && 'if' in writtenSchema;
+  const listedOptions = useMemo(() => {
+    if (!branches) {
+      return undefined;
+    }
+    const base = registry.schemaUtils.retrieveSchema({ ...writtenSchema, if: undefined });
+    // The `uiSchema` handed down has its entries ordered against the options of the value's branch
+    const baseUiSchema = orderedOptionsUiSchema<T, S, F>(writtenSchema, writtenUiSchema, base, registry);
+    return getListedOptions<T, S, F>(writtenSchema, base, baseUiSchema, registry.schemaUtils);
+  }, [branches, writtenSchema, writtenUiSchema, registry]);
+  const enumOptions = useKeptOptions<S>(listedOptions, [formData]) ?? optionsOfValue;
   const { widget: _widget, placeholder = '', title: uiTitle, ...options } = uiOptions;
   const { Widget } = resolveWidget<T, S, F>(schema, widget, widgets);
   const labelOption = uiBooleanOption(uiOptions.label);

@@ -1,5 +1,5 @@
+import { toErrorList, validationDataMerge, createSchemaUtils } from '@rjsf/utils';
 import type { UiSchema } from '@rjsf/utils';
-import { getUiRequiredErrorSchema, toErrorList, validationDataMerge } from '@rjsf/utils';
 
 import AJV8PrecompiledValidator from '../src/precompiledValidator.ts';
 import { SUPER_SCHEMA_OPTIONS, compileSuperSchema, superSchema } from './harness/compileSuperSchema.ts';
@@ -14,7 +14,7 @@ describe('ui:required with a precompiled validator', () => {
     const schemaValidation = validator.validateFormData(formData, superSchema);
     const merged = validationDataMerge(
       schemaValidation,
-      getUiRequiredErrorSchema({ validator }, superSchema, uiSchema, formData),
+      createSchemaUtils({ validator }, superSchema).getUiRequiredErrorSchema(uiSchema, formData),
     );
 
     expect(toErrorList(merged.errorSchema).some((e) => e.property === '.price')).toBe(true);
@@ -23,7 +23,7 @@ describe('ui:required with a precompiled validator', () => {
     const okValidation = validator.validateFormData(filled, superSchema);
     const okMerged = validationDataMerge(
       okValidation,
-      getUiRequiredErrorSchema({ validator }, superSchema, uiSchema, filled),
+      createSchemaUtils({ validator }, superSchema).getUiRequiredErrorSchema(uiSchema, filled),
     );
     expect(toErrorList(okMerged.errorSchema).some((e) => e.property === '.price')).toBe(false);
   });

@@ -1,3 +1,15 @@
+import {
+  ANY_OF_KEY,
+  applyValidatorErrorTitles,
+  createFieldTitleLookup,
+  createErrorHandler,
+  getDefaultFormState,
+  ONE_OF_KEY,
+  pathToProperty,
+  toErrorSchema,
+  unwrapErrorHandler,
+  validationDataMerge,
+} from '@rjsf/utils';
 import type {
   CustomValidator,
   ErrorTransformer,
@@ -8,20 +20,6 @@ import type {
   SchemaContext,
   StrictRJSFSchema,
   UiSchema,
-} from '@rjsf/utils';
-import {
-  ANY_OF_KEY,
-  applyValidatorErrorTitles,
-  createErrorHandler,
-  getByPath,
-  getDefaultFormState,
-  getUiOptions,
-  ONE_OF_KEY,
-  PROPERTIES_KEY,
-  toErrorSchema,
-  toPath,
-  unwrapErrorHandler,
-  validationDataMerge,
 } from '@rjsf/utils';
 
 import type { CFWorkerValidationError, SuppressDuplicateFilteringType } from './types.ts';
@@ -36,16 +34,16 @@ function decodePointerToken(token: string): string {
   return decodeURIComponent(token).replaceAll('~1', '/').replaceAll('~0', '~');
 }
 
-/** Converts a cfworker instance location into RJSF's dot-separated property path.
+/** Converts a cfworker instance location into the keys of the data path it names
  *
  * @param instanceLocation - The instance location emitted by `@cfworker/json-schema`
- * @returns - The corresponding RJSF property path
+ * @returns - The keys of the data path, none for the root
  */
-function instanceLocationToProperty(instanceLocation: string): string {
+function instanceLocationToPath(instanceLocation: string): string[] {
   if (!instanceLocation || instanceLocation === '#') {
-    return '';
+    return [];
   }
-  return instanceLocation.replace(/^#?/, '').split('/').map(decodePointerToken).join('.');
+  return instanceLocation.replace(/^#?\//, '').split('/').map(decodePointerToken);
 }
 
 /** Extracts the property names a cfworker `required`, `dependentRequired` or `dependencies` error names.
@@ -55,11 +53,11 @@ function instanceLocationToProperty(instanceLocation: string): string {
  */
 function extractPropertyNames(error: CFWorkerValidationError): [missingProperty?: string, presentProperty?: string] {
   if (error.keyword === 'required') {
-    return [error.error.match(/^Instance does not have required property "(.+)"\.$/s)?.[1]];
+    return [error.error.match(/^Instance does not have required property "(.*)"\.$/s)?.[1]];
   }
   if (error.keyword === 'dependentRequired' || error.keyword === 'dependencies') {
     const [, presentProperty, missingProperty] =
-      error.error.match(/^Instance has "(.+)" but does not have "(.+)"\.$/s) ?? [];
+      error.error.match(/^Instance has "(.*)" but does not have "(.*)"\.$/s) ?? [];
     return [missingProperty, presentProperty];
   }
   return [];
@@ -98,64 +96,49 @@ export function filterDuplicateErrors(
   }, []);
 }
 
-/** Converts `@cfworker/json-schema` output units into RJSF validation errors.
+/** Converts `@cfworker/json-schema` output units into RJSF validation errors, each named by the title the form labels
+ * its field with (see `createFieldTitleLookup()`).
  *
  * @param errors - The cfworker errors to convert
- * @param [uiSchema] - The uiSchema used to resolve field titles
+ * @param [titleOf] - Returns the title of the field at a data path in the form the data was validated in, see
+ *        `createFieldTitleLookup()`; errors are left untitled without it
  * @param [suppressDuplicateFiltering] - Controls which duplicate filtering is suppressed
- * @param [schema] - The schema used to resolve field titles
  * @returns - The converted RJSF validation errors
  */
-export function transformRJSFValidationErrors<
-  T = unknown,
-  S extends StrictRJSFSchema = RJSFSchema,
-  F extends FormContextType = FormContextType,
->(
+export function transformRJSFValidationErrors(
   errors: CFWorkerValidationError[] = [],
-  uiSchema?: UiSchema<T, S, F>,
+  titleOf?: (path: string[]) => string | undefined,
   suppressDuplicateFiltering?: SuppressDuplicateFilteringType,
-  schema?: S,
 ): RJSFValidationError[] {
   const errorList = errors.map((error) => {
     const { instanceLocation, keyword, keywordLocation } = error;
     let { error: message } = error;
     message ||= `Validation failed for keyword "${keyword}"`;
-    let property = instanceLocationToProperty(instanceLocation);
+    const path = instanceLocationToPath(instanceLocation);
+    let property = pathToProperty(path);
     let stack = `${property} ${message}`.trim();
     let uiTitle = '';
     const [missingProperty, presentProperty] = extractPropertyNames(error);
 
-    if (missingProperty) {
-      const applied = applyValidatorErrorTitles<T, S, F>({
-        message,
-        names: presentProperty ? [missingProperty, presentProperty] : [missingProperty],
-        quote: '"',
-        property,
-        schemaPath: keywordLocation,
-        decodeSchemaPathKey: decodePointerToken,
-        uiSchema,
-        schema,
-      });
+    if (missingProperty !== undefined) {
+      const applied = titleOf
+        ? applyValidatorErrorTitles({
+            titleOf,
+            message,
+            names: presentProperty === undefined ? [missingProperty] : [missingProperty, presentProperty],
+            quote: '"',
+            property,
+          })
+        : { message, titles: new Map<string, string>() };
       message = applied.message;
       uiTitle = applied.titles.get(missingProperty) ?? '';
-      property = property ? `${property}.${missingProperty}` : missingProperty;
+      const missing = pathToProperty([missingProperty]);
+      // A missing property of the root is filed under its bare name, which code matching `property === 'name'`
+      // relies on; one that is empty or holds a `.`, `[` or `]` keeps its brackets
+      property = property ? `${property}${missing}` : missing.replace(/^\./, '');
       stack = message;
     } else {
-      const propertyPath = property.replace(/^\./, '');
-      const uiSchemaTitle = getUiOptions<T, S, F>(
-        getByPath<UiSchema<T, S, F> | undefined>(uiSchema, toPath(propertyPath)),
-      ).title;
-      const schemaTitle = schema
-        ? getByPath<string | undefined>(
-            schema,
-            propertyPath
-              .split('.')
-              .filter(Boolean)
-              .flatMap((part) => [PROPERTIES_KEY, part])
-              .concat(['title']),
-          )
-        : undefined;
-      const title = uiSchemaTitle ?? schemaTitle;
+      const title = titleOf?.(path);
       if (title) {
         stack = `'${title}' ${message}`.trim();
         uiTitle = title;
@@ -166,7 +149,7 @@ export function transformRJSFValidationErrors<
       name: keyword,
       property,
       message,
-      params: missingProperty ? { missingProperty } : {},
+      params: missingProperty === undefined ? {} : { missingProperty },
       stack,
       schemaPath: keywordLocation,
       title: uiTitle,
@@ -188,6 +171,9 @@ export function transformRJSFValidationErrors<
  * @param [getCustomValidateFormData] - Returns the `formData` to hand `customValidate`, with the form's defaults
  *        already applied. `Form` supplies it so those defaults honor its `customMergeAllOf` and
  *        `defaultFormStateBehavior`; without it they are computed here with the default `allOf` merge
+ * @param [getFieldTitle] - Returns the title the form labels the field at a data path with, which `Form` supplies so
+ *        the titles follow its settings and the option each field shows; left out, they are read here with `context`,
+ *        see `createFieldTitleLookup()`
  * @returns - The processed validation errors and error schema
  */
 export default function processRawValidationErrors<
@@ -204,9 +190,14 @@ export default function processRawValidationErrors<
   uiSchema?: UiSchema<T, S, F>,
   suppressDuplicateFiltering?: SuppressDuplicateFilteringType,
   getCustomValidateFormData?: () => T,
+  getFieldTitle?: (path: string[]) => string | undefined,
 ) {
   const { validationError } = rawErrors;
-  let errors = transformRJSFValidationErrors<T, S, F>(rawErrors.errors, uiSchema, suppressDuplicateFiltering, schema);
+  let errors = transformRJSFValidationErrors(
+    rawErrors.errors,
+    getFieldTitle ?? createFieldTitleLookup<T, S, F>(context, schema, formData, uiSchema),
+    suppressDuplicateFiltering,
+  );
   if (validationError) {
     errors = [...errors, { stack: validationError.message }];
   }
@@ -227,7 +218,9 @@ export default function processRawValidationErrors<
   // Called rather than read, so defaults that come out `undefined` are not mistaken for "not supplied"
   const newFormData = getCustomValidateFormData
     ? getCustomValidateFormData()
-    : (getDefaultFormState<T, S, F>(context, {
+    : // The `SchemaUtilsType` method would bundle every schema function into a validator used without a `Form`
+      // oxlint-disable-next-line typescript/no-deprecated -- see above
+      (getDefaultFormState<T, S, F>(context, {
         schema,
         formData,
         rootSchema: schema,

@@ -1,13 +1,4 @@
-import type {
-  EnumOptionsType,
-  FieldErrorProps,
-  FieldProps,
-  FieldTemplateProps,
-  GenericObjectType,
-  RJSFSchema,
-  ThemePresentation,
-  WidgetProps,
-} from '@rjsf/utils';
+import { useState } from 'react';
 import {
   ANY_OF_KEY,
   DEFAULT_KEY,
@@ -24,9 +15,20 @@ import {
   UI_OPTIONS_KEY,
   UI_WIDGET_KEY,
 } from '@rjsf/utils';
+import type {
+  EnumOptionsType,
+  FieldErrorProps,
+  FieldProps,
+  FieldTemplateProps,
+  GenericObjectType,
+  RJSFSchema,
+  ThemePresentation,
+  WidgetProps,
+} from '@rjsf/utils';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
+import LayoutMultiSchemaField from '../src/components/fields/LayoutMultiSchemaField.tsx';
 import { computeEnumOptions, getSelectedOptionIndex } from '../src/components/fields/layoutMultiSchemaFieldSelector.ts';
 import SchemaField from '../src/components/fields/SchemaField.tsx';
 import RadioWidget from '../src/components/widgets/RadioWidget.tsx';
@@ -806,6 +808,29 @@ describe('LayoutMultiSchemaField', () => {
     const fakeFieldErrorTemplate = screen.queryByTestId(FIELD_ERROR_TEST_ID);
     expect(fakeFieldErrorTemplate).not.toBeInTheDocument();
   });
+  test('rendered with nothing above it, checks the option picked where the data names none', async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { kind: { type: 'string' } },
+      discriminator: { propertyName: 'kind' },
+      oneOf: [
+        { title: 'Option A', properties: { XX: { type: 'string' } } },
+        { title: 'Option B', properties: { YY: { type: 'string' } } },
+      ],
+    };
+    const props = getProps({ schema, formData: {} });
+    function Host() {
+      const [formData, setFormData] = useState<unknown>(props.formData);
+      return <LayoutMultiSchemaField {...props} formData={formData} onChange={setFormData} />;
+    }
+    render(<Host />);
+
+    const radios = within(screen.getByTestId(RadioWidgetTestId)).getAllByRole('radio');
+    await user.click(radios[1]);
+
+    expect(radios[1]).toBeChecked();
+    expect(radios[0]).not.toBeChecked();
+  });
   describe('the styling its FieldTemplate applies', () => {
     test('appends ui:classNames and passes ui:style, without leaking either to the widget', () => {
       const style = { color: 'red' };
@@ -1021,6 +1046,18 @@ describe('LayoutMultiSchemaField', () => {
       expect(getPropertySchema(enumOptions[1].schema, 'kind')).toEqual(expect.objectContaining({ type: 'string' }));
       expect(getSelectedOptionIndex(enumOptions, 'kind', 'dog')).toBe(1);
     });
+    test('values constant options declaring the selector by it, and one that does not by its constant (#6109)', () => {
+      const schema: RJSFSchema = {
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          { const: { kind: 'cat' }, properties: { kind: { const: 'cat' } } },
+          { const: { kind: 'dog' }, properties: { kind: { const: 'dog' } } },
+          { title: 'None', const: 'none' },
+        ],
+      };
+      const { schemaUtils } = getTestRegistry(schema);
+      expect(computeEnumOptions(schema, schemaUtils).map(({ value }) => value)).toEqual(['cat', 'dog', 'none']);
+    });
     test('hands out each option as retrieving it gives, across changes of the data, when its selector is written in place', () => {
       const options: RJSFSchema[] = [
         { type: 'object', properties: { kind: { type: 'string', default: 'cat' }, meow: { type: 'string' } } },
@@ -1065,6 +1102,18 @@ describe('LayoutMultiSchemaField', () => {
     });
     test('non-existing value, returns -1', () => {
       expect(getSelectedOptionIndex(enumOptions, selectorField, 'randomValue')).toBe(-1);
+    });
+    test('a value an option pins by its default or const names it before an enum holding it (#5981)', () => {
+      const options = optionsList({
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          { type: 'object', properties: { kind: { default: 'a', enum: ['a', 'b'] } } },
+          { type: 'object', properties: { kind: { const: 'b' } } },
+          { type: 'object', properties: { kind: { enum: ['c'] } } },
+        ],
+      })!;
+      expect(getSelectedOptionIndex(options, 'kind', 'b')).toBe(1);
+      expect(getSelectedOptionIndex(options, 'kind', 'c')).toBe(2);
     });
   });
 });

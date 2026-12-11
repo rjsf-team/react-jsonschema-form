@@ -1,4 +1,20 @@
 import type { SubmitEvent } from 'react';
+import {
+  additionalKeyId,
+  buttonId,
+  callWithDeferredThrow,
+  propertyToPath,
+  ROOT_FIELD_PATH,
+  replaceEqualDeep,
+  fieldPathFromList,
+  fieldPathToId,
+  fieldPathToList,
+  isObject,
+  isPlainObject,
+  logOnce,
+  partId,
+  setByPath,
+} from '@rjsf/utils';
 import type {
   ErrorSchema,
   FieldPath,
@@ -7,29 +23,14 @@ import type {
   GenericObjectType,
   StrictRJSFSchema,
   RJSFValidationError,
-} from '@rjsf/utils';
-import {
-  additionalKeyId,
-  buttonId,
-  callWithDeferredThrow,
-  deepEqualsUndefinedAsMissing,
-  propertyToPath,
-  ROOT_FIELD_PATH,
-  replaceEqualDeep,
-  fieldPathFromList,
-  fieldPathToId,
-  fieldPathToList,
-  isPlainObject,
-  logOnce,
-  partId,
-  setByPath,
+  WarningId,
 } from '@rjsf/utils';
 
 import isDevelopment from '../isDevelopment.ts';
+import { revealCollapsedItems } from './arrayItemFocus.ts';
 import { copyAlongPath, getAt, isPathPrefix } from './dataPaths.ts';
 import type { FormProps, FormState } from './Form.tsx';
 import type { FormRef } from './FormRef.ts';
-import type { BlurTouch, ExtraDataOmission, FieldBlur, FieldChange } from './formState.ts';
 import {
   applyBlur,
   applyChangeToData,
@@ -51,13 +52,11 @@ import {
   validateFormData,
   withMarksSettled,
 } from './formState.ts';
+import type { BlurTouch, ExtraDataOmission, FieldBlur, FieldChange } from './formState.ts';
 import type { RJSFFormStatus } from './IChangeEvent.ts';
 import { keyMoveOf, moveFateOf } from './keyMove.ts';
 import type { AnnouncedMove, MoveOutcome } from './keyMove.ts';
 import { asFieldValue, fieldStateOf, fieldsRendered, withSwitchUndone } from './uiState.ts';
-
-/** How many of a scalar root's latest values the development warning about an ignored `formData` remembers */
-const HELD_SCALARS_LIMIT = 100;
 
 /** How an operation that calls the consumer's functions runs: a handle method runs it directly, so a throw reaches the
  * method's caller, while a field, which may report from an Effect inside React's commit phase, where a throw from the
@@ -73,30 +72,37 @@ const deliverToCaller: Deliver = (operation) => operation();
  * a prop change runs in `deriveState()` reads them. Every other member is compared, so one added to the state is never
  * missed
  */
-function isRenderedChange(committed: object, shown: object): boolean {
+function isRenderedChange(committed: object, shown: object, rendered: object): boolean {
   return Object.keys({ ...shown, ...committed }).some(
-    (key) => key !== 'touchedPaths' && Reflect.get(committed, key) !== Reflect.get(shown, key),
+    (key) =>
+      key !== 'touchedPaths' &&
+      Reflect.get(committed, key) !== Reflect.get(shown, key) &&
+      // The record of the prop a render took is that render's own, which the snapshot it read does not hold
+      (key !== 'controlled' || Reflect.get(committed, key) !== Reflect.get(rendered, key)),
   );
 }
 
-/** Whether `element` takes focus, as a form control or an element with a `tabindex` does. A hidden input, an element
- * the `hidden` attribute hides, a disabled control and an `<a>` with no `href` report a `tabIndex` of 0 all the same,
- * yet `focus()` leaves them unfocused
+/** How many of the latest values a form passed `formData` remembers holding, to tell one its parent stored late */
+const REPORTED_LIMIT = 100;
+
+/** Whether `element` is a candidate for focus. A hidden input, an element with the `hidden` attribute, a disabled
+ * control and an `<a>` with no `href` can report a `tabIndex` of 0. Hidden ancestors are checked after revealing
+ * collapsed array items
  *
  * @param element - The element to check
  * @param view - The window of the form, whose `HTMLElement` an element the form holds is an instance of
- * @returns - True if `element` takes focus
+ * @returns - True if the element can be tried for focus
  */
 function isFocusable(element: Node | null | undefined, view: Window & typeof globalThis): element is HTMLElement {
   return (
     element instanceof view.HTMLElement &&
     element.tabIndex >= 0 &&
-    !element.matches(':disabled, input[type="hidden"], [hidden], [hidden] *, a:not([href]):not([tabindex])')
+    !element.matches(':disabled, input[type="hidden"], [hidden], a:not([href]):not([tabindex])')
   );
 }
 
-/** Focuses `element` where `isFocusable()` allows it, and tells whether focus took. An element that CSS hides, that is
- * `inert` or that sits in a closed `<details>` passes `isFocusable()` yet ignores `focus()`, which no selector can tell,
+/** Focuses `element`, which the caller has checked with `isFocusable()`, unless a `[hidden]` ancestor still hides it.
+ * An element that CSS hides, that is `inert` or that sits in a closed `<details>` can still ignore `focus()`,
  * so whether it received focus is observed instead. Its own `focus` event counts, since an element whose focus handler
  * passes focus on, such as a radio group to its checked radio, took it even when focus ends where it already was. The
  * event is caught in the capture phase, ahead of any handler, because a browser skips `focusin` once a `focus` handler
@@ -106,8 +112,8 @@ function isFocusable(element: Node | null | undefined, view: Window & typeof glo
  * @param view - The window of the form
  * @returns - True if `element` received focus
  */
-function takesFocus(element: Node | null | undefined, view: Window & typeof globalThis): boolean {
-  if (!isFocusable(element, view)) {
+function takesFocus(element: HTMLElement, view: Window & typeof globalThis): boolean {
+  if (element.closest('[hidden]')) {
     return false;
   }
   const root = element.getRootNode();
@@ -161,6 +167,8 @@ function findElement<E extends Element>(elements: NodeListOf<E>, matches: (eleme
  * @param view - The window of the form
  * @param entersContainer - Whether a container is searched too, for focus on its way into the field after a rename of
  *   its key rather than an error about the container itself
+ * @param focus - Tries to focus one candidate
+ * @returns - The first candidate for which the focus attempt succeeds
  */
 function focusForId(
   formElement: Element,
@@ -170,7 +178,8 @@ function focusForId(
   tried: ReadonlySet<Node | null | undefined>,
   view: Window & typeof globalThis,
   entersContainer: boolean,
-): void {
+  focus: (element: Element) => boolean,
+): Element | undefined {
   const partPrefix = partId(elementId, '');
   const addId = buttonId(elementId, 'add');
   if (exact) {
@@ -181,35 +190,44 @@ function focusForId(
         ({ id }) => id === addId || (id.startsWith(childPrefix) && !id.startsWith(partPrefix)),
       );
     if (entersContainer || !isContainer()) {
-      findElement(exact.querySelectorAll('*'), (element) => !tried.has(element) && takesFocus(element, view));
+      return findElement(exact.querySelectorAll('*'), (element) => !tried.has(element) && focus(element));
     }
-    return;
+    return undefined;
   }
   const elements = entersContainer ? formElement.querySelectorAll('[id]') : undefined;
   const keyId = additionalKeyId(elementId);
   const keyInput = elements && findElement(elements, ({ id }) => id === keyId);
   if (!elements || !keyInput) {
-    findElement(
+    return findElement(
       formElement.querySelectorAll('input[id], button[id]'),
       // A container's add button stands in for none of its controls, so its own error doesn't focus it either
       (element) =>
         element.id.startsWith(partPrefix) &&
         (entersContainer || element.id !== addId) &&
         !tried.has(element) &&
-        takesFocus(element, view),
+        focus(element),
     );
-    return;
   }
-  findElement(
+  return findElement(
     elements,
     (element) =>
       (element.id.startsWith(partPrefix) || element.id.startsWith(childPrefix)) &&
       // Comparing the key input with itself gives 0, so it is passed over too
       keyInput.compareDocumentPosition(element) === view.Node.DOCUMENT_POSITION_FOLLOWING &&
       !tried.has(element) &&
-      takesFocus(element, view),
+      focus(element),
   );
 }
+
+/** The props v6's `Form` read and v7's doesn't */
+const REMOVED_FORM_PROPS = [
+  'extraErrorsBlockSubmit',
+  'experimental_defaultFormStateBehavior',
+  'experimental_customMergeAllOf',
+  'experimental_componentUpdateStrategy',
+  'removeEmptyOptionalObjects',
+  '_internalFormWrapper',
+];
 
 /** Whether `value` is a native promise, from this realm or another, such as an iframe's `fetch()`. Only a promise keeps
  * the form pending: another thenable, such as a query builder, may run its request again on each `then()` call
@@ -228,6 +246,7 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
   onPendingChange: (isPending: boolean) => void,
 ) {
   let formElement: HTMLElement | null = null;
+  let focusRequest = 0;
   // What operations have made of the form: the store React subscribes to. A render derives what it shows from it and
   // the props, see `deriveState()`, and nothing a render derives is written back
   let published = initial;
@@ -259,37 +278,13 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
   // stored as the data of whichever form replaced this one, or of a form the user cannot see. Detached until the first
   // attachment, since a form first rendered inside a hidden `<Activity>` runs no layout Effect until it is shown
   let isDetached = true;
-  // Development only, for the warning about a `formData` passed after mount, which the form ignores: the prop as the
-  // last commit passed it, and every object an operation made the form's data, since a parent that stores what
-  // `onChange` reported passes those back, later ones as well as the latest. The seed is not among them: a parent that
-  // puts its record back, as a Cancel button does, expects the form to show it
-  // oxlint-disable-next-line typescript/no-deprecated -- the form still reads the deprecated alias
-  let lastFormDataProp = isDevelopment ? initialProps.formData : undefined;
-  const heldData = new WeakSet<object>();
-  // A scalar root's values are held by value, which a `WeakSet` cannot hold, so only the latest are kept: enough for a
-  // parent that stores `onChange` late or puts back a recent value, without an entry per keystroke for the form's life
-  const heldScalars = new Set<unknown>();
-  let isIgnoredFormDataWarned = false;
   let isBothSeedsWarned = false;
+  // Development only: the v6 props and calls the form has warned of, by message
+  const warned = new Set<string>();
+  // Development only: whether the last commit passed `formData`, and whether the form has warned of a change in that
+  let wasFormDataPassed = initialProps.formData !== undefined;
+  let isOwnershipWarned = false;
   let isEmptyTransformWarned = false;
-  const hold = (data: unknown) => {
-    // Once the warning has fired there is nothing left to hold values for
-    if (!isDevelopment || isIgnoredFormDataWarned) {
-      return;
-    }
-    if (typeof data === 'object' && data !== null) {
-      heldData.add(data);
-      return;
-    }
-    // Added again, so a value held before counts as the latest
-    heldScalars.delete(data);
-    heldScalars.add(data);
-    if (heldScalars.size > HELD_SCALARS_LIMIT) {
-      heldScalars.delete(heldScalars.values().next().value);
-    }
-  };
-  const isHeld = (data: unknown) =>
-    typeof data === 'object' && data !== null ? heldData.has(data) : heldScalars.has(data);
   // Development only, once per form: a handle call the form dropped because it was detached. A field's change, blur or
   // focus is dropped silently, since a widget flushing a draft from its Effect cleanup is expected to arrive then
   let isDroppedCallWarned = false;
@@ -322,9 +317,16 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
     pendingSubmit = undefined;
     onPendingChange(false);
   };
-  // Each warning is limited to once per form by its own flag rather than by `logOnce()`'s page-wide dedupe, so a form
+  // Each warning is limited to once per form rather than by `logOnce()`'s page-wide dedupe, so a form
   // remounted with a `key`, or the next one with the same name, warns again
   const formLabel = () => `Form "${committedProps.id ?? rendered.registry.globalFormOptions.idPrefix}"`;
+  const warnOnce = (message: string, id: WarningId) => {
+    if (warned.has(message)) {
+      return;
+    }
+    logOnce(`${formLabel()}: ${message}`, { id, dedupe: false });
+    warned.add(message);
+  };
   const warnDroppedCall = (method: string) => {
     if (!isDevelopment || isDroppedCallWarned) {
       return;
@@ -369,13 +371,19 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
     if (isDevelopment) {
       freezeFormData(committed.formData);
     }
+    const reported = committed.controlled?.reported;
+    if (reported && !Object.is(reported.at(-1), committed.formData)) {
+      reported.push(committed.formData);
+      if (reported.length > REPORTED_LIMIT) {
+        reported.shift();
+      }
+    }
     if (committed !== start) {
       published = committed;
       publishedProps = committedProps;
-      if (isRenderedChange(committed, shown)) {
+      if (isRenderedChange(committed, shown, rendered)) {
         shown = committed;
       }
-      hold(committed.formData);
       listeners.forEach((listener) => listener());
     }
     return committed;
@@ -416,8 +424,9 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
   const focusField = (fieldPath: FieldPath, entersContainer = false) => {
     const { globalFormOptions } = current().registry;
     const elementId = fieldPathToId(fieldPath, globalFormOptions);
+    const form = formElement;
     const view = formWindow();
-    if (!formElement || !view) {
+    if (!form || !view) {
       return;
     }
     // A focusable element carrying the id comes first, since one that isn't a form control, such as a slider's thumb, can
@@ -432,21 +441,60 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
     // it to another field. The search stays inside the form, which another form on the page rendering the same ids
     // would defeat through `getElementById()`, and compares ids as strings, so a property name holding a selector's
     // syntax needs no escaping
-    const exact = findElement(formElement.querySelectorAll('[id]'), (element) => element.id === elementId);
-    const named = formElement instanceof view.HTMLFormElement ? formElement.elements.namedItem(elementId) : null;
+    const exact = findElement(form.querySelectorAll('[id]'), (element) => element.id === elementId);
+    const named = form instanceof view.HTMLFormElement ? form.elements.namedItem(elementId) : null;
     const namedControls = named instanceof view.RadioNodeList ? Array.from(named) : [named];
     const candidates = new Set([exact, ...namedControls]);
-    if (![...candidates].some((element) => takesFocus(element, view))) {
-      focusForId(
-        formElement,
-        exact,
-        elementId,
-        `${elementId}${globalFormOptions.idSeparator}`,
-        candidates,
-        view,
-        entersContainer,
-      );
-    }
+    const tried = new Set<HTMLElement>();
+    const restores: ((focused?: HTMLElement) => void)[] = [];
+    const root = form.getRootNode();
+    const activeElement = () =>
+      (root instanceof view.ShadowRoot && root.activeElement) || form.ownerDocument.activeElement;
+    const active = activeElement();
+    focusRequest += 1;
+    const request = focusRequest;
+
+    // A newer request or an onError callback may move focus before a custom panel commits.
+    const resume = (restore?: (focused?: HTMLElement) => void) => {
+      if (restore) {
+        restores.push(restore);
+      }
+      const focus = (element: Node | null | undefined) => {
+        if (!isFocusable(element, view) || tried.has(element)) {
+          return false;
+        }
+        // Renaming a field leaves its panels as the user last saw them.
+        if (!entersContainer && revealCollapsedItems(element, resume)) {
+          return true;
+        }
+        tried.add(element);
+        if (!takesFocus(element, view)) {
+          return false;
+        }
+        restores.forEach((undo) => undo(element));
+        return true;
+      };
+
+      if (request === focusRequest && activeElement() === active) {
+        if (
+          [...candidates].some(focus) ||
+          focusForId(
+            form,
+            exact,
+            elementId,
+            `${elementId}${globalFormOptions.idSeparator}`,
+            candidates,
+            view,
+            entersContainer,
+            focus,
+          )
+        ) {
+          return;
+        }
+      }
+      restores.forEach((undo) => undo());
+    };
+    resume();
   };
 
   /** Attempts to focus on the field associated with the `error`, using the `property` field to compute its path.
@@ -648,6 +696,7 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
       newKeyOf: move?.newKeyOf,
       newOwnKeyOf: move?.newOwnKeyOf,
       sourceKeyOf: move?.sourceKeyOf,
+      clearedKeys: move?.clearedKeys,
       dropsOwnErrors: move?.dropsOwnErrors,
       isAnnouncedMove: move !== undefined,
       isFieldEdit,
@@ -913,20 +962,28 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
     },
 
     /** Resets the form, see `FormRef.reset()`: re-derives its data from the seed the way an initial render does, makes
-     * it the baseline, clears every error and the submit count and tells `onChange`. `extraErrors` are the props' and
-     * stay.
+     * it the baseline, clears every error and the submit count and tells `onChange`. Called with no seed, it puts the
+     * option selections back to the baseline's too. `extraErrors` are the props' and stay.
      */
     reset: (seed?: T) => {
       if (isDetached) {
         warnDroppedCall('reset');
         return;
       }
+      // Shape alone can't prove an event, which is enough for a warning that changes nothing
+      if (isDevelopment && isObject(seed) && typeof seed.preventDefault === 'function') {
+        warnOnce('`reset()` was passed an event.', 'reset-seeded-with-event');
+      }
       const props = committedProps;
       const nextReset = seed !== undefined ? { seed } : resetSeed;
       const nextSeed = nextReset ? nextReset.seed : seedOf(props);
-      const committed = commit(settled((base) => applyReset(base, props, nextSeed)));
-      // Only once the seed derives: one that throws is not replayed by every later `reset()`, and leaves a pending
-      // submit pending
+      const reset = settled((base) => applyReset(base, props, nextSeed, seed !== undefined));
+      // Only once the seed derives: one that throws is not replayed by every later `reset()`, and leaves the options
+      // selected and a pending submit pending
+      if (seed === undefined) {
+        uiState.resetSelections(reset.baselineUiState.selections);
+      }
+      const committed = commit(reset);
       resetSeed = nextReset;
       attemptsBeforeReset = attempts;
       resets += 1;
@@ -1048,10 +1105,18 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
      * Only recorded, for the operations that start from it; nothing is published, since the render already shows it.
      */
     committed: (nextProps: FormProps<T, S, F>, derived: FormState<T, S, F>, from: FormState<T, S, F>) => {
+      const isPropTaken = derived.controlled !== rendered.controlled;
       committedProps = nextProps;
       rendered = derived;
       renderedFrom = from;
       derivedCache = undefined;
+      // What a render makes of `formData` depends on the values passed before it, so a store holding marks no render
+      // read is brought along with each commit that took the prop. Derived later from the latest props alone, it would
+      // put back an edit an earlier commit replaced, once the parent passes the value from before that edit again
+      if (isPropTaken && published !== from) {
+        published = current();
+        publishedProps = nextProps;
+      }
       // Only a commit of the store's latest snapshot: an operation made since the render began has left data the
       // selections already hold for, which a render of the data before it would release
       if (from === shown) {
@@ -1066,32 +1131,7 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
         uiState.dropFallbackTypes((at) => at.length > 0 && !rendersField(at));
       }
     },
-    /** Warns, once, that the `formData` prop changed after mount to a value the form ignores: neither data it has held
-     * nor a copy of the data it holds. Called after the commit that passed it, in development only
-     */
-    warnIfFormDataIgnored: (formData: T | undefined) => {
-      if (isIgnoredFormDataWarned) {
-        return;
-      }
-      // A copy of the last prop, as an inline literal is on every render, changed nothing the parent meant. A key the
-      // form holds as `undefined` is one a JSON copy leaves out, so it counts as missing
-      if (Object.is(formData, lastFormDataProp) || deepEqualsUndefinedAsMissing(formData, lastFormDataProp)) {
-        lastFormDataProp = formData;
-        return;
-      }
-      if (formData === undefined || isHeld(formData) || deepEqualsUndefinedAsMissing(formData, current().formData)) {
-        lastFormDataProp = formData;
-        return;
-      }
-      logOnce(
-        `${formLabel()}: \`formData\` changed after the form mounted and was ignored. Like \`initialFormData\`, it seeds the form on mount and on \`reset()\` only, and the form owns its data after that. To show other data, remount the form with a \`key\`, or call \`setFieldValue('', data)\` on its ref. See https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide#show-other-data-after-mount`,
-        { id: 'form-data-ignored', dedupe: false },
-      );
-      lastFormDataProp = formData;
-      isIgnoredFormDataWarned = true;
-      heldScalars.clear();
-    },
-    /** Warns, once, that both `formData` and `initialFormData` were passed, naming the one the form seeds from. Called
+    /** Warns, once, that both `formData` and `initialFormData` were passed, naming the one the form takes. Called
      * after the commit that passed them, in development only
      */
     warnIfBothSeedsPassed: (formData: T | undefined, initialFormData: T | undefined) => {
@@ -1099,10 +1139,48 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
         return;
       }
       logOnce(
-        `${formLabel()}: \`formData\` and \`initialFormData\` were both passed. \`formData\` seeds the form and \`initialFormData\` is ignored. Pass \`initialFormData\` alone.`,
+        `${formLabel()}: \`formData\` and \`initialFormData\` were both passed. \`formData\` is the form's data and \`initialFormData\` is ignored. Pass one of them.`,
         { id: 'form-data-both-seeds', dedupe: false },
       );
       isBothSeedsWarned = true;
+    },
+    /** Warns, once each, of props written for v6 that the form now reads as off or not at all. Called after each
+     * commit, in development only
+     */
+    warnIfV6Props: (props: FormProps<T, S, F>) => {
+      // Widened, since the props' type has none of these
+      const passed: Readonly<Record<string, unknown>> = { ...props };
+      for (const name of ['liveValidate', 'liveOmit']) {
+        if (typeof passed[name] === 'boolean') {
+          warnOnce(`boolean \`${name}\` is read as off.`, 'live-validate-boolean');
+        }
+      }
+      for (const name of REMOVED_FORM_PROPS) {
+        if (passed[name] !== undefined) {
+          warnOnce(`\`${name}\` is no longer read.`, 'removed-form-prop');
+        }
+      }
+      if (props.uiSchema?.['ui:rootFieldId'] !== undefined) {
+        warnOnce('`ui:rootFieldId` is no longer read.', 'ui-root-field-id-removed');
+      }
+    },
+    /** Warns, once, that the form went from being passed `formData` to being passed none, or the reverse, as React
+     * warns of an input that changes between controlled and uncontrolled. Called after each commit, in development only
+     */
+    warnIfOwnershipChanged: (formData: T | undefined) => {
+      const isPassed = formData !== undefined;
+      if (isPassed === wasFormDataPassed) {
+        return;
+      }
+      wasFormDataPassed = isPassed;
+      if (isOwnershipWarned) {
+        return;
+      }
+      logOnce(
+        `${formLabel()}: \`formData\` ${isPassed ? 'was passed after a render that passed none, and replaced the data the form owned' : 'became `undefined`, so the form owns the data it has from here on'}. Pass it on every render, rendering the form once the data has loaded, or pass \`initialFormData\` alone.`,
+        { id: 'form-data-ownership-changed', dedupe: false },
+      );
+      isOwnershipWarned = true;
     },
     handle,
     handleSubmit,

@@ -2,7 +2,7 @@
 title: <Form /> Props
 ---
 
-# &lt;Form /> props
+# \<Form /> props
 
 ## acceptCharset
 
@@ -32,10 +32,9 @@ A schema that is no object, an untyped `{}` included, gets no add button, nor do
 import Form from '@rjsf/core';
 import validator from '@rjsf/validator-ajv8';
 
-render(
-  <Form schema={{ type: 'object' }} validator={validator} additionalPropertiesWhenAbsent='allow' />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={{ type: 'object' }} validator={validator} additionalPropertiesWhenAbsent='allow' />;
+}
 ```
 
 See [Objects naming no `additionalProperties`](../json-schema/objects.md#objects-naming-no-additionalproperties) for more.
@@ -58,12 +57,14 @@ See [Custom Themes](../advanced-customization/custom-themes.md#class-map) for mo
 
 ```tsx
 import Form from '@rjsf/core';
+import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
-render(
-  <Form schema={schema} validator={validator} classMap={{ input: 'my-input', submitButton: 'my-button' }} />,
-  document.getElementById('app'),
-);
+const schema: RJSFSchema = { type: 'string' };
+
+export default function App() {
+  return <Form schema={schema} validator={validator} classMap={{ input: 'my-input', submitButton: 'my-button' }} />;
+}
 ```
 
 ## children
@@ -81,18 +82,23 @@ const schema: RJSFSchema = {
   type: 'string',
 };
 
-render(
-  <Form schema={schema} validator={validator}>
-    <div>
-      <button type='submit'>Submit</button>
-      <button type='button'>Cancel</button>
-    </div>
-  </Form>,
-  document.getElementById('app'),
-);
+export default function App() {
+  return (
+    <Form schema={schema} validator={validator}>
+      <div>
+        <button type='submit'>Submit</button>
+        <button type='button'>Cancel</button>
+      </div>
+    </Form>
+  );
+}
 ```
 
-> **Warning:** There needs to be a button or an input with `type="submit"` to trigger the form submission (and then the form validation).
+:::warning
+
+There needs to be a button or an input with `type="submit"` to trigger the form submission (and then the form validation).
+
+:::
 
 ## customValidate
 
@@ -109,7 +115,11 @@ Keep it pure. The form calls it while React renders whenever the errors on scree
 Experimental features to specify different form state behavior.
 Currently, this only affects the handling of optional array fields where `minItems` is set and handling of setting defaults based on the value of `emptyObjectFields`.
 
-> **Warning:** This API is experimental and unstable, therefore breaking changes may be shipped in minor or patch releases. If you want to use this feature, we recommend pinning exact versions of `@rjsf/\*` packages in your package.json file or be ready to update your use of it when necessary.
+:::warning
+
+This API is experimental and unstable, therefore breaking changes may be shipped in minor or patch releases. If you want to use this feature, we recommend pinning exact versions of `@rjsf/\*` packages in your package.json file or be ready to update your use of it when necessary.
+
+:::
 
 The following subsections represent the different keys in this object, with the tables explaining the values and their meanings.
 
@@ -132,7 +142,7 @@ Optional enumerated flag controlling how array minItems are populated, defaultin
 
 The signature and documentation for this property is as follow:
 
-##### computeSkipPopulate &lt;S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+##### computeSkipPopulate \<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 A function that determines whether to skip populating the array with default values based on the provided `SchemaContext`, schema, and root schema.
 If the function returns `true`, the array will not be populated with default values.
@@ -143,9 +153,9 @@ Define the behavior the callback needs from its `schema` and `rootSchema` argume
 
 ###### Parameters
 
-- context: SchemaContext&lt;S, F> - The [`SchemaContext`](./utility-functions.md#types) in effect, holding the form's `validator`, `customMergeAllOf` and `defaultFormStateBehavior`; pass it along to any schema function the callback calls. Within a `oneOf` of a primitive type under `constAsDefaults: 'skipOneOf'`, its `constAsDefaults` is `'never'`
+- context: SchemaContext&lt;S, F> - The [`SchemaContext`](./utility-functions.md#types) in effect, holding the form's `validator`, `customMergeAllOf` and `defaultFormStateBehavior`; pass it to [`createSchemaUtils()`](./utility-functions.md#createschemautils) with the root schema, as in `createSchemaUtils(context, rootSchema ?? schema).isSelect(schema.items)`, to call a schema function as the form does. Within an option of a `oneOf`/`anyOf` of several constants, unless `constAsDefaults` is `'always'`, and, under `constAsDefaults: 'skipOneOf'`, within the option of a non-empty `oneOf` on a field with a single primitive `type` or none, or on a select over object or array constants with a single `type` or none, its `constAsDefaults` is `'never'`
 - schema: S - The array schema whose defaults are being computed
-- [rootSchema]: S - The root schema that will be forwarded to all the APIs
+- [rootSchema]: S - The root schema that will be forwarded to all the APIs; the defaults always pass it
 
 ###### Returns
 
@@ -154,7 +164,8 @@ Define the behavior the callback needs from its `schema` and `rootSchema` argume
 ##### Example
 
 ```tsx
-import { RJSFSchema } from '@rjsf/utils';
+import Form from '@rjsf/core';
+import { RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
@@ -174,24 +185,25 @@ const schema: RJSFSchema = {
   required: ['stringArray', 'numberArray'],
 };
 
-const computeSkipPopulateNumberArrays = (context, schema, rootSchema) =>
+const computeSkipPopulateNumberArrays = (context: unknown, schema: StrictRJSFSchema, rootSchema?: StrictRJSFSchema) =>
   // These conditions are needed to narrow down the type of the schema.items
   !Array.isArray(schema?.items) &&
   typeof schema?.items !== 'boolean' &&
   schema?.items?.type === 'number';
 
-render(
-  <Form
-    schema={schema}
-    validator={validator}
-    defaultFormStateBehavior={{
-      arrayMinItems: {
-        computeSkipPopulate: computeSkipPopulateNumberArrays,
-      },
-    }}
-  />,
-  document.getElementById('app')
-);
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      validator={validator}
+      defaultFormStateBehavior={{
+        arrayMinItems: {
+          computeSkipPopulate: computeSkipPopulateNumberArrays,
+        },
+      }}
+    />
+  );
+}
 ```
 
 #### arrayMinItems.mergeExtraDefaults
@@ -225,16 +237,17 @@ const schema: RJSFSchema = {
   minItems: 3,
 };
 
-render(
-  <Form
-    schema={schema}
-    validator={validator}
-    defaultFormStateBehavior={{
-      emptyObjectFields: 'populateRequiredDefaults',
-    }}
-  />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      validator={validator}
+      defaultFormStateBehavior={{
+        emptyObjectFields: 'populateRequiredDefaults',
+      }}
+    />
+  );
+}
 ```
 
 ### allOf
@@ -251,19 +264,22 @@ Which schema that is depends on what the form is doing:
 
 - When the form computes defaults from the root schema, a root-level `allOf` provides its defaults with either value.
 - Some actions compute defaults from a subschema as if it were the root, such as adding an array item or optional data, or switching a `oneOf` or `anyOf` option, so that subschema's own `allOf` provides its defaults with either value. When switching options, the `if` of an `if-then-else` in the new option's `allOf` is checked against the data of the option being left with the new option's defaults filled in, so its `then` default is filled in when that data, or a default of the new option for a value the data lacks, matches the `if`.
-- The option picked on the initial render is not computed as if it were the root, even when its `oneOf` or `anyOf` is in the root schema, so under `skipDefaults` its `allOf` is left out until the user switches away from that option and back. The same goes for an option offered by an `allOf` in an object property or in an array's `items`: that `allOf` is skipped as a whole on the initial render, so the option starts without its defaults, a `ui:initialValue` included, and switching to it fills them in, as an array item added after the initial render has them. Only the `const`s of the option the field shows are taken, the option's own and, for a field whose own `type` is `object`, those of the keys it declares: a field holding no data starts with them, as it does when the field offers the `oneOf` or `anyOf` itself, except for a key the field also declares in its own `properties`, which keeps what its own declaration gives it, and a key that merging the field with the option as a member of its `allOf` leaves out, such as one the field's `additionalProperties: false` forbids, which is left out, as it is for an `allOf` declaring that key itself. A field offering constants of its own, as a select does, reads only its own list, so it can start from a constant that a `oneOf` or `anyOf` its `allOf` offers beside it rejects, where `populateDefaults` merges the two. A `const` that a `dependencies` entry in the skipped `allOf` brings in is not taken either, whether the `allOf` holds the entry itself or the option the field shows does, even once the data triggers it.
+- The option picked on the initial render is not computed as if it were the root, even when its `oneOf` or `anyOf` is in the root schema, so under `skipDefaults` its `allOf` is left out until the user switches away from that option and back. The same goes for an option offered by an `allOf` in an object property or in an array's `items`: that `allOf` is skipped as a whole on the initial render, so the option starts without its defaults, a `ui:initialValue` included, and switching to it fills them in, as an array item added after the initial render has them. Only the `const`s of the option the field shows are taken, the option's own and, for a field whose own `type` is `object`, those of the keys it declares: a field holding no data starts with them, as it does when the field offers the `oneOf` or `anyOf` itself, except for a key the field also declares in its own `properties`, which keeps what its own declaration gives it, and a key that merging the field with the option as a member of its `allOf` leaves out, such as one the field's `additionalProperties: false` forbids, which is left out, as it is for an `allOf` declaring that key itself. A key of the field's `default` that only that option declares is kept, as one the `allOf` declares itself is, while the option's own `default`s stay skipped. A field offering constants of its own, as a select does, reads only its own list, so it can start from a constant that a `oneOf` or `anyOf` its `allOf` offers beside it rejects, where `populateDefaults` merges the two. A `const` that a `dependencies` entry in the skipped `allOf` brings in is not taken either, whether the `allOf` holds the entry itself or the option the field shows does, even once the data triggers it.
 
 The branch of an `if-then-else` is picked from the form data with the computed defaults filled in, so a default decides the `if` as the same value in the form data does, and a value the form data holds wins over the default:
 
 - When the `if` lists a property in `required` and only a default provides that property, the `then` default is filled in, on the initial render too.
 - Without `required`, a missing property still satisfies the `if`'s `properties`, but a default that does not match the `if` picks the `else`, so the `then` default is left out.
+- A field shows the branch the validator applies to the value it holds, and a field holding no value, or a `NaN`, shows neither branch, as JSON Schema applies neither to an absent value: neither branch's `const`, `default` or `title` applies to it, in `retrieveSchema()` with no form data too. An `if` of `true`, `false`, `{}` or a `$ref` to one gives every value the same answer, so it picks its branch for a field holding no value as well. Its defaults then give it its value: a field holding no value is filled with the defaults it has without either branch, such as its own `default`, the one of the `oneOf` or `anyOf` option it shows, one an ancestor's `default` gives it or its `ui:initialValue`, its `if` is checked against that value, the branch it picks is filled in, and so on until the value stops changing. So `{ type: 'number', if: { minimum: 10 }, then: { const: 10 } }` starts empty, `{ type: 'number', default: 5, if: { maximum: 3 }, then: { const: 3 } }` starts as `5`, and `{ type: 'number', default: 5, if: { minimum: 7 }, else: { const: 10 } }` starts as `10`.
+- A field holds no value without form data where its `type`, its own, one a `$ref` or an `allOf` gives it, or the types its `oneOf` or `anyOf` options allow between them, holds neither an object nor an array, or where a `const`, an `enum` or a list of options each listed by its own `const` or `enum`, its own or one a `$ref` or an `allOf` gives it, lists its values, an object's or an array's included. Where its defaults fill such a field with `{}` or `[]`, as they fill an object or array listed by its `const` alone, or by its option's, under `constAsDefaults: 'never'`, its `if` is checked against that value. Any other field, one with no `type` included, holds `{}` filled in with its defaults, which its `if` is checked against: `{ default: 5, if: { maximum: 3 }, then: { const: 3 } }` starts as `3`. A `null` the field holds, as its `default` or in its form data, is checked as `null`, as the validator checks it, so an `if` of only object keywords such as `required` or `properties` accepts it, and `retrieveSchema()` with `null` form data picks the same branch.
+- Under `emptyObjectFields: 'skipEmptyDefaults'`, a field below the root with no form data is not checked against `{}`, so only a value its defaults give it decides its `if`: there `{ default: 5, if: { maximum: 3 }, then: { const: 3 } }` starts as `5`, and `{ type: 'number', default: 5, if: { minimum: 7 }, else: { const: 10 } }` still starts as `10`.
 - With one `allOf` entry per `enum` value and no form data, the `then` default of the entry the defaulted value matches is filled in. A `customMergeAllOf` that throws on the conflicting `default`s the entries bring together still warns about them, before the defaulted value picks its entry.
-- Where a branch takes back the default that selects it, such as an `else` that defaults a property to the value the `if` tests for beside a `then` that defaults it to another, no defaults are the ones they select themselves, so that branch is picked from the form data alone. The other `if`s of the same schema still pick their branches with the defaults filled in, one that reads the default that branch fills included, unless a `dependencies` entry or the option of a `oneOf` beside or inside `dependencies` also changes with that branch, the schema's value is not an object or an array, or the defaults keep picking other branches for more rounds than the schema has `if`s, `dependencies` and options to decide. Then every branch of the schema is picked from the form data alone.
+- Where a branch takes back the default that selects it, such as an `else` that defaults a property to the value the `if` tests for beside a `then` that defaults it to another, no defaults are the ones they select themselves, so that branch is picked from the form data alone. The other `if`s of the same schema still pick their branches with the defaults filled in, one that reads the default that branch fills included, unless a `dependencies` entry or the option of a `oneOf` beside or inside `dependencies` also changes with that branch, the schema's value is not an object or an array, or the defaults keep picking other branches for more rounds than the schema has `if`s, `dependencies` and options to decide. Where the rounds repeat, each by an `if` alone, and the value exactly one of them fills in meets each of those `if`s, the branch it picks for that value accepting it, that round is kept, whatever the rest of the value holds. Otherwise every branch of the schema is picked from the form data alone, a field holding no value showing neither branch.
 
-An `allOf` in an object property or in an array's `items` is skipped as a whole, plain property defaults included, except for the `const` it gives the field, or a key of a field whose own `type` is `object`, directly or through the `oneOf` or `anyOf` option the field shows, unless the field also declares that key in its own `properties`, so it usually needs `populateDefaults` to provide its defaults.
+An `allOf` in an object property or in an array's `items` is skipped as a whole, plain property defaults included, except for the `const` it gives the field, directly or through the `then` or `else` its `if` picks as the same `if-then-else` written on the field picks it, or a key of a field whose own `type` is `object`, directly or through the `oneOf` or `anyOf` option the field shows, unless the field also declares that key in its own `properties`, so it usually needs `populateDefaults` to provide its defaults.
 This is specific to `allOf`:
 
-- An `if-then-else` placed directly in a nested object schema is resolved with either value, unless `emptyObjectFields` is `skipEmptyDefaults`. For example, under `skipDefaults`, `items: { type: 'object', if, then }` fills in the `then` default, while `items: { type: 'object', allOf: [{ if, then }] }` does not.
+- An `if-then-else` placed directly in a nested object schema is resolved with either value, unless `emptyObjectFields` is `skipEmptyDefaults`. For example, under `skipDefaults`, `items: { type: 'object', if, then }` fills in the `then` default, while `items: { type: 'object', allOf: [{ if, then }] }` does not, though both fill in the `then` `const`.
 - Adding a direct `if` to that `items` schema resolves its whole `allOf` too, unless `emptyObjectFields` is `skipEmptyDefaults`.
 - A `customMergeAllOf` built on a deep merger, such as `createDeepAllOfMerge` from `@x0k/json-schema-merge`, changes none of this. It may also flatten the `allOf` of the properties inside the `allOf` it merges, but each property's defaults are computed from the property as the schema declares it, so a property's `allOf` is skipped under `skipDefaults` as any other nested `allOf` is.
 - A `dependencies` entry in a nested object schema is resolved once its property has a value, its `allOf` and `if-then-else` included, even when `emptyObjectFields` is `skipEmptyDefaults`. A default counts as that value, and the entry's `if` is checked against it, so an `if` that lists the property in `required` passes with no form data, while one that does not match the default fails. For example, under `skipDefaults`, `items: { type: 'object', properties: { animal: { default: 'Cat' } }, dependencies: { animal: { allOf: [{ if, then }] } } }` fills in the `then` default. A root `dependencies` entry counts a default too, whatever else the form data holds.
@@ -310,39 +326,53 @@ const schema: RJSFSchema = {
   },
 };
 
-render(
-  <Form
-    schema={schema}
-    validator={validator}
-    defaultFormStateBehavior={{
-      allOf: 'populateDefaults',
-    }}
-  />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      validator={validator}
+      defaultFormStateBehavior={{
+        allOf: 'populateDefaults',
+      }}
+    />
+  );
+}
 ```
 
 ### constAsDefaults
 
-Optional enumerated flag controlling how const values are merged into the form data as defaults when dealing with undefined values, defaulting to `always`.
+Optional enumerated flag controlling how const values are merged into the form data as defaults when dealing with undefined values.
 Unless the flag is `never`, a `const` wins over a `default` at any depth: an object `const` gives each key it names its value, over the key's own `default` and the `default` of any field between them, whatever `nestedDefaultsPrecedence` says.
 The one exception is a field whose `type` can't hold the value the `const` gives it, such as `"x"` for a `number`: that field keeps its own `default`. Form data still wins over a `const`.
+A key an object `const` doesn't name starts without its `default`, the `null` of a key whose type is `null` or the `false`, empty object or `minItems` items of a required boolean, object or array key, since the `const` rejects the object with it, unless the form data or a `ui:initialValue` on the object itself holds it, or the object already differs from the `const`. See [the upgrade guide](../migration-guides/v7/object-const-leaves-out-keys-it-doesnt-name.md).
 A field whose value a `const` gives, its own `const` or an ancestor's object `const` at any depth, is set whether or not it is required, whatever [`emptyObjectFields`](#emptyobjectfields) says.
 That flag still decides whether an object around it whose value no `const` gives is added: for instance, if `populateRequiredDefaults` is set, a `const` inside an object that isn't required is not set.
 
-| Flag Value  | Description                                                                                                                                                                                                                     |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `always`    | A const value will always be merged into the form as a default. If there is are const values in a `oneOf` (for instance to create an enumeration with title different from the values), the first const value will be defaulted |
-| `skipOneOf` | If const is in a `oneOf` it will NOT pick the first value as a default                                                                                                                                                          |
-| `never`     | A const value will never be used as a default                                                                                                                                                                                   |
+| Flag Value  | Description                                                                                                                                                                                                                          |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `always`    | A const value will always be merged into the form as a default. If there are const values in a `oneOf`/`anyOf` (for instance to create an enumeration with title different from the values), the first const value will be defaulted |
+| `skipOneOf` | Deprecated: leave the flag unset instead. A `oneOf`/`anyOf` of several const values is left unpicked, as it is with the flag unset                                                                                                   |
+| `never`     | A const value will never be used as a default                                                                                                                                                                                        |
 
-Left unset, a `const` is used as a default as under `always`, but only an explicit `always` lets it take the place of a value the form data holds, such as `"b"` for `{ "const": "a" }`, or of a `default` that names none of the constants of a `oneOf`/`anyOf`: `{ "type": "string", "default": "blue", "oneOf": [{ "const": "red" }, { "const": "green" }] }` starts at `"blue"` unset and at `"red"` under `always`.
+Left unset, a field's own `const` is used as a default as under `always`, and so is the `const` of a property inside the `oneOf`/`anyOf` option a field shows, such as the `kind` of `{ "oneOf": [{ "properties": { "kind": { "const": "a" } } }, { "properties": { "kind": { "const": "b" } } }] }`.
+A `oneOf` or `anyOf` whose options are several constants, which renders as a select, radio group or checkbox, is a choice rather than a value, so it is left unpicked, as an `enum` is: it starts on the value its `default` names, its own or one an ancestor's `default` gives it, and is otherwise left empty.
+A `oneOf` or `anyOf` whose one option is a `const`, such as `[{ "const": "a" }]`, leaves nothing to choose, so that constant is filled in, unless the flag is `never`. Unlike a `const`, it gives way to a `default`, and it follows [`emptyObjectFields`](#emptyobjectfields) as a `default` does. An `enum` is left empty however many values it lists, and so is a single option holding one, such as `[{ "enum": ["a"] }]`.
+The options are counted rather than their values, so a constant listed twice, such as `true` under two titles, is a choice of two options and is left empty.
+`{ "type": "string", "oneOf": [{ "const": "red" }, { "const": "green" }] }` starts empty unset and at `"red"` under `always`.
+
+Only an explicit `always` picks the first constant of such a list, or lets a `const` take the place of a value the form data holds, such as `"b"` for `{ "const": "a" }`, or of a `default` that names none of the constants of a `oneOf`/`anyOf`: `{ "type": "string", "default": "blue", "oneOf": [{ "const": "red" }, { "const": "green" }] }` starts at `"blue"` unset and at `"red"` under `always`.
+
+`skipOneOf` is deprecated, since a list of several constants is left unpicked without it. It still differs from the flag left unset in one case: for a non-empty `oneOf` on a field with a single primitive `type` or none, or on a select over object or array constants with a single `type` or none, no `const` inside the option the field shows is used as a default, so the `kind` above stays empty too, and so does a `oneOf` of one constant, such as `{ "type": "object", "oneOf": [{ "const": { "a": 1 } }] }`, which starts at `{ "a": 1 }` with the flag unset.
 
 ### mergeDefaultsIntoFormData
 
 Optional enumerated flag controlling how the defaults are merged into the form data when dealing with undefined values, defaulting to `useFormDataIfPresent`.
 
-NOTE: If there is a default for a field and the `formData` is unspecified, the default ALWAYS merges.
+:::note
+
+If there is a default for a field and the `formData` is unspecified, the default ALWAYS merges.
+
+:::
 
 | Flag Value                      | Description                                                                                                                               |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -382,26 +412,30 @@ const schema: RJSFSchema = {
   },
 };
 
-render(
-  <Form
-    schema={schema}
-    validator={validator}
-    defaultFormStateBehavior={{
-      nestedDefaultsPrecedence: 'ancestorWins',
-    }}
-  />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      validator={validator}
+      defaultFormStateBehavior={{
+        nestedDefaultsPrecedence: 'ancestorWins',
+      }}
+    />
+  );
+}
 ```
 
 ### requiredBooleanDefault
 
 Optional enumerated flag controlling whether a boolean listed in its parent's `required` array, with no `default` of its own, is populated with `false`, defaulting to `populateFalse`.
 An explicit schema `default`, a parent default and an existing `formData` value always take precedence; this flag only decides what happens when none of them provides a value.
+A boolean whose `oneOf`/`anyOf` lists several constants is filled the same way, whatever control renders it, since [`constAsDefaults`](#constasdefaults) left unset picks none of them.
+A boolean whose schema lists its values is set to `false` only where they include `false`: a required `{ "type": "boolean", "enum": [true] }` is left unset, its checkbox unticked, and validation reports it missing until the user answers; a select over such constants starts on its placeholder.
+The listed values are read from the field's own `enum` and `const`, those an `allOf` brings in, those of the `then` or `else` branch its `if` takes, and the constants of a `oneOf`/`anyOf` whose options are all constants. Where the field's `oneOf`/`anyOf` options aren't all constants, the values the option it starts on lists, read the same way, must include `false` too, since the field starts with that option's value. So a required `{ "type": "boolean", "anyOf": [{ "enum": [true] }, { "title": "Any" }] }` starts unset, and so does one whose first option is `{ "oneOf": [{ "const": true }, { "const": null }] }`, while `{ "type": "boolean", "anyOf": [{ "title": "Any" }, { "enum": [true] }] }` starts at `false`. Nothing else counts: not a `not` that rules `false` out, not an option the field doesn't start on, and not a `const` that is an Ajv `$data` reference.
 
 | Flag Value      | Description                                                                                                                   |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `populateFalse` | A required boolean with no `default` is set to `false`                                                                        |
+| `populateFalse` | A required boolean with no `default` is set to `false`, unless the values its schema lists leave `false` out                  |
 | `skip`          | No value is synthesized; the property stays `undefined` until the user answers it, so `required` remains a validation concern |
 
 #### Example
@@ -426,16 +460,17 @@ const schema: RJSFSchema = {
   required: ['agree'],
 };
 
-render(
-  <Form
-    schema={schema}
-    validator={validator}
-    defaultFormStateBehavior={{
-      requiredBooleanDefault: 'skip',
-    }}
-  />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      validator={validator}
+      defaultFormStateBehavior={{
+        requiredBooleanDefault: 'skip',
+      }}
+    />
+  );
+}
 ```
 
 ## customMergeAllOf
@@ -446,20 +481,29 @@ By providing your own implementation, you can potentially achieve significant pe
 
 If you're looking for alternative `allOf` merging implementations, you might consider [allof-merge](https://github.com/udamir/allof-merge).
 
-**Warning:** This is an experimental feature. Only use this if you fully understand the implications of custom `allOf` merging and are prepared to handle potential edge cases. Incorrect implementations may lead to unexpected behavior or validation errors.
+:::warning
+
+This is an experimental feature. Only use this if you fully understand the implications of custom `allOf` merging and are prepared to handle potential edge cases. Incorrect implementations may lead to unexpected behavior or validation errors.
+
+:::
 
 ```tsx
 import Form from '@rjsf/core';
+import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = {
+  allOf: [{ type: 'string' }, { minLength: 2 }],
+};
 
 const customMergeAllOf = (schema: RJSFSchema): RJSFSchema => {
   // Your custom implementation here
+  return schema;
 };
 
-render(
-  <Form schema={schema} validator={validator} customMergeAllOf={customMergeAllOf} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} customMergeAllOf={customMergeAllOf} />;
+}
 ```
 
 ## disabled
@@ -475,7 +519,9 @@ const schema: RJSFSchema = {
   type: 'string',
 };
 
-render(<Form schema={schema} validator={validator} disabled />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} disabled />;
+}
 ```
 
 If you just want to disable some fields, see the `ui:disabled` parameter in `uiSchema`.
@@ -493,7 +539,9 @@ const schema: RJSFSchema = {
   type: 'string',
 };
 
-render(<Form schema={schema} validator={validator} readonly />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} readonly />;
+}
 ```
 
 If you just want to make some fields read-only, see the `ui:readonly` parameter in `uiSchema`.
@@ -535,7 +583,9 @@ const focusOnError = (error: RJSFValidationError) => {
   console.log('I need to handle focusing this error');
 };
 
-render(<Form schema={schema} validator={validator} focusOnFirstError={focusOnError} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} focusOnFirstError={focusOnError} />;
+}
 ```
 
 ## formContext
@@ -546,26 +596,33 @@ See [AntD Customization](themes/antd/uiSchema.md#formcontext) for formContext cu
 
 ## formData
 
-Deprecated: use [`initialFormData`](#initialformdata), which this is another name for. The form reads it only when it mounts and when `reset()` is called, which the name `formData` hides by reading as a controlled value.
-
-It seeds the form exactly as `initialFormData` does, and nothing more. When both are passed, `formData` is the seed, and in development the form warns once that `initialFormData` is ignored.
-
-The form owns its data after it mounts. The usual v6 pattern keeps working, since the value `onChange` reports is the form's own and passing it back changes nothing:
+The form's data. The form shows what you pass when it mounts, filled in with the schema's defaults, and again whenever you pass another value. An edit is shown as it is made and reported through [`onChange`](#onchange).
 
 ```tsx
-const [data, setData] = useState(record);
-<Form schema={schema} validator={validator} formData={data} onChange={(event) => setData(event.formData)} />;
+import { useState } from 'react';
+import Form from '@rjsf/core';
+import { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+function RecordForm({ schema, record }: { schema: RJSFSchema; record: unknown }) {
+  const [data, setData] = useState(record);
+  return <Form schema={schema} validator={validator} formData={data} onChange={(event) => setData(event.formData)} />;
+}
 ```
 
-Any other value passed after mount is ignored, with a warning in development only: a production build shows the seed, or the stale record, with nothing logged. That covers v6 code such as `formData={record ?? {}}` with `record` from a fetch, or a parent that resets by setting its state to a blank object. To show other data, a record that loads after mount or the next record, remount the form under a `key`, which also clears its errors and gives the record the values the form fills in on mount only, such as a [`ui:initialValue`](./uiSchema.md#initialvalue):
+What you pass after an edit decides what the form shows:
 
-```tsx
-<Form key={record.id} schema={schema} validator={validator} initialFormData={record} onChange={save} />
-```
+- The `formData` the event reported: the form already shows it, so nothing changes.
+- Another value, such as the event's with a field upper-cased or a computed field added: that value is shown.
+- The value you passed before, or a copy with the same content, such as an object written inline: nothing changes, and the edit stays shown.
 
-To change the data in place, keeping the errors and the fields' own state, call [`setFieldValue('', data)`](../advanced-customization/internals.md#change-form-data-programmatically) on the form's ref, which reports the new value through `onChange` like any edit, so the form reads dirty. To show the data clean, call [`reset(data)`](../usage/submitting.md#making-the-saved-data-the-baseline) instead, which makes it the baseline too.
+So not storing an edit does not refuse it, and neither does storing a rewrite that leaves the value you passed before, such as a trim of the space just typed: refuse or rewrite one in [`transformChange`](#transformchange). Passing the value you passed before does not put the form back to it either: call [`reset()`](../usage/submitting.md#making-the-saved-data-the-baseline) or remount the form under a `key`. An edit stored late, after an `await` or a server round trip, leaves the edits made since in place when what you store is the value `onChange` reported or a copy of it: the form remembers the latest 100 values it reported since you last passed its current data, and one of those is not news. A value that differs in anything, such as a server's response with an `id` added, replaces the edits made since. If you only read the data on submit, [`initialFormData`](#initialformdata) says so.
 
-Only `undefined` means "not passed". `null` seeds the schema's defaults the way `undefined` does. `false`, `0` and `''` are values.
+Any other value passed after mount, such as a record that loads, the next record or a field you fill in yourself, is shown in the render that passes it, and what you changed does not make the form dirty: the baseline takes your value wherever it differs from the data the form held, so a field the user edited before stays dirty when you change another one. A value passed over edits you had not passed back, such as each edit stored upper-cased or with a field you compute from it in `onChange`, leaves the baseline as it is. See [Unsaved changes](../usage/submitting.md#unsaved-changes) for the limits. The form keeps its errors for the fields whose data did not change; to start clean, remount it under a `key`.
+
+Only `undefined` means "not passed": a render that passes none leaves the form the data it has, which it owns until a render passes `formData` again. In development the form warns once when it changes between the two, with the ID `form-data-ownership-changed`: pass `formData` on every render, rendering the form once the data has loaded, or pass `initialFormData` alone. `null` shows the schema's defaults the way `undefined` does. `false`, `0` and `''` are values. When both this and `initialFormData` are passed, the form takes `formData`, and in development warns once that `initialFormData` is ignored.
+
+The data must not hold a reference to itself, such as an object with a key that points back at it, which JSON can't express either. The form hands the validator a JSON copy of the data and walks it to fill the defaults and work out [`dirtyFields`](#onchange), so validating such data throws, and a walk can overflow the stack. The same goes for [`initialFormData`](#initialformdata).
 
 ## globalUiOptionsKeys
 
@@ -574,18 +631,19 @@ They are added to the ones the theme declares, and the registry's `globalUiOptio
 A key that is an option name RJSF reads per field, such as `widget` or `placeholder`, or `definitions` or `globalOptions`, which only the root uiSchema's `ui:` keys set, is not read from `ui:globalOptions`, and a warning says so.
 
 ```tsx
-import { Form } from '@rjsf/core';
-import { GlobalUISchemaOptions, UiSchema } from '@rjsf/utils';
+import Form from '@rjsf/core';
+import { GlobalUISchemaOptions, RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = { type: 'string' };
 
 const globalOptions: GlobalUISchemaOptions<{ density?: 'compact' | 'comfortable' }> = { density: 'compact' };
 const uiSchema: UiSchema = { 'ui:globalOptions': globalOptions };
 
 // Each widget's `options.density` is 'compact', unless its own uiSchema sets another
-render(
-  <Form schema={schema} uiSchema={uiSchema} validator={validator} globalUiOptionsKeys={['density']} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} globalUiOptionsKeys={['density']} />;
+}
 ```
 
 ## id
@@ -605,7 +663,9 @@ const schema: RJSFSchema = {
   type: 'string',
 };
 
-render(<Form schema={schema} validator={validator} idPrefix={'rjsf_prefix'} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} idPrefix={'rjsf_prefix'} />;
+}
 ```
 
 This will render `<input id="rjsf_prefix_key">` instead of `<input id="root_key">`
@@ -628,7 +688,9 @@ const schema: RJSFSchema = {
   },
 };
 
-render(<Form schema={schema} validator={validator} idSeparator={'/'} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} idSeparator={'/'} />;
+}
 ```
 
 This will render `<input id="root/first">` instead of `<input
@@ -636,9 +698,11 @@ id="root_first">` when rendering `first`.
 
 ## initialFormData
 
-The seed of the form's data, the way `defaultValue` works on an `<input>`. It is read, and filled in with the schema's defaults, when the form mounts and when `reset()` is called, unless an earlier `reset(saved)` passed data of its own, and ignored otherwise, so a value written inline does not replace the data the form holds on a re-render. Every edit is reported through [`onChange`](#onchange); read the current value with [`getFormData()`](../advanced-customization/internals.md#read-form-data-programmatically). When both props are passed, [`formData`](#formdata), a deprecated name for this prop, is the seed and `initialFormData` is ignored. To show other data after mount, remount the form under a `key`, or call [`reset(data)`](../usage/submitting.md#making-the-saved-data-the-baseline) on its ref, which makes it the baseline too, so the form reads clean. `setFieldValue('', data)` applies it as an edit instead, so the form reads dirty.
+The seed of the form's data, the way `defaultValue` works on an `<input>`. It is read, and filled in with the schema's defaults, when the form mounts and when `reset()` is called, unless an earlier `reset(saved)` passed data of its own, and ignored otherwise, so a value written inline does not replace the data the form holds on a re-render. Every edit is reported through [`onChange`](#onchange); read the current value with [`getFormData()`](../advanced-customization/internals.md#read-form-data-programmatically). When both props are passed, the form shows [`formData`](#formdata) and `initialFormData` is ignored. To show other data after mount, remount the form under a `key`, or call [`reset(data)`](../usage/submitting.md#making-the-saved-data-the-baseline) on its ref, which makes it the baseline too, so the form reads clean. `setFieldValue('', data)` applies it as an edit instead, so the form reads dirty.
 
 The form's data shares its unchanged parts with the object you pass, so don't mutate that object afterwards; change a copy. In development the form freezes it from its first edit, validation, submit or reset on, so a mutation throws.
+
+Like [`formData`](#formdata), it must not hold a reference to itself.
 
 ## nameGenerator
 
@@ -673,10 +737,9 @@ const schema: RJSFSchema = {
   },
 };
 
-render(
-  <Form schema={schema} validator={validator} nameGenerator={bracketNameGenerator} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} nameGenerator={bracketNameGenerator} />;
+}
 ```
 
 You can also create a custom generator by implementing the `NameGeneratorFunction` type, which receives `path` (array of path segments), `idPrefix` (typically `'root'`), and optional `isMultiValue` (boolean for multi-value fields).
@@ -695,7 +758,15 @@ With `liveErrors="field"`:
 - The error list, each field's errors and the `errors` and `errorSchema` of the [`onChange`](#onchange) event hold only the errors shown. [`onError`](#onerror) still sees every error, so an error that isn't shown still blocks the submit.
 
 ```tsx
-<Form schema={schema} validator={validator} liveValidate='onChange' liveErrors='field' />
+import Form from '@rjsf/core';
+import { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = { type: 'string', minLength: 3 };
+
+export default function App() {
+  return <Form schema={schema} validator={validator} liveValidate='onChange' liveErrors='field' />;
+}
 ```
 
 ## liveOmit
@@ -736,8 +807,6 @@ If set to true, turns off HTML5 validation on the form. Set to `false` by defaul
 
 If set to true, turns off all validation. Set to `false` by default.
 
-> NOTE: In a future major release, this flag may be replaced by making `validator` prop optional
-
 ## omitExtraData
 
 If set to true, then extra form data values that are not in any form field will be removed whenever `onSubmit` is called. Set to `false` by default.
@@ -749,14 +818,23 @@ Sometimes you may want to trigger events or modify external state when a field h
 ## onChange
 
 Called with the same first argument as `onSubmit` for every edit: user input, `setFieldValue()`, `reset()`, and blur validation or omission. It is not called for what the form derives on mount or when a prop changes, such as the schema's defaults: read those with `getFormData()`. The edit has been applied by the time it is called, so not storing it does not undo it; refuse or rewrite edits in [`transformChange`](#transformchange).
-The event also carries the form's status: `dirty`, `dirtyFields`, `touched`, `touchedFields` and `submitCount`, see [Unsaved changes](../usage/submitting.md#unsaved-changes) and [Touched fields](../usage/submitting.md#touched-fields). A change to the status alone fires no `onChange`, so a blur that only touches a field fires none: the next event carries it. Neither does a prop change that moves the baseline with the data, so read `getStatus()` after one. `submitCount` counts the submits that reach the form, including one the form ignores while a promise `onSubmit` returned is pending: one the browser's constraint validation blocks isn't counted unless `noHtml5Validate` is set, except, while a promise is pending, a click on the form's own submit button, Enter in a field that clicks it, or `submit()`, which the form ignores before that validation would run.
-It will also receive, as the second argument, the `id` of the field which experienced the change.
+
+The event also carries the form's status: `dirty`, `dirtyFields`, `touched`, `touchedFields` and `submitCount`, see [Unsaved changes](../usage/submitting.md#unsaved-changes) and [Touched fields](../usage/submitting.md#touched-fields).
+
+A change to the status alone fires no `onChange`:
+
+- A blur that only touches a field fires none. The next event carries it.
+- A prop change that moves the baseline with the data fires none either, so read `getStatus()` after one.
+
+`submitCount` counts the submits that reach the form, including one the form ignores while a promise `onSubmit` returned is pending. A submit that the browser's constraint validation blocks isn't counted unless `noHtml5Validate` is set. While a promise is pending, though, a click on the form's own submit button, Enter in a field that clicks it, and `submit()` are counted even without `noHtml5Validate`, since the form ignores them before that validation would run.
+
+`onChange` also receives, as the second argument, the `id` of the field which experienced the change.
 Generally, this will be the `id` of the field for which input data is modified.
 In the case of adding/removing of new fields in arrays or objects with `additionalProperties` or `patternProperties` and the rearranging of items in arrays, the `id` will be that of the array or object itself, rather than the item/field being added, removed or moved.
 
 `onChange` runs as the edit is processed. React may update the inputs afterward, so read `event.formData` rather than reading values from the DOM inside the callback.
 
-Each event carries the complete value, earlier edits of the same event included. A `setFieldValue()` call from inside `onChange` builds on the edit being handled. See the [migration examples](../migration-guides/v7.x%20upgrade%20guide.md#form-owns-its-data-breaking-change).
+Each event carries the complete value, earlier edits of the same event included. A `setFieldValue()` call from inside `onChange` builds on the edit being handled. See the [migration examples](../migration-guides/v7/live-validation-runs-for-every-edit.md).
 
 ## onError
 
@@ -764,15 +842,17 @@ To react when submitted form data are invalid, pass an `onError` handler. It wil
 
 ```tsx
 import Form from '@rjsf/core';
-import { RJSFSchema } from '@rjsf/utils';
+import { RJSFSchema, RJSFValidationError } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
   type: 'string',
 };
-const onError = (errors) => console.log('I have', errors.length, 'errors to fix');
+const onError = (errors: RJSFValidationError[]) => console.log('I have', errors.length, 'errors to fix');
 
-render(<Form schema={schema} validator={validator} onError={onError} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} onError={onError} />;
+}
 ```
 
 ## onFocus
@@ -786,19 +866,27 @@ It will be passed a result object having a `formData` attribute, which is the va
 The original event will also be passed as a second parameter:
 
 ```tsx
-import Form from '@rjsf/core';
+import { SubmitEvent } from 'react';
+import Form, { IChangeEvent } from '@rjsf/core';
 import { RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
   type: 'string',
 };
-const onSubmit = ({ formData }, e) => console.log('Data submitted: ', formData);
+const onSubmit = ({ formData }: IChangeEvent, event: SubmitEvent<HTMLFormElement>) =>
+  console.log('Data submitted from', event.currentTarget, ':', formData);
 
-render(<Form schema={schema} validator={validator} onSubmit={onSubmit} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} onSubmit={onSubmit} />;
+}
 ```
 
-> Note: If there are fields in the `formData` that are not represented in the schema, they will be retained by default. If you would like to remove those extra values on form submission, you may need to set the `omitExtraData` and/or `liveOmit` props.
+:::note
+
+If there are fields in the `formData` that are not represented in the schema, they will be retained by default. If you would like to remove those extra values on form submission, you may need to set the `omitExtraData` and/or `liveOmit` props.
+
+:::
 
 When `onSubmit` returns a promise, the form ignores another submit until that promise settles, and meanwhile the submit button gets `pending` and `aria-disabled`.
 When the promise rejects, the form's own copy of it is reported as an unhandled rejection, even if you handle the promise you return, so catch errors inside `onSubmit` and return a promise that resolves.
@@ -812,21 +900,40 @@ See [Custom Themes](../advanced-customization/custom-themes.md#presentation) for
 
 ```tsx
 import Form from '@rjsf/core';
-import { ThemePresentation } from '@rjsf/utils';
+import { RJSFSchema, ThemePresentation, UiSchema, WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
+
+const schema: RJSFSchema = { type: 'string', title: 'Name' };
+const uiSchema: UiSchema = { 'ui:widget': 'MyLabelledWidget' };
+
+function MyLabelledWidget({ id, label, value, onChange }: WidgetProps) {
+  return (
+    <label htmlFor={id}>
+      {label}
+      <input id={id} value={String(value ?? '')} onChange={(event) => onChange(event.target.value)} />
+    </label>
+  );
+}
 
 // MyLabelledWidget draws its own label, so the FieldTemplate draws none for it
 const presentation: ThemePresentation = { widgets: { MyLabelledWidget: { label: 'self' } } };
 
-render(
-  <Form schema={schema} validator={validator} widgets={{ MyLabelledWidget }} presentation={presentation} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      uiSchema={uiSchema}
+      validator={validator}
+      widgets={{ MyLabelledWidget }}
+      presentation={presentation}
+    />
+  );
+}
 ```
 
 ## schema
 
-**Required**! Form schema. We support JSON schema draft-07 by default. See [Schema Reference](https://json-schema.org/draft-07/json-schema-release-notes.html) for more information.
+**Required**! Form schema. We support JSON schema draft-07 by default. See [Schema Reference](https://json-schema.org/draft-07/json-schema-release-notes.html) for more information, and [JSON Schema versions](../json-schema/versions.md) for drafts 2019-09 and 2020-12.
 
 The schema is treated as immutable: it is parsed once per object, so a change made to it in place is not seen. Pass a new object to change it.
 
@@ -838,7 +945,7 @@ When this prop is set to `top` or `bottom`, a list of errors (or the custom erro
 
 It's possible to change the default `form` tag name to a different HTML tag, which can be helpful if you are nesting forms. However, native browser form behaviour, such as submitting when the `Enter` key is pressed, may no longer work.
 
-```tsx
+```tsx skip-check
 <Form
   tagName="div"
   ...
@@ -847,7 +954,7 @@ It's possible to change the default `form` tag name to a different HTML tag, whi
 
 You can also provide a class/function component.
 
-```tsx
+```tsx skip-check
 const CustomForm = props => <form {...props} style={...} className={...} />
 // ...
 <Form
@@ -868,25 +975,41 @@ Dictionary of registered templates in the form. See [Custom Templates](../advanc
 
 A function can be passed to this prop in order to make modifications to the default errors resulting from JSON Schema validation. See [Validation](../usage/validation.md) for more information.
 
-Pass a stable reference: a function recreated on every render of the parent counts as a changed prop, which re-derives the form's state and, with `liveValidate: 'onChange'`, re-validates the current data on every parent render. Wrap it in `useCallback` or define it outside the render function.
-
-Keep it pure. The form calls it while React renders whenever the errors on screen have to follow the props, for example when a new `schema` is validated live, so it follows [React's rules for rendering](https://react.dev/reference/rules/components-and-hooks-must-be-pure): no side effects, the same result for the same arguments, and no reliance on being called once, since React can render more than once (Strict Mode does in development) or discard a render.
+Pass a stable reference and keep it pure, as for [`customValidate`](#customvalidate).
 
 ## transformChange
 
 A pure function that decides what an edit leaves the form with. The form calls it with the data the edit produced and the data before it, for a field's change and for `setFieldValue()`, before it stores the result, validates it and reports it through [`onChange`](#onchange). Return `next` to take the edit, `previous` to refuse it, or another value, such as `next` with a field upper-cased:
 
 ```tsx
-<Form
-  schema={schema}
-  validator={validator}
-  transformChange={(next, previous) => {
-    if ((next?.title ?? '').length > 80) {
-      return previous;
-    }
-    return next?.code === undefined ? next : { ...next, code: next.code.toUpperCase() };
-  }}
-/>
+import Form from '@rjsf/core';
+import { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+interface Product {
+  title?: string;
+  code?: string;
+}
+
+const schema: RJSFSchema = {
+  type: 'object',
+  properties: { title: { type: 'string' }, code: { type: 'string' } },
+};
+
+export default function App() {
+  return (
+    <Form<Product>
+      schema={schema}
+      validator={validator}
+      transformChange={(next, previous) => {
+        if ((next?.title ?? '').length > 80) {
+          return previous;
+        }
+        return next?.code === undefined ? next : { ...next, code: next.code.toUpperCase() };
+      }}
+    />
+  );
+}
 ```
 
 It runs for every keystroke, so a rewrite has to hold for a value the user is still typing, and for a field they cleared, which is `undefined`. Upper-casing does; trimming would remove a space as soon as it is typed, so `hello world` would come out as `helloworld`. Trim on submit instead. Leave out a key `next` doesn't hold, as the example does for an empty `code`: `{ ...next, code: undefined }` adds one, so every edit while `code` is empty would come back rewritten.
@@ -949,11 +1072,13 @@ Before you write a stored record with `setFieldValue('', record)`, drop its `mod
 | `setFieldValue('', { country: 'US', mode: 'auto', rate: 5 })` | `{ country: 'US', mode: 'manual' }`: changing the stored `mode` is an edit to `mode`, which drops `rate` |
 | The third row's write, made right after the second row's      | `{ country: 'US', mode: 'manual', rate: 5 }`: the write changes nothing, so the hidden `rate` stays      |
 
-The form fills `initialFormData` in with the schema's defaults and any [`ui:initialValue`](uiSchema.md#initialvalue) without calling `transformChange`, so compute the field into `initialFormData` yourself, from an `initialData` that already holds any `default` or `ui:initialValue` of `country`; otherwise `mode` is computed before `country` has its value. The defaults the form fills in again when the `schema`, a `ui:emptyValue`, `defaultFormStateBehavior` or `additionalPropertiesWhenAbsent` changes skip `transformChange` too, so when such a change can give `country` a value, such as a new `schema` with a `default` for it, [remount the form under a new `key`](../migration-guides/v7.x%20upgrade%20guide.md#show-other-data-after-mount) as it arrives, with `initialFormData` computed from data that holds that default. The remount starts the form over from `initialFormData`, so read the form's current data with [`getFormData()`](../advanced-customization/internals.md#read-form-data-programmatically) in the event handler that swaps the `schema`, and keep the seed in state with the new `key`. Continuing the example above:
+The form fills `initialFormData` in with the schema's defaults and any [`ui:initialValue`](uiSchema.md#initialvalue) without calling `transformChange`, so compute the field into `initialFormData` yourself, from an `initialData` that already holds any `default` or `ui:initialValue` of `country`; otherwise `mode` is computed before `country` has its value. The defaults the form fills in again when the `schema`, a `ui:emptyValue`, `defaultFormStateBehavior` or `additionalPropertiesWhenAbsent` changes skip `transformChange` too, so when such a change can give `country` a value, such as a new `schema` with a `default` for it, [remount the form under a new `key`](../advanced-customization/internals.md#change-form-data-programmatically) as it arrives, with `initialFormData` computed from data that holds that default. The remount starts the form over from `initialFormData`, so read the form's current data with [`getFormData()`](../advanced-customization/internals.md#read-form-data-programmatically) in the event handler that swaps the `schema`, and keep the seed in state with the new `key`. Continuing the example above:
 
-```tsx
+```tsx skip-check
 import { useRef, useState } from 'react';
-import type { FormRef } from '@rjsf/core';
+import Form, { type FormRef } from '@rjsf/core';
+import { RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
 
 const swedishDefault = 'SE';
 
@@ -1039,7 +1164,7 @@ Set to false by default.
 ## validator
 
 **Required**! An implementation of the `ValidatorType` interface that is needed for form validation to work.
-`@rjsf/validator-ajv8` exports the implementation of this interface from RJSF version 4.
+`@rjsf/validator-ajv8` exports an implementation of this interface.
 
 ## widgets
 

@@ -1,6 +1,5 @@
-import type { SliderProps } from '@fluentui/react-components';
 import { Label, makeStyles, Slider } from '@fluentui/react-components';
-import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
+import type { SliderProps } from '@fluentui/react-components';
 import {
   getControlAttributes,
   labelValue,
@@ -10,6 +9,7 @@ import {
   widgetDrawsLabelText,
   templateMarksRequired,
 } from '@rjsf/utils';
+import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
 const useStyles = makeStyles({
   // Fluent's `Slider` keeps a 120px minimum width, which would push it out of a narrower layout grid column
@@ -46,7 +46,6 @@ export default function RangeWidget<
   const hideLabel = !widgetDrawsLabelText<T, S, F>(props);
   const sliderProps = {
     value: toNumericValue(value),
-    label,
     id,
     name: htmlName || id,
     required,

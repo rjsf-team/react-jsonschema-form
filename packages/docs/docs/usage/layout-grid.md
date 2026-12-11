@@ -1,7 +1,7 @@
 # Layout Grid
 
-Version 6 of RJSF introduced a new way of generating forms using the `UiSchema`, via the Layout Grid.
-Unlike the original method of showing each field in the JSON Schema, in order, as they appear hierarchically within the
+The Layout Grid is a way of generating forms using the `UiSchema`.
+Unlike the default rendering, which shows each field in the JSON Schema, in order, as they appear hierarchically within the
 nested object hierarchy, the Layout Grid lets you define where each field goes on a grid in any place/order you choose.
 It even adds the ability to pass additional props to the rendering widget for each element being displayed.
 
@@ -29,7 +29,7 @@ The `LayoutGridField` is designed to be used within the `uiSchema` via the `ui:f
 the definition of the grid within the new `ui:layoutGrid` syntax. First let's start with a fairly simple `schema` that
 looks like:
 
-```json
+```json personSchema.json
 {
   "type": "object",
   "properties": {
@@ -485,7 +485,7 @@ another field within the `formData`. Because the layout grid works on a field-by
 For the purposes of demonstrating the feature, let's work with a `schema` containing a fairly simple `oneOf` field with
 nested objects:
 
-```json
+```json shapeSchema.json
 {
   "type": "object",
   "properties": {
@@ -643,12 +643,16 @@ My Favorite Shape
     +--------------------------------------------------------------------------+
 ```
 
-> NOTE: The `LayoutGridField` can't place the option selector of a root-level `anyOf` or `oneOf` object since it requires
-> that everything being displayed have a field id and the selector doesn't. The options render beside the grid, so a cell
-> for an option's property renders nothing, or its `render`, since the option renders it, unless
-> [`ui:fieldReplacesAnyOrOneOf`](../api-reference/uiSchema.md#uifieldreplacesanyoroneof) replaces the options, which
-> leaves no option selector. A cell for a property that only an option's own `anyOf` or `oneOf` declares renders
-> nothing, or an extra key's field where the object takes extra keys and the option shown doesn't render it.
+:::note
+
+The `LayoutGridField` can't place the option selector of a root-level `anyOf` or `oneOf` object since it requires
+that everything being displayed have a field id and the selector doesn't. The options render beside the grid, so a cell
+for an option's property renders nothing, or its `render`, since the option renders it, unless
+[`ui:fieldReplacesAnyOrOneOf`](../api-reference/uiSchema.md#uifieldreplacesanyoroneof) replaces the options, which
+leaves no option selector. A cell for a property that only an option's own `anyOf` or `oneOf` declares renders
+nothing, or an extra key's field where the object takes extra keys and the option shown doesn't render it.
+
+:::
 
 Now let's add a `uiSchema` that will allow us to create a much more pleasing UI where the dropdown contains the actual
 `oneOf` values and the fields all show up on the side of the dropdown:
@@ -817,11 +821,11 @@ you are using a theme like `mui` and you need to style a `Grid` using CSS-in-JS 
 ```tsx
 import { styled, Grid } from '@mui/material';
 import Form from '@rjsf/core';
-import { LOOKUP_MAP_NAME, FormContextType } from '@rjsf/utils';
+import { LOOKUP_MAP_NAME, FormContextType, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
-// Import the Person Info schema from above
-import schema from './personSchema.json';
+// Import the Person Info schema from above. A JSON import types `"type": "object"` as a `string`, so cast it
+import personSchema from './personSchema.json';
 // Import the UI Schema from the file above
 import uiSchema from './uiSchema.json';
 
@@ -847,10 +851,11 @@ const formContext: FormContextType = {
   },
 };
 
-render(
-  <Form schema={schema} uiSchema={uiSchema} validator={validator} formContext={formContext} />,
-  document.getElementById('app'),
-);
+const schema = personSchema as RJSFSchema;
+
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} formContext={formContext} />;
+}
 ```
 
 As you can see in the example, we've created a `FormContext` that has the named-lookup map containing the
@@ -975,7 +980,7 @@ really easy using a variant of the "syntax" for a `children` node in the `uiSche
 }
 ```
 
-```tsx
+```tsx skip-check
 import Form from '@rjsf/core';
 import { LOOKUP_MAP_NAME, FormContextType } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
@@ -996,10 +1001,9 @@ const formContext: FormContextType = {
   },
 };
 
-render(
-  <Form schema={schema} uiSchema={uiSchema} validator={validator} formContext={formContext} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} formContext={formContext} />;
+}
 ```
 
 As you can see in the example, we've created a `FormContext` that contains the named-lookup map containing the three
@@ -1025,7 +1029,7 @@ it will render the `PolygonShape` component with `size: 'small-size'` in the sec
 The `render` "syntax" also works if you have an object-based `uiSchema` and pass the component function directly rather
 than use a named lookup. For example:
 
-```tsx
+```tsx skip-check
 import Form from '@rjsf/core';
 import { LOOKUP_MAP_NAME, FormContextType, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
@@ -1141,10 +1145,9 @@ const uiSchema: UiSchema = {
   },
 };
 
-render(
-  <Form schema={schema} uiSchema={uiSchema} validator={validator} formContext={formContext} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} formContext={formContext} />;
+}
 ```
 
 Let's assume that the `LineShape`, `CircleShape` and `PolygonShape` components configured above use the `dataPath[s]`
@@ -1159,7 +1162,7 @@ are upgraded to change the input of the `size` prop to have newer values, one co
 if you wanted to programmatically control which size to use outside of the `Form` you could update the example as
 follows:
 
-```tsx
+```tsx skip-check
 import Form from '@rjsf/core';
 import { LOOKUP_MAP_NAME, FormContextType } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
@@ -1183,16 +1186,13 @@ const formContext: FormContextType = {
   },
 };
 
-render(
-  <Form schema={schema} uiSchema={uiSchema} validator={validator} formContext={formContext} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} formContext={formContext} />;
+}
 ```
 
 ## So much flexibility available
 
 These examples are just a tiny fraction of the ways the `LayoutGridField` can be used. Remember, understand the theme's
-grid system and the "syntax" described above and [here](../api-reference/LayoutGridField.md). Play around, you can build
+grid system and the "syntax" described above and in the [`LayoutGridField` reference](../api-reference/LayoutGridField.md). Play around, you can build
 just about any UI you want and still have it populate the JSON schema's `formData`!
-
-**ENJOY!!**

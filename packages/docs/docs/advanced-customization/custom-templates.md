@@ -16,46 +16,45 @@ To understand how Fields, Templates, and Widgets work together, consider how a r
 - 📐 **Custom Template (Framing & Layout):** The structural scaffolding. Determines _where_ elements sit relative to each other—arranging titles, descriptions, error banners, and the input slot. It doesn't care what the input control looks like.
 - 🎛️ **Custom Widget (Fixture / Appliance):** The interactive leaf control the user actually touches—the light switch, faucet, text input, toggle, or date picker. It only takes a value and fires change, focus and blur events.
 
-In version 5, all existing `templates` were consolidated into a new `TemplatesType` interface that is provided as part of the `Registry`.
-They can also be overloaded globally on the `Form` via the `templates` prop as well as per-field through the `uiSchema`.
-Further, many new templates were added or repurposed from existing `widgets` and `fields` in an effort to simplify the effort needed by theme authors to build new and/or maintain current themes.
-These new templates can also be overridden by individual users to customize the specific needs of their application.
-A special category of templates, `ButtonTemplates`, were also added to support the easy replacement of the `Submit` button on the form, the `Add` and `Remove` buttons associated with `additionalProperties` and `patternProperties` on objects and elements of arrays, the `Move up` and `Move down` buttons used for reordering arrays, and the `Copy` button that duplicates an array item.
-Version 6 added the `Clear` button that empties a text input.
+The `templates` are described by the `TemplatesType` interface and provided as part of the `Registry`.
+They can be overridden globally on the `Form` via the `templates` prop as well as per-field through the `uiSchema`.
+Templates hold the layout that would otherwise sit inside `widgets` and `fields`, so a theme or an application can restyle it without rewriting a field.
+A special category of templates, `ButtonTemplates`, renders the `Submit` button on the form, the `Add` and `Remove` buttons associated with `additionalProperties` and `patternProperties` on objects and elements of arrays, the `Move up` and `Move down` buttons used for reordering arrays, the `Copy` button that duplicates an array item, and the `Clear` button that empties a text input.
 This category, unlike the others, can only be overridden globally via the `templates` prop on `Form`.
 
 Below is the table that lists all the `templates`, their props interface, their `uiSchema` name and from where they originated in the previous version of RJSF:
 
-| Template                                                        | Props Type                         | UiSchema name                    | Origin                                                                                                                                                               |
-| --------------------------------------------------------------- | ---------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [ArrayFieldTemplate](#arrayfieldtemplate)                       | ArrayFieldTemplateProps            | ui:ArrayFieldTemplate            | Formerly `Form.ArrayFieldTemplate` or `Registry.ArrayFieldTemplate`                                                                                                  |
-| [ArrayFieldDescriptionTemplate](#arrayfielddescriptiontemplate) | ArrayFieldDescriptionProps         | ui:ArrayFieldDescriptionTemplate | Formerly part of `@rjsf/core` ArrayField, refactored as a template, used in all `ArrayFieldTemplate` implementations                                                 |
-| [ArrayFieldItemTemplate](#arrayfielditemtemplate)               | ArrayFieldItemTemplateProps        | ui:ArrayFieldItemTemplate        | Formerly an internal class for `ArrayFieldTemplate`s in all themes, refactored as a template in each theme, used in all `ArrayFieldTemplate` implementations         |
-| [ArrayFieldItemButtonsTemplate](#arrayfielditembuttonstemplate) | ArrayFieldItemButtonsTemplateProps | ui:ArrayFieldItemButtonsTemplate | Formerly an internal class for `ArrayFieldItemTemplate`s in all themes, refactored as a template in the `core`, used in all `ArrayFieldItemTemplate` implementations |
-| [ArrayFieldTitleTemplate](#arrayfieldtitletemplate)             | ArrayFieldTitleProps               | ui:ArrayFieldTitleTemplate       | Formerly part of `@rjsf/core` ArrayField, refactored as a template, used in all `ArrayFieldTemplate` implementations.                                                |
-| [BaseInputTemplate](#baseinputtemplate)                         | WidgetProps                        | ui:BaseInputTemplate             | Formerly a `widget` in `@rjsf.core` moved to `templates` and newly implemented in each theme to maximize code reuse.                                                 |
-| [CyclicSchemaExpandTemplate](#cyclicschemaexpandtemplate)       | CyclicSchemaExpandProps            | ui:CyclicSchemaExpandTemplate    | Added in RJSF v6 to support circular `$ref` cycle detection                                                                                                          |
-| [DescriptionFieldTemplate](#descriptionfieldtemplate)           | DescriptionFieldProps              | ui:DescriptionFieldTemplate      | Formerly a `field` in `@rjsf.core` moved to `templates` with the `Template` suffix. Previously implemented in each theme.                                            |
-| [ErrorListTemplate](#errorlisttemplate)                         | ErrorListProps                     | ui:ErrorListTemplate             | Formerly `Form.ErrorList` moved to `templates` with the `Templates` suffix. Previously implemented in each theme.                                                    |
-| [FallbackFieldTemplate](#fallbackfieldtemplate)                 | FallbackFieldTemplateProps         | ui:FallbackFieldTemplate         | Added in RJSF v6                                                                                                                                                     |
-| [FieldErrorTemplate](#fielderrortemplate)                       | FieldErrorProps                    | ui:FieldErrorTemplate            | Formerly internal `ErrorList` component accessible only to `SchemaField`                                                                                             |
-| [FieldHelpTemplate](#fieldhelptemplate)                         | FieldHelpProps                     | ui:FieldHelpTemplate             | Formerly internal `Help` component accessible only to `SchemaField`                                                                                                  |
-| [FieldTemplate](#fieldtemplate)                                 | FieldTemplateProps                 | ui:FieldTemplate                 | Formerly `Form.FieldTemplate` or `Registry.FieldTemplate`                                                                                                            |
-| [GridTemplate](#gridtemplate)                                   | GridTemplateProps                  | ui:GridTemplate                  | Theme dependent implementations of a Grid element for either rows or columns                                                                                         |
-| [MarkdownTemplate](#markdowntemplate)                           | MarkdownTemplateProps              | ui:MarkdownTemplate              | Added in RJSF v7 to make markdown rendering opt-in                                                                                                                   |
-| [MultiSchemaFieldTemplate](#multischemafieldtemplate)           | MultiSchemaFieldTemplateProps      | ui:MultiSchemaFieldTemplate      | Formerly part of `@rjsf/core `MultiSchemaField`, refactored as a template                                                                                            |
-| [ObjectFieldTemplate](#objectfieldtemplate)                     | ObjectFieldTemplateProps           | ui:ObjectFieldTemplate           | Formerly `Form.ObjectFieldTemplate` or `Registry.ObjectFieldTemplate`                                                                                                |
-| [OptionalDataControlsTemplate](#optionaldatacontrolstemplate)   | OptionalDataControlsTemplateProps  | ui:OptionalDataControlsTemplate  | New feature in V6                                                                                                                                                    |
-| [TitleFieldTemplate](#titlefieldtemplate)                       | TitleFieldProps                    | ui:TitleFieldTemplate            | Formerly a `field` in `@rjsf.core` moved to `templates` with the `Template` suffix. Previously implemented in each theme.                                            |
-| [UnsupportedFieldTemplate](#unsupportedfieldtemplate)           | UnsupportedFieldProps              | ui:UnsupportedFieldTemplate      | Formerly a `field` in `@rjsf.core` moved to `templates` with the `Template` suffix.                                                                                  |
-| [WrapIfAdditionalTemplate](#wrapifadditionaltemplate)           | WrapIfAdditionalTemplateProps      | ui:WrapIfAdditionalTemplate      | Formerly an internal component in `@rjsf.core`. Previously implemented in most themes.                                                                               |
-| [ButtonTemplates.AddButton](#addbutton)                         | IconButtonProps                    | n/a                              | Formerly an internal implementation in each theme                                                                                                                    |
-| [ButtonTemplates.ClearButton](#clearbutton)                     | IconButtonProps                    | n/a                              | Added in RJSF v6                                                                                                                                                     |
-| [ButtonTemplates.CopyButton](#copybutton)                       | IconButtonProps                    | n/a                              | Added in RJSF v5                                                                                                                                                     |
-| [ButtonTemplates.MoveDownButton](#movedownbutton)               | IconButtonProps                    | n/a                              | Formerly an internal implementation in each theme                                                                                                                    |
-| [ButtonTemplates.MoveUpButton](#moveupbutton)                   | IconButtonProps                    | n/a                              | Formerly an internal implementation in each theme                                                                                                                    |
-| [ButtonTemplates.RemoveButton](#removebutton)                   | IconButtonProps                    | n/a                              | Formerly an internal implementation in each theme                                                                                                                    |
-| [ButtonTemplates.SubmitButton](#submitbutton)                   | SubmitButtonProps                  | n/a                              | Formerly a `field` in each theme move to `templates.ButtonTemplates`                                                                                                 |
+| Template                                                          | Props Type                          | UiSchema name                     | Origin                                                                                                                                                               |
+| ----------------------------------------------------------------- | ----------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [ArrayFieldTemplate](#arrayfieldtemplate)                         | ArrayFieldTemplateProps             | ui:ArrayFieldTemplate             | Formerly `Form.ArrayFieldTemplate` or `Registry.ArrayFieldTemplate`                                                                                                  |
+| [ArrayFieldDescriptionTemplate](#arrayfielddescriptiontemplate)   | ArrayFieldDescriptionProps          | ui:ArrayFieldDescriptionTemplate  | Formerly part of `@rjsf/core` ArrayField, refactored as a template, used in all `ArrayFieldTemplate` implementations                                                 |
+| [ArrayFieldItemTemplate](#arrayfielditemtemplate)                 | ArrayFieldItemTemplateProps         | ui:ArrayFieldItemTemplate         | Formerly an internal class for `ArrayFieldTemplate`s in all themes, refactored as a template in each theme, used in all `ArrayFieldTemplate` implementations         |
+| [ArrayFieldItemButtonsTemplate](#arrayfielditembuttonstemplate)   | ArrayFieldItemButtonsTemplateProps  | ui:ArrayFieldItemButtonsTemplate  | Formerly an internal class for `ArrayFieldItemTemplate`s in all themes, refactored as a template in the `core`, used in all `ArrayFieldItemTemplate` implementations |
+| [ArrayFieldItemCollapseTemplate](#arrayfielditemcollapsetemplate) | ArrayFieldItemCollapseTemplateProps | ui:ArrayFieldItemCollapseTemplate | Wraps the fields of a collapsible array item                                                                                                                         |
+| [ArrayFieldTitleTemplate](#arrayfieldtitletemplate)               | ArrayFieldTitleProps                | ui:ArrayFieldTitleTemplate        | Formerly part of `@rjsf/core` ArrayField, refactored as a template, used in all `ArrayFieldTemplate` implementations.                                                |
+| [BaseInputTemplate](#baseinputtemplate)                           | WidgetProps                         | ui:BaseInputTemplate              | Formerly a `widget` in `@rjsf.core` moved to `templates` and newly implemented in each theme to maximize code reuse.                                                 |
+| [CyclicSchemaExpandTemplate](#cyclicschemaexpandtemplate)         | CyclicSchemaExpandProps             | ui:CyclicSchemaExpandTemplate     | Added in RJSF v6 to support circular `$ref` cycle detection                                                                                                          |
+| [DescriptionFieldTemplate](#descriptionfieldtemplate)             | DescriptionFieldProps               | ui:DescriptionFieldTemplate       | Formerly a `field` in `@rjsf.core` moved to `templates` with the `Template` suffix. Previously implemented in each theme.                                            |
+| [ErrorListTemplate](#errorlisttemplate)                           | ErrorListProps                      | ui:ErrorListTemplate              | Formerly `Form.ErrorList` moved to `templates` with the `Templates` suffix. Previously implemented in each theme.                                                    |
+| [FallbackFieldTemplate](#fallbackfieldtemplate)                   | FallbackFieldTemplateProps          | ui:FallbackFieldTemplate          | Added in RJSF v6                                                                                                                                                     |
+| [FieldErrorTemplate](#fielderrortemplate)                         | FieldErrorProps                     | ui:FieldErrorTemplate             | Formerly internal `ErrorList` component accessible only to `SchemaField`                                                                                             |
+| [FieldHelpTemplate](#fieldhelptemplate)                           | FieldHelpProps                      | ui:FieldHelpTemplate              | Formerly internal `Help` component accessible only to `SchemaField`                                                                                                  |
+| [FieldTemplate](#fieldtemplate)                                   | FieldTemplateProps                  | ui:FieldTemplate                  | Formerly `Form.FieldTemplate` or `Registry.FieldTemplate`                                                                                                            |
+| [GridTemplate](#gridtemplate)                                     | GridTemplateProps                   | ui:GridTemplate                   | Theme dependent implementations of a Grid element for either rows or columns                                                                                         |
+| [MarkdownTemplate](#markdowntemplate)                             | MarkdownTemplateProps               | ui:MarkdownTemplate               | Added in RJSF v7 to make markdown rendering opt-in                                                                                                                   |
+| [MultiSchemaFieldTemplate](#multischemafieldtemplate)             | MultiSchemaFieldTemplateProps       | ui:MultiSchemaFieldTemplate       | Formerly part of `@rjsf/core `MultiSchemaField`, refactored as a template                                                                                            |
+| [ObjectFieldTemplate](#objectfieldtemplate)                       | ObjectFieldTemplateProps            | ui:ObjectFieldTemplate            | Formerly `Form.ObjectFieldTemplate` or `Registry.ObjectFieldTemplate`                                                                                                |
+| [OptionalDataControlsTemplate](#optionaldatacontrolstemplate)     | OptionalDataControlsTemplateProps   | ui:OptionalDataControlsTemplate   | New feature in V6                                                                                                                                                    |
+| [TitleFieldTemplate](#titlefieldtemplate)                         | TitleFieldProps                     | ui:TitleFieldTemplate             | Formerly a `field` in `@rjsf.core` moved to `templates` with the `Template` suffix. Previously implemented in each theme.                                            |
+| [UnsupportedFieldTemplate](#unsupportedfieldtemplate)             | UnsupportedFieldProps               | ui:UnsupportedFieldTemplate       | Formerly a `field` in `@rjsf.core` moved to `templates` with the `Template` suffix.                                                                                  |
+| [WrapIfAdditionalTemplate](#wrapifadditionaltemplate)             | WrapIfAdditionalTemplateProps       | ui:WrapIfAdditionalTemplate       | Formerly an internal component in `@rjsf.core`. Previously implemented in most themes.                                                                               |
+| [ButtonTemplates.AddButton](#addbutton)                           | IconButtonProps                     | n/a                               | Formerly an internal implementation in each theme                                                                                                                    |
+| [ButtonTemplates.ClearButton](#clearbutton)                       | IconButtonProps                     | n/a                               | Added in RJSF v6                                                                                                                                                     |
+| [ButtonTemplates.CopyButton](#copybutton)                         | IconButtonProps                     | n/a                               | Added in RJSF v5                                                                                                                                                     |
+| [ButtonTemplates.MoveDownButton](#movedownbutton)                 | IconButtonProps                     | n/a                               | Formerly an internal implementation in each theme                                                                                                                    |
+| [ButtonTemplates.MoveUpButton](#moveupbutton)                     | IconButtonProps                     | n/a                               | Formerly an internal implementation in each theme                                                                                                                    |
+| [ButtonTemplates.RemoveButton](#removebutton)                     | IconButtonProps                     | n/a                               | Formerly an internal implementation in each theme                                                                                                                    |
+| [ButtonTemplates.SubmitButton](#submitbutton)                     | SubmitButtonProps                   | n/a                               | Formerly a `field` in each theme move to `templates.ButtonTemplates`                                                                                                 |
 
 ## ArrayFieldTemplate
 
@@ -65,6 +64,7 @@ If you only want to customize how the array's title, description or how the arra
 You can also customize arrays by specifying a widget in the relevant `ui:widget` schema, more details over on [Custom Widgets](../json-schema/arrays.md#custom-widgets).
 
 ```tsx
+import Form from '@rjsf/core';
 import { ArrayFieldTemplateProps, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -88,15 +88,14 @@ function ArrayFieldTemplate(props: ArrayFieldTemplateProps) {
   );
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ ArrayFieldTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ ArrayFieldTemplate }} />;
+}
 ```
 
 You also can provide your own field template to a uiSchema by specifying a `ui:ArrayFieldTemplate` property with your Component :
 
-```tsx
+```tsx skip-check
 import { UiSchema } from '@rjsf/utils';
 import ArrayFieldTemplate from './ArrayFieldTemplate';
 
@@ -139,7 +138,11 @@ The following props are passed to each `ArrayFieldTemplate`:
 - `rawErrors`: An array of strings listing the array's own errors, which `errorSchema` doesn't hold. Unlike the `rawErrors` a `FieldTemplate` receives, it carries them whatever `hideError` says. Deprecated, and kept through v7 for a template rendered without a plan: read [`getErrorsToDraw()`](../api-reference/utility-functions.md#geterrorstodraw) for the messages this template draws itself, `presentation.errors.messages`, with `ui:hideError` applied, where `presentation.errors.by` is `'self'`, since the `FieldTemplate` draws them under `'template'`, and `hasErrors` for an error state, instead. `getErrorsToDraw()` falls back to `rawErrors` with `hideError` without a plan.
 - `registry`: The `registry` object.
 
-> Note: Array and object field templates are always rendered inside the FieldTemplate. To fully customize an array field template, you may need to specify both `ui:FieldTemplate` and `ui:ArrayFieldTemplate`.
+:::note
+
+Array and object field templates are always rendered inside the FieldTemplate. To fully customize an array field template, you may need to specify both `ui:FieldTemplate` and `ui:ArrayFieldTemplate`.
+
+:::
 
 ## ArrayFieldDescriptionTemplate
 
@@ -148,6 +151,7 @@ If you want different behavior for the rendering of the description of an array 
 If you want a different behavior for the rendering of ALL descriptions in the `Form`, see [DescriptionFieldTemplate](#descriptionfieldtemplate)
 
 ```tsx
+import Form from '@rjsf/core';
 import { ArrayFieldDescriptionProps, RJSFSchema, descriptionId } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -168,15 +172,14 @@ function ArrayFieldDescriptionTemplate(props: ArrayFieldDescriptionProps) {
   );
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ ArrayFieldDescriptionTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ ArrayFieldDescriptionTemplate }} />;
+}
 ```
 
 You also can provide your own field template to a uiSchema by specifying a `ui:ArrayFieldDescriptionTemplate` property with your Component :
 
-```tsx
+```tsx skip-check
 import { UiSchema } from '@rjsf/utils';
 import ArrayFieldDescriptionTemplate from './ArrayFieldDescriptionTemplate';
 
@@ -212,6 +215,7 @@ Each theme has an implementation of the `ArrayFieldItemTemplate` to render an ar
 If you want to change how an array field item is rendered you can customize this template (for instance to remove the buttons rendered by `ArrayFieldItemButtonsTemplate`).
 
 ```tsx
+import Form from '@rjsf/core';
 import { ArrayFieldItemTemplateProps, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -227,10 +231,9 @@ function ArrayFieldItemTemplate(props: ArrayFieldItemTemplateProps) {
   return <div className={className}>{children}</div>;
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ ArrayFieldItemTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ ArrayFieldItemTemplate }} />;
+}
 ```
 
 The following props are passed to each `ArrayFieldItemTemplate`:
@@ -239,9 +242,10 @@ The following props are passed to each `ArrayFieldItemTemplate`:
 - `buttonsProps`: The props to pass to the `ArrayFieldItemButtonsTemplate`.
 - `className`: The className string.
 - `disabled`: Whether the array item's buttons are disabled, by the array's lock or the item's own. Its inputs can stay enabled, under an item's `ui:disabled: false`.
+- `hasDisclosure`: Whether the item shows an expand/collapse control above its fields. Themes can use this to align the toolbar with the summary.
+- `hasDescription`: Whether to leave room for the field's description when positioning the item's buttons.
 - `hasToolbar`: A boolean value stating whether the array item has a toolbar.
 - `index`: A number stating the index the array item occurs in `items`.
-- `totalItems`: A number stating the total number `items` in the array.
 - `itemKey`: A stable, unique key for the array item.
 - `readonly`: Whether the array item's buttons are read-only, by the array's lock or the item's own. Its inputs can stay editable, under an item's `ui:readonly: false`.
 - `schema`: The schema object for this array item.
@@ -249,6 +253,46 @@ The following props are passed to each `ArrayFieldItemTemplate`:
 - `registry`: The `registry` object.
 - `parentUiSchema`: The UI schema of the array item's parent array field, used for customization in some themes
 - `displayLabel`: Whether a label sits above the item's control: one the item's `FieldTemplate` draws, as the plan `SchemaField` builds for the item says, which is the `displayLabel` that template is handed, or one the item's field or widget draws itself where its theme declares it `labelPlacement: 'above'`, as a theme whose widgets draw their own label above the control does. Used to place the item's buttons beside its control rather than beside its label.
+
+When `hasDisclosure` is `true`, both `displayLabel` and `hasDescription` are `false` so the template can align the buttons with the summary. The field can still show its label and description inside the expanded item.
+
+## ArrayFieldItemCollapseTemplate
+
+When an array enables [`showCollapseButton`](../json-schema/arrays.md#collapsing-array-items), core wraps each item's fields in a `<details>` element. A theme or form can replace that control through `templates.ArrayFieldItemCollapseTemplate`. To override it for one array, set `ui:ArrayFieldItemCollapseTemplate` on the array's `uiSchema`.
+
+This example uses a button to show or hide the fields. Spread `rootProps` on the same DOM element in both states. The form uses that element to finish focusing the invalid field after the item opens. Keep `children` mounted while the item is closed to preserve widget state.
+
+```tsx
+import { useId } from 'react';
+import Form from '@rjsf/core';
+import type { ArrayFieldItemCollapseTemplateProps, RJSFSchema, UiSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+
+function CollapseButton({ children, expanded, label, onExpandedChange, rootProps }: ArrayFieldItemCollapseTemplateProps) {
+  const panelId = useId();
+
+  return (
+    <div {...rootProps}>
+      <button type='button' aria-expanded={expanded} aria-controls={panelId} onClick={() => onExpandedChange(!expanded)}>
+        {label}
+      </button>
+      <div id={panelId} hidden={!expanded}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const schema: RJSFSchema = { type: 'array', items: { type: 'string' } };
+const uiSchema: UiSchema = {
+  'ui:options': { showCollapseButton: true, itemLabel: '.' },
+  'ui:ArrayFieldItemCollapseTemplate': CollapseButton,
+};
+
+export default function App() {
+  return <Form schema={schema} uiSchema={uiSchema} validator={validator} initialFormData={['Home', 'Office']} />;
+}
+```
 
 ## ArrayFieldItemButtonsTemplate
 
@@ -258,6 +302,7 @@ Most themes use the `core` implementation of this template, since the button ren
 If you want to change how an array field item's buttons are rendered you can customize this template (for instance to remove the move up/down and remove buttons).
 
 ```tsx
+import Form from '@rjsf/core';
 import { ArrayFieldItemButtonsTemplateProps, buttonId, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -286,10 +331,9 @@ function ArrayFieldItemButtonsTemplate(props: ArrayFieldItemButtonsTemplateProps
   );
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ ArrayFieldItemButtonsTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ ArrayFieldItemButtonsTemplate }} />;
+}
 ```
 
 The following props are passed to each `ArrayFieldItemButtonsTemplate`:
@@ -303,7 +347,6 @@ The following props are passed to each `ArrayFieldItemButtonsTemplate`:
 - `hasRemove`: A boolean value stating whether the array item can be removed.
 - `id`: The id of the field in the hierarchy.
 - `index`: A number stating the index the array item occurs in `items`.
-- `totalItems`: A number stating the total number `items` in the array.
 - `onAddItem: (event?: SyntheticEvent<HTMLElement>) => void`: Callback function that adds a new item below this item, or does nothing where its button can't act.
 - `onCopyItem: (event?: SyntheticEvent<HTMLElement>) => void`: Callback function that copies this item below itself, or does nothing where its button can't act.
 - `onRemoveItem: (event?: SyntheticEvent<HTMLElement>) => void`: Callback function that removes the item from the list, or does nothing where its button can't act, such as under `ui:removable: false` or on a disabled array.
@@ -323,6 +366,7 @@ If you want a different behavior for the rendering of the title of an array fiel
 If you want a different behavior for the rendering of ALL titles in the `Form`, see [TitleFieldTemplate](#titlefieldtemplate)
 
 ```tsx
+import Form from '@rjsf/core';
 import { ArrayFieldTitleProps, RJSFSchema, titleId } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -338,15 +382,14 @@ function ArrayFieldTitleTemplate(props: ArrayFieldTitleProps) {
   return <h1 id={titleId(id)}>{title}</h1>;
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ ArrayFieldTitleTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ ArrayFieldTitleTemplate }} />;
+}
 ```
 
 You also can provide your own template to a uiSchema by specifying a `ui:ArrayFieldTitleTemplate` property with your Component :
 
-```tsx
+```tsx skip-check
 import { UiSchema } from '@rjsf/utils';
 import ArrayFieldTitleTemplate from './ArrayFieldTitleTemplate';
 
@@ -384,7 +427,7 @@ Additionally, each theme implements its own version of `BaseInputTemplate` witho
 If you desire a different implementation for the `<input>` based widgets, you can customize this template.
 For instance, say you have a `CustomTextInput` component that you want to integrate:
 
-```tsx
+```tsx skip-check
 import { ChangeEvent, FocusEvent } from 'react';
 import {
   BaseInputTemplateProps,
@@ -394,6 +437,7 @@ import {
   RJSFSchema,
   toInputValue,
 } from '@rjsf/utils';
+import Form from '@rjsf/core';
 import validator from '@rjsf/validator-ajv8';
 
 import CustomTextInput from '../CustomTextInput';
@@ -474,10 +518,9 @@ function BaseInputTemplate(props: BaseInputTemplateProps) {
   );
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ BaseInputTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ BaseInputTemplate }} />;
+}
 ```
 
 ### Wrapping BaseInputTemplate to customize it
@@ -537,6 +580,7 @@ Each theme provides its own implementation.
 You can replace the template globally via the `templates` prop on `Form`, or per-field via `ui:CyclicSchemaExpandTemplate` in the `uiSchema`.
 
 ```tsx
+import Form from '@rjsf/core';
 import { CyclicSchemaExpandProps, expandButtonId, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -564,15 +608,14 @@ function CyclicSchemaExpandTemplate<T = unknown>(props: CyclicSchemaExpandProps<
   );
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ CyclicSchemaExpandTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ CyclicSchemaExpandTemplate }} />;
+}
 ```
 
 You can also provide a per-field template via `uiSchema`:
 
-```tsx
+```tsx skip-check
 import { UiSchema } from '@rjsf/utils';
 import CyclicSchemaExpandTemplate from './CyclicSchemaExpandTemplate';
 
@@ -606,6 +649,7 @@ Each theme implements a `DescriptionFieldTemplate` used to render the descriptio
 If you want to customize how descriptions are rendered you can.
 
 ```tsx
+import Form from '@rjsf/core';
 import { DescriptionFieldProps, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -625,10 +669,9 @@ function DescriptionFieldTemplate(props: DescriptionFieldProps) {
   );
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ DescriptionFieldTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ DescriptionFieldTemplate }} />;
+}
 ```
 
 The following props are passed to the `DescriptionFieldTemplate`:
@@ -647,6 +690,7 @@ Each theme implements a `ErrorListTemplate` used to render its errors using comp
 If you want to customize how all the errors are rendered you can.
 
 ```tsx
+import Form from '@rjsf/core';
 import { ErrorListProps, RJSFValidationError, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -659,7 +703,7 @@ const schema: RJSFSchema = {
 function ErrorListTemplate(props: ErrorListProps) {
   const { errors } = props;
   return (
-    <details id={id}>
+    <details>
       <summary>Errors</summary>
       <ul>
         {errors.map((error: RJSFValidationError, i: number) => {
@@ -674,10 +718,9 @@ function ErrorListTemplate(props: ErrorListProps) {
   );
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ ErrorListTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ ErrorListTemplate }} />;
+}
 ```
 
 The following props are passed to the `ErrorListTemplate`:
@@ -692,10 +735,12 @@ The following props are passed to the `ErrorListTemplate`:
 The `FallbackFieldTemplate` is the template that renders opt-in fallback UI to control fields of unknown or unhandled types. Usage of this feature is controlled by the [`useFallbackUiForUnsupportedType` Form prop](../api-reference/form-props.md#usefallbackuiforunsupportedtype).
 
 ```tsx
+import Form from '@rjsf/core';
 import { FallbackFieldTemplateProps, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
+  // @ts-expect-error: a type JSON Schema doesn't define, to show the fallback UI
   type: 'unknownType',
   title: 'My input',
 };
@@ -710,10 +755,9 @@ function FallbackFieldTemplate(props: FallbackFieldTemplateProps) {
   );
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ FallbackFieldTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ FallbackFieldTemplate }} />;
+}
 ```
 
 The following props are passed to the `FallbackFieldTemplate`:
@@ -729,6 +773,7 @@ The `FieldErrorTemplate` is the template that renders all the errors associated 
 If you want to customize how the errors are rendered you can.
 
 ```tsx
+import Form from '@rjsf/core';
 import { FieldErrorProps, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -739,15 +784,15 @@ const schema: RJSFSchema = {
 };
 
 function FieldErrorTemplate(props: FieldErrorProps) {
-  const { errors } = props;
+  const { errors = [], id } = props;
   return (
     <details id={id}>
       <summary>Errors</summary>
       <ul>
-        {errors.map((error: string, i: number) => {
+        {errors.map((error, i: number) => {
           return (
             <li key={i} className='error'>
-              {error.stack}
+              {error}
             </li>
           );
         })}
@@ -756,10 +801,9 @@ function FieldErrorTemplate(props: FieldErrorProps) {
   );
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ FieldErrorTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ FieldErrorTemplate }} />;
+}
 ```
 
 The following props are passed to the `FieldErrorTemplate`:
@@ -777,6 +821,7 @@ The `FieldHelpTemplate` is the template that renders the help associated a singl
 If you want to customize how the help is rendered you can.
 
 ```tsx
+import Form from '@rjsf/core';
 import { FieldHelpProps, RJSFSchema, helpId } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -791,10 +836,9 @@ function FieldHelpTemplate(props: FieldHelpProps) {
   return <aside id={presentation?.help.id ?? helpId(id)}>{help}</aside>;
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ FieldHelpTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ FieldHelpTemplate }} />;
+}
 ```
 
 The following props are passed to the `FieldHelpTemplate`:
@@ -816,6 +860,7 @@ A field template is basically a React stateless component being passed field-rel
 To keep an array item's buttons and an additional property's key input level with the field's control, see [Lining up a custom `FieldTemplate`](../usage/themes.md#lining-up-a-custom-fieldtemplate).
 
 ```tsx
+import Form from '@rjsf/core';
 import { FieldTemplateProps, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -839,15 +884,14 @@ function CustomFieldTemplate(props: FieldTemplateProps) {
   );
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ FieldTemplate: CustomFieldTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ FieldTemplate: CustomFieldTemplate }} />;
+}
 ```
 
 You also can provide your own field template to a uiSchema by specifying a `ui:FieldTemplate` property with your Component :
 
-```tsx
+```tsx skip-check
 import { UiSchema } from '@rjsf/utils';
 import CustomFieldTemplate from './CustomFieldTemplate';
 
@@ -900,7 +944,11 @@ The following props are passed to a custom field template component:
 - `formData`: The formData for this field.
 - `registry`: The `registry` object.
 
-> Note: you can only define a single global field template for a form, but you can set individual field templates per property using `"ui:FieldTemplate"`.
+:::note
+
+You can only define a single global field template for a form, but you can set individual field templates per property using `"ui:FieldTemplate"`.
+
+:::
 
 ## GridTemplate
 
@@ -909,8 +957,9 @@ While it declares only a few properties, it takes any other prop too, in order t
 A prop it doesn't declare can't be read from it, so a template that reads one declares it on its own props, as in `GridTemplateProps & { gap?: number }`.
 If you want to customize how grids are rendered you can.
 
-```tsx
+```tsx skip-check
 import Grid from '@mui/material/Grid';
+import Form from '@rjsf/core';
 import type { GridTemplateProps, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import classNames from 'classnames';
@@ -935,7 +984,9 @@ function GridTemplate(props: GridTemplateProps) {
   );
 }
 
-render(<Form schema={schema} validator={validator} templates={{ GridTemplate }} />, document.getElementById('app'));
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ GridTemplate }} />;
+}
 ```
 
 The following props are passed to the `GridTemplate`:
@@ -962,15 +1013,16 @@ import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = { type: 'string', description: '**bolded** text in the description' };
 
-render(
-  <Form
-    schema={schema}
-    validator={validator}
-    templates={{ MarkdownTemplate }}
-    uiSchema={{ 'ui:globalOptions': { enableMarkdownInDescription: true, enableMarkdownInHelp: true } }}
-  />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      validator={validator}
+      templates={{ MarkdownTemplate }}
+      uiSchema={{ 'ui:globalOptions': { enableMarkdownInDescription: true, enableMarkdownInHelp: true } }}
+    />
+  );
+}
 ```
 
 Like any template it can also be registered in a theme, or swapped per field with the `ui:MarkdownTemplate` uiSchema directive.
@@ -978,7 +1030,7 @@ Like any template it can also be registered in a theme, or swapped per field wit
 Because the template is the renderer, any markdown behaviour is yours to choose: register your own component to use a different library, or to pass different options to `markdown-to-jsx`.
 Raw HTML, which the `@rjsf/core/markdown` renderer disables, is the common case:
 
-```tsx
+```tsx skip-check
 import { Markdown } from 'markdown-to-jsx/react';
 import { MarkdownTemplateProps } from '@rjsf/utils';
 
@@ -1002,6 +1054,7 @@ Each theme implements a `MultiSchemaFieldTemplate` used to render the layout of 
 The template typically renders a Widget used to select the schema to use, as well as a field for the selected schema.
 
 ```tsx
+import Form from '@rjsf/core';
 import { MultiSchemaFieldTemplateProps, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -1036,10 +1089,9 @@ function MultiSchemaFieldTemplate(props: MultiSchemaFieldTemplateProps) {
   );
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ MultiSchemaFieldTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ MultiSchemaFieldTemplate }} />;
+}
 ```
 
 The following props are passed to the `MultiSchemaFieldTemplate`:
@@ -1054,6 +1106,7 @@ The following props are passed to the `MultiSchemaFieldTemplate`:
 ## ObjectFieldTemplate
 
 ```tsx
+import Form from '@rjsf/core';
 import { ObjectFieldTemplateProps, RJSFSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -1085,15 +1138,14 @@ function ObjectFieldTemplate(props: ObjectFieldTemplateProps) {
   );
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ ObjectFieldTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ ObjectFieldTemplate }} />;
+}
 ```
 
 You also can provide your own field template to a uiSchema by specifying a `ui:ObjectFieldTemplate` property with your Component :
 
-```tsx
+```tsx skip-check
 import { UiSchema } from '@rjsf/utils';
 import ObjectFieldTemplate from './ObjectFieldTemplate';
 
@@ -1145,14 +1197,19 @@ The following props are part of each element in `properties`:
 - `hidden`: A boolean value stating if the property should be hidden: whether its field renders hidden through `ui:widget: 'hidden'` or a `deprecatedHandling` of `'hide'`, as its `FieldTemplate` is told. It can change with the data, such as for a property that `dependencies` or `if`/`then` mark `deprecated`, and a template that renders a hidden property under another parent, or leaves it out, mounts the property's field afresh when it does. It is decided the way the default `SchemaField` and `CyclicSchemaField` resolve the property, see [Custom SchemaField](./custom-widgets-fields.md#custom-schemafield).
 - `renderedAs`: A function returning what the property's field renders as: `field`, the registry key a `ui:field` or the schema's `$id` names, if any; `widget`, the widget it renders, when that is named by a string; and `type`, the type in its `rjsf-field-<type>` class name. A field whose `anyOf`/`oneOf` option renders its control reports the widget of the option its data matches, and that option's `field` and `type` where it names none of its own, as an untyped `anyOf` does. Only that outer option is read, so an option that is itself an untyped `anyOf`/`oneOf` reports nothing of the option it shows. It resolves the property's schema again, so call it only when you need it. Like `hidden`, it is decided the way the default `SchemaField` and `CyclicSchemaField` resolve the property. A custom field that builds `properties` itself may leave it out, or set it with `createSchemaFieldRenderedAs()` from `@rjsf/core`, calling the function that returns with what it hands the property's `SchemaField`: `schema`, `uiSchema`, `formData`, `fieldPath` and `registry`. That function keeps its last result, so one kept per property across renders reuses it while the property is unchanged, where one created in `renderedAs` resolves the property on every call. `@rjsf/antd` keys a property with no `renderedAs` by nothing, so it gets the default column span.
 
-> Note: Array and object field templates are always rendered inside the FieldTemplate. To fully customize an object field template, you may need to specify both `ui:FieldTemplate` and `ui:ObjectFieldTemplate`.
+:::note
+
+Array and object field templates are always rendered inside the FieldTemplate. To fully customize an object field template, you may need to specify both `ui:FieldTemplate` and `ui:ObjectFieldTemplate`.
+
+:::
 
 ## OptionalDataControlsTemplate
 
 Each theme implements a `OptionalDataControlsTemplate` used to render the `Optional Data Controls` when that feature has been enabled
 
 ```tsx
-import { OptionalDataControlsTemplateProps, RJSFSchema } from '@rjsf/utils';
+import Form from '@rjsf/core';
+import { DefaultFormStateBehavior, OptionalDataControlsTemplateProps, RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
@@ -1174,12 +1231,12 @@ const schema: RJSFSchema = {
     },
   },
 };
-const uiSchema = {
+const uiSchema: UiSchema = {
   'ui:globalOptions': {
     enableOptionalDataFieldForType: ['object', 'array'],
   },
 };
-const defaultFormStateBehavior = {
+const defaultFormStateBehavior: DefaultFormStateBehavior = {
   // Set the emptyObjectFields to only populate required defaults to highlight the code working
   emptyObjectFields: 'populateRequiredDefaults',
 };
@@ -1202,16 +1259,17 @@ function OptionalDataControlsTemplate(props: OptionalDataControlsTemplateProps) 
   return <em id={id}>{label}</em>;
 }
 
-render(
-  <Form
-    schema={schema}
-    validator={validator}
-    uiSchema={uiSchema}
-    defaultFormStateBehavior={defaultFormStateBehavior}
-    templates={{ OptionalDataControlsTemplate }}
-  />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      validator={validator}
+      uiSchema={uiSchema}
+      defaultFormStateBehavior={defaultFormStateBehavior}
+      templates={{ OptionalDataControlsTemplate }}
+    />
+  );
+}
 ```
 
 The following props are passed to each `OptionalDataControlsTemplate` as defined by the `OptionalDataControlsTemplateProps` in `@rjsf/utils`:
@@ -1230,6 +1288,7 @@ Each theme implements a `TitleFieldTemplate` used to render the title of a field
 If you want to customize how titles are rendered you can.
 
 ```tsx
+import Form from '@rjsf/core';
 import { RJSFSchema, TitleFieldProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
@@ -1249,10 +1308,9 @@ function TitleFieldTemplate(props: TitleFieldProps) {
   );
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ TitleFieldTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ TitleFieldTemplate }} />;
+}
 ```
 
 The following props are passed to each `TitleFieldTemplate`:
@@ -1270,7 +1328,8 @@ The following props are passed to each `TitleFieldTemplate`:
 The `UnsupportedField` component is used to render a field in the schema is one that is not supported by react-jsonschema-form.
 If you want to customize how an unsupported field is rendered (perhaps for localization purposes) you can.
 
-```tsx
+```tsx skip-check
+import Form from '@rjsf/core';
 import { RJSFSchema, UnsupportedFieldProps } from '@rjsf/utils';
 import { FormattedMessage } from 'react-intl';
 import validator from '@rjsf/validator-ajv8';
@@ -1289,10 +1348,9 @@ function UnsupportedFieldTemplate(props: UnsupportedFieldProps) {
   );
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ UnsupportedFieldTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ UnsupportedFieldTemplate }} />;
+}
 ```
 
 The following props are passed to each `UnsupportedFieldTemplate`:
@@ -1318,6 +1376,7 @@ import {
   RJSFSchema,
   WrapIfAdditionalTemplateProps,
 } from '@rjsf/utils';
+import Form from '@rjsf/core';
 import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
@@ -1367,10 +1426,9 @@ function WrapIfAdditionalTemplate(props: WrapIfAdditionalTemplateProps) {
   );
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ WrapIfAdditionalTemplate }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ WrapIfAdditionalTemplate }} />;
+}
 ```
 
 The following props are passed to the `WrapIfAdditionalTemplate`:
@@ -1415,8 +1473,9 @@ The `AddButton` is used to render an add action on a `Form` for both a new `addi
 An expandable object's `AddButton` is passed a `title` naming the object, such as `Add Address`; an array's is passed none.
 You can customize the `AddButton` to render something other than the icon button that is provided by a theme as follows:
 
-```tsx
+```tsx skip-check
 import React from 'react';
+import Form from '@rjsf/core';
 import { IconButtonProps, RJSFSchema } from '@rjsf/utils';
 import { FormattedMessage } from 'react-intl';
 import validator from '@rjsf/validator-ajv8';
@@ -1435,10 +1494,9 @@ function AddButton(props: IconButtonProps) {
   );
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ ButtonTemplates: { AddButton } }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ ButtonTemplates: { AddButton } }} />;
+}
 ```
 
 ### ClearButton
@@ -1446,8 +1504,9 @@ render(
 The `ClearButton` is rendered by `BaseInputTemplate` to clear a text input's value when the `allowClearTextInputs` option is enabled.
 You can customize the `ClearButton` to render something other than the icon button that is provided by a theme as follows:
 
-```tsx
+```tsx skip-check
 import React from 'react';
+import Form from '@rjsf/core';
 import { IconButtonProps, RJSFSchema, UiSchema } from '@rjsf/utils';
 import { FormattedMessage } from 'react-intl';
 import validator from '@rjsf/validator-ajv8';
@@ -1469,16 +1528,17 @@ function ClearButton(props: IconButtonProps) {
   );
 }
 
-render(
-  <Form
-    schema={schema}
-    uiSchema={uiSchema}
-    formData='Clear me'
-    validator={validator}
-    templates={{ ButtonTemplates: { ClearButton } }}
-  />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      uiSchema={uiSchema}
+      initialFormData='Clear me'
+      validator={validator}
+      templates={{ ButtonTemplates: { ClearButton } }}
+    />
+  );
+}
 ```
 
 ### CopyButton
@@ -1486,8 +1546,9 @@ render(
 The `CopyButton` is rendered by `ArrayFieldItemButtonsTemplate` to duplicate an array item when the `copyable` option is enabled (it is off by default).
 You can customize the `CopyButton` to render something other than the icon button that is provided by a theme as follows:
 
-```tsx
+```tsx skip-check
 import React from 'react';
+import Form from '@rjsf/core';
 import { IconButtonProps, RJSFSchema, UiSchema } from '@rjsf/utils';
 import { FormattedMessage } from 'react-intl';
 import validator from '@rjsf/validator-ajv8';
@@ -1510,16 +1571,17 @@ function CopyButton(props: IconButtonProps) {
   );
 }
 
-render(
-  <Form
-    schema={schema}
-    uiSchema={uiSchema}
-    formData={['first', 'second']}
-    validator={validator}
-    templates={{ ButtonTemplates: { CopyButton } }}
-  />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      uiSchema={uiSchema}
+      initialFormData={['first', 'second']}
+      validator={validator}
+      templates={{ ButtonTemplates: { CopyButton } }}
+    />
+  );
+}
 ```
 
 ### MoveDownButton
@@ -1527,8 +1589,9 @@ render(
 The `MoveDownButton` is used to render a move down action on a `Form` for elements in an array.
 You can customize the `MoveDownButton` to render something other than the icon button that is provided by a theme as follows:
 
-```tsx
+```tsx skip-check
 import React from 'react';
+import Form from '@rjsf/core';
 import { IconButtonProps, RJSFSchema } from '@rjsf/utils';
 import { FormattedMessage } from 'react-intl';
 import validator from '@rjsf/validator-ajv8';
@@ -1547,15 +1610,16 @@ function MoveDownButton(props: IconButtonProps) {
   );
 }
 
-render(
-  <Form
-    schema={schema}
-    formData={['first', 'second']}
-    validator={validator}
-    templates={{ ButtonTemplates: { MoveDownButton } }}
-  />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      initialFormData={['first', 'second']}
+      validator={validator}
+      templates={{ ButtonTemplates: { MoveDownButton } }}
+    />
+  );
+}
 ```
 
 ### MoveUpButton
@@ -1563,8 +1627,9 @@ render(
 The `MoveUpButton` is used to render a move up action on a `Form` for elements in an array.
 You can customize the `MoveUpButton` to render something other than the icon button that is provided by a theme as follows:
 
-```tsx
+```tsx skip-check
 import React from 'react';
+import Form from '@rjsf/core';
 import { IconButtonProps, RJSFSchema } from '@rjsf/utils';
 import { FormattedMessage } from 'react-intl';
 import validator from '@rjsf/validator-ajv8';
@@ -1583,15 +1648,16 @@ function MoveUpButton(props: IconButtonProps) {
   );
 }
 
-render(
-  <Form
-    schema={schema}
-    formData={['first', 'second']}
-    validator={validator}
-    templates={{ ButtonTemplates: { MoveUpButton } }}
-  />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      initialFormData={['first', 'second']}
+      validator={validator}
+      templates={{ ButtonTemplates: { MoveUpButton } }}
+    />
+  );
+}
 ```
 
 ### RemoveButton
@@ -1599,8 +1665,9 @@ render(
 The `RemoveButton` is used to render a remove action on a `Form` for both a existing `additionalProperties` or `patternProperties` element for an object or an existing element in an array.
 You can customize the `RemoveButton` to render something other than the icon button that is provided by a theme as follows:
 
-```tsx
+```tsx skip-check
 import React from 'react';
+import Form from '@rjsf/core';
 import { IconButtonProps, RJSFSchema } from '@rjsf/utils';
 import { FormattedMessage } from 'react-intl';
 import validator from '@rjsf/validator-ajv8';
@@ -1619,26 +1686,32 @@ function RemoveButton(props: IconButtonProps) {
   );
 }
 
-render(
-  <Form
-    schema={schema}
-    formData={['first', 'second']}
-    validator={validator}
-    templates={{ ButtonTemplates: { RemoveButton } }}
-  />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return (
+    <Form
+      schema={schema}
+      initialFormData={['first', 'second']}
+      validator={validator}
+      templates={{ ButtonTemplates: { RemoveButton } }}
+    />
+  );
+}
 ```
 
 ### SubmitButton
 
 The `SubmitButton` is already very customizable via the `UISchemaSubmitButtonOptions` capabilities in the `uiSchema` but it can also be fully customized as you see fit.
 
-> NOTE: However you choose to implement this, making it something other than a `submit` type `button` may result in the `Form` not submitting when pressed.
-> You could also choose to provide your own submit button as the [children prop](../api-reference/form-props.md#children) of the `Form` should you so choose.
+:::warning
 
-```tsx
+However you choose to implement this, making it something other than a `submit` type `button` may result in the `Form` not submitting when pressed.
+You could also choose to provide your own submit button as the [children prop](../api-reference/form-props.md#children) of the `Form` should you so choose.
+
+:::
+
+```tsx skip-check
 import React from 'react';
+import Form from '@rjsf/core';
 import { getSubmitButtonOptions, RJSFSchema, SubmitButtonProps } from '@rjsf/utils';
 import { FormattedMessage } from 'react-intl';
 import validator from '@rjsf/validator-ajv8';
@@ -1660,10 +1733,9 @@ function SubmitButton(props: SubmitButtonProps) {
   );
 }
 
-render(
-  <Form schema={schema} validator={validator} templates={{ ButtonTemplates: { SubmitButton } }} />,
-  document.getElementById('app'),
-);
+export default function App() {
+  return <Form schema={schema} validator={validator} templates={{ ButtonTemplates: { SubmitButton } }} />;
+}
 ```
 
 The following props are passed to a `SubmitButton`:
@@ -1678,7 +1750,7 @@ You can now add custom components to the registry and reference them in your `ui
 
 ### Adding Custom Templates to the Registry
 
-```tsx
+```tsx skip-check
 import CustomArrayFieldTemplate from './CustomArrayFieldTemplate';
 import { UiSchema } from '@rjsf/utils';
 
@@ -1693,7 +1765,7 @@ const uiSchema: UiSchema = { 'ui:ArrayFieldTemplate': 'CustomArrayFieldTemplate'
 
 RJSF doesn't know the props of a template you register under your own name, so one read back from `registry.templates` or `getTemplates()` under that name has props of type `never` and can't be rendered as it is. Name its props with `isComponentType()`, which also checks that it is a component:
 
-```tsx
+```tsx skip-check
 import { isComponentType, Registry } from '@rjsf/utils';
 import { MyTemplateProps } from './MyTemplate';
 
@@ -1708,7 +1780,9 @@ function renderMyTemplate(registry: Registry, props: MyTemplateProps) {
 
 For a template in a group of your own, narrow the group first, since `isComponentType()` is false for it, then name the props on the member. A `typeof` check alone isn't enough to find the group, because what `memo()`, `forwardRef()` and `lazy()` return is an object too:
 
-```tsx
+```tsx skip-check
+import { isComponentType } from '@rjsf/utils';
+
 const { MyGroup } = registry.templates;
 if (typeof MyGroup !== 'object' || isComponentType(MyGroup)) {
   return null;
@@ -1726,7 +1800,7 @@ A custom template written inline with no type on its `props` parameter takes `ne
 
 `PartialTemplatesType` types a set of templates, as the `templates` prop of `Form` and a theme's `templates` take: it checks each template RJSF declares, such as `FieldTemplate`, against its own props, takes any of the `ButtonTemplates` on their own, and takes your own templates and groups of them beside those:
 
-```tsx
+```tsx skip-check
 import { PartialTemplatesType } from '@rjsf/utils';
 import MyFieldTemplate from './MyFieldTemplate';
 import MySubmitButton from './MySubmitButton';
