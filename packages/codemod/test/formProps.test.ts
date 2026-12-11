@@ -125,36 +125,13 @@ describe('form-props', () => {
     ]);
   });
 
-  it('flags a removed export re-exported, under any name', () => {
-    expect(
-      statuses("export { shouldRender as sr } from '@rjsf/utils';\nexport type { FormState } from '@rjsf/core';\n"),
-    ).toEqual(['flagged experimental-component-update-strategy-removed', 'flagged form-ref-is-a-formref-handle']);
-  });
-
-  it('flags a removed export used through a namespace import', () => {
+  it('flags skipOneOf and _internalFormWrapper in ThemeProps', () => {
     expect(
       statuses(
-        "import * as utils from '@rjsf/utils';\nutils.shouldRender(a);\nlet s: utils.ComponentUpdateStrategy;\n",
-      ),
-    ).toEqual([
-      'flagged experimental-component-update-strategy-removed',
-      'flagged experimental-component-update-strategy-removed',
-    ]);
-  });
-
-  it('flags removed utils exports, FormState, skipOneOf and _internalFormWrapper in ThemeProps', () => {
-    expect(
-      statuses(
-        "import { withTheme, type FormState } from '@rjsf/core';\nimport { shouldRender, removeOptionalEmptyObjects } from '@rjsf/utils';\n" +
+        "import { withTheme } from '@rjsf/core';\n" +
           "const T = withTheme({ _internalFormWrapper: W });\nconst b = { constAsDefaults: 'skipOneOf' };\n",
       ),
-    ).toEqual([
-      'flagged form-ref-is-a-formref-handle',
-      'flagged experimental-component-update-strategy-removed',
-      'flagged remove-empty-optional-objects-removed',
-      'flagged internal-form-wrapper-removed',
-      'flagged const-as-defaults-skip-one-of-deprecated',
-    ]);
+    ).toEqual(['flagged internal-form-wrapper-removed', 'flagged const-as-defaults-skip-one-of-deprecated']);
   });
 
   it('flags skipOneOf under a quoted key or behind as const', () => {

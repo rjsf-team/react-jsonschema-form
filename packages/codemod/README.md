@@ -40,7 +40,8 @@ dot-directories and symlinked directories are skipped; pass a symlink's target t
   rewrites those paths by `src/v7/v6Layout.ts`: the name each v6.11.1 `lib/` file exported as `default`, and what v7
   exports from each entry point and theme dictionary. `pnpm run build-layout` writes it from that git tag and v7's
   source, and `test/layout.test.ts` fails once v7 stops exporting a name it lists. A path from an earlier 6.x release
-  that 6.11.1 no longer had is flagged, not rewritten.
+  that 6.11.1 no longer had is flagged, not rewritten. A name `renames` rewrites, such as `IF_KEY` from
+  `@rjsf/utils/lib/constants`, is imported from the package root for `renames` to read.
 - `renames` runs next, so the transforms after it read v7's names. It rewrites what v7 renamed, moved or removed
   without changing what it does, and flags a removed export that has no one-for-one replacement.
 - `package-json` reads the `package.json`, `.nvmrc`, `.node-version` and HTML files under the paths, and those beside

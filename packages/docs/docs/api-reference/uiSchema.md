@@ -788,7 +788,7 @@ A `FieldTemplate` is handed the errors on the other terms: its `rawErrors` is `u
 
 ### initialValue
 
-The `ui:initialValue` uiSchema directive pre-fills a field on initial render and after a form reset. It takes priority over `schema.default`, but never overrides form data that has already been provided. This is useful for a field, often hidden, that a particular form wants to fix to a known value without changing the underlying schema:
+The `ui:initialValue` uiSchema directive pre-fills a field on initial render and after a form reset. It takes priority over `schema.default`, but never overrides form data that has already been provided. It takes the place of an object or array `const` on the field or on an ancestor too, on every pass while the field holds a value, so the `const` then fills none of the field's keys or items, not even one the data has lost, and a `const` in the `anyOf`/`oneOf` option the field shows wins over the `ui:initialValue`, as a property's own `const` does. This is useful for a field, often hidden, that a particular form wants to fix to a known value without changing the underlying schema:
 
 ```tsx
 import { RJSFSchema, UiSchema } from '@rjsf/utils';

@@ -359,7 +359,9 @@ describe('renames', () => {
       expect(
         fix(lines('/** @jest-environment jsdom */', 'const a = 1;', "import { ENUM_KEY } from '@rjsf/utils';", 'f(a);'))
           .output,
-      ).toBe(lines('/** @jest-environment jsdom */', "const ENUM_KEY = 'enum';", '', 'const a = 1;', 'f(a);'));
+      ).toBe(
+        lines('/** @jest-environment jsdom */', "const ENUM_KEY = 'enum';", 'export {};', '', 'const a = 1;', 'f(a);'),
+      );
     });
 
     it('leaves no blank first line where the import it empties is the first', () => {
@@ -384,6 +386,61 @@ describe('renames', () => {
           "const ENUM_KEY = 'enum';",
           "const IF_KEY = 'if'; // keys",
           'f(ENUM_KEY, IF_KEY);',
+        ),
+      );
+    });
+
+    it('declares their v6 types in a declaration file, which can’t initialize a const with an array', () => {
+      expect(
+        fix(
+          lines("import { IF_KEY, DISCRIMINATOR_PATH } from '@rjsf/utils';", 'export type K = typeof IF_KEY;'),
+          'types.d.ts',
+        ).output,
+      ).toBe(
+        lines(
+          "declare const IF_KEY: 'if';",
+          'declare const DISCRIMINATOR_PATH: string[];',
+          'export type K = typeof IF_KEY;',
+        ),
+      );
+    });
+
+    it('keeps a file a module once its last import goes, so its constants stay its own', () => {
+      expect(fix(lines("import { ENUM_KEY } from '@rjsf/utils';", 'check(ENUM_KEY);'), 'a.test.ts').output).toBe(
+        lines("const ENUM_KEY = 'enum';", 'export {};', 'check(ENUM_KEY);'),
+      );
+    });
+
+    it('keeps a declaration file a module with an export modifier, so its other declarations stay exported', () => {
+      expect(
+        fix(lines("import { IF_KEY } from '@rjsf/utils';", 'interface Foo { k: typeof IF_KEY }'), 'types.d.ts').output,
+      ).toBe(lines("export declare const IF_KEY: 'if';", 'interface Foo { k: typeof IF_KEY }'));
+    });
+
+    it('keeps a declaration file that gains no declaration a module with an empty import', () => {
+      expect(
+        fix(lines("import { canExpand } from '@rjsf/utils';", 'declare const x: number;'), 'types.d.ts').output,
+      ).toBe(lines("import {} from '@rjsf/utils';", 'declare const x: number;'));
+    });
+
+    it('keeps a file that augments a module a module once its last import goes', () => {
+      const augment = (block: string) =>
+        fix(lines("import { IF_KEY } from '@rjsf/utils';", `${block} { interface K { k?: typeof IF_KEY } }`), 'a.d.ts')
+          .output;
+      expect(augment("declare module '@rjsf/utils'")).toBe(
+        lines(
+          "export declare const IF_KEY: 'if';",
+          "declare module '@rjsf/utils' { interface K { k?: typeof IF_KEY } }",
+        ),
+      );
+      expect(augment('declare global')).toBe(
+        lines("export declare const IF_KEY: 'if';", 'declare global { interface K { k?: typeof IF_KEY } }'),
+      );
+      expect(augment('export type T = 1;\ndeclare global')).toBe(
+        lines(
+          "declare const IF_KEY: 'if';",
+          'export type T = 1;',
+          'declare global { interface K { k?: typeof IF_KEY } }',
         ),
       );
     });
@@ -419,6 +476,139 @@ describe('renames', () => {
     });
   });
 
+  describe('a removed export with no replacement', () => {
+    it('flags one imported, from @rjsf/utils or @rjsf/core, with what to use instead', () => {
+      const source = lines(
+        "import { type FormState } from '@rjsf/core';",
+        "import { shouldRender, removeOptionalEmptyObjects } from '@rjsf/utils';",
+      );
+      const result = transformSource(source, { file: 'App.tsx', only: ['renames'] });
+      expect(result.output).toBe(source);
+      expect(result.entries.map(({ slug, status, note }) => `${status} ${slug}: ${note}`)).toEqual([
+        'flagged form-ref-is-a-formref-handle: use `IChangeEvent`, the shape your callbacks receive',
+        'flagged experimental-component-update-strategy-removed: extend `PureComponent`, which makes the same comparison',
+        'flagged remove-empty-optional-objects-removed: `omitExtraData` prunes empty optional objects',
+      ]);
+    });
+
+    it('flags one imported in a declare module block', () => {
+      const source = lines(
+        "declare module 'my-forms' {",
+        "  import type { FormState } from '@rjsf/core';",
+        '  export function f(s: FormState): void;',
+        '}',
+      );
+      expect(fix(source, 'types.d.ts')).toEqual({ output: source, entries: ['flagged form-ref-is-a-formref-handle'] });
+    });
+
+    it('flags one re-exported, under any name', () => {
+      const source = lines(
+        "export { shouldRender as sr } from '@rjsf/utils';",
+        "export type { FormState } from '@rjsf/core';",
+      );
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: ['flagged experimental-component-update-strategy-removed', 'flagged form-ref-is-a-formref-handle'],
+      });
+    });
+
+    it('flags one read through a namespace import', () => {
+      const source = lines(
+        "import * as utils from '@rjsf/utils';",
+        'utils.shouldRender(a);',
+        'let s: utils.ComponentUpdateStrategy;',
+      );
+      expect(fix(source)).toEqual({
+        output: source,
+        entries: [
+          'flagged experimental-component-update-strategy-removed',
+          'flagged experimental-component-update-strategy-removed',
+        ],
+      });
+    });
+
+    it('flags one read through a namespace import in a declare module block', () => {
+      const source = lines(
+        "declare module 'my-forms' {",
+        "  import * as utils from '@rjsf/utils';",
+        "  import * as core from '@rjsf/core';",
+        '  export const r: typeof utils.shouldRender;',
+        '  export function f(s: core.FormState): void;',
+        '}',
+      );
+      expect(fix(source, 'types.d.ts')).toEqual({
+        output: source,
+        entries: ['flagged experimental-component-update-strategy-removed', 'flagged form-ref-is-a-formref-handle'],
+      });
+    });
+
+    it('flags a block’s namespace import only where that block reads it', () => {
+      const source = lines(
+        'const utils = { getWidget() {} };',
+        'utils.getWidget();',
+        "declare module 'a' { import * as utils from '@rjsf/utils'; export const r: typeof utils.shouldRender; }",
+        "declare module 'b' { import * as utils from '@rjsf/utils'; export const s: typeof utils.getWidget; }",
+      );
+      expect(fix(source, 'types.ts')).toEqual({
+        output: source,
+        entries: [
+          'flagged experimental-component-update-strategy-removed',
+          'flagged utils-exports-only-what-rjsf-packages-use',
+        ],
+      });
+    });
+
+    it('leaves a read of a block’s own binding or a parameter that shadows a namespace import alone', () => {
+      const source = lines(
+        "import * as utils from '@rjsf/utils';",
+        'export declare const s: typeof utils.shouldRender;',
+        'export declare namespace N {',
+        '  import utils = Other.x;',
+        '  export const r: typeof utils.shouldRender;',
+        '}',
+        "declare module 'a' { const utils: { shouldRender: number }; export const r: typeof utils.shouldRender; }",
+        "declare module 'b' { export function f(utils: { shouldRender: number }): typeof utils.shouldRender; }",
+        'declare namespace Other { const x: { shouldRender: number } }',
+      );
+      expect(fix(source, 'types.d.ts')).toEqual({
+        output: source,
+        entries: ['flagged experimental-component-update-strategy-removed'],
+      });
+    });
+
+    it('flags a read past an interface or type alias of the namespace import’s name, which names no value', () => {
+      const source = lines(
+        "import * as utils from '@rjsf/utils';",
+        "declare module 'a' { interface utils {} export const r: typeof utils.shouldRender; }",
+        "declare module 'b' { type utils = 1; export const s: utils.ComponentUpdateStrategy; }",
+      );
+      expect(fix(source, 'types.d.ts')).toEqual({
+        output: source,
+        entries: [
+          'flagged experimental-component-update-strategy-removed',
+          'flagged experimental-component-update-strategy-removed',
+        ],
+      });
+    });
+
+    it('flags a type read past a variable, class or parameter of the namespace import’s name, which names no namespace', () => {
+      const source = lines(
+        "import * as utils from '@rjsf/utils';",
+        "declare module 'a' { const utils: number; export type T = utils.ComponentUpdateStrategy; }",
+        "declare module 'b' { class utils {} export type T = utils.ComponentUpdateStrategy; }",
+        "declare module 'c' { export function f(utils: number): utils.ComponentUpdateStrategy; }",
+      );
+      expect(fix(source, 'types.d.ts')).toEqual({
+        output: source,
+        entries: [
+          'flagged experimental-component-update-strategy-removed',
+          'flagged experimental-component-update-strategy-removed',
+          'flagged experimental-component-update-strategy-removed',
+        ],
+      });
+    });
+  });
+
   describe('canExpand', () => {
     it('calls it on registry.schemaUtils where registry is in scope, and drops the import', () => {
       const { output } = fix(
@@ -443,7 +633,7 @@ describe('renames', () => {
       expect(
         fix(lines("import { canExpand } from '@rjsf/utils';", 'const T = ({ registry }) => canExpand<A, B, C>(s);'))
           .output,
-      ).toBe(lines('const T = ({ registry }) => registry.schemaUtils.canExpand(s);'));
+      ).toBe(lines('export {};', 'const T = ({ registry }) => registry.schemaUtils.canExpand(s);'));
     });
 
     it.each([
@@ -773,14 +963,37 @@ describe('renames', () => {
     );
   });
 
-  it('leaves an @rjsf/utils import inside a declare module block alone', () => {
+  it('flags, without rewriting, an @rjsf/utils import inside a declare module block', () => {
     const source = lines(
       "declare module 'x' {",
-      "  import { ENUM_KEY } from '@rjsf/utils';",
+      "  import { ENUM_KEY, getWidget, Experimental_ArrayMinItems } from '@rjsf/utils';",
       '  export const k: typeof ENUM_KEY;',
       '}',
     );
-    expect(fix(source)).toEqual({ output: source, entries: [] });
+    expect(fix(source)).toEqual({
+      output: source,
+      entries: [
+        'flagged utils-exports-only-what-rjsf-packages-use',
+        'flagged utils-exports-only-what-rjsf-packages-use',
+        'flagged experimental-prefix-dropped',
+      ],
+    });
+  });
+
+  it('says what to use instead of a name it flags in a declare module block or a re-export', () => {
+    const source = lines(
+      "export { hashForSchema } from '@rjsf/utils';",
+      "declare module 'x' {",
+      "  import { ENUM_KEY, getWidget, Experimental_ArrayMinItems } from '@rjsf/utils';",
+      '}',
+    );
+    const { entries } = transformSource(source, { file: 'types.ts', only: ['renames'] });
+    expect(entries.map(({ note }) => note)).toEqual([
+      'use `hashObject`',
+      "use its value, `'enum'`",
+      'call `resolveWidget()`',
+      'use `ArrayMinItems`',
+    ]);
   });
 
   it('reads RichHelp.TEST_IDS from the MarkdownTemplate the file imports', () => {

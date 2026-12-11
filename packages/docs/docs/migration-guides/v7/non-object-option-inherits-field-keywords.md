@@ -33,12 +33,14 @@ Where both the field and the option declare a keyword, the merge works like this
 
 - A bound both declare, such as `maxItems`, `maxLength` or `minimum`, keeps the stricter of the two: an option's `maxItems: 5` beside the field's `maxItems: 3` stops Add at three items, and switching to that option trims the array to three.
 - An option's `true` subschema, such as `items: true`, leaves the field's subschema in place, a tuple included. A field's `false` subschema stays in place of the option's.
-- An option's `items` schema beside the field's tuple applies to each of its positions, and to the items past it where the tuple declares `additionalItems`. A tuple declaring none stays at its length, and so does an option's tuple beside the field's `items` schema.
+- An option's `items` schema beside the field's tuple applies to each of its positions and to the items past it, since it describes every item, and so does the field's `items` schema beside an option's tuple.
 - An `enum` the option declares is its own list as it stands, since its `ui:enumNames` are read by position against it. A value the field's `enum` doesn't list stays, and validation rejects it.
 - Two `required` lists ask for every name either does.
-- A `not`, or a conditional (`if`, `then` and `else` together), that the option declares replaces the field's as a whole.
-- Any other keyword both declare, such as a `format` or a `pattern`, is the option's.
-- A subschema either declares through a `$ref`, such as `items: { "$ref": "#/$defs/short" }`, is left to the field's `allOf` merge, which meets the two once the `$ref` is resolved.
+- A `not` of both is kept, and a conditional (`if`, `then` and `else` together) the option declares holds beside the field's. Two `pattern`s both hold, and a whole-number `multipleOf` is a multiple of both.
+- A `type`, a `const` or a `format` both declare is the option's. An object `default` within a subschema is laid over the field's key by key.
+- A subschema either declares through a `$ref`, such as `items: { "$ref": "#/$defs/short" }`, keeps the `$ref` beside the other's keywords, and the field meets the two once the `$ref` is resolved. Where both declare one, the two are kept as the entries of an `allOf`.
+
+These are the rules a `then`, `else` or `dependencies` schema is met with its field by; see [A keyword in a then or else is met with the field's own](./then-else-keywords-meet-the-fields-own.md).
 
 The field's `title`, `description`, `deprecated` and `default` stay with the field. Its own template labels it whichever option is selected; see [An anyOf or oneOf field is labelled once by its own template](./any-of-one-of-field-labelled-once-by-its-template.md).
 

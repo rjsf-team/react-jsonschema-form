@@ -15,7 +15,7 @@ affects: [data, appearance]
 
 ## Change
 
-Before, the value of the branch or chosen option replaced the field's or property's own value for those keywords. Now both apply. The two `allOf` lists are kept beside each other, so the properties both declare render. Their defaults fill where `defaultFormStateBehavior` sets `allOf: 'populateDefaults'`, as other nested `allOf` defaults do. Both `not` schemas and both `dependentRequired` lists apply. Nested dependency declarations written in the same form apply too: two `dependencies` lists combine, and two schemas, `dependentSchemas` entries included, keep these constraints of both.
+Before, the value of the branch or chosen option replaced the field's or property's own value for those keywords. Now both apply. The two `allOf` lists are kept beside each other, so the properties both declare render. Their defaults fill where `defaultFormStateBehavior` sets `allOf: 'populateDefaults'`, as other nested `allOf` defaults do. Both `not` schemas and both `dependentRequired` lists apply. Nested dependency declarations apply too: two `dependencies` lists combine, two schemas, `dependentSchemas` entries included, keep these constraints of both, and a key written as a list on one side and a schema on the other keeps both.
 
 With this schema and the form data `{ "k": "1", "p": {} }`, the form rendered only `p.d`. It now renders `p.c` and `p.d`, and under `allOf: 'populateDefaults'` fills `p.c` with `1`:
 
@@ -37,7 +37,7 @@ Update the snapshots, stored values and validation expectations that relied on t
 ## Verify
 
 - The form renders the fields of every `allOf` entry that applies, and fills the defaults your `allOf` defaults behavior selects.
-- Live validation and submission apply the `allOf`, `not` and `dependentRequired` constraints from both the field or property and the branch or chosen option, plus the same-form nested dependency constraints described above.
+- Live validation and submission apply the `allOf`, `not` and `dependentRequired` constraints from both the field or property and the branch or chosen option, plus the nested dependency constraints described above.
 - A multi-select whose items and branch each declare a `not` lists every option both accept.
 - `retrieveSchema()` and `getDefaultFormState()` return the schemas and data your tests expect.
 

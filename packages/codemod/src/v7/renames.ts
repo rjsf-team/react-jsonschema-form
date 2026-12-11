@@ -1,8 +1,10 @@
 import type { ASTPath, CallExpression, ImportDeclaration, ObjectExpression, Program, SwitchCase } from 'jscodeshift';
 
-import { bindingOf, declaratorOf, isBound, isMember, keyOf, nameOf, propertyOf } from './ast.ts';
+import { bindingOf, declaratorOf, isBound, isDeclarationFile, isMember, keyOf, nameOf, propertyOf } from './ast.ts';
 import { rangeOf } from './edits.ts';
 import type { Edits } from './edits.ts';
+import { REMOVE_EMPTY, UPDATE_STRATEGY } from './formProps.ts';
+import { HANDLE } from './formRefs.ts';
 import { isFormElement } from './forms.ts';
 import type { Transform } from './types.ts';
 
@@ -64,46 +66,82 @@ const CONSTANTS: Record<string, [value: (quoted: (value: string) => string) => s
 };
 
 const DATE_NOTE = '`useAltDateWidgetProps()` and `DateElement` build the date parts';
-/** `@rjsf/utils` exports v7 removed with no one-for-one replacement, to the entry and what to use */
-const GONE: Record<string, [slug: string, note: string]> = {
-  ariaDescribedByIds: [UTILS_EXPORTS, 'use `getControlDescribedBy({ id, presentation })`, or `widgetAriaProps()`'],
-  dataURItoBlob: [UTILS_EXPORTS, '`useFileWidgetProps()` gives each file’s `name`, `size` and `type`'],
-  dateRangeOptions: [UTILS_EXPORTS, DATE_NOTE],
-  findSchemaDefinition: [UTILS_EXPORTS, 'use `registry.schemaUtils.retrieveSchema({ $ref })`'],
-  getDateElementProps: [UTILS_EXPORTS, DATE_NOTE],
-  getInputProps: [UTILS_EXPORTS, 'use `getBaseInputProps()`'],
-  getTemplate: [UTILS_EXPORTS, 'use `getTemplates(registry, uiOptions)`'],
-  hashString: [UTILS_EXPORTS, 'copy its 6.x implementation; `hashObject()` hashes differently'],
-  isValueEmpty: [UTILS_EXPORTS, 'it served RJSF’s own code'],
-  mergeDefaultsWithFormData: [UTILS_EXPORTS, 'use `getDefaultFormState()`, or `mergeObjects()` for plain objects'],
-  NAME_KEY: [UTILS_EXPORTS, 'it served RJSF’s own code'],
-  pad: [UTILS_EXPORTS, DATE_NOTE],
-  parseDateString: [UTILS_EXPORTS, DATE_NOTE],
-  replaceStringParameters: [UTILS_EXPORTS, 'use `englishStringTranslator()` for a `TranslatableString`'],
-  RJSF_PREFIX_KEY: [UTILS_EXPORTS, 'it served RJSF’s own code'],
-  sortedJSONStringify: [UTILS_EXPORTS, 'copy its 6.x implementation'],
-  toDateString: [UTILS_EXPORTS, DATE_NOTE],
-  getOptionMatchingSimpleDiscriminator: [
-    OPTION_SCORING,
-    'call `getFirstMatchingOption()` or `getClosestMatchingOption()` with the `discriminatorField`',
-  ],
-  isRootSchema: [OPTION_SCORING, 'compare the field’s path with `ROOT_FIELD_PATH`'],
-  relaxOptionsForScoring: [OPTION_SCORING, 'score copies of the options with `additionalProperties: true`'],
-  schemaHasNestedConditional: [OPTION_SCORING, 'it has no replacement'],
+/** Exports v7 removed with no one-for-one replacement, by package, to the entry and what to use */
+const GONE: Record<string, Record<string, [slug: string, note: string]>> = {
+  '@rjsf/core': { FormState: [HANDLE, 'use `IChangeEvent`, the shape your callbacks receive'] },
+  '@rjsf/utils': {
+    ariaDescribedByIds: [UTILS_EXPORTS, 'use `getControlDescribedBy({ id, presentation })`, or `widgetAriaProps()`'],
+    dataURItoBlob: [UTILS_EXPORTS, '`useFileWidgetProps()` gives each file’s `name`, `size` and `type`'],
+    dateRangeOptions: [UTILS_EXPORTS, DATE_NOTE],
+    findSchemaDefinition: [UTILS_EXPORTS, 'use `registry.schemaUtils.retrieveSchema({ $ref })`'],
+    getDateElementProps: [UTILS_EXPORTS, DATE_NOTE],
+    getInputProps: [UTILS_EXPORTS, 'use `getBaseInputProps()`'],
+    getTemplate: [UTILS_EXPORTS, 'use `getTemplates(registry, uiOptions)`'],
+    hashString: [UTILS_EXPORTS, 'copy its 6.x implementation; `hashObject()` hashes differently'],
+    isValueEmpty: [UTILS_EXPORTS, 'it served RJSF’s own code'],
+    mergeDefaultsWithFormData: [UTILS_EXPORTS, 'use `getDefaultFormState()`, or `mergeObjects()` for plain objects'],
+    NAME_KEY: [UTILS_EXPORTS, 'it served RJSF’s own code'],
+    pad: [UTILS_EXPORTS, DATE_NOTE],
+    parseDateString: [UTILS_EXPORTS, DATE_NOTE],
+    replaceStringParameters: [UTILS_EXPORTS, 'use `englishStringTranslator()` for a `TranslatableString`'],
+    RJSF_PREFIX_KEY: [UTILS_EXPORTS, 'it served RJSF’s own code'],
+    sortedJSONStringify: [UTILS_EXPORTS, 'copy its 6.x implementation'],
+    toDateString: [UTILS_EXPORTS, DATE_NOTE],
+    getOptionMatchingSimpleDiscriminator: [
+      OPTION_SCORING,
+      'call `getFirstMatchingOption()` or `getClosestMatchingOption()` with the `discriminatorField`',
+    ],
+    isRootSchema: [OPTION_SCORING, 'compare the field’s path with `ROOT_FIELD_PATH`'],
+    relaxOptionsForScoring: [OPTION_SCORING, 'score copies of the options with `additionalProperties: true`'],
+    schemaHasNestedConditional: [OPTION_SCORING, 'it has no replacement'],
+    shouldRender: [UPDATE_STRATEGY, 'extend `PureComponent`, which makes the same comparison'],
+    shallowEquals: [UPDATE_STRATEGY, 'use `shallowEqual` from `fast-equals`'],
+    ComponentUpdateStrategy: [UPDATE_STRATEGY, 'it typed the removed `experimental_componentUpdateStrategy` prop'],
+    removeOptionalEmptyObjects: [REMOVE_EMPTY, '`omitExtraData` prunes empty optional objects'],
+  },
 };
 
 /** The entry a re-export of each renamed or removed name is flagged under, by the package it re-exports from */
-const REEXPORTS: Record<string, Map<string, string>> = {
-  '@rjsf/core': new Map([['getDefaultRegistry', DEFAULT_REGISTRY]]),
+export const REEXPORTS: Record<string, ReadonlyMap<string, string>> = {
+  '@rjsf/core': new Map([
+    ['getDefaultRegistry', DEFAULT_REGISTRY],
+    ...Object.entries(GONE['@rjsf/core']).map(([name, [slug]]) => [name, slug] as const),
+  ]),
   '@rjsf/utils': new Map([
     ...Object.entries(RENAMED).map(([name, [, slug]]) => [name, slug] as const),
     ...Object.keys(CALLS).map((name) => [name, UTILS_EXPORTS] as const),
     ...Object.entries(CONSTANTS).map(([name, [, slug]]) => [name, slug] as const),
-    ...Object.entries(GONE).map(([name, [slug]]) => [name, slug] as const),
+    ...Object.entries(GONE['@rjsf/utils']).map(([name, [slug]]) => [name, slug] as const),
     ['GenericSymbolObjectType', GENERIC_SYMBOL],
     ['canExpand', CAN_EXPAND],
   ]),
 };
+
+/** What a flag on a renamed or removed name says to use instead */
+const noteOf = (module: string, name: string) => {
+  const utils = module === '@rjsf/utils';
+  if (Object.hasOwn(GONE[module] ?? {}, name)) {
+    return GONE[module][name][1];
+  }
+  if (utils && Object.hasOwn(RENAMED, name)) {
+    return `use \`${RENAMED[name][0]}\``;
+  }
+  if (utils && Object.hasOwn(CALLS, name)) {
+    return `call \`${CALLS[name].name}()\``;
+  }
+  if (utils && Object.hasOwn(CONSTANTS, name)) {
+    return `use its value, \`${CONSTANTS[name][0]((value) => `'${value}'`)}\``;
+  }
+  return 'v7 no longer exports it under this name';
+};
+
+/** The names this transform rewrites where they are imported from their package's root, where `imports` sends them */
+export const ROOT_REWRITES: Record<string, ReadonlySet<string>> = Object.fromEntries(
+  Object.entries(REEXPORTS).map(([module, names]) => [
+    module,
+    new Set([...names.keys()].filter((name) => !Object.hasOwn(GONE[module], name))),
+  ]),
+);
 
 /** A precompile script's import of `compileSchemaValidators`; 6.x code may still import it from `lib/` or `dist/` */
 const PRECOMPILER = /^@rjsf\/validator-(?:ajv8|ata)\/(?:(?:lib|dist)\/)?compileSchemaValidators(?:\.c?js)?$/;
@@ -161,7 +199,7 @@ export const renames: Transform = {
     PRECOMPILED,
     TEST_IDS,
   ],
-  run({ j, root, edits, report, quoted, forms, importsRjsf }) {
+  run({ j, root, edits, report, quoted, forms, importsRjsf, file }) {
     const programPath = root.get('program') as ASTPath;
     // The file's own imports, not those inside a `declare module` block, which don't reach the file's code
     const declarations = (programPath.node as Program).body.filter((node) => j.ImportDeclaration.check(node));
@@ -395,7 +433,13 @@ export const renames: Transform = {
       } else if (CONSTANTS[imported]) {
         const [value, slug] = CONSTANTS[imported];
         changeOf(declaration).removed.add(specifier);
-        declared.push(`const ${local} = ${value(quoted)};`);
+        const text = value(quoted);
+        // A declaration file can't initialize a `const` with an array, so it declares the type v6 gave it
+        declared.push(
+          isDeclarationFile(file)
+            ? `declare const ${local}: ${text.startsWith('[') ? 'string[]' : text};`
+            : `const ${local} = ${text};`,
+        );
         report({ slug, status: 'fixed', node: specifier });
       } else if (
         imported === 'GenericSymbolObjectType' &&
@@ -414,11 +458,22 @@ export const renames: Transform = {
         }
         declared.push(`type ${local} = ${generic ?? 'GenericObjectType'} & Record<symbol, boolean | string>;`);
         report({ slug: GENERIC_SYMBOL, status: 'fixed', node: specifier });
-      } else if (GONE[imported]) {
-        const [slug, note] = GONE[imported];
-        report({ slug, status: 'flagged', node: specifier, note });
       }
     }
+    // Flagging edits nothing, so an import in a `declare module` block is flagged too. The rewrites above read only the
+    // top-level imports, so in a block every name this transform handles is flagged, as a re-export is
+    root.find(j.ImportDeclaration).forEach(({ node }) => {
+      const module = String(node.source.value);
+      const nested = !declarations.includes(node);
+      for (const specifier of Object.hasOwn(REEXPORTS, module) ? (node.specifiers ?? []) : []) {
+        const imported = importedName(specifier);
+        const slug = REEXPORTS[module].get(imported);
+        if (specifier.type === 'ImportSpecifier' && slug && (nested || Object.hasOwn(GONE[module], imported))) {
+          const note = noteOf(module, imported);
+          report({ slug, status: 'flagged', node: specifier, note });
+        }
+      }
+    });
 
     // A re-export is flagged, not rewritten, since that would change the name the file exports
     root.find(j.ExportNamedDeclaration).forEach(({ node }) => {
@@ -427,15 +482,71 @@ export const renames: Transform = {
         const module = String(node.source?.value);
         const slug = Object.hasOwn(REEXPORTS, module) ? REEXPORTS[module].get(name) : undefined;
         if (slug) {
-          const note = GONE[name]?.[1] ?? 'v7 no longer exports it under this name';
+          const note = noteOf(module, name);
           report({ slug, status: 'flagged', node: specifier, note });
         }
       }
     });
-    // A member read through a namespace import is flagged, as a re-export is
+    /** Whether a statement in a block declares `name`, exported or not, as a namespace where `namespace` is set */
+    const declares = (statement: unknown, name: string, namespace: boolean) => {
+      const declaration = j.ExportNamedDeclaration.check(statement) ? statement.declaration : statement;
+      if (j.ImportDeclaration.check(declaration)) {
+        return (declaration.specifiers ?? []).some((specifier) => nameOf(specifier.local) === name);
+      }
+      // Only a namespace, an enum or an `import x =` names a namespace, so `utils.X` reads past a variable, function or class
+      if (
+        namespace &&
+        !j.TSModuleDeclaration.check(declaration) &&
+        !j.TSEnumDeclaration.check(declaration) &&
+        !j.TSImportEqualsDeclaration.check(declaration)
+      ) {
+        return false;
+      }
+      if (j.VariableDeclaration.check(declaration)) {
+        return declaration.declarations.some(
+          (declarator) => nameOf((declarator as { id?: { name?: unknown } }).id) === name,
+        );
+      }
+      // An interface or type alias names no value or namespace, so `typeof utils.x` and `utils.X` read past it
+      if (j.TSInterfaceDeclaration.check(declaration) || j.TSTypeAliasDeclaration.check(declaration)) {
+        return false;
+      }
+      // A function, class, enum, namespace or `import x =` declaration
+      return nameOf((declaration as { id?: { name?: unknown } } | null)?.id) === name;
+    };
+    /**
+     * The node that binds `name` where `path` is, or undefined for the file's top level: a `declare module` or namespace
+     * block that declares it, or, for a value, a function or signature with a parameter of that name
+     */
+    const binderOf = (path: ASTPath, name: string, namespace = false) => {
+      for (let at = path.parent as ASTPath | null; at; at = at.parent as ASTPath | null) {
+        const node = at.node as { params?: { name?: unknown }[]; parameters?: { name?: unknown }[] };
+        if (
+          (j.TSModuleBlock.check(node) && node.body.some((statement) => declares(statement, name, namespace))) ||
+          (!namespace && [...(node.params ?? []), ...(node.parameters ?? [])].some((param) => nameOf(param) === name))
+        ) {
+          return node;
+        }
+      }
+      return undefined;
+    };
+    /** Whether a use reads its name as a namespace, as the type `utils.X` does, rather than as a value, as `typeof utils.x` does */
+    const readsNamespace = (use: ASTPath) => {
+      let qualified = use;
+      while (j.TSQualifiedName.check(qualified.parent?.node)) {
+        qualified = qualified.parent as ASTPath;
+      }
+      return qualified !== use && !j.TSTypeQuery.check(qualified.parent?.node);
+    };
+    // A member read through a namespace import is flagged, as a re-export is, one in a `declare module` block included
     for (const [module, names] of Object.entries(REEXPORTS)) {
-      for (const { local } of importsFrom(module).filter(({ imported }) => imported === '*')) {
-        for (const { node, parent } of usesOf(local)) {
+      const namespaces = root.find(j.ImportDeclaration, { source: { value: module } }).find(j.ImportNamespaceSpecifier);
+      for (const namespace of namespaces.paths()) {
+        const local = nameOf(namespace.node.local) ?? '';
+        const binder = binderOf(namespace, local);
+        for (const { node, parent } of usesOf(local).filter(
+          (use) => binderOf(use, local, readsNamespace(use)) === binder,
+        )) {
           const qualified: unknown = parent?.node;
           const name =
             (j.TSQualifiedName.check(qualified) && qualified.left === node
@@ -443,7 +554,7 @@ export const renames: Transform = {
               : propertyOf(j, qualified)) ?? '';
           const slug = names.get(name);
           if (slug) {
-            const note = GONE[name]?.[1] ?? 'v7 no longer exports it under this name';
+            const note = noteOf(module, name);
             report({ slug, status: 'flagged', node: parent?.node, note });
           }
         }
@@ -840,10 +951,34 @@ export const renames: Transform = {
           }
         }
       }
+      const { body } = programPath.node as { body: unknown[] };
+      // A file left with no import or export is a script, where its constants are globals that clash with another
+      // file's, `declare module` replaces the module it augmented and `declare global` doesn't compile
+      if (
+        emptied.length > 0 &&
+        emptied.length === declarations.length &&
+        newImports.length === 0 &&
+        !body.some(
+          (node) =>
+            j.ExportNamedDeclaration.check(node) ||
+            j.ExportDefaultDeclaration.check(node) ||
+            j.ExportAllDeclaration.check(node) ||
+            j.TSExportAssignment.check(node),
+        )
+      ) {
+        // In a declaration file `export {}` would stop its other declarations being exported; an `export` modifier or an
+        // import doesn't
+        if (isDeclarationFile(file) && declared.length > 0) {
+          declared[0] = `export ${declared[0]}`;
+        } else if (isDeclarationFile(file)) {
+          declared.push(`import {} from ${quoted(String(emptied[0].source.value))};`);
+        } else {
+          declared.push('export {};');
+        }
+      }
       const [host, ...rest] = emptied;
       const last = declarations.at(-1);
       // Imports are hoisted, so code between two of them could read a constant; the declarations go before that code
-      const { body } = programPath.node as { body: unknown[] };
       const codeIndex = body.findIndex((node) => !j.ImportDeclaration.check(node));
       const code = body[codeIndex];
       const interleaved = code !== undefined && last !== undefined && rangeOf(code)[0] < rangeOf(last)[0];

@@ -12,3 +12,8 @@ export const JOINED_SCHEMAS_KEY = Symbol('__rjsf_joined_schemas');
  * extra keys of the field above in its place, so that it renders none of them a second time
  */
 export const DECLARED_ABOVE_KEY = Symbol('__rjsf_declared_above');
+
+/** Marks the `allOf` of a branch's subschema and the field's, both naming another `$ref`, that `mergeBranchPair()`
+ * builds, see `isRefPair()`
+ */
+export const REF_PAIR_KEY = Symbol('__rjsf_ref_pair');

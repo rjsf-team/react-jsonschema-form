@@ -1,7 +1,10 @@
 import type { ASTPath, ExportAllDeclaration, ExportNamedDeclaration, ImportDeclaration, Program } from 'jscodeshift';
 
-import { isBound, isMember, nameOf, propertyOf, referencesOf } from './ast.ts';
+import { isBound, isDeclarationFile, isMember, nameOf, propertyOf, referencesOf } from './ast.ts';
+import { REMOVED_EXPORTS, REMOVED_SLUG } from './fieldPath.ts';
+import { REMOVED } from './flag.ts';
 import { addNamedImport } from './importEdits.ts';
+import { REEXPORTS, ROOT_REWRITES } from './renames.ts';
 import type { Transform } from './types.ts';
 import { V6_LAYOUT } from './v6Layout.ts';
 
@@ -25,63 +28,12 @@ const INTERNAL_NAMES = new Set([
   'getDefaultBasedOnSchemaType',
   'getObjectDefaults',
 ]);
-/** The entries that cover exports v7 removed or renamed, to those exports */
-const REMOVED_BY_ENTRY: Record<string, string[]> = {
-  'utils-exports-only-what-rjsf-packages-use': [
-    'canExpand',
-    'ariaDescribedByIds',
-    'dataURItoBlob',
-    'dateRangeOptions',
-    'getDateElementProps',
-    'parseDateString',
-    'toDateString',
-    'pad',
-    'findSchemaDefinition',
-    'getInputProps',
-    'getTemplate',
-    'getWidget',
-    'hashForSchema',
-    'hashString',
-    'sortedJSONStringify',
-    'mergeDefaultsWithFormData',
-    'replaceStringParameters',
-    'schemaParser',
-    'withIdRefPrefix',
-    'isValueEmpty',
-    'DEFINITIONS_KEY',
-    'DEPENDENCIES_KEY',
-    'DISCRIMINATOR_PATH',
-    'ENUM_KEY',
-    'FORM_CONTEXT_NAME',
-    'IF_KEY',
-    'NAME_KEY',
-    'RJSF_PREFIX_KEY',
-  ],
-  'experimental-component-update-strategy-removed': ['shouldRender', 'shallowEquals', 'ComponentUpdateStrategy'],
-  'form-ref-is-a-formref-handle': ['FormState'],
-  'get-default-registry-removed': ['getDefaultRegistry'],
-  'tofieldpathid-and-usedeepcomparememo-removed': ['toFieldPathId', 'FieldPathId', 'useDeepCompareMemo'],
-  'path-schema-helpers-removed': ['getUsedFormData', 'getFieldNames', 'toPathSchema', 'PathSchema'],
-  'make-all-references-absolute-removed': ['makeAllReferencesAbsolute'],
-  'enum-option-value-encoder-removed': ['enumOptionValueEncoder'],
-  'remove-empty-optional-objects-removed': ['removeOptionalEmptyObjects'],
-  'removed-option-scoring-and-root-schema-utils': [
-    'getOptionMatchingSimpleDiscriminator',
-    'isRootSchema',
-    'relaxOptionsForScoring',
-    'schemaHasNestedConditional',
-  ],
-  'junk-option-id-removed': ['JUNK_OPTION_ID'],
-  'generic-symbol-object-type-removed': ['GenericSymbolObjectType'],
-  'experimental-prefix-dropped': [
-    'Experimental_ArrayMinItems',
-    'Experimental_CustomMergeAllOf',
-    'Experimental_DefaultFormStateBehavior',
-  ],
-};
-const REMOVED_NAMES: Record<string, string> = Object.fromEntries(
-  Object.entries(REMOVED_BY_ENTRY).flatMap(([slug, names]) => names.map((name) => [name, slug])),
-);
+/** The entry that covers each export v7 removed or renamed, from the transforms that rewrite or flag it */
+const REMOVED_NAMES = new Map([
+  ...Object.values(REEXPORTS).flatMap((names) => [...names]),
+  ...Object.entries(REMOVED).map(([name, [slug]]) => [name, slug] as const),
+  ...[...REMOVED_EXPORTS].map((name) => [name, REMOVED_SLUG] as const),
+]);
 /** A theme's dictionary, and the expression a component is read from it by */
 const GROUPS = [
   ['Widgets', 'Widgets', ''],
@@ -314,8 +266,8 @@ export const imports: Transform = {
 
     /** Why a name has no v7 export, naming the entry that covers it when it has one */
     const missingNote = (names: string, verb: string, name?: string) =>
-      name && REMOVED_NAMES[name]
-        ? `\`${name}\` has no v7 export: see the \`${REMOVED_NAMES[name]}\` entry; ${NOTES[DEEP]}`
+      name && REMOVED_NAMES.has(name)
+        ? `\`${name}\` has no v7 export: see the \`${REMOVED_NAMES.get(name)}\` entry; ${NOTES[DEEP]}`
         : `${names} has no v7 export to ${verb} instead; ${NOTES[DEEP]}`;
 
     /** Reports a rewrite of a deep path, under the entry of a target that needs more than the new path */
@@ -351,7 +303,11 @@ export const imports: Transform = {
           specifier.type === 'ImportDefaultSpecifier' || nameOf(specifier.imported) === 'default'
             ? V6_LAYOUT[pkg]?.defaults?.[path]
             : nameOf(specifier.imported);
-        return { specifier, name, target: targetOf(pkg, path, name) };
+        // A name `renames` rewrites goes to the package root, where `renames` reads it; a re-export stays flagged
+        const target =
+          targetOf(pkg, path, name) ??
+          (name !== undefined && ROOT_REWRITES[pkg]?.has(name) ? { module: pkg, name } : undefined);
+        return { specifier, name, target };
       });
       const missing = resolved.filter(({ target }) => !target);
       const groups = resolved.flatMap(({ target }) => (target && 'key' in target ? [target] : []));
@@ -391,7 +347,7 @@ export const imports: Transform = {
         );
         return;
       }
-      if (groups.length > 0 && /\.d\.[cm]?ts$/.test(file)) {
+      if (groups.length > 0 && isDeclarationFile(file)) {
         flag(
           declaration,
           THEME_COMPONENT,
