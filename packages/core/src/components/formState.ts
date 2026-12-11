@@ -1569,35 +1569,47 @@ function givesOtherData<T, S extends StrictRJSFSchema, F extends FormContextType
   );
 }
 
-/** The state derived from data: on construction from the seed the props hand the form, and from the data the form
- * holds whenever the schema, a `ui:emptyValue`, `defaultFormStateBehavior` or `additionalPropertiesWhenAbsent`
- * changed, since those are the props whose change transforms the data (a default it did not have before, a branch that
- * no longer applies). No other prop change runs this: an unrelated re-render must not rerun value initialization, so
- * `deriveState()` re-derives the render context alone for those.
+/** The state derived from data: on construction from the seed the props hand the form, from a `formData` value the
+ * parent passes after mount, and from the data the form holds whenever the schema, a `ui:emptyValue`,
+ * `defaultFormStateBehavior` or `additionalPropertiesWhenAbsent` changed, since those are the props whose change
+ * transforms the data (a default it did not have before, a branch that no longer applies). No other prop change runs
+ * this: an unrelated re-render must not rerun value initialization, so `deriveState()` re-derives the render context
+ * alone for those.
  *
  * @param current - The state the pass starts from; `undefined` on construction
  * @param inputFormData - The data to derive from
  * @param props - The current props
- * @param [isPassed=false] - Whether `inputFormData` is a value the parent passed, which the form holds as passed,
- *        filled in with the defaults: the parent owns it, and the form sanitizes only what it changes itself (#6151)
+ * @param [passed] - For a value the parent passed after mount, whether a prop that transforms the data changed in the
+ *        same render. The parent owns the value, so the form judges none of it against the data it held before (#6151):
+ *        it sanitizes the value only for such a prop change, against the value's own tree under the props before, as
+ *        it sanitizes the data it holds for one
  * @returns - The new state, sharing every unchanged subtree with `current`
  */
 function deriveDataState<T, S extends StrictRJSFSchema, F extends FormContextType>(
   current: FormState<T, S, F> | undefined,
   inputFormData: T | undefined,
   props: FormProps<T, S, F>,
-  isPassed = false,
+  passed?: { isContextChanged: boolean },
 ): FormState<T, S, F> {
-  // A schema change sanitizes the data the form holds for the new schema's tree, as an edit does for the tree it leads
-  // to, and judges only the clears of a disabled or read-only form, as an edit there does
+  // A schema change sanitizes the data for the new schema's tree, as an edit does for the tree it leads to, and judges
+  // only the clears of a disabled or read-only form, as an edit there does
   const options: DeriveDataOptions = {
-    isSanitized: !isPassed,
+    isSanitized: !passed || passed.isContextChanged,
     clearedPaths: current?.clearedPaths,
     judgesOnlyClears: props.disabled || props.readonly,
     keepsClears: fillsOverClears(props),
   };
+  // A passed value sanitized for a prop change is diffed against its own tree under the props before, so only that
+  // change is judged
+  const passedFrom = passed?.isContextChanged ? current : undefined;
   const { formData, clearedPaths, context, areSchemaUtilsReused } = deriveFormData(
-    current,
+    passedFrom
+      ? {
+          ...passedFrom,
+          formData: inputFormData,
+          retrievedSchema: resolveRetrievedSchema(passedFrom, passedFrom.schemaUtils, inputFormData),
+        }
+      : current,
     inputFormData,
     options,
     props,
@@ -2251,7 +2263,10 @@ export function deriveState<T, S extends StrictRJSFSchema, F extends FormContext
   // record that loaded, a Cancel put back or a field the parent filled in, which the form is not dirty against: the
   // baseline follows the parent where its value changed the data, so an edit it stored before stays dirty elsewhere
   // Passed data is live-validated, as v6 validated any `formData` passed, even after a mount that passed none
-  const next = deriveDataState({ ...state, isDataPassed: true }, passed, props, true);
+  const passedContext = deriveRenderContext(props, state.retrievedSchema, state, resolveSchemaUtils(props, state));
+  const next = deriveDataState({ ...state, isDataPassed: true }, passed, props, {
+    isContextChanged: givesOtherData(state, passedContext),
+  });
   const baseline =
     isEdited || Object.is(next.baseline, next.formData)
       ? next.baseline
