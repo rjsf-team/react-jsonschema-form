@@ -39,9 +39,15 @@ function resolvePointer(root: unknown, ref: string): unknown {
 
 /** Checks `data` against `schema` for the keywords the graph tests use: `$ref` into the root, `type`, `const`, `enum`,
  * `required`, `properties`, `items`, `minItems`, `minimum`, `maximum`, `maxLength`, `not`, `allOf`, `anyOf`, `oneOf` and
- * `if`/`then`/`else`. It stands in for a real validator, which `@rjsf/utils` cannot depend on.
+ * `if`/`then`/`else`, and an `additionalProperties: false` where `options` asks for it. It stands in for a real validator, which `@rjsf/utils` cannot depend on.
  */
-export function check(schema: unknown, data: unknown, root: unknown, active: readonly unknown[] = []): boolean {
+export function check(
+  schema: unknown,
+  data: unknown,
+  root: unknown,
+  active: readonly unknown[] = [],
+  options: MiniValidatorOptions = {},
+): boolean {
   if (typeof schema === 'boolean') {
     return schema;
   }
@@ -51,7 +57,7 @@ export function check(schema: unknown, data: unknown, root: unknown, active: rea
     return !isObject(schema);
   }
   const inner = [...active, schema];
-  const sub = (entry: unknown, value: unknown) => check(entry, value, root, value === data ? inner : []);
+  const sub = (entry: unknown, value: unknown) => check(entry, value, root, value === data ? inner : [], options);
   const all = (schemas: unknown) => (Array.isArray(schemas) ? schemas : []).map((entry) => sub(entry, data));
   const checks: boolean[] = [
     typeof schema.$ref !== 'string' || sub(resolvePointer(root, schema.$ref), data),
@@ -64,6 +70,10 @@ export function check(schema: unknown, data: unknown, root: unknown, active: rea
     !isObject(data) ||
       !isObject(schema.properties) ||
       Object.entries(schema.properties).every(([key, value]) => !(key in data) || sub(value, data[key])),
+    !options.closesObjects ||
+      !isObject(data) ||
+      schema.additionalProperties !== false ||
+      Object.keys(data).every((key) => isObject(schema.properties) && Object.hasOwn(schema.properties, key)),
     !Array.isArray(data) || !isObject(schema.items) || data.every((row) => sub(schema.items, row)),
     !Array.isArray(data) || typeof schema.minItems !== 'number' || data.length >= schema.minItems,
     typeof data !== 'number' || typeof schema.minimum !== 'number' || data >= schema.minimum,
@@ -78,14 +88,21 @@ export function check(schema: unknown, data: unknown, root: unknown, active: rea
   return checks.every(Boolean);
 }
 
+/** What `check()` reads beyond the keywords it always reads */
+export interface MiniValidatorOptions {
+  /** Whether an `additionalProperties: false` rejects the keys its `properties` don't name, which most tests here leave
+   * unread, as they were written to */
+  closesObjects?: boolean;
+}
+
 /** A validator whose `isValid()` is `check()`, counting its calls */
-export function miniValidator(): ValidatorType & { calls: number } {
+export function miniValidator(options: MiniValidatorOptions = {}): ValidatorType & { calls: number } {
   const validator = {
     calls: 0,
     validateFormData: () => ({ errors: [], errorSchema: {} }),
     isValid: (schema: RJSFSchema, data: unknown, root: RJSFSchema) => {
       validator.calls += 1;
-      return check(schema, data, root);
+      return check(schema, data, root, [], options);
     },
     rawValidation: () => ({}),
   };
