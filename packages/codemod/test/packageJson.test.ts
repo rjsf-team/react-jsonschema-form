@@ -309,7 +309,9 @@ describe('package-json', () => {
         },
         devDependencies: { '@types/react': '^19.2.0', 'react-dom': '19.2.0' },
         peerDependencies: { react: '>=19.2' },
+        optionalDependencies: { '@mui/x-date-pickers': '^9.14.0' },
       });
+      expect(run(source).output).toBe(source);
       expect(run(source).entries).toEqual([
         expect.objectContaining({
           line: 4,
@@ -318,6 +320,12 @@ describe('package-json', () => {
         }),
         expect.objectContaining({ line: 6, slug: 'react-19-2-required', status: 'flagged' }),
         expect.objectContaining({ line: 9, slug: 'types-react-19-2-18-required', status: 'flagged' }),
+        expect.objectContaining({
+          line: 16,
+          slug: 'mui-requires-x-date-pickers-9-15',
+          status: 'flagged',
+          note: 'v7 needs `@mui/x-date-pickers` 9.15.0 or later',
+        }),
       ]);
     });
 
@@ -328,6 +336,7 @@ describe('package-json', () => {
           antd: '^5.0.0',
           '@mantine/core': '^8.0.0',
           '@mui/material': '^7.0.0',
+          '@mui/x-date-pickers': '^9.14.0',
           react: '^19.2.0',
           'react-dom': '^19.2.0',
         },
@@ -337,6 +346,19 @@ describe('package-json', () => {
       expect(reported(source.replace('"@rjsf/core"', '"@rjsf/mantine"'))).toEqual([
         '5 flagged mantine-requires-mantine-9-6-3',
       ]);
+      expect(reported(source.replace('"@rjsf/core"', '"@rjsf/mui"'))).toEqual([
+        '6 flagged mui-requires-material-9',
+        '7 flagged mui-requires-x-date-pickers-9-15',
+      ]);
+    });
+
+    it.each([undefined, '9.15.0', '^9.19.0'])('leaves an absent or supported picker range (%s) unchanged', (range) => {
+      const dependencies: Record<string, string> = { '@rjsf/mui': '^7.0.0', 'react-dom': '^19.2.0' };
+      if (range) {
+        dependencies['@mui/x-date-pickers'] = range;
+      }
+      const source = json({ dependencies });
+      expect(run(source)).toEqual({ output: source, entries: [], exportedForms: [] });
     });
 
     it('reports a range it can’t read as possible', () => {

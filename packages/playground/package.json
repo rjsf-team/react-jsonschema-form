@@ -30,6 +30,7 @@
     "@mantine/dates": "^9.9.0",
     "@mantine/hooks": "^9.9.0",
     "@mui/material": "^9.6.0",
+    "@mui/x-date-pickers": "^9.19.0",
     "@rjsf/antd": "workspace:^",
     "@rjsf/bootstrap3": "workspace:^",
     "@rjsf/chakra-ui": "workspace:^",

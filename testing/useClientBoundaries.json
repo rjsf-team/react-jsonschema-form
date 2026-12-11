@@ -25,6 +25,8 @@
   "mantine/src/Form/index.ts",
   "mantine/src/GroupSuccessIdContext.ts",
   "mui/src/MuiForm/MuiForm.tsx",
+  "mui/src/date-pickers.ts",
+  "mui/src/usePickerEditing.tsx",
   "react-bootstrap/src/Form/Form.tsx",
   "shadcn/src/Form/Form.tsx",
   "validator-ajv8/src/2019/defaultValidator.ts",

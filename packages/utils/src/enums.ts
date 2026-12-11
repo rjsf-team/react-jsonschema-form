@@ -88,6 +88,10 @@ export const TranslatableString = {
   DoneLabel: 'Done',
   /** Time input label, used by the daisyUI DateTimeWidget */
   TimeLabel: 'Time',
+  /** Message for a saved date outside a picker's range, used by the MUI date pickers */
+  SavedDateOutOfRange: 'The saved date is outside the supported range. Its value is unchanged.',
+  /** Message for an edited date outside a picker's range, which isn't saved, used by the MUI date pickers */
+  EditedDateOutOfRange: 'This date is outside the supported range. The edit has not been saved.',
   /** File preview label, used by FileWidget */
   PreviewLabel: 'Preview',
   /** Decrement button aria label, used by UpDownWidget */

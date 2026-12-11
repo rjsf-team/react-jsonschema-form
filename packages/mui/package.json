@@ -10,6 +10,10 @@
     ".": {
       "@rjsf/source": "./src/index.ts",
       "default": "./lib/index.js"
+    },
+    "./date-pickers": {
+      "@rjsf/source": "./src/date-pickers.ts",
+      "default": "./lib/date-pickers.js"
     }
   },
   "files": [
@@ -29,9 +33,15 @@
     "@emotion/styled": "^11.6.0",
     "@mui/icons-material": "^9.0.0",
     "@mui/material": "^9.0.0",
+    "@mui/x-date-pickers": "^9.15.0",
     "@rjsf/core": "workspace:^",
     "@rjsf/utils": "workspace:^",
     "react": ">=19"
+  },
+  "peerDependenciesMeta": {
+    "@mui/x-date-pickers": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@emotion/jest": "^11.14.2",
@@ -39,10 +49,14 @@
     "@emotion/styled": "^11.14.1",
     "@mui/icons-material": "^9.6.0",
     "@mui/material": "^9.6.0",
+    "@mui/x-date-pickers": "9.19.0",
     "@rjsf/core": "workspace:^",
     "@rjsf/snapshot-tests": "workspace:^",
     "@rjsf/utils": "workspace:^",
-    "@rjsf/validator-ajv8": "workspace:^"
+    "@rjsf/validator-ajv8": "workspace:^",
+    "date-fns": "4.4.0",
+    "date-fns-jalali": "4.4.0-2",
+    "dayjs": "1.11.23"
   },
   "publishConfig": {
     "access": "public"

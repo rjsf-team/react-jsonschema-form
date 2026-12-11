@@ -46,6 +46,12 @@ const MINIMUMS: { slug: string; matches: (name: string) => boolean; minimum: Ver
     with: '@rjsf/mui',
   },
   {
+    slug: 'mui-requires-x-date-pickers-9-15',
+    matches: (name) => name === '@mui/x-date-pickers',
+    minimum: [9, 15, 0],
+    with: '@rjsf/mui',
+  },
+  {
     slug: 'mantine-requires-mantine-9-6-3',
     matches: (name) => name.startsWith('@mantine/'),
     minimum: [9, 6, 3],
