@@ -585,4 +585,103 @@ describe('run()', () => {
       expect(read('App.tsx')).toBe(V7);
     });
   });
+
+  describe('css-classes', () => {
+    const CSS_V6 = '.field-description {}\n';
+    const CSS_V7 = '.rjsf-field-description {}\n';
+
+    it('reads no stylesheet without --css', () => {
+      write('src/app.css', CSS_V6);
+      write('src/App.tsx', V6);
+      const report = run({ paths: ['src'], cwd });
+      expect(read('src/app.css')).toBe(CSS_V6);
+      expect(report.transforms).not.toContain('css-classes');
+    });
+
+    it('renames in the stylesheets under a --css directory or named by it, and no other file there', () => {
+      write('styles/app.css', CSS_V6);
+      write('styles/theme/form.scss', CSS_V6);
+      write('styles/node_modules/lib.css', CSS_V6);
+      write('styles/App.tsx', V6);
+      write('one.less', CSS_V6);
+      const report = run({ paths: [], cwd, css: ['styles', 'one.less'] });
+      expect(read('styles/app.css')).toBe(CSS_V7);
+      expect(read('styles/theme/form.scss')).toBe(CSS_V7);
+      expect(read('one.less')).toBe(CSS_V7);
+      expect(read('styles/node_modules/lib.css')).toBe(CSS_V6);
+      expect(read('styles/App.tsx')).toBe(V6);
+      expect(report.transforms).toContain('css-classes');
+      expect(report.entries).toHaveLength(3);
+      expect(report.errors).toEqual([]);
+    });
+
+    it('reports a file --css names that it can’t read, indented Sass included, and leaves it alone', () => {
+      write('App.tsx', V6);
+      write('styles/app.sass', '.field-description\n  color: red\n');
+      expect(run({ paths: [], cwd, css: ['App.tsx', 'styles/app.sass', 'styles'] }).errors).toEqual(
+        ['App.tsx', join('styles', 'app.sass')].map((file) => ({
+          file,
+          message: '--css takes .css, .scss and .less files',
+        })),
+      );
+      expect(read('App.tsx')).toBe(V6);
+      expect(read('styles/app.sass')).toBe('.field-description\n  color: red\n');
+    });
+
+    it('reports an indented Sass file under a --css directory', () => {
+      write('styles/app.sass', '.field-description\n  color: red\n');
+      expect(run({ paths: [], cwd, css: ['styles'] }).errors).toEqual([
+        { file: join('styles', 'app.sass'), message: '--css takes .css, .scss and .less files' },
+      ]);
+    });
+
+    it('throws on an --only naming it without --css', () => {
+      expect(() => run({ paths: ['.'], cwd, only: ['css-classes'] })).toThrow('pass --css');
+    });
+
+    it('keeps a class one stylesheet appends to in the others it reads', () => {
+      write('styles/_errors.scss', '.errors { &-icon {} }\n');
+      write('styles/app.scss', '.b { @extend .errors; }\n');
+      run({ paths: [], cwd, css: ['styles'], theme: 'core' });
+      expect(read('styles/app.scss')).toBe('.b { @extend .errors; }\n');
+    });
+
+    it('reports a stylesheet it can’t parse, and leaves it alone', () => {
+      write('app.css', `${CSS_V6}.a {\n`);
+      expect(run({ paths: [], cwd, css: ['app.css'] }).errors).toMatchObject([{ file: 'app.css' }]);
+      expect(read('app.css')).toBe(`${CSS_V6}.a {\n`);
+    });
+
+    it('reports a stylesheet that isn’t UTF-8, and leaves its bytes as they were', () => {
+      const latin1 = Buffer.from(`@charset "ISO-8859-1";\n.a::after { content: "é"; }\n${CSS_V6}`, 'latin1');
+      writeFileSync(join(cwd, 'app.css'), latin1);
+      expect(run({ paths: [], cwd, css: ['app.css'] }).errors).toEqual([
+        { file: 'app.css', message: '--css reads only UTF-8 stylesheets' },
+      ]);
+      expect(readFileSync(join(cwd, 'app.css'))).toEqual(latin1);
+    });
+
+    it('reads a UTF-8 stylesheet that holds a replacement character', () => {
+      write('app.css', `.a::after { content: "\uFFFD"; }\n${CSS_V6}`);
+      const report = run({ paths: [], cwd, css: ['app.css'] });
+      expect(report.errors).toEqual([]);
+      expect(read('app.css')).toBe(`.a::after { content: "\uFFFD"; }\n${CSS_V7}`);
+    });
+
+    it('writes nothing with `dry`, and is left out by an --only that doesn’t name it', () => {
+      write('app.css', CSS_V6);
+      expect(run({ paths: [], cwd, css: ['app.css'], dry: true }).entries).toHaveLength(1);
+      expect(run({ paths: [], cwd, css: ['app.css'], only: ['imports'] }).entries).toEqual([]);
+      expect(read('app.css')).toBe(CSS_V6);
+    });
+
+    it('reads no source file when --only names it alone', () => {
+      write('app.css', CSS_V6);
+      write('App.tsx', `${V6}\nconst broken = ;\n`);
+      const report = run({ paths: ['.'], cwd, css: ['.'], only: ['css-classes'] });
+      expect(report.errors).toEqual([]);
+      expect(read('app.css')).toBe(CSS_V7);
+      expect(read('App.tsx')).toBe(`${V6}\nconst broken = ;\n`);
+    });
+  });
 });

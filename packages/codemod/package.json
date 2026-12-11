@@ -26,10 +26,14 @@
   "scripts": {
     "build": "tsdown -c ../../tsdown.base.mts",
     "build-layout": "node test/buildLayout.mts",
+    "build-v6-classes": "node test/buildV6Classes.mts",
     "test": "vitest run"
   },
   "dependencies": {
-    "jscodeshift": "^17.4.0"
+    "jscodeshift": "^17.4.0",
+    "postcss": "^8.5.34",
+    "postcss-less": "^8.1.0",
+    "postcss-scss": "^4.0.9"
   },
   "devDependencies": {
     "@types/jscodeshift": "^17.3.0"

@@ -13,6 +13,7 @@ rjsf-codemod v7 src/ --dry            # report only, change nothing
 rjsf-codemod v7 src/ --form AppForm   # also treat <AppForm> as a Form
 rjsf-codemod v7 src/ --theme mui      # the theme that renders the files
 rjsf-codemod v7 src/ --strict         # exit 1 when a file couldn't be read, parsed or written
+rjsf-codemod v7 src/ --css src/styles # also rename core's marker classes in these stylesheets
 ```
 
 Every fix and flag goes into `rjsf-v7-report.json` in the directory it is run from, with its line in the file as it
@@ -55,6 +56,20 @@ dot-directories and symlinked directories are skipped; pass a symlink's target t
   that file's `overrides`, an `npm:` alias, a Yarn `patch:` and a pnpm or Bun `patchedDependencies` key naming a v6 version and a pnpm override under a v6 `@rjsf` parent as `possible`. It flags the React, `@types/react`, antd, MUI and
   Mantine ranges and the Node versions below what v7 needs, without raising them, since each is an upgrade of its own;
   the `@rjsf` peers v7 added or dropped; the `dist/` paths v7 doesn't publish; and a v6 UMD script.
+- `css-classes` runs only on the `.css`, `.scss` and `.less` files under the paths `--css` names, never on source,
+  since in a JavaScript string `.error-detail` may be the app's own class. It parses each with
+  [PostCSS](https://postcss.org/) and its SCSS and Less syntaxes, and reads only rule selectors, `@extend`, and Less's
+  mixin calls and `:extend`, so a path, a string, a comment or a Sass module's member is never renamed. Pass `--css` every stylesheet the app compiles together, since an `@extend` or a Less mixin call is renamed with the class it names, and fails to compile where that class's rule is left out. Indented `.sass`
+  has no maintained PostCSS parser, so a `.sass` file `--css` names is reported and left alone, as is one that doesn't
+  parse or isn't UTF-8. It gives core's v6 marker classes the
+  `rjsf-` prefix from its own table, and reports each as `fixed`. `test/cssClasses.test.ts` checks the table against
+  v7 core's source and `test/v6CoreClasses.json`, the classes v6.11.1's core wrote, which `pnpm run build-v6-classes`
+  reads from that tag, since CI checks out none. It reports Bootstrap's `.checkbox`, `.radio` and their `-inline` forms,
+  which v6 core rendered and v7 core prefixes, as `possible`, since a stylesheet may style Bootstrap's own. It flags `.has-error` and `.glyphicon`, which v7 replaced with an attribute and an inline SVG, and reports a
+  `legend` selector as `possible`, since only one heading a layout grid changed. It keeps a class the stylesheet's theme
+  still renders unprefixed, such as antd's `errors`, and `.has-error` and `.glyphicon` under bootstrap3, and reports them
+  as `possible` where the theme isn't known. It leaves a CSS module alone, whose
+  classes are its own components', and flags one with a `:global` selector.
 - `flag` runs last and rewrites nothing. It reports the entries no transform can rewrite, so it sees the other
   transforms' output and still recognises v6 code under `--only flag`. Where one read matches two entries, it reports
   the narrower one.
