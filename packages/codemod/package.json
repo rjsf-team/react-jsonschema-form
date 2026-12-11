@@ -26,6 +26,7 @@
   "scripts": {
     "build": "tsdown -c ../../tsdown.base.mts",
     "build-layout": "node test/buildLayout.mts",
+    "build-warnings": "node test/buildWarnings.mts",
     "test": "vitest run"
   },
   "dependencies": {

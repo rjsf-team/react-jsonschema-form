@@ -111,6 +111,10 @@ function nearestProjectFiles(start: string, cwd: string, fail: (path: string, er
   });
 }
 
+/** Makes v7's `migration` warnings throw, for a test setup file or a development entry point */
+const RUNTIME_CHECK =
+  "import { setWarningOptions } from '@rjsf/utils';\nsetWarningOptions({ throwOn: ['migration'] });";
+
 /** Runs the v7 codemod over `paths`, rewriting files in place unless `dry`, and returns the report */
 // shortcut: one process, one file at a time; move to worker threads if a large app proves it slow
 export function run({ paths, only, dry = false, forms, theme, cwd = process.cwd() }: RunOptions): Report {
@@ -159,5 +163,9 @@ export function run({ paths, only, dry = false, forms, theme, cwd = process.cwd(
     }
   }
   report.themes = themes.choices();
+  const ids = new Set(report.entries.flatMap(({ warning = [] }) => warning));
+  if (ids.size > 0) {
+    report.runtimeCheck = { ids: [...ids].sort(), snippet: RUNTIME_CHECK };
+  }
   return report;
 }

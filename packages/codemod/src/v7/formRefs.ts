@@ -440,7 +440,7 @@ export function formRefs(context: TransformContext) {
           report({ slug: RESET, status: 'fixed', line });
         } else if (!kind) {
           const note = '`reset` passed as a handler on a ref not traced to a Form; wrap it in an arrow if it is one';
-          report({ slug: RESET, status: 'flagged', line, note });
+          report({ slug: RESET, status: 'flagged', line, note, warns: true });
         }
       }
       return;
@@ -479,6 +479,7 @@ export function formRefs(context: TransformContext) {
     if (onRef && property === 'reset' && !isCalled && !isCalledVia && !isTested && !handlers.has(node)) {
       // Whatever calls it passes its own argument, which v7 reads as the data to reset to
       const note = '`reset` passed as a value is called with its caller’s argument; pass `() => ref.current.reset()`';
+      // No warning: one fires only for an event, and the caller may pass any argument
       report({ slug: RESET, status: 'flagged', line, note });
     } else if (onRef && Object.hasOwn(INSTANCE_MEMBERS, property)) {
       const [slug, note] = INSTANCE_MEMBERS[property];

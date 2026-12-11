@@ -1,7 +1,7 @@
 import type { ASTNode, ASTPath, ObjectExpression, ObjectProperty } from 'jscodeshift';
 
 import type { ReportEntry } from '../report.ts';
-import { createResolve, keyOf, propertiesOf as propertiesOfNode, unwrap } from './ast.ts';
+import { createResolve, keyOf, propertiesOf as propertiesOfNode, referencesOf, unwrap } from './ast.ts';
 import { importedAs } from './importEdits.ts';
 import type { TransformContext } from './types.ts';
 
@@ -51,6 +51,7 @@ const GLOBAL_OPTIONS = new Set([
 // shortcut: copied from @rjsf/utils, which the codemod doesn't depend on; add a drift test if utils adds names in a minor
 const PER_FIELD_OPTIONS = new Set([
   'ArrayFieldDescriptionTemplate',
+  'ArrayFieldItemCollapseTemplate',
   'ArrayFieldItemButtonsTemplate',
   'ArrayFieldItemTemplate',
   'ArrayFieldTemplate',
@@ -106,6 +107,8 @@ const PER_FIELD_OPTIONS = new Set([
   'enumOptions',
   'accept',
   'expandable',
+  'showCollapseButton',
+  'autoCollapse',
   'format',
   'hideClearButton',
   'hideNowButton',
@@ -149,6 +152,8 @@ export const CONDITION = 'ui:condition';
 /** The keys of a layout grid's elements and conditions, whose cells are fields */
 export const GRID_KEYS = new Set(['ui:row', 'ui:col', 'ui:columns', CONDITION]);
 const COLUMN = new Set(['ui:col', 'ui:columns']);
+/** The uiSchema keys besides the grid's whose lists hold a field's uiSchemas, never the root */
+const LIST_KEYS = new Set(['items', 'children', 'anyOf', 'oneOf']);
 
 type Status = Exclude<ReportEntry['status'], 'fixed'>;
 
@@ -162,16 +167,16 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
   let renderCell = false;
   /** Set while a named grid cell's keys are checked, where a `$lookup=` string is resolved */
   let inCell = false;
-  const at = (status: Status, slug: string, node: unknown, note: string) =>
+  const at = (status: Status, slug: string, node: unknown, note: string, warns = false) =>
     renderCell
-      ? report({ slug, status: 'possible', node, note: `${note}, where the cell’s \`name\` is a schema field` })
-      : report({ slug, status, node, note });
+      ? report({ slug, status: 'possible', node, note: `${note}, where the cell’s \`name\` is a schema field`, warns })
+      : report({ slug, status, node, note, warns });
   /** A check of one theme's, which runs under it, and as a lead where the theme isn't known */
-  const under = (name: string, status: Status, slug: string, node: unknown, note: string) => {
+  const under = (name: string, status: Status, slug: string, node: unknown, note: string, warns = false) => {
     if (theme === name) {
-      at(status, slug, node, note);
+      at(status, slug, node, note, warns);
     } else if (theme === null) {
-      at('possible', slug, node, `under \`@rjsf/${name}\`, ${note}`);
+      at('possible', slug, node, `under \`@rjsf/${name}\`, ${note}`, warns);
     }
   };
   const literal = (node: ASTNode) => {
@@ -210,18 +215,73 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
   // The guide's own fix, which a second run finds in place; looked up only for a file with a markdown option
   let importsMarkdownTemplate: boolean | undefined;
   const hasUnread = (object: ObjectExpression) => propertiesOf(object).some(({ key }) => key === undefined);
-  /** The property whose value is the object a property path sits in */
-  const holderOf = (path: ASTPath): ASTPath | undefined => {
-    let holder = path.parent?.parent as ASTPath | null | undefined;
-    while (holder && holder.node !== unwrap(j, holder.node)) {
+  /** What holds a value, past an `as`, a `satisfies`, parentheses, or a `?:` or `&&` it may be the result of */
+  const holderOfValue = (path: ASTPath) => {
+    let holder = path.parent as ASTPath | null | undefined;
+    while (
+      holder &&
+      (holder.node !== unwrap(j, holder.node) ||
+        j.ConditionalExpression.check(holder.node) ||
+        j.LogicalExpression.check(holder.node))
+    ) {
       holder = holder.parent as ASTPath | null | undefined;
     }
+    return holder ?? undefined;
+  };
+  /** What holds the object a property path sits in */
+  const outerOf = (path: ASTPath) => (path.parent ? holderOfValue(path.parent as ASTPath) : undefined);
+  /** The property whose value is the object a property path sits in */
+  const holderOf = (path: ASTPath): ASTPath | undefined => {
+    const holder = outerOf(path);
     return holder && j.ObjectProperty.check(holder.node) ? holder : undefined;
   };
   /** The key of the property whose value is the object a property path sits in */
   const containerOf = (path: ASTPath) => {
     const holder = holderOf(path);
     return holder && keyOf(j, holder.node);
+  };
+  /** Whether the object a property path sits in may be the Form's root uiSchema, the only one v7 reads `ui:rootFieldId`
+   * and `ui:globalOptions` from: not one under a field's key, nor a grid cell, a tuple's `items` entry or an
+   * `anyOf`/`oneOf` option's uiSchema in a list
+   */
+  const mayBeRoot = (path: ASTPath) => mayHoldRoot(outerOf(path));
+  const mayHoldRoot = (holder: ASTPath | undefined, depth = 0): boolean => {
+    const outer = holder?.node;
+    if (j.ObjectProperty.check(outer)) {
+      return keyOf(j, outer) === 'uiSchema';
+    }
+    // An object in a variable is a root only where it is used as one, or exported to be
+    if (
+      holder &&
+      j.VariableDeclarator.check(outer) &&
+      j.Identifier.check(outer.id) &&
+      !j.ExportNamedDeclaration.check(holder.parent?.parent?.node) &&
+      depth < 4
+    ) {
+      // A key, a label, another declaration's name, a type or a bodiless signature's parameter that shares the name
+      // reads no value
+      const declaresOnly = [j.TSType, j.TSInterfaceBody, j.TSDeclareFunction, j.TSDeclareMethod, j.TSIndexSignature];
+      return referencesOf(j, holder.get('id') as ASTPath, true)
+        .filter(
+          (ref) =>
+            !['key', 'id', 'label'].includes(ref.name) &&
+            declaresOnly.every((type) => j(ref).closest(type).size() === 0),
+        )
+        .some((ref) => mayHoldRoot(holderOfValue(ref), depth + 1));
+    }
+    // An object spread into another is held where that one is
+    if (holder && j.SpreadElement.check(outer)) {
+      const into = holderOfValue(holder);
+      return mayHoldRoot(into && j.ObjectExpression.check(into.node) ? holderOfValue(into) : into, depth + 1);
+    }
+    // An object in a list, written there or placed by a variable, is a cell, an `items` entry or an option's uiSchema
+    // only where the list is held under their keys
+    if (holder && j.ArrayExpression.check(outer)) {
+      const list = holderOfValue(holder);
+      const key = j.ObjectProperty.check(list?.node) ? keyOf(j, list.node) : undefined;
+      return key === undefined ? mayHoldRoot(list, depth + 1) : !(LIST_KEYS.has(key) || GRID_KEYS.has(key));
+    }
+    return true;
   };
 
   const yearsRangeReachesOut = (node: ASTNode) => {
@@ -263,7 +323,7 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
         });
         const rendersSomething = renders || propertiesOf(cell).some(({ key }) => GRID_KEYS.has(key ?? ''));
         if (!hasUnread(cell) && !rendersSomething && namesNoField(cell, 'name')) {
-          at('flagged', LAYOUT_GRID_EMPTY, cell, 'a cell with no `name` or `render` renders nothing');
+          at('flagged', LAYOUT_GRID_EMPTY, cell, 'a cell with no `name` or `render` renders nothing', true);
         }
         // A named cell's other keys are its field's `ui:options`; beside `render`, only where `name` is a schema field
         const properties = propertiesOf(cell);
@@ -282,7 +342,7 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
         }
         // A bare `null` is the cell a layout leaves empty on purpose, and core drops a bare `false` or `undefined` unread
       } else if (NAMELESS_CELLS.has(literal(cell)?.value)) {
-        at('flagged', LAYOUT_GRID_EMPTY, cell, 'a cell that names no field renders nothing');
+        at('flagged', LAYOUT_GRID_EMPTY, cell, 'a cell that names no field renders nothing', true);
       }
     }
   };
@@ -298,10 +358,26 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
       propertiesOf(element).some(({ key }) => key === 'flex') ||
       (j.ObjectExpression.check(styleValue) &&
         propertiesOf(styleValue).some(({ key }) => key === 'flex' || key === 'flexBasis' || key === 'width'));
-    const [slug, note] = ownWidth
-      ? [ANTD_OWN_WIDTH, 'a column with a width of its own ignores its `span`']
-      : [ANTD_TWELFTHS, 'a `span` now counts twelfths of a row; halve one written for antd’s 24 columns'];
-    under('antd', 'flagged', slug, span, note);
+    const read = j.ObjectProperty.check(span) ? literal(span.value)?.value : undefined;
+    // The run-time warning names only a `span` over 12, the one surely written for antd's 24 columns
+    const over = typeof read === 'number' ? read > 12 : undefined;
+    if (ownWidth) {
+      under('antd', 'flagged', ANTD_OWN_WIDTH, span, 'a column with a width of its own ignores its `span`', true);
+    } else if (over) {
+      under(
+        'antd',
+        'flagged',
+        ANTD_TWELFTHS,
+        span,
+        'a `span` now counts twelfths of a row, so halve this one written for antd’s 24 columns',
+        true,
+      );
+    } else {
+      const unknown =
+        over === undefined ? '; the run-time warning names one over 12' : ', which the run-time warning can’t tell';
+      const note = `a \`span\` now counts twelfths of a row; halve one written for antd’s 24 columns. This can’t tell a migrated \`span\` of 12 or under from one that isn’t${unknown}`;
+      under('antd', 'flagged', ANTD_TWELFTHS, span, note, over === undefined);
+    }
   };
 
   const muiProps = (value: ASTNode) => {
@@ -342,12 +418,19 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
     return read ? read.value == null || typeof read.value === 'string' : j.TemplateLiteral.check(value);
   };
   /** An option set on a field, by a `ui:` key or in `ui:options` */
-  const fieldOption = (option: string, property: ObjectProperty) => {
+  const fieldOption = (option: string, property: ObjectProperty, onRoot = false) => {
     const { value } = property;
     const written = literal(value)?.value;
     switch (option) {
       case 'rootFieldId':
-        at('flagged', ROOT_FIELD_ID, property, 'v7 ignores it; pass the Form’s `idPrefix` instead');
+        // Only the Form reads it, from the root uiSchema's `ui:rootFieldId`
+        at(
+          'flagged',
+          ROOT_FIELD_ID,
+          property,
+          'v7 ignores it; pass the Form’s `idPrefix` instead',
+          keyOf(j, property) === 'ui:rootFieldId' && onRoot,
+        );
         break;
       case 'title':
       case 'description':
@@ -441,8 +524,8 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
     }
   };
 
-  /** An option set on every field, in the root's `ui:globalOptions` */
-  const globalOption = (option: string, property: ObjectProperty) => {
+  /** An option set on every field, in the root's `ui:globalOptions`; v7 reads, and warns about, only the root's */
+  const globalOption = (option: string, property: ObjectProperty, onRoot: boolean) => {
     if (GLOBAL_OPTIONS.has(option)) {
       return;
     }
@@ -460,9 +543,9 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
         );
       }
     } else if (option === 'definitions' || option === 'globalOptions') {
-      at('flagged', GLOBAL_ONLY, property, `only the root uiSchema’s \`ui:${option}\` sets it`);
+      at('flagged', GLOBAL_ONLY, property, `only the root uiSchema’s \`ui:${option}\` sets it`, onRoot);
     } else if (PER_FIELD_OPTIONS.has(option)) {
-      at('flagged', GLOBAL_ONLY, property, `RJSF reads \`${option}\` per field only; set it on each field`);
+      at('flagged', GLOBAL_ONLY, property, `RJSF reads \`${option}\` per field only; set it on each field`, onRoot);
     } else if (theme === 'mantine') {
       const note = `a global option no longer reaches the Mantine components as a prop; a key your own components read needs the Form’s \`globalUiOptionsKeys\` (${CUSTOM_GLOBALS})`;
       // A key may be one your own components read, which a Form in another file may already declare
@@ -519,7 +602,13 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
     const last = written.findLast((property) => property !== undefined);
     const layout = j.ObjectProperty.check(last) ? resolve(last.value) : undefined;
     if (layout === undefined || j.ArrayExpression.check(layout) || literal(layout)) {
-      at('flagged', LAYOUT_GRID_EMPTY, field, 'a `LayoutGridField` with no `ui:layoutGrid` object renders nothing');
+      at(
+        'flagged',
+        LAYOUT_GRID_EMPTY,
+        field,
+        'a `LayoutGridField` with no `ui:layoutGrid` object renders nothing',
+        true,
+      );
     }
   };
 
@@ -533,7 +622,7 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
     const container = containerOf(path);
     if (container === 'ui:globalOptions') {
       anyOption(key, node);
-      globalOption(key, node);
+      globalOption(key, node, mayBeRoot(holderOf(path) as ASTPath));
       // The two field checks a global option reaches every field with
       if (key === 'chakra' || key === 'label') {
         fieldOption(key, node);
@@ -547,7 +636,8 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
     if (container === 'ui:options' || key.startsWith('ui:')) {
       const option = container === 'ui:options' ? key : key.slice('ui:'.length);
       anyOption(option, node);
-      fieldOption(option, node);
+      // Traced only for the one key it decides, since tracing a variable's uses walks the whole file
+      fieldOption(option, node, key === 'ui:rootFieldId' && mayBeRoot(path));
     }
     // `ui:field` on the uiSchema, or `field` in its `ui:options`, which the move makes one where no `ui:field` is beside
     // it; v7 reads only `ui:field`, and of a key written twice JS keeps the last
@@ -575,7 +665,7 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
           antdSpan(element);
         }
         if (key === CONDITION && !hasUnread(element) && namesNoField(element, 'field')) {
-          at('flagged', LAYOUT_GRID_EMPTY, node, 'a condition with no `field` is never met');
+          at('flagged', LAYOUT_GRID_EMPTY, node, 'a condition with no `field` is never met', true);
         }
       }
     }

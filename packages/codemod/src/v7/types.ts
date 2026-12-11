@@ -24,7 +24,10 @@ export interface TransformContext {
   theme: string | null;
   /** Takes the node an entry is about, or its line where an earlier transform hasn't changed the source */
   report: (
-    entry: Pick<ReportEntry, 'slug' | 'status' | 'note'> & ({ line: number | undefined } | { node: unknown }),
+    entry: Pick<ReportEntry, 'slug' | 'status' | 'note'> & {
+      /** Whether the construct reported is one the entry's run-time warning watches, so the entry names its ID */
+      warns?: boolean;
+    } & ({ line: number | undefined } | { node: unknown }),
   ) => void;
 }
 
