@@ -2764,6 +2764,7 @@ describe('ArrayField', () => {
       });
       it.each<[string, RJSFSchema]>([
         ['false', { type: 'string', enum: ['a', 'b'], if: { const: 'b' }, then: false }],
+        ['a $ref to false', { type: 'string', enum: ['a', 'b'], if: { const: 'b' }, then: { $ref: '#/$defs/Never' } }],
         ['another constant', { type: 'string', enum: ['a', 'b'], if: { const: 'b' }, then: { const: 'a' } }],
         [
           'a not of its constant',

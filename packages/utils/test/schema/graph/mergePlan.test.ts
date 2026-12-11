@@ -145,8 +145,12 @@ describe('buildPlan()', () => {
         'Definition for #/definitions/a is a circular reference',
       );
     });
-    it('reads a boolean target as no keywords, as v7 spreads it', () => {
-      expect(keywordsOf(planOf({ definitions: { f: false }, $ref: D('f'), title: 't' }))).toEqual({ title: 't' });
+    it('reads a true target as no keywords, and a false one as the not a false met directly reads as', () => {
+      expect(keywordsOf(planOf({ definitions: { t: true }, $ref: D('t'), title: 't' }))).toEqual({ title: 't' });
+      expect(keywordsOf(planOf({ definitions: { f: false }, $ref: D('f'), title: 't' }))).toEqual({
+        title: 't',
+        not: {},
+      });
     });
     it('enters a target already in the plan only once, leaving no literal $ref', () => {
       const plan = planOf({
