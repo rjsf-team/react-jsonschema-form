@@ -152,6 +152,8 @@ export const CONDITION = 'ui:condition';
 /** The keys of a layout grid's elements and conditions, whose cells are fields */
 export const GRID_KEYS = new Set(['ui:row', 'ui:col', 'ui:columns', CONDITION]);
 const COLUMN = new Set(['ui:col', 'ui:columns']);
+/** The uiSchema keys besides the grid's whose lists hold a field's uiSchemas, never the root */
+const LIST_KEYS = new Set(['items', 'children', 'anyOf', 'oneOf']);
 
 type Status = Exclude<ReportEntry['status'], 'fixed'>;
 
@@ -239,7 +241,8 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
     return holder && keyOf(j, holder.node);
   };
   /** Whether the object a property path sits in may be the Form's root uiSchema, the only one v7 reads `ui:rootFieldId`
-   * and `ui:globalOptions` from: not one under a field's key, nor a grid cell or a tuple's `items` entry in a list
+   * and `ui:globalOptions` from: not one under a field's key, nor a grid cell, a tuple's `items` entry or an
+   * `anyOf`/`oneOf` option's uiSchema in a list
    */
   const mayBeRoot = (path: ASTPath) => mayHoldRoot(outerOf(path));
   const mayHoldRoot = (holder: ASTPath | undefined, depth = 0): boolean => {
@@ -255,18 +258,28 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
       !j.ExportNamedDeclaration.check(holder.parent?.parent?.node) &&
       depth < 4
     ) {
-      return referencesOf(j, holder.get('id') as ASTPath, true).some((ref) =>
-        mayHoldRoot(holderOfValue(ref), depth + 1),
-      );
+      // A key, a label, another declaration's name, a type or a bodiless signature's parameter that shares the name
+      // reads no value
+      const declaresOnly = [j.TSType, j.TSInterfaceBody, j.TSDeclareFunction, j.TSDeclareMethod, j.TSIndexSignature];
+      return referencesOf(j, holder.get('id') as ASTPath, true)
+        .filter(
+          (ref) =>
+            !['key', 'id', 'label'].includes(ref.name) &&
+            declaresOnly.every((type) => j(ref).closest(type).size() === 0),
+        )
+        .some((ref) => mayHoldRoot(holderOfValue(ref), depth + 1));
     }
-    // An object in a list, written there or placed by a variable, is a cell or an `items` entry only where the list is
-    // held under their keys
+    // An object spread into another is held where that one is
+    if (holder && j.SpreadElement.check(outer)) {
+      const into = holderOfValue(holder);
+      return mayHoldRoot(into && j.ObjectExpression.check(into.node) ? holderOfValue(into) : into, depth + 1);
+    }
+    // An object in a list, written there or placed by a variable, is a cell, an `items` entry or an option's uiSchema
+    // only where the list is held under their keys
     if (holder && j.ArrayExpression.check(outer)) {
       const list = holderOfValue(holder);
       const key = j.ObjectProperty.check(list?.node) ? keyOf(j, list.node) : undefined;
-      return key === undefined
-        ? mayHoldRoot(list, depth + 1)
-        : !(key === 'items' || key === 'children' || GRID_KEYS.has(key));
+      return key === undefined ? mayHoldRoot(list, depth + 1) : !(LIST_KEYS.has(key) || GRID_KEYS.has(key));
     }
     return true;
   };
