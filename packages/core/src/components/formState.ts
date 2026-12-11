@@ -1578,9 +1578,8 @@ function givesOtherData<T, S extends StrictRJSFSchema, F extends FormContextType
  * @param current - The state the pass starts from; `undefined` on construction
  * @param inputFormData - The data to derive from
  * @param props - The current props
- * @param [isPassed] - Whether `inputFormData` is a value the parent passed, which the form holds as passed, filled in
- *        with the defaults, as it holds the value a mount passes: the parent owns it, and the form sanitizes only what
- *        it changes itself (#6151)
+ * @param [isPassed=false] - Whether `inputFormData` is a value the parent passed, which the form holds as passed,
+ *        filled in with the defaults: the parent owns it, and the form sanitizes only what it changes itself (#6151)
  * @returns - The new state, sharing every unchanged subtree with `current`
  */
 function deriveDataState<T, S extends StrictRJSFSchema, F extends FormContextType>(
