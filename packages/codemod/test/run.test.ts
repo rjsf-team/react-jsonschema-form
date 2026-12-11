@@ -414,6 +414,44 @@ describe('run()', () => {
       ]);
     });
 
+    it('names no root uiSchema warning on an option’s uiSchema, a spread into a field’s, or a key or type sharing a name', () => {
+      write(
+        'src/App.tsx',
+        [
+          "import Form from '@rjsf/core';",
+          "const optionUi = { 'ui:rootFieldId': 'a' };",
+          'export const one = { anyOf: [optionUi, {}] };',
+          "export const two = { address: { oneOf: [{ 'ui:rootFieldId': 'b' }] } };",
+          "const fieldBase = { 'ui:rootFieldId': 'c' };",
+          "export const three = { address: { ...fieldBase, 'ui:help': 'Street' } };",
+          "const address = { 'ui:rootFieldId': 'd' };",
+          'export const four = { address };',
+          'export interface FormData { address?: string }',
+          'export type AddressUi = typeof address;',
+          'export class C { address = 1; }',
+          'export enum E { address }',
+          'export interface I { m(address: string): void }',
+          'address: { break address; }',
+          "const rootBase = { 'ui:rootFieldId': 'e' };",
+          'export const A = () => <Form uiSchema={{ ...rootBase }} />;',
+          'export function f(address: string): void;',
+          'export function f(value: string) {}',
+          'declare function g(address: string): void;',
+          'export abstract class D { abstract m(address: string): void; [address: string]: unknown }',
+        ].join('\n'),
+      );
+      const { entries } = run({ paths: ['src'], cwd, dry: true });
+      expect(
+        entries.filter(({ slug }) => slug === 'ui-root-field-id-removed').map(({ line, warning }) => [line, warning]),
+      ).toEqual([
+        [2, undefined],
+        [4, undefined],
+        [5, undefined],
+        [7, undefined],
+        [15, ['ui-root-field-id-removed']],
+      ]);
+    });
+
     it('reads the options a `?:` or `&&` may give', () => {
       write(
         'src/App.tsx',
