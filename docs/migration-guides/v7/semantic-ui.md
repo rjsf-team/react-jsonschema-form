@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/semantic-ui
 
-> Every v7 breaking change that applies to a user of `@rjsf/semantic-ui`: the entries for `@rjsf/semantic-ui` and for `*`, `@rjsf/core` and `@rjsf/utils`. 314 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/semantic-ui`: the entries for `@rjsf/semantic-ui` and for `*`, `@rjsf/core` and `@rjsf/utils`. 315 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -7680,7 +7680,7 @@ A `dependencies`/`dependentSchemas` entry, `then`/`else` or chosen `anyOf`/`oneO
 
 #### Change
 
-Before, the value of the branch or chosen option replaced the field's or property's own value for those keywords. Now both apply. The two `allOf` lists are kept beside each other, so the properties both declare render. Their defaults fill where `defaultFormStateBehavior` sets `allOf: 'populateDefaults'`, as other nested `allOf` defaults do. Both `not` schemas and both `dependentRequired` lists apply. Nested dependency declarations written in the same form apply too: two `dependencies` lists combine, and two schemas, `dependentSchemas` entries included, keep these constraints of both.
+Before, the value of the branch or chosen option replaced the field's or property's own value for those keywords. Now both apply. The two `allOf` lists are kept beside each other, so the properties both declare render. Their defaults fill where `defaultFormStateBehavior` sets `allOf: 'populateDefaults'`, as other nested `allOf` defaults do. Both `not` schemas and both `dependentRequired` lists apply. Nested dependency declarations apply too: two `dependencies` lists combine, two schemas, `dependentSchemas` entries included, keep these constraints of both, and a key written as a list on one side and a schema on the other keeps both.
 
 With this schema and the form data `{ "k": "1", "p": {} }`, the form rendered only `p.d`. It now renders `p.c` and `p.d`, and under `allOf: 'populateDefaults'` fills `p.c` with `1`:
 
@@ -7702,7 +7702,7 @@ Update the snapshots, stored values and validation expectations that relied on t
 #### Verify
 
 - The form renders the fields of every `allOf` entry that applies, and fills the defaults your `allOf` defaults behavior selects.
-- Live validation and submission apply the `allOf`, `not` and `dependentRequired` constraints from both the field or property and the branch or chosen option, plus the same-form nested dependency constraints described above.
+- Live validation and submission apply the `allOf`, `not` and `dependentRequired` constraints from both the field or property and the branch or chosen option, plus the nested dependency constraints described above.
 - A multi-select whose items and branch each declare a `not` lists every option both accept.
 - `retrieveSchema()` and `getDefaultFormState()` return the schemas and data your tests expect.
 
@@ -9038,12 +9038,14 @@ Where both the field and the option declare a keyword, the merge works like this
 
 - A bound both declare, such as `maxItems`, `maxLength` or `minimum`, keeps the stricter of the two: an option's `maxItems: 5` beside the field's `maxItems: 3` stops Add at three items, and switching to that option trims the array to three.
 - An option's `true` subschema, such as `items: true`, leaves the field's subschema in place, a tuple included. A field's `false` subschema stays in place of the option's.
-- An option's `items` schema beside the field's tuple applies to each of its positions, and to the items past it where the tuple declares `additionalItems`. A tuple declaring none stays at its length, and so does an option's tuple beside the field's `items` schema.
+- An option's `items` schema beside the field's tuple applies to each of its positions and to the items past it, since it describes every item, and so does the field's `items` schema beside an option's tuple.
 - An `enum` the option declares is its own list as it stands, since its `ui:enumNames` are read by position against it. A value the field's `enum` doesn't list stays, and validation rejects it.
 - Two `required` lists ask for every name either does.
-- A `not`, or a conditional (`if`, `then` and `else` together), that the option declares replaces the field's as a whole.
-- Any other keyword both declare, such as a `format` or a `pattern`, is the option's.
-- A subschema either declares through a `$ref`, such as `items: { "$ref": "#/$defs/short" }`, is left to the field's `allOf` merge, which meets the two once the `$ref` is resolved.
+- A `not` of both is kept, and a conditional (`if`, `then` and `else` together) the option declares holds beside the field's. Two `pattern`s both hold, and a whole-number `multipleOf` is a multiple of both.
+- A `type`, a `const` or a `format` both declare is the option's. An object `default` within a subschema is laid over the field's key by key.
+- A subschema either declares through a `$ref`, such as `items: { "$ref": "#/$defs/short" }`, keeps the `$ref` beside the other's keywords, and the field meets the two once the `$ref` is resolved. Where both declare one, the two are kept as the entries of an `allOf`.
+
+These are the rules a `then`, `else` or `dependencies` schema is met with its field by; see [A keyword in a then or else is met with the field's own](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-keywords-meet-the-fields-own.md).
 
 The field's `title`, `description`, `deprecated` and `default` stay with the field. Its own template labels it whichever option is selected; see [An anyOf or oneOf field is labelled once by its own template](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/any-of-one-of-field-labelled-once-by-its-template.md).
 
@@ -10418,6 +10420,74 @@ No code has to change. Update tests; "before" is what 6.11.0 gives:
 
 - In the nested example, the form mounts with `{ w: { p: { kind: 'obj', note: 'from-option', extra: 'from-root' } } }`, the data the round trip gives.
 - An object property of the option still gets the empty object a switch from another object option gives it: with `meta: { type: 'object', properties: { a: { type: 'string' } } }` in `Obj`, the switch from `None` writes `meta: {}`, as before.
+
+### A keyword in a then or else is met with the field's own
+
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `form`, `utils-api`
+- schema: `enums`, `arrays`, `any-of-one-of`
+- affects: `data`, `experience`
+- related: [then-else-tuple-meets-field-tuple-by-position](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-tuple-meets-field-tuple-by-position.md), [then-else-option-list-merges-with-field-options](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-option-list-merges-with-field-options.md), [branch-redeclaration-keeps-own-constraints](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/branch-redeclaration-keeps-own-constraints.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-keywords-meet-the-fields-own.md
+
+A constraint in a `then`, `else`, `dependencies` schema or merged option replaced the field's own. Now both hold, as in an `allOf`; the branch's annotations, `type`, `enum`, `const` and `format` still win. Move a bound a branch loosens into each branch.
+
+#### Detect
+
+- In your schema: a field declaring a bound, such as `minimum`, `maximum`, `minLength`, `maxLength`, `minItems`, `maxItems`, `multipleOf` or `pattern`, that a `then`, `else` or `dependencies` schema declares again with a looser value, on the field or on a parent object, as `then: { properties: { seats: { maximum: 500 } } }` for a field declaring `maximum: 10`.
+- In your schema: a field declaring a `uniqueItems`, a `contains` or a `propertyNames` that a branch declares again, or a `dependencies` key the field writes as a list of names and the branch as a schema, or the other way round.
+- In your schema: an array field declaring a tuple where a branch declares one `items` schema, or one `items` schema where a branch declares a tuple, or a tuple under `items` where a branch declares `prefixItems`.
+- In your schema: an object with `dependencies` and an `anyOf` or `oneOf` whose matching option declares a tuple for a property that declares its own.
+- In your code or tests: `retrieveSchema()` or `getDefaultFormState()` results for such a field.
+- On the rendered page: such a field keeps the stricter limit, or renders the field's own tuple positions.
+
+#### Change
+
+Before, a keyword the branch declared replaced the one the field declared, so the form rendered and validated live against the branch's alone, though a validator given the schema applies both. Now the two are met keyword by keyword, as two entries of an `allOf` are:
+
+- A bound keeps the stricter value. Two `pattern`s both hold, the branch's in an `allOf`, so an error names the pattern it fails as written. A whole-number `multipleOf` is a multiple of both, which live validation names in its error: `multipleOf: 2` on the field and `multipleOf: 3` in the branch report `must be multiple of 6` live, where a submit reports `must be multiple of 3`. `uniqueItems` holds where either asks for it. A decimal `multipleOf`, or one whose least multiple with the field's is too large to divide by exactly, is the branch's, since such a multiple rejects values a validator's division accepts.
+- A `not`, an `allOf` and the `dependentRequired` lists of both are kept, as they are where [a branch redeclares them](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/branch-redeclaration-keeps-own-constraints.md), and so are those beneath any keyword both declare, such as a `contains`. Two `contains` that differ both hold, the branch's in an `allOf` with its own `minContains` and `maxContains`. A `dependencies` key one writes as a list of names and the other as a schema is met into one schema that requires those names too.
+- One `items` schema is met with each position of the other side's tuple and describes the items past it. A tuple under `items` and one under `prefixItems` are met into one `prefixItems` tuple.
+- A tuple an option merged beside `dependencies` declares is met with the field's own position by position, as [a `then`'s is](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-tuple-meets-field-tuple-by-position.md).
+
+A branch still changes what it is declared to change. Its `title`, `description`, `default`, `examples`, `readOnly` and `writeOnly` win, as do the keywords naming the kind of value or the values outright: its `type`, `enum`, `const` and `format`. An object `default` is laid over the field's key by key, so `default: { x: 1 }` on the field and `default: { y: 2 }` in the branch fill `{ x: 1, y: 2 }`, as before. An object `const` is no longer merged that way: the branch's `const: { y: 2 }` is the whole value, where v6 built `{ x: 1, y: 2 }`, a value neither schema names. A property it adds is rendered where the field's `additionalProperties` is `false`. Its `anyOf` or `oneOf` is [merged with the field's](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-option-list-merges-with-field-options.md) as before.
+
+With this schema and the form data `{ plan: 'pro' }`, `seats` took up to 500 and offered no error at 200, which the validator rejected on submit. It now keeps `maximum: 10`:
+
+```ts
+import { RJSFSchema } from '@rjsf/utils';
+
+const schema: RJSFSchema = {
+  type: 'object',
+  properties: {
+    plan: { type: 'string', enum: ['free', 'pro'] },
+    seats: { type: 'integer', minimum: 1, maximum: 10 },
+  },
+  if: { properties: { plan: { const: 'pro' } }, required: ['plan'] },
+  then: { properties: { seats: { maximum: 500 } } },
+};
+```
+
+To let a branch loosen a keyword, move it off the field and into each branch, which is also what makes the validator accept the value:
+
+```diff
+   properties: {
+     plan: { type: 'string', enum: ['free', 'pro'] },
+-    seats: { type: 'integer', minimum: 1, maximum: 10 },
++    seats: { type: 'integer', minimum: 1 },
+   },
+   if: { properties: { plan: { const: 'pro' } }, required: ['plan'] },
+   then: { properties: { seats: { maximum: 500 } } },
++  else: { properties: { seats: { maximum: 10 } } },
+```
+
+#### Verify
+
+- Under each branch the field shows the limit you expect, and a value the form accepts passes validation on submit.
+- A `transformErrors` that reads `params.multipleOf` of a field both declare a `multipleOf` for gets the multiple of both while live validation runs.
+- A field a branch relabels keeps the branch's `title`, `description` and `default`.
+- An array field whose branch declares one `items` schema keeps its own tuple positions, each with the branch's constraints.
+- `retrieveSchema()` results hold the keywords of both the field and the branch.
 
 ### A then or else list beside a field's own oneOf or anyOf is merged with it
 
