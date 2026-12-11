@@ -1,0 +1,74 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+
+import type { Report, ReportEntry } from '../src/report.ts';
+import { TRANSFORM_NAMES } from '../src/v7/index.ts';
+import { WARNINGS } from '../src/v7/warnings.ts';
+
+const SKILL = join(import.meta.dirname, '../skills/rjsf-v7-upgrade');
+const read = (path: string) => readFileSync(path, 'utf8');
+
+const router = read(join(SKILL, 'SKILL.md'));
+const skillText = [
+  router,
+  ...readdirSync(join(SKILL, 'references')).map((file) => read(join(SKILL, 'references', file))),
+];
+// guide.test.ts checks this list is the guide's entries
+const ENTRIES = JSON.parse(read(join(import.meta.dirname, 'triagedEntries.json'))) as string[];
+const { HEADINGS, USES } = createRequire(import.meta.url)('../../docs/plugins/upgrade-guide/vocabulary.js') as {
+  HEADINGS: { heading: string }[];
+  USES: { id: string }[];
+};
+
+/** Every field of the report, which the compiler keeps complete */
+const REPORT_FIELDS = Object.keys({
+  version: true,
+  dry: true,
+  transforms: true,
+  themes: true,
+  entries: true,
+  runtimeCheck: true,
+  formHints: true,
+  errors: true,
+  slug: true,
+  transform: true,
+  status: true,
+  file: true,
+  line: true,
+  note: true,
+  warning: true,
+} satisfies Record<keyof Report | keyof ReportEntry, true>);
+
+describe('the rjsf-v7-upgrade skill', () => {
+  it('explains every field of the report, and no other', () => {
+    const explained = [...router.matchAll(/^\| `(\w+)` +\|/gm)].map(([, field]) => field);
+    expect(explained.toSorted()).toEqual(REPORT_FIELDS.toSorted());
+  });
+
+  it('passes only options the CLI takes', () => {
+    const options = [...read(join(import.meta.dirname, '../src/cli.ts')).matchAll(/^ {6}(\w+): \{ type:/gm)].map(
+      ([, option]) => option,
+    );
+    const passed = skillText.flatMap((text) =>
+      [...text.matchAll(/--([a-z][a-z-]*)(?![\w-])/g)].map(([, flag]) => flag),
+    );
+    expect(passed.length).toBeGreaterThan(0);
+    expect(passed.filter((flag) => !options.includes(flag))).toEqual([]);
+  });
+
+  it('names only entries, warning IDs and transforms that exist', () => {
+    const known = new Set([...ENTRIES, ...Object.values(WARNINGS).flat(), ...TRANSFORM_NAMES]);
+    const named = skillText.flatMap((text) =>
+      [...text.matchAll(/`([a-z][a-z0-9]*(?:-[a-z0-9]+)+)`/g)].map(([, name]) => name),
+    );
+    expect(named.length).toBeGreaterThan(0);
+    expect(named.filter((name) => !known.has(name))).toEqual([]);
+  });
+
+  it('names a guide section and `uses` value the guide has', () => {
+    const section = /under `## ([^`]+)` in `llms\.txt`/.exec(router)?.[1];
+    expect(HEADINGS.map(({ heading }) => heading)).toContain(section);
+    expect(USES.map(({ id }) => id)).toContain('typescript');
+  });
+});
