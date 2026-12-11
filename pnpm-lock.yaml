@@ -371,6 +371,12 @@ importers:
         specifier: ^17.4.0
         version: 17.4.0(@babel/preset-env@7.29.17(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(supports-color@8.1.1)
     devDependencies:
+      '@rjsf/utils':
+        specifier: workspace:^
+        version: link:../utils
+      '@rjsf/validator-ajv8':
+        specifier: workspace:^
+        version: link:../validator-ajv8
       '@types/jscodeshift':
         specifier: ^17.3.0
         version: 17.3.0

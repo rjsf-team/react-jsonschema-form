@@ -310,7 +310,7 @@ Once a new major lands on `main`, freeze the outgoing major's docs:
    Until the new major's first stable release (e.g. `7.0.0`) is published, also give the frozen version `banner: 'none'`: until then, npm's `latest` tag still installs the frozen major, so its docs are the ones that match.
 3. Check that `pnpm --filter ./packages/docs build` passes and that the version dropdown links the frozen pages.
 
-Until then, a prerelease is published under npm's `next` tag, so the install commands in `packages/docs/docs/00-introduction.mdx` and the package READMEs name each `@rjsf/*` package with `@next`, as does the codemod command in `packages/codemod/skills/rjsf-v7-upgrade/SKILL.md`.
+Until then, a prerelease is published under npm's `next` tag, so the install commands in `packages/docs/docs/00-introduction.mdx` and the package READMEs name each `@rjsf/*` package with `@next`, as do the codemod commands in `packages/codemod/skills/rjsf-v7-upgrade/`.
 When the new major's first stable release is published, remove that `banner: 'none'`, so the frozen docs show Docusaurus's "no longer actively maintained" banner, and drop the `@next` from those install commands.
 
 After that, fix the outgoing major's docs in its `versioned_docs/version-<x.y.z>/` copy, not in `packages/docs/docs`.

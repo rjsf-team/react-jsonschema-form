@@ -87,10 +87,11 @@ Follow `references/runtime-warnings.md`. It turns on v7's migration warnings in 
 
 - Entries whose `uses` lists `typescript`: follow `references/types.md` first, since its fixes change the code the
   others read. Some of them raise no type error, so put each one no error matched with the entries below.
+- Entries tagged with `schema` values: follow `references/schema-audit.md`, which finds the ones the app's schemas
+  meet and reports them. Each one whose `affects` lists `code` also joins the entries below, since its _Detect_ may
+  name code no schema shows.
 - Every other entry: for each one, search for what its _Detect_ names, apply its _Change_ where you find it, and check
-  its _Verify_. An entry whose _Detect_ finds nothing is done. An entry tagged with `schema` values whose `affects`
-  doesn't list `code` is about schemas and data, not code: read the app's schemas against its _Detect_, report the
-  ones it applies to, and change nothing unless the user asks.
+  its _Verify_. An entry whose _Detect_ finds nothing is done.
 
 Run the typecheck after each track, and the tests once at the end.
 
