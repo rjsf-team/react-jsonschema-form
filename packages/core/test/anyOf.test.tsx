@@ -2814,6 +2814,34 @@ describe('anyOf', () => {
     expect(elementOf(node, 'input#root_val')).toHaveValue('');
     expect(onChange.mock.lastCall?.[0].formData).toEqual({ val: undefined });
   });
+
+  it("starts an object whose const no option matches in the first option with the const's values, and submits them (#6140)", async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      required: ['p'],
+      properties: {
+        p: {
+          type: 'object',
+          properties: { k: { type: 'string' } },
+          const: { k: 'a' },
+          anyOf: [
+            { title: 'B', properties: { k: { const: 'b' }, q: { default: 'Q' } } },
+            { title: 'R', properties: { r: { default: 'R' } } },
+          ],
+        },
+      },
+    };
+    const { node, onSubmit } = createFormComponent({ schema });
+
+    expect(getSelectedOptionValue(elementOf(node, 'select#root_p__anyof_select', HTMLSelectElement))).toBe('B');
+    // The object's `k` and option B's `k` both render (see #6019)
+    expect([...node.querySelectorAll<HTMLInputElement>('input#root_p_k')].map((input) => input.value)).toEqual([
+      'a',
+      'a',
+    ]);
+    await submitForm(node, user);
+    expectToHaveBeenCalledWithFormData(onSubmit, { p: { k: 'a' } }, true);
+  });
 });
 
 describe('anyOf with a precompiled validator', () => {
