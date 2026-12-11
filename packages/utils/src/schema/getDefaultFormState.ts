@@ -834,6 +834,12 @@ interface FoldProps<T, S extends StrictRJSFSchema, F extends FormContextType> ex
    * tell whether anything else gives an optional object a value; its children's `const`s still count
    */
   leavesOutObjectConst?: boolean;
+  /** Whether the field lies inside the `anyOf`/`oneOf` option a field shows under a `const`, its own object `const` or
+   * an ancestor's, an option list further in and one merged in beside `dependencies` included: the value that `const`
+   * gives it, `parentConst`, wins there over a `const` of the field's own, as the field's value is the `const`'s
+   * whichever option the form shows. Outside one, the field's own `const` wins
+   */
+  constOverOption?: boolean;
   /** Called where the field may take an object `const` `leavesOutObjectConst` would leave out, so a fold that never
    * calls it computes what one leaving it out would. A child's own fold doesn't call it
    */
@@ -1740,6 +1746,7 @@ function foldChild<T, S extends StrictRJSFSchema, F extends FormContextType>(
     props.nullFills?.isCollapsed,
     props.nullFills?.isAbsent,
     props.leavesOutObjectConst,
+    props.constOverOption,
     props.inheritsDeclared,
     props.ancestorConst,
   ];
@@ -1893,7 +1900,11 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
     props.onObjectConst?.();
   }
   const leavesOutConst = props.leavesOutObjectConst === true && fieldConst.object !== undefined;
-  const constDefault = fieldConst.isDefault && !leavesOutConst;
+  // A value the field's type can't hold is no value of the field, so its own `const` still wins over it
+  const yieldsToParentConst =
+    props.constOverOption === true && parentConst !== undefined && takesValueOf<S>(schema, parentConst);
+  const constDefault = fieldConst.isDefault && !leavesOutConst && !yieldsToParentConst;
+  const yieldsTo = yieldsToParentConst ? parentConst : undefined;
   // The inherited defaults the `const` wins over don't take its place beside a `ui:initialValue` either, so the field's
   // own `default` stands in for it
   if (constDefault) {
@@ -2064,7 +2075,8 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
               ...props,
               uiSchema: optionsUiSchema,
               parentDefaults: defaults,
-              parentConst,
+              parentConst: foldsOptionUnderConst ? givenConst : parentConst,
+              constOverOption: props.constOverOption === true || foldsOptionUnderConst || parentConst !== undefined,
               ancestorConst,
               inheritsDeclared: reachesDefault,
               onHandDown: optionHandDown,
@@ -2105,7 +2117,14 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
           if (optionHoldsNone && shouldMergeDefaultsIntoFormData && rawFormData !== undefined) {
             // A nested value the field's schema rejects falls back to the field's defaults, by the same precedence as
             // where the field has no options
-            const matching = viewFormDataMatching<unknown, S, F>(context, view, rawFormData, ownDefaults());
+            const matching = viewFormDataMatching<unknown, S, F>(
+              context,
+              view,
+              rawFormData,
+              ownDefaults(),
+              true,
+              yieldsTo,
+            );
             return matching === undefined
               ? optionValue
               : mergeDefaultsWithFormData(
@@ -2180,13 +2199,26 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // A tuple built from its items' own defaults hands them only what it inherited, as it folded them with, so what they
   // compute for themselves isn't read as a default an ancestor gave them
   props.onHandDown?.(isTupleBuilt ? inheritedDefaults : defaults, givenConst);
+  // Beside `dependencies` the option is merged into the field rather than folded, so the `const` wins over the option's
+  // own there as it does in a folded one. A `dependencies` entry's option is the user's only where the data merging it
+  // holds a key the `const` doesn't name; where the `const` names it, its value merges the option as the first is merged
+  const childrenYield =
+    yieldsToParentConst ||
+    (givenConst !== undefined &&
+      view.choices.some(
+        ({ dependencies, entry, selected }) =>
+          dependencies && selected !== undefined && (entry === undefined || getByPath(givenConst, entry) !== undefined),
+      ));
   const defaultBasedOnSchemaType = typeDefaults<T, S, F>(
     context,
     view,
-    props,
+    // Only the `const` the option is shown under reaches past a field it gives no value, so a `const` of the field's
+    // own wins over its children's own as it does outside an option (#4381)
+    (props.constOverOption === true) === childrenYield ? props : { ...props, constOverOption: childrenYield },
     defaults,
     foldedType,
-    fieldConst,
+    // An own object `const` the parent's wins over closes the object to the parent's keys, not its own
+    yieldsToParentConst ? { ...fieldConst, object: undefined } : fieldConst,
     givenConst,
     reachesDefault,
     ancestorConst,
@@ -2213,7 +2245,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
       // Object data of a field whose defaults are a whole value or one of another type is the field's value as a whole,
       // so it is kept as it is where the field takes it and its defaults stand otherwise, rather than blended with them
       // key by key
-      const matching = viewFormDataMatching<unknown, S, F>(context, view, rawFormData, defaults);
+      const matching = viewFormDataMatching<unknown, S, F>(context, view, rawFormData, defaults, true, yieldsTo);
       if (matching !== undefined) {
         defaultsWithFormData = matching;
       } else if (foldedType === 'whole') {
@@ -2231,7 +2263,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
       const matching =
         rawFormData === undefined && defaultFormStateBehavior?.constAsDefaults === 'always' && constDefault
           ? constSchema[CONST_KEY]
-          : viewFormDataMatching<unknown, S, F>(context, view, rawFormData, defaults);
+          : viewFormDataMatching<unknown, S, F>(context, view, rawFormData, defaults, true, yieldsTo);
       if (isObject(rawFormData) && matching !== undefined && initialDefaultsGenerated && !mergedAllOf) {
         // Once the form has generated its defaults, the object data of an untyped field is the user's as it stands, as
         // the extra keys of an object field are (#3759), so a nested object they cleared isn't filled in again
@@ -2962,6 +2994,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     inheritsDeclared: reachesDefault,
     parentConst: getByPath(givenConst, key),
     ancestorConst: getByPath(ancestorConst, key),
+    constOverOption: props.constOverOption,
     rawFormData: getByPath(formData, key),
     required: requiredKeys?.includes(key),
     shouldMergeDefaultsIntoFormData,
@@ -3886,6 +3919,7 @@ function arrayDefaults<T, S extends StrictRJSFSchema, F extends FormContextType>
   };
   const itemProps = (idx: number) => ({
     ancestorConst: getByPath(ancestorConst, idx),
+    constOverOption: props.constOverOption,
     required,
     shouldMergeDefaultsIntoFormData,
     initialDefaultsGenerated,
@@ -4912,12 +4946,14 @@ function viewFormDataMatching<T, S extends StrictRJSFSchema, F extends FormConte
   formData: T | undefined,
   defaults?: unknown,
   held = true,
+  yieldsTo?: unknown,
 ): T | T[] | undefined {
   const matched: MatchedSchema<S> = {
     schema: view.schema,
     field: () => fieldOfView<S>(view),
     chains: () => view.chains,
     retrieve: () => mergedSchemaOf<S, F>(context, view),
+    yieldsTo,
   };
   return (held ? heldDataMatching : formDataMatching)<T, S, F>(
     context,
@@ -4956,6 +4992,11 @@ interface MatchedSchema<S extends StrictRJSFSchema> {
   readonly chains: () => readonly Keywords<S>[];
   /** Retrieves the field for the data matched, `retrieveField()` with that data where not given */
   readonly retrieve?: () => S;
+  /** The value the `const` the option the field is in is shown under gives the field where the field's own `const`
+   * yields to it, see `FoldProps.constOverOption`, which replaces data other than the field's own `const` value in its
+   * place under `constAsDefaults: 'always'`
+   */
+  readonly yieldsTo?: unknown;
 }
 
 /** Whether `value` is an object as JSON Schema reads data: a plain object, `null`-prototype ones included, with no
@@ -5051,8 +5092,14 @@ function formDataMatching<T, S extends StrictRJSFSchema, F extends FormContextTy
     validFormData = undefined;
   }
 
-  // Override the formData with the const if the constAsDefaults is set to always
-  const fieldConst = defaultFormStateBehavior?.constAsDefaults === 'always' ? constValueOf<S>(readSchema) : undefined;
+  // Override the formData with the const if the constAsDefaults is set to always. A `const` that yields to the one the
+  // option is shown under overrides it with that one's value where the data is neither, so data both reject isn't
+  // kept, while the value of an option the data picks is
+  const ownConst = defaultFormStateBehavior?.constAsDefaults === 'always' ? constValueOf<S>(readSchema) : undefined;
+  const fieldConst =
+    ownConst === undefined || matched.yieldsTo === undefined || deepEquals(validFormData, ownConst)
+      ? ownConst
+      : matched.yieldsTo;
   if (fieldConst !== undefined) {
     validFormData = fieldConst;
   } else if (isObject(validFormData)) {

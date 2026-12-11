@@ -376,6 +376,302 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
         expect(fill(schema)).toStrictEqual({ p: { q: { a: 1 } } });
         expect(fill(schema, { nestedDefaultsPrecedence: 'ancestorWins' })).toStrictEqual({ p: { q: { a: 1 } } });
       });
+      describe("an object's const in the option it shows that no option matches (#6140)", () => {
+        beforeEach(() => {
+          testValidator.setReturnValues({ isValid: asRealValidator });
+        });
+        afterEach(() => {
+          testValidator.reset?.();
+        });
+        const passes = (schema: RJSFSchema, defaultFormStateBehavior?: DefaultFormStateBehavior) => {
+          const context = { validator: testValidator, defaultFormStateBehavior };
+          const first = getDefaultFormState(context, { schema });
+          const next = getDefaultFormState(context, { schema, formData: first, initialDefaultsGenerated: true });
+          return [first, next];
+        };
+        type Properties = NonNullable<RJSFSchema['properties']>;
+        type ConstValue = Exclude<RJSFSchema['const'], undefined>;
+        const optionsWith = (contradicting: Properties, own: Properties = {}): RJSFSchema => ({
+          type: 'object',
+          properties: { k: { type: 'string' }, ...own },
+          anyOf: [{ properties: { ...contradicting, q: { default: 'Q' } } }, { properties: { r: { default: 'R' } } }],
+        });
+        describe.each<[string, (pConst: ConstValue, p: RJSFSchema) => RJSFSchema]>([
+          [
+            'its own const',
+            (pConst, p) => ({ type: 'object', required: ['p'], properties: { p: { ...p, const: pConst } } }),
+          ],
+          ["an ancestor's const", (pConst, p) => ({ type: 'object', const: { p: pConst }, properties: { p } })],
+        ])('under %s', (_name, placed) => {
+          const n: RJSFSchema = { type: 'object', properties: { x: { type: 'number' } } };
+          const nested: RJSFSchema = { ...n, anyOf: [{ properties: { x: { const: 2 } } }] };
+          it.each<[string, ConstValue, Properties, Properties?]>([
+            ['a key of its own', { k: 'a' }, { k: { const: 'b' } }],
+            [
+              'a nested key',
+              { k: 'a', n: { x: 1 } },
+              { n: { properties: { x: { const: 2 } } } },
+              { n: { type: 'object', properties: { x: { type: 'number' } } } },
+            ],
+            [
+              "a nested object's own const, keys it doesn't name included,",
+              { k: 'a', n: { x: 1, y: 3 } },
+              { n: { const: { x: 2 } } },
+              { n: { type: 'object', properties: { x: { type: 'number' } } } },
+            ],
+            ['an item of a tuple', { k: 'a', t: [1] }, { t: { type: 'array', items: [{ const: 2 }] } }],
+            ['a key under an option list in the shown option', { k: 'a', n: { x: 1 } }, { n: nested }, { n }],
+            [
+              'a key under an option list on the object beside it',
+              { k: 'a', n: { x: 1 } },
+              { k: { const: 'b' } },
+              { n: nested },
+            ],
+          ])(
+            "takes the const's value for %s over the shown option's own const on every pass",
+            (_key, pConst, contra, own) => {
+              expect(passes(placed(pConst, optionsWith(contra, own)))).toStrictEqual([{ p: pConst }, { p: pConst }]);
+            },
+          );
+          it("takes the const's value over a whole-object const of the shown option's own on every pass", () => {
+            const p = placed(
+              { k: 'a' },
+              {
+                type: 'object',
+                properties: { k: { type: 'string' } },
+                anyOf: [{ const: { k: 'b' } }, { properties: { r: { default: 'R' } } }],
+              },
+            );
+            expect(passes(p)).toStrictEqual([{ p: { k: 'a' } }, { p: { k: 'a' } }]);
+          });
+          it("takes the const's value over the shown option's own const on every pass under constAsDefaults: 'always'", () => {
+            const p = placed({ k: 'a' }, optionsWith({ k: { const: 'b' } }));
+            expect(passes(p, { constAsDefaults: 'always' })).toStrictEqual([{ p: { k: 'a' } }, { p: { k: 'a' } }]);
+          });
+          it("takes the const's value over the own const of a select over objects in the shown option on every pass under constAsDefaults: 'always'", () => {
+            const pConst = { k: 'a', n: { x: 1 } };
+            const p = placed(pConst, optionsWith({ n: { enum: [{ x: 1 }, { x: 2 }], const: { x: 2 } } }));
+            expect(passes(p, { constAsDefaults: 'always' })).toStrictEqual([{ p: pConst }, { p: pConst }]);
+          });
+          it.each<[string, Properties, Properties?]>([
+            ["the shown option's own const that agrees with it", { k: { const: 'a' } }],
+            ["the shown option's own const that names another", { k: { const: 'b' } }],
+            ['the own const of a property it declares itself', {}, { k: { type: 'string', const: 'a' } }],
+          ])(
+            "replaces data both reject with the const's value over %s on every pass under constAsDefaults: 'always'",
+            (_const, contra, own) => {
+              const schema = placed({ k: 'a' }, optionsWith(contra, own));
+              const context = {
+                validator: testValidator,
+                defaultFormStateBehavior: { constAsDefaults: 'always' as const },
+              };
+              const formData = { p: { k: 'z' } };
+              expect(
+                [false, true].map((initialDefaultsGenerated) =>
+                  getDefaultFormState(context, { schema, formData, initialDefaultsGenerated }),
+                ),
+              ).toStrictEqual([{ p: { k: 'a' } }, { p: { k: 'a' } }]);
+            },
+          );
+          it.each(['b', 'c'])(
+            "keeps the value %s of an option the data picks over the const's value on every pass under constAsDefaults: 'always'",
+            (k) => {
+              const schema = placed(
+                { k: 'a' },
+                {
+                  type: 'object',
+                  properties: { k: { type: 'string' } },
+                  oneOf: [{ properties: { k: { const: 'b' } } }, { properties: { k: { const: 'c' } } }],
+                },
+              );
+              const context = {
+                validator: testValidator,
+                defaultFormStateBehavior: { constAsDefaults: 'always' as const },
+              };
+              const formData = { p: { k } };
+              expect(
+                [false, true].map((initialDefaultsGenerated) =>
+                  getDefaultFormState(context, { schema, formData, initialDefaultsGenerated }),
+                ),
+              ).toStrictEqual([formData, formData]);
+            },
+          );
+          // Data equal to the field's own const is kept whether or not it picked an option, though the outer const rejects
+          // it; telling a picked option apart is #6158
+          it.each<[string, RJSFSchema, Record<string, unknown>, Record<string, unknown>]>([
+            [
+              'a property the object declares itself',
+              {
+                type: 'object',
+                properties: { k: { type: 'string', const: 'b' } },
+                anyOf: [{ properties: { q: { default: 'Q' } } }, { properties: { r: { default: 'R' } } }],
+              },
+              { k: 'b' },
+              { k: 'b', q: 'Q' },
+            ],
+            [
+              'the first option shown where no option matches',
+              {
+                type: 'object',
+                properties: { k: { type: 'string' } },
+                anyOf: [{ required: ['q'], properties: { k: { const: 'b' } } }, { required: ['r'] }],
+              },
+              { k: 'b' },
+              { k: 'b' },
+            ],
+            [
+              'a property beside an option list in a dependencies entry whose key the const names',
+              {
+                type: 'object',
+                properties: { k: { type: 'string', const: 'b' }, zz: { type: 'string' } },
+                dependencies: { zz: { anyOf: [{ properties: { q: { default: 'Q' } } }] } },
+              },
+              { k: 'b', zz: 'z' },
+              { k: 'b', zz: 'z', q: 'Q' },
+            ],
+          ])(
+            "keeps data equal to the own const of %s over the const's value on every pass under constAsDefaults: 'always'",
+            (_case, p, data, expected) => {
+              const schema = placed({ k: 'a', ...('zz' in data ? { zz: 'z' } : {}) }, p);
+              const context = {
+                validator: testValidator,
+                defaultFormStateBehavior: { constAsDefaults: 'always' as const },
+              };
+              expect(
+                [false, true].map((initialDefaultsGenerated) =>
+                  getDefaultFormState(context, { schema, formData: { p: data }, initialDefaultsGenerated }),
+                ),
+              ).toStrictEqual([{ p: expected }, { p: expected }]);
+            },
+          );
+          it("takes the const's value over the own const of an object in the shown option whose own options hold none of it on every pass under constAsDefaults: 'always'", () => {
+            const n: RJSFSchema = { type: 'object', const: { x: 2 }, anyOf: [{ type: 'string' }, { type: 'number' }] };
+            const [first, next] = passes(placed({ k: 'a', n: { x: 1 } }, optionsWith({ n })), {
+              constAsDefaults: 'always',
+            });
+            expect(next).toStrictEqual(first);
+            expect(next).toHaveProperty(['p', 'n'], { x: 1 });
+          });
+          it.each<[string, Pick<RJSFSchema, 'dependencies'>]>([
+            ['a property list', { dependencies: { zz: ['k'] } }],
+            ['a schema', { dependencies: { zz: { properties: {} } } }],
+          ])(
+            "takes the const's value over the own const of an option merged beside dependencies naming %s on every pass",
+            (_form, dependencies) => {
+              const p = placed({ k: 'a' }, { ...optionsWith({ k: { const: 'b' } }), ...dependencies });
+              expect(passes(p)).toStrictEqual([{ p: { k: 'a' } }, { p: { k: 'a' } }]);
+            },
+          );
+          it("keeps a key's own const over the const's value beside an option list in a dependencies entry, whatever the entry's key holds (#4381)", () => {
+            const schema = placed(
+              { k: 'a' },
+              {
+                type: 'object',
+                properties: { k: { type: 'string', const: 'b' }, zz: { type: 'string' } },
+                dependencies: { zz: { anyOf: [{ properties: { q: { default: 'Q' } } }] } },
+              },
+            );
+            const context = { validator: testValidator };
+            expect(getDefaultFormState(context, { schema })).toStrictEqual({ p: { k: 'b' } });
+            expect(getDefaultFormState(context, { schema, formData: { p: { zz: 'z' } } })).toStrictEqual({
+              p: { k: 'b', zz: 'z', q: 'Q' },
+            });
+          });
+          it("takes the const's value over the own const of an option in a dependencies entry whose key the const names on every pass", () => {
+            const pConst = { k: 'a', zz: 'z' };
+            const p = placed(pConst, {
+              type: 'object',
+              properties: { k: { type: 'string' }, zz: { type: 'string' } },
+              dependencies: { zz: { anyOf: [{ properties: { k: { const: 'b' } } }, { properties: { r: {} } }] } },
+            });
+            expect(passes(p)).toStrictEqual([{ p: pConst }, { p: pConst }]);
+            expect(passes(p, { constAsDefaults: 'always' })).toStrictEqual([{ p: pConst }, { p: pConst }]);
+          });
+          it("takes the const's value over a property's own const beside an option list in a dependencies entry whose key the const names on every pass", () => {
+            const pConst = { k: 'a', zz: 'z' };
+            const p = placed(pConst, {
+              type: 'object',
+              properties: { k: { type: 'string', const: 'b' }, zz: { type: 'string' } },
+              dependencies: { zz: { anyOf: [{ properties: { q: { default: 'Q' } } }] } },
+            });
+            expect(passes(p)).toStrictEqual([{ p: pConst }, { p: pConst }]);
+          });
+        });
+        it.each<[string, ConstValue, RJSFSchema]>([
+          [
+            'an array',
+            [1],
+            { type: 'array', anyOf: [{ items: [{ type: 'number', const: 2 }] }, { items: { type: 'string' } }] },
+          ],
+          ['a string', 'a', { type: 'string', anyOf: [{ const: 'b' }, { maxLength: 3 }] }],
+        ])(
+          "takes an ancestor's const value for %s over its shown option's own const on every pass",
+          (_type, f, schema) => {
+            const root: RJSFSchema = { type: 'object', const: { f }, properties: { f: schema } };
+            expect(passes(root)).toStrictEqual([{ f }, { f }]);
+          },
+        );
+        it("keeps the value of a string's option the data picks over an ancestor's const on every pass under constAsDefaults: 'always'", () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            const: { f: 'a' },
+            properties: { f: { type: 'string', oneOf: [{ const: 'b' }, { const: 'c' }] } },
+          };
+          const context = {
+            validator: testValidator,
+            defaultFormStateBehavior: { constAsDefaults: 'always' as const },
+          };
+          expect(
+            [false, true].map((initialDefaultsGenerated) =>
+              getDefaultFormState(context, { schema, formData: { f: 'c' }, initialDefaultsGenerated }),
+            ),
+          ).toStrictEqual([{ f: 'c' }, { f: 'c' }]);
+        });
+        it("still takes a property's own const over its object's outside an option, as #4381 has it", () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            required: ['p'],
+            properties: { p: { type: 'object', properties: { k: { const: 'b' } }, const: { k: 'a' } } },
+          };
+          expect(passes(schema)).toStrictEqual([{ p: { k: 'b' } }, { p: { k: 'b' } }]);
+        });
+        it("takes the object's const over its own property's once it has options, as its properties render in the option", () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            required: ['p'],
+            properties: {
+              p: {
+                type: 'object',
+                properties: { k: { const: 'b' } },
+                const: { k: 'a' },
+                anyOf: [{ properties: { r: { default: 'R' } } }],
+              },
+            },
+          };
+          expect(passes(schema)).toStrictEqual([{ p: { k: 'a' } }, { p: { k: 'a' } }]);
+        });
+        it("still takes a property's own const over its object's inside the shown option, where the const names neither", () => {
+          const n: RJSFSchema = { type: 'object', const: { x: 2 }, properties: { x: { const: 3 } } };
+          const schema: RJSFSchema = {
+            type: 'object',
+            const: { p: { k: 'a' } },
+            properties: {
+              p: { type: 'object', properties: { k: { type: 'string' } }, anyOf: [{ properties: { n } }] },
+            },
+          };
+          expect(
+            getDefaultFormState({ validator: testValidator }, { schema, formData: { p: { k: 'a', n: {} } } }),
+          ).toStrictEqual({ p: { k: 'a', n: { x: 3 } } });
+        });
+        it("still takes the shown option's own const over an ancestor's value the field's type can't hold", () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            const: { f: 5 },
+            properties: { f: { type: 'string', anyOf: [{ const: 'b' }, { maxLength: 3 }] } },
+          };
+          expect(passes(schema)).toStrictEqual([{ f: 'b' }, { f: 'b' }]);
+        });
+      });
       it("hands out the arrays an ancestor's const gives a field with a default of its own as copies", () => {
         const items = [1, 2];
         const withDefault: RJSFSchema = { type: 'object', default: { b: 1 }, properties: { a: {}, b: {} } };

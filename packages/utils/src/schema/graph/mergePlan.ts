@@ -189,6 +189,8 @@ export interface OptionChoice {
    * the `DEPENDENT_SCHEMA_KEYWORDS` offering an `anyOf` or a `oneOf` no option of which declares its key: the cases
    * `retrieveSchema()` merges an option */
   readonly dependencies: boolean;
+  /** The key of the entry offering the list where it is a `dependencies` entry's, which only data holding that key merges */
+  readonly entry?: string;
   /** The `discriminator.propertyName` of the node holding the options */
   readonly discriminator?: string;
   readonly selected?: number;
@@ -2352,8 +2354,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     oneOfList: Provider<S> | undefined,
     key: string,
   ): Part<S> {
-    const anyOf = this.chooseOption(ANY_OF_KEY, anyOfList, true);
-    const oneOf = this.chooseOption(ONE_OF_KEY, oneOfList, true);
+    const anyOf = this.chooseOption(ANY_OF_KEY, anyOfList, true, key);
+    const oneOf = this.chooseOption(ONE_OF_KEY, oneOfList, true, key);
     // The first option stands in where the data matches none, so an option closes the field only where the data holds
     // it, and the data can switch to another option, so only where every other option closes it too, leaving the keys
     // they declare. A `false` option, which no data switches to, closes it, and one beside an `additionalProperties`,
@@ -2447,6 +2449,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     keyword: 'anyOf' | 'oneOf',
     provider: Provider<S> | undefined,
     dependencies: boolean,
+    entry?: string,
   ): { option: Part<S>; id: NodeId } | undefined {
     if (provider === undefined || !Array.isArray(provider.node.raw[keyword])) {
       return undefined;
@@ -2460,6 +2463,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       options,
       list: Reflect.get(provider.node.raw, keyword),
       dependencies,
+      entry,
       discriminator: typeof propertyName === 'string' ? propertyName : undefined,
     };
     const selectOption = dependencies || !this.policy.dependencyOptionsOnly ? this.policy.selectOption : undefined;
