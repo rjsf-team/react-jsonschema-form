@@ -2842,6 +2842,35 @@ describe('anyOf', () => {
     await submitForm(node, user);
     expectToHaveBeenCalledWithFormData(onSubmit, { p: { k: 'a' } }, true);
   });
+
+  it.each<[string, RJSFSchema]>(
+    (() => {
+      const p: RJSFSchema = {
+        type: 'object',
+        properties: { k: { type: 'string' } },
+        anyOf: [
+          { title: 'B', properties: { k: { const: 'b' }, q: { default: 'Q' } } },
+          { title: 'R', properties: { r: { default: 'R' } } },
+        ],
+      };
+      return [
+        ['its own', { type: 'object', properties: { p: { ...p, const: { k: 'a' } } } }],
+        ["an ancestor's", { type: 'object', const: { p: { k: 'a' } }, properties: { p } }],
+      ];
+    })(),
+  )(
+    "keeps the const's value for an option's own const across a switch away and back under %s object const (#6140, #6144)",
+    async (_whose, schema) => {
+      const { node, onChange } = createFormComponent({ schema });
+      const select = elementOf(node, 'select#root_p__anyof_select', HTMLSelectElement);
+
+      await user.selectOptions(select, 'R');
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ p: { k: 'a', r: 'R' } });
+
+      await user.selectOptions(select, 'B');
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ p: { k: 'a', q: 'Q' } });
+    },
+  );
 });
 
 describe('anyOf with a precompiled validator', () => {
