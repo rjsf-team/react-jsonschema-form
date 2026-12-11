@@ -1821,12 +1821,13 @@ describe('option selection as form state', () => {
 
       expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
       expect(node.querySelector('#root_x')).not.toBeInTheDocument();
-      expect(onChange.mock.lastCall?.[0].formData).toEqual({ kind: 'b1' });
+      // `x` is what rules A out: without it `{ kind: 'b1' }` matches both options and fails the oneOf (#6096)
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ x: 'abc', kind: 'b1' });
 
       await user.type(elementOf(node, '#root_y'), 'y');
 
       expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
-      expect(onChange.mock.lastCall?.[0].formData).toEqual({ kind: 'b1', y: 'y' });
+      expect(onChange.mock.lastCall?.[0].formData).toEqual({ x: 'abc', kind: 'b1', y: 'y' });
     });
 
     // A's `not` holds of any object without `kind`, so it rejects `{}` and its other data too; it rejects `kind` alone

@@ -50,7 +50,7 @@ import nodeOfSchema from './graph/nodeOfSchema.ts';
 import type { NodeId, ObjectNode, SchemaGraph } from './graph/parseSchemaGraph.ts';
 import { provenanceOf } from './graph/provenance.ts';
 import { schemaFrom } from './graph/schemaFrom.ts';
-import { declaresNoKey, declaresUnconditionally, scopeOf } from './graph/validationTargets.ts';
+import { declaresNoKey, declaresUnconditionally, scopeOf, targetOf } from './graph/validationTargets.ts';
 import retrieveSchema, {
   expandRefCycle,
   getValidationTarget,
@@ -500,7 +500,7 @@ export default function omitExtraData<
     }
     // The option's field renders from a copy of the object holding what its branches add, so the keys it declares
     // are the object's and the option's
-    const kept = option
+    const keptByFields = option
       ? keptByEither(
           ownKept,
           keep(getRenderedOptionSchema<S>(retrieved, option), data, place, shownAbove, false, {
@@ -511,10 +511,64 @@ export default function omitExtraData<
           }),
         )
       : ownKept;
+    const kept = keptMeetingOneOf(field, data, keptByFields);
     if (dropsEmpty && isObject(kept)) {
       requiredOfKept.set(kept, [...(own.required ?? []), ...(option?.required ?? [])]);
     }
     return kept;
+  }
+
+  /** Returns `kept`, what the fields of the object of `field` keep of `data`, with keys of `data` it dropped put back
+   * where `data` meets each `oneOf` the object applies whatever the data and `kept` doesn't: a key one option rejects can
+   * be what keeps the data from matching it, and dropping it leaves the data matching two options (#6096). A dropped key
+   * is put back only where it narrows the options the data matches, so a key no option needs is still dropped; where no
+   * key does that alone, every dropped key is. Each option is checked as the subschema of the root it is, as option
+   * matching checks it, so a precompiled validator holds a function for it
+   */
+  function keptMeetingOneOf(field: S, data: GenericObjectType, kept: unknown): unknown {
+    /* v8 ignore next -- the fields of an object keep an object of its data, which `keptByEither()` types as unknown */
+    if (!isObject(kept)) {
+      return kept;
+    }
+    const dropped = Object.keys(data).filter((key) => !Object.hasOwn(kept, key) && data[key] !== undefined);
+    if (dropped.length === 0) {
+      return kept;
+    }
+    const { graph, node } = nodeOfSchema<S>(field, rootSchema);
+    const lists = scopeOf<S>(graph, node, 'unconditional').flatMap(({ id, raw }) =>
+      Array.isArray(raw.oneOf)
+        ? [graph.subschemas(id, ONE_OF_KEY).map(([, option]) => targetOf<S>(graph, option))]
+        : [],
+    );
+    // How far `value` is from matching exactly one option of each list
+    const missBy = (value: unknown) =>
+      lists.reduce(
+        (sum, list) =>
+          sum + Math.abs(list.filter((option) => context.validator.isValid(option, value, graph.rawRoot)).length - 1),
+        0,
+      );
+    let miss = missBy(kept);
+    if (miss === 0 || missBy(data) !== 0) {
+      return kept;
+    }
+    let restored: GenericObjectType = kept;
+    for (const key of dropped) {
+      const candidate = { ...restored };
+      setOwn(candidate, key, data[key]);
+      const candidateMiss = missBy(candidate);
+      if (candidateMiss < miss) {
+        restored = candidate;
+        miss = candidateMiss;
+        if (miss === 0) {
+          return restored;
+        }
+      }
+    }
+    const all: GenericObjectType = { ...kept };
+    for (const key of dropped) {
+      setOwn(all, key, data[key]);
+    }
+    return all;
   }
 
   /** Keeps what the field of the option `option`, which `field`, retrieved as `retrieved`, shows in place of a field of

@@ -160,7 +160,10 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
     ])('omitExtraData() keeps the option a field shows for the data, under a %s validator', (_, validator) => {
       const schemaUtils = createSchemaUtils({ validator }, schema);
       expect(schemaUtils.getClosestMatchingOption(formData, options)).toBe(1);
-      expect(schemaUtils.omitExtraData(schema, formData)).toEqual({ a: 'x' });
+      // `z` stays, since `{ a: 'x' }` alone matches both options and fails the `oneOf` the data meets (#6096)
+      const omitted = schemaUtils.omitExtraData(schema, formData);
+      expect(omitted).toEqual({ a: 'x', z: 1 });
+      expect(validator.isValid(schema, omitted, schema)).toBe(true);
     });
   });
 

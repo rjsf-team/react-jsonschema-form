@@ -1867,6 +1867,23 @@ describe('omitExtraData on submit', () => {
       );
     },
   );
+
+  it('submits loaded data whose extra key keeps it off a oneOf option, as loaded (#6096)', async () => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { a: { type: 'string' } },
+        oneOf: [{ properties: { a: {} }, required: ['a'], additionalProperties: false }, {}],
+      },
+      initialFormData: { a: 'x', z: 1 },
+      omitExtraData: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { a: 'x', z: 1 } }), expect.anything());
+  });
 });
 
 describe('omitExtraData prunes empty optional objects', () => {
