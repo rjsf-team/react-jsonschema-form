@@ -4993,7 +4993,8 @@ interface MatchedSchema<S extends StrictRJSFSchema> {
   /** Retrieves the field for the data matched, `retrieveField()` with that data where not given */
   readonly retrieve?: () => S;
   /** The value the `const` the option the field is in is shown under gives the field where the field's own `const`
-   * yields to it, see `FoldProps.constOverOption`, which replaces the data in its place under `constAsDefaults: 'always'`
+   * yields to it, see `FoldProps.constOverOption`, which replaces data other than the field's own `const` value in its
+   * place under `constAsDefaults: 'always'`
    */
   readonly yieldsTo?: unknown;
 }
@@ -5092,9 +5093,13 @@ function formDataMatching<T, S extends StrictRJSFSchema, F extends FormContextTy
   }
 
   // Override the formData with the const if the constAsDefaults is set to always. A `const` that yields to the one the
-  // option is shown under overrides it with that one's value, so data both reject isn't kept
+  // option is shown under overrides it with that one's value where the data is neither, so data both reject isn't
+  // kept, while the value of an option the data picks is
   const ownConst = defaultFormStateBehavior?.constAsDefaults === 'always' ? constValueOf<S>(readSchema) : undefined;
-  const fieldConst = ownConst === undefined || matched.yieldsTo === undefined ? ownConst : matched.yieldsTo;
+  const fieldConst =
+    ownConst === undefined || matched.yieldsTo === undefined || deepEquals(validFormData, ownConst)
+      ? ownConst
+      : matched.yieldsTo;
   if (fieldConst !== undefined) {
     validFormData = fieldConst;
   } else if (isObject(validFormData)) {
