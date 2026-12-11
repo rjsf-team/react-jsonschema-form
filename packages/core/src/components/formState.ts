@@ -1578,17 +1578,21 @@ function givesOtherData<T, S extends StrictRJSFSchema, F extends FormContextType
  * @param current - The state the pass starts from; `undefined` on construction
  * @param inputFormData - The data to derive from
  * @param props - The current props
+ * @param [isPassed] - Whether `inputFormData` is a value the parent passed, which the form holds as passed, filled in
+ *        with the defaults, as it holds the value a mount passes: the parent owns it, and the form sanitizes only what
+ *        it changes itself (#6151)
  * @returns - The new state, sharing every unchanged subtree with `current`
  */
 function deriveDataState<T, S extends StrictRJSFSchema, F extends FormContextType>(
   current: FormState<T, S, F> | undefined,
   inputFormData: T | undefined,
   props: FormProps<T, S, F>,
+  isPassed = false,
 ): FormState<T, S, F> {
-  // A schema change sanitizes the data for the new schema's tree, as an edit does for the tree it leads to, and judges
-  // only the clears of a disabled or read-only form, as an edit there does
+  // A schema change sanitizes the data the form holds for the new schema's tree, as an edit does for the tree it leads
+  // to, and judges only the clears of a disabled or read-only form, as an edit there does
   const options: DeriveDataOptions = {
-    isSanitized: true,
+    isSanitized: !isPassed,
     clearedPaths: current?.clearedPaths,
     judgesOnlyClears: props.disabled || props.readonly,
     keepsClears: fillsOverClears(props),
@@ -2248,7 +2252,7 @@ export function deriveState<T, S extends StrictRJSFSchema, F extends FormContext
   // record that loaded, a Cancel put back or a field the parent filled in, which the form is not dirty against: the
   // baseline follows the parent where its value changed the data, so an edit it stored before stays dirty elsewhere
   // Passed data is live-validated, as v6 validated any `formData` passed, even after a mount that passed none
-  const next = deriveDataState({ ...state, isDataPassed: true }, passed, props);
+  const next = deriveDataState({ ...state, isDataPassed: true }, passed, props, true);
   const baseline =
     isEdited || Object.is(next.baseline, next.formData)
       ? next.baseline

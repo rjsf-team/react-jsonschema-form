@@ -2254,3 +2254,61 @@ describe('a form controlled through formData', () => {
     });
   });
 });
+
+describe('a value the parent passes is held as passed (#6151)', () => {
+  interface Kinded {
+    kind?: string;
+    name?: string;
+    onlyForA?: string;
+  }
+  const branched: RJSFSchema = {
+    type: 'object',
+    properties: { kind: { title: 'Kind', enum: ['A', 'B'] }, name: { type: 'string', title: 'Name' } },
+    allOf: [
+      {
+        if: { properties: { kind: { const: 'A' } } },
+        then: { properties: { onlyForA: { type: 'string', title: 'Only A' } } },
+      },
+    ],
+  };
+
+  it('keeps the key of the branch a passed value switches away from, through the edits after it', async () => {
+    const reported: Kinded[] = [];
+    render(
+      <Parent<Kinded>
+        schema={branched}
+        initial={{ kind: 'A', onlyForA: 'v' }}
+        reported={reported}
+        change={(held) => ({ ...held, kind: 'B' })}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'change' }));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'x');
+
+    expect(reported.at(-1)).toEqual({ kind: 'B', name: 'x', onlyForA: 'v' });
+  });
+
+  it('holds a value passed with a new schema in the same render as passed', () => {
+    const ref = createFormRef<Record<string, unknown>>();
+    const wide: RJSFSchema = { type: 'object', properties: { color: { enum: ['a', 'b'] } } };
+    const narrow: RJSFSchema = { type: 'object', properties: { color: { enum: ['a'] } } };
+    const { rerender } = render(<Form ref={ref} schema={wide} validator={validator} formData={{ color: 'a' }} />);
+
+    rerender(<Form ref={ref} schema={narrow} validator={validator} formData={{ color: 'b' }} />);
+
+    expect(handleOf(ref).getFormData()).toEqual({ color: 'b' });
+  });
+
+  it('still sanitizes the data it holds when the schema changes under the value passed before', () => {
+    const ref = createFormRef<Record<string, unknown>>();
+    const wide: RJSFSchema = { type: 'object', properties: { color: { enum: ['a', 'b'] } } };
+    const narrow: RJSFSchema = { type: 'object', properties: { color: { enum: ['a'] } } };
+    const passed = { color: 'b' };
+    const { rerender } = render(<Form ref={ref} schema={wide} validator={validator} formData={passed} />);
+
+    rerender(<Form ref={ref} schema={narrow} validator={validator} formData={passed} />);
+
+    expect(handleOf(ref).getFormData()).toEqual({ color: 'a' });
+  });
+});
