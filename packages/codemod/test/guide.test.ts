@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { themeFromPackages } from '../src/theme.ts';
+import { cssClasses } from '../src/v7/cssClasses.ts';
 import { FLAG_SLUGS } from '../src/v7/flag.ts';
 import { TRANSFORM_NAMES, TRANSFORMS, transformSource } from '../src/v7/index.ts';
 import { packageJson } from '../src/v7/packageJson.ts';
@@ -30,7 +31,7 @@ const ENTRIES = readdirSync(GUIDE)
   .map((name) => name.slice(0, -'.md'.length));
 
 /** Transforms an entry's `codemod` key may name before they are built; each leaves the list when it lands */
-const PLANNED = new Set(['css-classes']);
+const PLANNED = new Set<string>();
 
 /** The transform each entry's `codemod` frontmatter key names, for the entries that have one */
 const CODEMOD = new Map(
@@ -50,6 +51,9 @@ interface Block {
   before: string;
   after: string;
 }
+
+/** The transforms tested against the guide's marked blocks, with `css-classes`, which reads a stylesheet and not source */
+const TESTED = [...TRANSFORMS, cssClasses];
 
 const blocks: Block[] = readdirSync(GUIDE)
   .filter((name) => name.endsWith('.md'))
@@ -110,7 +114,7 @@ describe('the upgrade guide’s diff blocks', () => {
 
   it('gives an entry a transform is tested against, or that has a marked block, a `codemod` key', () => {
     expect(
-      TRANSFORMS.flatMap(({ name, guideFixtures }) =>
+      TESTED.flatMap(({ name, guideFixtures }) =>
         guideFixtures.filter((slug) => CODEMOD.get(slug) !== name).map((slug) => `${slug}: ${name}`),
       ),
     ).toEqual([]);
@@ -124,6 +128,7 @@ describe('the upgrade guide’s diff blocks', () => {
   it.each([
     ['flag', FLAG_SLUGS],
     [packageJson.name, packageJson.slugs],
+    [cssClasses.name, cssClasses.guideFixtures],
   ])('has %s report exactly the entries keyed to it', (transform, slugs) => {
     expect(new Set(slugs)).toEqual(
       new Set([...CODEMOD].filter(([, name]) => name === transform).map(([slug]) => slug)),
@@ -138,7 +143,7 @@ describe('the upgrade guide’s diff blocks', () => {
   });
 
   it('checks every marked block, or lists its entry as pending', () => {
-    const listed = new Set(TRANSFORMS.flatMap(({ guideFixtures }) => guideFixtures));
+    const listed = new Set(TESTED.flatMap(({ guideFixtures }) => guideFixtures));
     const marked = new Set(blocks.filter(({ meta }) => meta === 'codemod').map(({ slug }) => slug));
     expect([...marked].filter((slug) => !listed.has(slug) && !PENDING.has(slug))).toEqual([]);
     // A pending entry a transform now lists, or whose mark was taken off, leaves the list
@@ -146,25 +151,27 @@ describe('the upgrade guide’s diff blocks', () => {
   });
 
   // `flag` only reports, so it has no blocks to be tested against
-  describe.each(TRANSFORMS.filter(({ guideFixtures }) => guideFixtures.length > 0))(
-    '$name',
-    ({ name, guideFixtures }) => {
-      describe.each(guideFixtures)('%s', (slug) => {
-        const marked = blocks.filter((block) => block.slug === slug && block.meta === 'codemod');
+  describe.each(TESTED.filter(({ guideFixtures }) => guideFixtures.length > 0))('$name', ({ name, guideFixtures }) => {
+    describe.each(guideFixtures)('%s', (slug) => {
+      const marked = blocks.filter((block) => block.slug === slug && block.meta === 'codemod');
 
-        it('has a marked block', () => {
-          expect(marked).not.toHaveLength(0);
-        });
-
-        it.each(marked.map((block, index) => [index + 1, withImpliedImports(block)] as const))(
-          'block %i: the `-` side becomes the `+` side, which comes back unchanged',
-          (_, { theme, before, after }) => {
-            const options = { file: `${slug}.tsx`, only: [name], theme };
-            expect(transformSource(before, options).output).toBe(after);
-            expect(transformSource(after, options).output).toBe(after);
-          },
-        );
+      it('has a marked block', () => {
+        expect(marked).not.toHaveLength(0);
       });
-    },
-  );
+
+      const isStylesheet = name === cssClasses.name;
+      it.each(marked.map((block, index) => [index + 1, isStylesheet ? block : withImpliedImports(block)] as const))(
+        'block %i: the `-` side becomes the `+` side, which comes back unchanged',
+        (_, { theme, before, after }) => {
+          // A stylesheet block stops at its rule's `{`, which postcss can't parse alone, so it is closed and opened again
+          const transform = (source: string) =>
+            isStylesheet
+              ? cssClasses.run(`${source}}`, `${slug}.css`, theme).output.slice(0, -1)
+              : transformSource(source, { file: `${slug}.tsx`, only: [name], theme }).output;
+          expect(transform(before)).toBe(after);
+          expect(transform(after)).toBe(after);
+        },
+      );
+    });
+  });
 });
