@@ -144,7 +144,7 @@ describe('imports', () => {
       ]);
       expect(
         notes(
-          "import getWidget from '@rjsf/utils/lib/getWidget';\nexport { getDefaultRegistry } from '@rjsf/core/lib/getDefaultRegistry';",
+          "export { getWidget } from '@rjsf/utils/lib/getWidget';\nexport { getDefaultRegistry } from '@rjsf/core/lib/getDefaultRegistry';",
         ),
       ).toEqual([
         expect.stringMatching(
@@ -152,9 +152,12 @@ describe('imports', () => {
         ),
         expect.stringMatching(/^`getDefaultRegistry` has no v7 export: see the `get-default-registry-removed` entry/),
       ]);
-      expect(notes("import type { Experimental_CustomMergeAllOf } from '@rjsf/utils/lib/types';")).toEqual([
+      expect(notes("import { toPathSchema, useDeepCompareMemo } from '@rjsf/utils/lib/schema';")).toEqual([
+        expect.stringMatching(/^`toPathSchema`, `useDeepCompareMemo` has no v7 export/),
+      ]);
+      expect(notes("import { useDeepCompareMemo } from '@rjsf/utils/lib/useDeepCompareMemo';")).toEqual([
         expect.stringMatching(
-          /^`Experimental_CustomMergeAllOf` has no v7 export: see the `experimental-prefix-dropped` entry/,
+          /^`useDeepCompareMemo` has no v7 export: see the `tofieldpathid-and-usedeepcomparememo-removed`/,
         ),
       ]);
     });
@@ -165,21 +168,38 @@ describe('imports', () => {
       expect(
         notes(
           [
-            "import { DEFINITIONS_KEY } from '@rjsf/utils/lib/constants';",
+            "import { NAME_KEY } from '@rjsf/utils/lib/constants';",
             "import shouldRender from '@rjsf/utils/lib/shouldRender';",
             "import type { FormState } from '@rjsf/core/lib/components/Form';",
             "export * as T from '@rjsf/utils/lib/types';",
           ].join('\n'),
         ),
       ).toEqual([
-        expect.stringMatching(
-          /^`DEFINITIONS_KEY` has no v7 export: see the `utils-exports-only-what-rjsf-packages-use`/,
-        ),
+        expect.stringMatching(/^`NAME_KEY` has no v7 export: see the `utils-exports-only-what-rjsf-packages-use`/),
         expect.stringMatching(
           /^`shouldRender` has no v7 export: see the `experimental-component-update-strategy-removed`/,
         ),
         expect.stringMatching(/^`FormState` has no v7 export: see the `form-ref-is-a-formref-handle`/),
         expect.stringMatching(/^a namespace re-export has no v7 export to re-export instead/),
+      ]);
+    });
+
+    it('imports a name renames rewrites from the package root, for renames to read', () => {
+      expect(
+        fix(
+          "import { IF_KEY, getWidget as gw } from '@rjsf/utils/lib/constants';\nimport getDefaultRegistry from '@rjsf/core/lib/getDefaultRegistry';\n",
+        ),
+      ).toEqual({
+        output:
+          "import { getWidget as gw, IF_KEY } from '@rjsf/utils';\nimport { getDefaultRegistry } from '@rjsf/core';\n",
+        entries: ['fixed deep-imports-removed', 'fixed deep-imports-removed'],
+      });
+      const all = transformSource("import { IF_KEY } from '@rjsf/utils/lib/constants';\nconst k = IF_KEY;\n", {
+        file: 'App.tsx',
+      });
+      expect(all.output).toBe("const IF_KEY = 'if';\nexport {};\nconst k = IF_KEY;\n");
+      expect(fix("import { IF_KEY, Unknown } from '@rjsf/utils/lib/constants';\n").entries).toEqual([
+        'flagged deep-imports-removed',
       ]);
     });
 

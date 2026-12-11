@@ -58,7 +58,8 @@ const ID_HELPERS = new Set([
   'optionalControlsId',
 ]);
 
-const REMOVED_EXPORTS = new Set(['toFieldPathId', 'FieldPathId', 'useDeepCompareMemo']);
+export const REMOVED_EXPORTS = new Set(['toFieldPathId', 'FieldPathId', 'useDeepCompareMemo']);
+export const REMOVED_SLUG = 'tofieldpathid-and-usedeepcomparememo-removed';
 
 /** Assignments that may store their right side in their target */
 const STORES = new Set(['=', '??=', '||=', '&&=']);
@@ -1083,7 +1084,7 @@ export const fieldPath: Transform = {
     root.find(j.ImportSpecifier).forEach(({ node }) => {
       if (REMOVED_EXPORTS.has(utils.get(nameOf(node.local) ?? '') ?? '')) {
         const note = `\`${nameOf(node.imported) ?? ''}\` is removed; see the entry for what replaces it`;
-        report({ slug: 'tofieldpathid-and-usedeepcomparememo-removed', status: 'flagged', node, note });
+        report({ slug: REMOVED_SLUG, status: 'flagged', node, note });
       }
     });
 

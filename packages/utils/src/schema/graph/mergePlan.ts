@@ -32,15 +32,15 @@ import guessType from '../../guessType.ts';
 import isObject, { isSchemaObject } from '../../isObject.ts';
 import isPlainObject from '../../isPlainObject.ts';
 import logOnce from '../../logOnce.ts';
-import mergeSchemas from '../../mergeSchemas.ts';
 import { getByPath } from '../../pathUtils.ts';
 import setOwn from '../../setOwn.ts';
 import type { CustomMergeAllOf, FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../../types.ts';
-import { alignTuples } from '../getItemSchema.ts';
 import { DEPENDENCY_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS } from '../schemaKeywords.ts';
 import shallowAllOfMerge, {
+  mergeBranchPair,
   ANNOTATION_KEYS,
   closeOver,
+  isRefPair,
   mergedPair,
   mergeOptionLists,
   markedAs,
@@ -189,6 +189,8 @@ export interface OptionChoice {
    * the `DEPENDENT_SCHEMA_KEYWORDS` offering an `anyOf` or a `oneOf` no option of which declares its key: the cases
    * `retrieveSchema()` merges an option */
   readonly dependencies: boolean;
+  /** The key of the entry offering the list where it is a `dependencies` entry's, which only data holding that key merges */
+  readonly entry?: string;
   /** The `discriminator.propertyName` of the node holding the options */
   readonly discriminator?: string;
   readonly selected?: number;
@@ -717,72 +719,6 @@ function scopedPart<S extends StrictRJSFSchema>(part: Part<S>, step: string): Pa
   return { ...part, chains: part.chains.map((chain) => scopedChain(chain, step)) };
 }
 
-const union = (first: unknown[], second: unknown[]) => [...new Set([...first, ...second])];
-
-/** Sets on `merged`, the `mergeSchemas()` of `branch` over `own`, what both constrain, there and in each subschema
- * both declare of a property, a pattern, the extra keys, the items or a dependency's key, at any depth: the two
- * describe one value, which has to hold the keys both require, where `mergeSchemas()` joins the two lists only for a
- * schema it reads as an object's, since it also merges values that are no schemas. It builds anew every object both
- * hold, so those are set on in place. `mergeSchemas()` replaces arrays and merges two `not`s key by key into one that
- * rejects only what both reject, so the overlapping `required`, `allOf`, `not` and `dependentRequired` constraints are
- * conjoined instead. The branch's `allOf` entries go first, since an `allOf` merge keeps the first entry's annotations
- * and a branch's annotations win
- */
-function joinSchemaConstraints(own: unknown, branch: unknown, merged: unknown): void {
-  if (!isObject(own) || !isObject(branch) || !isObject(merged)) {
-    return;
-  }
-  if (Array.isArray(own.required) && Array.isArray(branch.required)) {
-    Reflect.set(merged, 'required', union(own.required, branch.required));
-  }
-  const [ownEntries, branchEntries] = [own[ALL_OF_KEY], branch[ALL_OF_KEY]];
-  if (Array.isArray(ownEntries) && Array.isArray(branchEntries)) {
-    Reflect.set(merged, ALL_OF_KEY, [
-      ...branchEntries,
-      ...ownEntries.filter((ownEntry) => !branchEntries.some((entry) => deepEquals(ownEntry, entry))),
-    ]);
-  }
-  const [ownNot, branchNot] = [own[NOT_KEY], branch[NOT_KEY]];
-  if (isObject(ownNot) || typeof ownNot === 'boolean') {
-    if ((isObject(branchNot) || typeof branchNot === 'boolean') && !deepEquals(ownNot, branchNot)) {
-      Reflect.set(merged, NOT_KEY, { anyOf: [ownNot, branchNot] });
-    } else if (branchNot === undefined) {
-      Reflect.set(merged, NOT_KEY, ownNot);
-    }
-  }
-  for (const keyword of [
-    DEPENDENT_REQUIRED_KEY,
-    PROPERTIES_KEY,
-    PATTERN_PROPERTIES_KEY,
-    ...DEPENDENT_SCHEMA_KEYWORDS,
-  ]) {
-    const [holders, others] = [own, branch].map((schema) => schema[keyword]);
-    if (isObject(holders) && isObject(others)) {
-      const mergedHolders = merged[keyword] as Record<string, unknown>;
-      for (const key of Object.keys(others).filter((name) => Object.hasOwn(holders, name))) {
-        if (
-          (keyword === DEPENDENT_REQUIRED_KEY || keyword === DEPENDENCIES_KEY) &&
-          Array.isArray(holders[key]) &&
-          Array.isArray(others[key])
-        ) {
-          Reflect.set(mergedHolders, key, union(holders[key], others[key]));
-        } else if (keyword !== DEPENDENT_REQUIRED_KEY) {
-          joinSchemaConstraints(holders[key], others[key], mergedHolders[key]);
-        }
-      }
-    }
-  }
-  for (const keyword of [
-    ADDITIONAL_PROPERTIES_KEY,
-    UNEVALUATED_PROPERTIES_KEY,
-    ITEMS_KEY,
-    ADDITIONAL_ITEMS_KEY,
-    UNEVALUATED_ITEMS_KEY,
-  ]) {
-    joinSchemaConstraints(own[keyword], branch[keyword], merged[keyword]);
-  }
-}
-
 /** Sets on `merged`, the merge of `others` into `own`, the schema `own`'s `additionalProperties` gives each property
  * or pattern `merged` holds as `true` that `own` doesn't declare. Such a key is still read by `own`'s
  * `additionalProperties`, which sees only `own`'s keys, so the `true` adds nothing to it: a property's field is the
@@ -835,9 +771,7 @@ function readByOwnExtra(own: object, others: readonly unknown[], merged: object)
       if (!isProperty || !isObject(value) || !isObject(ownExtra) || ownReads(name)) {
         return value;
       }
-      const both = mergeSchemas(ownExtra, value);
-      joinSchemaConstraints(ownExtra, value, both);
-      return both;
+      return mergeBranchPair(ownExtra, value, true);
     };
     let changed = false;
     const kept = Object.entries(isObject(mergedHolders) ? mergedHolders : {}).flatMap(([name, value]) => {
@@ -854,39 +788,23 @@ function readByOwnExtra(own: object, others: readonly unknown[], merged: object)
   }
 }
 
-/** Sets back on `merged`, the `mergeSchemas()` of `branch` over `own`, each subschema of `own` that `branch` writes as
- * `true` at the same place, at any depth: a property, a pattern, a dependency's key, the extra keys or the items. `true`
- * adds nothing to what the value already is, where `mergeSchemas()` puts it in place of `own`'s schema, and the form
- * would render the value as no field at all. A property or pattern only `branch` writes is read as `readByOwnExtra()`
- * reads it, unless `isOption` says `branch` is a chosen `anyOf`/`oneOf` option, whose fields the form renders by the
- * option alone. `inPlace` says `branch` applies to the same object as `own`, as a `then` beside it
- * does, rather than being declared in a schema of its own, as a parent's `then` declaring a property is: there an
- * `unevaluatedProperties` of `true` evaluates every key, so `own`'s `false` no longer rejects any. `own`'s schema is
- * kept all the same, as the form renders the keys by it, so no part of them it renders no field for is kept. An
- * `unevaluatedItems` of `true` keeps `own`'s `false` too: the form renders no field for the items it would let
- * through, and Ajv rejects them past `own`'s `false` regardless, so keeping them would block the submit on data the
- * user can't see
+/** Reads as `readByOwnExtra()` does the properties and patterns `merged`, the `mergeBranchPair()` of `branch` over
+ * `own`, holds that `own` doesn't declare, there and in each subschema both declare at the same place, at any depth: a
+ * property, a pattern, a dependency's key, the extra keys or the items
  */
-function keepOwnUnderTrue(own: unknown, branch: unknown, merged: unknown, inPlace: boolean, isOption: boolean): void {
+function readBranchKeysByOwnExtra(own: unknown, branch: unknown, merged: unknown): void {
   if (!isObject(own) || !isObject(branch) || !isObject(merged)) {
     return;
   }
   for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, ...DEPENDENT_SCHEMA_KEYWORDS]) {
     const [holders, others, mergedHolders] = [own, branch, merged].map((schema) => schema[keyword]);
-    if (isObject(others) && isObject(mergedHolders)) {
-      const ownHolders = isObject(holders) ? holders : {};
-      for (const [key, value] of Object.entries(others).filter(([name]) => Object.hasOwn(ownHolders, name))) {
-        if (value === true) {
-          setOwn(mergedHolders, key, ownHolders[key]);
-        } else {
-          keepOwnUnderTrue(ownHolders[key], value, mergedHolders[key], false, isOption);
-        }
+    if (isObject(holders) && isObject(others) && isObject(mergedHolders)) {
+      for (const key of Object.keys(others).filter((name) => Object.hasOwn(holders, name))) {
+        readBranchKeysByOwnExtra(holders[key], others[key], mergedHolders[key]);
       }
     }
   }
-  if (!isOption) {
-    readByOwnExtra(own, [branch], merged);
-  }
+  readByOwnExtra(own, [branch], merged);
   for (const keyword of [
     ADDITIONAL_PROPERTIES_KEY,
     UNEVALUATED_PROPERTIES_KEY,
@@ -894,36 +812,15 @@ function keepOwnUnderTrue(own: unknown, branch: unknown, merged: unknown, inPlac
     ADDITIONAL_ITEMS_KEY,
     UNEVALUATED_ITEMS_KEY,
   ]) {
-    const evaluatesAll = inPlace && keyword === UNEVALUATED_PROPERTIES_KEY && own[keyword] === false;
-    if (branch[keyword] === true && Object.hasOwn(own, keyword)) {
-      if (!evaluatesAll) {
-        Reflect.set(merged, keyword, own[keyword]);
-      }
-    } else {
-      keepOwnUnderTrue(own[keyword], branch[keyword], merged[keyword], false, isOption);
-    }
+    readBranchKeysByOwnExtra(own[keyword], branch[keyword], merged[keyword]);
   }
 }
 
-/** Returns a tuple position the field declares as `own` and a branch as `branch` merged by `mergeSchemas()`, with what
- * both constrain, see `joinSchemaConstraints()`, or the one declared where only one is. A `true` adds nothing, and a
- * `false` allows no item there.
- */
-function metPosition(own: unknown, branch: unknown): unknown {
-  if (isObject(own) && isObject(branch)) {
-    const merged = mergeSchemas(own, branch);
-    joinSchemaConstraints(own, branch, merged);
-    return merged;
-  }
-  if (own === false || branch === false) {
-    return false;
-  }
-  return own === undefined || own === true ? (branch ?? own) : own;
-}
-
-/** Merges `branch` into `part` with `mergeSchemas()`, the branch's keywords winning but for the constraints of both, see
- * `joinSchemaConstraints()`, keeping the `RJSF_REF_KEY` of `part` when it has one, so the merged schema is still named after
- * the field's own `$ref`
+/** Merges `branch` into `part` as `mergeBranchPair()` meets the two, keeping the `RJSF_REF_KEY` of `part` when it has
+ * one, so the merged schema is still named after the field's own `$ref`. A property or pattern only `branch` declares
+ * is read as `readBranchKeysByOwnExtra()` reads it, unless `isOption` says `branch` is a chosen `anyOf`/`oneOf` option,
+ * whose fields the form renders by the option alone. `nested` says `branch` is declared in a schema of its own, such
+ * as a parent's `then`, rather than on the field itself
  */
 function mergeOver<S extends StrictRJSFSchema>(
   part: Part<S>,
@@ -931,9 +828,10 @@ function mergeOver<S extends StrictRJSFSchema>(
   nested = false,
   isOption = false,
 ): Part<S> {
-  const merged = mergeSchemas(part.schema, branch.schema);
-  joinSchemaConstraints(part.schema, branch.schema, merged);
-  keepOwnUnderTrue(part.schema, branch.schema, merged, !nested, isOption);
+  const merged = mergeBranchPair(part.schema, branch.schema, nested);
+  if (!isOption) {
+    readBranchKeysByOwnExtra(part.schema, branch.schema, merged);
+  }
   const schema = markedAs(schemaFrom(part.schema, merged), part.schema);
   const ownRef: unknown = Reflect.get(part.schema, RJSF_REF_KEY);
   if (ownRef !== undefined) {
@@ -1164,6 +1062,21 @@ function declaredTypes<S extends StrictRJSFSchema>(
  */
 function holdsNoValue({ types, listed }: DeclaredTypes): boolean {
   return listed === true || types?.some((type) => type === 'object' || type === 'array') === false;
+}
+
+/** Returns `seed`, or where its node is the `allOf` of a branch's subschema and the field's that `mergeBranchPair()`
+ * built, see `isRefPair()`, the seeds of the two: the branch's scoped as a branch merged over the field's, as the seeds
+ * of a field reached through the schemas declaring both are, so the pair is met the same way however it is reached
+ */
+function pairedSeeds<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, seed: Seed): Seed[] {
+  const node = graph.node(seed.node);
+  const [branch, own] = node.kind === 'schema' && isRefPair(node.raw) ? graph.subschemas(seed.node, ALL_OF_KEY) : [];
+  return own === undefined
+    ? [seed]
+    : [
+        { ...seed, node: own[1] },
+        { ...seed, node: branch[1], scope: [...(seed.scope ?? []), `b${seed.node}`] },
+      ];
 }
 
 /** No `type` declared, which the `type`s of a field's seeds are read from, see `DeclaredTypes` */
@@ -1635,7 +1548,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     this.conditions = policy.conditions;
   }
 
-  build(seeds: readonly Seed[]): MergePlan<S> {
+  build(given: readonly Seed[]): MergePlan<S> {
+    const seeds = given.flatMap((seed) => pairedSeeds(this.graph, seed));
     // Decided before any seed is expanded, since it decides how each of them merges its `allOf`
     if (
       (this.policy.allOf === 'if' || this.policy.optionPolicy?.allOf === 'if') &&
@@ -2118,16 +2032,13 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     nested = false,
   ): Part<S> {
     const merged = mergeOver(part, branch, nested);
-    this.mergeListsOver(part.schema, branch.schema, merged.schema, closers, enclosing, nested);
+    this.mergeListsOver(part.schema, branch.schema, merged.schema, closers, enclosing);
     return merged;
   }
 
   /** Sets on `merged`, the merge of `branch` over `own`, the options `mergeBranchOver()` offers for each list both hold
-   * under a keyword, and does so for each property both declare, as a parent's `then` declaring a property's list, which
-   * `mergeSchemas()` would let replace the property's own, is met alike. Each tuple position both declare is met too,
-   * under a `customMergeAllOf` as well. An `unevaluatedItems` describes the items past its schema's tuple only where
-   * nothing beside it evaluates them, so `own`'s describes them only where `branch` is `nested`, declared in a schema
-   * of its own, while `branch`'s always does
+   * under a keyword, and does so for each property, pattern, extra key, item and tuple position both declare, as a
+   * parent's `then` declaring a property's list, which `mergeBranchPair()` leaves the branch's, is met alike
    */
   private mergeListsOver(
     own: object,
@@ -2135,7 +2046,6 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     merged: object,
     closers: () => readonly object[],
     enclosing: readonly object[] = [],
-    nested = false,
   ): void {
     // A `customMergeAllOf` reads its first entry as winning, where a branch's annotations win, so its lists aren't paired
     for (const keyword of this.context.customMergeAllOf ? [] : [ANY_OF_KEY, ONE_OF_KEY]) {
@@ -2172,28 +2082,30 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         }
       }
     }
-    // `mergeSchemas()` built each subschema both declare anew from both declarations, so it is set on in place. A
+    // `mergeBranchPair()` built each subschema holding a list both declare anew, so it is set on in place. A
     // pattern, an `additionalProperties` or `unevaluatedProperties`, an `items` describing every item and an
     // `additionalItems` or `unevaluatedItems` describing those past a tuple are met as a property is, since an extra key
     // or an item is rendered from what this merge leaves under them
     // shortcut: a subschema's own `allOf` entries close a pair as written, so a `$ref` among them isn't followed to a
     // closing definition, which the field's own plan, retrieving it again, follows; upgrade if this merge's result has to
     // close such a pair itself
-    const meet = (holder: object, other: object, mergedHolder: object, key: string) => {
-      const [subschema, declared, mergedSubschema] = [holder, other, mergedHolder].map((schema): unknown =>
-        Reflect.get(schema, key),
-      );
-      if (isObject(subschema) && isObject(declared) && isObject(mergedSubschema)) {
-        this.mergeListsOver(
-          subschema,
+    const pair = (subschema: unknown, declared: unknown, mergedSubschema: unknown) => {
+      // A subschema that is one side's own, where the other's describes nothing, was built from no pair to set a list on
+      if (
+        isObject(subschema) &&
+        isObject(declared) &&
+        isObject(mergedSubschema) &&
+        mergedSubschema !== subschema &&
+        mergedSubschema !== declared
+      ) {
+        this.mergeListsOver(subschema, declared, mergedSubschema, () => [
           declared,
-          mergedSubschema,
-          () => [declared, ...ownAllOf([subschema, declared]).filter(isObject)],
-          [],
-          true,
-        );
+          ...ownAllOf([subschema, declared]).filter(isObject),
+        ]);
       }
     };
+    const meet = (holder: object, other: object, mergedHolder: object, key: string) =>
+      pair(Reflect.get(holder, key), Reflect.get(other, key), Reflect.get(mergedHolder, key));
     for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY]) {
       const [holders, others, mergedHolders] = [own, branch, merged].map((schema): unknown =>
         Reflect.get(schema, keyword),
@@ -2204,76 +2116,26 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         }
       }
     }
-    for (const keyword of [
-      ADDITIONAL_PROPERTIES_KEY,
-      UNEVALUATED_PROPERTIES_KEY,
-      ITEMS_KEY,
-      ADDITIONAL_ITEMS_KEY,
-      UNEVALUATED_ITEMS_KEY,
-    ]) {
+    for (const keyword of [ADDITIONAL_PROPERTIES_KEY, UNEVALUATED_PROPERTIES_KEY, UNEVALUATED_ITEMS_KEY]) {
       meet(own, branch, merged, keyword);
     }
-    // `mergeSchemas()` lets the branch's replace a boolean, and its `true` replace a schema or a tuple, where an item has
-    // to meet both. An `additionalItems` beside an `items` that is no tuple describes no item, so it is left out, as is
-    // the field's beside no `items`. The branch's beside none is validated apart from the field's tuple, so a boolean
-    // there is left out too, while its schema is met with the field's for the options the two offer merged. An
-    // `unevaluatedItems` is met alike where `branch` is `nested`, as neither then sees what the other's schema evaluates
-    for (const keyword of [ITEMS_KEY, ADDITIONAL_ITEMS_KEY, ...(nested ? [UNEVALUATED_ITEMS_KEY] : [])]) {
-      const rests = [own, branch].map((schema, at): unknown => {
-        const items: unknown = Reflect.get(schema, ITEMS_KEY);
-        const rest: unknown = Reflect.get(schema, keyword);
-        const describesNone = !Array.isArray(items) && (at === 0 || items !== undefined || typeof rest === 'boolean');
-        return keyword === ADDITIONAL_ITEMS_KEY && describesNone ? undefined : rest;
-      });
-      if (rests.every((rest) => rest !== undefined)) {
-        if (rests.some((rest) => typeof rest === 'boolean')) {
-          Reflect.set(merged, keyword, metPosition(rests[0], rests[1]));
-        }
-      } else if (keyword === ADDITIONAL_ITEMS_KEY) {
-        // `mergeSchemas()` kept, or merged in, one that describes no item
-        const described = rests.find((rest) => rest !== undefined);
-        if (described === undefined) {
-          Reflect.deleteProperty(merged, keyword);
-        } else {
-          Reflect.set(merged, keyword, described);
-        }
-      }
-    }
-    // `mergeSchemas()` replaces arrays, so each tuple position is met as an `items` describing every item is
-    for (const [keyword, restKey] of [
-      [ITEMS_KEY, ADDITIONAL_ITEMS_KEY],
-      [PREFIX_ITEMS_KEY, ITEMS_KEY],
-    ]) {
-      const [ownTuple, branchTuple] = [own, branch].map((schema): unknown => Reflect.get(schema, keyword));
-      if (Array.isArray(ownTuple) && Array.isArray(branchTuple)) {
-        const [ownRest, branchRest] = [own, branch].map((schema, at): unknown => {
-          const rest: unknown = Reflect.get(schema, restKey);
-          return rest === undefined && (nested || at === 1) ? Reflect.get(schema, UNEVALUATED_ITEMS_KEY) : rest;
-        });
-        const [ownAt, branchAt] = alignTuples(ownTuple, branchTuple, ownRest, branchRest);
-        // A tuple `items` holding a boolean isn't read as a tuple, see `isFixedItems()`, so a `true` is the `{}` it means
-        const met = ownAt.map((position, at) => {
-          const both = metPosition(position, branchAt[at]);
-          return both === true && keyword === ITEMS_KEY ? {} : both;
-        });
-        // A `false` position allows no item from there on
-        const end = met.indexOf(false);
-        const tuple = end < 0 ? met : met.slice(0, end);
-        if (end === 0) {
-          // An empty tuple is no valid schema, where `items: false` allows no item alike
-          Reflect.deleteProperty(merged, keyword);
-          Reflect.deleteProperty(merged, restKey);
-          Reflect.set(merged, ITEMS_KEY, false);
-        } else {
-          Reflect.set(merged, keyword, tuple);
-          // `alignTuples()` ends the tuple at a `false` rest, which `mergeSchemas()` lets a branch's schema replace
-          if (end > 0 || ownRest === false || branchRest === false) {
-            Reflect.set(merged, restKey, false);
-          }
-        }
-        tuple.forEach((_, at) => meet(ownAt, branchAt, tuple, String(at)));
-      }
-    }
+    // The schema each has for the items past its tuple, or for every item, is under a keyword its draft names
+    const [ownRest, branchRest, rest] = [own, branch, merged].map((schema): unknown => {
+      const items: unknown = Reflect.get(schema, ITEMS_KEY);
+      const single = Array.isArray(Reflect.get(schema, PREFIX_ITEMS_KEY)) || isObject(items);
+      return single ? items : Reflect.get(schema, ADDITIONAL_ITEMS_KEY);
+    });
+    pair(ownRest, branchRest, rest);
+    // The tuple of each, under either keyword, as one declaring `items` meets one declaring `prefixItems`
+    const [ownTuple, branchTuple, tuple] = [own, branch, merged].map((schema) =>
+      [PREFIX_ITEMS_KEY, ITEMS_KEY].map((keyword): unknown => Reflect.get(schema, keyword)).find(Array.isArray),
+    );
+    // A position one side's tuple doesn't reach is met with what that side has for the items past it, or for every item,
+    // its `unevaluatedItems` where it declares no other. A position the merge left one side's own is paired with nothing
+    const past = (schema: object, declared: unknown): unknown => declared ?? Reflect.get(schema, UNEVALUATED_ITEMS_KEY);
+    tuple?.forEach((position: unknown, at) =>
+      pair(ownTuple?.[at] ?? past(own, ownRest), branchTuple?.[at] ?? past(branch, branchRest), position),
+    );
   }
 
   private mergeAll(schema: S, unmerged: S): S {
@@ -2492,8 +2354,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     oneOfList: Provider<S> | undefined,
     key: string,
   ): Part<S> {
-    const anyOf = this.chooseOption(ANY_OF_KEY, anyOfList, true);
-    const oneOf = this.chooseOption(ONE_OF_KEY, oneOfList, true);
+    const anyOf = this.chooseOption(ANY_OF_KEY, anyOfList, true, key);
+    const oneOf = this.chooseOption(ONE_OF_KEY, oneOfList, true, key);
     // The first option stands in where the data matches none, so an option closes the field only where the data holds
     // it, and the data can switch to another option, so only where every other option closes it too, leaving the keys
     // they declare. A `false` option, which no data switches to, closes it, and one beside an `additionalProperties`,
@@ -2587,6 +2449,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     keyword: 'anyOf' | 'oneOf',
     provider: Provider<S> | undefined,
     dependencies: boolean,
+    entry?: string,
   ): { option: Part<S>; id: NodeId } | undefined {
     if (provider === undefined || !Array.isArray(provider.node.raw[keyword])) {
       return undefined;
@@ -2600,6 +2463,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       options,
       list: Reflect.get(provider.node.raw, keyword),
       dependencies,
+      entry,
       discriminator: typeof propertyName === 'string' ? propertyName : undefined,
     };
     const selectOption = dependencies || !this.policy.dependencyOptionsOnly ? this.policy.selectOption : undefined;
@@ -2753,10 +2617,78 @@ export function seedsAt<S extends StrictRJSFSchema = RJSFSchema>(
   });
 }
 
+/** The tuple `chain` declares, under `prefixItems` or a list `items`: its keyword, the keyword of the items past it,
+ * its length and the scope it is declared in
+ */
+function tupleOf<S extends StrictRJSFSchema>(chain: Keywords<S>) {
+  for (const [keyword, restKey] of [
+    [PREFIX_ITEMS_KEY, ITEMS_KEY],
+    [ITEMS_KEY, ADDITIONAL_ITEMS_KEY],
+  ]) {
+    const provider = chain.get(keyword);
+    const tuple: unknown = provider && Reflect.get(provider.node.raw, keyword);
+    if (Array.isArray(tuple)) {
+      return { keyword, restKey, length: tuple.length, scope: provider?.scope ?? [] };
+    }
+  }
+  return undefined;
+}
+
+/** Returns the seeds of the one `items` schema of a chain declaring no tuple, which describes every item, so each
+ * position of another's tuple and the items past them, as `mergeBranchPair()` meets it there, else those of its
+ * `otherwise` keyword
+ */
+function singleSeeds<S extends StrictRJSFSchema>(
+  graph: SchemaGraph<S>,
+  chain: Keywords<S>,
+  otherwise?: string,
+): Seed[] {
+  const keyword = isObject(Reflect.get(chain.get(ITEMS_KEY)?.node.raw ?? {}, ITEMS_KEY)) ? ITEMS_KEY : otherwise;
+  return keyword === undefined ? [] : seedsAt({ graph, chains: [chain] }, keyword);
+}
+
+/** Returns the seeds of the items past a tuple: what each chain declares for the items past its own, or for every item
+ * where it declares no tuple. An `additionalItems` schema beside no `items` describes no item, and `mergeBranchPair()`
+ * meets it with the tuple's only where it is a branch's merged over a tuple, see `mergeLevel()`: one declared beside
+ * the branch, not in an `allOf` entry conjoined after it, or anywhere for a chosen option, merged over the whole field
+ *
+ * @param seeding - The array field's graph and chains
+ * @returns - The seeds of an item past the tuple, in merge order
+ */
+export function restSeeds<S extends StrictRJSFSchema = RJSFSchema>({ graph, chains }: Seeding<S>): Seed[] {
+  const tuples = chains.flatMap((chain) => tupleOf(chain) ?? []);
+  const overTuple = (scope: Scope) =>
+    scope.some((step, depth) => {
+      const option = step.startsWith('o');
+      return (
+        (option || step.startsWith('b')) &&
+        tuples.some(
+          ({ scope: other }) =>
+            !other.includes(step) &&
+            (option ||
+              (scope.slice(0, depth).every((at, index) => other[index] === at) && !other[depth]?.startsWith('a'))),
+        )
+      );
+    });
+  return chains.flatMap((chain) => {
+    const tuple = tupleOf(chain);
+    const lone = chain.get(ITEMS_KEY) === undefined ? chain.get(ADDITIONAL_ITEMS_KEY) : undefined;
+    return tuple
+      ? seedsAt({ graph, chains: [chain] }, tuple.restKey)
+      : singleSeeds(
+          graph,
+          chain,
+          lone && isSchemaObject(Reflect.get(lone.node.raw, ADDITIONAL_ITEMS_KEY)) && overTuple(lone.scope ?? [])
+            ? ADDITIONAL_ITEMS_KEY
+            : undefined,
+        );
+  });
+}
+
 /** Returns the seeds of a tuple's item at `index`: under `prefixItems`, or under `items` in a chain that holds a list
  * there, and past a chain's tuple what it declares for the items past it, as `mergeListsOver()` fills that position:
  * a branch's `unevaluatedItems` where it declares neither, and the field's own where only a parent's branch, one the
- * field's seeds are scoped by, reaches the position
+ * field's seeds are scoped by, reaches the position. A chain declaring no tuple seeds it by its one `items` schema
  *
  * @param seeding - The array field's graph, chains and seeds
  * @param index - The item's index
@@ -2768,19 +2700,6 @@ export function tupleSeeds<S extends StrictRJSFSchema = RJSFSchema>(
   index: number,
   chains = seeding.chains,
 ): Seed[] {
-  const tupleOf = (chain: Keywords<S>) => {
-    for (const [keyword, restKey] of [
-      [PREFIX_ITEMS_KEY, ITEMS_KEY],
-      [ITEMS_KEY, ADDITIONAL_ITEMS_KEY],
-    ]) {
-      const provider = chain.get(keyword);
-      const tuple: unknown = provider && Reflect.get(provider.node.raw, keyword);
-      if (Array.isArray(tuple)) {
-        return { keyword, restKey, length: tuple.length, scope: provider?.scope ?? [] };
-      }
-    }
-    return undefined;
-  };
   const parentSteps = new Set(seeding.seeds.flatMap(({ scope }) => scope ?? []).filter((step) => step.startsWith('b')));
   const tuples = seeding.chains.flatMap((chain) => tupleOf(chain) ?? []);
   // A parent's step is a branch merged over the field only beside a tuple declared outside it, as `mergeSeeds()` merges
@@ -2806,7 +2725,7 @@ export function tupleSeeds<S extends StrictRJSFSchema = RJSFSchema>(
   return chains.flatMap((chain) => {
     const tuple = tupleOf(chain);
     if (tuple === undefined) {
-      return [];
+      return singleSeeds(seeding.graph, chain);
     }
     const own = { graph: seeding.graph, chains: [chain] };
     if (index < tuple.length) {
