@@ -948,6 +948,39 @@ describe('ObjectField', () => {
       const fooBarErrors = node.querySelectorAll('#root_Foo_Bar__error');
       expect(fooBarErrors).toHaveLength(1);
     });
+
+    it.each<[string, RJSFSchema]>([
+      ['false', { type: 'object', properties: { gone: false, k: { type: 'string' } } }],
+      [
+        'a $ref to false',
+        {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { gone: { $ref: '#/$defs/Never' }, k: { type: 'string' } },
+        },
+      ],
+      [
+        'a chain of $refs to false',
+        {
+          $defs: { Never: false, Alias: { $ref: '#/$defs/Never' } },
+          type: 'object',
+          properties: { gone: { $ref: '#/$defs/Alias' }, k: { type: 'string' } },
+        },
+      ],
+      [
+        'an anyOf whose shown option is a $ref to false',
+        {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { gone: { anyOf: [{ $ref: '#/$defs/Never' }, { type: 'string' }] }, k: { type: 'string' } },
+        },
+      ],
+    ])('renders no field for a property that is %s (#6085)', (_, schema) => {
+      const { node } = createFormComponent({ schema });
+      expect(node).not.toHaveTextContent('Unsupported field schema');
+      expect(node.querySelector('#root_gone')).toBeNull();
+      expect(node.querySelector('#root_k')).not.toBeNull();
+    });
   });
 
   describe('fields ordering', () => {

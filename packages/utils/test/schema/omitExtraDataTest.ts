@@ -1678,6 +1678,29 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         expect(omitExtraData({ validator: testValidator }, schema, schema, formData)).toEqual({});
       });
 
+      // Pinned as both spellings drop today: a branch that rejects the value drops it, and a dependency entry the whole
+      // object, rather than keeping it for the validator to reject, which is left to a follow-up (#6085)
+      it.each<[string, RJSFSchema | false]>([
+        ['false', false],
+        ['a $ref to false', { $ref: '#/$defs/Never' }],
+      ])('drops what a branch that is %s rejects, as both spellings do', (_, never) => {
+        const ifThen: RJSFSchema = {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { s: { type: 'string', if: { const: 'b' }, then: never }, t: { type: 'string' } },
+        };
+        expect(omitExtraData({ validator: miniValidator() }, ifThen, ifThen, { s: 'b', t: 'y' })).toEqual({ t: 'y' });
+        const dependency: RJSFSchema = {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { name: { type: 'string' }, legacy: { type: 'string' } },
+          dependencies: { legacy: never },
+        };
+        expect(
+          omitExtraData({ validator: miniValidator() }, dependency, dependency, { name: 'n', legacy: 'x' }),
+        ).toBeUndefined();
+      });
+
       it('treats every key as optional when a property schema is boolean true (no required list)', () => {
         // boolean true is a JSON Schema shorthand for "allow anything". It carries no required list,
         // so setProperty treats all keys in the object value as optional.
