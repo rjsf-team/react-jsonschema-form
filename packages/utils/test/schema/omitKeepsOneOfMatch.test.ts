@@ -128,6 +128,90 @@ describe('omitExtraData() and a oneOf the data meets as loaded (#6096)', () => {
     expect(omitted(schema, { o: { a: '', z: null } })).toEqual({ o: { a: '', z: null } });
   });
 
+  it('drops an optional object left holding only keys it has no field for, as before', () => {
+    const closedObject: RJSFSchema = { ...closedFirst, additionalProperties: false };
+    const schema: RJSFSchema = { type: 'object', properties: { o: closedObject } };
+    const open: RJSFSchema = { type: 'object', properties: { o: closedFirst } };
+
+    expect(omitted(schema, { o: { z: 1 } })).toEqual({});
+    expect(omitted(open, { o: { a: '', z: 1 } })).toEqual({});
+  });
+
+  it('reads the oneOf of a nested object once, on what every field declaring the object keeps of it', () => {
+    const string: RJSFSchema = { type: 'string' };
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        o: { type: 'object', properties: { a: string, c: string }, additionalProperties: false },
+      },
+      anyOf: [
+        {
+          properties: {
+            o: {
+              type: 'object',
+              properties: { c: string },
+              oneOf: [
+                { properties: { c: string }, additionalProperties: false },
+                { properties: { c: string, d: string } },
+              ],
+            },
+          },
+        },
+        { required: ['q'], properties: { q: string } },
+      ],
+    };
+
+    const result = omitted(schema, { o: { junk: 1, a: 'x', c: 'c' } });
+
+    expect(result).toEqual({ o: { a: 'x', c: 'c' } });
+    expect(check(schema, result, schema, [], closes)).toBe(true);
+  });
+
+  it('puts back the same keys whatever order the data holds them in', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { a: { type: 'string' } },
+      oneOf: [{ not: { required: ['y'], not: { required: ['z'] } } }, { not: { required: ['z'] } }],
+    };
+
+    expect(omitted(schema, { a: 'x', z: 2, y: 1 })).toEqual({ a: 'x', z: 2 });
+    expect(omitted(schema, { a: 'x', y: 1, z: 2 })).toEqual({ a: 'x', z: 2 });
+  });
+
+  it('keeps such a key of an object in a list, and reads a boolean option as what it says', () => {
+    const schema: RJSFSchema = {
+      type: 'array',
+      items: { ...closedFirst, oneOf: [closedFirst.oneOf?.[0] ?? {}, true] },
+    };
+
+    expect(omitted(schema, [{ a: 'x', z: 1 }, { a: 'y' }])).toEqual([{ a: 'x', z: 1 }, { a: 'y' }]);
+  });
+
+  it('drops an object a field of another type keeps nothing of, as before', () => {
+    const schema: RJSFSchema = { type: 'array', items: { type: 'string' }, additionalProperties: false };
+
+    expect(omitted(schema, { a: 'x' })).toBeUndefined();
+  });
+
+  it('leaves a oneOf unchecked whose options a merge built and the root holds nowhere', () => {
+    const string: RJSFSchema = { type: 'string' };
+    // `o` is declared by an option of each of two lists, so the field merges its two `oneOf`s into one list of pairs
+    const schema: RJSFSchema = {
+      type: 'object',
+      oneOf: [{ properties: { o: closedFirst } }, { required: ['q'] }],
+      allOf: [
+        {
+          oneOf: [
+            { properties: { o: { properties: { b: string }, oneOf: [{ required: ['a'] }, { required: ['nope'] }] } } },
+            { required: ['zz'] },
+          ],
+        },
+      ],
+    };
+
+    expect(omitted(schema, { o: { a: 'x', z: 1 } })).toEqual({ o: { a: 'x' } });
+  });
+
   it('drops the key as before where the data as loaded already fails the oneOf', () => {
     const schema: RJSFSchema = { ...closedFirst, oneOf: [{}, {}] };
 

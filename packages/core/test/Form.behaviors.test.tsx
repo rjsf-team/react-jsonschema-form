@@ -1906,6 +1906,52 @@ describe('omitExtraData on submit', () => {
     expect(onSubmit).not.toHaveBeenCalled();
     expect(onError).toHaveBeenCalled();
   });
+
+  describe('keeps no key that would make the data match an option other than one shown at the place (#6096)', () => {
+    const A: RJSFSchema = {
+      title: 'A',
+      properties: { x: { type: 'string' } },
+      required: ['x'],
+      not: { required: ['y'] },
+    };
+    const B: RJSFSchema = { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] };
+    it.each<[string, RJSFSchema, string]>([
+      [
+        'an anyOf the field shows beside a oneOf',
+        {
+          type: 'object',
+          anyOf: [A, B],
+          oneOf: [{ required: ['x'], not: { required: ['y'] } }, { required: ['y'] }],
+        },
+        '#root__anyof_select',
+      ],
+      [
+        'a oneOf inside the option the field shows',
+        {
+          type: 'object',
+          oneOf: [
+            { title: 'Outer', oneOf: [A, B] },
+            { title: 'Q', properties: { q: { type: 'string' } }, required: ['q'] },
+          ],
+        },
+        '#root__oneof_select',
+      ],
+    ])('for %s', async (_, schema, select) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema,
+        initialFormData: { x: 'abc', y: 'q' },
+        omitExtraData: true,
+        noHtml5Validate: true,
+      });
+      expect(elementOf(node, select)).toBeInTheDocument();
+
+      await user.clear(elementOf(node, '#root_y'));
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalled();
+    });
+  });
 });
 
 describe('omitExtraData prunes empty optional objects', () => {

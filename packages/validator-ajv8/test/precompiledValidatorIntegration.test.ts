@@ -210,6 +210,42 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
       expect(omitted).toEqual(expected);
       expect(validator.isValid(schema, omitted, schema)).toBe(true);
     });
+
+    it('omitExtraData() leaves a oneOf whose options have no place in the root unchecked, rather than throwing', () => {
+      // `o` is declared by an option of each of two lists, so the field merges its two `oneOf`s into one list of
+      // pairs, which the root holds nowhere
+      const schema: RJSFSchema = {
+        type: 'object',
+        oneOf: [
+          {
+            properties: {
+              o: {
+                type: 'object',
+                properties: { a: string },
+                oneOf: [{ properties: { a: {} }, required: ['a'], additionalProperties: false }, {}],
+              },
+            },
+          },
+          { required: ['q'] },
+        ],
+        allOf: [
+          {
+            oneOf: [
+              {
+                properties: { o: { properties: { b: string }, oneOf: [{ required: ['a'] }, { required: ['nope'] }] } },
+              },
+              { required: ['zz'] },
+            ],
+          },
+        ],
+      };
+      const formData = { o: { a: 'x', z: 1 } };
+      const precompiled = createSchemaUtils({ validator: buildPrecompiledValidator(schema) }, schema);
+      const runtime = createSchemaUtils({ validator: customizeValidator() }, schema);
+
+      expect(precompiled.omitExtraData(schema, formData)).toEqual({ o: { a: 'x' } });
+      expect(runtime.omitExtraData(schema, formData)).toEqual({ o: { a: 'x' } });
+    });
   });
 
   describe('$ref options (branches defined via $ref to strict definitions)', () => {
