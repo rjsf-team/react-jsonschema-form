@@ -2301,16 +2301,103 @@ describe('a value the parent passes is held as passed (#6151)', () => {
     expect(handleOf(ref).getFormData()).toEqual({ color: 'a', n: 'x' });
   });
 
-  it('keeps the left branch of a value passed with an unrelated schema change in the same render', () => {
+  const titled: RJSFSchema = { ...branched, title: 'Titled' };
+  // Each changes a prop that transforms the data, so the form sanitizes the passed value for it, and none of them
+  // decides whether `onlyForA` belongs
+  it.each<[string, Partial<FormProps<Kinded>>, Partial<FormProps<Kinded>>, Kinded?]>([
+    ['an unrelated schema change', {}, { schema: titled }],
+    ['a ui:emptyValue change', {}, { uiSchema: { name: { 'ui:emptyValue': 'none' } } }, { name: 'none' }],
+    [
+      'a defaultFormStateBehavior change',
+      {},
+      { defaultFormStateBehavior: { mergeDefaultsIntoFormData: 'useDefaultIfFormDataUndefined' } },
+    ],
+    ['an additionalPropertiesWhenAbsent change', {}, { additionalPropertiesWhenAbsent: 'allow' }],
+    ['an unrelated schema change on a disabled form', { disabled: true }, { disabled: true, schema: titled }],
+    ['an unrelated schema change on a read-only form', { readonly: true }, { readonly: true, schema: titled }],
+  ])('keeps the left branch of a value passed with %s in the same render', (_, before, after, filled) => {
     const ref = createFormRef<Kinded>();
-    const titled: RJSFSchema = { ...branched, title: 'Titled' };
     const { rerender } = render(
-      <Form<Kinded> ref={ref} schema={branched} validator={validator} formData={{ kind: 'A', onlyForA: 'v' }} />,
+      <Form<Kinded>
+        ref={ref}
+        schema={branched}
+        validator={validator}
+        formData={{ kind: 'A', onlyForA: 'v' }}
+        {...before}
+      />,
     );
 
-    rerender(<Form<Kinded> ref={ref} schema={titled} validator={validator} formData={{ kind: 'B', onlyForA: 'v' }} />);
+    rerender(
+      <Form<Kinded>
+        ref={ref}
+        schema={branched}
+        validator={validator}
+        formData={{ kind: 'B', onlyForA: 'v' }}
+        {...after}
+      />,
+    );
 
-    expect(handleOf(ref).getFormData()).toEqual({ kind: 'B', onlyForA: 'v' });
+    expect(handleOf(ref).getFormData()).toEqual({ kind: 'B', onlyForA: 'v', ...filled });
+  });
+
+  it('judges only the clears of a disabled form when a value is passed with a new schema in the same render', () => {
+    const ref = createFormRef<Record<string, unknown>>();
+    const wide: RJSFSchema = { type: 'object', properties: { color: { enum: ['a', 'b'] }, n: { type: 'string' } } };
+    const narrow: RJSFSchema = { type: 'object', properties: { color: { enum: ['a'] }, n: { type: 'string' } } };
+    const { rerender } = render(
+      <Form ref={ref} schema={wide} validator={validator} formData={{ color: 'a' }} disabled />,
+    );
+
+    rerender(<Form ref={ref} schema={narrow} validator={validator} formData={{ color: 'b', n: 'x' }} disabled />);
+
+    expect(handleOf(ref).getFormData()).toEqual({ color: 'b', n: 'x' });
+  });
+
+  it('keeps a key a default leaves out of the branch it picks, whether or not an unrelated schema change comes along', () => {
+    const ref = createFormRef<Record<string, unknown>>();
+    const defaulted: RJSFSchema = {
+      type: 'object',
+      properties: { kind: { enum: ['A', 'B'], default: 'A' } },
+      if: { required: ['kind'], properties: { kind: { const: 'A' } } },
+      then: { properties: { a: { type: 'string' } } },
+      else: { properties: { b: { type: 'string' } } },
+    };
+    const { rerender } = render(<Form ref={ref} schema={defaulted} validator={validator} formData={{ kind: 'B' }} />);
+
+    rerender(<Form ref={ref} schema={defaulted} validator={validator} formData={{ b: 'v' }} />);
+    const alone = handleOf(ref).getFormData();
+    rerender(<Form ref={ref} schema={defaulted} validator={validator} formData={{ kind: 'B' }} />);
+    rerender(<Form ref={ref} schema={{ ...defaulted, title: 'Titled' }} validator={validator} formData={{ b: 'v' }} />);
+
+    expect(alone).toEqual({ kind: 'A', b: 'v' });
+    expect(handleOf(ref).getFormData()).toEqual(alone);
+  });
+
+  it('shows no live error for a passed value that derives to the data held, in a render a prop that transforms the data changes in', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      required: ['r'],
+      properties: { a: { type: 'string', default: 'x' }, r: { type: 'string' } },
+    };
+    interface WithRequired {
+      a?: string;
+      r?: string;
+    }
+    const { container, rerender } = render(
+      <Form<WithRequired> schema={schema} validator={validator} liveValidate='onChange' formData={{ a: 'x' }} />,
+    );
+
+    rerender(
+      <Form<WithRequired>
+        schema={schema}
+        validator={validator}
+        liveValidate='onChange'
+        formData={{}}
+        uiSchema={{ a: { 'ui:emptyValue': 'z' } }}
+      />,
+    );
+
+    expect(fieldErrorsById(container)).toEqual({});
   });
 
   // A schema built from the data the parent holds changes in the render that passes the edit back, so the data must
