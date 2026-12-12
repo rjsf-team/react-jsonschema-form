@@ -2254,3 +2254,269 @@ describe('a form controlled through formData', () => {
     });
   });
 });
+
+describe('a value the parent passes is held as passed (#6151)', () => {
+  interface Kinded {
+    kind?: string;
+    name?: string;
+    onlyForA?: string;
+  }
+  type Stamped = Kinded & { stamp?: number };
+  const branched: RJSFSchema = {
+    type: 'object',
+    properties: { kind: { title: 'Kind', enum: ['A', 'B'] }, name: { type: 'string', title: 'Name' } },
+    allOf: [
+      {
+        if: { properties: { kind: { const: 'A' } } },
+        then: { properties: { onlyForA: { type: 'string', title: 'Only A' } } },
+      },
+    ],
+  };
+
+  it('keeps the key of the branch a passed value switches away from, through the edits after it', async () => {
+    const reported: Kinded[] = [];
+    render(
+      <Parent<Kinded>
+        schema={branched}
+        initial={{ kind: 'A', onlyForA: 'v' }}
+        reported={reported}
+        change={(held) => ({ ...held, kind: 'B' })}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'change' }));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'x');
+
+    expect(reported.at(-1)).toEqual({ kind: 'B', name: 'x', onlyForA: 'v' });
+  });
+
+  it('sanitizes a value passed with a new schema in the same render for the schema change alone', () => {
+    const ref = createFormRef<Record<string, unknown>>();
+    const wide: RJSFSchema = { type: 'object', properties: { color: { enum: ['a', 'b'] }, n: { type: 'string' } } };
+    const narrow: RJSFSchema = { type: 'object', properties: { color: { enum: ['a'] }, n: { type: 'string' } } };
+    const { rerender } = render(<Form ref={ref} schema={wide} validator={validator} formData={{ color: 'a' }} />);
+
+    rerender(<Form ref={ref} schema={narrow} validator={validator} formData={{ color: 'b', n: 'x' }} />);
+
+    expect(handleOf(ref).getFormData()).toEqual({ color: 'a', n: 'x' });
+  });
+
+  const titled: RJSFSchema = { ...branched, title: 'Titled' };
+  // Each changes a prop that transforms the data, so the form sanitizes the passed value for it, and none of them
+  // decides whether `onlyForA` belongs
+  it.each<[string, Partial<FormProps<Kinded>>, Partial<FormProps<Kinded>>, Kinded?]>([
+    ['an unrelated schema change', {}, { schema: titled }],
+    ['a ui:emptyValue change', {}, { uiSchema: { name: { 'ui:emptyValue': 'none' } } }, { name: 'none' }],
+    [
+      'a defaultFormStateBehavior change',
+      {},
+      { defaultFormStateBehavior: { mergeDefaultsIntoFormData: 'useDefaultIfFormDataUndefined' } },
+    ],
+    ['an additionalPropertiesWhenAbsent change', {}, { additionalPropertiesWhenAbsent: 'allow' }],
+    ['an unrelated schema change on a disabled form', { disabled: true }, { disabled: true, schema: titled }],
+    ['an unrelated schema change on a read-only form', { readonly: true }, { readonly: true, schema: titled }],
+  ])('keeps the left branch of a value passed with %s in the same render', (_, before, after, filled) => {
+    const ref = createFormRef<Kinded>();
+    const { rerender } = render(
+      <Form<Kinded>
+        ref={ref}
+        schema={branched}
+        validator={validator}
+        formData={{ kind: 'A', onlyForA: 'v' }}
+        {...before}
+      />,
+    );
+
+    rerender(
+      <Form<Kinded>
+        ref={ref}
+        schema={branched}
+        validator={validator}
+        formData={{ kind: 'B', onlyForA: 'v' }}
+        {...after}
+      />,
+    );
+
+    expect(handleOf(ref).getFormData()).toEqual({ kind: 'B', onlyForA: 'v', ...filled });
+  });
+
+  it('judges only the clears of a disabled form when a value is passed with a new schema in the same render', () => {
+    const ref = createFormRef<Record<string, unknown>>();
+    const wide: RJSFSchema = { type: 'object', properties: { color: { enum: ['a', 'b'] }, n: { type: 'string' } } };
+    const narrow: RJSFSchema = { type: 'object', properties: { color: { enum: ['a'] }, n: { type: 'string' } } };
+    const { rerender } = render(
+      <Form ref={ref} schema={wide} validator={validator} formData={{ color: 'a' }} disabled />,
+    );
+
+    rerender(<Form ref={ref} schema={narrow} validator={validator} formData={{ color: 'b', n: 'x' }} disabled />);
+
+    expect(handleOf(ref).getFormData()).toEqual({ color: 'b', n: 'x' });
+  });
+
+  it('keeps a key a default leaves out of the branch it picks, whether or not an unrelated schema change comes along', () => {
+    const ref = createFormRef<Record<string, unknown>>();
+    const defaulted: RJSFSchema = {
+      type: 'object',
+      properties: { kind: { enum: ['A', 'B'], default: 'A' } },
+      if: { required: ['kind'], properties: { kind: { const: 'A' } } },
+      then: { properties: { a: { type: 'string' } } },
+      else: { properties: { b: { type: 'string' } } },
+    };
+    const { rerender } = render(<Form ref={ref} schema={defaulted} validator={validator} formData={{ kind: 'B' }} />);
+
+    rerender(<Form ref={ref} schema={defaulted} validator={validator} formData={{ b: 'v' }} />);
+    const alone = handleOf(ref).getFormData();
+    rerender(<Form ref={ref} schema={defaulted} validator={validator} formData={{ kind: 'B' }} />);
+    rerender(<Form ref={ref} schema={{ ...defaulted, title: 'Titled' }} validator={validator} formData={{ b: 'v' }} />);
+
+    expect(alone).toEqual({ kind: 'A', b: 'v' });
+    expect(handleOf(ref).getFormData()).toEqual(alone);
+  });
+
+  it('shows no live error for a passed value that derives to the data held, in a render a prop that transforms the data changes in', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      required: ['r'],
+      properties: { a: { type: 'string', default: 'x' }, r: { type: 'string' } },
+    };
+    interface WithRequired {
+      a?: string;
+      r?: string;
+    }
+    const { container, rerender } = render(
+      <Form<WithRequired> schema={schema} validator={validator} liveValidate='onChange' formData={{ a: 'x' }} />,
+    );
+
+    rerender(
+      <Form<WithRequired>
+        schema={schema}
+        validator={validator}
+        liveValidate='onChange'
+        formData={{}}
+        uiSchema={{ a: { 'ui:emptyValue': 'z' } }}
+      />,
+    );
+
+    expect(fieldErrorsById(container)).toEqual({});
+  });
+
+  it('shows no live error for a passed value the props before fill otherwise than the current ones, when it derives to the data held', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      required: ['n'],
+      properties: { a: { type: 'string' }, n: { type: 'string' } },
+    };
+    interface WithRequired {
+      a?: string;
+      n?: string;
+    }
+    const { container, rerender } = render(
+      <Form<WithRequired>
+        schema={schema}
+        validator={validator}
+        liveValidate='onChange'
+        formData={{ a: 'z' }}
+        uiSchema={{ a: { 'ui:emptyValue': 'y' } }}
+      />,
+    );
+
+    rerender(
+      <Form<WithRequired>
+        schema={schema}
+        validator={validator}
+        liveValidate='onChange'
+        formData={{}}
+        uiSchema={{ a: { 'ui:emptyValue': 'z' } }}
+      />,
+    );
+
+    expect(fieldErrorsById(container)).toEqual({});
+  });
+
+  it.each<[string, (reported: Record<string, unknown>) => Record<string, unknown>]>([
+    ['as reported', (reported) => reported],
+    ['with a key of its own added', (reported) => ({ ...reported, stamp: 1 })],
+  ])(
+    'judges a value passed with a defaultFormStateBehavior change under the clears the behaviour before kept: %s',
+    async (_, pass) => {
+      const ref = createFormRef<Record<string, unknown>>();
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { n: { type: 'string' }, a: { type: 'string', title: 'A', default: 'x' } },
+        if: { required: ['a'], properties: { a: { const: 'x' } } },
+        then: { properties: { p: { type: 'string' } } },
+        else: { properties: { q: { type: 'string' } } },
+      };
+      const reported: Record<string, unknown>[] = [];
+      const behavior: FormProps['defaultFormStateBehavior'] = {
+        mergeDefaultsIntoFormData: 'useDefaultIfFormDataUndefined',
+      };
+      const { rerender } = render(
+        <Form
+          ref={ref}
+          schema={schema}
+          validator={validator}
+          formData={{ a: 'w', p: 'P', q: 'Q', n: 'N' }}
+          defaultFormStateBehavior={behavior}
+          onChange={(event) => reported.push(event.formData)}
+        />,
+      );
+      await user.clear(screen.getByRole('textbox', { name: 'A' }));
+      const passed = pass(reported.at(-1) ?? {});
+
+      rerender(
+        <Form ref={ref} schema={schema} validator={validator} formData={passed} defaultFormStateBehavior={{}} />,
+      );
+
+      expect(handleOf(ref).getFormData()).toEqual({ ...passed, p: 'P', q: 'Q', n: 'N' });
+    },
+  );
+
+  // A schema built from the data the parent holds changes in the render that passes the edit back, so the data must
+  // come out the same whether the parent stores the reported value as it is or a copy with a key of its own added
+  it.each<[string, Answer<Stamped>, Stamped]>([
+    ['as reported', accept, { kind: 'B' }],
+    ['with a key of its own added', (reported) => ({ ...reported, stamp: 1 }), { kind: 'B', stamp: 1 }],
+  ])(
+    'drops a field a schema built from the data leaves out, whatever the parent stores: %s',
+    async (_, answer, expected) => {
+      const ref = createFormRef<Stamped>();
+      const schemaFor = (kind?: string): RJSFSchema => ({
+        type: 'object',
+        properties: {
+          kind: { title: 'Kind', enum: ['A', 'B'] },
+          ...(kind === 'A' && { onlyForA: { type: 'string', title: 'Only A' } }),
+        },
+      });
+      function DataSchemaParent() {
+        const [value, setValue] = useState<Stamped>({ kind: 'A', onlyForA: 'v' });
+        return (
+          <Form<Stamped>
+            ref={ref}
+            schema={schemaFor(value.kind)}
+            validator={validator}
+            formData={value}
+            onChange={(event) => setValue((held) => answer(event.formData ?? {}, held))}
+          />
+        );
+      }
+      render(<DataSchemaParent />);
+
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'B');
+
+      expect(handleOf(ref).getFormData()).toEqual(expected);
+    },
+  );
+
+  it('still sanitizes the data it holds when the schema changes under the value passed before', () => {
+    const ref = createFormRef<Record<string, unknown>>();
+    const wide: RJSFSchema = { type: 'object', properties: { color: { enum: ['a', 'b'] } } };
+    const narrow: RJSFSchema = { type: 'object', properties: { color: { enum: ['a'] } } };
+    const passed = { color: 'b' };
+    const { rerender } = render(<Form ref={ref} schema={wide} validator={validator} formData={passed} />);
+
+    rerender(<Form ref={ref} schema={narrow} validator={validator} formData={passed} />);
+
+    expect(handleOf(ref).getFormData()).toEqual({ color: 'a' });
+  });
+});
