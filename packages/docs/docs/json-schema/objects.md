@@ -28,6 +28,8 @@ export default function App() {
 }
 ```
 
+A property whose schema allows no value renders nothing. That is a property that is `false` or a `$ref` to `false`, and one with no `type` of its own that an `allOf` entry, a `then` or an `else` makes `false`. If the data holds a value there, the form still rejects it on submit, and its error shows in the error list, since there is no field to show it beside. `omitExtraData` drops such a value instead.
+
 ## Required properties
 
 You can specify which properties are required using the `required` attribute:
