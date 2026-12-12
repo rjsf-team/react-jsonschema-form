@@ -9,6 +9,8 @@ updates:
       # on. Nothing on a Dependabot branch runs `cs-format`, so keep its upgrades manual and let the
       # reformat ride along in the same commit.
       - dependency-name: 'oxfmt'
+      # Has to stay on the minor antd depends on; see `update.ignoreDeps` in pnpm-workspace.yaml
+      - dependency-name: '@ant-design/cssinjs'
 
   - package-ecosystem: 'github-actions'
     directory: '/'
