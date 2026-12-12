@@ -152,6 +152,20 @@ describe('a cell of a layout grid', () => {
 
     expect(fieldProps).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'pick', fieldPath: 'person.pick' }));
   });
+
+  it.each<[string, RJSFSchema]>([
+    ['false', { allOf: [false] }],
+    ['a $ref to false', { allOf: [{ $ref: '#/$defs/Never' }] }],
+  ])('renders nothing for an untyped property with an allOf entry that is %s (#6085)', (_, gone) => {
+    const { node } = renderGrid(
+      { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['gone', 'note'] }] } },
+      { $defs: { Never: false }, type: 'object', properties: { gone, note: { type: 'string' } } },
+    );
+
+    expect(node).not.toHaveTextContent('Unsupported field schema');
+    expect(node.querySelector('#root_gone')).toBeNull();
+    expect(node.querySelector('#root_note')).not.toBeNull();
+  });
 });
 
 // A discriminated cell renders the selector alone, through `SchemaField` like every other cell, so its template is

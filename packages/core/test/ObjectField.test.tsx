@@ -975,8 +975,29 @@ describe('ObjectField', () => {
           properties: { gone: { anyOf: [{ $ref: '#/$defs/Never' }, { type: 'string' }] }, k: { type: 'string' } },
         },
       ],
+      ['only an empty not', { type: 'object', properties: { gone: { not: {} }, k: { type: 'string' } } }],
     ])('renders no field for a property that is %s (#6085)', (_, schema) => {
       const { node } = createFormComponent({ schema });
+      expect(node).not.toHaveTextContent('Unsupported field schema');
+      expect(node.querySelector('#root_gone')).toBeNull();
+      expect(node.querySelector('#root_k')).not.toBeNull();
+    });
+
+    // A field with no type of its own that a branch turns `false` retrieves as only `not: {}`
+    it.each<[string, RJSFSchema, string | undefined]>([
+      ['an allOf entry that is false', { allOf: [false] }, undefined],
+      ['an allOf entry that is a $ref to false', { allOf: [{ $ref: '#/$defs/Never' }] }, undefined],
+      ['a then that is false', { if: { const: 'b' }, then: false }, 'b'],
+      ['a then that is a $ref to false', { if: { const: 'b' }, then: { $ref: '#/$defs/Never' } }, 'b'],
+      ['an else that is false', { if: { const: 'b' }, else: false }, 'a'],
+      ['an else that is a $ref to false', { if: { const: 'b' }, else: { $ref: '#/$defs/Never' } }, 'a'],
+    ])('renders no field for an untyped property with %s (#6085)', (_, gone, value) => {
+      const schema: RJSFSchema = {
+        $defs: { Never: false },
+        type: 'object',
+        properties: { gone, k: { type: 'string' } },
+      };
+      const { node } = createFormComponent({ schema, formData: value === undefined ? {} : { gone: value } });
       expect(node).not.toHaveTextContent('Unsupported field schema');
       expect(node.querySelector('#root_gone')).toBeNull();
       expect(node.querySelector('#root_k')).not.toBeNull();

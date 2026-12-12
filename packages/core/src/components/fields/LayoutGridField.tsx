@@ -56,6 +56,7 @@ import AdditionalEntryContext from './AdditionalEntryContext.ts';
 import {
   declaresItems,
   declaresProperty,
+  rendersNoField,
   storedValue,
   withoutAdditionalFlag,
   withoutOptionalControls,
@@ -541,8 +542,8 @@ export function getSchemaDetailsForField<
 
   let optionsInfo: OneOfOptionsInfoType | undefined;
   let isRequired = false;
-  // retrieveSchema will return an empty schema in the worst case scenario, convert it to undefined
-  if (!schema || Object.keys(schema).length === 0) {
+  // retrieveSchema will return an empty schema, or only `not: {}`, in the worst case scenario, convert it to undefined
+  if (!schema || rendersNoField(schema)) {
     schema = undefined;
   }
   if (schema && leafPath) {
@@ -557,7 +558,7 @@ export function getSchemaDetailsForField<
       schema = schemaUtils.retrieveSchema(result.rawSchema, getByPath<T>(innerData, leafPath));
       // An `additionalItems` that resolves to the empty schema gives no schema, as a missing one does, so the cell
       // falls back to its `render`; the parts above the leaf treat an empty schema the same way
-      if (result.isAdditionalItem && Object.keys(schema).length === 0) {
+      if (result.isAdditionalItem && rendersNoField(schema)) {
         schema = undefined;
       }
     } else {

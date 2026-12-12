@@ -84,6 +84,7 @@ import getFieldWidget, {
   getFieldErrorProps,
   getSelectSchemaInfo,
   getTemplateParts,
+  rendersNoField,
   withoutAdditionalFlag,
   withoutDescribers,
   withoutOwnDrawing,
@@ -1022,8 +1023,9 @@ function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormC
     const isRefCycle = hasSchemaMarker(input.schema, RJSF_REF_CYCLE_KEY);
     const resolved = resolve(input.schema, input.uiSchema, formData, registry, isRefCycle, namedAbove, false);
     const { selectSchemaInfo, uiField, uiSchema: optionUiSchema, ownUiOptions, hidden } = resolved;
-    // `AnyOfField` renders no `null` option, whatever field it names, and `SchemaField` nothing for an empty schema
-    if (input.schema.type === 'null' || Object.keys(selectSchemaInfo.schema).length === 0) {
+    // `AnyOfField` renders no `null` option, whatever field it names, and `SchemaField` nothing for a schema
+    // `rendersNoField()` holds for
+    if (input.schema.type === 'null' || rendersNoField(selectSchemaInfo.schema)) {
       return null;
     }
     return planField(selectSchemaInfo, uiField, optionUiSchema, ownUiOptions, hidden, registry);
@@ -1834,7 +1836,7 @@ function SchemaFieldRender<
     );
   }
   const autofocus = Boolean(ownUiOptions.autofocus ?? props.autofocus);
-  if (Object.keys(schema).length === 0) {
+  if (rendersNoField(schema)) {
     return null;
   }
   // Falling back to the field for the schema is kept over throwing, but a caller who asked for their own field would

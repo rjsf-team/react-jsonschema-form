@@ -103,6 +103,15 @@ export function getArrayFieldMode<
   return 'normal';
 }
 
+/** Whether `SchemaField` renders no field for the retrieved `schema`: one declaring no keyword, as `retrieveSchema()`
+ * reads a field that is `false`, or only a `not: {}`, which rejects every value as `false` does and which it gives a
+ * field with no type of its own that reaches `false` through an `allOf` entry, a `then` or an `else`
+ */
+export function rendersNoField<S extends StrictRJSFSchema = RJSFSchema>(schema: S) {
+  const { not, ...others } = schema;
+  return Object.keys(others).length === 0 && (not === undefined || (isObject(not) && Object.keys(not).length === 0));
+}
+
 /** Whether the array `schema` declares its items, through `items` or `prefixItems` */
 export function declaresItems<S extends StrictRJSFSchema = RJSFSchema>(schema: S) {
   return ITEMS_KEY in schema || 'prefixItems' in schema;
