@@ -1607,13 +1607,22 @@ function deriveDataState<T, S extends StrictRJSFSchema, F extends FormContextTyp
     judgesOnlyClears: props.disabled || props.readonly,
     keepsClears: fillsOverClears(props),
   };
-  const { formData, clearedPaths, context, areSchemaUtilsReused } = deriveFormData(
+  const {
+    formData: derived,
+    clearedPaths,
+    context,
+    areSchemaUtilsReused,
+  } = deriveFormData(
     isContextChanged && current ? passedUnderPropsBefore(current, inputFormData, props) : current,
     inputFormData,
     options,
     props,
     passedContext,
   );
+  // The derivation shares the data with the state it started from, which for a passed value under a prop change is
+  // the value filled under the props before, not the data held: a value the old and new props fill differently can
+  // still derive to the data held, and must then leave it the same reference
+  const formData = current ? replaceEqualDeep(current.formData, derived) : derived;
   const { isSchemaChanged, isValidationPropChanged } = detectContextChanges(current, context);
   const baseline = current ? rederiveBaseline(current, formData, options, props, context) : formData;
   // Construction validates nothing: the errors of a seed the user has not touched are not shown until they are earned
@@ -1651,7 +1660,8 @@ function deriveDataState<T, S extends StrictRJSFSchema, F extends FormContextTyp
  *
  * @param current - The committed state
  * @param passed - The value the parent passed
- * @param props - The current props, which the props before differ from in the uiSchema and the schema utilities only
+ * @param props - The current props, which the props before differ from in the uiSchema, the schema utilities and
+ *        `defaultFormStateBehavior` only
  * @returns - `current` with the filled value and the schema its utilities resolve for it
  */
 function passedUnderPropsBefore<T, S extends StrictRJSFSchema, F extends FormContextType>(
@@ -1662,7 +1672,10 @@ function passedUnderPropsBefore<T, S extends StrictRJSFSchema, F extends FormCon
   const { formData, retrievedSchema } = settleFormData(
     current,
     passed,
-    { clearedPaths: current.clearedPaths, keepsClears: fillsOverClears(props) },
+    {
+      clearedPaths: current.clearedPaths,
+      keepsClears: fillsOverClears({ ...props, defaultFormStateBehavior: current.defaultsBehavior }),
+    },
     { ...props, uiSchema: current.uiSchema },
     current.schemaUtils,
   );

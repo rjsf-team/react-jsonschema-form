@@ -2400,6 +2400,78 @@ describe('a value the parent passes is held as passed (#6151)', () => {
     expect(fieldErrorsById(container)).toEqual({});
   });
 
+  it('shows no live error for a passed value the props before fill otherwise than the current ones, when it derives to the data held', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      required: ['n'],
+      properties: { a: { type: 'string' }, n: { type: 'string' } },
+    };
+    interface WithRequired {
+      a?: string;
+      n?: string;
+    }
+    const { container, rerender } = render(
+      <Form<WithRequired>
+        schema={schema}
+        validator={validator}
+        liveValidate='onChange'
+        formData={{ a: 'z' }}
+        uiSchema={{ a: { 'ui:emptyValue': 'y' } }}
+      />,
+    );
+
+    rerender(
+      <Form<WithRequired>
+        schema={schema}
+        validator={validator}
+        liveValidate='onChange'
+        formData={{}}
+        uiSchema={{ a: { 'ui:emptyValue': 'z' } }}
+      />,
+    );
+
+    expect(fieldErrorsById(container)).toEqual({});
+  });
+
+  it.each<[string, (reported: Record<string, unknown>) => Record<string, unknown>]>([
+    ['as reported', (reported) => reported],
+    ['with a key of its own added', (reported) => ({ ...reported, stamp: 1 })],
+  ])(
+    'judges a value passed with a defaultFormStateBehavior change under the clears the behaviour before kept: %s',
+    async (_, pass) => {
+      const ref = createFormRef<Record<string, unknown>>();
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { n: { type: 'string' }, a: { type: 'string', title: 'A', default: 'x' } },
+        if: { required: ['a'], properties: { a: { const: 'x' } } },
+        then: { properties: { p: { type: 'string' } } },
+        else: { properties: { q: { type: 'string' } } },
+      };
+      const reported: Record<string, unknown>[] = [];
+      const behavior: FormProps['defaultFormStateBehavior'] = {
+        mergeDefaultsIntoFormData: 'useDefaultIfFormDataUndefined',
+      };
+      const { rerender } = render(
+        <Form
+          ref={ref}
+          schema={schema}
+          validator={validator}
+          formData={{ a: 'w', p: 'P', q: 'Q', n: 'N' }}
+          defaultFormStateBehavior={behavior}
+          onChange={(event) => reported.push(event.formData)}
+        />,
+      );
+      await user.clear(screen.getByRole('textbox', { name: 'A' }));
+      const passed = pass(reported.at(-1) ?? {});
+
+      rerender(
+        <Form ref={ref} schema={schema} validator={validator} formData={passed} defaultFormStateBehavior={{}} />,
+      );
+
+      expect(handleOf(ref).getFormData()).toEqual({ ...passed, p: 'P', q: 'Q', n: 'N' });
+    },
+  );
+
   // A schema built from the data the parent holds changes in the render that passes the edit back, so the data must
   // come out the same whether the parent stores the reported value as it is or a copy with a key of its own added
   it.each<[string, Answer<Stamped>, Stamped]>([
