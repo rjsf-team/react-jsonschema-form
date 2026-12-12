@@ -452,6 +452,35 @@ describe('run()', () => {
       ]);
     });
 
+    it('names no root uiSchema warning on a field’s uiSchema whose keys the file reads or sets', () => {
+      write(
+        'src/App.tsx',
+        [
+          "import Form from '@rjsf/core';",
+          "const address = { 'ui:rootFieldId': 'a' };",
+          "address['ui:help'] = 'Street';",
+          'export const uiSchema = { address };',
+          "const contact = { 'ui:rootFieldId': 'b' };",
+          'export const ui2 = { contact };',
+          "export const hasHelp = Boolean((contact as { 'ui:help'?: string })?.['ui:help']);",
+          "const steps = [{ 'ui:rootFieldId': 'c' }];",
+          'export const A = () => <Form uiSchema={steps[0]} />;',
+          "const pages = [{ 'ui:rootFieldId': 'd' }];",
+          'const shown = pages;',
+          'export const B = () => <Form uiSchema={shown[0]} />;',
+        ].join('\n'),
+      );
+      const { entries } = run({ paths: ['src'], cwd, dry: true });
+      expect(
+        entries.filter(({ slug }) => slug === 'ui-root-field-id-removed').map(({ line, warning }) => [line, warning]),
+      ).toEqual([
+        [2, undefined],
+        [5, undefined],
+        [8, ['ui-root-field-id-removed']],
+        [10, ['ui-root-field-id-removed']],
+      ]);
+    });
+
     it('reads the options a `?:` or `&&` may give', () => {
       write(
         'src/App.tsx',

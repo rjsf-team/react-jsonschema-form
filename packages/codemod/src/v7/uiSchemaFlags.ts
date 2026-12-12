@@ -245,7 +245,7 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
    * `anyOf`/`oneOf` option's uiSchema in a list
    */
   const mayBeRoot = (path: ASTPath) => mayHoldRoot(outerOf(path));
-  const mayHoldRoot = (holder: ASTPath | undefined, depth = 0): boolean => {
+  const mayHoldRoot = (holder: ASTPath | undefined, depth = 0, inList = false): boolean => {
     const outer = holder?.node;
     if (j.ObjectProperty.check(outer)) {
       return keyOf(j, outer) === 'uiSchema';
@@ -261,13 +261,22 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
       // A key, a label, another declaration's name, a type or a bodiless signature's parameter that shares the name
       // reads no value
       const declaresOnly = [j.TSType, j.TSInterfaceBody, j.TSDeclareFunction, j.TSDeclareMethod, j.TSIndexSignature];
+      // A member read gives one of the object's values, never the object; only a list's, as `steps[i]`, may be the root
+      const readsMember = (ref: ASTPath) => {
+        const read = holderOfValue(ref)?.node;
+        return (
+          (j.MemberExpression.check(read) || j.OptionalMemberExpression.check(read)) &&
+          unwrap(j, read.object) === ref.node
+        );
+      };
       return referencesOf(j, holder.get('id') as ASTPath, true)
         .filter(
           (ref) =>
             !['key', 'id', 'label'].includes(ref.name) &&
-            declaresOnly.every((type) => j(ref).closest(type).size() === 0),
+            declaresOnly.every((type) => j(ref).closest(type).size() === 0) &&
+            (inList || !readsMember(ref)),
         )
-        .some((ref) => mayHoldRoot(holderOfValue(ref), depth + 1));
+        .some((ref) => mayHoldRoot(holderOfValue(ref), depth + 1, inList));
     }
     // An object spread into another is held where that one is
     if (holder && j.SpreadElement.check(outer)) {
@@ -279,7 +288,7 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
     if (holder && j.ArrayExpression.check(outer)) {
       const list = holderOfValue(holder);
       const key = j.ObjectProperty.check(list?.node) ? keyOf(j, list.node) : undefined;
-      return key === undefined ? mayHoldRoot(list, depth + 1) : !(LIST_KEYS.has(key) || GRID_KEYS.has(key));
+      return key === undefined ? mayHoldRoot(list, depth + 1, true) : !(LIST_KEYS.has(key) || GRID_KEYS.has(key));
     }
     return true;
   };
