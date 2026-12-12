@@ -79,6 +79,55 @@ describe('omitExtraData() and a oneOf the data meets as loaded (#6096)', () => {
     expect(omitted(schema, { a: 'x', z: 1 })).toEqual({ a: 'x' });
   });
 
+  it('reads the oneOf once, on what every field of the object keeps, not on what an option field keeps alone', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { a: { type: 'string' }, c: { type: 'string' }, d: { type: 'string' } },
+      additionalProperties: false,
+      anyOf: [
+        {
+          oneOf: [
+            { properties: { c: { type: 'string' } }, additionalProperties: false },
+            { properties: { c: { type: 'string' }, d: { type: 'string' } } },
+          ],
+        },
+        { required: ['q'], properties: { q: { type: 'string' } } },
+      ],
+    };
+    const formData = { junk: 1, a: 'x', c: 'c' };
+
+    const result = omitted(schema, formData);
+
+    expect(result).toEqual({ a: 'x', c: 'c' });
+    expect(check(schema, result, schema, [], closes)).toBe(true);
+  });
+
+  it('puts no key back where that leaves the data failing the oneOf, as a value pruned deeper does', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { o: { type: 'object', properties: { p: { type: 'string' } } } },
+      oneOf: [{ properties: { o: { properties: { p: {} }, additionalProperties: false } } }, {}],
+    };
+
+    expect(omitted(schema, { o: { p: 'x', j: 2 }, junk: 1 })).toEqual({ o: { p: 'x' } });
+  });
+
+  it('keeps an optional object of empty values a key was put back in, as the required key of the option shown keeps it', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        o: {
+          oneOf: [
+            { type: 'object', properties: { a: { type: 'string' } }, required: ['a'], additionalProperties: false },
+            { type: 'object', properties: { a: { type: 'string' } }, required: ['a'] },
+          ],
+        },
+      },
+    };
+
+    expect(omitted(schema, { o: { a: '', z: null } })).toEqual({ o: { a: '', z: null } });
+  });
+
   it('drops the key as before where the data as loaded already fails the oneOf', () => {
     const schema: RJSFSchema = { ...closedFirst, oneOf: [{}, {}] };
 

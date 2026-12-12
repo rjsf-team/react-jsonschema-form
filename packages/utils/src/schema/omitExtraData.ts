@@ -47,12 +47,14 @@ import { getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
 import { isHandedOut } from './graph/handedOut.ts';
 import type { MergePlan } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
+import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, ObjectNode, SchemaGraph } from './graph/parseSchemaGraph.ts';
 import { provenanceOf } from './graph/provenance.ts';
 import { schemaFrom } from './graph/schemaFrom.ts';
 import { declaresNoKey, declaresUnconditionally, scopeOf, targetOf } from './graph/validationTargets.ts';
 import retrieveSchema, {
   expandRefCycle,
+  fieldOf,
   getValidationTarget,
   joinOptionExtraKeys,
   planOfView,
@@ -393,6 +395,15 @@ export default function omitExtraData<
     }
     const shownIndex = shown ? shown.index : -1;
     const shownOption: unknown = written?.[shownIndex];
+    // Whether the field holding no pick would show the option it shows of its `oneOf` for a value: the data it keeps has
+    // to meet the list with that option
+    const shownList = written;
+    const picksShown =
+      shownList !== undefined && shownList === retrieved.oneOf && shownIndex >= 0
+        ? (value: unknown) =>
+            fieldShownOption<S, F>(context, undefined, [], retrieved, shownList, rootSchema, value, shownList) ===
+            shownIndex
+        : undefined;
     if (shownOption !== undefined && shownOption !== false) {
       optionIndex = shownIndex;
       option = retrieveSchema<unknown, S, F>(
@@ -403,9 +414,20 @@ export default function omitExtraData<
       );
       if (!rendersOwnFieldBesideOption<S>(retrieved, option)) {
         const ref = getValidationTarget<S>(option, rootSchema).$ref;
-        return ref !== undefined && shownAbove.includes(ref)
-          ? data
-          : keepShownWhole(field, retrieved, option, data, place, [...shownAbove, ref], dropsEmpty, above);
+        if (ref !== undefined && shownAbove.includes(ref)) {
+          return data;
+        }
+        const keptWhole = keepShownWhole(
+          field,
+          retrieved,
+          option,
+          data,
+          place,
+          [...shownAbove, ref],
+          dropsEmpty,
+          above,
+        );
+        return above ? keptWhole : keptMeetingOneOf(field, data, keptWhole, picksShown);
       }
     }
     const type = Array.isArray(retrieved.type)
@@ -511,31 +533,39 @@ export default function omitExtraData<
           }),
         )
       : ownKept;
-    const kept = keptMeetingOneOf(field, data, keptByFields);
+    const kept = above ? keptByFields : keptMeetingOneOf(field, data, keptByFields, picksShown);
     if (dropsEmpty && isObject(kept)) {
       requiredOfKept.set(kept, [...(own.required ?? []), ...(option?.required ?? [])]);
     }
     return kept;
   }
 
-  /** Returns `kept`, what the fields of the object of `field` keep of `data`, with keys of `data` it dropped put back
-   * where `data` meets each `oneOf` the object applies whatever the data and `kept` doesn't: a key one option rejects can
-   * be what keeps the data from matching it, and dropping it leaves the data matching two options (#6096). A dropped key
-   * is put back only where it narrows the options the data matches, so a key no option needs is still dropped; where no
-   * key does that alone, every dropped key is. Each option is checked as the subschema of the root it is, as option
-   * matching checks it, so a precompiled validator holds a function for it
+  /** Returns `kept`, what the fields at a place keep together of `data`, with keys of `data` they dropped put back where
+   * `data` meets each `oneOf` the object applies whatever the data and `kept` doesn't: a key one option rejects can be
+   * what keeps the data from matching it, and dropping it leaves the data matching two options (#6096). Where the field
+   * shows an option of its `oneOf`, keys are put back only where the field holding no pick shows that option for the
+   * data and for what is kept of it, `picksShown`, so the form submits no data of an option it doesn't show. A dropped
+   * key is put back only where it brings the data closer to meeting each `oneOf`, so a key no option needs is still
+   * dropped; where no key does that alone, every dropped key is, if that meets them. The lists are read from the
+   * subschemas of the root the field is merged from, and each option is checked as the one it is, as option matching
+   * checks it, so a precompiled validator holds a function for it
    */
-  function keptMeetingOneOf(field: S, data: GenericObjectType, kept: unknown): unknown {
-    /* v8 ignore next -- the fields of an object keep an object of its data, which `keptByEither()` types as unknown */
-    if (!isObject(kept)) {
+  function keptMeetingOneOf(
+    field: S,
+    data: unknown,
+    kept: unknown,
+    picksShown: ((value: unknown) => boolean) | undefined,
+  ): unknown {
+    if (!isObject(data) || !isObject(kept)) {
       return kept;
     }
     const dropped = Object.keys(data).filter((key) => !Object.hasOwn(kept, key) && data[key] !== undefined);
     if (dropped.length === 0) {
       return kept;
     }
-    const { graph, node } = nodeOfSchema<S>(field, rootSchema);
-    const lists = scopeOf<S>(graph, node, 'unconditional').flatMap(({ id, raw }) =>
+    const { graph, seeds } = fieldOf<S>(parseSchemaGraph<S>(rootSchema), field);
+    const holders = new Set(seeds.flatMap(({ node }) => scopeOf<S>(graph, node, 'unconditional')));
+    const lists = [...holders].flatMap(({ id, raw }) =>
       Array.isArray(raw.oneOf)
         ? [graph.subschemas(id, ONE_OF_KEY).map(([, option]) => targetOf<S>(graph, option))]
         : [],
@@ -547,8 +577,9 @@ export default function omitExtraData<
           sum + Math.abs(list.filter((option) => context.validator.isValid(option, value, graph.rawRoot)).length - 1),
         0,
       );
+    const meets = (value: GenericObjectType) => missBy(value) === 0 && picksShown?.(value) !== false;
     let miss = missBy(kept);
-    if (miss === 0 || missBy(data) !== 0) {
+    if (miss === 0 || !meets(data)) {
       return kept;
     }
     let restored: GenericObjectType = kept;
@@ -559,16 +590,27 @@ export default function omitExtraData<
       if (candidateMiss < miss) {
         restored = candidate;
         miss = candidateMiss;
-        if (miss === 0) {
-          return restored;
-        }
+      }
+      if (miss === 0) {
+        break;
       }
     }
-    const all: GenericObjectType = { ...kept };
-    for (const key of dropped) {
-      setOwn(all, key, data[key]);
+    if (miss !== 0) {
+      restored = { ...kept };
+      for (const key of dropped) {
+        setOwn(restored, key, data[key]);
+      }
     }
-    return all;
+    return meets(restored) ? withRequiredOf(kept, restored) : kept;
+  }
+
+  /** Returns `restored`, which the names the field that kept `kept` requires of it are now recorded for */
+  function withRequiredOf(kept: object, restored: object): object {
+    const required = requiredOfKept.get(kept);
+    if (required) {
+      requiredOfKept.set(restored, required);
+    }
+    return restored;
   }
 
   /** Keeps what the field of the option `option`, which `field`, retrieved as `retrieved`, shows in place of a field of

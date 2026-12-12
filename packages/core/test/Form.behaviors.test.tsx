@@ -1884,6 +1884,28 @@ describe('omitExtraData on submit', () => {
     expect(onError).not.toHaveBeenCalled();
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { a: 'x', z: 1 } }), expect.anything());
   });
+
+  it('keeps no key that would make the data match an option other than the one shown (#6096)', async () => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        oneOf: [
+          { title: 'A', properties: { x: { type: 'string' } }, required: ['x'], not: { required: ['y'] } },
+          { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] },
+        ],
+      },
+      initialFormData: { x: 'abc', y: 'q' },
+      omitExtraData: true,
+      noHtml5Validate: true,
+    });
+    expect(elementOf(node, '#root__oneof_select')).toHaveValue('1');
+
+    await user.clear(elementOf(node, '#root_y'));
+    await submitForm(node, user);
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalled();
+  });
 });
 
 describe('omitExtraData prunes empty optional objects', () => {

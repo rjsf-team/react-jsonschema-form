@@ -167,6 +167,51 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
     });
   });
 
+  describe('a oneOf whose options a merged or derived field reads (#6096)', () => {
+    const string: RJSFSchema = { type: 'string' };
+    it.each<[string, RJSFSchema, unknown, unknown]>([
+      [
+        'a oneOf inside the option a field shows',
+        {
+          type: 'object',
+          properties: { a: string },
+          oneOf: [
+            {
+              oneOf: [
+                { type: 'object', properties: { c: string }, required: ['c'] },
+                { type: 'object', properties: { d: string }, required: ['d'] },
+              ],
+            },
+            { required: ['q'], properties: { q: string } },
+          ],
+        },
+        { a: 'x', c: 'c' },
+        { a: 'x', c: 'c' },
+      ],
+      [
+        'a property declared in two places, each with a oneOf of its own',
+        {
+          type: 'object',
+          properties: {
+            o: {
+              type: 'object',
+              properties: { a: string },
+              oneOf: [{ properties: { a: {} }, required: ['a'], additionalProperties: false }, {}],
+            },
+          },
+          allOf: [{ properties: { o: { oneOf: [{ required: ['a'] }, { required: ['nope'] }] } } }],
+        },
+        { o: { a: 'x', z: 1 } },
+        { o: { a: 'x', z: 1 } },
+      ],
+    ])('omitExtraData() reads each option from the root for %s', (_, schema, formData, expected) => {
+      const validator = buildPrecompiledValidator(schema);
+      const omitted = createSchemaUtils({ validator }, schema).omitExtraData(schema, formData);
+      expect(omitted).toEqual(expected);
+      expect(validator.isValid(schema, omitted, schema)).toBe(true);
+    });
+  });
+
   describe('$ref options (branches defined via $ref to strict definitions)', () => {
     let schemaUtils: SchemaUtilsType;
 
