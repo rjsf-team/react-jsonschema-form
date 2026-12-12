@@ -166,6 +166,44 @@ describe('a cell of a layout grid', () => {
     expect(node.querySelector('#root_gone')).toBeNull();
     expect(node.querySelector('#root_note')).not.toBeNull();
   });
+
+  it.each<[string, RJSFSchema]>([
+    ['false', { allOf: [false] }],
+    ['a $ref to false', { allOf: [{ $ref: '#/$defs/Never' }] }],
+  ])(
+    'keeps the ui:field and the fallback UI of an untyped property with an allOf entry that is %s (#6085)',
+    (_, gone) => {
+      const gridSchema: RJSFSchema = {
+        $defs: { Never: false },
+        type: 'object',
+        properties: { gone, note: { type: 'string' } },
+      };
+      const grid = { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['gone', 'note'] }] } };
+      createFormComponent({ schema: gridSchema, uiSchema: { ...grid, gone: { 'ui:field': CustomField } } });
+      expect(screen.getByTestId('custom-field')).toBeInTheDocument();
+      cleanup();
+
+      const { node } = createFormComponent({
+        schema: gridSchema,
+        uiSchema: grid,
+        useFallbackUiForUnsupportedType: true,
+      });
+      expect(node.querySelector('#root_gone__internalTypeSelector')).not.toBeNull();
+    },
+  );
+
+  it('keeps the fallback UI of an item past a tuple whose additionalItems has an allOf entry that is false (#6085)', () => {
+    const { node } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { tuple: { type: 'array', items: [{ type: 'string' }], additionalItems: { allOf: [false] } } },
+      },
+      uiSchema: { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['tuple.1'] }] } },
+      formData: { tuple: ['a', 'b'] },
+      useFallbackUiForUnsupportedType: true,
+    });
+    expect(node.querySelector('#root_tuple_1__internalTypeSelector')).not.toBeNull();
+  });
 });
 
 // A discriminated cell renders the selector alone, through `SchemaField` like every other cell, so its template is

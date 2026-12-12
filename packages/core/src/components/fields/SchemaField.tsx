@@ -1023,12 +1023,13 @@ function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormC
     const isRefCycle = hasSchemaMarker(input.schema, RJSF_REF_CYCLE_KEY);
     const resolved = resolve(input.schema, input.uiSchema, formData, registry, isRefCycle, namedAbove, false);
     const { selectSchemaInfo, uiField, uiSchema: optionUiSchema, ownUiOptions, hidden } = resolved;
-    // `AnyOfField` renders no `null` option, whatever field it names, and `SchemaField` nothing for a schema
-    // `rendersNoField()` holds for
-    if (input.schema.type === 'null' || rendersNoField(selectSchemaInfo.schema)) {
+    // `AnyOfField` renders no `null` option, whatever field it names, and `SchemaField` nothing where
+    // `rendersNoField()` holds
+    if (input.schema.type === 'null') {
       return null;
     }
-    return planField(selectSchemaInfo, uiField, optionUiSchema, ownUiOptions, hidden, registry);
+    const planned = planField(selectSchemaInfo, uiField, optionUiSchema, ownUiOptions, hidden, registry);
+    return planned && rendersNoField<T, S, F>(planned.schema, planned.field, registry) ? null : planned;
   };
 }
 
@@ -1836,7 +1837,7 @@ function SchemaFieldRender<
     );
   }
   const autofocus = Boolean(ownUiOptions.autofocus ?? props.autofocus);
-  if (rendersNoField(schema)) {
+  if (rendersNoField<T, S, F>(schema, FieldComponent, registry)) {
     return null;
   }
   // Falling back to the field for the schema is kept over throwing, but a caller who asked for their own field would

@@ -28,7 +28,7 @@ export default function App() {
 }
 ```
 
-A property whose schema allows no value renders nothing. That is a property that is `false` or a `$ref` to `false`, and one with no `type` of its own that an `allOf` entry, a `then` or an `else` makes `false`. If the data holds a value there, the form still rejects it on submit, and its error shows in the error list, since there is no field to show it beside. `omitExtraData` drops such a value instead.
+A property whose schema allows no value renders nothing. That is a property that is `false` or a `$ref` to `false`, and one with no `type` of its own that an `allOf` entry, a `then` or an `else` makes `false`. A `ui:field` on such an untyped property, or the fallback UI under `useFallbackUiForUnsupportedType`, still renders, so the control stays on screen when the value typed into it makes a `then` or an `else` `false`. If the data holds a value where nothing renders, the form still rejects it on submit, and its error shows in the error list, since there is no field to show it beside. `omitExtraData` drops such a value instead.
 
 ## Required properties
 

@@ -103,13 +103,34 @@ export function getArrayFieldMode<
   return 'normal';
 }
 
-/** Whether `SchemaField` renders no field for the retrieved `schema`: one declaring no keyword, as `retrieveSchema()`
- * reads a field that is `false`, or only a `not: {}`, which rejects every value as `false` does and which it gives a
- * field with no type of its own that reaches `false` through an `allOf` entry, a `then` or an `else`
+/** Whether `SchemaField` renders nothing for the retrieved `schema` it would render with `field`: one declaring no
+ * keyword, as `retrieveSchema()` reads a field that is `false`, whatever the field; or one declaring only `not: {}`,
+ * which rejects every value as `false` does and which a field with no type of its own reaches through an `allOf` entry,
+ * a `then` or an `else` that is `false`, where the field would only show the unsupported-field message. A `ui:field`
+ * or the fallback UI keeps rendering there, so a control the user is typing in stays when their value turns a branch
+ * `false`
+ *
+ * @param schema - The retrieved schema of the field
+ * @param field - The field component planned for it
+ * @param registry - The registry, whose `fields` and `globalFormOptions` are read
+ * @returns - True when the field renders nothing
  */
-export function rendersNoField<S extends StrictRJSFSchema = RJSFSchema>(schema: S) {
+export function rendersNoField<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schema: S,
+  field: Field<T, S, F>,
+  registry: Registry<T, S, F>,
+) {
   const { not, ...others } = schema;
-  return Object.keys(others).length === 0 && (not === undefined || (isObject(not) && Object.keys(not).length === 0));
+  if (Object.keys(others).length > 0) {
+    return false;
+  }
+  return (
+    not === undefined ||
+    (isObject(not) &&
+      Object.keys(not).length === 0 &&
+      field === registry.fields.FallbackField &&
+      !registry.globalFormOptions.useFallbackUiForUnsupportedType)
+  );
 }
 
 /** Whether the array `schema` declares its items, through `items` or `prefixItems` */
