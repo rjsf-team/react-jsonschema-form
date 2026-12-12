@@ -610,7 +610,8 @@ describe('run()', () => {
       expect(read('one.less')).toBe(CSS_V7);
       expect(read('styles/node_modules/lib.css')).toBe(CSS_V6);
       expect(read('styles/App.tsx')).toBe(V6);
-      expect(report.transforms).toContain('css-classes');
+      // It read no source or project file, so the report names no transform of either
+      expect(report.transforms).toEqual(['css-classes']);
       expect(report.entries).toHaveLength(3);
       expect(report.errors).toEqual([]);
     });
@@ -644,6 +645,50 @@ describe('run()', () => {
       write('styles/app.scss', '.b { @extend .errors; }\n');
       run({ paths: [], cwd, css: ['styles'], theme: 'core' });
       expect(read('styles/app.scss')).toBe('.b { @extend .errors; }\n');
+    });
+
+    it.each([
+      ['scss', '.errors { color: red; }\n', '.a { @extend .errors; }\n'],
+      ['css', '.errors { color: red; }\n', '.errors { composes: errors from global; }\n'],
+      ['css', '.errors { color: red; }\n', '.a { composes: global(errors); }\n'],
+      ['scss', '.errors { color: red; }\n', '@import "errors";\n.a { composes: errors; }\n'],
+      ['less', '.errors { color: red; }\n', '.a:extend(.errors) {}\n'],
+      ['less', '.errors() { color: red; }\n', '.a { .errors(); }\n'],
+      ['less', '.errors() { @w: 1px; }\n', '.a { width: .errors[@w]; }\n'],
+    ])(
+      'keeps a class a CSS module takes from another %s stylesheet, since the module is left alone',
+      (extension, partial, module) => {
+        write(`styles/_errors.${extension}`, partial);
+        write(`styles/Form.module.${extension}`, module);
+        const report = run({ paths: [], cwd, css: ['styles'], theme: 'core' });
+        expect(read(`styles/_errors.${extension}`)).toBe(partial);
+        expect(report.entries).toMatchObject([{ status: 'possible', file: join('styles', `_errors.${extension}`) }]);
+      },
+    );
+
+    it('renames a class a CSS module extends in its own rules', () => {
+      write('app.css', '.errors {}\n');
+      write('Form.module.scss', '.errors {}\n.a { @extend .errors; composes: errors; }\n');
+      run({ paths: [], cwd, css: ['app.css', 'Form.module.scss'], theme: 'core' });
+      expect(read('app.css')).toBe('.rjsf-errors {}\n');
+    });
+
+    it('reports a stylesheet among the paths that --css doesn’t name', () => {
+      write('a.css', CSS_V6);
+      write('b.css', CSS_V6);
+      expect(run({ paths: ['b.css'], cwd, css: ['a.css'] }).errors).toEqual([
+        { file: 'b.css', message: 'a stylesheet is read only where --css names it; separate several with commas' },
+      ]);
+      expect(run({ paths: ['b.css'], cwd }).errors).toEqual([]);
+    });
+
+    it('reads no project file for a stylesheet among the paths', () => {
+      write('a.css', CSS_V6);
+      write('b.css', CSS_V6);
+      const manifest = '{ "dependencies": { "@rjsf/core": "^6.0.0" } }\n';
+      write('package.json', manifest);
+      expect(run({ paths: ['b.css'], cwd, css: ['a.css'] }).transforms).toEqual(['css-classes']);
+      expect(read('package.json')).toBe(manifest);
     });
 
     it('reports a stylesheet it can’t parse, and leaves it alone', () => {

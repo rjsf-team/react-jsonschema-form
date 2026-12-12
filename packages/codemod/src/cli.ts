@@ -33,13 +33,13 @@ function main(): number {
       form: { type: 'string' },
       theme: { type: 'string' },
       strict: { type: 'boolean', default: false },
-      css: { type: 'string' },
+      css: { type: 'string', multiple: true },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
   const [version, ...paths] = positionals;
   const only = list(values.only);
-  const css = list(values.css);
+  const css = list(values.css?.join(','));
   if (values.help || version !== 'v7' || (paths.length === 0 && !css) || only?.length === 0 || css?.length === 0) {
     (values.help ? print : printError)(USAGE);
     return values.help ? 0 : 1;

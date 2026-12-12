@@ -129,12 +129,20 @@ export function run({ paths, only, dry = false, forms, theme, css = [], cwd = pr
   if (only?.includes(cssClasses.name) && css.length === 0) {
     throw new Error(`${cssClasses.name} reads only the stylesheets --css names; pass --css with them.`);
   }
+  const reads = {
+    project: !only || only.includes(packageJson.name),
+    source: !only || only.some((name) => TRANSFORMS.some((transform) => transform.name === name)),
+    stylesheet: css.length > 0 && (!only || only.includes(cssClasses.name)),
+  };
+  const named = paths.map((path) => resolve(cwd, path));
+  // A shell's `--css *.css` gives --css the first file and leaves the others here, which name no source or project to read
+  const given = named.filter((path) => !(reads.stylesheet && STYLESHEET.test(path)));
   const themes = createThemeFinder(cwd, theme);
   const report: Report = {
     version: 'v7',
     dry,
     transforms: TRANSFORM_NAMES.filter(
-      (name) => (!only || only.includes(name)) && (name !== cssClasses.name || css.length > 0),
+      (name) => (!only || only.includes(name)) && (name === cssClasses.name ? css : given).length > 0,
     ),
     themes: [],
     entries: [],
@@ -143,12 +151,6 @@ export function run({ paths, only, dry = false, forms, theme, css = [], cwd = pr
   };
   const fail = (path: string, error: unknown) =>
     report.errors.push({ file: relative(cwd, path), message: error instanceof Error ? error.message : String(error) });
-  const reads = {
-    project: !only || only.includes(packageJson.name),
-    source: !only || only.some((name) => TRANSFORMS.some((transform) => transform.name === name)),
-    stylesheet: !only || only.includes(cssClasses.name),
-  };
-  const given = paths.map((path) => resolve(cwd, path));
   // Looked up once per directory, since a shell glob may give many files in one
   const directories = new Set(given.map((path) => (isDirectory(path) ? path : dirname(path))));
   const stylesheets = new Set(
@@ -177,6 +179,9 @@ export function run({ paths, only, dry = false, forms, theme, css = [], cwd = pr
       return [];
     }
   });
+  for (const path of named.filter((file) => !given.includes(file) && !stylesheets.has(file))) {
+    fail(path, new Error('a stylesheet is read only where --css names it; separate several with commas'));
+  }
   const files = new Set([
     ...given.flatMap((path) => filesAt(path, (name) => SOURCE_FILE.test(name) || PROJECT_FILE.test(name), fail)),
     ...(reads.project ? [...directories].flatMap((directory) => nearestProjectFiles(directory, cwd, fail)) : []),
