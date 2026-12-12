@@ -184,7 +184,19 @@ describe('omitExtraData() and a oneOf the data meets as loaded (#6096)', () => {
       items: { ...closedFirst, oneOf: [closedFirst.oneOf?.[0] ?? {}, true] },
     };
 
-    expect(omitted(schema, [{ a: 'x', z: 1 }, { a: 'y' }])).toEqual([{ a: 'x', z: 1 }, { a: 'y' }]);
+    expect(omitted(schema, [{ a: 'x', z: 1 }, { b: 'y' }])).toEqual([{ a: 'x', z: 1 }, {}]);
+  });
+
+  it('puts no key back where the data fails the schema as loaded elsewhere', () => {
+    const schema: RJSFSchema = {
+      type: 'array',
+      items: { ...closedFirst, oneOf: [closedFirst.oneOf?.[0] ?? {}, true] },
+    };
+    // `{ a: 'y' }` matches both options
+    const formData = [{ a: 'x', z: 1 }, { a: 'y' }];
+    expect(check(schema, formData, schema, [], closes)).toBe(false);
+
+    expect(omitted(schema, formData)).toEqual([{ a: 'x' }, { a: 'y' }]);
   });
 
   it('drops an object a field of another type keeps nothing of, as before', () => {
@@ -210,6 +222,37 @@ describe('omitExtraData() and a oneOf the data meets as loaded (#6096)', () => {
     };
 
     expect(omitted(schema, { o: { a: 'x', z: 1 } })).toEqual({ o: { a: 'x' } });
+  });
+
+  it('puts back an object whose field shows a boolean option, which it matches as that option says', () => {
+    const schema: RJSFSchema = {
+      ...closedFirst,
+      properties: { a: { type: 'string' }, p: { type: 'object', oneOf: [true, { required: ['q'] }] } },
+    };
+
+    expect(omitted(schema, { a: 'x', p: { w: 1 } })).toEqual({ a: 'x', p: { w: 1 } });
+  });
+
+  it('puts back an object whose field shows an option a merge of lists built, where it matches that option', () => {
+    const schema: RJSFSchema = {
+      ...closedFirst,
+      properties: { a: { type: 'string' }, p: { type: 'object' } },
+      allOf: [
+        { properties: { p: { oneOf: [{ required: ['b'] }, { required: ['c'] }] } } },
+        { properties: { p: { oneOf: [{ required: ['d'] }, { required: ['e'] }] } } },
+      ],
+    };
+
+    expect(omitted(schema, { a: 'x', p: { b: 1, d: 1 } })).toEqual({ a: 'x', p: { b: 1, d: 1 } });
+  });
+
+  it('checks the result against the schema it omits by, where that is a subschema of the root', () => {
+    const rootSchema: RJSFSchema = { type: 'object', properties: { o: closedFirst } };
+    const utils = createSchemaUtils({ validator: miniValidator(closes) }, rootSchema);
+
+    expect(utils.omitExtraData(closedFirst, { a: 'x', z: 1 })).toEqual({ a: 'x', z: 1 });
+    // A schema the root holds nowhere can't be checked as a subschema of it, so its result is left as before
+    expect(utils.omitExtraData({ ...closedFirst }, { a: 'x', z: 1 })).toEqual({ a: 'x' });
   });
 
   it('drops the key as before where the data as loaded already fails the oneOf', () => {

@@ -204,6 +204,22 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
         { o: { a: 'x', z: 1 } },
         { o: { a: 'x', z: 1 } },
       ],
+      [
+        'an object put back whose field shows an option of a list of its own',
+        {
+          type: 'object',
+          properties: {
+            a: string,
+            p: {
+              type: 'object',
+              oneOf: [{ not: { required: ['q'] } }, { required: ['q'] }],
+            },
+          },
+          oneOf: [{ properties: { a: {} }, additionalProperties: false }, {}],
+        },
+        { a: 'x', p: { w: 1 } },
+        { a: 'x', p: { w: 1 } },
+      ],
     ])('omitExtraData() reads each option from the root for %s', (_, schema, formData, expected) => {
       const validator = buildPrecompiledValidator(schema);
       const omitted = createSchemaUtils({ validator }, schema).omitExtraData(schema, formData);

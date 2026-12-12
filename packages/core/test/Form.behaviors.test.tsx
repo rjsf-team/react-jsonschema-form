@@ -1951,6 +1951,96 @@ describe('omitExtraData on submit', () => {
       expect(onSubmit).not.toHaveBeenCalled();
       expect(onError).toHaveBeenCalled();
     });
+
+    const closed: RJSFSchema = { properties: { a: {} }, additionalProperties: false };
+    it.each<[string, RJSFSchema, object, string]>([
+      [
+        'a list shown on an object above',
+        {
+          type: 'object',
+          properties: {
+            o: {
+              type: 'object',
+              properties: { a: { type: 'string' } },
+              oneOf: [{ ...closed, required: ['a'] }, {}],
+            },
+          },
+          oneOf: [
+            {
+              title: 'A',
+              properties: { o: { properties: { z: { type: 'string' } }, required: ['z'] } },
+              required: ['o'],
+              not: { required: ['y'] },
+            },
+            B,
+          ],
+        },
+        { o: { a: 'x', z: 'zz' }, y: 'q' },
+        '#root_y',
+      ],
+      [
+        'a list shown on an object below',
+        {
+          type: 'object',
+          properties: { a: { type: 'string' }, p: { type: 'object', oneOf: [A, B] } },
+          oneOf: [closed, {}],
+        },
+        { a: 'x', p: { x: 'abc', y: 'q' } },
+        '#root_p_y',
+      ],
+      [
+        'a list with a discriminator',
+        {
+          type: 'object',
+          properties: { kind: { type: 'string' } },
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            A,
+            {
+              title: 'B',
+              properties: { kind: { const: 'b' }, y: { type: 'string' } },
+              required: ['kind', 'y'],
+            },
+          ],
+        },
+        { kind: 'b', x: 'abc', y: 'q' },
+        '#root_y',
+      ],
+    ])('for %s', async (_, schema, initialFormData, cleared) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema,
+        initialFormData,
+        omitExtraData: true,
+        noHtml5Validate: true,
+      });
+
+      await user.clear(elementOf(node, cleared));
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalled();
+    });
+  });
+
+  it('drops a key whose drop leaves the data valid, under a oneOf only a then of the parent brings in', async () => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { o: { type: 'object', properties: { a: { type: 'string' } } } },
+        if: { required: ['t'] },
+        then: {
+          properties: { o: { oneOf: [{ properties: { a: {} }, additionalProperties: false }, {}] } },
+        },
+        else: { properties: { o: { properties: { a: {} }, additionalProperties: false } } },
+      },
+      initialFormData: { t: 1, o: { a: 'x', z: 1 } },
+      omitExtraData: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { o: { a: 'x' } } }), expect.anything());
   });
 });
 
