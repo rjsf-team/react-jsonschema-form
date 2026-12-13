@@ -51,7 +51,7 @@
     "jsdom": "~31.0.1",
     "jsdom-testing-mocks": "^1.16.0",
     "knip": "^6.51.1",
-    "lint-staged": "^17.6.3",
+    "lint-staged": "^17.7.0",
     "nx": "24.1.1",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",
