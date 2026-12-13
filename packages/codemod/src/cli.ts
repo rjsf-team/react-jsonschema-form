@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { run } from './run.ts';
+import { cssClasses } from './v7/cssClasses.ts';
 
 const USAGE = `Usage: rjsf-codemod v7 <path...> [options]
 
@@ -12,6 +13,8 @@ const USAGE = `Usage: rjsf-codemod v7 <path...> [options]
   --form <names>   also treat these components as a Form, comma-separated
   --theme <name>   the theme that renders the files, such as mui; read from package.json by default
   --strict         exit 1 when a file couldn't be read, parsed or written
+  --css <paths>    also rename core's marker classes in these stylesheets or directories, comma-separated; a
+                   <path> may then be left out
 `;
 
 const print = (line: string) => process.stdout.write(`${line}\n`);
@@ -31,12 +34,14 @@ function main(): number {
       form: { type: 'string' },
       theme: { type: 'string' },
       strict: { type: 'boolean', default: false },
+      css: { type: 'string', multiple: true },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
   const [version, ...paths] = positionals;
   const only = list(values.only);
-  if (values.help || version !== 'v7' || paths.length === 0 || only?.length === 0) {
+  const css = list(values.css?.join(','));
+  if (values.help || version !== 'v7' || (paths.length === 0 && !css) || only?.length === 0 || css?.length === 0) {
     (values.help ? print : printError)(USAGE);
     return values.help ? 0 : 1;
   }
@@ -46,6 +51,7 @@ function main(): number {
     dry: values.dry,
     forms: list(values.form),
     theme: values.theme,
+    css,
   });
   const reportFile = join(process.cwd(), 'rjsf-v7-report.json');
   writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
@@ -54,6 +60,11 @@ function main(): number {
   print(
     `${values.dry ? 'Would fix' : 'Fixed'} ${count('fixed')}, flagged ${count('flagged')}, possible ${count('possible')}.`,
   );
+  if (report.entries.some(({ transform, status }) => transform === cssClasses.name && status === 'fixed')) {
+    print(
+      'Check each class renamed in a stylesheet: one such as .required may also be the app’s own, whose rule then needs the old name too.',
+    );
+  }
   if (report.formHints.length > 0) {
     print('These files export a Form. Pass --form with the name it is imported under to cover its uses:');
     for (const { file, name } of report.formHints) {
