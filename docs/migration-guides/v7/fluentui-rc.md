@@ -2370,7 +2370,7 @@ isValid(schema, formData, rootSchema) {
 ### A custom widget or theme takes its error state from hasWidgetErrors
 
 - packages: `@rjsf/core`, `@rjsf/utils`
-- uses: `custom-widgets`, `custom-theme`
+- uses: `custom-widgets`, `custom-templates`, `custom-theme`
 - schema: `any`
 - affects: `code`, `appearance`
 - codemod: `flag`
@@ -2381,7 +2381,7 @@ Built-in widgets no longer style themselves invalid just because `rawErrors` is 
 
 #### Detect
 
-- In your custom widget or theme: an error state computed from `rawErrors.length`.
+- In your custom widget, `BaseInputTemplate` or theme: an error state computed from `rawErrors.length`.
 - On the rendered page: your widget shows a red outline under `ui:hideError`.
 
 #### Change
@@ -6937,7 +6937,7 @@ See [Custom widget options](https://rjsf-team.github.io/react-jsonschema-form/do
 ### A custom widget reads its label, description and required marker from the plan
 
 - packages: `@rjsf/core`
-- uses: `custom-widgets`
+- uses: `custom-widgets`, `custom-templates`
 - schema: `any`
 - affects: `code`, `appearance`, `experience`
 - codemod: `flag`
@@ -6948,8 +6948,8 @@ See [Custom widget options](https://rjsf-team.github.io/react-jsonschema-form/do
 
 #### Detect
 
-- `hideLabel` read in a custom widget in your code to decide whether to draw its own label or description.
-- A custom widget for `@rjsf/mui`, `@rjsf/chakra-ui`, `@rjsf/fluentui-rc` or `@rjsf/mantine` that passes `required={required}` to a component that draws its label, such as a MUI `TextField`, a Chakra `Field.Root`, a Fluent `Field` or a Mantine input.
+- `hideLabel` read in a custom widget or `BaseInputTemplate` in your code to decide whether to draw its own label or description.
+- A custom widget or `BaseInputTemplate` for `@rjsf/mui`, `@rjsf/chakra-ui`, `@rjsf/fluentui-rc` or `@rjsf/mantine` that passes `required={required}` to a component that draws its label, such as a MUI `TextField`, a Chakra `Field.Root`, a Fluent `Field` or a Mantine input.
 - A custom `SelectWidget` in your code that reads `aria-describedby` from its props, used by `AltDateWidget`'s date parts.
 - On the rendered page, a widget's description or label shows twice or not at all, or a required `anyOf`/`oneOf` field shows a second `*` beneath its option selector.
 
@@ -6967,11 +6967,11 @@ Each widget is now handed its field's `presentation` plan; see [displayLabel, ra
 + {widgetDescription && <p id={widgetDescription.id}>{widgetDescription.text}</p>}
 ```
 
-A required `anyOf`/`oneOf` field shows one `*`, on the field's own label ([#5573](https://github.com/rjsf-team/react-jsonschema-form/issues/5573)). In `@rjsf/mui`, `@rjsf/chakra-ui`, `@rjsf/fluentui-rc` and `@rjsf/mantine`, a custom widget that hands `required` to a component drawing its label marks that label from [`templateMarksRequired()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#templatemarksrequired). Otherwise it shows a second `*` beneath the selector, and none when it is the selector drawing the field's label.
+A required `anyOf`/`oneOf` field shows one `*`, on the field's own label ([#5573](https://github.com/rjsf-team/react-jsonschema-form/issues/5573)). In `@rjsf/mui`, `@rjsf/chakra-ui`, `@rjsf/fluentui-rc` and `@rjsf/mantine`, a custom widget that hands `required` to a component drawing its label marks that label from [`templateMarksRequired()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#templatemarksrequired). Otherwise it shows a second `*` beneath the selector, and none when it is the selector drawing the field's label. Such a component also puts its `required` on the native input, so give the input your widget's own `required` apart from the marker, or an option's input under a required field loses the attribute:
 
 ```diff
 - <TextField label={label} required={required} />
-+ <TextField label={label} required={templateMarksRequired(props)} />
++ <TextField label={label} required={templateMarksRequired(props)} slotProps={{ htmlInput: { required } }} />
 ```
 
 A `SelectWidget` of your own describes an `AltDateWidget`'s parts only by reading its props through [`widgetAriaProps()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#widgetariaprops), since `DateElement` hands it a plan of its own instead of an `aria-describedby`.
@@ -6986,7 +6986,7 @@ A widget you register under a built-in key such as `RadioWidget` or `AltDateWidg
 #### Verify
 
 - Each field shows one label and one description, whichever of the template or your widget draws them.
-- Under a required `anyOf`/`oneOf` field, your widget's label shows a `*` only where it draws the field's label.
+- Under a required `anyOf`/`oneOf` field, your widget's label shows a `*` only where it draws the field's label, and the option's input is still `required`.
 - Every id in an `AltDateWidget` part's `aria-describedby` exists in the page.
 
 ### The Widget type is a SlotComponent and has no MergedWidget member
@@ -7085,7 +7085,7 @@ Without the declaration such a widget shows its label or description twice. Wher
 ### A widget's value and the value its handlers take are unknown
 
 - packages: `@rjsf/utils`
-- uses: `typescript`, `custom-widgets`, `custom-fields`
+- uses: `typescript`, `custom-widgets`, `custom-templates`, `custom-fields`
 - schema: `any`
 - affects: `code`
 - related: [alt-date-widgets-read-only-string-dates](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/alt-date-widgets-read-only-string-dates.md)

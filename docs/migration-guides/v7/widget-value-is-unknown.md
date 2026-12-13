@@ -2,7 +2,7 @@
 title: A widget's value and the value its handlers take are unknown
 description: 'A widget''s `value`, the values `onChange`, `onBlur` and `onFocus` take, and the file and alt-date hook values were `any` or loose unions and are now `unknown`. Narrow the value before use, or pass it through `toInputValue()`.'
 packages: ['@rjsf/utils']
-uses: [typescript, custom-widgets, custom-fields]
+uses: [typescript, custom-widgets, custom-templates, custom-fields]
 schema: []
 affects: [code]
 related: [alt-date-widgets-read-only-string-dates]

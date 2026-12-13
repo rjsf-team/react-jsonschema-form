@@ -2,7 +2,7 @@
 title: 'A custom widget or theme takes its error state from hasWidgetErrors'
 description: 'Built-in widgets no longer style themselves invalid just because `rawErrors` is non-empty. Derive a custom widget error state from `hasWidgetErrors(props)` and draw messages from `getErrorsToDraw()`.'
 packages: ['@rjsf/core', '@rjsf/utils']
-uses: [custom-widgets, custom-theme]
+uses: [custom-widgets, custom-templates, custom-theme]
 schema: []
 affects: [code, appearance]
 related: [ui-hide-error-suppresses-theme-error-styling, custom-templates-take-error-state-from-has-errors, display-label-raw-errors-hide-label-deprecated]
@@ -11,7 +11,7 @@ codemod: flag
 
 ## Detect
 
-- In your custom widget or theme: an error state computed from `rawErrors.length`.
+- In your custom widget, `BaseInputTemplate` or theme: an error state computed from `rawErrors.length`.
 - On the rendered page: your widget shows a red outline under `ui:hideError`.
 
 ## Change
