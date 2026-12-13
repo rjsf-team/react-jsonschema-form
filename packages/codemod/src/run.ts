@@ -10,6 +10,7 @@ import {
   classesInSkipped,
   cssClasses,
   STYLESHEET,
+  wordsIn,
 } from './v7/cssClasses.ts';
 import { TRANSFORM_NAMES, TRANSFORMS, transformSource } from './v7/index.ts';
 import { packageJson, PROJECT_FILE } from './v7/packageJson.ts';
@@ -193,22 +194,32 @@ export function run({ paths, only, dry = false, forms, theme, css = [], cwd = pr
     }
   };
   const inSkipped = (path: string) => classesInSkipped(textOf(path));
+  const sources = [...unnamed, ...inCss.filter(isStyles)].map(textOf);
+  const words = wordsIn(sources);
   const unwritable = new Map<string, unknown>();
   // An `@extend` or mixin call in one stylesheet may name a class rule another keeps, so each keeps what any of them does
   const kept = [
-    ...classesExtendedByInterpolation([...unnamed, ...inCss.filter(isStyles)].map(textOf)),
+    ...classesExtendedByInterpolation(sources),
     ...[...unnamed, ...inCss.filter((path) => path.endsWith('.sass'))].flatMap(inSkipped),
     ...[...stylesheets].flatMap((path) => {
       try {
-        if (!dry) {
+        const source = readStylesheet(path);
+        const file = relative(cwd, path);
+        const appended = appendedClasses(source, file, words);
+        // It throws where the loop below leaves the stylesheet alone
+        const { output } = cssClasses.run(source, file, themes.themeFor(path).theme);
+        try {
+          // A dry run checks too, or it would report renames that the real one keeps back
           accessSync(path, constants.W_OK);
+          return appended;
+        } catch (error) {
+          // One with nothing to rename needs no write, so it holds back no other
+          if (output === source) {
+            return appended;
+          }
+          unwritable.set(path, error);
+          return [...appended, ...inSkipped(path)];
         }
-      } catch (error) {
-        unwritable.set(path, error);
-      }
-      try {
-        const appended = appendedClasses(readStylesheet(path), relative(cwd, path));
-        return unwritable.has(path) ? [...appended, ...inSkipped(path)] : appended;
       } catch {
         // The loop below reports a stylesheet it can't read or parse
         return inSkipped(path);
@@ -234,10 +245,9 @@ export function run({ paths, only, dry = false, forms, theme, css = [], cwd = pr
       const source = kind === 'stylesheet' ? readStylesheet(path) : readFileSync(path, 'utf8');
       let result;
       if (kind === 'stylesheet') {
-        const { theme: fileTheme } = themes.themeFor(path);
-        result = cssClasses.run(source, file, fileTheme, kept);
+        result = cssClasses.run(source, file, themes.themeFor(path).theme, kept, words);
         // It keeps its own classes, so no write fails to report it
-        if (unwritable.has(path) && cssClasses.run(source, file, fileTheme).output !== source) {
+        if (unwritable.has(path)) {
           fail(path, unwritable.get(path));
         }
       } else if (kind === 'project') {

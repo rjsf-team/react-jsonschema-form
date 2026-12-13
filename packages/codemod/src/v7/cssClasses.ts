@@ -59,6 +59,11 @@ const CLASS_ATTRIBUTE = new RegExp(
 );
 /** A class in a string, such as `$error: '.errors'`, which may be interpolated as a selector */
 const CLASS_IN_STRING = /(?<=["'][^"']*)(?<=["'\s,>+~(])\.((?:[\w\u0080-\uFFFF-]|\\.)+)(?=[^"']*["'])/g;
+/** A class in a Less variable's value with no quotes, such as `@sel: .errors`, once `masked` has read it */
+const CLASS_IN_VALUE = /(?<![-\\])\.((?:[\w\u0080-\uFFFF-]|\\.)+)/g;
+/** What Sass or Less interpolation makes or goes on with, as `.#{$name}`, `.btn-@{kind}` or a nested `&-#{$kind}` or `#{&}-#{$kind}` */
+const INTERPOLATED = /([.&]|#\{\s*&\s*\})((?:[\w-]|[#@]\{[^}]*\})*[#@]\{[^}]*\}(?:[\w-]|[#@]\{[^}]*\})*)/g;
+const INTERPOLATION = /[#@]\{[^}]*\}/g;
 /** A class that a stylesheet names as a selector or in `@apply` or `composes`, read as text */
 const CLASS_IN_TEXT = new RegExp(
   // The name comes first, so that what is before it is searched only where there is one
@@ -91,8 +96,43 @@ export const THEME_UNPREFIXED: Record<string, readonly string[]> = {
   mantine: ['required'],
   'react-bootstrap': ['required', 'range-view'],
 };
-/** `keptBy` is the themes that still render the flagged markup, where the selector stays right */
-const FLAGS: { pattern: RegExp; status: ReportEntry['status']; note: string; keptBy: readonly string[] }[] = [
+/** The marker classes of the core components no v6 theme but the ones below replaced */
+const V6_INHERITED = [
+  'unsupported-field',
+  'file-info',
+  'file-download',
+  'file-preview',
+  'rating-widget',
+  'btn-now',
+  'btn-clear',
+];
+/**
+ * The marker classes each v6 theme rendered, in its own components or the core ones it didn't replace. A stylesheet for
+ * the theme that names another means the app's own class
+ */
+export const V6_THEME_CLASSES: Record<string, readonly string[]> = {
+  antd: [...V6_INHERITED, 'errors', 'array-item-list'],
+  'chakra-ui': ['unsupported-field', 'file-info', 'file-download', 'file-preview', 'rating-widget'],
+  daisyui: ['unsupported-field', 'file-info', 'file-download', 'file-preview', 'btn-add'],
+  'fluentui-rc': V6_INHERITED,
+  mantine: ['unsupported-field', 'rating-widget', 'required'],
+  mui: V6_INHERITED,
+  primereact: V6_INHERITED,
+  'react-bootstrap': [...V6_INHERITED, 'required', 'range-view'],
+  'semantic-ui': [...V6_INHERITED, 'array-item-list'],
+  shadcn: V6_INHERITED,
+};
+/**
+ * `keptBy` is the themes that still render the flagged markup, where the selector stays right, and `onlyCore` marks what
+ * every theme renders in its own way
+ */
+const FLAGS: {
+  pattern: RegExp;
+  status: ReportEntry['status'];
+  note: string;
+  keptBy: readonly string[];
+  onlyCore?: boolean;
+}[] = [
   {
     // v6 core rendered Bootstrap 4's `has-danger` beside `has-error`
     pattern: /(?<![-\\])\.has-(?:error|danger)(?![\w\\\u0080-\uFFFF-])/g,
@@ -117,7 +157,8 @@ const FLAGS: { pattern: RegExp; status: ReportEntry['status']; note: string; kep
     pattern: /(?<=^|[\s,>+~(])legend(?![\w-])/g,
     status: 'possible',
     keptBy: [],
-    note: 'where this `legend` heads a layout grid, v7 renders a `<div class="rjsf-title">`; aim the selector at `.rjsf-title`',
+    onlyCore: true,
+    note: 'where this `legend` heads a layout grid, v7 core renders a `<div class="rjsf-title">`; aim the selector at `.rjsf-title`',
   },
 ];
 
@@ -125,6 +166,9 @@ const parserOf = (file: string) => PARSERS[STYLESHEET.exec(file)?.[1] ?? 'css'];
 
 /** The text as written, whose comments postcss drops from the value; postcss-scss keeps a `//` one's form in `scss` */
 const written = (raw: { raw: string; scss?: string } | undefined, value: string) => raw?.scss ?? raw?.raw ?? value;
+
+/** The text with what names no class blanked out, so that each index stays right */
+const masked = (text: string) => text.replace(NOT_A_CLASS, (skipped) => ' '.repeat(skipped.length));
 
 /** The selector an at-rule gives its block, as `@at-root .a` does and `@at-root (without: media)` doesn't */
 const atRootSelector = (node: Node) =>
@@ -136,15 +180,33 @@ const atRootSelector = (node: Node) =>
 const identifierOf = ({ raws }: AtRule) => (typeof raws.identifier === 'string' ? raws.identifier : '.');
 
 /** An at-rule as written up to its block. With no space, postcss-less reads `@x:.errors[@w]` as one named `x:.errors` */
-const atRuleText = ({ name, params, raws }: AtRule) => `@${name}${raws.afterName ?? ''}${written(raws.params, params)}`;
+const atRuleText = (node: AtRule) => {
+  const { name, params, raws } = node;
+  // A Less variable's params have its comments already, and its raws lack the one it starts with
+  return `@${name}${raws.afterName ?? ''}${'variable' in node ? params : written(raws.params, params)}`;
+};
 
-/** The last class of each selector around a node, with the `&` of one such as `.dark &` or `&-item` resolved */
+/** The rules given to a Less mixin or function, as in `.tablet({ .errors {} })`, read as text up to the first `})` */
+const GIVEN_RULES = /[(,;]\s*\{[\s\S]*?\}\s*\)/g;
+/** The definition of a Less mixin with parameters, such as `.m()` or `.m(@a) when (@a)` */
+const LESS_MIXIN = /^[.#][\w-]+\s*\(/;
+/** What `parentClasses` gives for a mixin's caller, which may be in any stylesheet, as `classMaker` reads it */
+const ANY_PARENT = '[\\w-]*';
+
+/**
+ * The last class of each selector around a node, with the `&` of one such as `.dark &` or `&-item` resolved, and any
+ * interpolation in it as written. In a mixin, `&` may be any class
+ */
 function parentClasses(node: Node): string[] {
   for (let parent: Node | undefined = node.parent; parent; { parent } = parent) {
     const around = parent;
     const selector = parent.type === 'rule' ? (parent as Rule).selector : atRootSelector(parent);
+    if (parent.type === 'atrule' && (parent as AtRule).name === 'mixin') {
+      return [ANY_PARENT];
+    }
     if (selector !== undefined) {
-      return (
+      const ends = LESS_MIXIN.test(selector) ? [ANY_PARENT] : [];
+      return ends.concat(
         plainParent(selector)
           // Less's `:extend`, a guard and a mixin's parameters, as in `.errors when (@a)` and `.item(@name)`
           .replace(EXTEND, '')
@@ -152,11 +214,11 @@ function parentClasses(node: Node): string[] {
           .replace(/^([\w\s.#>-]+)\([\s\S]*$/, '$1')
           .split(',')
           .flatMap((part) => {
-            const suffix = /&([\w-]*)\s*$/.exec(part)?.[1];
+            const suffix = /&((?:[\w-]|[#@]\{[^}]*\})*)\s*$/.exec(part)?.[1];
             return suffix === undefined
-              ? (/\.([\w-]+)\s*$/.exec(part)?.[1] ?? [])
+              ? (/\.((?:[\w-]|[#@]\{[^}]*\})+)\s*$/.exec(part)?.[1] ?? [])
               : parentClasses(around).map((end) => end + suffix);
-          })
+          }),
       );
     }
   }
@@ -205,13 +267,22 @@ function mayAppend(node: Node, isLess: boolean) {
   );
 }
 
-/** The core classes a node's nested selector builds, as `.field { &-description {} }` does, and where in the node */
-function builtClasses(node: Node, isLess: boolean): { name: string; index: number }[] {
+/**
+ * The core classes a node's nested selector builds, as `.field { &-description {} }` does, or may, as `.#{$block} { &-add {} }`
+ * does where one of `words` is `btn`, and where in the node
+ */
+function builtClasses(node: Node, isLess: boolean, words: ReadonlySet<string>): { name: string; index: number }[] {
   const { selector, start } = nestedSelector(node, isLess) ?? { selector: '', start: 0 };
-  return [...plainParent(selector).matchAll(APPENDS)].flatMap(({ index, 1: suffix }) =>
+  const appends = [...plainParent(selector).matchAll(APPENDS)];
+  if (appends.length === 0) {
+    return [];
+  }
+  const madeBy = classMaker(words);
+  return appends.flatMap(({ index, 1: suffix }) =>
     parentClasses(node)
-      .map((end) => ({ name: end + suffix, index: start + index }))
-      .filter(({ name }) => RENAMED.includes(name)),
+      .flatMap((end) => madeBy(end + suffix))
+      .filter((name) => RENAMED.includes(name))
+      .map((name) => ({ name, index: start + index })),
   );
 }
 
@@ -272,7 +343,11 @@ function classesNamedElsewhere(root: Root, isModule: boolean): string[] {
  * CSS module, takes from another. `run` keeps them in every stylesheet `--css` names, since an `@extend` or mixin call
  * renamed where its class rule is kept doesn't compile
  */
-export function appendedClasses(source: string, file: string): string[] {
+export function appendedClasses(
+  source: string,
+  file: string,
+  words: ReadonlySet<string> = wordsIn([source]),
+): string[] {
   const parser = parserOf(file);
   const isLess = parser === parseLess;
   const root = parser(source, { from: file });
@@ -281,7 +356,7 @@ export function appendedClasses(source: string, file: string): string[] {
     return [...names, ...classesFromOthers(root, isLess)];
   }
   root.walk((node) => {
-    names.push(...builtClasses(node, isLess).map(({ name }) => name));
+    names.push(...builtClasses(node, isLess, words).map(({ name }) => name));
     if (mayAppend(node, isLess)) {
       names.push(...parentClasses(node));
     }
@@ -301,36 +376,93 @@ export const classesInSkipped = (source: string): string[] => [
   ),
 ];
 
+/** The classes interpolation is checked for: those v7 prefixes, and the ones it replaced that take a suffix */
+const MADE = [...RENAMED, 'has-error', 'has-danger'];
+
+/**
+ * Every bare word in the stylesheets, quoted ones included, that is part of one of core's classes, so interpolation may
+ * make it. A variable's own name, as in `$errors`, is no word
+ */
+export const wordsIn = (sources: readonly string[]): Set<string> =>
+  new Set(
+    sources
+      .flatMap(
+        (source) =>
+          source.replace(NOT_A_CLASS, (text) => (/^["']/.test(text) ? text : ' ')).match(/(?<![\w.$@-]|@\{)[\w-]+/g) ??
+          [],
+      )
+      .filter((word) => MADE.some((name) => name.includes(word))),
+  );
+
+/**
+ * Finds the core classes that interpolated text makes with the stylesheets' words, as `btn-#{$kind}` makes `btn-add` where
+ * one is `add`
+ */
+function classMaker(words: ReadonlySet<string>) {
+  const parts = [...words].join('|') || '(?!)';
+  return (text: string) => {
+    const made = new RegExp(`^${text.replace(INTERPOLATION, `(?:${parts})`)}$`);
+    return MADE.filter((name) => made.test(name));
+  };
+}
+
 /**
  * The classes an `@extend` in any stylesheet may name through interpolation, so their rules keep their names or Sass finds
  * no target: each a selector such as `.btn-#{$kind}` fits, each the stylesheets name as a bare word where one is only
- * `.#{$name}`, and each their strings name as a selector, for `#{$error}`. A name may be in another stylesheet
+ * `.#{$name}`, and each their strings name as a selector, for `#{$error}`. Each an `@extend`, a Less mixin call or an
+ * `:extend` writes out and interpolation may make the rule of, as `.btn-#{$kind} {}` does `.btn-add`, keeps its name too. A
+ * name may be in another stylesheet
  */
 export function classesExtendedByInterpolation(sources: readonly string[]): string[] {
   const code = sources.map((source) => source.replace(NOT_A_CLASS, (text) => (/^["']/.test(text) ? text : ' ')));
-  const extended = code
-    .flatMap((source) => source.match(/@extend\s(?:#\{[^}]*\}|[^;{}])*/g) ?? [])
-    .filter((text) => text.includes('#{'));
-  if (extended.length === 0) {
+  const extended = code.flatMap((source) => source.match(/@extend\s(?:#\{[^}]*\}|[^;{}])*/g) ?? []);
+  const isInterpolated = extended.some((text) => text.includes('#{'));
+  const lessExtended = new Set(code.flatMap(extendedIn));
+  const writtenOut = new Set([
+    ...extended.flatMap(classesIn),
+    ...lessExtended,
+    ...code.flatMap((source) => [...masked(source).matchAll(CALLED)].map(([, name]) => name)),
+  ]);
+  if (!isInterpolated && writtenOut.size === 0) {
     return [];
   }
-  const built = extended
-    .flatMap((text) => text.match(/\.(?:[\w-]|#\{[^}]*\})+/g) ?? [])
-    .filter((name) => name.includes('#{'))
-    .map((name) => name.slice(1).replace(/#\{[^}]*\}/g, '.*'));
+  const built = extended.flatMap((text) =>
+    [...text.matchAll(INTERPOLATED)].map(([, , name]) => name.replace(INTERPOLATION, '.*')),
+  );
+  const words = wordsIn(sources);
+  const madeBy = classMaker(words);
   return [
     ...RENAMED.filter((name) =>
-      built.some((pattern) =>
-        /^[.*]+$/.test(pattern)
-          ? code.some((source) => new RegExp(`(?<![\\w.-])${name}(?![\\w-])`).test(source))
-          : new RegExp(`^${pattern}$`).test(name),
-      ),
+      built.some((pattern) => (/^[.*]+$/.test(pattern) ? words.has(name) : new RegExp(`^${pattern}$`).test(name))),
     ),
     ...code
+      .flatMap((source) => [...masked(source).matchAll(INTERPOLATED)])
+      // A nested `&-#{$kind}` counts whatever its parent
+      .flatMap(([, opener, name]) => madeBy(opener === '.' ? name : `[\\w-]*${name}`))
+      .filter((name) => writtenOut.has(name)),
+    ...code
       .flatMap((source) => source.match(NOT_A_CLASS) ?? [])
-      .flatMap((string) => [...string.matchAll(CLASS_IN_STRING)].map(([, name]) => name)),
+      .flatMap((string) => [...string.matchAll(CLASS_IN_STRING)].map(([, name]) => name))
+      .filter((name) => isInterpolated || writtenOut.has(name)),
+    // A class whose rule is given to a Less mixin isn't renamed, so neither is the `:extend` that names it
+    ...code
+      .flatMap((source) => masked(source).match(GIVEN_RULES) ?? [])
+      .flatMap(classesIn)
+      .filter((name) => lessExtended.has(name)),
+    // A Less variable's value with no quotes, as in `@sel: .errors`, where `@r: .errors()` is a call
+    ...code
+      .flatMap((source) => masked(source).match(/@[\w-]+\s*:[^;{}]*/g) ?? [])
+      .filter((text) => !LESS_LOOKUP.test(text))
+      .flatMap(classesIn)
+      .filter((name) => writtenOut.has(name)),
   ];
 }
+
+/** The parts of a selector that `:global` takes: the argument of each `:global(.a)`, or all that follows a bare one */
+const globalIn = (selector: string) =>
+  [...selector.matchAll(/:global\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)|:global\b([\s\S]*)/g)]
+    .map(([, argument, rest]) => argument ?? rest)
+    .join(' ');
 
 /** Whether a node is nested in a `:global { }` block or a `:global .a { }` rule; `:global(.a) { }` leaves it local */
 function isUnderGlobal(node: Node) {
@@ -346,18 +478,20 @@ function isUnderGlobal(node: Node) {
  * Runs `css-classes` over one of the stylesheets `STYLESHEET` matches. It reads only rule selectors, the at-rules that take
  * a selector, and Less's mixin calls, lookups and `:extend`, never any other value, a string or a comment. A `null` theme is
  * one that isn't known, where what a theme decides is reported as `possible` and left alone. `appendedElsewhere` is what
- * `appendedClasses` found in the other stylesheets
+ * `appendedClasses` found in the other stylesheets, and `words` what `wordsIn` found in them all
  */
 function run(
   source: string,
   file: string,
   theme?: string | null,
   appendedElsewhere: Iterable<string> = [],
+  words: ReadonlySet<string> = wordsIn([source]),
 ): TransformResult {
   const entries: ReportEntry[] = [];
   const edits: Edit[] = [];
   const parser = parserOf(file);
   const isLess = parser === parseLess;
+  const isModule = MODULE.test(file);
   const root = parser(source, { from: file });
   /** Reports at `index` in the node's text, which for a rule's selector is where the rule starts */
   const report = (status: ReportEntry['status'], node: Node, index: number, note?: string) =>
@@ -369,14 +503,19 @@ function run(
       line: node.positionInside(index).line,
       ...(note && { note }),
     });
+  const madeBy = classMaker(words);
   const rendersUnprefixed = (name: string) => Boolean(theme && THEME_UNPREFIXED[theme]?.includes(name));
-  const flags = FLAGS.filter(({ keptBy }) => !(theme && keptBy.includes(theme)));
+  const isAppsOwn = (name: string) =>
+    Boolean(theme && theme in V6_THEME_CLASSES && !V6_THEME_CLASSES[theme].includes(name));
+  const flags = FLAGS.filter(
+    ({ keptBy, onlyCore }) => !theme || !(keptBy.includes(theme) || (onlyCore && theme !== 'core')),
+  );
   /**
    * The classes a nested selector such as `&-list` builds or may append to, kept wherever they are named, since renaming
    * one renames the app's own classes built from it, and an `@extend` or mixin call renamed without its rule doesn't
    * compile
    */
-  const appendedTo = new Set([...appendedElsewhere, ...appendedClasses(source, file)]);
+  const appendedTo = new Set([...appendedElsewhere, ...appendedClasses(source, file, words)]);
   /**
    * Adds the prefix to a class in the source, since postcss-less prints some mixin calls it parses back as Less that doesn't
    * compile, such as `#ns > .m((1)) !important;`
@@ -409,13 +548,45 @@ function run(
       }
     }
   };
+  /** Reports a class in a Sass or Less string or variable, which is never renamed, since it may be no selector */
+  const reportStrings = (text: string, node: Node, start = 0, pattern = CLASS_IN_STRING) => {
+    for (const { index, 1: name } of text.matchAll(pattern)) {
+      reportFlags(`.${name}`, node, () => start + index);
+      if (RENAMED.includes(name) && !rendersUnprefixed(name)) {
+        report(
+          'possible',
+          node,
+          start + index,
+          `a string or variable isn’t rewritten; where this one is used as a selector, v7 core renders \`.${name}\` as \`.rjsf-${name}\``,
+        );
+      }
+    }
+  };
   /**
    * Renames core's classes in text at `start` in `node`, reporting each and each flag. One in rules passed to a mixin or
    * `each()`, as in `.tablet({ .errors {} })`, is only reported, since they are text to postcss-less, declarations included
    */
   const rewrite = (text: string, node: Node, start = 0, inRules = false) => {
-    const masked = text.replace(NOT_A_CLASS, (skipped) => ' '.repeat(skipped.length));
-    reportFlags(masked, node, (index) => start + index);
+    const selector = masked(text);
+    reportFlags(selector, node, (index) => start + index);
+    for (const { index, 1: opener, 2: interpolated } of selector.matchAll(INTERPOLATED)) {
+      const starts = opener === '.' ? [''] : parentClasses(node).filter((parent) => !parent.startsWith(ANY_PARENT));
+      const made = new Set(starts.flatMap((parent) => madeBy(parent + interpolated)));
+      made.forEach((name) => reportFlags(`.${name}`, node, () => start + index));
+      const names = RENAMED.filter((name) => made.has(name) && !rendersUnprefixed(name));
+      if (names.length > 0) {
+        report(
+          'possible',
+          node,
+          start + index,
+          `interpolation may make this class ${names.map((name) => `\`.${name}\``).join(' or ')}; v7 core renders each with the \`rjsf-\` prefix`,
+        );
+      }
+    }
+    // As in `@at-root #{selector.unify(&, '.errors')}`
+    for (const { 0: interpolation, index } of text.matchAll(INTERPOLATION)) {
+      reportStrings(interpolation, node, start + index);
+    }
     for (const { index, groups } of text.matchAll(CLASS_ATTRIBUTE)) {
       const names = groups?.value?.split(/\s+/) ?? [];
       // `*=` and `$=` still match a class v7 only prefixes, as `[class*="errors"]` does `rjsf-errors`, but not one after a
@@ -431,7 +602,13 @@ function run(
         unmatched,
         flags.filter(({ status }) => status !== 'flagged'),
       );
-      const found = unmatched.find((name) => RENAMED.includes(name) && !rendersUnprefixed(name));
+      // `^=` and `*=` may stop at the start of a class, as `[class^="field-"]` does
+      const isStart = /[\^*]/.test(groups?.operator ?? '');
+      const found = RENAMED.find(
+        (name) =>
+          !rendersUnprefixed(name) &&
+          unmatched.some((value) => value === name || (isStart && value.endsWith('-') && name.startsWith(value))),
+      );
       if (found) {
         report(
           'possible',
@@ -441,12 +618,17 @@ function run(
         );
       }
     }
-    const named = [...text.matchAll(RENAME)].filter(({ 1: name }) => name && !rendersUnprefixed(name));
+    const named = [...text.matchAll(RENAME)].filter(
+      // A CSS module is flagged only for a class it has to change
+      ({ 1: name }) => name && !rendersUnprefixed(name) && !(isModule && isAppsOwn(name)),
+    );
     for (const { index, 1: name, 2: interpolation } of named) {
       const keptBy = Object.keys(THEME_UNPREFIXED).filter((owner) => THEME_UNPREFIXED[owner].includes(name));
       let note;
-      if (appendedTo.has(name)) {
-        note = `a nested \`&\` builds or may append to \`.${name}\`, a mixin its rule calls may append to it, or a CSS module, an \`@apply\`, an interpolated \`@extend\`, rules given to a Less mixin or a stylesheet that was skipped use it, in this or another stylesheet; give it and the classes built from it the \`rjsf-\` prefix where core renders them`;
+      if (isAppsOwn(name)) {
+        note = `\`@rjsf/${theme}\` rendered no \`${name}\` in v6, so this is probably the app’s own class; give it the \`rjsf-\` prefix only where it styles a core component the app uses`;
+      } else if (appendedTo.has(name)) {
+        note = `a nested \`&\` builds or may append to \`.${name}\`, a mixin its rule calls may append to it, or a CSS module, an \`@apply\`, an interpolated \`@extend\`, an \`@extend\` or a Less mixin call of a class interpolation makes, rules given to a Less mixin or a stylesheet that was skipped use it, in this or another stylesheet; give it and the classes built from it the \`rjsf-\` prefix where core renders them`;
       } else if (theme === null && keptBy.length > 0) {
         note = `${keptBy.map((owner) => `\`@rjsf/${owner}\``).join(' and ')} still ${keptBy.length > 1 ? 'render' : 'renders'} \`${name}\` unprefixed; give it the \`rjsf-\` prefix where core renders it`;
       } else if (interpolation) {
@@ -463,7 +645,7 @@ function run(
     }
   };
   // A CSS module's classes are its own components', so only those under `:global` can be core's
-  if (MODULE.test(file)) {
+  if (isModule) {
     root.walk((node) => {
       let selector = '';
       if (node.type === 'rule') {
@@ -471,11 +653,7 @@ function run(
       } else if (node.type === 'atrule' && SELECTOR_AT_RULES.includes(node.name)) {
         selector = node.params;
       }
-      const global = isUnderGlobal(node) ? 0 : selector.search(/:global\b/);
-      if (global === -1) {
-        return undefined;
-      }
-      rewrite(selector.slice(global), node, 0, true);
+      rewrite(isUnderGlobal(node) ? selector : globalIn(selector), node, 0, true);
       if (entries.length === 0) {
         return undefined;
       }
@@ -492,31 +670,17 @@ function run(
   }
   root.walk((node) => {
     // One it builds, as `.field { &-description {} }` builds `.field-description`, is core's class under its v6 name
-    for (const { name, index } of builtClasses(node, isLess)) {
+    for (const { name, index } of builtClasses(node, isLess, words)) {
       if (!rendersUnprefixed(name)) {
         report(
           'possible',
           node,
           index,
-          `this nesting builds \`.${name}\`, which v7 core renders as \`.rjsf-${name}\`; write that class out instead`,
+          `this nesting builds or may build \`.${name}\`, which v7 core renders as \`.rjsf-${name}\`; write that class out instead`,
         );
       }
     }
   });
-  /** Reports a class in a Sass or Less string, which is never renamed, since it may be no selector */
-  const reportStrings = (text: string, node: Node, start = 0) => {
-    for (const { index, 1: name } of text.matchAll(CLASS_IN_STRING)) {
-      reportFlags(`.${name}`, node, () => start + index);
-      if (RENAMED.includes(name) && !rendersUnprefixed(name)) {
-        report(
-          'possible',
-          node,
-          start + index,
-          `a string isn’t rewritten; where this one is used as a selector, v7 core renders \`.${name}\` as \`.rjsf-${name}\``,
-        );
-      }
-    }
-  };
   root.walk((node) => {
     if (node.type === 'rule') {
       rewrite(written(node.raws.selector, node.selector), node);
@@ -537,7 +701,10 @@ function run(
         reportStrings(value, node, start);
       }
     } else if (node.type === 'atrule') {
-      const identifier = 'mixin' in node && node.mixin ? identifierOf(node) : '@';
+      let identifier = 'function' in node ? '' : '@';
+      if ('mixin' in node && node.mixin) {
+        identifier = identifierOf(node);
+      }
       const start = identifier.length + node.name.length + (node.raws.afterName?.length ?? 0);
       const params = written(node.raws.params, node.params);
       if (SELECTOR_AT_RULES.includes(node.name) || (node.name === 'supports' && /\bselector\(/i.test(node.params))) {
@@ -553,13 +720,18 @@ function run(
         if (hasRules || LESS_LOOKUP.test(args)) {
           rewrite(args, node, start + path.length, hasRules);
         }
-      } else if ('function' in node && HAS_RULES.test(node.params)) {
-        rewrite(node.params, node, start, true);
+        reportStrings(args, node, start + path.length);
+      } else if ('function' in node) {
+        const hasRules = HAS_RULES.test(node.params);
+        if (hasRules || LESS_LOOKUP.test(node.params)) {
+          rewrite(node.params, node, start, hasRules);
+        }
       } else if (isLess && LESS_LOOKUP.test(atRuleText(node))) {
         // A variable set from a lookup or a mixin call, or a lookup in another at-rule, as in `@media (width: .errors[@w])`
         rewrite(atRuleText(node), node);
       } else if ('variable' in node || (isLess && node.name.includes(':'))) {
         reportStrings(atRuleText(node), node);
+        reportStrings(masked(atRuleText(node)), node, 0, CLASS_IN_VALUE);
       } else if (node.name === 'utility') {
         // Tailwind 4's `@utility btn-add {}` styles `.btn-add`
         const name = node.params.trim();

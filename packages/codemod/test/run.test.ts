@@ -677,6 +677,65 @@ describe('run()', () => {
       expect(report.errors).toMatchObject([{ file: join('styles', '_base.scss') }]);
     });
 
+    it('keeps in a dry run what the real one would for a stylesheet it can’t write', ({ skip }) => {
+      // Root writes a read-only file
+      skip(process.getuid?.() === 0);
+      write('styles/_base.scss', '.errors {}\n');
+      write('styles/app.scss', '.errors {}\n.required {}\n');
+      chmodSync(join(cwd, 'styles/_base.scss'), 0o444);
+      const preview = run({ paths: [], cwd, css: ['styles'], theme: 'core', dry: true });
+      expect(preview.errors).toMatchObject([{ file: join('styles', '_base.scss') }]);
+      expect({ ...preview, dry: false }).toEqual(run({ paths: [], cwd, css: ['styles'], theme: 'core' }));
+    });
+
+    it('renames a class that a stylesheet it can’t write names only in a comment', ({ skip }) => {
+      // Root writes a read-only file
+      skip(process.getuid?.() === 0);
+      write('vendor.css', '/* based on .errors */\n.vendor {}\n');
+      write('app.css', '.errors {}\n');
+      chmodSync(join(cwd, 'vendor.css'), 0o444);
+      expect(run({ paths: [], cwd, css: ['.'], theme: 'core' }).errors).toEqual([]);
+      expect(read('app.css')).toBe('.rjsf-errors {}\n');
+    });
+
+    it('reports a class interpolation makes from a name in another stylesheet', () => {
+      write('_vars.scss', '$name: errors;\n');
+      write('app.scss', '.#{$name} {}\n');
+      expect(run({ paths: [], cwd, css: ['.'], theme: 'core' }).entries).toMatchObject([
+        { file: 'app.scss', status: 'possible' },
+      ]);
+    });
+
+    it.each([
+      ['.btn-#{$kind} {}'],
+      ['.btn { &-#{$kind} {} }'],
+      ['.btn { @at-root #{&}-#{$kind} {} }'],
+      ['$block: btn;\n.#{$block} { &-add {} }'],
+      ['@mixin add { &-add {} }\n.btn { @include add; }'],
+      ['@mixin add { @at-root #{&}-add {} }\n.btn { @include add; }'],
+      ["$sel: '.btn-add';\n#{$sel} {}"],
+    ])('keeps a class an `@extend` names where `%s` in another stylesheet may be its only rule', (rule) => {
+      write('_buttons.scss', `$kind: add;\n${rule}\n`);
+      write('app.scss', '.a { @extend .btn-add; }\n.b { @extend .errors; }\n.errors {}\n');
+      run({ paths: [], cwd, css: ['.'], theme: 'core' });
+      expect(read('app.scss')).toBe('.a { @extend .btn-add; }\n.b { @extend .rjsf-errors; }\n.rjsf-errors {}\n');
+    });
+
+    it.each([
+      ['.btn-@{kind} {}', '.a { .btn-add(); }\n'],
+      ['.btn-@{kind} {}', '.a { .btn-add; }\n'],
+      ['.btn-@{kind} {}', '.a:extend(.btn-add all) {}\n'],
+      ["@sel: ~'.btn-add';\n@{sel} {}", '.a { .btn-add(); }\n'],
+      ['@sel: .btn-add;\n@{sel} {}', '.a { .btn-add(); }\n'],
+      ['.add() { &-add {} }\n.btn { .add(); }', '.a:extend(.btn-add all) {}\n'],
+      ['.tablet({ .btn-add {} });', '.a:extend(.btn-add all) {}\n'],
+    ])('keeps a class where `%s` in another Less stylesheet may be the only rule of `%s`', (rule, source) => {
+      write('_buttons.less', `@kind: add;\n${rule}\n`);
+      write('app.less', `${source}.b { .errors(); }\n.errors() {}\n`);
+      run({ paths: [], cwd, css: ['.'], theme: 'core' });
+      expect(read('app.less')).toBe(`${source}.b { .rjsf-errors(); }\n.rjsf-errors() {}\n`);
+    });
+
     it('keeps a class a string names where an `@extend` in any stylesheet interpolates, and renames it elsewhere', () => {
       const vars = "// don't\n$error: '.errors';\n";
       const rules = '.errors, .required { color: red; }\n';
