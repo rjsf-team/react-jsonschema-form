@@ -25,8 +25,9 @@ export interface FormRef<T = unknown> {
    * the browser's constraint validation as well. An error `onSubmit`, `onError` or a validation callback throws comes
    * out of this call, as it does from the other methods. While a promise `onSubmit` returned is pending, it only
    * counts the submit in the status's `submitCount`. Called from `onSubmit` after a `reset()`, or before the
-   * browser has finished the submit `onSubmit` was called for, it skips the browser's constraint validation too.
-   * Called from a submit's `onError`, it does nothing unless the stored value has changed since it failed.
+   * browser has finished the submit `onSubmit` or `onError` was called for, it skips the browser's constraint
+   * validation too. Called from a submit's `onError`, it submits a changed value, but the value that failed only
+   * once more, and only after a render has passed the form new props.
    */
   submit(): void;
   /** Reads the form's status: whether its latest stored value differs from the baseline, where, and how many submits

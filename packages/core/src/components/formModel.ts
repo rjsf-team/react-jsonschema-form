@@ -288,17 +288,23 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
   // Development only, once per form: a handle call the form dropped because it was detached. A field's change, blur or
   // focus is dropped silently, since a widget flushing a draft from its Effect cleanup is expected to arrive then
   let isDroppedCallWarned = false;
-  // The submit event `submit()` last dispatched, which goes no further than this form
+  // The submit event `submit()` is dispatching, which goes no further than this form
   let dispatchedSubmit: Event | undefined;
   // What a throw from the submit `submit()` is running became, for `submit()` to throw it to its own caller: the
   // submit runs inside the event it fires, where the browser would report the throw instead
   let submission: { error?: unknown; isThrown: boolean } | undefined;
-  // The submit event whose data reached `onSubmit`. The browser ignores a `requestSubmit()` until it has finished
-  // dispatching the event, which is after the microtasks `onSubmit` queued
-  let submittedEvent: Event | undefined;
-  // The data a submit is validating, until its `onError` returns. `submit()` ignores that data, which would fail again
-  // and call `onError` without end
-  let validating: { formData: T | undefined } | undefined;
+  // The submit event the form last took. The browser ignores a `requestSubmit()` until it has finished dispatching the
+  // event, which is after the microtasks `onSubmit` and `onError` queued. Held weakly, since its `target` is the form
+  // element: React detaches a `tagName` component's inline ref on every render, so a detach can't tell when to drop it
+  let submittedEvent: WeakRef<Pick<Event, 'eventPhase'>> | undefined;
+  // Set while a submit is validated and its `onError` runs, which is all that tells for an event with no `eventPhase`, as
+  // a `tagName` component may make up
+  let isValidatingSubmit = false;
+  // `eventPhase` is 0 once the browser has finished the event
+  const isSubmitDispatching = () => isValidatingSubmit || Boolean(submittedEvent?.deref()?.eventPhase);
+  // What the last submit failed with. Until the browser has finished that submit, `submit()` takes the same data once
+  // more, and only after a render passed new props, so an `onError` that always submits again isn't called without end
+  let failed: { formData: T | undefined; props: FormProps<T, S, F>; isRetry: boolean } | undefined;
   // The data `reset()` was last passed, which seeds every later `reset()` in place of the props' seed
   let resetSeed: { seed: T } | undefined;
   // Set while the form ignores another submit: while `onSubmit` runs, then while the promise it returned is pending.
@@ -522,10 +528,20 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
    * @returns - True if the form is valid, false otherwise.
    */
   const runValidation = (props: FormProps<T, S, F>, readFormData: () => T | undefined, isFormsData = true): boolean => {
-    const { hasError, next } = settled((base) => {
-      const formData = readFormData();
-      return applyValidation(base, props, formData, isFormsData ? base.formData : formData);
-    });
+    const failedBefore = failed;
+    let validated: ReturnType<typeof applyValidation<T, S, F>>;
+    try {
+      validated = settled((base) => {
+        const formData = readFormData();
+        return applyValidation(base, props, formData, isFormsData ? base.formData : formData);
+      });
+    } catch (error) {
+      // A throw is no verdict on the data, so the caller may submit it again, unless it failed before, as it has where
+      // an `onError` calls `validateFormWithFormData()`. A throw from `onError` below comes after the verdict
+      failed = failedBefore;
+      throw error;
+    }
+    const { hasError, next } = validated;
     if (isDetached) {
       return !hasError;
     }
@@ -819,8 +835,10 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
    */
   const submitFromEvent = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    // A `tagName` component may call `onSubmit` with an event that isn't React's, which has no `nativeEvent`
+    const nativeEvent = event.nativeEvent ?? event;
     // The event `submit()` dispatched stands in for this form's own submit, so an enclosing form does not get it too
-    if (event.nativeEvent === dispatchedSubmit) {
+    if (nativeEvent === dispatchedSubmit) {
       event.stopPropagation();
     }
     // A detached form drops a submit event that still reaches it, such as one from a `<button form>` outside the
@@ -849,15 +867,28 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
       return omission.omitted;
     };
     const isOmitted = props.omitExtraData === true;
-    const outer = validating;
-    validating = { formData: current().formData };
+    // An event dispatched while the browser still dispatches another is finished first
+    if (!isSubmitDispatching()) {
+      submittedEvent = new WeakRef(nativeEvent);
+      failed = undefined;
+    }
+    const previous = failed;
+    // Read again where `customValidate` changed the data, so this is the data that failed
+    const readFormData = () => {
+      const { formData } = current();
+      failed = { formData, props, isRetry: previous !== undefined && previous.formData === formData };
+      return isOmitted ? omitOnce(current()).formData : formData;
+    };
+    const outer = isValidatingSubmit;
+    isValidatingSubmit = true;
     try {
-      if (!noValidate && !runValidation(props, () => (isOmitted ? omitOnce(current()).formData : current().formData))) {
+      if (!noValidate && !runValidation(props, readFormData)) {
         return;
       }
     } finally {
-      validating = outer;
+      isValidatingSubmit = outer;
     }
+    failed = undefined;
     // There are no errors generated through schema validation, so only the user-provided ones are shown
     let from = current();
     const committed = commit(
@@ -869,10 +900,6 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
     followOmission(from, committed);
     // Held from before `onSubmit` runs, so a submit it starts before it returns its promise is ignored too
     pendingSubmit = event;
-    // An event dispatched while the browser still dispatches another is finished first. `eventPhase` is 0 once finished
-    if (!submittedEvent?.eventPhase) {
-      submittedEvent = event.nativeEvent;
-    }
     let submitted: unknown;
     try {
       submitted = props.onSubmit?.(eventOf(committed, 'submitted'), event);
@@ -952,7 +979,12 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
         countSubmit();
         return;
       }
-      if (validating && validating.formData === current().formData) {
+      if (
+        isSubmitDispatching() &&
+        failed &&
+        failed.formData === current().formData &&
+        (failed.isRetry || failed.props === committedProps)
+      ) {
         return;
       }
       const view = formWindow();
@@ -968,7 +1000,7 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
       try {
         if (
           formElement instanceof view.HTMLFormElement &&
-          !submittedEvent?.eventPhase &&
+          !isSubmitDispatching() &&
           current().formData === rendered.formData
         ) {
           formElement.requestSubmit();
@@ -979,6 +1011,8 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
       } finally {
         // A submit the browser's constraint validation blocked fires no event to take it
         submission = undefined;
+        // Its `target` is the form element, which a handle kept past the unmount would hold
+        dispatchedSubmit = undefined;
       }
       if (running.isThrown) {
         throw running.error;
