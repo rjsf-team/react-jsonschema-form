@@ -2637,7 +2637,9 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         });
         expect(asked).toHaveLength(1);
         const [rendered, dependent] = asked[0];
-        expect(rendered).toEqual({});
+        // The false option allows no value, as the field renders it (#6085)
+        expect(Object.keys(rendered)).toEqual(['not']);
+        expect(rendered.not).toEqual({});
         expect(Object.keys(dependent.properties ?? {})).toEqual(expect.arrayContaining(['a', 'b']));
       });
 

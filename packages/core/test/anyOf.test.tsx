@@ -2893,4 +2893,47 @@ describe('anyOf with a precompiled validator', () => {
 
     expect(container.querySelector('#root_a_y')).toHaveValue('1');
   });
+
+  describe('an option that is false (#6085)', () => {
+    const str: RJSFSchema = { type: 'string' };
+
+    it('submits the data of the option it shows, with that option checked', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: str },
+          anyOf: [{ title: 'A', properties: { q: str, n: { type: 'number', minimum: 5 } } }, false],
+        },
+        formData: { p: 'a', q: 'typed', n: 1 },
+        omitExtraData: true,
+      });
+
+      expect(getSelectedOptionValue(elementOf(node, 'select#root__anyof_select', HTMLSelectElement))).toBe('A');
+      expect(node.querySelector('#root_q')).toHaveValue('typed');
+      await submitForm(node, user);
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenLastCalledWith(expect.arrayContaining([expect.objectContaining({ property: '.n' })]));
+    });
+
+    it('fills a default on a required property of the option it shows', () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: str },
+          anyOf: [
+            {
+              title: 'A',
+              properties: { q: str, n: { type: 'number', minimum: 5 }, d: { type: 'string', default: 'x' } },
+              required: ['d'],
+            },
+            false,
+          ],
+        },
+        formData: { p: 'a', q: 'typed', n: 1 },
+      });
+
+      expect(getSelectedOptionValue(elementOf(node, 'select#root__anyof_select', HTMLSelectElement))).toBe('A');
+      expect(node.querySelector('#root_d')).toHaveValue('x');
+    });
+  });
 });

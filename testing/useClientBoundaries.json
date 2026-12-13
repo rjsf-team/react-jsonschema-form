@@ -7,6 +7,7 @@
   "core/src/components/fields/AdditionalEntryContext.ts",
   "core/src/components/fields/NamedFieldContext.ts",
   "core/src/components/fields/OptionalControlsBesideContext.ts",
+  "core/src/components/fields/OwnValueKeptContext.ts",
   "core/src/components/fields/PresentationContext.ts",
   "core/src/components/fields/SelectorsAboveContext.ts",
   "core/src/components/fields/ShownOptionContext.ts",

@@ -703,6 +703,22 @@ export function emptySchema(): StrictRJSFSchema {
   return EMPTY_SCHEMA;
 }
 
+const NO_VALUE_SCHEMA: StrictRJSFSchema = Object.freeze({ not: Object.freeze({}) });
+
+/** The schema a field renders the `anyOf`/`oneOf` option `option` as: a schema object as it is, `false` as the
+ * `{ not: {} }` `retrieveSchema()` reads it as, and any other as `emptySchema()`, one object each for every call
+ *
+ * @param option - The option, as listed
+ * @returns - The option's schema object
+ */
+export function optionSchemaOf<S extends StrictRJSFSchema>(option: unknown): S;
+export function optionSchemaOf(option: unknown): StrictRJSFSchema {
+  if (isSchemaObject(option)) {
+    return option;
+  }
+  return option === false ? NO_VALUE_SCHEMA : EMPTY_SCHEMA;
+}
+
 /** Returns `chain` with `step` put before the scope of each of its providers, see `Scope`, but for those of a chosen
  * option, which stay where they are
  */

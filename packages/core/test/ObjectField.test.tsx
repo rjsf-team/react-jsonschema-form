@@ -1028,37 +1028,124 @@ describe('ObjectField', () => {
         type: 'object',
         properties: { gone, k: { type: 'string' } },
       });
-      const spellings: [string, RJSFSchema | boolean, string | undefined][] = [
+      // Each with the property's value, if any, which no value of its own causes the schema to reject
+      const declined: [string, RJSFSchema | boolean, string | undefined][] = [
         ['false', false, undefined],
         ['a $ref to false', { $ref: '#/$defs/Never' }, undefined],
         ['a chain of $refs to false', { $ref: '#/$defs/Alias' }, undefined],
         ['only an empty not', { not: {} }, undefined],
         ['an allOf entry that is false', { allOf: [false] }, undefined],
         ['an allOf entry that is a $ref to false', { allOf: [{ $ref: '#/$defs/Never' }] }, undefined],
-        ['a then that is false', { if: { const: 'b' }, then: false }, 'b'],
-        ['a then that is a $ref to false', { if: { const: 'b' }, then: { $ref: '#/$defs/Never' } }, 'b'],
-        ['an else that is false', { if: { const: 'b' }, else: false }, 'a'],
+        ['an else that is false, with no value', { if: { const: 'b' }, else: false }, undefined],
+        ['an else that is false, with a value no value would change', { if: { const: 'b' }, else: false }, 'a'],
         ['an else that is a $ref to false', { if: { const: 'b' }, else: { $ref: '#/$defs/Never' } }, 'a'],
       ];
+      // Each with the value the schema rejects, which without it allows some
+      const rejectingOwn: [string, RJSFSchema | boolean, string][] = [
+        ['a then that is false', { if: { const: 'b' }, then: false }, 'b'],
+        ['a then that is a $ref to false', { if: { const: 'b' }, then: { $ref: '#/$defs/Never' } }, 'b'],
+      ];
 
-      it.each(spellings)('keeps the ui:field of a property that allows no value: %s', (_, gone, value) => {
+      it.each(declined)('renders nothing for a property with a ui:field that allows no value: %s', (_, gone, value) => {
         const { node } = createFormComponent({
           schema: ofProperty(gone),
           uiSchema: { gone: { 'ui:field': TextField } },
           formData: value === undefined ? {} : { gone: value },
         });
-        expect(node.querySelector('input#root_gone')).not.toBeNull();
+        expect(node.querySelector('#root_gone')).toBeNull();
+        expect(node.querySelector('#root_k')).not.toBeNull();
       });
 
-      it.each(spellings)('keeps the fallback UI of a property that allows no value: %s', (_, gone, value) => {
+      it.each(declined)(
+        'renders nothing for a property under the fallback UI that allows no value: %s',
+        (_, gone, value) => {
+          const { node } = createFormComponent({
+            schema: ofProperty(gone),
+            formData: value === undefined ? {} : { gone: value },
+            useFallbackUiForUnsupportedType: true,
+          });
+          expect(node.querySelector('[id^="root_gone"]')).toBeNull();
+        },
+      );
+
+      it.each(rejectingOwn)('keeps the ui:field of a property whose own value is rejected by %s', (_, gone, value) => {
         const { node } = createFormComponent({
           schema: ofProperty(gone),
-          formData: value === undefined ? {} : { gone: value },
-          useFallbackUiForUnsupportedType: true,
+          uiSchema: { gone: { 'ui:field': TextField } },
+          formData: { gone: value },
         });
-        expect(node).not.toHaveTextContent('Unsupported field schema');
-        expect(node.querySelector('#root_gone__internalTypeSelector')).not.toBeNull();
-        expect(node.querySelector('input#root_gone')).not.toBeNull();
+        expect(node.querySelector('input#root_gone')).toHaveValue(value);
+      });
+
+      it.each(rejectingOwn)(
+        'keeps the fallback UI of a property whose own value is rejected by %s',
+        (_, gone, value) => {
+          const { node } = createFormComponent({
+            schema: ofProperty(gone),
+            formData: { gone: value },
+            useFallbackUiForUnsupportedType: true,
+          });
+          expect(node).not.toHaveTextContent('Unsupported field schema');
+          expect(node.querySelector('#root_gone__internalTypeSelector')).not.toBeNull();
+        },
+      );
+
+      const str: RJSFSchema = { type: 'string' };
+      it.each<[string, RJSFSchema, Record<string, string>]>([
+        [
+          'an else of the parent, as a sibling decides',
+          {
+            type: 'object',
+            properties: { m: str },
+            if: { properties: { m: { const: 'on' } }, required: ['m'] },
+            then: { properties: { x: str } },
+            else: { properties: { x: false } },
+          },
+          {},
+        ],
+        [
+          'a dependencies option the sibling picks',
+          {
+            type: 'object',
+            properties: { m: { enum: ['on', 'off'] } },
+            dependencies: {
+              m: {
+                oneOf: [
+                  { properties: { m: { const: 'on' }, x: str } },
+                  { properties: { m: { const: 'off' }, x: false } },
+                ],
+              },
+            },
+          },
+          { m: 'off' },
+        ],
+      ])('renders nothing for a property with a ui:field that %s makes false', (_, schema, formData) => {
+        const { node } = createFormComponent({ schema, uiSchema: { x: { 'ui:field': TextField } }, formData });
+        expect(node.querySelector('#root_x')).toBeNull();
+        expect(node.querySelector('#root_m')).not.toBeNull();
+      });
+
+      it("keeps the ui:field of a property the parent's own if makes false for the property's own value", () => {
+        const { node } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: { x: str },
+            if: { properties: { x: { const: 'b' } }, required: ['x'] },
+            then: { properties: { x: false } },
+          },
+          uiSchema: { x: { 'ui:field': TextField } },
+          formData: { x: 'b' },
+        });
+        expect(node.querySelector('input#root_x')).toHaveValue('b');
+      });
+
+      it("keeps a form's own FallbackField on a property whose own value is rejected", () => {
+        const { node } = createFormComponent({
+          schema: ofProperty({ if: { const: 'b' }, then: false }),
+          fields: { FallbackField: TextField },
+          formData: { gone: 'b' },
+        });
+        expect(node.querySelector('input#root_gone')).toHaveValue('b');
       });
 
       const turnsFalse = ofProperty({ if: { const: 'b' }, then: false, else: { type: 'string' } });
@@ -1104,14 +1191,15 @@ describe('ObjectField', () => {
         expect(node.querySelector('#root_gone')).toBeNull();
       });
 
-      it.each(spellings.filter(([, , value]) => value === undefined))(
-        'names the fallback UI of an anyOf option that allows no value from the label by its for: %s',
+      it.each(declined.filter(([, , value]) => value === undefined))(
+        'leaves the label of an anyOf option that allows no value naming nothing by its for: %s',
         (_, option) => {
           const { node } = createFormComponent({
             schema: ofProperty({ anyOf: [option, { type: 'string' }] }),
             useFallbackUiForUnsupportedType: true,
           });
-          expect(node.querySelector('label[for="root_gone"]')).not.toBeNull();
+          expect(node.querySelector('label[for="root_gone"]')).toBeNull();
+          expect(node.querySelector('#root_gone__internalTypeSelector')).toBeNull();
         },
       );
     });

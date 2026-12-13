@@ -48,7 +48,7 @@ import uiBooleanOption from '../uiBooleanOption.ts';
 import fieldShownOption, { renderedOptionsUiSchema, shownOrOutside } from './fieldShownOption.ts';
 import { AdditionalItemsHandling, getInnerSchemaForArrayItem } from './getInnerSchemaForArrayItem.ts';
 import { getPrefixLength } from './getItemSchema.ts';
-import { emptySchema } from './graph/mergePlan.ts';
+import { emptySchema, optionSchemaOf } from './graph/mergePlan.ts';
 import isFilesArray from './isFilesArray.ts';
 import isMultiSelect from './isMultiSelect.ts';
 import retrieveSchema, { expandRefCycle, getValidationTarget, withOptionExtraKeys } from './retrieveSchema.ts';
@@ -87,9 +87,9 @@ function resolveSelectedBranch<T, S extends StrictRJSFSchema, F extends FormCont
   const { schemaContext, rootSchema, fieldState } = ctx;
   // Both keywords are dropped, since `MultiSchemaField` renders the option without the one it doesn't read either
   const { [ANY_OF_KEY]: _anyOf, [ONE_OF_KEY]: _oneOf, ...remaining } = schema;
-  // A boolean option is rendered as an empty schema, as `SchemaField` retrieves it
+  // A boolean option is rendered as `SchemaField` retrieves it
   const empty = emptySchema<S>();
-  const shownOptions = options.map((option) => (isObject(option) ? option : empty));
+  const shownOptions = options.map((option) => optionSchemaOf<S>(option));
   const shown = shownOrOutside<S, F>(schemaContext, fieldState, path, schema, options, rootSchema, formData);
   // An index past the options says the field shows one outside them, see `FormFieldState`. The form leaves that
   // field's data to it but still checks the data, so the walk follows the listed option the data matches, as validation

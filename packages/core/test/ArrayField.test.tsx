@@ -260,16 +260,27 @@ describe('ArrayField', () => {
       ],
     ];
 
-    it.each(lists)('keeps the ui:field of an item %s', (_, schema, uiSchema) => {
+    it.each(lists)('renders nothing for an item with a ui:field %s', (_, schema, uiSchema) => {
       const { node } = createFormComponent({ schema, uiSchema, formData: ['a'] });
 
-      expect(node.querySelector('input#root_0')).not.toBeNull();
+      expect(node.querySelector('#root_0')).toBeNull();
     });
 
-    it.each(lists)('keeps the fallback UI of an item %s', (_, schema) => {
+    it.each(lists)('renders nothing for an item under the fallback UI %s', (_, schema) => {
       const { node } = createFormComponent({ schema, formData: ['a'], useFallbackUiForUnsupportedType: true });
 
-      expect(node.querySelector('#root_0__internalTypeSelector')).not.toBeNull();
+      expect(node.querySelector('#root_0__internalTypeSelector')).toBeNull();
+      expect(node.querySelector('#root_0')).toBeNull();
+    });
+
+    it('keeps the ui:field of an item whose own value its then rejects', () => {
+      const { node } = createFormComponent({
+        schema: { type: 'array', items: { if: { const: 'b' }, then: false } },
+        uiSchema: { items: { 'ui:field': ItemField } },
+        formData: ['b'],
+      });
+
+      expect(node.querySelector('input#root_0')).not.toBeNull();
     });
   });
 

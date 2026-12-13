@@ -2,9 +2,11 @@ import { useState } from 'react';
 import {
   JSON_SCHEMA_TYPES,
   ADDITIONAL_PROPERTY_FLAG,
+  ALL_OF_KEY,
   ANY_OF_KEY,
   enumOptionsIsSelected,
   fieldPathEndsWithIndex,
+  getByPath,
   getDescribedControlAttributes,
   getSchemaType,
   getSelectFieldType,
@@ -27,6 +29,7 @@ import {
   renderedOptionsUiSchema,
   resolveUiSchema,
   resolveDefaultWidget,
+  REF_KEY,
   RJSF_REF_KEY,
   toConstant,
   UI_GLOBAL_OPTIONS_KEY,
@@ -47,6 +50,7 @@ import type {
   PartPresentation,
   Registry,
   RJSFSchema,
+  SchemaUtilsType,
   StrictRJSFSchema,
   UiSchema,
   UIOptionsType,
@@ -104,30 +108,70 @@ export function getArrayFieldMode<
   return 'normal';
 }
 
-/** Whether `SchemaField` renders nothing for the retrieved `schema` it would render with `field`: one declaring no
- * keyword, which allows any value, whatever the field; or one that allows no value, which `retrieveSchema()` reads with
- * a `not: {}` whatever spells it (`false`, a `$ref` to `false`, an `allOf` entry, a `then` or an `else` that is either,
- * or a `not: {}` written out), where the field would only show the unsupported-field message. A `ui:field` or the
- * fallback UI keeps rendering there, so a control the user is typing in stays when their value turns a branch `false`
+/** Whether the retrieved `schema` allows no value, as `retrieveSchema()` reads every spelling of one: with a `not: {}`
  *
- * @param schema - The retrieved schema of the field
- * @param field - The field component planned for it
- * @param registry - The registry, whose `fields` and `globalFormOptions` are read
- * @returns - True when the field renders nothing
+ * @param schema - The retrieved schema
+ * @returns - True when no value is valid against it
  */
-export function rendersNoField<T, S extends StrictRJSFSchema, F extends FormContextType>(
-  schema: S,
-  field: Field<T, S, F>,
-  registry: Registry<T, S, F>,
-) {
+export function allowsNoValue<S extends StrictRJSFSchema>(schema: S): boolean {
   const { not } = schema;
-  return (
-    Object.keys(schema).length === 0 ||
-    (isObject(not) &&
-      Object.keys(not).length === 0 &&
-      field === registry.fields.FallbackField &&
-      !registry.globalFormOptions.useFallbackUiForUnsupportedType)
-  );
+  return isObject(not) && Object.keys(not).length === 0;
+}
+
+/** Whether `written`, the schema a field is handed, allows some value once its own value is removed, which is when the
+ * field's own value is what leaves it allowing none
+ *
+ * @param schemaUtils - The form's `SchemaUtilsType`
+ * @param written - The schema the field is handed, as written
+ * @returns - True when the schema retrieved without a value allows some
+ */
+export function allowsValueWithoutOwn<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  written: S,
+): boolean {
+  return !allowsNoValue<S>(schemaUtils.retrieveSchema(written));
+}
+
+/** Whether the value `data` holds at the property `key` of `parent` is what leaves the property's schema allowing no
+ * value, so the property keeps its control: it allows none for that value, and `parent` retrieved with the value
+ * removed declares a schema for it that allows some. That counts a condition of `parent` reading the value, which the
+ * property's own field can't see, and not one reading a sibling. Only a property `false` or a keyword that can make it
+ * allow none (`$ref`, `allOf`, `not`, `if`) is retrieved, so most properties cost nothing
+ *
+ * @param schemaUtils - The form's `SchemaUtilsType`
+ * @param parent - The parent's retrieved schema
+ * @param data - The parent's data
+ * @param key - The property's name
+ * @returns - True when the property's own value is what its schema rejects
+ */
+export function ownValueRejectedAt<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  parent: S,
+  data: T | undefined,
+  key: string,
+): boolean {
+  const declared: unknown = getByPath(parent.properties, key);
+  const mayAllowNone =
+    declared === false ||
+    (isSchemaObject<S>(declared) && [REF_KEY, ALL_OF_KEY, 'not', 'if'].some((keyword) => keyword in declared));
+  if (
+    !mayAllowNone ||
+    !allowsNoValue<S>(schemaUtils.retrieveSchema(subschemaOf<S>(declared), getByPath<T>(data, key)))
+  ) {
+    return false;
+  }
+  const without = schemaUtils.retrieveSchema(parent, withoutKey<T>(data, key));
+  return allowsValueWithoutOwn<T, S, F>(schemaUtils, subschemaOf<S>(getByPath(without.properties, key)));
+}
+
+/** `data` without its own `key`, an object copied without it and any other value as it is */
+function withoutKey<T>(data: T | undefined, key: string): T | undefined {
+  if (!isObject(data)) {
+    return data;
+  }
+  const copy = { ...data };
+  Reflect.deleteProperty(copy, key);
+  return copy;
 }
 
 /** The schema object a subschema `declared` where a schema may be a boolean renders with: a schema object as it is,

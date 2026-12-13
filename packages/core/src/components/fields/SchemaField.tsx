@@ -75,7 +75,7 @@ import type { SchemaTypeName } from '../schemaTypeName.ts';
 import { retrievedOptionsOf, shownOption as pickShownOption } from '../uiState.ts';
 import type { UiState } from '../uiState.ts';
 import UiStateContext from '../UiStateContext.ts';
-import { fallbackUiType } from './FallbackField.tsx';
+import FallbackField, { fallbackUiType } from './FallbackField.tsx';
 import getFieldWidget, {
   booleanListsConstantOptions,
   fallbackValueUiSchema,
@@ -84,7 +84,8 @@ import getFieldWidget, {
   getFieldErrorProps,
   getSelectSchemaInfo,
   getTemplateParts,
-  rendersNoField,
+  allowsNoValue,
+  allowsValueWithoutOwn,
   withoutAdditionalFlag,
   withoutDescribers,
   withoutOwnDrawing,
@@ -100,6 +101,7 @@ import type { NamedFieldResolution } from './namedField.ts';
 import NamedFieldContext from './NamedFieldContext.ts';
 import type { NamedFieldPath } from './NamedFieldContext.ts';
 import OptionalControlsBesideContext from './OptionalControlsBesideContext.ts';
+import OwnValueKeptContext from './OwnValueKeptContext.ts';
 import PresentationContext, { useInheritedPresentation } from './PresentationContext.ts';
 import { useSelectorsAbove } from './SelectorsAboveContext.ts';
 import ShownOptionContext from './ShownOptionContext.ts';
@@ -1029,8 +1031,43 @@ function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormC
       return null;
     }
     const planned = planField(selectSchemaInfo, uiField, optionUiSchema, ownUiOptions, hidden, registry);
-    return planned && rendersNoField<T, S, F>(planned.schema, planned.field, registry) ? null : planned;
+    return planned && rendersNoField<T, S, F>(planned.schema, planned.field, registry, () => input.schema)
+      ? null
+      : planned;
   };
+}
+
+/** Whether `SchemaField` renders nothing for the retrieved `schema` it would render with `field`: one declaring no
+ * keyword, which allows any value, whatever the field; and one that allows no value, whatever spells it, unless the
+ * field's own value is what leaves it allowing none, where its `ui:field`, the fallback UI or a form's own
+ * `FallbackField` keeps rendering for the user to correct the value. The built-in `FallbackField` without the fallback
+ * UI only shows the unsupported-field message, which never fits such a field
+ *
+ * @param schema - The retrieved schema of the field
+ * @param field - The field component planned for it
+ * @param registry - The registry, whose `schemaUtils` and `globalFormOptions` are read
+ * @param written - Returns the schema the field is handed, retrieved again without its value only where `schema`
+ *        allows none
+ * @param [keptAbove] - Whether the parent found that the field's own value is what leaves it allowing none
+ * @returns - True when the field renders nothing
+ */
+function rendersNoField<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schema: S,
+  field: Field<T, S, F>,
+  registry: Registry<T, S, F>,
+  written: () => S,
+  keptAbove = false,
+): boolean {
+  if (Object.keys(schema).length === 0) {
+    return true;
+  }
+  if (!allowsNoValue<S>(schema)) {
+    return false;
+  }
+  if (field === FallbackField && !registry.globalFormOptions.useFallbackUiForUnsupportedType) {
+    return true;
+  }
+  return !keptAbove && !allowsValueWithoutOwn<T, S, F>(registry.schemaUtils, written());
 }
 
 /** Whether a field planned as `plan` draws its Optional Data Controls beside the `anyOf`/`oneOf` options it renders
@@ -1632,6 +1669,7 @@ function SchemaFieldRender<
     registry,
   } = props;
   const { fields } = registry;
+  const ownValueKeptAbove = use(OwnValueKeptContext);
   const { AnyOfField: _AnyOfField, OneOfField: _OneOfField, CyclicSchemaField } = fields;
   const {
     namedFieldAbove,
@@ -1837,7 +1875,7 @@ function SchemaFieldRender<
     );
   }
   const autofocus = Boolean(ownUiOptions.autofocus ?? props.autofocus);
-  if (rendersNoField<T, S, F>(schema, FieldComponent, registry)) {
+  if (rendersNoField<T, S, F>(schema, FieldComponent, registry, () => _schema, ownValueKeptAbove === fieldPath)) {
     return null;
   }
   // Falling back to the field for the schema is kept over throwing, but a caller who asked for their own field would

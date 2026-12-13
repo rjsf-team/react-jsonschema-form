@@ -980,7 +980,7 @@ describe('getUiRequiredErrorSchema()', () => {
     expect(shown).toEqual([['thing', 2, {}]]);
   });
 
-  it('asks the form state among the options as the field shows them, a boolean one as the empty schema', () => {
+  it('asks the form state among the options as the field shows them, a false one as not: {} (#6085)', () => {
     const schema: RJSFSchema = {
       type: 'object',
       properties: {
@@ -1011,8 +1011,8 @@ describe('getUiRequiredErrorSchema()', () => {
     expect(errorsWhenShown(1)).toEqual(['.thing.b']);
     // No option shown walks the field alone
     expect(errorsWhenShown(-1)).toEqual([]);
-    expect(asked).toEqual([{}, {}]);
-    // One empty schema on every walk, so a form state matching the options finds what it remembers for them
+    expect(asked).toEqual([{ not: {} }, { not: {} }]);
+    // One schema on every walk, so a form state matching the options finds what it remembers for them
     expect(asked[0]).toBe(asked[1]);
     // An index past the options walks the listed option the data matches, which no data matches here
     expect(errorsWhenShown(2)).toEqual([]);
