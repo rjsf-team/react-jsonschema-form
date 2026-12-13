@@ -11,7 +11,7 @@ related: [optional-object-filled-only-by-const-starts-behind-add, all-of-const-t
 ## Detect
 
 - In your schema, an object `const` whose keys have a `default` of their own: a declared property's, an `additionalProperties` or `patternProperties` default, or one nested deeper.
-- In your schema, an object `const` on a field with `anyOf` or `oneOf`, or on an ancestor of one, whose value no option matches, where the option gives a value the `const` names a `const` of its own, or on an object with a `dependencies` entry offering `anyOf` or `oneOf` whose key the `const` names, where a property the object declares itself has a `const` of its own, or where the `oneOf` option the `const`'s value at that key picks has a `const` of its own for a key the `const` names.
+- In your schema, an object `const` on a field with `anyOf` or `oneOf`, or on an ancestor of one, whose value no option matches, where the option gives a value the `const` names a `const` of its own, or on an object with a `dependencies` entry offering `anyOf` or `oneOf` whose key the `const` names, where a property the object declares itself has a `const` of its own, or where the `oneOf` option the `const`'s value at that key picks, or the one your data's value at that key picks, has a `const` of its own for a key the `const` names.
 - In your tests or stored values, the starting data of such a form.
 
 ## Change
@@ -83,7 +83,7 @@ Where the form matches no option to the `const`'s value, as where the data holds
 }
 ```
 
-Where a draft-07 `dependencies` entry's `oneOf` options each declare the entry's key, the `const`'s value at that key picks one, and the value the `const` gives another key wins over that option's own `const` for it, and over the `const` of a property the object declares itself, on every pass. Under an ancestor's `const` the form started with the option's value. Data holding another value at the key picks another option, whose own `const` still applies. With this schema, the form started as `{ "p": { "t": "x", "k": "b", "q": "Q" } }` and now starts as `{ "p": { "t": "x", "k": "a" } }`:
+Where a draft-07 `dependencies` entry's `oneOf` options each declare the entry's key, the `const`'s value at that key picks one, and the value the `const` gives another key wins over that option's own `const` for it, and over the `const` of a property the object declares itself, on every pass. Under an ancestor's `const` the form started with the option's value. Data holding another value at the key picks another option, whose own `const` applies under the object's own `const` too, where the form used to keep the `const`'s value. With `formData` of `{ "p": { "t": "y" } }` and a second option giving `k` a `const` of `"c"`, `k` was `"a"` with the `const` on `p` itself and is now `"c"`. With this schema, the form started as `{ "p": { "t": "x", "k": "b", "q": "Q" } }` and now starts as `{ "p": { "t": "x", "k": "a" } }`:
 
 ```json
 {
