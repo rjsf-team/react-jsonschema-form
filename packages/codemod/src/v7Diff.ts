@@ -170,6 +170,8 @@ async function resultsUnder(
       // A copied `global` or `location` setting would install over the user's own global packages
       '--no-global',
       '--location=project',
+      // A copied `workspaces=true` would fail the install, since its directory has none
+      '--no-workspaces',
       ...packages,
     ];
     // npm is a `.cmd` script on Windows, which only a shell runs. Node warns of arguments passed beside `shell`, so they

@@ -55,7 +55,13 @@ describe('v7Diff installs', () => {
       expect(args).toContain('--loglevel=error');
       expect(args).not.toContain('--silent');
       expect(args).toEqual(
-        expect.arrayContaining(['--legacy-peer-deps=false', '--include=peer', '--no-global', '--location=project']),
+        expect.arrayContaining([
+          '--legacy-peer-deps=false',
+          '--include=peer',
+          '--no-global',
+          '--location=project',
+          '--no-workspaces',
+        ]),
       );
     }
   });
