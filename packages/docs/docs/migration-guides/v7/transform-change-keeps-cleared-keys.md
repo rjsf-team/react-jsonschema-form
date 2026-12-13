@@ -16,7 +16,7 @@ related: [refuse-or-rewrite-edits-in-transform-change, cleared-field-takes-a-cha
 
 ## Change
 
-The form fills what `transformChange` returns in with the schema's defaults. A clear holds only while the key is there holding `undefined`. Where the key is missing, the field takes its `default` back at once, under either value of `mergeDefaultsIntoFormData`. Pass the `undefined` through to keep it:
+After `transformChange` runs, the form fills in the schema's defaults. A clear holds only while the key is there holding `undefined`. Without the key, the field takes its `default` back at once, under either value of `mergeDefaultsIntoFormData`. Pass the `undefined` through to keep it:
 
 ```diff
 -const transformChange = ({ code, ...rest }) => (code ? { ...rest, code: code.toUpperCase() } : rest);
@@ -32,5 +32,5 @@ The form fills what `transformChange` returns in with the schema's defaults. A c
 
 ## Verify
 
-- A field the user cleared stays empty, then and after the next edit elsewhere in the form.
+- A field the user cleared stays empty, both right away and after the next edit elsewhere in the form.
 - See [Refusing or rewriting an edit moves from onChange to transformChange](./refuse-or-rewrite-edits-in-transform-change.md) for the other rules `transformChange` has to follow.

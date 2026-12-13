@@ -10,28 +10,31 @@ lists `form` and that have no `schema` values.
 ## Loop
 
 1. List the app's forms: each place that renders a `Form`, a themed form or a wrapper around one, with the names in the
-   report's `forms`, and each class that extends `Form`. Where a page renders a wrapper, or one wrapper renders another,
-   take them together as one form: follow each prop and handler down to the `Form`, and note which layer sets it and
-   which wins where two do. A theme given to `withTheme()` sets none of these. Read the same files in the commit the
-   upgrade started from for what the form did under v6. For each form, note:
+   report's `forms`. Where a page renders a wrapper, or one wrapper renders another, take them together as one form:
+   follow each prop and handler down to the `Form`, and note which layer sets it and which wins where two do. A theme
+   given to `withTheme()` sets none of these. For what the form did under v6, read the same files in the commit noted in
+   step 1 of the main skill. For each form, note:
    - which prop gives it data, where that value comes from, and when it changes after mount, as when a record loads;
    - what `onChange` does with an edit: store it at once or late, rewrite it, refuse it, compute another field from it;
    - each call on its ref, and what the user expects of it, above all what `reset()` goes back to;
    - whether `onSubmit` returns a promise, and what sets and clears `extraErrors`;
    - what reads the app's own copy of the data before the first edit or after a submit.
-2. Read once each entry this loop covers that step 4 of the main skill kept, and match its _Detect_ against all the
-   forms together, and against the code outside them it names, such as a server route that reads the names of the
-   inputs. Leave out those `types.md` has finished, except for a form in JavaScript or one whose data is `any`, where
-   the type checker reports nothing. A form takes the entries that match it and the report's entries for its file that
-   are about the form. One whose _Detect_ names only what a schema holds is left to `schema-audit.md`.
+2. Match the _Detect_ of each entry this loop covers that step 4 of the main skill kept against all the forms together,
+   and read the rest of an entry only once a form takes it. Where its `uses` lists nothing beyond the values of this
+   loop and the component loop, and `typescript`, match it against the code outside the forms too, such as a server
+   route that reads the names of the inputs: the last search of the main skill's step 8 does that for the others. Leave
+   an entry whose _Detect_ names only what a schema holds to `schema-audit.md`. A form takes the entries that match it
+   and the report's entries for its file that are about the form.
 3. Decide who owns each form's data before editing. Read `form-takes-initial-form-data-or-form-data` and
    `form-data-shows-each-new-value-you-pass` first, then `reset-goes-back-to-the-seed` where the form is reset:
-   - Keep `formData` where the app stores each edit at once and passes it back, or passes another value after mount.
-     Both work as they are.
+   - Keep `formData` where it works: where the app stores each edit at once and passes it back, passes another value
+     after mount, or stores nothing and reads the data on submit.
    - Use `initialFormData` only where no render passes another record, or where the form gets a `key` that changes with
      the record. The form reads it on mount and on a reset, so without the `key` the next record never shows.
-   - A form that stores each edit and passes it back has the latest edit as its seed, so `reset()` keeps the edits. One
-     that has to go back to the record takes it as `initialFormData`, or is remounted under a `key`.
+   - A form that stores each edit and has to go back to the record on a reset takes one of the two changes
+     `reset-goes-back-to-the-seed` gives: `initialFormData` only where the point above allows it, and otherwise a `key`.
+     The handler that changes that `key` puts the record back in the app's state too, since the remounted form shows the
+     `formData` it is passed, which is the latest edit.
    - A wrapper several pages use decides for all of them. Change its data prop only where that suits each page, and
      otherwise let the page pass `formData` or `initialFormData` through it, never one from each.
    - Where the code doesn't show which of these the app means, such as a store after an `await` that may be there to
@@ -40,27 +43,27 @@ lists `form` and that have no `schema` values.
    Where both layers have a handler, the wrapper's calls the page's. Apply all the form's entries together, in this
    order:
    - the prop that gives it data, and its `key`;
-   - `transformChange`, which takes over each refusal, and each rewrite that can undo what was just typed, as
-     `refuse-or-rewrite-edits-in-transform-change` says. It runs on every keystroke and has to return the key of a
-     cleared field, holding `undefined`: without the key, the field's `default` comes back, whatever
-     `mergeDefaultsIntoFormData` says. Under `initialFormData`, a field computed from others moves there too, and into
-     the seed, which doesn't go through it;
-   - `onChange`, which then only stores or reports the edit, with any field it computes under `formData`, and changes
-     nothing it is handed in place;
+   - `transformChange`, which takes over each refusal, each rewrite that can undo what was just typed and, under
+     `initialFormData`, each field computed from others, as `refuse-or-rewrite-edits-in-transform-change` says. Read
+     `transform-change-keeps-cleared-keys` before writing one, since no v6 code matches its _Detect_;
+   - `onChange`, which then only stores or reports the edit, and under `formData` may still compute a field from others.
+     Where it writes to the data it is handed, which is frozen in development, change a copy of the part it writes to,
+     not a deep copy of the whole;
    - each read of the app's own copy before the first edit, as `defaults-are-filled-in-without-onchange` says;
    - the ref calls, then `onSubmit` and `extraErrors`.
 5. Check each form as below, then check each entry's _Verify_.
 
 ## Replace a class that extends `Form`
 
-Do this before the type errors and the build, in step 6 of the main skill: `Form` is a function component in v7, so
-`class AppForm extends Form` throws as its file loads. Write a function component under the same name that renders
-`Form` with the props it is given, `ref` included, and move each thing the class overrode to what does that job in v7:
+`Form` is a function component in v7, so `class AppForm extends Form` throws as its file loads. Write a function
+component under the same name that renders `Form` with the props it is given, `ref` included, and move each thing the
+class overrode to what does that job in v7:
 
 | The class overrides                         | Use                                                                                                          |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `onChange`, to change or refuse the edit    | `transformChange`                                                                                            |
-| `onChange`, `onBlur`, `onFocus`, `onSubmit` | A handler of that name that does the class's work and calls the one in the props                             |
+| `onChange`, `onBlur`, `onFocus`             | A handler of that name that does the class's work and calls the one in the props                             |
+| `onSubmit`                                  | The same for its work on valid data, and an element around the `Form` for its work on every submit, as below |
 | `validate`                                  | `customValidate` or `transformErrors`                                                                        |
 | `render` or `renderErrors`                  | Markup around the `Form`, or a template, such as `ErrorListTemplate`                                         |
 | `omitExtraData`                             | What `form-omit-extra-data-method-removed` says for calls to it, and below for the form's own trimming       |
@@ -76,14 +79,14 @@ Up to v6.11.0, a form with the `omitExtraData` prop trimmed its data with an ove
 by the schema, so leave the prop out there and do the class's trimming in the `onSubmit` handler, or, where validation
 has to see the trimmed data, in `transformChange` and on the data the form is given.
 
-Ask the user about an override none of these fits. The codemod rewrites the pages that render the class only where its
-name is passed with `--form`, so make that run first.
+Ask the user about an override none of these fits.
 
 ## Check what the form does
 
 Do each of these that the form allows, in a test of the app's own form with the app's own state around it, and keep the
-test. Test a wrapper through each page that passes it data or a handler, since the two together decide the result. Type
-and click as a user would, and read the result from the inputs and from what reaches the app's save:
+test. Test a wrapper with each page that passes it data or a handler, since the two together decide the result; pages
+that pass the same ones in the same way need one test between them. Type and click as a user would, and read the result
+from the inputs and from what reaches the app's save:
 
 | Do this                                                               | Look for                                                                                                                 |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -97,19 +100,12 @@ and click as a user would, and read the result from the inputs and from what rea
 | Have the server reject a save, correct the field and submit again     | The second submit reaches the server.                                                                                    |
 | Run each handler that calls several ref methods, such as edit, submit | The save gets the edited data, once, and a value that broke a rule only the browser checked is still refused.            |
 
-Take the expected result from what the app's code did under v6, as read in step 1, and from the entries' _Verify_. Where
-that code leaves doubt, run the same test on v6: add a git worktree of the commit the upgrade started from in a scratch
-directory, install there, and remove it when done. Where v6's result was itself a bug the app worked around, ask the
-user which one they want.
+Take the expected result from what the app's code did under v6, as read in step 1, and from the entries' _Verify_. The
+table says what most apps want: where this app did something else under v6 and no entry says v7 changes it, keep what it
+did, and report the difference rather than change it. Gather the checks that code leaves in doubt across all the forms,
+and run those tests on v6 together: in one git worktree of the commit noted in step 1 of the main skill, in a scratch
+directory with its own install, removed when done. Where v6's result was itself a bug the app worked around, ask the
+user which one they want, about all such forms at once.
 
 Where the app has no tests, do the same by hand on a page. List a form that neither a test nor a page reached in the
 summary as unchecked.
-
-## Rules
-
-- Don't move a form that works from `formData` to `initialFormData` for its own sake.
-- Leave a default the user settled in step 5 of the main skill, such as `extraErrorsAreWarnings`, as they chose.
-- Fix an error about a frozen object where the code writes to the data, by changing a copy of what it writes to. Don't
-  deep-copy the whole data first to silence it.
-- Change the form and its handlers, not the app's schemas or stored data. Where an entry's _Change_ edits those too,
-  report it as `schema-audit.md` does, and make that edit only if the user asks.

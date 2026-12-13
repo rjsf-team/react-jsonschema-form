@@ -18,8 +18,8 @@ again. Where a step here and an entry disagree, the entry is right.
 
 ## 1. Start clean
 
-Check that the git working tree is clean, so every change this upgrade makes can be reviewed as a diff. If it isn't,
-ask the user to commit or stash first.
+Check that the git working tree is clean, so every change this upgrade makes can be reviewed as a diff. If it isn't, ask
+the user to commit or stash first. Note the current commit: later steps read the app's v6 code from it.
 
 ## 2. Run the codemod
 
@@ -102,8 +102,9 @@ _Change_ and _Verify_. They cover the build: ESM only, `rjsf.css`, Tailwind `@so
 regenerating precompiled validators. Leave the build until the type errors are fixed, in step 6, and with it each
 _Verify_ that needs the build, the type checker, the tests or a rendered form.
 
-Then raise each default the codemod kept as v6 had it, from the `fixed` notes in step 2. Tell the user what v7 does
-by default and what the kept value does, and ask which they want. Leave the kept value unless they choose v7's.
+Then raise each default the codemod kept as v6 had it, from the `fixed` notes in step 2. Tell the user what v7 does by
+default and what the kept value does, and ask which they want. Leave the kept value unless they choose v7's, and in
+later steps leave each as they chose.
 
 ## 6. Type errors and the build
 
@@ -118,8 +119,14 @@ which waits for the run in step 7.
 ## 7. Run-time warnings
 
 Follow `references/runtime-warnings.md`. It turns on v7's migration warnings in the tests and fixes each one that fires.
+Where one is about the prop that gives a form its data, such as `form-data-ownership-changed`, decide who owns the data
+as step 3 of `references/form-data.md` says before fixing it.
 
 ## 8. Every other entry
+
+In the component and form loops, leave out the entries step 5 finished, and those `references/types.md` finished, except
+for code in JavaScript or typed `any`, where the type checker reports nothing. In every loop and search here, where a
+_Change_ edits the app's schemas or data, report that edit and make it only if the user asks.
 
 - Where the app has a field, widget, template or theme of its own, the entries whose `uses` lists `custom-fields`,
   `custom-widgets`, `custom-templates` or `custom-theme`: follow `references/custom-components.md`, which works by
@@ -131,13 +138,13 @@ Follow `references/runtime-warnings.md`. It turns on v7's migration warnings in 
 - Entries tagged with `schema` values: follow `references/schema-audit.md`, which finds the ones the app's schemas meet
   and reports them. Each one whose `affects` lists `code` and that isn't done yet also joins the entries below, since its
   _Detect_ may name code no schema shows.
-- Every other entry, each entry of the component loop that no component took, and each entry of the component and form
-  loops, taken or not, whose `uses` also lists a value neither loop covers, such as `markup`, `ui-schema` or
-  `utils-api`, for the CSS, tests and other code outside the components and forms: search for what its _Detect_ names,
-  apply its _Change_ where you find it, and check its _Verify_. An entry whose _Detect_ finds nothing is done. Where a
-  _Change_ edits the app's schemas or data, report that edit and make it only if the user asks.
+- Every other entry, each component entry that no component took, and, for the CSS, tests and other code outside the
+  components and forms, each entry of either loop whose `uses` also lists a value beyond those loops' and `typescript`,
+  such as `markup`, `ui-schema` or `utils-api`. Search for what its _Detect_ names, apply its _Change_ where you find
+  it, and check its _Verify_. An entry whose _Detect_ finds nothing is done.
 
-Run the typecheck, the tests and the build once at the end.
+Run the typecheck, the tests and the build once at the end. Then ask whether to keep the line that makes the migration
+warnings throw, which stops the v6 code coming back, or remove it.
 
 ## 9. Summary
 
@@ -146,5 +153,6 @@ with the upgrade. Then end with:
 
 - what changed, by entry;
 - each warning accepted with `except`, and why;
-- each screen or flow no test exercised, so its run-time warnings couldn't fire;
+- each screen or flow no test exercised, so its run-time warnings couldn't fire, and each component or form left
+  unchecked;
 - each entry that applies and is left to the user, with what it needs from them.
