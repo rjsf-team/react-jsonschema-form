@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -54,11 +54,60 @@ describe('v7Diff installs', () => {
       expect(npmrc).toBe('registry=https://npm.example.com/\n');
       expect(args).toContain('--loglevel=error');
       expect(args).not.toContain('--silent');
+      expect(args).toEqual(
+        expect.arrayContaining(['--legacy-peer-deps=false', '--include=peer', '--no-global', '--location=project']),
+      );
     }
   });
 
-  it('copies no .npmrc where the app has none', async () => {
+  it("copies the monorepo root's .npmrc where the package it runs in has none", async () => {
     vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    writeFileSync(join(dir, '.npmrc'), 'registry=https://npm.example.com/\n');
+    const app = join(dir, 'packages/app');
+    mkdirSync(app, { recursive: true });
+    vi.mocked(process.cwd).mockReturnValue(app);
+    await v7Diff(join(dir, 'cases.json'));
+    expect(installs.map(({ npmrc }) => npmrc)).toEqual(Array(2).fill('registry=https://npm.example.com/\n'));
+  });
+
+  it("keeps the root's registry where the package's own .npmrc doesn't set one, and lets the package's win", async () => {
+    vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    writeFileSync(join(dir, '.npmrc'), 'registry=https://npm.example.com/\nfund=true');
+    const app = join(dir, 'app');
+    mkdirSync(app);
+    writeFileSync(join(app, '.npmrc'), 'fund=false\n');
+    vi.mocked(process.cwd).mockReturnValue(app);
+    await v7Diff(join(dir, 'cases.json'));
+    const both = 'registry=https://npm.example.com/\nfund=true\nfund=false\n';
+    expect(installs.map(({ npmrc }) => npmrc)).toEqual([both, both]);
+  });
+
+  it('gives Windows, where npm needs a shell, one command and no arguments beside it', async () => {
+    vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+    const commands: unknown[] = [];
+    vi.mocked(execFile).mockImplementation(((file: string, ...rest: unknown[]) => {
+      const done = rest.at(-1) as Callback;
+      if (file.startsWith('npm')) {
+        commands.push([file, ...rest.slice(0, -1)]);
+      }
+      done(null, { stdout: JSON.stringify([result]), stderr: '' });
+    }) as unknown as typeof execFile);
+    await v7Diff(join(dir, 'cases.json'));
+    expect(commands).toHaveLength(2);
+    expect(commands[0]).toEqual([
+      expect.stringMatching(/^npm install .*@rjsf\/utils@6\.11\.1 @rjsf\/validator-ajv8@6\.11\.1$/),
+      [],
+      expect.objectContaining({ shell: true }),
+    ]);
+  });
+
+  it('copies no .npmrc from above the git root', async () => {
+    vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    writeFileSync(join(dir, '.npmrc'), 'registry=https://npm.example.com/\n');
+    const app = join(dir, 'app');
+    mkdirSync(join(app, '.git'), { recursive: true });
+    vi.mocked(process.cwd).mockReturnValue(app);
     await v7Diff(join(dir, 'cases.json'));
     expect(installs.map(({ npmrc }) => npmrc)).toEqual([undefined, undefined]);
   });

@@ -1,8 +1,12 @@
 import { createSchemaUtils } from '@rjsf/utils';
 import { customizeValidator } from '@rjsf/validator-ajv8';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { customizeValidator as customizeValidator2020 } from '@rjsf/validator-ajv8/2020';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 
 import { compareResults, readCases, v7Diff } from '../src/v7Diff.ts';
 import { runCases } from '../src/v7DiffRunner.ts';
@@ -95,8 +99,15 @@ describe('readCases', () => {
     ['no schema', [{ name: 'a' }]],
     ['form data that is not a list', [{ name: 'a', schema: {}, formData: 'x' }]],
     ['an empty form data list', [{ name: 'a', schema: {}, formData: [] }]],
+    ['options that are null', [{ name: 'a', schema: {}, v6Options: null }]],
+    ['options that are a list', [{ name: 'a', schema: {}, v7Options: [] }]],
   ])('refuses %s', (_, cases) => {
     expect(() => readCases(casesFile(cases))).toThrow('must hold an array of');
+  });
+
+  it('refuses two cases of one name', () => {
+    const cases = ['a', 'b', 'a'].map((name) => ({ name, schema: {} }));
+    expect(() => readCases(casesFile(cases))).toThrow('more than one case named "a"');
   });
 });
 
@@ -120,6 +131,83 @@ describe('runCases', () => {
     });
     expect(withData.defaults).toEqual({ a: 'x', extra: 'e' });
     expect(withData.retrieved).toEqual({ ...schema, properties: { ...schema.properties, extra: { type: 'string' } } });
+  });
+
+  it('tells an array item that is undefined from a null one', () => {
+    const items = [undefined, null];
+    const utils = { getRootSchema: () => schema, getDefaultFormState: () => ({ items }), retrieveSchema: () => ({}) };
+    const api = {
+      createSchemaUtils: () => utils,
+      customizeValidator: () => ({ validateFormData: () => ({ errors: [] }) }),
+    };
+    expect(runCases(api, [{ name: 'a', schema }], 7)[0].defaults).toEqual({ items: ['$undefined', null] });
+  });
+
+  it('validates the data as JSON holds it, as `Form` does', () => {
+    const utils = {
+      getRootSchema: () => schema,
+      getDefaultFormState: () => ({ n: [undefined], a: undefined }),
+      retrieveSchema: () => ({}),
+    };
+    const validateFormData = vi.fn(() => ({ errors: [] }));
+    const api = { createSchemaUtils: () => utils, customizeValidator: () => ({ validateFormData }) };
+    runCases(api, [{ name: 'a', schema }], 6);
+    expect(validateFormData.mock.calls).toStrictEqual([[{ n: [null] }, schema]]);
+  });
+
+  it("resolves each field's own `$ref`, as deep as the data", () => {
+    const api = { createSchemaUtils, customizeValidator } as unknown as RjsfApi;
+    const node = {
+      type: 'object',
+      properties: { name: { type: 'string' }, kids: { type: 'array', items: { $ref: '#/definitions/node' } } },
+    };
+    const root = { definitions: { node }, type: 'object', properties: { tree: { $ref: '#/definitions/node' } } };
+    const formData = [{ tree: { kids: [{ name: 'a' }, { kids: [] }] } }];
+    const [{ retrieved }] = runCases(api, [{ name: 'tree', schema: root, formData }], 7);
+    const name = { type: 'string' };
+    const field = (kids: object) => ({ type: 'object', properties: { name, kids: { type: 'array', ...kids } } });
+    // The first kid's data has no `kids`, and the second's has none to go into
+    const kids = [field({}), field({ items: [{ type: 'object' }] })];
+    expect(retrieved).toEqual({ ...root, properties: { tree: field({ items: kids }) } });
+  });
+
+  it("resolves a tuple's own `$ref`s, by item, and `additionalItems` by the items past it", () => {
+    const api = { createSchemaUtils, customizeValidator } as unknown as RjsfApi;
+    const $ref = '#/definitions/a';
+    const definitions = { a: { type: 'string' } };
+    const root = { definitions, type: 'array', items: [{ $ref }, { $ref }], additionalItems: { $ref } };
+    const [{ retrieved }] = runCases(api, [{ name: 'tuple', schema: root, formData: [['x', 'y', 'z']] }], 7);
+    const a = { type: 'string' };
+    expect(retrieved).toEqual({ definitions, type: 'array', items: [a, a], additionalItems: [a] });
+  });
+
+  it("validates a schema as its `$schema`'s draft, and gives the text of an error with no keyword", () => {
+    const $schema = 'https://json-schema.org/draft/2020-12/schema';
+    const schema = { $schema, type: 'array', prefixItems: [{ type: 'string' }] };
+    const cases = [{ name: 'draft', schema, formData: [[1]] }];
+    const api = {
+      createSchemaUtils,
+      customizeValidator: ({ AjvClass }: { AjvClass?: unknown }) =>
+        AjvClass === '2020' ? customizeValidator2020() : customizeValidator(),
+    } as unknown as RjsfApi;
+    const errorsWith = (ajvClasses?: RjsfApi['ajvClasses']) => runCases({ ...api, ajvClasses }, cases, 7)[0].errors;
+    expect(errorsWith({ [$schema]: '2020' })).toEqual([{ property: '.0', name: 'type' }]);
+    expect(errorsWith()).toEqual([{ stack: expect.stringContaining($schema) }]);
+  });
+
+  it('gives a `$ref` v6 made absolute as the schema writes it', () => {
+    const refsAt = (root: string, child: string) => ({
+      $defs: { child: { $id: 'child', items: { $ref: child } } },
+      anyOf: [{ $ref: root }],
+    });
+    const written = refsAt('#/$defs/child', '#/$defs/x');
+    const root = refsAt('https://example.com/s#/$defs/child', 'https://example.com/child#/$defs/x');
+    const utils = { getRootSchema: () => root, getDefaultFormState: () => ({}), retrieveSchema: () => root };
+    const api = {
+      createSchemaUtils: () => utils,
+      customizeValidator: () => ({ validateFormData: () => ({ errors: [] }) }),
+    };
+    expect(runCases(api, [{ name: 'a', schema: written }], 6)[0].retrieved).toEqual(written);
   });
 
   it('records what a sample threw and goes on to the next one', () => {
@@ -146,7 +234,7 @@ describe('runCases', () => {
         name: 'a',
         schema,
         v6Options: { emptyObjectFields: 'skipDefaults' },
-        v7Options: { defaultFormStateBehavior: {} },
+        v7Options: { defaultFormStateBehavior: {}, validator: 'not the one to use' },
       },
     ];
     runCases(api, cases, 6);
@@ -167,6 +255,51 @@ describe('runCases', () => {
     expect(runCases(api, cases, 7).map(({ errors }) => errors)).toEqual([[{ property: '.b', name: 'type' }], []]);
   });
 });
+
+it("removes an earlier run's report where a run fails", () => {
+  const report = join(dir, 'rjsf-v7-diff.json');
+  writeFileSync(report, '[]');
+  const cli = join(import.meta.dirname, '../src/cli.ts');
+  const { status, stderr } = spawnSync(process.execPath, [cli, 'v7-diff', 'missing.json'], {
+    cwd: dir,
+    encoding: 'utf8',
+  });
+  expect([status, stderr]).toEqual([1, expect.stringContaining('missing.json')]);
+  expect(existsSync(report)).toBe(false);
+});
+
+it("refuses a cases file of the report's own name, and keeps it", () => {
+  const file = join(dir, 'rjsf-v7-diff.json');
+  writeFileSync(file, '[]');
+  const cli = join(import.meta.dirname, '../src/cli.ts');
+  const { status, stderr } = spawnSync(process.execPath, [cli, 'v7-diff', './rjsf-v7-diff.json'], {
+    cwd: dir,
+    encoding: 'utf8',
+  });
+  expect([status, stderr]).toEqual([1, expect.stringContaining('give the cases file another name')]);
+  expect(existsSync(file)).toBe(true);
+});
+
+it('removes its installs, and the .npmrc in them, where it is interrupted', async () => {
+  const [bin, temp] = ['bin', 'temp'].map((name) => join(dir, name));
+  mkdirSync(bin);
+  mkdirSync(temp);
+  // Stands in for an install still running, which writes its directory back if it outlives the removal
+  const npm =
+    '#!/bin/sh\necho > "$TMPDIR/started"\nfor i in $(seq 200); do mkdir -p "$PWD/node_modules/$i"; sleep 0.01; done\n';
+  writeFileSync(join(bin, 'npm'), npm, { mode: 0o755 });
+  writeFileSync(join(dir, '.npmrc'), '//npm.example.com/:_authToken=secret\n');
+  const cli = spawn(
+    process.execPath,
+    [join(import.meta.dirname, '../src/cli.ts'), 'v7-diff', casesFile([{ name: 'a', schema: {} }])],
+    { cwd: dir, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: temp } },
+  );
+  await vi.waitFor(() => expect(existsSync(join(temp, 'started'))).toBe(true), { timeout: 10_000 });
+  cli.kill('SIGINT');
+  expect(await once(cli, 'exit')).toEqual([1, null]);
+  await setTimeout(200);
+  expect(readdirSync(temp)).toEqual(['started']);
+}, 15_000);
 
 // Installs both versions from npm, so it runs only where asked: `RJSF_V7_DIFF_NPM=1 pnpm test`
 it(

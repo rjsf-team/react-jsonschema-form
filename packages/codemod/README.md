@@ -29,10 +29,15 @@ dot-directories and symlinked directories are skipped; pass a symlink's target t
 rjsf-codemod v7-diff cases.json
 ```
 
-`cases.json` is an array of `{ "name", "schema", "formData"?, "v6Options"?, "v7Options"? }`: a root schema, the form
-data to compute on (the starting data alone where it is left out), v6's `experimental_defaultFormStateBehavior` and
-what v7's `SchemaContext` is given beside the validator. Each place the starting data, the resolved schema or the
-validation errors differ, and each sample a version throws on, goes into `rjsf-v7-diff.json`.
+`cases.json` is an array of `{ "name", "schema", "formData"?, "v6Options"?, "v7Options"? }`: a name no other case has, a
+root schema, a list of the form data to compute on, each in turn (the starting data alone where it is left out), v6's
+`experimental_defaultFormStateBehavior` and what v7's `SchemaContext` is given beside the validator. Each place the
+starting data, a field's resolved schema or the validation errors differ, and each sample a version throws on, goes into
+`rjsf-v7-diff.json`.
+
+Both installs use every `.npmrc` at or above the directory the command runs from, no higher than the git root, the nearest
+one's settings over the others'. They are copied into a temporary directory, so a relative path in one, such as
+`cafile=./ca.pem`, doesn't work; make it absolute.
 
 ## The upgrade skill
 

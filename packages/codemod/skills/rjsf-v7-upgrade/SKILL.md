@@ -118,7 +118,8 @@ Run the typecheck, the tests and the build once at the end.
 
 ## 9. Summary
 
-Delete `rjsf-v7-report.json`, so it isn't committed with the upgrade. Then end with:
+Delete `rjsf-v7-report.json`, and the cases file and `rjsf-v7-diff.json` if step 8 wrote them, so they aren't committed
+with the upgrade. Then end with:
 
 - what changed, by entry;
 - each warning accepted with `except`, and why;

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { run } from './run.ts';
@@ -32,8 +32,18 @@ const list = (value: string | undefined) =>
     .filter(Boolean);
 
 async function diff(casesFile: string): Promise<number> {
-  const differences = await v7Diff(casesFile);
   const reportFile = join(process.cwd(), 'rjsf-v7-diff.json');
+  if (resolve(casesFile) === reportFile) {
+    throw new Error(`${reportFile} is where the report goes, so give the cases file another name`);
+  }
+  // Or a run that fails would leave an earlier run's differences to be read as its own
+  rmSync(reportFile, { force: true });
+  // A signal would end the process before it removes the installs, whose copied `.npmrc` may hold a token
+  const interrupted = new AbortController();
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.once(signal, () => interrupted.abort());
+  }
+  const differences = await v7Diff(casesFile, interrupted.signal);
   writeFileSync(reportFile, `${JSON.stringify(differences, null, 2)}\n`);
   for (const { name, sample, part, path, v6, v7 } of differences) {
     print(`${name} #${sample} ${part}${path}: v6 ${JSON.stringify(v6)}, v7 ${JSON.stringify(v7)}`);

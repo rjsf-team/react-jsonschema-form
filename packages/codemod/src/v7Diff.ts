@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process';
+import type { ExecFileOptions } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -19,7 +20,18 @@ export interface Difference {
   v7: unknown;
 }
 
-const run = promisify(execFile);
+const execute = promisify(execFile);
+
+/**
+ * Runs a command, stopped once `signal` aborts. `execFile`'s own `signal` rejects before the process has ended, while it
+ * may still be writing to the directory its caller then removes
+ */
+async function run(file: string, args: string[], { signal, ...options }: ExecFileOptions) {
+  signal?.throwIfAborted();
+  const running = execute(file, args, { ...options, encoding: 'utf8' });
+  signal?.addEventListener('abort', () => running.child.kill(), { once: true });
+  return running;
+}
 
 /** The last v6, as `test/buildLayout.mts` reads it */
 const V6 = '6.11.1';
@@ -88,6 +100,8 @@ export function compareResults(v6: CaseResult[], v7: CaseResult[]): Difference[]
   });
 }
 
+const isObject = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
 /** Reads the cases a person or agent wrote, which must at least name each one and give its schema */
 export function readCases(file: string): DiffCase[] {
   const cases: unknown = JSON.parse(readFileSync(file, 'utf8'));
@@ -99,53 +113,97 @@ export function readCases(file: string): DiffCase[] {
         typeof item.schema === 'object' &&
         item.schema !== null &&
         // An empty list would run no sample, and report no difference for a case never compared
-        (item.formData === undefined || (Array.isArray(item.formData) && item.formData.length !== 0)),
+        (item.formData === undefined || (Array.isArray(item.formData) && item.formData.length !== 0)) &&
+        // One version alone would throw on a `null`, which reads as a difference between the two
+        [item.v6Options, item.v7Options].every((options) => options === undefined || isObject(options)),
     );
   if (!valid) {
-    throw new Error(`${file} must hold an array of { "name", "schema", "formData"?: [at least one] } objects`);
+    throw new Error(
+      `${file} must hold an array of { "name", "schema", "formData"?: [at least one], "v6Options"?: {}, "v7Options"?: {} } objects`,
+    );
+  }
+  const names = (cases as DiffCase[]).map(({ name }) => name);
+  const repeated = names.find((name, index) => names.indexOf(name) !== index);
+  if (repeated !== undefined) {
+    throw new Error(`${file} has more than one case named "${repeated}", so its differences couldn't be told apart`);
   }
   return cases as DiffCase[];
 }
 
+/**
+ * Every `.npmrc` at or above a directory, no higher than the git root, the nearest last, where npm reads its settings
+ * over the others'. A workspace package's own one doesn't hide its root's, which is the only one npm reads there
+ */
+function npmrcsFor(directory: string): string[] {
+  const npmrc = join(directory, '.npmrc');
+  const parent = dirname(directory);
+  const above = parent === directory || existsSync(join(directory, '.git')) ? [] : npmrcsFor(parent);
+  return existsSync(npmrc) ? [...above, npmrc] : above;
+}
+
 /** Installs one version of `@rjsf/utils` and `@rjsf/validator-ajv8` in a directory of its own and runs the cases there */
-async function resultsUnder(version: string, major: 6 | 7, casesFile: string): Promise<CaseResult[]> {
+async function resultsUnder(
+  version: string,
+  major: 6 | 7,
+  casesFile: string,
+  signal?: AbortSignal,
+): Promise<CaseResult[]> {
   const dir = mkdtempSync(join(tmpdir(), `rjsf-v${major}-diff-`));
   try {
     writeFileSync(join(dir, 'package.json'), '{ "private": true, "type": "module" }\n');
     // npm reads a project's `.npmrc` only inside that project, so the app's registry and auth come along
-    const npmrc = join(process.cwd(), '.npmrc');
-    if (existsSync(npmrc)) {
-      copyFileSync(npmrc, join(dir, '.npmrc'));
+    const npmrcs = npmrcsFor(process.cwd());
+    if (npmrcs.length > 0) {
+      writeFileSync(join(dir, '.npmrc'), npmrcs.map((npmrc) => readFileSync(npmrc, 'utf8')).join('\n'));
     }
     const packages = [`@rjsf/utils@${version}`, `@rjsf/validator-ajv8@${version}`];
-    // npm is a `.cmd` script on Windows, which only a shell runs; the arguments are this file's own
-    const shell = process.platform === 'win32';
-    // Both versions import `react`, a peer, which a user's `legacy-peer-deps` setting would leave out. Not
+    // Both versions import `react`, a peer, which a user's `legacy-peer-deps` or `omit` setting would leave out. Not
     // `--prefer-offline`: a packument cached before this v7 was published lacks it, and npm fails rather than refetch.
     // `--loglevel=error`, not `--silent`, which drops the reason from the error a failed install throws
-    const install = ['install', '--no-audit', '--no-fund', '--loglevel=error', '--legacy-peer-deps=false', ...packages];
-    await run('npm', install, { cwd: dir, shell });
+    const install = [
+      'install',
+      '--no-audit',
+      '--no-fund',
+      '--loglevel=error',
+      '--legacy-peer-deps=false',
+      '--include=peer',
+      // A copied `global` or `location` setting would install over the user's own global packages
+      '--no-global',
+      '--location=project',
+      ...packages,
+    ];
+    // npm is a `.cmd` script on Windows, which only a shell runs. Node warns of arguments passed beside `shell`, so they
+    // go in the command, unquoted since they are this file's own
+    await (process.platform === 'win32'
+      ? run(['npm', ...install].join(' '), [], { cwd: dir, shell: true, signal })
+      : run('npm', install, { cwd: dir, signal }));
     // From source, as the tests run it, the runner is TypeScript, which Node runs outside `node_modules`
     const extension = import.meta.url.endsWith('.ts') ? '.ts' : '.js';
     const runner = join(dir, `runner${extension}`);
     copyFileSync(fileURLToPath(new URL(`./v7DiffRunner${extension}`, import.meta.url)), runner);
     const { stdout, stderr } = await run(process.execPath, [runner, casesFile, String(major)], {
       cwd: dir,
-      encoding: 'utf8',
       maxBuffer: 1024 ** 3,
+      signal,
     });
     // What a version logs, such as an `allOf` it couldn't merge, explains a difference
     process.stderr.write(stderr.replace(/^(?=.)/gm, `v${major}: `));
     return JSON.parse(stdout) as CaseResult[];
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    // First, since it may hold a token and the rest can fail
+    rmSync(join(dir, '.npmrc'), { force: true });
+    // Retried, since Windows may hold a file for a moment after the process that used it ends
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
 
-/** Runs every case under v6.11.1 and under this codemod's own v7, and lists where they differ */
-export async function v7Diff(casesFile: string): Promise<Difference[]> {
+/**
+ * Runs every case under v6.11.1 and under this codemod's own v7, and lists where they differ. Aborting `signal` stops
+ * the installs and removes them
+ */
+export async function v7Diff(casesFile: string, signal?: AbortSignal): Promise<Difference[]> {
   const file = resolve(casesFile);
   readCases(file);
-  const [v6, v7] = await Promise.all([resultsUnder(V6, 6, file), resultsUnder(VERSION, 7, file)]);
+  const [v6, v7] = await Promise.all([resultsUnder(V6, 6, file, signal), resultsUnder(VERSION, 7, file, signal)]);
   return compareResults(v6, v7);
 }
