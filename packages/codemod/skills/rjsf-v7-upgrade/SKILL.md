@@ -58,18 +58,20 @@ codemod rewrites files in place. Read the whole report, field by field:
 | `warning`      | The run-time warning IDs v7 may log where this finding holds. `references/runtime-warnings.md` looks for them in the app's tests. A clean run never clears the entry: work through it by its `status` either way.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `once`         | `true` on a finding the codemod's own rewrite brought about or hid, such as a comment directive left above another line. No later run finds it again, so it stays in the report: work through it by its `status`.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `runtimeCheck` | The warning IDs the report's entries name, and the snippet that makes them throw. `references/runtime-warnings.md` uses it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `formHints`    | Exported components that are a `Form`, such as one `withTheme()` returns. `name` is the exported name, and `--form` needs the one each importing file writes in its JSX: look it up in the files that import `file`, directly or through a file that re-exports it. For `default` it is the default import's local name, and through a namespace it is dotted, as `Mui.Form`. A component of the app's own that renders a `Form` and passes its props on to it isn't listed, so search for those and add their names. Run the codemod again with `--form <names>`, comma-separated. A second run changes nothing it already changed, and lists the hints again. |
+| `formHints`    | Exported components that are a `Form`, such as one `withTheme()` returns. `name` is the exported name, and `--form` needs the one each importing file writes in its JSX: look it up in the files that import `file`, directly or through a file that re-exports it. For `default` it is the default import's local name, and through a namespace it is dotted, as `Mui.Form`. A component of the app's own that passes its props to a `Form`, or a class that extends it, isn't listed, so search, and add the names. Run the codemod again with `--form <names>`, comma-separated. A second run changes nothing it already changed, and lists the hints again. |
 | `errors`       | Files the codemod couldn't read, parse or write, and left as they were. `transforms` lists the ones that missed the file, and the error goes once later runs have made up for them. Fix a parse error if it is the app's own, and work through those files by hand with the guide.                                                                                                                                                                                                                                                                                                                                                                              |
 
 Keep a list of each entry the report names and whether it is done. The `flagged` and `possible` entries are the first
-work; the guide finds the rest. Leave those about the app's own fields, widgets, templates and themes to step 8, which
-settles all of a component's entries at once. Where `themes` and `formHints` both call for a second run, pass `--theme`
-and `--form` in the same one. A run keeps the report's `fixed` entries, and replaces the `flagged` and `possible` ones
-of each file it reads, so pass `--theme` again for files an earlier run gave one, or their findings are replaced by
-those of a run that knew less. Those of a file moved or deleted go once a run reads the directory it was in, or the
-nearest one left above it, so after moving files, run the codemod over the place they moved to as well. After restoring
-a file to its v6 code, pick another `<report file>` for the runs from then on and keep the old report until the summary,
-or each of the file's fixes is listed twice. Update the list from the report after each run.
+work; the guide finds the rest. Leave to step 8 those about the app's own fields, widgets, templates and themes, and
+those about how a form gets, changes, resets or submits its data: it settles all the entries of a component or a form at
+once. Only a class that extends `Form` can't wait, since it throws as its file loads: once the `--form` runs are done,
+replace it as `references/form-data.md` says, before step 6. Where `themes` and `formHints` both call for a second run,
+pass `--theme` and `--form` in the same one. A run keeps the report's `fixed` entries, and replaces the `flagged` and
+`possible` ones of each file it reads, so pass `--theme` again for files an earlier run gave one, or their findings are
+replaced by those of a run that knew less. Those of a file moved or deleted go once a run reads the directory it was in,
+or the nearest one left above it, so after moving files, run the codemod over the place they moved to as well. After
+restoring a file to its v6 code, pick another `<report file>` for the runs from then on and keep the old report until
+the summary, or each of the file's fixes is listed twice. Update the list from the report after each run.
 
 Don't repeat the first run's `--css` in a later one. `--theme` also decides which classes are renamed, so with it pass
 `--css` only the stylesheets for that theme's forms, or the run renames classes another theme still renders. Work
@@ -123,13 +125,17 @@ Follow `references/runtime-warnings.md`. It turns on v7's migration warnings in 
   `custom-widgets`, `custom-templates` or `custom-theme`: follow `references/custom-components.md`, which works by
   component and checks that each label, description and error is drawn once. Do these first, whatever their `schema`
   values.
+- The entries whose `uses` lists `form-props` or `form-ref`, whatever their `schema` values, and those whose `uses`
+  lists `form` and that have no `schema` values: follow `references/form-data.md`, which works by form and checks what
+  each does on an edit, a reset and a submit. Do these next, since the schema audit compares what each form is passed.
 - Entries tagged with `schema` values: follow `references/schema-audit.md`, which finds the ones the app's schemas meet
   and reports them. Each one whose `affects` lists `code` and that isn't done yet also joins the entries below, since its
   _Detect_ may name code no schema shows.
-- Every other entry, each one that no component took, and each one a component took whose `uses` lists another value too,
-  such as `markup` or `ui-schema`, for the CSS, tests and other code outside the component: search for what its _Detect_
-  names, apply its _Change_ where you find it, and check its _Verify_. An entry whose _Detect_ finds nothing is done.
-  Where a _Change_ edits the app's schemas or data, report that edit and make it only if the user asks.
+- Every other entry, each entry of the component loop that no component took, and each entry of the component and form
+  loops, taken or not, whose `uses` also lists a value neither loop covers, such as `markup`, `ui-schema` or
+  `utils-api`, for the CSS, tests and other code outside the components and forms: search for what its _Detect_ names,
+  apply its _Change_ where you find it, and check its _Verify_. An entry whose _Detect_ finds nothing is done. Where a
+  _Change_ edits the app's schemas or data, report that edit and make it only if the user asks.
 
 Run the typecheck, the tests and the build once at the end.
 

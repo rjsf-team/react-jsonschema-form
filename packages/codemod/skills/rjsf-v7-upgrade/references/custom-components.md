@@ -59,9 +59,9 @@ selector, for one, repeats the title in its options. In a test, with Testing Lib
 const drawn = (text: RegExp) =>
   screen.queryAllByText(text, { ignore: 'script, style, [aria-hidden="true"], [aria-hidden="true"] *' }).length;
 
-function parts(props = {}) {
+function parts(props = {}, TestedForm: ComponentType<FormProps> = Form) {
   const { unmount } = render(
-    <Form
+    <TestedForm
       schema={{
         type: 'object',
         required: ['probe'],
@@ -88,6 +88,7 @@ function parts(props = {}) {
 const builtIn = parts();
 expect(builtIn.named).toBeGreaterThan(0); // at 0, a control with no name passes too
 expect(parts({ widgets: { MyWidget }, uiSchema: { probe: { 'ui:widget': 'MyWidget' } } })).toEqual(builtIn);
+expect(parts({}, AppForm)).toEqual(builtIn); // a form the app made with `withTheme()`
 ```
 
 - Use the theme package's own `Form`, inside the providers the app gives it, so that `parts()` is the built-in. Change
@@ -96,6 +97,11 @@ expect(parts({ widgets: { MyWidget }, uiSchema: { probe: { 'ui:widget': 'MyWidge
   and with the same `presentation` prop. A built-in's key brings its declaration, so a `RadioWidget` tried as `MyWidget`
   passes here and can still have no name in the app. Give the built-in's side the same `ui:widget` there, such as
   `radio`, and both sides the same schema.
+- Check a form the app made with `withTheme()` as a whole too, as `AppForm` here, against the `Form` of the theme it
+  builds on, or core's. Its template, widget and `presentation` decide together who draws a part, so two that pass alone
+  can draw it twice there, and one that fails alone can be right. Run it with a schema that reaches each field, widget
+  and template the theme adds or replaces, and where the two disagree, go by the whole form where the app uses the
+  component nowhere else.
 - For a template, pass `templates: { FieldTemplate: MyFieldTemplate }` and no `uiSchema`.
 - For a field, pass `fields: { MyField }` and `'ui:field': 'MyField'`. One that only wraps a built-in field can count no
   label: `custom-field-draws-own-label-and-description` says what v6 drew for it, and how to declare its label and
