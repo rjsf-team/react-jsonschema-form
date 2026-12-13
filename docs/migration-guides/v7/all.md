@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide, every entry
 
-> Every v7 breaking change of every package. 408 entries.
+> Every v7 breaking change of every package. 409 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -13027,6 +13027,42 @@ A custom template that tests `ADDITIONAL_PROPERTY_FLAG in schema` still draws a 
 - If you set the flag to `true`, check the side effects. The field's uiSchema is read from `uiSchema.additionalProperties` instead of `uiSchema[key]`. Under `constAsDefaults: 'always'`, the computed defaults drop it where the object's `const` doesn't name its key. `omitExtraData` drops it, and `getDisplayLabel()` gives an object or array field a label.
 - Your custom template shows a key input only for fields whose flag is truthy. On TypeScript, see [RJSFMarkedSchema has no index signature](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/rjsf-marked-schema-has-no-index-signature.md) for typed marker reads.
 
+### mui and fluentui-rc alt-date parts render in a row, not a list
+
+- packages: `@rjsf/mui`, `@rjsf/fluentui-rc`
+- uses: `markup`
+- schema: `any`
+- affects: `appearance`
+- codemod: `css-classes`
+- related: [core-marker-classes-carry-rjsf-prefix](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/core-marker-classes-carry-rjsf-prefix.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/alt-date-parts-render-in-a-row.md
+
+The date parts of the `alt-date` and `alt-datetime` widgets were `<li>` items of a `<ul class="list-inline">`, and now sit in a wrapping `<div>` with the theme's own buttons. Aim CSS selectors, test queries and snapshots for the list at the field's id.
+
+#### Detect
+
+- Selectors in your CSS or tests that reach the date parts of an `alt-date` or `alt-datetime` widget through `list-inline`, `list-inline-item`, or the `<ul>` and `<li>` around them.
+- Selectors that reach its Now and Clear buttons through `btn`, `btn-info` or `btn-warning`.
+- Snapshot tests of forms that use either widget.
+
+#### Change
+
+The date parts and the buttons sit in the `<div role="group">` that carries the field's id, with no `<ul>` or `<li>`. Aim a selector for the list at that id:
+
+```diff
+-.list-inline .MuiSelect-select {
++#root_when .MuiSelect-select {
+```
+
+The buttons are the theme's own `Button`, with the `rjsf-btn-now` and `rjsf-btn-clear` classes. Aim a selector for either button at those classes.
+
+Remove CSS that laid the list out as a row, such as a `display: inline-block` on its items. Update snapshots after changing the selectors.
+
+#### Verify
+
+- The date parts and the buttons sit side by side, and wrap in a narrow form.
+- An empty date part shows its name, such as `year`.
+
 ### antd's colSpan looks a property up by the widget it renders
 
 - packages: `@rjsf/antd`
@@ -13382,6 +13418,7 @@ Core's marker classes now carry the `rjsf-` prefix, field state is a `data-inval
 
 - Selectors in your CSS or tests for `has-error`, `has-danger`, `field-description`, `error-detail`, `errors`, `required`, `unsupported-field`, `field-radio-group`, `checkboxes`, `file-info`, `range-view`, `btn-now`, `btn-clear`, `btn-add`, `array-item-list`, `array-item-toolbox`, `field-range-wrapper`, `file-download`, `file-preview`, `rating-widget`, `glyphicon`, or a `legend` heading a layout grid.
 - Selectors for `checkbox`, `checkbox-inline`, `radio` or `radio-inline` aimed at core's checkboxes and radios. Rules for Bootstrap's or daisyUI's own classes of those names stay.
+- Selectors for `list-inline` or `list-inline-item` aimed at the date parts of an `alt-date` or `alt-datetime` widget in `@rjsf/core` or `@rjsf/shadcn`. Rules for your own lists stay.
 - Snapshot tests of forms rendered by `@rjsf/core`, or by a theme's components that fall back to core.
 - CSS giving the `<form>` a `className` to keep `.rjsf` rules off it.
 
@@ -13411,7 +13448,9 @@ The `<form>` keeps its `rjsf` class beside the `className` prop. A form given a 
 
 `TitleField` renders a `<div class="rjsf-title">` where it heads no `<fieldset>`, as in a layout grid's header. Aim a `legend` selector for that title at `.rjsf-title`.
 
-The other themes fall back to core for a few components, which render the prefixed markers too: `UnsupportedField` in every theme, `FileWidget` and `ColorWidget` in most, and `AltDateWidget` in `@rjsf/daisyui`, `@rjsf/fluentui-rc`, `@rjsf/mui`, `@rjsf/react-bootstrap` and `@rjsf/shadcn`. `@rjsf/react-bootstrap` gives `AltDateWidget` Bootstrap 5 classes through its `classMap`, and `@rjsf/daisyui` and `@rjsf/shadcn` give it their own. Those two themes render most of core's templates through a class map of their own, see [daisyUI](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-renders-core-components.md) and [shadcn](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/shadcn-renders-core-templates.md).
+Core's `AltDateWidget` lists its date parts in a `<ul class="rjsf-alt-date-list">`, without `list-inline` on the list or `list-inline-item` on its items. `@rjsf/shadcn` renders the same list. Aim a selector for the list at `.rjsf-alt-date-list`, and one for its items at `.rjsf-alt-date-list > li`.
+
+The other themes fall back to core for a few components, which render the prefixed markers too: `UnsupportedField` in every theme, `FileWidget` and `ColorWidget` in most, and `AltDateWidget` in `@rjsf/daisyui`, `@rjsf/react-bootstrap` and `@rjsf/shadcn`. `@rjsf/react-bootstrap` gives `AltDateWidget` Bootstrap 5 classes through its `classMap`, and `@rjsf/daisyui` and `@rjsf/shadcn` give it their own. Those two themes render most of core's templates through a class map of their own, see [daisyUI](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-renders-core-components.md) and [shadcn](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/shadcn-renders-core-templates.md).
 
 Update snapshots after renaming selectors.
 
