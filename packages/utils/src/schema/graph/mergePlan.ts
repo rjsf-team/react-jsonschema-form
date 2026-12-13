@@ -1767,10 +1767,9 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       this.noValue = holdsNoValue(this.declared);
     }
     const schema = keywordSchema(node.raw, keywords);
-    if (edge !== 'seed' && refReachesFalse(this.graph, asTarget(this.graph, node))) {
+    if (refReachesFalse(this.graph, asTarget(this.graph, node))) {
       // Read as the `{ not: {} }` a `false` met directly reads as, see `booleanSchema()`; it rejects what any other
-      // `not` beside it would. A field that is itself a `$ref` to `false` stays read as declaring no keyword, as
-      // `retrieveSchema()` reads a field that is `false`, so it renders nothing as that field does
+      // `not` beside it would
       Reflect.set(schema, NOT_KEY, {});
     }
     const ref: unknown = Reflect.get(node.raw, REF_KEY);

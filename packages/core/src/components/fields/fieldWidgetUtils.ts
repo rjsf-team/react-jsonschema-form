@@ -19,6 +19,7 @@ import {
   isConstantSelect,
   isCustomWidget,
   isObject,
+  isSchemaObject,
   isTupleSchema,
   ITEMS_KEY,
   mergeOptionDefinitions,
@@ -104,11 +105,10 @@ export function getArrayFieldMode<
 }
 
 /** Whether `SchemaField` renders nothing for the retrieved `schema` it would render with `field`: one declaring no
- * keyword, as `retrieveSchema()` reads a field that is `false`, whatever the field; or one declaring only `not: {}`,
- * which rejects every value as `false` does and which a field with no type of its own reaches through an `allOf` entry,
- * a `then` or an `else` that is `false`, where the field would only show the unsupported-field message. A `ui:field`
- * or the fallback UI keeps rendering there, so a control the user is typing in stays when their value turns a branch
- * `false`
+ * keyword, which allows any value, whatever the field; or one that allows no value, which `retrieveSchema()` reads with
+ * a `not: {}` whatever spells it (`false`, a `$ref` to `false`, an `allOf` entry, a `then` or an `else` that is either,
+ * or a `not: {}` written out), where the field would only show the unsupported-field message. A `ui:field` or the
+ * fallback UI keeps rendering there, so a control the user is typing in stays when their value turns a branch `false`
  *
  * @param schema - The retrieved schema of the field
  * @param field - The field component planned for it
@@ -120,17 +120,28 @@ export function rendersNoField<T, S extends StrictRJSFSchema, F extends FormCont
   field: Field<T, S, F>,
   registry: Registry<T, S, F>,
 ) {
-  const { not, ...others } = schema;
-  if (Object.keys(others).length > 0) {
-    return false;
-  }
+  const { not } = schema;
   return (
-    not === undefined ||
+    Object.keys(schema).length === 0 ||
     (isObject(not) &&
       Object.keys(not).length === 0 &&
       field === registry.fields.FallbackField &&
       !registry.globalFormOptions.useFallbackUiForUnsupportedType)
   );
+}
+
+/** The schema object a subschema `declared` where a schema may be a boolean renders with: a schema object as it is,
+ * `false` as the `{ not: {} }` `retrieveSchema()` reads it as, and `true` or none as `{}`
+ *
+ * @param declared - The subschema, as declared
+ * @returns - The schema object
+ */
+export function subschemaOf<S extends StrictRJSFSchema = RJSFSchema>(declared: unknown): S {
+  if (isSchemaObject<S>(declared)) {
+    return declared;
+  }
+  // `{}` and `{ not: {} }` are valid `S`es, whose every keyword is optional, but a generic `S` can't be built from them
+  return (declared === false ? { not: {} } : {}) as S;
 }
 
 /** Whether the array `schema` declares its items, through `items` or `prefixItems` */

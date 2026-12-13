@@ -238,6 +238,16 @@ describe('SchemaField', () => {
 
       expect(node.querySelectorAll('#custom')[0]).toHaveTextContent('Custom UnsupportedField');
     });
+
+    it.each<[string, RJSFSchema]>([
+      ['a $ref to false', { $defs: { Never: false }, $ref: '#/$defs/Never' }],
+      ['an allOf entry that is a $ref to false', { $defs: { Never: false }, allOf: [{ $ref: '#/$defs/Never' }] }],
+    ])('renders nothing for a root beside its $defs that allows no value: %s (#6085)', (_, schema) => {
+      const { node } = createFormComponent({ schema });
+
+      expect(node).not.toHaveTextContent('Unsupported field schema');
+      expect(node.querySelector('[id^="root"]')).toBeNull();
+    });
   });
 
   describe("a type list's widget", () => {

@@ -167,30 +167,39 @@ describe('a cell of a layout grid', () => {
     expect(node.querySelector('#root_note')).not.toBeNull();
   });
 
-  it.each<[string, RJSFSchema]>([
-    ['false', { allOf: [false] }],
-    ['a $ref to false', { allOf: [{ $ref: '#/$defs/Never' }] }],
-  ])(
-    'keeps the ui:field and the fallback UI of an untyped property with an allOf entry that is %s (#6085)',
-    (_, gone) => {
-      const gridSchema: RJSFSchema = {
-        $defs: { Never: false },
-        type: 'object',
-        properties: { gone, note: { type: 'string' } },
-      };
-      const grid = { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['gone', 'note'] }] } };
-      createFormComponent({ schema: gridSchema, uiSchema: { ...grid, gone: { 'ui:field': CustomField } } });
-      expect(screen.getByTestId('custom-field')).toBeInTheDocument();
-      cleanup();
+  it.each<[string, RJSFSchema | boolean]>([
+    ['false', false],
+    ['a $ref to false', { $ref: '#/$defs/Never' }],
+    ['an allOf entry that is false', { allOf: [false] }],
+    ['an allOf entry that is a $ref to false', { allOf: [{ $ref: '#/$defs/Never' }] }],
+  ])('keeps the ui:field and the fallback UI of a property that allows no value: %s (#6085)', (_, gone) => {
+    const gridSchema: RJSFSchema = {
+      $defs: { Never: false },
+      type: 'object',
+      properties: { gone, note: { type: 'string' } },
+    };
+    const grid = { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['gone', 'note'] }] } };
+    createFormComponent({ schema: gridSchema, uiSchema: { ...grid, gone: { 'ui:field': CustomField } } });
+    expect(screen.getByTestId('custom-field')).toBeInTheDocument();
+    cleanup();
 
-      const { node } = createFormComponent({
-        schema: gridSchema,
-        uiSchema: grid,
-        useFallbackUiForUnsupportedType: true,
-      });
-      expect(node.querySelector('#root_gone__internalTypeSelector')).not.toBeNull();
-    },
-  );
+    const { node } = createFormComponent({
+      schema: gridSchema,
+      uiSchema: grid,
+      useFallbackUiForUnsupportedType: true,
+    });
+    expect(node.querySelector('#root_gone__internalTypeSelector')).not.toBeNull();
+  });
+
+  it('keeps the fallback UI of an item whose items is false (#6085)', () => {
+    const { node } = createFormComponent({
+      schema: { type: 'object', properties: { list: { type: 'array', items: false } } },
+      uiSchema: { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['list.0'] }] } },
+      formData: { list: ['a'] },
+      useFallbackUiForUnsupportedType: true,
+    });
+    expect(node.querySelector('#root_list_0__internalTypeSelector')).not.toBeNull();
+  });
 
   it('keeps the fallback UI of an item past a tuple whose additionalItems has an allOf entry that is false (#6085)', () => {
     const { node } = createFormComponent({

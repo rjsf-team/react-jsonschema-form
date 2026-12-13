@@ -247,6 +247,32 @@ describe('ArrayField', () => {
     });
   });
 
+  describe('an item that allows no value (#6085)', () => {
+    function ItemField({ id }: FieldProps) {
+      return <input id={id} />;
+    }
+    const lists: [string, RJSFSchema, UiSchema][] = [
+      ['whose items is false', { type: 'array', items: false }, { items: { 'ui:field': ItemField } }],
+      [
+        'at a tuple position that is false',
+        { type: 'array', prefixItems: [false], items: false },
+        { prefixItems: [{ 'ui:field': ItemField }] },
+      ],
+    ];
+
+    it.each(lists)('keeps the ui:field of an item %s', (_, schema, uiSchema) => {
+      const { node } = createFormComponent({ schema, uiSchema, formData: ['a'] });
+
+      expect(node.querySelector('input#root_0')).not.toBeNull();
+    });
+
+    it.each(lists)('keeps the fallback UI of an item %s', (_, schema) => {
+      const { node } = createFormComponent({ schema, formData: ['a'], useFallbackUiForUnsupportedType: true });
+
+      expect(node.querySelector('#root_0__internalTypeSelector')).not.toBeNull();
+    });
+  });
+
   describe('Unsupported array schema', () => {
     it('should warn on missing items descriptor', () => {
       const { node } = createFormComponent({ schema: { type: 'array' } });

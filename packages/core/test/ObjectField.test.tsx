@@ -977,6 +977,18 @@ describe('ObjectField', () => {
         },
       ],
       ['only an empty not', { type: 'object', properties: { gone: { not: {} }, k: { type: 'string' } } }],
+      [
+        'a $ref to false with a title beside it',
+        {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { gone: { $ref: '#/$defs/Never', title: 'Gone' }, k: { type: 'string' } },
+        },
+      ],
+      [
+        'an empty not with a title beside it',
+        { type: 'object', properties: { gone: { title: 'Gone', not: {} }, k: { type: 'string' } } },
+      ],
     ])('renders no field for a property that is %s (#6085)', (_, schema) => {
       const { node } = createFormComponent({ schema });
       expect(node).not.toHaveTextContent('Unsupported field schema');
@@ -992,6 +1004,7 @@ describe('ObjectField', () => {
       ['a then that is a $ref to false', { if: { const: 'b' }, then: { $ref: '#/$defs/Never' } }, 'b'],
       ['an else that is false', { if: { const: 'b' }, else: false }, 'a'],
       ['an else that is a $ref to false', { if: { const: 'b' }, else: { $ref: '#/$defs/Never' } }, 'a'],
+      ['a title and an allOf entry that is false', { title: 'Gone', allOf: [false] }, undefined],
     ])('renders no field for an untyped property with %s (#6085)', (_, gone, value) => {
       const schema: RJSFSchema = {
         $defs: { Never: false },
@@ -1010,12 +1023,15 @@ describe('ObjectField', () => {
           <input id={id} value={toInputValue(formData)} onChange={(event) => onChange(event.target.value, fieldPath)} />
         );
       }
-      const ofProperty = (gone: RJSFSchema): RJSFSchema => ({
-        $defs: { Never: false },
+      const ofProperty = (gone: RJSFSchema | boolean): RJSFSchema => ({
+        $defs: { Never: false, Alias: { $ref: '#/$defs/Never' } },
         type: 'object',
         properties: { gone, k: { type: 'string' } },
       });
-      const spellings: [string, RJSFSchema, string | undefined][] = [
+      const spellings: [string, RJSFSchema | boolean, string | undefined][] = [
+        ['false', false, undefined],
+        ['a $ref to false', { $ref: '#/$defs/Never' }, undefined],
+        ['a chain of $refs to false', { $ref: '#/$defs/Alias' }, undefined],
         ['only an empty not', { not: {} }, undefined],
         ['an allOf entry that is false', { allOf: [false] }, undefined],
         ['an allOf entry that is a $ref to false', { allOf: [{ $ref: '#/$defs/Never' }] }, undefined],
@@ -1025,7 +1041,7 @@ describe('ObjectField', () => {
         ['an else that is a $ref to false', { if: { const: 'b' }, else: { $ref: '#/$defs/Never' } }, 'a'],
       ];
 
-      it.each(spellings)('keeps the ui:field of an untyped property with %s', (_, gone, value) => {
+      it.each(spellings)('keeps the ui:field of a property that allows no value: %s', (_, gone, value) => {
         const { node } = createFormComponent({
           schema: ofProperty(gone),
           uiSchema: { gone: { 'ui:field': TextField } },
@@ -1034,7 +1050,7 @@ describe('ObjectField', () => {
         expect(node.querySelector('input#root_gone')).not.toBeNull();
       });
 
-      it.each(spellings)('keeps the fallback UI of an untyped property with %s', (_, gone, value) => {
+      it.each(spellings)('keeps the fallback UI of a property that allows no value: %s', (_, gone, value) => {
         const { node } = createFormComponent({
           schema: ofProperty(gone),
           formData: value === undefined ? {} : { gone: value },
@@ -1089,7 +1105,7 @@ describe('ObjectField', () => {
       });
 
       it.each(spellings.filter(([, , value]) => value === undefined))(
-        'names the fallback UI of an anyOf option with %s from the label by its for',
+        'names the fallback UI of an anyOf option that allows no value from the label by its for: %s',
         (_, option) => {
           const { node } = createFormComponent({
             schema: ofProperty({ anyOf: [option, { type: 'string' }] }),

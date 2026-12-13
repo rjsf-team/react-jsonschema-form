@@ -57,6 +57,7 @@ import {
   declaresItems,
   declaresProperty,
   storedValue,
+  subschemaOf,
   withoutAdditionalFlag,
   withoutOptionalControls,
 } from './fieldWidgetUtils.ts';
@@ -552,7 +553,7 @@ export function getSchemaDetailsForField<
     isRequired = Array.isArray(schema?.required) && schema.required.includes(leafPath);
     const result = computeArraySchemasIfPresent<S>(schema, leafPath);
     fieldPath = toFieldPath(result.index ?? leafPath, fieldPath);
-    if (result.rawSchema) {
+    if (result.rawSchema !== undefined) {
       // An array hands its items out as written, so items written as a `$ref` are retrieved for the item's data
       schema = schemaUtils.retrieveSchema(result.rawSchema, getByPath<T>(innerData, leafPath));
       // An `additionalItems` that resolves to the empty schema gives no schema, as a missing one does, so the cell
@@ -563,9 +564,13 @@ export function getSchemaDetailsForField<
     } else {
       // Now grab the schema from the leafPath of the current schema properties, by own key, so a leaf named like an
       // `Object.prototype` member that the schema doesn't declare finds no schema rather than the inherited function
-      schema = getByPath<S>(schema?.[PROPERTIES_KEY], leafPath);
-      // Resolve any `$ref`s for the current schema
-      schema = schema ? schemaUtils.retrieveSchema(schema) : schema;
+      const declared: unknown = getByPath(schema?.[PROPERTIES_KEY], leafPath);
+      // Resolve any `$ref`s for the current schema; a `false` is read as the `{ not: {} }` it is retrieved as, so the
+      // cell renders as a property that allows no value does
+      schema =
+        typeof declared === 'boolean' || isSchemaObject<S>(declared)
+          ? schemaUtils.retrieveSchema(subschemaOf<S>(declared))
+          : undefined;
     }
     isReadonly = getNonNullishValue(schema?.readOnly, isReadonly);
     const optionsKey = schema && getXxxOfKey<S>(schema);
