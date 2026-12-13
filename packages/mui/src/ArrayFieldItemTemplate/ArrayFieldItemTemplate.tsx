@@ -44,7 +44,7 @@ export default function ArrayFieldItemTemplate<
   S extends StrictRJSFSchema = RJSFSchema,
   F extends FormContextType = FormContextType,
 >(props: ArrayFieldItemTemplateProps<T, S, F>) {
-  const { children, buttonsProps, hasDescription, hasToolbar, uiSchema, registry } = props;
+  const { children, buttonsProps, hasDescription, hasDisclosure, hasToolbar, uiSchema, registry } = props;
   const uiOptions = getUiOptions<T, S, F>(uiSchema, registry.globalUiOptions);
   const { ArrayFieldItemButtonsTemplate } = getTemplates<T, S, F>(registry, uiOptions);
   const btnStyle: CSSProperties = {
@@ -54,6 +54,8 @@ export default function ArrayFieldItemTemplate<
     fontWeight: 'bold',
     minWidth: 0,
   };
+  const contentPadding = 2;
+  const labelledFieldOffset = hasDescription ? -5 : -1.5;
 
   const {
     rjsfSlotProps: {
@@ -70,7 +72,7 @@ export default function ArrayFieldItemTemplate<
     <Grid
       container
       {...arrayItemGridContainer}
-      sx={computeSxProps<GridProps>({ alignItems: 'center' }, arrayItemGridContainer)}
+      sx={computeSxProps<GridProps>({ alignItems: hasDisclosure ? 'flex-start' : 'center' }, arrayItemGridContainer)}
     >
       <Grid
         size={{ xs: 8, sm: 9, md: 10, lg: 11, xl: 11.25 }}
@@ -79,7 +81,7 @@ export default function ArrayFieldItemTemplate<
       >
         <Box {...arrayItemOuterBox} sx={computeSxProps<BoxProps>({ mb: 2 }, arrayItemOuterBox)}>
           <Paper elevation={2} {...arrayItemPaper}>
-            <Box {...arrayItemInnerBox} sx={computeSxProps<BoxProps>({ p: 2 }, arrayItemInnerBox)}>
+            <Box {...arrayItemInnerBox} sx={computeSxProps<BoxProps>({ p: contentPadding }, arrayItemInnerBox)}>
               {children}
             </Box>
           </Paper>
@@ -88,7 +90,10 @@ export default function ArrayFieldItemTemplate<
       {hasToolbar && (
         <Grid
           {...arrayItemToolbarGrid}
-          sx={computeSxProps<GridProps>({ mt: hasDescription ? -5 : -1.5 }, arrayItemToolbarGrid)}
+          sx={computeSxProps<GridProps>(
+            { mt: hasDisclosure ? contentPadding : labelledFieldOffset },
+            arrayItemToolbarGrid,
+          )}
         >
           <ArrayFieldItemButtonsTemplate {...buttonsProps} style={btnStyle} />
         </Grid>

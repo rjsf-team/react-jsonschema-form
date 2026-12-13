@@ -64,6 +64,10 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 - Add `showCollapseButton` support to array items, keeping each item's toolbar at the right edge ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
 
+## @rjsf/mantine
+
+- Add `showCollapseButton` support to array items, keeping each item's toolbar level with its summary as it opens and closes ([#6128](https://github.com/rjsf-team/react-jsonschema-form/issues/6128))
+
 ## @rjsf/react-bootstrap
 
 - Add `showCollapseButton` support to array items, keeping each item's heading and buttons aligned as it opens and closes ([#5929](https://github.com/rjsf-team/react-jsonschema-form/pull/5929), [#2193](https://github.com/rjsf-team/react-jsonschema-form/issues/2193))
@@ -72,6 +76,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 - Add `DateWidget` and `DateTimeWidget` built on MUI X date pickers, at the opt-in [`@rjsf/mui/date-pickers`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/themes/mui/date-pickers/) subpath, with `@mui/x-date-pickers` `^9.15.0` as an optional peer dependency ([#6136](https://github.com/rjsf-team/react-jsonschema-form/pull/6136), [#4447](https://github.com/rjsf-team/react-jsonschema-form/issues/4447))
 - **BREAKING CHANGE:** Change `@rjsf/mui` to need `@mui/x-date-pickers` `^9.15.0` as an optional peer dependency, which an installed copy must satisfy even in apps that only import `@rjsf/mui`. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mui-requires-x-date-pickers-9-15) ([#6136](https://github.com/rjsf-team/react-jsonschema-form/pull/6136))
+- Add `showCollapseButton` support to array items, keeping each item's toolbar level with its summary as it opens and closes ([#6128](https://github.com/rjsf-team/react-jsonschema-form/issues/6128))
 
 ## @rjsf/utils
 
