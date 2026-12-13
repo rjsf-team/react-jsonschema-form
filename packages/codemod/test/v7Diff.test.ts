@@ -280,26 +280,30 @@ it("refuses a cases file of the report's own name, and keeps it", () => {
   expect(existsSync(file)).toBe(true);
 });
 
-it('removes its installs, and the .npmrc in them, where it is interrupted', async () => {
-  const [bin, temp] = ['bin', 'temp'].map((name) => join(dir, name));
-  mkdirSync(bin);
-  mkdirSync(temp);
-  // Stands in for an install still running, which writes its directory back if it outlives the removal
-  const npm =
-    '#!/bin/sh\necho > "$TMPDIR/started"\nfor i in $(seq 200); do mkdir -p "$PWD/node_modules/$i"; sleep 0.01; done\n';
-  writeFileSync(join(bin, 'npm'), npm, { mode: 0o755 });
-  writeFileSync(join(dir, '.npmrc'), '//npm.example.com/:_authToken=secret\n');
-  const cli = spawn(
-    process.execPath,
-    [join(import.meta.dirname, '../src/cli.ts'), 'v7-diff', casesFile([{ name: 'a', schema: {} }])],
-    { cwd: dir, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: temp } },
-  );
-  await vi.waitFor(() => expect(existsSync(join(temp, 'started'))).toBe(true), { timeout: 10_000 });
-  cli.kill('SIGINT');
-  expect(await once(cli, 'exit')).toEqual([1, null]);
-  await setTimeout(200);
-  expect(readdirSync(temp)).toEqual(['started']);
-}, 15_000);
+it.each(['SIGINT', 'SIGHUP'] as const)(
+  'removes its installs, and the .npmrc in them, on %s',
+  async (signal) => {
+    const [bin, temp] = ['bin', 'temp'].map((name) => join(dir, name));
+    mkdirSync(bin);
+    mkdirSync(temp);
+    // Stands in for an install still running, which writes its directory back if it outlives the removal
+    const npm =
+      '#!/bin/sh\necho > "$TMPDIR/started"\nfor i in $(seq 200); do mkdir -p "$PWD/node_modules/$i"; sleep 0.01; done\n';
+    writeFileSync(join(bin, 'npm'), npm, { mode: 0o755 });
+    writeFileSync(join(dir, '.npmrc'), '//npm.example.com/:_authToken=secret\n');
+    const cli = spawn(
+      process.execPath,
+      [join(import.meta.dirname, '../src/cli.ts'), 'v7-diff', casesFile([{ name: 'a', schema: {} }])],
+      { cwd: dir, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: temp } },
+    );
+    await vi.waitFor(() => expect(existsSync(join(temp, 'started'))).toBe(true), { timeout: 10_000 });
+    cli.kill(signal);
+    expect(await once(cli, 'exit')).toEqual([1, null]);
+    await setTimeout(200);
+    expect(readdirSync(temp)).toEqual(['started']);
+  },
+  15_000,
+);
 
 // Installs both versions from npm, so it runs only where asked: `RJSF_V7_DIFF_NPM=1 pnpm test`
 it(

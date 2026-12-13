@@ -40,7 +40,7 @@ async function diff(casesFile: string): Promise<number> {
   rmSync(reportFile, { force: true });
   // A signal would end the process before it removes the installs, whose copied `.npmrc` may hold a token
   const interrupted = new AbortController();
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
     process.once(signal, () => interrupted.abort());
   }
   const differences = await v7Diff(casesFile, interrupted.signal);
