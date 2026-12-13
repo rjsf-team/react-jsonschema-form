@@ -1,11 +1,12 @@
 # Form data
 
 In v7 a form applies an edit before `onChange` reports it, fills in the schema's defaults without calling `onChange`,
-and reads `formData` again only when its content differs from what it was last passed. v6 code that refuses an edit in
-`onChange`, waits there for the defaults, or passes a record again to undo edits now does something else, mostly with
-no type error or run-time warning. What each handler has to do depends on who owns the form's data, so this loop works
-by form, not by entry. It covers the entries whose `uses` lists `form-props` or `form-ref`, and those whose `uses`
-lists `form` and that have no `schema` values.
+and reads `formData` again only when its content differs both from what it was last passed and from each edit `onChange`
+reported since the app last passed the form's current data. v6 code that refuses an edit in `onChange`, waits there for
+the defaults, or passes a record again to undo edits now does something else, mostly with no type error or run-time
+warning. What each handler has to do depends on who owns the form's data, so this loop works by form, not by entry. It
+covers the entries whose `uses` lists `form-props` or `form-ref`, and those whose `uses` lists `form` and that have no
+`schema` values.
 
 ## Loop
 
@@ -44,8 +45,7 @@ lists `form` and that have no `schema` values.
    order:
    - the prop that gives it data, and its `key`;
    - `transformChange`, which takes over each refusal, each rewrite that can undo what was just typed and, under
-     `initialFormData`, each field computed from others, as `refuse-or-rewrite-edits-in-transform-change` says. Read
-     `transform-change-keeps-cleared-keys` before writing one, since no v6 code matches its _Detect_;
+     `initialFormData`, each field computed from others, as `refuse-or-rewrite-edits-in-transform-change` says;
    - `onChange`, which then only stores or reports the edit, and under `formData` may still compute a field from others.
      Where it writes to the data it is handed, which is frozen in development, change a copy of the part it writes to,
      not a deep copy of the whole;

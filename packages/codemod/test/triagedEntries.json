@@ -351,7 +351,6 @@
   "then-else-tuple-meets-field-tuple-by-position",
   "time-widget-appends-utc-offset",
   "tofieldpathid-and-usedeepcomparememo-removed",
-  "transform-change-keeps-cleared-keys",
   "translatable-string-invalid-object-field-removed",
   "translatable-string-is-a-const-object",
   "translate-string-table-needs-new-keys",
