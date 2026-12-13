@@ -1,4 +1,10 @@
 import { ANY_OF_KEY, ONE_OF_KEY } from '../../constants.ts';
+import type { MergePlan } from './mergePlan.ts';
+
+/** The plan each schema `retrieveSchema()` handed out was merged from, or the one `replaceEqualDeep()` copied was, which
+ * says what it merged, see `planOfView()`
+ */
+export const viewPlans = new WeakMap<object, MergePlan | undefined>();
 
 /** The schemas `retrieveSchema()` handed out. A schema found here is one of them as it was handed out, or a copy
  * `replaceEqualDeep()` made of one, which is deep-equal to it, so it is resolved from its provenance alone; one that

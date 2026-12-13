@@ -27,8 +27,10 @@ const { AFFECTS, HEADINGS, USES } = createRequire(import.meta.url)(
 /** Every field of the report, which the compiler keeps complete */
 const REPORT_FIELDS = Object.keys({
   version: true,
+  cwd: true,
   dry: true,
   transforms: true,
+  forms: true,
   themes: true,
   entries: true,
   runtimeCheck: true,
@@ -41,6 +43,7 @@ const REPORT_FIELDS = Object.keys({
   line: true,
   note: true,
   warning: true,
+  once: true,
 } satisfies Record<keyof Report | keyof ReportEntry, true>);
 const RUNTIME_CHECK_FIELDS = Object.keys({ ids: true, snippet: true } satisfies Record<
   keyof NonNullable<Report['runtimeCheck']>,
@@ -73,8 +76,13 @@ describe('the rjsf-v7-upgrade skill', () => {
     );
   });
 
-  it('names only entries, warning IDs and transforms that exist', () => {
-    const known = new Set([...ENTRIES, ...Object.values(WARNINGS).flat(), ...TRANSFORM_NAMES]);
+  it('names only entries, warning IDs, transforms and `uses` values that exist', () => {
+    const known = new Set([
+      ...ENTRIES,
+      ...Object.values(WARNINGS).flat(),
+      ...TRANSFORM_NAMES,
+      ...USES.map(({ id }) => id),
+    ]);
     const named = skillText.flatMap((text) =>
       [...text.matchAll(/`([a-z][a-z0-9]*(?:-[a-z0-9]+)+)`/g)].map(([, name]) => name),
     );

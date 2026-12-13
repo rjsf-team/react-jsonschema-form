@@ -1,8 +1,10 @@
 import type { ChangeEvent } from 'react';
+import Box from '@mui/material/Box';
 import type { InputLabelProps as MuiInputLabelProps } from '@mui/material/InputLabel';
 import ListSubheader from '@mui/material/ListSubheader';
 import MenuItem from '@mui/material/MenuItem';
 import type { SelectProps as MuiSelectProps } from '@mui/material/Select';
+import { useThemeProps } from '@mui/material/styles';
 import TextField from '@mui/material/TextField';
 import type { TextFieldOwnerState, TextFieldProps } from '@mui/material/TextField';
 import {
@@ -191,6 +193,23 @@ export default function SelectWidget<
         }),
     };
   };
+  /** Whether a form author gives `SelectInput` a `renderValue`, in any of the slots that reach it */
+  const hasAuthorRenderValue = (ownerState: TextFieldOwnerState) => {
+    const slots: { inputProps?: object; slotProps?: { input?: unknown } }[] = [
+      authorSelect,
+      resolveSlotProps(muiSlotProps?.input, ownerState) ?? {},
+    ];
+    return [
+      authorSelect,
+      resolveSlotProps(muiSlotProps?.htmlInput, ownerState),
+      ...slots.flatMap((slot) => [slot.inputProps, slot.slotProps?.input]),
+    ].some((slot) => (slot as MuiSelectProps | undefined)?.renderValue);
+  };
+  // A theme's `renderValue` is called for an empty value only under `displayEmpty`, so only then does it draw one
+  const { displayEmpty, renderValue } = useThemeProps({ props: authorSelect, name: 'MuiSelect' });
+  // A label that is drawn rests where the placeholder would show
+  const showPlaceholder =
+    Boolean(placeholder) && !textFieldLabel && selectedValue.length === 0 && !(displayEmpty && renderValue);
   const showPlaceholderOption = !isMultiple && schema.default === undefined;
   logUnsupportedDefaultForEnum<S>(id, schema, enumOptions, isMultiple);
 
@@ -208,6 +227,8 @@ export default function SelectWidget<
         id={id}
         name={htmlName || id}
         label={ownLabel}
+        // `undefined` rather than `false`, which would override a theme's own default
+        hiddenLabel={!textFieldLabel || undefined}
         required={templateMarksRequired<T, S, F>(props)}
         autoFocus={autofocus}
         autoComplete={autocomplete}
@@ -232,15 +253,27 @@ export default function SelectWidget<
             shrink: !isEmpty,
             id: labelId,
           },
-          select: {
+          select: (ownerState: TextFieldOwnerState) => ({
             // MUI names the combobox by the `labelId` of its select, and gives an `aria-labelledby` among its
             // `inputProps` to the hidden native input instead, so a label the plan names it by goes there
             ...((ariaProps['aria-labelledby'] || textFieldLabel) && {
               labelId: ariaProps['aria-labelledby'] ?? labelId,
             }),
+            // `displayEmpty` alone shows the selected option's text, and not every empty select has one. It would also have
+            // a form author's own `renderValue` called for an empty value
+            ...(showPlaceholder &&
+              !hasAuthorRenderValue(ownerState) && {
+                displayEmpty: true,
+                // In the gray of a label at rest, as a picked value is the text's own color
+                renderValue: () => (
+                  <Box component='span' sx={{ color: 'text.secondary' }}>
+                    {placeholder}
+                  </Box>
+                ),
+              }),
             ...omitFormOwnedSlotProps(omitFormOwnedSelectInputProps(authorSelect, comboboxId, locked)),
             multiple,
-          },
+          }),
           // The `TextField`'s `required` is its marker, which the outline's notch has to fit, so the combobox takes its own
           htmlInput: (ownerState: TextFieldOwnerState) =>
             omitFormOwnedSelectInputProps(

@@ -1693,9 +1693,24 @@ function SchemaFieldRender<
       namedAbove || rendersNamedField ? { fieldPath, framedAbove: false, optionsRendered: false } : namedFieldAbove,
     [namedAbove, rendersNamedField, fieldPath, namedFieldAbove],
   );
+  // Option entries a custom field here hands down are ordered against the options of the branch the value takes, so they
+  // would label another branch's options wrong. A schema of its own still holding its `if` comes with entries in its own
+  // order, unless they are the list the custom field was handed
+  const optionEntries: unknown = xxxOfKey && props.uiSchema?.[xxxOfKey];
+  const entriesFitBranch =
+    xxxOfKey !== undefined &&
+    optionEntries !== undefined &&
+    namedAbove &&
+    namedFieldAbove?.entriesOrdered &&
+    // Read last, so only such a field renders again as the field above it changes
+    (!('if' in _schema) ||
+      optionEntries === (use(WrittenSchemaContext)?.fieldUiSchema as UiSchema<T, S, F> | undefined)?.[xxxOfKey]);
   const writtenSchema = useMemo(
-    () => ({ fieldPath, schema: _schema, uiSchema: props.uiSchema, fieldSchema, fieldUiSchema }),
-    [fieldPath, _schema, props.uiSchema, fieldSchema, fieldUiSchema],
+    () =>
+      entriesFitBranch
+        ? undefined
+        : { fieldPath, schema: _schema, uiSchema: props.uiSchema, fieldSchema, fieldUiSchema },
+    [entriesFitBranch, fieldPath, _schema, props.uiSchema, fieldSchema, fieldUiSchema],
   );
   const namedFieldPath = useMemo<NamedFieldPath | undefined>(
     () =>
