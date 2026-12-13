@@ -24,9 +24,10 @@ export interface FormRef<T = unknown> {
    * element another `tagName` renders has no `requestSubmit()`, so it gets a submit event dispatched to it, which skips
    * the browser's constraint validation as well. An error `onSubmit`, `onError` or a validation callback throws comes
    * out of this call, as it does from the other methods. While a promise `onSubmit` returned is pending, it only
-   * counts the submit in the status's `submitCount`. Called while the form handles another submit, as from `onSubmit`
-   * right after a `reset()`, it does nothing if the inputs show the stored value, since the browser ignores a submit
-   * made then.
+   * counts the submit in the status's `submitCount`. Called from `onSubmit` after a `reset()`, or before the
+   * browser has finished the submit `onSubmit` was called for, it skips the browser's constraint validation too.
+   * Called from `onError`, it does nothing if the inputs show the stored value, since the browser ignores a submit made
+   * then.
    */
   submit(): void;
   /** Reads the form's status: whether its latest stored value differs from the baseline, where, and how many submits

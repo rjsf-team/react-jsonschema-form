@@ -445,8 +445,7 @@ describe('a promise onSubmit returns', () => {
     const onSubmit = vi
       .fn()
       .mockImplementationOnce(() => {
-        // Data the inputs have yet to show: a browser ignores the `requestSubmit()` a submit handler makes otherwise
-        handleOf(ref).reset({ name: 'b' });
+        handleOf(ref).reset();
         handleOf(ref).submit();
       })
       .mockReturnValueOnce(save.promise);
@@ -470,8 +469,7 @@ describe('a promise onSubmit returns', () => {
     const onSubmit = vi
       .fn()
       .mockImplementationOnce(() => {
-        // Data the inputs have yet to show: a browser ignores the `requestSubmit()` a submit handler makes otherwise
-        handleOf(ref).reset({ name: 'b' });
+        handleOf(ref).reset();
         handleOf(ref).submit();
         return outer.promise;
       })
@@ -488,6 +486,36 @@ describe('a promise onSubmit returns', () => {
     expect(onSubmit).toHaveBeenCalledTimes(2);
     inner.resolve(undefined);
     await waitFor(() => expectIdle(button));
+  });
+
+  it('takes a FormRef.submit() made after onSubmit returned, while the browser still dispatches the submit', async () => {
+    const ref = createFormRef();
+    const onSubmit = vi.fn();
+    // Runs after the form's handler and within the same dispatch, as a microtask `onSubmit` queued does in a browser
+    const submitAgain = vi.fn(() => handleOf(ref).submit());
+    document.body.addEventListener('submit', submitAgain, { once: true });
+    createFormComponent({ ref, schema, initialFormData: { name: 'a' }, onSubmit });
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(submitAgain).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a FormRef.submit() onError makes of the data that just failed', async () => {
+    const ref = createFormRef();
+    const onError = vi.fn(() => handleOf(ref).submit());
+    createFormComponent({
+      ref,
+      schema: { ...schema, required: ['name'] },
+      initialFormData: {},
+      noHtml5Validate: true,
+      onError,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(onError).toHaveBeenCalledTimes(1);
   });
 
   it('takes a submit again once onSubmit calls FormRef.reset() before it returns its promise', async () => {

@@ -293,6 +293,10 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
   // What a throw from the submit `submit()` is running became, for `submit()` to throw it to its own caller: the
   // submit runs inside the event it fires, where the browser would report the throw instead
   let submission: { error?: unknown; isThrown: boolean } | undefined;
+  // The submit event whose data reached `onSubmit`. The browser ignores a `requestSubmit()` until it has finished
+  // dispatching the event, which is after the microtasks `onSubmit` queued. A submit that failed is not kept, so an
+  // `onError` that submits the same data again is ignored rather than called without end
+  let submittedEvent: Event | undefined;
   // The data `reset()` was last passed, which seeds every later `reset()` in place of the props' seed
   let resetSeed: { seed: T } | undefined;
   // Set while the form ignores another submit: while `onSubmit` runs, then while the promise it returned is pending.
@@ -857,6 +861,10 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
     followOmission(from, committed);
     // Held from before `onSubmit` runs, so a submit it starts before it returns its promise is ignored too
     pendingSubmit = event;
+    // An event dispatched while the browser still dispatches another is finished first. `eventPhase` is 0 once finished
+    if (!submittedEvent?.eventPhase) {
+      submittedEvent = event.nativeEvent;
+    }
     let submitted: unknown;
     try {
       submitted = props.onSubmit?.(eventOf(committed, 'submitted'), event);
@@ -941,12 +949,17 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
         return;
       }
       // Only a `<form>` has `requestSubmit()`, and only inputs that show the stored data describe it, so an element
-      // another `tagName` renders, or a form with an edit React has yet to show, gets a submit event dispatched to it
-      // instead, which `handleSubmit()` takes without the browser's constraint validation
+      // another `tagName` renders, a form with an edit React has yet to show, or one whose last submit the browser is
+      // still dispatching gets a submit event dispatched to it instead, which `handleSubmit()` takes without the
+      // browser's constraint validation
       const running: { error?: unknown; isThrown: boolean } = { isThrown: false };
       submission = running;
       try {
-        if (formElement instanceof view.HTMLFormElement && current().formData === rendered.formData) {
+        if (
+          formElement instanceof view.HTMLFormElement &&
+          !submittedEvent?.eventPhase &&
+          current().formData === rendered.formData
+        ) {
           formElement.requestSubmit();
         } else {
           dispatchedSubmit = new view.SubmitEvent('submit', { bubbles: true, cancelable: true });
