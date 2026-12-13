@@ -288,7 +288,7 @@ it.each(['SIGINT', 'SIGHUP'] as const)(
     mkdirSync(temp);
     // Stands in for an install still running, which writes its directory back if it outlives the removal
     const npm =
-      '#!/bin/sh\necho > "$TMPDIR/started"\nfor i in $(seq 200); do mkdir -p "$PWD/node_modules/$i"; sleep 0.01; done\n';
+      '#!/bin/sh\ntrap "sleep 0.3; exit 1" TERM\necho > "$TMPDIR/started"\nfor i in $(seq 200); do mkdir -p "$PWD/node_modules/$i"; sleep 0.01; done\n';
     writeFileSync(join(bin, 'npm'), npm, { mode: 0o755 });
     writeFileSync(join(dir, '.npmrc'), '//npm.example.com/:_authToken=secret\n');
     const cli = spawn(
@@ -297,8 +297,12 @@ it.each(['SIGINT', 'SIGHUP'] as const)(
       { cwd: dir, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: temp } },
     );
     await vi.waitFor(() => expect(existsSync(join(temp, 'started'))).toBe(true), { timeout: 10_000 });
+    const exited = once(cli, 'exit');
     cli.kill(signal);
-    expect(await once(cli, 'exit')).toEqual([1, null]);
+    // A second one, as `npx` passes on what the terminal sent already, while npm is still stopping
+    await setTimeout(50);
+    cli.kill(signal);
+    expect(await exited).toEqual([1, null]);
     await setTimeout(200);
     expect(readdirSync(temp)).toEqual(['started']);
   },

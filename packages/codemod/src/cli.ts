@@ -41,7 +41,8 @@ async function diff(casesFile: string): Promise<number> {
   // A signal would end the process before it removes the installs, whose copied `.npmrc` may hold a token
   const interrupted = new AbortController();
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
-    process.once(signal, () => interrupted.abort());
+    // Not `once`: under `npx` a Ctrl-C arrives twice, from the terminal and passed on by npm
+    process.on(signal, () => interrupted.abort());
   }
   const differences = await v7Diff(casesFile, interrupted.signal);
   writeFileSync(reportFile, `${JSON.stringify(differences, null, 2)}\n`);
