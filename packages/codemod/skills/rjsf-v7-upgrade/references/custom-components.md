@@ -23,9 +23,8 @@ entry. It covers the entries whose `uses` lists `custom-fields`, `custom-widgets
 
 2. For each kind the app has, read once the entries kept in step 4 of the main skill whose `uses` has that kind,
    leaving out those `types.md` has finished, and match each one's _Detect_ against all the components of that kind
-   together. A component takes the entries that match it and the report's entries for its file. A `BaseInputTemplate`
-   is registered as a template but handed a widget's props and plan, so match the `custom-widgets` entries against it
-   too, even where step 4 ruled them out because the app has no widget of its own.
+   together. A component takes the entries that match it and the report's entries for its file. Match a
+   `BaseInputTemplate` against the `custom-widgets` entries too, since it is handed a widget's props and plan.
 3. Decide who draws each part before editing. Read `display-label-raw-errors-hide-label-deprecated` first, which says
    which helper replaces each v6 prop, then the entry for the kind:
    - template: `field-template-reads-the-presentation-plan`;
