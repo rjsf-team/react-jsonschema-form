@@ -151,6 +151,7 @@
   "find-selected-option-returns-closest-option",
   "fluentui-rc-group-labels-required-and-title-ids",
   "forbidden-extra-key-row-shows-error",
+  "form-cannot-be-extended-by-a-class",
   "form-context-type-is-object",
   "form-data-is-frozen-in-development",
   "form-data-shows-each-new-value-you-pass",

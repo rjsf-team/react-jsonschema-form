@@ -1,5 +1,5 @@
 {
-  "reading-form-internals-through-a-ref": ["form-ref-is-a-formref-handle"],
+  "reading-form-internals-through-a-ref": ["form-ref-is-a-formref-handle", "form-cannot-be-extended-by-a-class"],
   "form-owns-its-data-breaking-change": [
     "form-takes-initial-form-data-or-form-data",
     "form-data-shows-each-new-value-you-pass",

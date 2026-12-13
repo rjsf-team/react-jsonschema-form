@@ -53,34 +53,6 @@ lists `form` and that have no `schema` values.
    - the ref calls, then `onSubmit` and `extraErrors`.
 5. Check each form as below, then check each entry's _Verify_.
 
-## Replace a class that extends `Form`
-
-`Form` is a function component in v7, so `class AppForm extends Form` throws as its file loads. Write a function
-component under the same name that renders `Form` with the props it is given, `ref` included, and move each thing the
-class overrode to what does that job in v7:
-
-| The class overrides                         | Use                                                                                                          |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `onChange`, to change or refuse the edit    | `transformChange`                                                                                            |
-| `onChange`, `onBlur`, `onFocus`             | A handler of that name that does the class's work and calls the one in the props                             |
-| `onSubmit`                                  | The same for its work on valid data, and an element around the `Form` for its work on every submit, as below |
-| `validate`                                  | `customValidate` or `transformErrors`                                                                        |
-| `render` or `renderErrors`                  | Markup around the `Form`, or a template, such as `ErrorListTemplate`                                         |
-| `omitExtraData`                             | What `form-omit-extra-data-method-removed` says for calls to it, and below for the form's own trimming       |
-| `focusOnError`                              | `focusOnFirstError`, given the class's function, where that prop is set, and the next row for calls on a ref |
-| `reset`, `submit` or another ref method     | A ref of its own on the `Form`, and `useImperativeHandle()` for the handle its callers get                   |
-| `state`, `setState()` or a lifecycle method | What `form-ref-is-a-formref-handle` says for the state, and an Effect or an event handler for the rest       |
-
-An overridden `onSubmit` got every submit before validation, while the prop runs only once the data is valid. Put what it
-did on every submit on an element around the `Form`: in `onSubmitCapture`, which runs before the form's own handler, or
-in `onSubmit` where it stopped the event from reaching an outer form.
-
-Up to v6.11.0, a form with the `omitExtraData` prop trimmed its data with an overridden `omitExtraData`. v7 always trims
-by the schema, so leave the prop out there and do the class's trimming in the `onSubmit` handler, or, where validation
-has to see the trimmed data, in `transformChange` and on the data the form is given.
-
-Ask the user about an override none of these fits.
-
 ## Check what the form does
 
 Do each of these that the form allows, in a test of the app's own form with the app's own state around it, and keep the

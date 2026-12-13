@@ -65,13 +65,14 @@ Keep a list of each entry the report names and whether it is done. The `flagged`
 work; the guide finds the rest. Leave to step 8 those about the app's own fields, widgets, templates and themes, and
 those about how a form gets, changes, resets or submits its data: it settles all the entries of a component or a form at
 once. Only a class that extends `Form` can't wait, since it throws as its file loads: once the `--form` runs are done,
-replace it as `references/form-data.md` says, before step 6. Where `themes` and `formHints` both call for a second run,
-pass `--theme` and `--form` in the same one. A run keeps the report's `fixed` entries, and replaces the `flagged` and
-`possible` ones of each file it reads, so pass `--theme` again for files an earlier run gave one, or their findings are
-replaced by those of a run that knew less. Those of a file moved or deleted go once a run reads the directory it was in,
-or the nearest one left above it, so after moving files, run the codemod over the place they moved to as well. After
-restoring a file to its v6 code, pick another `<report file>` for the runs from then on and keep the old report until
-the summary, or each of the file's fixes is listed twice. Update the list from the report after each run.
+follow `form-cannot-be-extended-by-a-class` before step 6, and ask the user about an override it doesn't cover. Where
+`themes` and `formHints` both call for a second run, pass `--theme` and `--form` in the same one. A run keeps the
+report's `fixed` entries, and replaces the `flagged` and `possible` ones of each file it reads, so pass `--theme` again
+for files an earlier run gave one, or their findings are replaced by those of a run that knew less. Those of a file
+moved or deleted go once a run reads the directory it was in, or the nearest one left above it, so after moving files,
+run the codemod over the place they moved to as well. After restoring a file to its v6 code, pick another
+`<report file>` for the runs from then on and keep the old report until the summary, or each of the file's fixes is
+listed twice. Update the list from the report after each run.
 
 Don't repeat the first run's `--css` in a later one. `--theme` also decides which classes are renamed, so with it pass
 `--css` only the stylesheets for that theme's forms, or the run renames classes another theme still renders. Work
