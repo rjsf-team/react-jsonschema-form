@@ -46,7 +46,7 @@ interface Failure {
 /** Returns where `data` fails `schema`, for the keywords the graph tests use: `$ref` into the root, `type`, `const`,
  * `enum`, `required`, `properties`, `items`, `minItems`, `minimum`, `maximum`, `maxLength`, `not`, `allOf`, `anyOf`,
  * `oneOf` and `if`/`then`/`else`, and an `additionalProperties: false` where `options` asks for it. An applicator other
- * than `allOf` fails as itself, without the failures of its subschemas. It stands in for a real validator, which
+ * than `allOf` or `if` fails as itself, without the failures of its subschemas. It stands in for a real validator, which
  * `@rjsf/utils` cannot depend on.
  */
 function failures(
@@ -72,6 +72,15 @@ function failures(
     failures(entry, value, root, value === data ? inner : [], options, where);
   const sub = (entry: unknown, value: unknown) => below(entry, value, at).length === 0;
   const all = (schemas: unknown) => (Array.isArray(schemas) ? schemas : []).map((entry) => sub(entry, data));
+  // The branch an `if` takes fails with its own failures and the `if` beside them, as Ajv reports it
+  const branchFailures = () => {
+    if (!('if' in schema)) {
+      return [];
+    }
+    const branch = sub(schema.if, data) ? 'then' : 'else';
+    const taken = below(schema[branch] ?? true, data, { ...at, schemaPath: `${at.schemaPath}/${branch}` });
+    return taken.length === 0 ? [] : [...taken, ...failsAt('if', false)];
+  };
   return [
     ...(typeof schema.$ref === 'string'
       ? below(resolvePointer(root, schema.$ref), data, { ...at, schemaPath: schema.$ref })
@@ -124,10 +133,7 @@ function failures(
       : []),
     ...failsAt('anyOf', !Array.isArray(schema.anyOf) || all(schema.anyOf).some(Boolean)),
     ...failsAt('oneOf', !Array.isArray(schema.oneOf) || all(schema.oneOf).filter(Boolean).length === 1),
-    ...failsAt(
-      'if',
-      !('if' in schema) || (sub(schema.if, data) ? sub(schema.then ?? true, data) : sub(schema.else ?? true, data)),
-    ),
+    ...branchFailures(),
   ];
 }
 

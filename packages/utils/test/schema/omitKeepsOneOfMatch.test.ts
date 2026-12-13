@@ -1,5 +1,5 @@
 import { createSchemaUtils } from '../../src/index.ts';
-import type { RJSFSchema } from '../../src/index.ts';
+import type { FormFieldState, RJSFSchema } from '../../src/index.ts';
 import { check, miniValidator } from './graph/miniValidator.ts';
 
 const closes = { closesObjects: true };
@@ -102,14 +102,14 @@ describe('omitExtraData() and a oneOf the data meets as loaded (#6096)', () => {
     expect(check(schema, result, schema, [], closes)).toBe(true);
   });
 
-  it('puts no key back where that leaves the data failing the oneOf, as a value pruned deeper does', () => {
+  it('puts back a value pruned deeper whose drop leaves the data failing the oneOf, and only that value', () => {
     const schema: RJSFSchema = {
       type: 'object',
       properties: { o: { type: 'object', properties: { p: { type: 'string' } } } },
       oneOf: [{ properties: { o: { properties: { p: {} }, additionalProperties: false } } }, {}],
     };
 
-    expect(omitted(schema, { o: { p: 'x', j: 2 }, junk: 1 })).toEqual({ o: { p: 'x' } });
+    expect(omitted(schema, { junk: 1, o: { p: 'x', j: 2 } })).toEqual({ o: { p: 'x', j: 2 } });
   });
 
   it('keeps an optional object of empty values a key was put back in, as the required key of the option shown keeps it', () => {
@@ -213,13 +213,86 @@ describe('omitExtraData() and a oneOf the data meets as loaded (#6096)', () => {
     });
   });
 
+  it('puts back a key whose drop leaves the data failing a oneOf only a then brings in', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { t: { type: 'number' }, a: { type: 'string' } },
+      if: { required: ['t'] },
+      then: { oneOf: [{ properties: { t: {}, a: {} }, additionalProperties: false }, {}] },
+    };
+
+    expect(omitted(schema, { t: 1, a: 'x', z: 1 })).toEqual({ t: 1, a: 'x', z: 1 });
+    expect(omitted(schema, { a: 'x', z: 1 })).toEqual({ a: 'x' });
+  });
+
+  it('keeps a required value a false then rejects, for validation to reject, and drops an optional one', () => {
+    const schema = (required: string[]): RJSFSchema => ({
+      type: 'object',
+      properties: { s: { type: 'string', if: { const: 'b' }, then: false }, t: { type: 'string' } },
+      required,
+    });
+
+    expect(omitted(schema(['s']), { s: 'b', t: 'y' })).toEqual({ s: 'b', t: 'y' });
+    expect(omitted(schema([]), { s: 'b', t: 'y' })).toEqual({ t: 'y' });
+  });
+
+  it('puts back what an error fails on where it lies above the field the error names', () => {
+    // Dropping `z` turns the `if` true, so the `then` requires a `w` the data never held
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        o: {
+          type: 'object',
+          properties: { a: { type: 'string' } },
+          if: { not: { required: ['z'] } },
+          then: { required: ['w'] },
+        },
+      },
+    };
+
+    expect(omitted(schema, { o: { a: 'x', z: 1 } })).toEqual({ o: { a: 'x', z: 1 } });
+  });
+
+  it('puts back a required key of a list item that an additionalProperties: false rejects, for validation to reject', () => {
+    const schema: RJSFSchema = {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { a: { type: 'string' } },
+        required: ['a', 'z'],
+        additionalProperties: false,
+      },
+    };
+
+    expect(omitted(schema, [{ a: 'x', z: 'y', q: 1 }])).toEqual([{ a: 'x', z: 'y' }]);
+  });
+
+  it('puts nothing back that only data of an option the field does not show would avoid', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      oneOf: [
+        { properties: { x: { type: 'string' } }, required: ['x'], not: { required: ['y'] } },
+        { properties: { y: { type: 'string' } }, required: ['y'] },
+      ],
+    };
+    const showsSecond: FormFieldState = { selectedOption: () => 1, isExpanded: () => false };
+
+    expect(
+      createSchemaUtils({ validator: miniValidator(closes) }, schema).omitExtraData(
+        schema,
+        { x: 'abc', q: 1 },
+        showsSecond,
+      ),
+    ).toEqual({});
+  });
+
   it('drops an object a field of another type keeps nothing of, as before', () => {
     const schema: RJSFSchema = { type: 'array', items: { type: 'string' }, additionalProperties: false };
 
     expect(omitted(schema, { a: 'x' })).toBeUndefined();
   });
 
-  it('leaves a oneOf unchecked whose options a merge built and the root holds nowhere', () => {
+  it('puts back a key of an object whose oneOf a merge built and the root holds nowhere, as the root fails without it', () => {
     const string: RJSFSchema = { type: 'string' };
     // `o` is declared by an option of each of two lists, so the field merges its two `oneOf`s into one list of pairs
     const schema: RJSFSchema = {
@@ -235,7 +308,7 @@ describe('omitExtraData() and a oneOf the data meets as loaded (#6096)', () => {
       ],
     };
 
-    expect(omitted(schema, { o: { a: 'x', z: 1 } })).toEqual({ o: { a: 'x' } });
+    expect(omitted(schema, { o: { a: 'x', z: 1 } })).toEqual({ o: { a: 'x', z: 1 } });
   });
 
   it('puts back an object whose field shows a boolean option, which it matches as that option says', () => {

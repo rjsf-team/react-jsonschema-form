@@ -1913,6 +1913,26 @@ describe('omitExtraData on submit', () => {
     );
   });
 
+  it('submits a value pruned below the object whose oneOf fails without it, and drops the rest (#6096)', async () => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { o: { type: 'object', properties: { p: { type: 'string' } } } },
+        oneOf: [{ properties: { o: { properties: { p: {} }, additionalProperties: false } } }, {}],
+      },
+      initialFormData: { junk: 1, o: { p: 'x', j: 2 } },
+      omitExtraData: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ formData: { o: { p: 'x', j: 2 } } }),
+      expect.anything(),
+    );
+  });
+
   it('keeps no key that would make the data match an option other than the one shown (#6096)', async () => {
     const { node, onSubmit, onError } = createFormComponent({
       schema: {

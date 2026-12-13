@@ -227,7 +227,7 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
       expect(validator.isValid(schema, omitted, schema)).toBe(true);
     });
 
-    it('omitExtraData() leaves a oneOf whose options have no place in the root unchecked, rather than throwing', () => {
+    it('omitExtraData() puts back a key a oneOf whose options have no place in the root needs, rather than throwing', () => {
       // `o` is declared by an option of each of two lists, so the field merges its two `oneOf`s into one list of
       // pairs, which the root holds nowhere
       const schema: RJSFSchema = {
@@ -259,8 +259,8 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
       const precompiled = createSchemaUtils({ validator: buildPrecompiledValidator(schema) }, schema);
       const runtime = createSchemaUtils({ validator: customizeValidator() }, schema);
 
-      expect(precompiled.omitExtraData(schema, formData)).toEqual({ o: { a: 'x' } });
-      expect(runtime.omitExtraData(schema, formData)).toEqual({ o: { a: 'x' } });
+      expect(precompiled.omitExtraData(schema, formData)).toEqual(formData);
+      expect(runtime.omitExtraData(schema, formData)).toEqual(formData);
     });
   });
 

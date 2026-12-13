@@ -3286,10 +3286,13 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         ['an additionalProperties: false', { additionalProperties: false }],
         ['an unevaluatedProperties: false', { unevaluatedProperties: false }],
         ['a false pattern', { patternProperties: { '^z': false } }],
-      ])('drops it where %s rejects it', (_, rejects) => {
-        const schema: RJSFSchema = { type: 'object', properties: { a: string }, required: ['a', 'z'], ...rejects };
-        expect(omitted(schema, { a: 'x', z: 'y' })).toEqual({ a: 'x' });
-      });
+      ])(
+        'keeps it where %s rejects it, as dropping it adds a required error, for validation to reject',
+        (_, rejects) => {
+          const schema: RJSFSchema = { type: 'object', properties: { a: string }, required: ['a', 'z'], ...rejects };
+          expect(omitted(schema, { a: 'x', z: 'y' })).toEqual({ a: 'x', z: 'y' });
+        },
+      );
       it.each<[string, object]>([
         ['beside an empty value', { inner: { b: undefined, a: '' } }],
         ['alone', { inner: { b: undefined } }],

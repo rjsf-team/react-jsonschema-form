@@ -31,6 +31,7 @@ import hasSchemaMarker from '../hasSchemaMarker.ts';
 import isContainerValue from '../isContainerValue.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
 import isWholeValueSelect from '../isWholeValueSelect.ts';
+import { propertyToPath } from '../pathUtils.ts';
 import rendersOwnFieldBesideOption from '../rendersOwnFieldBesideOption.ts';
 import setOwn from '../setOwn.ts';
 import type {
@@ -209,6 +210,36 @@ function valueAt(value: unknown, path: FieldPathList): unknown {
     at = Reflect.get(at, key);
   }
   return at;
+}
+
+/** Whether `value` is an object or an array, which holds values by key */
+function isContainer(value: unknown): value is GenericObjectType | unknown[] {
+  return isObject(value) || Array.isArray(value);
+}
+
+/** Whether `kept`, what is kept of `data`, lacks a value `data` holds, at any depth */
+function dropsAny(data: unknown, kept: unknown): boolean {
+  if (data === kept || data === undefined) {
+    return false;
+  }
+  if (!isContainer(data) || !isContainer(kept)) {
+    return kept === undefined;
+  }
+  return Object.keys(data).some((key) => dropsAny(Reflect.get(data, key), valueAt(kept, [key])));
+}
+
+/** Returns `value` with what it holds at `path` replaced by `next`, copying each container on the way. Each container
+ * on the way to the last key is one `value` holds
+ */
+function replacedAt(value: unknown, path: FieldPathList, next: unknown): unknown {
+  /* v8 ignore next -- `putBack()` replaces only a place whose parent the value holds as a container */
+  if (path.length === 0 || !isContainer(value)) {
+    return next;
+  }
+  const [key, ...rest] = path;
+  const copy = Array.isArray(value) ? [...value] : { ...value };
+  setOwn(copy, key, replacedAt(Reflect.get(value, key), rest, next));
+  return copy;
 }
 
 /** The places to restore keys at, by their path: the restore of the place reached by none of the keys, if any, and
@@ -1051,32 +1082,70 @@ export default function omitExtraData<
     return option.kind === 'boolean' ? () => option.value : undefined;
   }
 
-  /** Returns, for the subschema `node` of the root, the errors a value fails it with, each as the field it is on and
-   * the keyword of the schema that fails, read where the keyword sits: so an error the data gains is told from one it
-   * already had, even of the same keyword on the same field, while how it fails, such as the options a `oneOf` error
-   * finds the data matching, doesn't make it another. The root is validated as itself, as the form does, and any other
-   * subschema, for which a precompiled validator holds only a function checking it whole, by whether the value meets
-   * it, as one error where it doesn't. Undefined for a schema the root holds nowhere, which can't be checked as a
-   * subschema of it
+  /** Returns, for the subschema `node` of the root, the errors a value fails it with, by a key naming the field each is
+   * on and the keyword of the schema that fails, read where the keyword sits, each with the data path of its field: so
+   * an error the data gains is told from one it already had, even of the same keyword on the same field, while how it
+   * fails, such as the options a `oneOf` error finds the data matching, doesn't make it another. The root is validated
+   * as itself, as the form does, and any other subschema, for which a precompiled validator holds only a function
+   * checking it whole, by whether the value meets it, as one error on the whole value where it doesn't. Undefined for a
+   * schema the root holds nowhere, which can't be checked as a subschema of it
    */
-  function errorKeysAgainst(graph: SchemaGraph<S>, node: NodeId): ((value: unknown) => Set<string>) | undefined {
+  function errorsAgainst(
+    graph: SchemaGraph<S>,
+    node: NodeId,
+  ): ((value: unknown) => Map<string, FieldPathList>) | undefined {
     if (node === graph.root) {
       return (value) =>
-        new Set(
+        new Map(
           context.validator
             // The titles name no error here, so none are looked up
             .validateFormData(value, rootSchema, undefined, undefined, undefined, undefined, () => undefined)
-            .errors.map(({ property, name, schemaPath }) => JSON.stringify([property, name, schemaPath])),
+            .errors.map(({ property, name, schemaPath }) => [
+              JSON.stringify([property, name, schemaPath]),
+              propertyToPath(property),
+            ]),
         );
     }
     const meets = optionMatcher(graph, node);
-    return meets && ((value) => new Set(meets(value) ? [] : ['']));
+    return meets && ((value) => new Map(meets(value) ? [] : [['', []]]));
   }
 
   const omitted = omit(schema, formData, undefined, true);
-  // The places whose object lost a key it holds while applying a `oneOf` whatever the data
+  if (!dropsAny(formData, omitted)) {
+    return dataOf<T>(omitted);
+  }
+  // Omitting extra data never adds a validation error the data as loaded doesn't have: where the omitted data fails the
+  // schema in a way the data as loaded doesn't, dropped values are put back until the result fails it in no such way,
+  // the data as loaded at worst. Each value put back leaves every list shown at a place it changes showing an option
+  // the data there matches, so the form submits no data of an option it doesn't show; an error only data of such an
+  // option avoids is left for the form to report
+  const { graph, node } = nodeOfSchema<S>(schema, rootSchema);
+  const errorsOf = errorsAgainst(graph, node);
+  if (errorsOf === undefined) {
+    return dataOf<T>(omitted);
+  }
+  const omittedErrors = errorsOf(omitted);
+  if (omittedErrors.size === 0) {
+    return dataOf<T>(omitted);
+  }
+  const loadedErrors = errorsOf(formData);
+  const isAdded = (key: string) => !loadedErrors.has(key);
+  if (![...omittedErrors.keys()].some(isAdded)) {
+    return dataOf<T>(omitted);
+  }
+  const showsOptionsMatched = (value: unknown) =>
+    [...checks.values()].every(({ path, shown }) => {
+      const at = valueAt(value, path);
+      return (
+        at === valueAt(omitted, path) ||
+        shown.every(({ list, index }) => matchesAsWritten<S, F>(context, at, optionNodeOf<S>(list[index], rootSchema)))
+      );
+    });
+
+  let result = omitted;
+  let errors = omittedErrors;
+  // First the fewest keys of an object a `oneOf` checks that bring it back to matching one option (#6096)
   const trie: PathTrie<Restorable<S>> = { below: new Map() };
-  let anyRestorable = false;
   for (const check of checks.values()) {
     const kept = valueAt(omitted, check.path);
     const lists = isObject(kept) && droppedKeys(check.data, kept).length > 0 ? oneOfListsOf(check.fields) : [];
@@ -1088,38 +1157,72 @@ export default function omitExtraData<
         at = below;
       }
       at.restore = { check, lists };
-      anyRestorable = true;
     }
   }
-  if (!anyRestorable) {
-    return dataOf<T>(omitted);
-  }
-  // Omitting extra data adds no validation error: keys are put back only where the omitted data fails the schema in a
-  // way the data as loaded doesn't, and only where the result then fails it in no way the data as loaded doesn't while
-  // each list shown at a place it changes still shows an option the data there matches. So the form submits no data of
-  // an option it doesn't show, blocks no submit the omit alone lets through, and a form invalid elsewhere, such as one
-  // with a required field still empty, keeps the key as a valid one does
-  const { graph, node } = nodeOfSchema<S>(schema, rootSchema);
-  const errorsOf = errorKeysAgainst(graph, node);
-  if (errorsOf === undefined) {
-    return dataOf<T>(omitted);
-  }
-  const omittedErrors = errorsOf(omitted);
-  if (omittedErrors.size === 0) {
-    return dataOf<T>(omitted);
-  }
-  const loadedErrors = errorsOf(formData);
-  const addsNoError = (errors: ReadonlySet<string>) => [...errors].every((error) => loadedErrors.has(error));
-  if (addsNoError(omittedErrors)) {
-    return dataOf<T>(omitted);
-  }
   const restored = restoredIn(omitted, trie, keptMeetingOneOf);
-  const showsOptionsMatched = [...checks.values()].every(({ path, shown }) => {
-    const value = valueAt(restored, path);
-    return (
-      value === valueAt(omitted, path) ||
-      shown.every(({ list, index }) => matchesAsWritten<S, F>(context, value, optionNodeOf<S>(list[index], rootSchema)))
-    );
-  });
-  return dataOf<T>(restored !== omitted && showsOptionsMatched && addsNoError(errorsOf(restored)) ? restored : omitted);
+  if (restored !== omitted && showsOptionsMatched(restored)) {
+    result = restored;
+    errors = errorsOf(restored);
+  }
+
+  /** Returns `result` with values dropped at or below the data path `path` of the added error `key` put back, and its
+   * errors: the place is the deepest at or above `path` that the result holds and has something dropped at or below,
+   * as what an error there fails on lies there. Of several values dropped directly under it, the first whose return
+   * clears the error alone is put back, so a value the error doesn't need stays dropped, and otherwise all of them.
+   * Undefined where nothing put back leaves each shown list showing an option the data matches. `errorsIn` returns the
+   * errors of a value
+   */
+  function putBack(
+    path: FieldPathList,
+    key: string,
+    errorsIn: (value: unknown) => Map<string, FieldPathList>,
+  ): { value: unknown; errors: Map<string, FieldPathList> } | undefined {
+    let depth = path.length;
+    while (
+      depth > 0 &&
+      !(
+        isContainer(valueAt(result, path.slice(0, depth - 1))) &&
+        dropsAny(valueAt(formData, path.slice(0, depth)), valueAt(result, path.slice(0, depth)))
+      )
+    ) {
+      depth -= 1;
+    }
+    const place = path.slice(0, depth);
+    const loaded = valueAt(formData, place);
+    const kept = valueAt(result, place);
+    const children =
+      isContainer(loaded) && isContainer(kept)
+        ? Object.entries(loaded).filter(([child, value]) => dropsAny(value, valueAt(kept, [child])))
+        : [];
+    if (children.length > 1) {
+      for (const [child, childValue] of children) {
+        const value = replacedAt(result, [...place, child], childValue);
+        if (showsOptionsMatched(value)) {
+          const after = errorsIn(value);
+          if (!after.has(key)) {
+            return { value, errors: after };
+          }
+        }
+      }
+    }
+    const value = replacedAt(result, place, loaded);
+    return showsOptionsMatched(value) ? { value, errors: errorsIn(value) } : undefined;
+  }
+
+  // Each value put back leaves less dropped, so this ends, at worst with the data as loaded
+  const givenUp = new Set<string>();
+  for (;;) {
+    const added = [...errors].find(([key]) => isAdded(key) && !givenUp.has(key));
+    if (added === undefined) {
+      return dataOf<T>(result);
+    }
+    const [key, path] = added;
+    const next = putBack(path, key, errorsOf);
+    if (next === undefined) {
+      givenUp.add(key);
+    } else {
+      result = next.value;
+      errors = next.errors;
+    }
+  }
 }
