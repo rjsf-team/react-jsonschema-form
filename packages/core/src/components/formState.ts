@@ -2156,7 +2156,7 @@ export function applyValidation<T, S extends StrictRJSFSchema, F extends FormCon
 }
 
 /** The fields `uiState` shows, for omitting extra data, with the errors the form reports for the data, which the omit
- * adds none to: none under `noValidate`, and those of the schema, `ui:required` and `transformErrors`. `customValidate`
+ * compares: none under `noValidate`, and those of the schema, `ui:required` and `transformErrors`. `customValidate`
  * is not run on the data the omit tries, as it is the app's own code, run once per validation
  *
  * @param current - The state whose context validates the data

@@ -1913,7 +1913,7 @@ describe('omitExtraData on submit', () => {
     );
   });
 
-  it('submits a value pruned below the object whose oneOf fails without it, and drops the rest (#6096)', async () => {
+  it('blocks the submit, as before, where the oneOf needs a value pruned below its object (#6096)', async () => {
     const { node, onSubmit, onError } = createFormComponent({
       schema: {
         type: 'object',
@@ -1926,41 +1926,9 @@ describe('omitExtraData on submit', () => {
 
     await submitForm(node, user);
 
-    expect(onError).not.toHaveBeenCalled();
-    expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ formData: { o: { p: 'x', j: 2 } } }),
-      expect.anything(),
-    );
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalled();
   });
-
-  it.each<[string, RJSFSchema, string[], string[]]>([
-    [
-      'minItems',
-      { type: 'array', items: [{ type: 'string' }, { type: 'string' }], minItems: 4 },
-      ['a', 'b', 'c', 'd'],
-      ['a', 'b', 'c', 'd'],
-    ],
-    [
-      'contains',
-      { type: 'array', items: [{ type: 'string' }], contains: { const: 'd' } },
-      ['a', 'b', 'd'],
-      ['a', 'b', 'd'],
-    ],
-  ])(
-    'puts back every item up to the one %s needs, leaving the array no gap (#6096)',
-    async (_, list, loaded, submitted) => {
-      const { node, onSubmit, onError } = createFormComponent({
-        schema: { type: 'object', properties: { l: list } },
-        initialFormData: { l: loaded },
-        omitExtraData: true,
-      });
-
-      await submitForm(node, user);
-
-      expect(onError).not.toHaveBeenCalled();
-      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { l: submitted } }), expect.anything());
-    },
-  );
 
   it('puts back no value that makes an array match an option its field does not show (#6096)', async () => {
     const { node, onSubmit, onError } = createFormComponent({
@@ -2065,6 +2033,48 @@ describe('omitExtraData on submit', () => {
       expect.objectContaining({ formData: { name: 'n', o: { a: 'xy', z: 1 } } }),
       expect.anything(),
     );
+  });
+
+  it('drops under liveOmit the data of an option the field does not show, though that option requires it (#6096)', async () => {
+    const string: RJSFSchema = { type: 'string' };
+    const { node, onChange } = createFormComponent({
+      schema: {
+        type: 'object',
+        oneOf: [
+          { title: 'A', properties: { q: string, r: string }, required: ['q', 'r'] },
+          { title: 'B', properties: { y: string, w: string }, required: ['y', 'w'] },
+        ],
+      },
+      initialFormData: { q: 'old', y: 'n', w: 'm' },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+      noHtml5Validate: true,
+    });
+
+    await user.clear(elementOf(node, '#root_w'));
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ y: 'n' });
+  });
+
+  it('keeps a key the oneOf needs where an anyOf option it does not show matches too (#6096)', async () => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { a: { type: 'string' } },
+        anyOf: [
+          { title: 'A', required: ['a'] },
+          { title: 'B', required: ['z'] },
+        ],
+        oneOf: [{ properties: { a: {} }, required: ['a'], additionalProperties: false }, {}],
+      },
+      initialFormData: { a: 'x', z: 1 },
+      omitExtraData: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { a: 'x', z: 1 } }), expect.anything());
   });
 
   it('keeps no key that would make the data match an option other than the one shown (#6096)', async () => {

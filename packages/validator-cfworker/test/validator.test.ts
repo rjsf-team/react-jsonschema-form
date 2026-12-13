@@ -1,5 +1,5 @@
 import type { Validator as EngineValidator } from '@cfworker/json-schema';
-import { ROOT_SCHEMA_PREFIX, createSchemaUtils, getValidationTarget } from '@rjsf/utils';
+import { ROOT_SCHEMA_PREFIX, getValidationTarget } from '@rjsf/utils';
 import type {
   CustomValidator,
   ErrorTransformer,
@@ -529,27 +529,5 @@ describe('validateFormData() and the titles its errors name their fields by', ()
     const validator = customizeValidator();
     const { errors } = validator.validateFormData({ foo: 'x' }, schema);
     expect(errors.filter(({ property }) => property === '.foo').map(({ title }) => title)).toEqual(['Foo title']);
-  });
-});
-
-describe('omitExtraData() with cfworker, which reports each keyword around the one that fails', () => {
-  it('puts back only the value a row needs (#6096)', () => {
-    const schema: RJSFSchema = {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: { o: { type: 'object', properties: { p: { type: 'string' } } } },
-        oneOf: [{ properties: { o: { properties: { p: {} }, additionalProperties: false } } }, {}],
-      },
-    };
-    const rows = [
-      { o: { p: 'x', j: 1 }, junk: 1 },
-      { o: { p: 'y', j: 2 }, junk: 2 },
-    ];
-
-    expect(createSchemaUtils({ validator: customizeValidator() }, schema).omitExtraData(schema, rows)).toEqual([
-      { o: { p: 'x', j: 1 } },
-      { o: { p: 'y', j: 2 } },
-    ]);
   });
 });

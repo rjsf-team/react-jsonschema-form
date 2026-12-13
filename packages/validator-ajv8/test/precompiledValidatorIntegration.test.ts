@@ -227,7 +227,7 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
       expect(validator.isValid(schema, omitted, schema)).toBe(true);
     });
 
-    it('omitExtraData() puts back a key a oneOf whose options have no place in the root needs, rather than throwing', () => {
+    it('omitExtraData() leaves a oneOf whose options have no place in the root unchecked, rather than throwing', () => {
       // `o` is declared by an option of each of two lists, so the field merges its two `oneOf`s into one list of
       // pairs, which the root holds nowhere
       const schema: RJSFSchema = {
@@ -259,8 +259,8 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
       const precompiled = createSchemaUtils({ validator: buildPrecompiledValidator(schema) }, schema);
       const runtime = createSchemaUtils({ validator: customizeValidator() }, schema);
 
-      expect(precompiled.omitExtraData(schema, formData)).toEqual(formData);
-      expect(runtime.omitExtraData(schema, formData)).toEqual(formData);
+      expect(precompiled.omitExtraData(schema, formData)).toEqual({ o: { a: 'x' } });
+      expect(runtime.omitExtraData(schema, formData)).toEqual({ o: { a: 'x' } });
     });
   });
 
@@ -1038,5 +1038,70 @@ describe('the errors of a precompiled validator handed its root resolved for the
       createSchemaUtils({ validator }, schema).retrieveSchema(schema, formData),
     );
     expect(errors).toContainEqual(expect.objectContaining({ property: '.q.x', title: 'X' }));
+  });
+});
+
+describe('omitExtraData() checking the data a oneOf needs a dropped key back for (#6096)', () => {
+  const string: RJSFSchema = { type: 'string' };
+
+  const row: RJSFSchema = { type: 'object', properties: { a: string } };
+  const list: RJSFSchema = { type: 'array', items: row };
+
+  it.each<[string, RJSFSchema, unknown, unknown]>([
+    ['the items of a property', row, { a: 'x', z: 1 }, { a: 'x' }],
+    ['a property', list, [{ a: 'x', z: 1 }], [{ a: 'x' }]],
+  ])('omits from %s as before, unchecked, under a precompiled validator', (_, subschema, formData, expected) => {
+    const root: RJSFSchema = { type: 'object', properties: { l: list } };
+    const utils = createSchemaUtils({ validator: buildPrecompiledValidator(root) }, root);
+
+    expect(utils.omitExtraData(subschema, formData)).toEqual(expected);
+  });
+
+  it.each<[string, Record<string, unknown>, unknown]>([
+    ['useDefaults', { useDefaults: true }, { age: '12', a: 'x', z: 1 }],
+    ['coerceTypes', { coerceTypes: true }, { age: '12', a: 'x', z: 1 }],
+    // Ajv removes `z` from both copies it checks, so it finds nothing the drop adds, and `z` is dropped as before
+    ['removeAdditional', { removeAdditional: 'all' }, { age: '12', a: 'x' }],
+  ])(
+    'changes neither the data passed nor the result where Ajv %s writes to what it validates',
+    (_, overrides, kept) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { age: { type: 'number' }, d: { type: 'string', default: 'dd' }, a: string },
+        oneOf: [{ properties: { age: {}, d: {}, a: {} }, required: ['a'], additionalProperties: false }, {}],
+      };
+      const formData = { age: '12', a: 'x', z: 1 };
+      const validator = customizeValidator({ ajvOptionsOverrides: overrides });
+
+      const result = createSchemaUtils({ validator }, schema).omitExtraData(schema, formData);
+
+      expect(result).toEqual(kept);
+      expect(formData).toEqual({ age: '12', a: 'x', z: 1 });
+    },
+  );
+
+  it('validates the form a constant few times, however many rows only data of a hidden option would fix', () => {
+    const schema: RJSFSchema = {
+      type: 'array',
+      items: {
+        type: 'object',
+        oneOf: [
+          { title: 'A', properties: { x: string }, required: ['x'], not: { required: ['y'] } },
+          { title: 'B', properties: { y: string }, required: ['y'] },
+        ],
+      },
+    };
+    const validator = customizeValidator();
+    const validateFormData = vi.spyOn(validator, 'validateFormData');
+    const showsB = { selectedOption: () => 1, isExpanded: () => false };
+
+    const result = createSchemaUtils({ validator }, schema).omitExtraData(
+      schema,
+      Array.from({ length: 60 }, () => ({ x: 'abc' })),
+      showsB,
+    );
+
+    expect(result).toEqual(Array.from({ length: 60 }, () => ({})));
+    expect(validateFormData.mock.calls.length).toBeLessThanOrEqual(3);
   });
 });
