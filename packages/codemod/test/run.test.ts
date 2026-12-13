@@ -313,22 +313,6 @@ describe('run()', () => {
       ]);
     });
 
-    it('names the ui:rootFieldId warning only on a uiSchema with no field key above it', () => {
-      write(
-        'src/App.tsx',
-        "import Form from '@rjsf/core';\nexport const uiSchema = { 'ui:rootFieldId': 'a', " +
-          "address: { 'ui:rootFieldId': 'b' } };\nexport const props = { uiSchema: { 'ui:rootFieldId': 'c' } };\n",
-      );
-      const { entries } = run({ paths: ['src'], cwd, dry: true });
-      expect(
-        entries.filter(({ slug }) => slug === 'ui-root-field-id-removed').map(({ line, warning }) => [line, warning]),
-      ).toEqual([
-        [2, ['ui-root-field-id-removed']],
-        [2, undefined],
-        [3, ['ui-root-field-id-removed']],
-      ]);
-    });
-
     it('names no warning where the flagged code may change behaviour without setting one off', () => {
       write(
         'src/App.tsx',
@@ -337,7 +321,7 @@ describe('run()', () => {
           "export const uiSchema = { address: { 'ui:globalOptions': { widget: 'textarea', definitions: {} } } };",
           'export const A = (props) => <Form extraErrors={errors} {...props} />;',
           'export const B = () => <button onClick={() => save().then(ref.current.reset)} />;',
-          "export const root = { 'ui:globalOptions': { widget: 'textarea' } };",
+          "export const props = { uiSchema: { 'ui:globalOptions': { widget: 'textarea' } } };",
         ].join('\n'),
       );
       const { entries } = run({ paths: ['src'], cwd, dry: true });
@@ -350,134 +334,31 @@ describe('run()', () => {
       ]);
     });
 
-    it('names no root uiSchema warning on a grid cell or a tuple’s `items` entry', () => {
+    it('names a root uiSchema warning only on an object written as a Form’s `uiSchema` prop or under a `uiSchema` key', () => {
+      const both = "'ui:rootFieldId': 'a', 'ui:globalOptions': { widget: 'textarea' }";
       write(
         'src/App.tsx',
         [
           "import Form from '@rjsf/core';",
-          "export const grid = { 'ui:layoutGrid': { 'ui:row': [{ name: 'a', 'ui:rootFieldId': 'x', 'ui:globalOptions': { widget: 'textarea' } }] } };",
-          "export const tuple = { items: [{ 'ui:rootFieldId': 'y', 'ui:globalOptions': { widget: 'textarea' } }] };",
+          `export const A = () => <Form uiSchema={{ ${both} }} />;`,
+          `export const props = { uiSchema: readonly && ({ ${both} } satisfies UiSchema) };`,
+          `export const B = () => <Form uiSchema={{ address: { ${both} } }} />;`,
+          `export const C = () => <Form uiSchema={{ items: [{ ${both} }] }} />;`,
+          `export const D = () => <Form formContext={{ ${both} }} />;`,
+          `export const Street = (props) => <SchemaField {...props} uiSchema={{ ...props.uiSchema, ${both} }} />;`,
+          `const addressUi = { ${both} };`,
+          'export const uiSchema = { address: addressUi };',
+          'export const E = () => (addressUi ? <Form uiSchema={uiSchema} /> : null);',
         ].join('\n'),
       );
       const { entries } = run({ paths: ['src'], cwd, dry: true });
-      expect(
-        entries
-          .filter(
-            ({ slug }) => slug === 'ui-root-field-id-removed' || slug === 'ui-global-options-hold-only-global-options',
-          )
-          .map(({ line, warning }) => [line, warning]),
-      ).toEqual([
-        [2, undefined],
-        [2, undefined],
-        [3, undefined],
-        [3, undefined],
-      ]);
-    });
-
-    it('names a root uiSchema warning on a variable or a branch only where it may be the root', () => {
-      write(
-        'src/App.tsx',
-        [
-          "import Form from '@rjsf/core';",
-          "const fieldUi = { 'ui:rootFieldId': 'a' };",
-          'export const one = { address: fieldUi };',
-          "const cell = { name: 'a', 'ui:rootFieldId': 'b' };",
-          "export const two = { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { 'ui:row': [cell] } };",
-          "export const three = { address: readonly ? { 'ui:rootFieldId': 'c' } : {} };",
-          "const rootUi = { 'ui:rootFieldId': 'd' };",
-          'export const A = () => <Form uiSchema={rootUi} />;',
-          "export const props = { uiSchema: readonly && { 'ui:rootFieldId': 'e' } };",
-          "export const exported = { 'ui:rootFieldId': 'f' };",
-          "const step = { 'ui:rootFieldId': 'g' };",
-          'const steps = [step];',
-          'export const B = () => <Form uiSchema={steps[0]} />;',
-          "const rowCell = { name: 'a', 'ui:rootFieldId': 'h' };",
-          'const row = [rowCell];',
-          "export const four = { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { 'ui:row': row } };",
-          "const wizard = [{ 'ui:rootFieldId': 'i' }];",
-          'export const C = () => <Form uiSchema={wizard[0]} />;',
-        ].join('\n'),
-      );
-      const { entries } = run({ paths: ['src'], cwd, dry: true });
-      expect(
-        entries.filter(({ slug }) => slug === 'ui-root-field-id-removed').map(({ line, warning }) => [line, warning]),
-      ).toEqual([
-        [2, undefined],
-        [4, undefined],
-        [6, undefined],
-        [7, ['ui-root-field-id-removed']],
-        [9, ['ui-root-field-id-removed']],
-        [10, ['ui-root-field-id-removed']],
-        [11, ['ui-root-field-id-removed']],
-        [14, undefined],
-        [17, ['ui-root-field-id-removed']],
-      ]);
-    });
-
-    it('names no root uiSchema warning on an option’s uiSchema, a spread into a field’s, or a key or type sharing a name', () => {
-      write(
-        'src/App.tsx',
-        [
-          "import Form from '@rjsf/core';",
-          "const optionUi = { 'ui:rootFieldId': 'a' };",
-          'export const one = { anyOf: [optionUi, {}] };',
-          "export const two = { address: { oneOf: [{ 'ui:rootFieldId': 'b' }] } };",
-          "const fieldBase = { 'ui:rootFieldId': 'c' };",
-          "export const three = { address: { ...fieldBase, 'ui:help': 'Street' } };",
-          "const address = { 'ui:rootFieldId': 'd' };",
-          'export const four = { address };',
-          'export interface FormData { address?: string }',
-          'export type AddressUi = typeof address;',
-          'export class C { address = 1; }',
-          'export enum E { address }',
-          'export interface I { m(address: string): void }',
-          'address: { break address; }',
-          "const rootBase = { 'ui:rootFieldId': 'e' };",
-          'export const A = () => <Form uiSchema={{ ...rootBase }} />;',
-          'export function f(address: string): void;',
-          'export function f(value: string) {}',
-          'declare function g(address: string): void;',
-          'export abstract class D { abstract m(address: string): void; [address: string]: unknown }',
-        ].join('\n'),
-      );
-      const { entries } = run({ paths: ['src'], cwd, dry: true });
-      expect(
-        entries.filter(({ slug }) => slug === 'ui-root-field-id-removed').map(({ line, warning }) => [line, warning]),
-      ).toEqual([
-        [2, undefined],
-        [4, undefined],
-        [5, undefined],
-        [7, undefined],
-        [15, ['ui-root-field-id-removed']],
-      ]);
-    });
-
-    it('names no root uiSchema warning on a field’s uiSchema whose keys the file reads or sets', () => {
-      write(
-        'src/App.tsx',
-        [
-          "import Form from '@rjsf/core';",
-          "const address = { 'ui:rootFieldId': 'a' };",
-          "address['ui:help'] = 'Street';",
-          'export const uiSchema = { address };',
-          "const contact = { 'ui:rootFieldId': 'b' };",
-          'export const ui2 = { contact };',
-          "export const hasHelp = Boolean((contact as { 'ui:help'?: string })?.['ui:help']);",
-          "const steps = [{ 'ui:rootFieldId': 'c' }];",
-          'export const A = () => <Form uiSchema={steps[0]} />;',
-          "const pages = [{ 'ui:rootFieldId': 'd' }];",
-          'const shown = pages;',
-          'export const B = () => <Form uiSchema={shown[0]} />;',
-        ].join('\n'),
-      );
-      const { entries } = run({ paths: ['src'], cwd, dry: true });
-      expect(
-        entries.filter(({ slug }) => slug === 'ui-root-field-id-removed').map(({ line, warning }) => [line, warning]),
-      ).toEqual([
-        [2, undefined],
-        [5, undefined],
-        [8, ['ui-root-field-id-removed']],
-        [10, ['ui-root-field-id-removed']],
+      const warned = ['ui-root-field-id-removed', 'global-option-not-read'];
+      expect(entries.filter(({ slug }) => slug.startsWith('ui-')).map(({ line, warning }) => [line, warning])).toEqual([
+        ...[2, 3].flatMap((line) => warned.map((id) => [line, [id]])),
+        ...[4, 5, 6, 7, 8].flatMap((line) => [
+          [line, undefined],
+          [line, undefined],
+        ]),
       ]);
     });
 
@@ -486,7 +367,7 @@ describe('run()', () => {
         'src/App.tsx',
         [
           "import Form from '@rjsf/core';",
-          "export const uiSchema = { 'ui:globalOptions': readonly ? { widget: 'textarea' } : {} };",
+          "export const props = { uiSchema: { 'ui:globalOptions': readonly ? { widget: 'textarea' } : {} } };",
           "export const field = { address: { 'ui:globalOptions': readonly && { widget: 'textarea' } } };",
         ].join('\n'),
       );

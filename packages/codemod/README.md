@@ -61,9 +61,10 @@ dot-directories and symlinked directories are skipped; pass a symlink's target t
   transforms' output and still recognises v6 code under `--only flag`. Where one read matches two entries, it reports
   the narrower one.
 - `src/v7/warnings.ts` maps each guide entry with a `warning:` key to the run-time warning IDs it names. A report call
-  marks with `warns` the constructs that warning watches, and only those entries get the ID. `pnpm run build-warnings`
-  writes the table from the entries, and `test/guide.test.ts` fails until it is run again after a `warning:` key
-  changes.
+  marks with `warns` the constructs that warning watches, and only those entries get the ID. One about a key only the
+  root uiSchema has gets it only where the object is written as a `Form`'s `uiSchema` prop or under a `uiSchema` key,
+  since one in a variable or on another component may be a field's. `pnpm run build-warnings` writes the table from the
+  entries, and `test/guide.test.ts` fails until it is run again after a `warning:` key changes.
 
 ## Tests come from the upgrade guide
 

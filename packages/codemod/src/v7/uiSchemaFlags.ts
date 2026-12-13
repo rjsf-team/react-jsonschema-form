@@ -1,7 +1,8 @@
-import type { ASTNode, ASTPath, ObjectExpression, ObjectProperty } from 'jscodeshift';
+import type { ASTNode, ASTPath, JSXOpeningElement, ObjectExpression, ObjectProperty } from 'jscodeshift';
 
 import type { ReportEntry } from '../report.ts';
-import { createResolve, keyOf, propertiesOf as propertiesOfNode, referencesOf, unwrap } from './ast.ts';
+import { createResolve, keyOf, propertiesOf as propertiesOfNode, unwrap } from './ast.ts';
+import { isFormElement } from './forms.ts';
 import { importedAs } from './importEdits.ts';
 import type { TransformContext } from './types.ts';
 
@@ -152,8 +153,6 @@ export const CONDITION = 'ui:condition';
 /** The keys of a layout grid's elements and conditions, whose cells are fields */
 export const GRID_KEYS = new Set(['ui:row', 'ui:col', 'ui:columns', CONDITION]);
 const COLUMN = new Set(['ui:col', 'ui:columns']);
-/** The uiSchema keys besides the grid's whose lists hold a field's uiSchemas, never the root */
-const LIST_KEYS = new Set(['items', 'children', 'anyOf', 'oneOf']);
 
 type Status = Exclude<ReportEntry['status'], 'fixed'>;
 
@@ -162,7 +161,7 @@ type Status = Exclude<ReportEntry['status'], 'fixed'>;
  * traced: an option counts where it is a `ui:` key, a key of a `ui:options` or a key of a `ui:globalOptions`. A check
  * that depends on the field's schema reports `possible`, since the schema isn't read.
  */
-export function flagUiSchema({ j, root, file, theme, report }: TransformContext) {
+export function flagUiSchema({ j, root, file, forms, theme, report }: TransformContext) {
   /** Set while a `render` cell's keys are checked, which reach a field only where its `name` is a schema field */
   let renderCell = false;
   /** Set while a named grid cell's keys are checked, where a `$lookup=` string is resolved */
@@ -215,9 +214,9 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
   // The guide's own fix, which a second run finds in place; looked up only for a file with a markdown option
   let importsMarkdownTemplate: boolean | undefined;
   const hasUnread = (object: ObjectExpression) => propertiesOf(object).some(({ key }) => key === undefined);
-  /** What holds a value, past an `as`, a `satisfies`, parentheses, or a `?:` or `&&` it may be the result of */
-  const holderOfValue = (path: ASTPath) => {
-    let holder = path.parent as ASTPath | null | undefined;
+  /** What holds the object a property path sits in, past an `as`, a `satisfies`, parentheses, a `?:` or a `&&` */
+  const outerOf = (path: ASTPath) => {
+    let holder = path.parent?.parent as ASTPath | null | undefined;
     while (
       holder &&
       (holder.node !== unwrap(j, holder.node) ||
@@ -228,8 +227,6 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
     }
     return holder ?? undefined;
   };
-  /** What holds the object a property path sits in */
-  const outerOf = (path: ASTPath) => (path.parent ? holderOfValue(path.parent as ASTPath) : undefined);
   /** The property whose value is the object a property path sits in */
   const holderOf = (path: ASTPath): ASTPath | undefined => {
     const holder = outerOf(path);
@@ -240,57 +237,20 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
     const holder = holderOf(path);
     return holder && keyOf(j, holder.node);
   };
-  /** Whether the object a property path sits in may be the Form's root uiSchema, the only one v7 reads `ui:rootFieldId`
-   * and `ui:globalOptions` from: not one under a field's key, nor a grid cell, a tuple's `items` entry or an
-   * `anyOf`/`oneOf` option's uiSchema in a list
+  /**
+   * Whether the object a property path sits in is written as a `Form`'s `uiSchema` prop or under a `uiSchema` key. v7
+   * reads `ui:rootFieldId` and `ui:globalOptions` from the root uiSchema only, and one in a variable or on another
+   * component, such as `SchemaField`, may be a field's, so neither counts: a warning that can't fire would make a clean
+   * test run look like proof, and a missed one costs nothing
    */
-  const mayBeRoot = (path: ASTPath) => mayHoldRoot(outerOf(path));
-  const mayHoldRoot = (holder: ASTPath | undefined, depth = 0, inList = false): boolean => {
-    const outer = holder?.node;
-    if (j.ObjectProperty.check(outer)) {
-      return keyOf(j, outer) === 'uiSchema';
-    }
-    // An object in a variable is a root only where it is used as one, or exported to be
-    if (
-      holder &&
-      j.VariableDeclarator.check(outer) &&
-      j.Identifier.check(outer.id) &&
-      !j.ExportNamedDeclaration.check(holder.parent?.parent?.node) &&
-      depth < 4
-    ) {
-      // A key, a label, another declaration's name, a type or a bodiless signature's parameter that shares the name
-      // reads no value
-      const declaresOnly = [j.TSType, j.TSInterfaceBody, j.TSDeclareFunction, j.TSDeclareMethod, j.TSIndexSignature];
-      // A member read gives one of the object's values, never the object; only a list's, as `steps[i]`, may be the root
-      const readsMember = (ref: ASTPath) => {
-        const read = holderOfValue(ref)?.node;
-        return (
-          (j.MemberExpression.check(read) || j.OptionalMemberExpression.check(read)) &&
-          unwrap(j, read.object) === ref.node
-        );
-      };
-      return referencesOf(j, holder.get('id') as ASTPath, true)
-        .filter(
-          (ref) =>
-            !['key', 'id', 'label'].includes(ref.name) &&
-            declaresOnly.every((type) => j(ref).closest(type).size() === 0) &&
-            (inList || !readsMember(ref)),
-        )
-        .some((ref) => mayHoldRoot(holderOfValue(ref), depth + 1, inList));
-    }
-    // An object spread into another is held where that one is
-    if (holder && j.SpreadElement.check(outer)) {
-      const into = holderOfValue(holder);
-      return mayHoldRoot(into && j.ObjectExpression.check(into.node) ? holderOfValue(into) : into, depth + 1);
-    }
-    // An object in a list, written there or placed by a variable, is a cell, an `items` entry or an option's uiSchema
-    // only where the list is held under their keys
-    if (holder && j.ArrayExpression.check(outer)) {
-      const list = holderOfValue(holder);
-      const key = j.ObjectProperty.check(list?.node) ? keyOf(j, list.node) : undefined;
-      return key === undefined ? mayHoldRoot(list, depth + 1, true) : !(LIST_KEYS.has(key) || GRID_KEYS.has(key));
-    }
-    return true;
+  const isRoot = (path: ASTPath) => {
+    const outer = outerOf(path);
+    const attribute: unknown = outer?.parent?.node;
+    return j.JSXExpressionContainer.check(outer?.node)
+      ? j.JSXAttribute.check(attribute) &&
+          attribute.name.name === 'uiSchema' &&
+          isFormElement(outer?.parent?.parent?.node as JSXOpeningElement, forms)
+      : j.ObjectProperty.check(outer?.node) && keyOf(j, outer.node) === 'uiSchema';
   };
 
   const yearsRangeReachesOut = (node: ASTNode) => {
@@ -433,13 +393,7 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
     switch (option) {
       case 'rootFieldId':
         // Only the Form reads it, from the root uiSchema's `ui:rootFieldId`
-        at(
-          'flagged',
-          ROOT_FIELD_ID,
-          property,
-          'v7 ignores it; pass the Form’s `idPrefix` instead',
-          keyOf(j, property) === 'ui:rootFieldId' && onRoot,
-        );
+        at('flagged', ROOT_FIELD_ID, property, 'v7 ignores it; pass the Form’s `idPrefix` instead', onRoot);
         break;
       case 'title':
       case 'description':
@@ -631,7 +585,7 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
     const container = containerOf(path);
     if (container === 'ui:globalOptions') {
       anyOption(key, node);
-      globalOption(key, node, mayBeRoot(holderOf(path) as ASTPath));
+      globalOption(key, node, isRoot(holderOf(path) as ASTPath));
       // The two field checks a global option reaches every field with
       if (key === 'chakra' || key === 'label') {
         fieldOption(key, node);
@@ -645,8 +599,7 @@ export function flagUiSchema({ j, root, file, theme, report }: TransformContext)
     if (container === 'ui:options' || key.startsWith('ui:')) {
       const option = container === 'ui:options' ? key : key.slice('ui:'.length);
       anyOption(option, node);
-      // Traced only for the one key it decides, since tracing a variable's uses walks the whole file
-      fieldOption(option, node, key === 'ui:rootFieldId' && mayBeRoot(path));
+      fieldOption(option, node, key === 'ui:rootFieldId' && isRoot(path));
     }
     // `ui:field` on the uiSchema, or `field` in its `ui:options`, which the move makes one where no `ui:field` is beside
     // it; v7 reads only `ui:field`, and of a key written twice JS keeps the last
