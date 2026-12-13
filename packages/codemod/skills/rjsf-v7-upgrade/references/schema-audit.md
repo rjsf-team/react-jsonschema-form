@@ -23,7 +23,7 @@ schemas and compares what v6 and v7 compute for them.
      fixtures, its examples and the records the user can share, since stored data is where these changes show.
    - `v6Options`: the `experimental_defaultFormStateBehavior` the `Form` was passed under v6, from the code before the
      codemod ran. `v7Options`: what it is passed now, as `{ "defaultFormStateBehavior": {} }`, with any other
-     `SchemaContext` key it sets but `validator`, such as `additionalPropertiesWhenAbsent`.
+     `SchemaContext` key it sets, such as `additionalPropertiesWhenAbsent`, but `validator` and `customMergeAllOf`.
 
 5. Run `npx @rjsf/codemod@next v7-diff cases.json`, which changes nothing in the app. `rjsf-v7-diff.json` lists each
    difference as `{ name, sample, part, path, v6, v7 }`, where `part` is the starting data (`defaults`), the
@@ -45,6 +45,9 @@ schemas and compares what v6 and v7 compute for them.
   `ui:emptyValue`. Those entries are found by step 3 alone.
 - The fields under an object or array the form data leaves out. Add form data that reaches them.
 - The options of an `anyOf` or `oneOf`, and a tuple's `prefixItems`, whose schemas are compared as written.
+- A `customMergeAllOf` (v6's `experimental_customMergeAllOf`), a function the cases file can't hold. Both versions merge
+  each `allOf` the default way, so for a `Form` that sets one, don't take the result for a schema with an `allOf` as the
+  app's: compare those forms in the app, and say so in the report.
 - A validator other than `@rjsf/validator-ajv8`. The cases are validated with it whatever the app uses, so a difference
   in `errors` under another validator is checked with that validator's own entries. A schema whose `$schema` is 2019-09
   or 2020-12 is validated as that draft, also where the app's validator checks draft-07. v7 fails every validation
