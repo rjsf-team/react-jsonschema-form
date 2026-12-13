@@ -34,7 +34,9 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
   const writtenUiSchema = written?.uiSchema as UiSchema<T, S, F> | undefined;
   const renderedOption = use(RenderedOptionContext);
   const option = renderedOption?.rendered === writtenSchema ? renderedOption : undefined;
-  const listedOptions = useMemo(() => {
+  // Memoized apart from the schema of the value held, since each value an object takes can resolve to a schema of its own
+  // and resolving every option again is slow for a long list
+  const read = useMemo(() => {
     if (!listsOptions || writtenSchema === undefined) {
       return undefined;
     }
@@ -81,14 +83,14 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
     };
     // An object listing none of its own is checked against `{}`, so the options are those of every branch, in the order
     // the branches are written rather than the one `{}` takes first
-    const read = new Set<S>();
+    const branchesRead = new Set<S>();
     const branchValues = (each: S): unknown[] =>
       getConditionBranches<S>(each).flatMap((branch) => {
         // A branch can hold a `$ref` to the schema holding it
-        if (read.has(branch)) {
+        if (branchesRead.has(branch)) {
           return [];
         }
-        read.add(branch);
+        branchesRead.add(branch);
         const retrieved = schemaUtils.retrieveSchema(branch);
         return [...branchValues(retrieved), ...valuesOf(retrieved)];
       });
@@ -108,17 +110,13 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
       ? [...ownValues, ...ofBranches]
       : [...new Set([...ownValues, ...ofBranches, ...baseValues])];
     const resolved = values.map(retrieveFor);
-    if (
-      // An `if` can be behind a `$ref`, in an `allOf` or in what an array item or option was retrieved from, so it is
-      // found by what the options resolve to. Where no option's value decides anything, the value's own options stand
-      (resolved.every((each) => each === resolved[0]) &&
-        deepEquals(resolved[0], base) &&
-        // A value held that is no option can still take a branch no option takes
-        deepEquals(optionsList<T, S, F>(schema), optionsList<T, S, F>(base))) ||
-      ![base, ...resolved].some(lists)
-    ) {
+    if (![base, ...resolved].some(lists)) {
       return undefined;
     }
+    // An `if` can be behind a `$ref`, in an `allOf` or in what an array item or option was retrieved from, so it is found
+    // by what the options resolve to
+    const undecidedBase =
+      resolved.every((each) => each === resolved[0]) && deepEquals(resolved[0], base) ? base : undefined;
     const everyBranch = [...new Set([...resolved, base])];
     // A list of `ui:enumNames` labels by position the `enum` holding every value a branch lists, or where each holds only
     // part of them, the values themselves
@@ -140,7 +138,9 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
         );
         options = (
           getListedOptions<T, S, F>(
-            ownSchema,
+            // An option met with its parent's keywords holds the `not` of the branch `{}` takes, which other values needn't
+            // meet. Each value's own schema holds the `not`s it has to meet
+            option ? { ...ownSchema, not: undefined } : ownSchema,
             booleanOptions && !lists(each) ? { ...each, enum: [true, false] } : each,
             eachUiSchema,
             { getRootSchema: () => schemaUtils.getRootSchema(), retrieveSchema },
@@ -171,11 +171,17 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
       }
     });
     // Each branch orders its own options, so those of several are ordered together
-    return offered.length > own
-      ? optionsList<T, S, F>({ enum: offered.map(({ option: { value } }) => value) } as S, uiSchema)?.map(({ value }) =>
-          offered.find(({ option: each }) => each.value === value)!,
-        )
-      : offered;
-  }, [listsOptions, booleanOptions, option, schema, uiSchema, writtenSchema, writtenUiSchema, registry]);
-  return useKeptOptions<S>(listedOptions, [formData]);
+    const options =
+      offered.length > own
+        ? optionsList<T, S, F>({ enum: offered.map(({ option: { value } }) => value) } as S, uiSchema)?.map(
+            ({ value }) => offered.find(({ option: each }) => each.value === value)!,
+          )
+        : offered;
+    return { options, undecidedBase };
+  }, [listsOptions, booleanOptions, option, uiSchema, writtenSchema, writtenUiSchema, registry]);
+  // Where no option's value decides anything, the value's own options stand, unless a value held that is no option takes
+  // a branch no option takes
+  const standsAlone =
+    read?.undecidedBase && deepEquals(optionsList<T, S, F>(schema), optionsList<T, S, F>(read.undecidedBase));
+  return useKeptOptions<S>(standsAlone ? undefined : read?.options, [formData]);
 }

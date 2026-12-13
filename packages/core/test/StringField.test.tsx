@@ -1517,6 +1517,22 @@ describe('StringField', () => {
           expectToHaveBeenCalledWithFormData(onChange, { p: { k: 'y' } }, 'root_p');
           expect(optionsOf(ownSelect())).toEqual(['Y', 'First', 'First']);
         });
+        it.each(['a', 'x'])(
+          'reads the not of each branch of an option with a parent type for its own values holding %s',
+          (k) => {
+            const rejecting = (listed: RJSFSchema, rejected: string): RJSFSchema => ({
+              ...listed,
+              not: { const: { k: rejected } },
+            });
+            const branches: RJSFSchema = {
+              if: isK('a'),
+              then: rejecting(listing('a'), 'x'),
+              else: rejecting(listing('x', 'y'), 'a'),
+            };
+            formOf({ type: ['object', 'number'], anyOf: [branches, { type: 'number' }] }, { k });
+            expect(optionsOf(ownSelect())).toEqual(['A', 'X', 'Y']);
+          },
+        );
         it('offers no value a branch lists but its own value’s branch rejects', () => {
           formOf({ type: 'object', if: isK('a'), then: listing('a', 'b'), else: listing('x') }, { k: 'x' });
           expect(offered()).toEqual(['A', 'X']);
@@ -1564,6 +1580,36 @@ describe('StringField', () => {
             { k: 'a', x1: 1 },
           );
           expect(offered()).toHaveLength(600);
+        });
+        it('reads the options once as the value moves between objects with an extra key of their own', async () => {
+          const titled = (...keys: string[]): RJSFSchema => ({
+            oneOf: keys.map((x) => ({ const: { k: x[0], [x]: 1 }, title: x })),
+          });
+          const firstOptions: unknown[] = [];
+          function Recorded({ options, onChange }: WidgetProps) {
+            const enumOptions = options.enumOptions ?? [];
+            firstOptions.push(enumOptions[0]);
+            return enumOptions.map(({ label, value }) => (
+              <button key={label} type='button' onClick={() => onChange(value)}>
+                {label}
+              </button>
+            ));
+          }
+          const { onChange } = createFormComponent({
+            schema: {
+              type: 'object',
+              additionalProperties: true,
+              if: isK('a'),
+              then: titled('a1', 'a2'),
+              else: titled('x1', 'x2'),
+            },
+            uiSchema: { 'ui:widget': Recorded },
+            initialFormData: { k: 'a', a1: 1 },
+          });
+          await user.click(screen.getByRole('button', { name: 'x2' }));
+          expectToHaveBeenCalledWithFormData(onChange, { k: 'x', x2: 1 }, 'root');
+          expect(firstOptions.length).toBeGreaterThan(1);
+          expect(firstOptions.at(-1)).toBe(firstOptions[0]);
         });
         it('offers no value the options of its own leave out', () => {
           formOf({ type: 'object', ...listing('a', 'x'), allOf: [condition] }, { k: 'x' });
