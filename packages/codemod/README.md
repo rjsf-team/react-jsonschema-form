@@ -17,7 +17,10 @@ rjsf-codemod v7 src/ --css src/styles # also rename core's marker classes in the
 ```
 
 Every fix and flag goes into `rjsf-v7-report.json` in the directory it is run from, with its line in the file as it
-was before the run. A directory's `node_modules`,
+was before the run. A `flagged` or `possible` entry names the ID of a v7 run-time warning where the codemod can tell the
+code sets it off; a missing ID doesn't mean no warning fires. When a run leaves any such entry, the report's
+`runtimeCheck` gives the `setWarningOptions()` line that makes v7's migration warnings throw, which the command prints
+too; add it to a test setup file or a development entry point yourself. A directory's `node_modules`,
 dot-directories and symlinked directories are skipped; pass a symlink's target to include it.
 
 ## How it is built
@@ -77,6 +80,11 @@ dot-directories and symlinked directories are skipped; pass a symlink's target t
 - `flag` runs last and rewrites nothing. It reports the entries no transform can rewrite, so it sees the other
   transforms' output and still recognises v6 code under `--only flag`. Where one read matches two entries, it reports
   the narrower one.
+- `src/v7/warnings.ts` maps each guide entry with a `warning:` key to the run-time warning IDs it names. A report call
+  marks with `warns` the constructs that warning watches, and only those entries get the ID. One about a key only the
+  root uiSchema has gets it only where the object is written as a `Form`'s `uiSchema` prop or under a `uiSchema` key,
+  since one in a variable or on another component may be a field's. `pnpm run build-warnings` writes the table from the
+  entries, and `test/guide.test.ts` fails until it is run again after a `warning:` key changes.
 
 ## Tests come from the upgrade guide
 

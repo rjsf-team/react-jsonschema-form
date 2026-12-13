@@ -6,6 +6,8 @@ import { cssClasses } from '../src/v7/cssClasses.ts';
 import { FLAG_SLUGS } from '../src/v7/flag.ts';
 import { TRANSFORM_NAMES, TRANSFORMS, transformSource } from '../src/v7/index.ts';
 import { packageJson } from '../src/v7/packageJson.ts';
+import { WARNINGS } from '../src/v7/warnings.ts';
+import { readWarnings } from './buildWarnings.mts';
 
 const GUIDE = join(import.meta.dirname, '../../docs/docs/migration-guides/v7');
 
@@ -134,6 +136,10 @@ describe('the upgrade guide’s diff blocks', () => {
       new Set([...CODEMOD].filter(([, name]) => name === transform).map(([slug]) => slug)),
     );
     expect(slugs).toHaveLength(new Set(slugs).size);
+  });
+
+  it('gives each flag the warnings its entry names, so `pnpm run build-warnings` is due when this fails', () => {
+    expect(WARNINGS).toEqual(readWarnings());
   });
 
   it('marks a block with `codemod` or nothing', () => {

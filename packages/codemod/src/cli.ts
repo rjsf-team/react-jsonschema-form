@@ -71,6 +71,13 @@ function main(): number {
       print(`  ${file}: ${name}`);
     }
   }
+  if (report.runtimeCheck) {
+    print(
+      'v7 warns at run time about some of what changed, also in code this run can’t see. ' +
+        'Add this to a test setup file or a development entry point to make those warnings throw:',
+    );
+    print(report.runtimeCheck.snippet.replace(/^/gm, '  '));
+  }
   for (const { file, message } of report.errors) {
     printError(`Skipped ${file}: ${message}`);
   }
