@@ -249,39 +249,47 @@ describe('SchemaField', () => {
       expect(node.querySelector('[id^="root"]')).toBeNull();
     });
 
-    it.each([{}, { agree: false }])(
-      'keeps the checkbox of a typed root whose else is false, with %j (#6085)',
-      (formData) => {
-        const { node } = createFormComponent({
-          schema: {
-            type: 'object',
-            properties: { agree: { type: 'boolean' } },
-            if: { properties: { agree: { const: true } }, required: ['agree'] },
-            else: false,
-          },
-          formData,
-        });
-
-        expect(node.querySelector('input#root_agree')).not.toBeNull();
-      },
-    );
-
-    it('keeps the inputs of a typed root whose else becomes false as a value is cleared (#6085)', async () => {
+    it.each<[string, object, RJSFSchema['type']]>([
+      ['typed', {}, 'object'],
+      ['typed', { agree: false }, 'object'],
+      ['untyped', {}, undefined],
+      ['untyped', { agree: false }, undefined],
+    ])('keeps the checkbox of an object root whose else is false: %s, with %j (#6085)', (_, formData, type) => {
       const { node } = createFormComponent({
         schema: {
-          type: 'object',
-          properties: { a: { type: 'string' }, c: { type: 'string' } },
-          if: { required: ['a'] },
+          type,
+          properties: { agree: { type: 'boolean' } },
+          if: { properties: { agree: { const: true } }, required: ['agree'] },
           else: false,
         },
-        formData: { a: 'x' },
+        formData,
       });
 
-      await user.clear(elementOf(node, 'input#root_a'));
-
-      expect(node.querySelector('input#root_a')).not.toBeNull();
-      expect(node.querySelector('input#root_c')).not.toBeNull();
+      expect(node.querySelector('input#root_agree')).not.toBeNull();
     });
+
+    it.each<[string, RJSFSchema['type']]>([
+      ['typed', 'object'],
+      ['untyped', undefined],
+    ])(
+      'keeps the inputs of an object root whose else becomes false as a value is cleared: %s (#6085)',
+      async (_, type) => {
+        const { node } = createFormComponent({
+          schema: {
+            type,
+            properties: { a: { type: 'string' }, c: { type: 'string' } },
+            if: { required: ['a'] },
+            else: false,
+          },
+          formData: { a: 'x' },
+        });
+
+        await user.clear(elementOf(node, 'input#root_a'));
+
+        expect(node.querySelector('input#root_a')).not.toBeNull();
+        expect(node.querySelector('input#root_c')).not.toBeNull();
+      },
+    );
   });
 
   describe("a type list's widget", () => {

@@ -9,6 +9,7 @@ import { SIMPLE_ONEOF, SIMPLE_ONEOF_SCHEMAS, withTypelessSelector } from './test
 import {
   createFormComponent,
   createFormRef,
+  elementOf,
   getSelectedOptionValue,
   handleOf,
   setupConsoleWarnSuppression,
@@ -265,6 +266,35 @@ describe('a cell of a layout grid', () => {
       { x: {} },
       'input#root_x_y',
     ],
+    [
+      'an untyped object whose else is false',
+      {
+        type: 'object',
+        properties: { x: { properties: { y: { type: 'string' } }, if: { required: ['y'] }, else: false } },
+      },
+      { x: {} },
+      'input#root_x_y',
+    ],
+    [
+      'an untyped property whose then gives it a type and an else that is false',
+      {
+        type: 'object',
+        properties: {
+          x: {
+            if: { required: ['kind'] },
+            then: {
+              type: 'object',
+              properties: { kind: { type: 'string' }, y: { type: 'string' } },
+              if: { required: ['y'] },
+              else: false,
+            },
+            else: false,
+          },
+        },
+      },
+      { x: { kind: 'a' } },
+      'input#root_x_y',
+    ],
   ])('renders the field of a cell whose value is valid: %s (#6085)', (_, schema, formData, selector) => {
     const { node } = createFormComponent({ schema, uiSchema: grid({ name: 'x', render: Placeholder }), formData });
 
@@ -296,6 +326,21 @@ describe('a cell of a layout grid', () => {
 
     expect(screen.getByTestId('custom-field')).toBeInTheDocument();
     expect(node).not.toHaveTextContent('Unsupported field schema');
+  });
+  it("falls back to its render where the user's own value makes the property false (#6085)", async () => {
+    const { node } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { x: { type: 'string' } },
+        if: { properties: { x: { const: 'b' } }, required: ['x'] },
+        then: { properties: { x: false } },
+      },
+      uiSchema: grid({ name: 'x', render: Placeholder }),
+    });
+
+    await user.type(elementOf(node, 'input#root_x'), 'b');
+
+    expect(screen.getByTestId('placeholder')).toBeInTheDocument();
   });
 });
 

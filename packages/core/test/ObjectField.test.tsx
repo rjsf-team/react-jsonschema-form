@@ -1056,6 +1056,38 @@ describe('ObjectField', () => {
         expect(node.querySelector('#root_k')).not.toBeNull();
       });
 
+      it("labels the control of an option whose field the object's if makes allow no value for its own value", () => {
+        const { node } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: { x: { anyOf: [{ title: 'A' }, { title: 'B' }] } },
+            if: { properties: { x: { const: 'b' } }, required: ['x'] },
+            then: { properties: { x: { not: {} } } },
+          },
+          formData: { x: 'b' },
+          useFallbackUiForUnsupportedType: true,
+        });
+
+        expect(node.querySelector('input#root_x')).not.toBeNull();
+        expect(node.querySelector('label[for="root_x"]')).not.toBeNull();
+      });
+
+      it.each(declined.filter(([, , value]) => value === undefined))(
+        'submits without a value for a ui:required property with a ui:field that renders nothing: %s',
+        async (_, gone) => {
+          const { node, onSubmit, onError } = createFormComponent({
+            schema: ofProperty(gone),
+            uiSchema: { gone: { 'ui:field': TextField, 'ui:required': true } },
+            formData: {},
+          });
+
+          await submitForm(node, user);
+
+          expect(onError).not.toHaveBeenCalled();
+          expect(onSubmit).toHaveBeenCalled();
+        },
+      );
+
       it.each(declined)(
         'renders nothing for a property under the fallback UI that allows no value: %s',
         (_, gone, value) => {

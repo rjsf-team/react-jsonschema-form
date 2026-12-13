@@ -958,7 +958,9 @@ function renderingOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
  * plans the option's field and widget once
  *
  * @returns - The planner, which keeps each step's last result, so each field plans its option through one of its own.
- *            It returns the option's field, null where no option renders, or undefined for a `$ref` cycle
+ *            It returns the option's field, null where no option renders, or undefined for a `$ref` cycle. Its last
+ *            parameter says whether the parent found that the field's own value is what leaves it allowing none, which
+ *            keeps the option's control as it keeps the field's
  */
 function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormContextType>() {
   const { resolve } = createFieldWidgetResolver<T, S, F>();
@@ -1017,6 +1019,7 @@ function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormC
     formData: T | undefined,
     registry: Registry<T, S, F>,
     namedAbove: boolean,
+    keptAbove = false,
   ): ShownOptionField<T, S, F> | null | undefined => {
     if (!option) {
       return null;
@@ -1031,7 +1034,7 @@ function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormC
       return null;
     }
     const planned = planField(selectSchemaInfo, uiField, optionUiSchema, ownUiOptions, hidden, registry);
-    return planned && rendersNoField<T, S, F>(planned.schema, planned.field, registry, () => input.schema)
+    return planned && rendersNoField<T, S, F>(planned.schema, planned.field, registry, () => input.schema, keptAbove)
       ? null
       : planned;
   };
@@ -1061,9 +1064,9 @@ function rendersNoField<T, S extends StrictRJSFSchema, F extends FormContextType
   if (Object.keys(schema).length === 0) {
     return true;
   }
-  // A field with a type of its own keeps its control, so a value that leaves it, or the root, allowing none can still
-  // be changed back
-  if (schema.type !== undefined || !allowsNoValue<S>(schema)) {
+  // A field with a type of its own, written or read from its keywords as an object's `properties`, keeps its control, so
+  // a value that leaves it, or the root, allowing none can still be changed back
+  if (getSchemaType<S>(schema) !== undefined || !allowsNoValue<S>(schema)) {
     return false;
   }
   if (field === FallbackField && !registry.globalFormOptions.useFallbackUiForUnsupportedType) {
@@ -1145,6 +1148,40 @@ export function schemaFieldDrawsControlsBesideOptions<T, S extends StrictRJSFSch
   }
   return drawsControlsBesideOwnOptions<T, S, F>(plan, registry.fields, () =>
     hasOwnContentBesideOptions<T, S, F>(registry.schemaUtils, schema, resolved.uiSchema, formData),
+  );
+}
+
+/** Whether the `SchemaField` handed `schema`, `uiSchema` and `formData` renders nothing for a field that allows no value,
+ * by `rendersNoField()`, for a layout grid cell, which renders its `render` in place of such a field. The field is
+ * resolved and planned as `useSchemaFieldPlan()` does, for a field nothing above it names
+ *
+ * @param registry - The registry the form renders with
+ * @param schema - The field's schema, as handed to its `SchemaField`
+ * @param uiSchema - The field's uiSchema
+ * @param formData - The field's form data
+ * @param keptAbove - Whether the parent found that the field's own value is what leaves it allowing none
+ * @returns - True when the field renders nothing
+ */
+export function schemaFieldRendersNoField<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  registry: Registry<T, S, F>,
+  schema: S,
+  uiSchema: UiSchema<T, S, F>,
+  formData: T | undefined,
+  keptAbove: boolean,
+): boolean {
+  const resolved = createFieldWidgetResolver<T, S, F>().resolve(
+    schema,
+    uiSchema,
+    formData,
+    registry,
+    false,
+    false,
+    false,
+  );
+  const plan = planFieldComponent<T, S, F>(resolved, registry);
+  return (
+    plan !== undefined &&
+    rendersNoField<T, S, F>(resolved.selectSchemaInfo.schema, plan.FieldComponent, registry, () => schema, keptAbove)
   );
 }
 
@@ -1345,6 +1382,7 @@ export function useSchemaFieldPlan<
   } = props;
   const { schemaUtils, globalUiOptions } = registry;
   const namedFieldAbove = use(NamedFieldContext);
+  const ownValueKept = use(OwnValueKeptContext) === fieldPath;
   const namedHere = namedFieldAbove?.fieldPath === fieldPath ? namedFieldAbove : undefined;
   const namedAbove = namedHere !== undefined;
   const framedAbove = namedHere?.framedAbove === true;
@@ -1538,9 +1576,10 @@ export function useSchemaFieldPlan<
             formData,
             registry,
             namedAbove,
+            ownValueKept,
           )
         : undefined,
-    [planShownOption, xxxOfKey, fieldShownOption, schema, optionBeside, formData, registry, namedAbove],
+    [planShownOption, xxxOfKey, fieldShownOption, schema, optionBeside, formData, registry, namedAbove, ownValueKept],
   );
   // What the field that named this one hands it. This field renders under the id beside the options, so it inherits
   // none of that, though the option takes that field's label and draws its help

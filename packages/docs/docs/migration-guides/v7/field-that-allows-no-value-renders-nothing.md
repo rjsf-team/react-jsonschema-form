@@ -9,7 +9,9 @@ affects: [appearance, experience]
 
 ## Detect
 
-- In your schema, a field with no `type` of its own that is `{ not: {} }`, or that has an `if` with an `else` that is `false` or a `$ref` to `false`.
+A field's type is the `type` it names, or the one its keywords imply, such as `object` for a schema with `properties`, or `string` for one with an `enum`. A field with a type keeps its control.
+
+- In your schema, a field with no type of its own that is `{ not: {} }`, or that has an `if` with an `else` that is `false` or a `$ref` to `false`.
 - In your schema, a root that is a `$ref` to `false` beside its `$defs` or `definitions`.
 - In your `uiSchema`, a `ui:field` on such a field, or a `Form` that sets [useFallbackUiForUnsupportedType](../../api-reference/form-props.md#usefallbackuiforunsupportedtype).
 - On the rendered page, the field's custom field or fallback editor no longer shows. v6 rendered it, as long as the data held no value there.
@@ -43,5 +45,6 @@ A schema that allows no value renders nothing, however it is spelled, as `false`
 ## Verify
 
 - The field renders its `ui:field`, or the fallback UI, again.
+- A `ui:required` on a field that renders nothing no longer reports it missing on submit, since there is nothing to fill in.
 - A field whose own value is what its schema rejects, such as one whose `then` is `false` for the value typed in, keeps its `ui:field` or fallback UI without a change, so the user can correct the value.
 - A value the data holds where nothing renders is still rejected on submit, and its error shows in the error list. See [objects](../../json-schema/objects.md).

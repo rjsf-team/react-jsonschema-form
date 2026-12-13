@@ -18,6 +18,7 @@ import {
   getXxxOfKey,
   hashObject,
   isComponentType,
+  isDecidedByData,
   describeUnresolvedComponent,
   isObject,
   isPlainObject,
@@ -55,7 +56,6 @@ import type { UiState } from '../uiState.ts';
 import AdditionalEntryContext from './AdditionalEntryContext.ts';
 import {
   allowsNoValue,
-  allowsValueWithoutOwn,
   declaresItems,
   declaresProperty,
   ownValueRejectedAt,
@@ -66,6 +66,7 @@ import {
 } from './fieldWidgetUtils.ts';
 import { lookUpUiField } from './namedField.ts';
 import OwnValueKeptContext from './OwnValueKeptContext.ts';
+import { schemaFieldRendersNoField } from './SchemaField.tsx';
 import ShownOptionContext from './ShownOptionContext.ts';
 import type { ShownOption } from './ShownOptionContext.ts';
 import TemplateWarnEntryContext, { templateWarnEntry } from './TemplateWarnEntryContext.ts';
@@ -580,18 +581,6 @@ export function getSchemaDetailsForField<
           ? schemaUtils.retrieveSchema(subschemaOf<S>(declared))
           : undefined;
     }
-    // A cell whose field would render nothing, as `SchemaField` renders an untyped field that allows no value, with the
-    // value it holds, that its own value doesn't cause, gives no schema, so it falls back to its `render`
-    if (
-      schema &&
-      schema.type === undefined &&
-      allowsNoValue<S>(schema) &&
-      allowsNoValue<S>(schemaUtils.retrieveSchema(schema, getByPath<T>(innerData, leafPath))) &&
-      !ownValueRejected &&
-      !allowsValueWithoutOwn<T, S, F>(schemaUtils, schema)
-    ) {
-      schema = undefined;
-    }
     isReadonly = getNonNullishValue(schema?.readOnly, isReadonly);
     const optionsKey = schema && getXxxOfKey<S>(schema);
     if (schema && optionsKey) {
@@ -1018,6 +1007,21 @@ function LayoutGridFieldComponent<
       : fieldUiSchema;
     return isAdditionalProperty ? withoutOptionalControls<T, S, F>(namedUiSchema) : namedUiSchema;
   }, [hasDiscriminator, fieldUiSchema, isAdditionalProperty]);
+  // A cell whose field would render nothing, as `SchemaField` renders a field that allows no value, renders its `render`
+  // in its place. Only a schema that allows none, or that its data may turn to one, is planned
+  const fieldRendersNothing = useMemo(
+    () =>
+      schema !== undefined &&
+      (allowsNoValue<S>(schema) || isDecidedByData<S>(schema)) &&
+      schemaFieldRendersNoField<T, S, F>(
+        registry,
+        schema,
+        cellUiSchema,
+        getByPath<T>(formData, toPath(name)),
+        ownValueRejected === true,
+      ),
+    [schema, registry, cellUiSchema, formData, name, ownValueRejected],
+  );
   // A field the cell names never renders, since the grid names `LayoutMultiSchemaField` over it, so it is warned about,
   // as `MultiSchemaField` warns about an option's. Naming `SchemaField` is not: `SchemaField` reads a `ui:field` naming
   // itself as naming no field, so a cell naming it asks for its default rendering, which for a discriminated cell is the
@@ -1066,7 +1070,7 @@ function LayoutGridFieldComponent<
     return uiComponentProps.rendered;
   }
 
-  if (schema) {
+  if (schema && !fieldRendersNothing) {
     if (namesIgnoredField) {
       logOnce(
         `ui:field for cell '${name}' in ${fieldLabelForLog(id, parentFieldPath)} is ignored, since a cell with ` +

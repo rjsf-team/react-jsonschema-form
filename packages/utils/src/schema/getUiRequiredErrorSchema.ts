@@ -16,6 +16,7 @@ import getInheritedOptionUiSchema from '../getInheritedOptionUiSchema.ts';
 import getItemUiSchemaForItem from '../getItemUiSchemaForItem.ts';
 import { selectOptionUiSchema } from '../getOptionUiSchema.ts';
 import getRenderedOptionSchema, { renderOption } from '../getRenderedOptionSchema.ts';
+import getSchemaType from '../getSchemaType.ts';
 import getUiOptions from '../getUiOptions.ts';
 import { getFieldTypeForUiSchema } from '../getWidget.tsx';
 import getXxxOfOptions from '../getXxxOfOptions.ts';
@@ -268,6 +269,18 @@ function rendersOptions<T, S extends StrictRJSFSchema, F extends FormContextType
   );
 }
 
+/** Whether `SchemaField` renders nothing for a field holding no value whose retrieved `schema` allows none, which leaves
+ * the user nothing to fill in: one with no type of its own, written or read from its keywords. A field holding a value
+ * keeps its control where that value is what its schema rejects, so it is walked as any other
+ *
+ * @param retrieved - The field's retrieved schema
+ * @returns - True when the field renders nothing
+ */
+function rendersNoFieldWithoutValue<S extends StrictRJSFSchema>(retrieved: S): boolean {
+  const { not } = retrieved;
+  return isObject(not) && Object.keys(not).length === 0 && getSchemaType<S>(retrieved) === undefined;
+}
+
 function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   ctx: WalkContext<T, S, F>,
   schema: S,
@@ -303,7 +316,14 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const reportsEmpty = showingField ? showingField.uiRequired : fieldUiRequired === true;
   const typeSelectorsAbove = showingField?.typeSelectorsAbove ?? 0;
   const reportMissing = () => builder.addErrors(`must have required property '${path[path.length - 1]}'`, path);
-  if (!showingField && reportsEmpty && path.length > 0 && formData === undefined && !(required && parentPresent)) {
+  if (
+    !showingField &&
+    reportsEmpty &&
+    path.length > 0 &&
+    formData === undefined &&
+    !(required && parentPresent) &&
+    !rendersNoFieldWithoutValue<S>(retrieveSchema<unknown, S, F>(schemaContext, schema, rootSchema, formData, true))
+  ) {
     // Worded exactly as AJV words its own `required` failures, so a ui:required error is indistinguishable from a
     // schema-required one in the error list and in any `ui:help`/ErrorList rendering built around that text. Skipped
     // only when AJV will raise this exact message itself: the field is in its parent's schema `required` list AND
@@ -320,6 +340,9 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // each for the data as `SchemaField` retrieves them, gives `resolveSelectedBranch()` an option's `properties` rather
   // than its `$ref`
   const resolvedSchema = retrieveSchema<unknown, S, F>(schemaContext, schema, rootSchema, formData, true);
+  if (path.length > 0 && formData === undefined && rendersNoFieldWithoutValue<S>(resolvedSchema)) {
+    return;
+  }
   // A select over object or array constants renders one control for its whole value, with no fields beneath it
   if (isWholeValueSelect<S>(resolvedSchema)) {
     return;
