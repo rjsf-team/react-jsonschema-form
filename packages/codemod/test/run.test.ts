@@ -648,6 +648,96 @@ describe('run()', () => {
     });
 
     it.each([
+      ['an indented Sass file', '_base.sass', '.errors\n  color: red\n'],
+      ['one that doesn’t parse', '_base.scss', '.errors { color: red; }\n.a {\n'],
+      ['one that isn’t UTF-8', '_base.scss', Buffer.from('.errors { content: "\u00e9"; }\n', 'latin1')],
+      ['one whose `@extend` names it', '_base.sass', '.a\n  @extend .errors\n'],
+      ['one whose `@apply` names it', '_base.sass', '.a\n  @apply mt-2 errors\n'],
+      ['one whose `@apply` names it on a later line', '_base.scss', '.a { @apply mt-2\n  errors;\n'],
+    ])('keeps a class %s names, since it is skipped, and renames the others', (_title, file, content) => {
+      const source = '.b { @extend .errors; }\n.errors {}\n.required {}\n';
+      write(`styles/${file}`, '');
+      writeFileSync(join(cwd, 'styles', file), content);
+      write('styles/app.scss', source);
+      const report = run({ paths: [], cwd, css: ['styles'], theme: 'core' });
+      expect(read('styles/app.scss')).toBe(source.replace('.required', '.rjsf-required'));
+      expect(report.entries.map(({ status }) => status)).toEqual(['possible', 'possible', 'fixed']);
+      expect(report.errors).toMatchObject([{ file: join('styles', file) }]);
+    });
+
+    it('keeps a class a stylesheet it can’t write names', ({ skip }) => {
+      // Root writes a read-only file
+      skip(process.getuid?.() === 0);
+      write('styles/_base.scss', '.errors { color: red; }\n');
+      write('styles/app.scss', '.b { @extend .errors; }\n');
+      chmodSync(join(cwd, 'styles/_base.scss'), 0o444);
+      const report = run({ paths: [], cwd, css: ['styles'], theme: 'core' });
+      expect(read('styles/app.scss')).toBe('.b { @extend .errors; }\n');
+      expect(report.entries).toMatchObject([{ status: 'possible' }, { status: 'possible' }]);
+      expect(report.errors).toMatchObject([{ file: join('styles', '_base.scss') }]);
+    });
+
+    it('keeps a class a string names where an `@extend` in any stylesheet interpolates, and renames it elsewhere', () => {
+      const vars = "// don't\n$error: '.errors';\n";
+      const rules = '.errors, .required { color: red; }\n';
+      write('styles/_vars.scss', vars);
+      write('styles/_rules.scss', rules);
+      write('styles/app.scss', '.a { @extend #{$error}; }\n');
+      const runStyles = () => run({ paths: [], cwd, css: ['styles'], theme: 'core' });
+      runStyles();
+      expect(read('styles/_rules.scss')).toBe('.errors, .rjsf-required { color: red; }\n');
+      expect(read('styles/_vars.scss')).toBe(vars);
+      write('styles/app.scss', '#{$error} .a {}\n');
+      runStyles();
+      expect(read('styles/_rules.scss')).toBe('.rjsf-errors, .rjsf-required { color: red; }\n');
+    });
+
+    it.each([
+      ['.#{$name}', "$name: 'errors';\n", ['errors']],
+      ['.#{$name}', '// required\n@each $name in errors, btn-add {}\n', ['errors', 'btn-add']],
+      ['.btn-#{$kind}', '', ['btn-add']],
+      ['.error#{$suffix}', '', ['errors']],
+      ['.icon-#{$kind}', "$name: 'errors';\n", []],
+    ])('keeps each class `@extend %s` may name, and renames the others: %j', (selector, vars, kept) => {
+      const rule = (prefixed: (name: string) => boolean) =>
+        ['errors', 'required', 'btn-add'].map((name) => `.${prefixed(name) ? 'rjsf-' : ''}${name} {}\n`).join('');
+      write('styles/_vars.scss', vars);
+      write(
+        'styles/_rules.scss',
+        rule(() => false),
+      );
+      write('styles/app.scss', `.a { @extend ${selector}; }\n`);
+      run({ paths: [], cwd, css: ['styles'], theme: 'core' });
+      expect(read('styles/_rules.scss')).toBe(rule((name) => !kept.includes(name)));
+    });
+
+    it('reports no stylesheet it can’t write that has nothing to rename', ({ skip }) => {
+      // Root writes a read-only file
+      skip(process.getuid?.() === 0);
+      write('app.css', '.a {}\n');
+      chmodSync(join(cwd, 'app.css'), 0o444);
+      expect(run({ paths: [], cwd, css: ['app.css'], theme: 'core' }).errors).toEqual([]);
+    });
+
+    it.each([
+      ['an indented Sass file', '_base.sass', '.file\n  &-info\n    color: red\n', 0o644],
+      ['a stylesheet it can’t write', '_base.scss', '.file { &-info { color: red; } }\n', 0o444],
+    ])('keeps a class nesting builds in %s', (_title, file, content, mode) => {
+      write(file, content);
+      write('app.scss', '.b { @extend .file-info; }\n');
+      chmodSync(join(cwd, file), mode);
+      run({ paths: [], cwd, css: ['.'], theme: 'core' });
+      expect(read('app.scss')).toBe('.b { @extend .file-info; }\n');
+    });
+
+    it('keeps a class a stylesheet among the paths names, since --css doesn’t name it', () => {
+      write('a.scss', '.b { @extend .errors; }\n');
+      write('b.scss', '.errors { color: red; }\n');
+      run({ paths: ['b.scss'], cwd, css: ['a.scss'], theme: 'core' });
+      expect(read('a.scss')).toBe('.b { @extend .errors; }\n');
+    });
+
+    it.each([
       ['scss', '.errors { color: red; }\n', '.a { @extend .errors; }\n'],
       ['css', '.errors { color: red; }\n', '.errors { composes: errors from global; }\n'],
       ['css', '.errors { color: red; }\n', '.a { composes: global(errors); }\n'],
@@ -655,6 +745,7 @@ describe('run()', () => {
       ['less', '.errors { color: red; }\n', '.a:extend(.errors) {}\n'],
       ['less', '.errors() { color: red; }\n', '.a { .errors(); }\n'],
       ['less', '.errors() { @w: 1px; }\n', '.a { width: .errors[@w]; }\n'],
+      ['less', '.errors() { @w: 1px; }\n', '.a { @x:.errors[@w]; width: @x; }\n'],
     ])(
       'keeps a class a CSS module takes from another %s stylesheet, since the module is left alone',
       (extension, partial, module) => {
@@ -680,6 +771,16 @@ describe('run()', () => {
         { file: 'b.css', message: 'a stylesheet is read only where --css names it; separate several with commas' },
       ]);
       expect(run({ paths: ['b.css'], cwd }).errors).toEqual([]);
+    });
+
+    it('reports an indented Sass file among the paths once, and keeps the classes it names', () => {
+      write('a.scss', '.b { @extend .errors; }\n');
+      write('b.sass', '.errors\n  color: red\n');
+      expect(run({ paths: ['b.sass'], cwd, css: ['a.scss'], theme: 'core' }).errors).toMatchObject([
+        { file: 'b.sass' },
+      ]);
+      expect(read('a.scss')).toBe('.b { @extend .errors; }\n');
+      expect(run({ paths: ['b.sass'], cwd, css: ['.'], theme: 'core' }).errors).toHaveLength(1);
     });
 
     it('reads no project file for a stylesheet among the paths', () => {

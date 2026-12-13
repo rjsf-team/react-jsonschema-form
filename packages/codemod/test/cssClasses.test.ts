@@ -72,6 +72,84 @@ describe('css-classes', () => {
     expect(run(source, 'core', 'app.scss')).toEqual({ output: source, entries: [], exportedForms: [] });
   });
 
+  it('reports a `class` attribute selector the prefix stops matching as possible, and leaves it alone', () => {
+    const source =
+      '[class~="errors"] > li {}\n[class=\'a required\'] {}\n[ class ^= btn-add ] {}\na[href="//x"][class~="errors"] {}\n';
+    const result = run(source);
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(['1 possible', '2 possible', '3 possible', '4 possible']);
+    expect(run('[class~="errors"] {}\n', 'antd').entries).toEqual([]);
+  });
+
+  it('reports each `class` attribute selector after another', () => {
+    const result = run('[class~="a"],\n[class~="errors"] .b,\n[class~=\'required\'] {}\n');
+    expect(statuses(result)).toEqual(['2 possible', '3 possible']);
+  });
+
+  it('reports a `*=` or `$=` attribute selector whose class follows a space, which the prefix stops matching', () => {
+    const source = '[class*=" btn-add"] {}\n[class$=" errors"] {}\n[class*=" checkbox"] {}\n[class*=" has-error"] {}\n';
+    const result = run(source);
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(['1 possible', '2 possible', '3 possible', '4 flagged']);
+  });
+
+  it('reports no attribute selector that still matches the prefixed class, or that names none', () => {
+    const source =
+      '[class*="field-description"], [class$=errors] {}\n[class~="my-errors"], [title="errors"] {}\n/* [class~="errors"] */\n';
+    expect(run(source)).toEqual({ output: source, entries: [], exportedForms: [] });
+  });
+
+  it.each([
+    ['scss', '$error: ".errors";\n#{$error} {}\n'],
+    ['scss', "$all: '.rjsf-form .errors';\n#{$all} {}\n"],
+    ['less', '@error: ~".errors";\n@{error} {}\n'],
+    ['less', '@error:~".errors";\n@{error} {}\n'],
+  ])('reports a class in a %s variable’s string as possible, and leaves it alone: %s', (extension, source) => {
+    const result = run(source, 'core', `app.${extension}`);
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(['1 possible']);
+    expect(run(source, 'antd', `app.${extension}`).entries).toEqual([]);
+  });
+
+  it.each([
+    ['`@each`', "@each $s in '.errors', '.required' { #{$s} {} }\n", 2],
+    ['a mixin’s argument', "@include form-text('.errors');\n", 1],
+    ['a mixin’s parameter', "@mixin form-text($s: '.errors') {}\n", 1],
+    ['`@return`', "@function f() { @return '.errors'; }\n", 1],
+  ])('reports a class in a string in %s as possible, and leaves it alone', (_title, source, count) => {
+    const result = run(source, 'core', 'app.scss');
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(Array.from({ length: count }, () => '1 possible'));
+  });
+
+  it('flags a class v7 replaced in a string or a `class` attribute selector, whatever its operator', () => {
+    const source =
+      '$e: ".has-error";\n[class~="has-danger"] {}\n[class*="has-error"] {}\n[class^="glyphicon-"] {}\n[class*=checkbox] {}\n';
+    const result = run(source, 'core', 'app.scss');
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(['1 flagged', '2 flagged', '3 flagged', '4 flagged']);
+    expect(run(source, 'bootstrap3', 'app.scss').entries).toEqual([]);
+  });
+
+  it('reports a Tailwind `@utility` that defines a marker class as possible, and leaves it alone', () => {
+    const source = '@utility btn-add { color: red; }\n@utility errors-list { color: red; }\n';
+    const result = run(source);
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(['1 possible']);
+  });
+
+  it('reports no path, message or other value in a string', () => {
+    const scss =
+      '$icon: "img/form.errors.svg";\n$list: ".errors-list";\n.a { content: ".errors"; }\n@warn "No .errors rule";\n';
+    expect(run(scss, 'core', 'app.scss').entries).toEqual([]);
+  });
+
+  it('notes on each rename that the app’s own markup may use the old name', () => {
+    expect(run('.required {}\n').entries[0].note).toBe(
+      'where the app’s own markup uses `required` too, keep a rule for the old name beside this one',
+    );
+  });
+
   it('keeps a class a nested `&-` selector appends to wherever it is named, and reports it as possible', () => {
     const source =
       '.errors {\n  @media print { &-list { color: red; } }\n  &.a {}\n}\n.b { @extend .errors; }\n.required { &:hover {} }\n';
@@ -227,6 +305,39 @@ describe('css-classes', () => {
     expect(statuses(result)).toEqual(['1 fixed', '2 fixed', '3 fixed', '3 fixed']);
   });
 
+  it('renames a Less lookup or mixin call in a variable with no space after its colon', () => {
+    const source =
+      '.errors() { @w: 1px; }\n@r:.errors();\n.a { @x:.errors[@w]; @y:1px + .errors[@w]; @z: /* .errors */ .errors[@w]; }\n';
+    const result = run(source, 'core', 'app.less');
+    expect(result.output).toBe(
+      '.rjsf-errors() { @w: 1px; }\n@r:.rjsf-errors();\n.a { @x:.rjsf-errors[@w]; @y:1px + .rjsf-errors[@w]; @z: /* .errors */ .rjsf-errors[@w]; }\n',
+    );
+    expect(statuses(result)).toEqual(['1 fixed', '2 fixed', '3 fixed', '3 fixed', '3 fixed']);
+  });
+
+  it.each([
+    ['.a { background: .errors[@c] url(img/form.errors.png); }\n'],
+    ['.a { background: url(http://a.b/c.png) .errors[@c]; }\n'],
+    ['@bg: url(//a.b/form.errors.png) .errors[@c];\n'],
+    ['.a { .m(url(//a.b/form.errors.png), .errors[@c]); }\n'],
+  ])('renames a Less lookup beside an unquoted `url()`, and nothing in the `url()`: %s', (source) => {
+    const result = run(source, 'core', 'app.less');
+    expect(result.output).toBe(source.replace('.errors[', '.rjsf-errors['));
+    expect(result.entries.map((entry) => entry.status)).toEqual(['fixed']);
+  });
+
+  it('keeps a class `composes` names in a CSS module whose file isn’t named `.module`', () => {
+    const source = '.errors {}\n.a { composes: errors; }\n';
+    const result = run(source);
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(['1 possible']);
+  });
+
+  it('renames a Less lookup in a property with an old IE hack', () => {
+    const result = run('.a { *width: .errors[@w]; _width: .errors[@w]; }\n', 'core', 'app.less');
+    expect(result.output).toBe('.a { *width: .rjsf-errors[@w]; _width: .rjsf-errors[@w]; }\n');
+  });
+
   it('renames a Less lookup in a mixin call’s arguments and in an at-rule', () => {
     const source =
       '.errors() { @w: 1px; }\n.a { .m(.errors[@w], ~"@{b}"); }\n@media (min-width: .errors()[@w]) {}\n.b { .m(~".errors"); }\n';
@@ -305,10 +416,10 @@ describe('css-classes', () => {
 
   it('flags .has-error and a glyphicon, and reports a legend selector as possible', () => {
     const source =
-      '.has-error .control-label {}\n.glyphicon-plus, .glyphicon {}\nlegend, .legend, fieldset > legend {}\n';
+      '.has-error .control-label, .has-danger {}\n.glyphicon-plus, .glyphicon {}\nlegend, .legend, fieldset > legend {}\n';
     const result = run(source);
     expect(result.output).toBe(source);
-    expect(statuses(result)).toEqual(['1 flagged', '2 flagged', '2 flagged', '3 possible', '3 possible']);
+    expect(statuses(result)).toEqual(['1 flagged', '1 flagged', '2 flagged', '2 flagged', '3 possible', '3 possible']);
   });
 
   it('reports `legend` only where it is an element selector', () => {
@@ -341,10 +452,10 @@ describe('css-classes', () => {
   });
 
   it('leaves .has-error and a glyphicon alone under bootstrap3, which still renders them, and reports them as possible where the theme isn’t known', () => {
-    const source = '.has-error {}\n.glyphicon {}\n';
-    expect(run(source, 'bootstrap3').entries).toEqual([]);
-    expect(run(source, null).entries.map(({ status }) => status)).toEqual(['possible', 'possible']);
-    expect(run(source, 'core').entries.map(({ status }) => status)).toEqual(['flagged', 'flagged']);
+    const source = '.has-error {}\n.glyphicon-#{$name} {}\n';
+    expect(run(source, 'bootstrap3', 'app.scss').entries).toEqual([]);
+    expect(run(source, null, 'app.scss').entries.map(({ status }) => status)).toEqual(['possible', 'possible']);
+    expect(run(source, 'core', 'app.scss').entries.map(({ status }) => status)).toEqual(['flagged', 'flagged']);
   });
 
   it('reports Bootstrap’s checkbox and radio classes as possible, and leaves them alone under bootstrap3', () => {

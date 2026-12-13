@@ -1,10 +1,16 @@
 import { isUtf8 } from 'node:buffer';
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import type { Report } from './report.ts';
 import { createThemeFinder } from './theme.ts';
-import { appendedClasses, cssClasses, STYLESHEET } from './v7/cssClasses.ts';
+import {
+  appendedClasses,
+  classesExtendedByInterpolation,
+  classesInSkipped,
+  cssClasses,
+  STYLESHEET,
+} from './v7/cssClasses.ts';
 import { TRANSFORM_NAMES, TRANSFORMS, transformSource } from './v7/index.ts';
 import { packageJson, PROJECT_FILE } from './v7/packageJson.ts';
 
@@ -26,6 +32,8 @@ export interface RunOptions {
 }
 
 const SOURCE_FILE = /(?<!\.d)\.[cm]?[jt]sx?$/;
+/** `.sass` is taken too, so that one is reported, though `css-classes` can't read it */
+const isStyles = (name: string) => STYLESHEET.test(name) || name.endsWith('.sass');
 
 /** Whether a path leads to a directory, for a symlink, whose target may not exist */
 function isDirectory(path: string) {
@@ -65,6 +73,15 @@ function filesAt(
     fail(path, error);
     return [];
   }
+}
+
+/** A stylesheet's text. A legacy `@charset` one read as UTF-8 would be written back with its other characters replaced */
+function readStylesheet(path: string) {
+  const bytes = readFileSync(path);
+  if (!isUtf8(bytes)) {
+    throw new Error('--css reads only UTF-8 stylesheets');
+  }
+  return bytes.toString('utf8');
 }
 
 /** Whether a directory is a workspace's root, where npm, Yarn and pnpm read the overrides for every package in it */
@@ -136,7 +153,7 @@ export function run({ paths, only, dry = false, forms, theme, css = [], cwd = pr
   };
   const named = paths.map((path) => resolve(cwd, path));
   // A shell's `--css *.css` gives --css the first file and leaves the others here, which name no source or project to read
-  const given = named.filter((path) => !(reads.stylesheet && STYLESHEET.test(path)));
+  const given = named.filter((path) => !(reads.stylesheet && isStyles(path)));
   const themes = createThemeFinder(cwd, theme);
   const report: Report = {
     version: 'v7',
@@ -153,35 +170,51 @@ export function run({ paths, only, dry = false, forms, theme, css = [], cwd = pr
     report.errors.push({ file: relative(cwd, path), message: error instanceof Error ? error.message : String(error) });
   // Looked up once per directory, since a shell glob may give many files in one
   const directories = new Set(given.map((path) => (isDirectory(path) ? path : dirname(path))));
-  const stylesheets = new Set(
-    [
-      ...new Set(
-        (reads.stylesheet ? css : [])
-          .map((path) => resolve(cwd, path))
-          // `.sass` is taken so one under a directory is reported too, and the set reports it once
-          .flatMap((path) => filesAt(path, (name) => STYLESHEET.test(name) || name.endsWith('.sass'), fail)),
-      ),
-    ].filter((path) => {
-      // A file given by name is returned whatever it is, and renaming classes in source could hit the app's own
-      const isStylesheet = STYLESHEET.test(path);
-      if (!isStylesheet) {
-        fail(path, new Error('--css takes .css, .scss and .less files'));
-      }
-      return isStylesheet;
-    }),
-  );
-  // An `@extend` or mixin call in one stylesheet may name a class rule another keeps, so each keeps what any of them does
-  const appended = [...stylesheets].flatMap((path) => {
-    try {
-      return appendedClasses(readFileSync(path, 'utf8'), relative(cwd, path));
-    } catch {
-      // The loop below reports a stylesheet it can't read or parse
-      return [];
-    }
-  });
-  for (const path of named.filter((file) => !given.includes(file) && !stylesheets.has(file))) {
+  const inCss = [
+    ...new Set(
+      (reads.stylesheet ? css : []).map((path) => resolve(cwd, path)).flatMap((path) => filesAt(path, isStyles, fail)),
+    ),
+  ];
+  const stylesheets = new Set(inCss.filter((path) => STYLESHEET.test(path)));
+  // A file given by name is returned whatever it is, and renaming classes in source could hit the app's own
+  for (const path of inCss.filter((file) => !stylesheets.has(file))) {
+    fail(path, new Error('--css takes .css, .scss and .less files'));
+  }
+  const unnamed = named.filter((path) => !given.includes(path) && !inCss.includes(path));
+  for (const path of unnamed) {
     fail(path, new Error('a stylesheet is read only where --css names it; separate several with commas'));
   }
+  /** A file's text, or none where it can't be read, which the loop below reports */
+  const textOf = (path: string) => {
+    try {
+      return readFileSync(path, 'utf8');
+    } catch {
+      return '';
+    }
+  };
+  const inSkipped = (path: string) => classesInSkipped(textOf(path));
+  const unwritable = new Map<string, unknown>();
+  // An `@extend` or mixin call in one stylesheet may name a class rule another keeps, so each keeps what any of them does
+  const kept = [
+    ...classesExtendedByInterpolation([...unnamed, ...inCss.filter(isStyles)].map(textOf)),
+    ...[...unnamed, ...inCss.filter((path) => path.endsWith('.sass'))].flatMap(inSkipped),
+    ...[...stylesheets].flatMap((path) => {
+      try {
+        if (!dry) {
+          accessSync(path, constants.W_OK);
+        }
+      } catch (error) {
+        unwritable.set(path, error);
+      }
+      try {
+        const appended = appendedClasses(readStylesheet(path), relative(cwd, path));
+        return unwritable.has(path) ? [...appended, ...inSkipped(path)] : appended;
+      } catch {
+        // The loop below reports a stylesheet it can't read or parse
+        return inSkipped(path);
+      }
+    }),
+  ];
   const files = new Set([
     ...given.flatMap((path) => filesAt(path, (name) => SOURCE_FILE.test(name) || PROJECT_FILE.test(name), fail)),
     ...(reads.project ? [...directories].flatMap((directory) => nearestProjectFiles(directory, cwd, fail)) : []),
@@ -198,14 +231,15 @@ export function run({ paths, only, dry = false, forms, theme, css = [], cwd = pr
   for (const { path, kind } of toRead) {
     const file = relative(cwd, path);
     try {
-      const source = readFileSync(path, 'utf8');
+      const source = kind === 'stylesheet' ? readStylesheet(path) : readFileSync(path, 'utf8');
       let result;
       if (kind === 'stylesheet') {
-        // A legacy `@charset` stylesheet read as UTF-8 would be written back with its other characters replaced
-        if (source.includes('\uFFFD') && !isUtf8(readFileSync(path))) {
-          throw new Error('--css reads only UTF-8 stylesheets');
+        const { theme: fileTheme } = themes.themeFor(path);
+        result = cssClasses.run(source, file, fileTheme, kept);
+        // It keeps its own classes, so no write fails to report it
+        if (unwritable.has(path) && cssClasses.run(source, file, fileTheme).output !== source) {
+          fail(path, unwritable.get(path));
         }
-        result = cssClasses.run(source, file, themes.themeFor(path).theme, appended);
       } else if (kind === 'project') {
         result = packageJson.run(source, file);
       } else {

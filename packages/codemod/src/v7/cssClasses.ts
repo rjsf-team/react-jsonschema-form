@@ -36,8 +36,12 @@ export const RENAMED = [
   'file-preview',
   'rating-widget',
 ];
-/** A comment or a quoted string in a selector, such as `[title=".errors"]`, which names no class */
-const NOT_A_CLASS = /\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*|"(?:\\[\s\S]|[^\\"])*"|'(?:\\[\s\S]|[^\\'])*'/g;
+/**
+ * A comment, a quoted string such as `[title=".errors"]`, or an unquoted `url(http://a.b/form.errors.png)`, whose `//` opens
+ * no comment. None names a class
+ */
+const NOT_A_CLASS =
+  /(?<![\w-])[uU][rR][lL]\((?:\\[\s\S]|[^\\()"'])*\)|\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*|"(?:\\[\s\S]|[^\\"])*"|'(?:\\[\s\S]|[^\\'])*'/g;
 /**
  * A whole class name, so `.rjsf-errors` or `.errors-list` never matches `.errors`, and the Sass or Less interpolation that
  * may go on with it, as in `.errors#{$suffix}`; both groups are unset in `NOT_A_CLASS`. A name inside `#{}`, as in
@@ -45,6 +49,20 @@ const NOT_A_CLASS = /\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*|"(?:\\[\s\S]|[^\\"])*"|'(
  */
 const RENAME = new RegExp(
   `${NOT_A_CLASS.source}|(?<![-\\\\]|#\\{[^}]*)\\.(${RENAMED.join('|')})(?![\\w\\\\\\u0080-\\uFFFF-])([#@]\\{)?`,
+  'g',
+);
+/** A `class` attribute selector, such as `[class~="errors"]`; `operator` and `value` are unset in `NOT_A_CLASS` */
+const CLASS_ATTRIBUTE = new RegExp(
+  // The closing quote is matched too, or it would open a string that runs to the next selector's
+  `${NOT_A_CLASS.source}|\\[\\s*class\\s*(?<operator>[~^|*$]?)=\\s*["']?(?<value>[^"'\\]]*)["']?`,
+  'gi',
+);
+/** A class in a string, such as `$error: '.errors'`, which may be interpolated as a selector */
+const CLASS_IN_STRING = /(?<=["'][^"']*)(?<=["'\s,>+~(])\.((?:[\w\u0080-\uFFFF-]|\\.)+)(?=[^"']*["'])/g;
+/** A class that a stylesheet names as a selector or in `@apply` or `composes`, read as text */
+const CLASS_IN_TEXT = new RegExp(
+  // The name comes first, so that what is before it is searched only where there is one
+  `(${RENAMED.join('|')})(?![\\w\\\\\\u0080-\\uFFFF-])(?<=(?:(?<![-\\\\])\\.|(?:@apply|composes:)[^;{}]*[\\s:!(])\\1)`,
   'g',
 );
 /** A nested selector such as `&-list` that appends to its parent's last class, once `plainParent` has read `#{&}` as `&` */
@@ -60,6 +78,8 @@ const HAS_RULES = /(?<!@)\{/;
 const CALLED = new RegExp(`(?<![-\\\\])\\.(${RENAMED.join('|')})(?=\\s*[;([)}!])`, 'g');
 /** A Less `:extend` in a selector */
 const EXTEND = /:extend\((?:[^()]|\([^()]*\))*\)/gi;
+/** The Sass at-rules whose string is a message */
+const SASS_MESSAGES = ['debug', 'warn', 'error'];
 const MODULE = /\.module\.[^./\\]+$/;
 /** The at-rules whose params are a selector */
 const SELECTOR_AT_RULES = ['extend', 'at-root', 'scope', 'custom-selector', 'nest'];
@@ -74,13 +94,14 @@ export const THEME_UNPREFIXED: Record<string, readonly string[]> = {
 /** `keptBy` is the themes that still render the flagged markup, where the selector stays right */
 const FLAGS: { pattern: RegExp; status: ReportEntry['status']; note: string; keptBy: readonly string[] }[] = [
   {
-    pattern: /(?<![-\\])\.has-error(?![\w\\\u0080-\uFFFF-])/g,
+    // v6 core rendered Bootstrap 4's `has-danger` beside `has-error`
+    pattern: /(?<![-\\])\.has-(?:error|danger)(?![\w\\\u0080-\uFFFF-])/g,
     status: 'flagged',
     keptBy: ['bootstrap3'],
     note: 'v7 marks an invalid field with a `data-invalid` attribute, so `.has-error .control-label` becomes `[data-invalid].rjsf-field-label`',
   },
   {
-    pattern: /(?<![-\\])\.glyphicon(?:-[\w-]+)?(?![\w\\\u0080-\uFFFF-])/g,
+    pattern: /(?<![-\\])\.glyphicon(?:-[\w-]*)?(?![\w\\\u0080-\uFFFF-])/g,
     status: 'flagged',
     keptBy: ['bootstrap3'],
     note: 'v7’s buttons draw an inline SVG icon, not a glyphicon',
@@ -102,6 +123,9 @@ const FLAGS: { pattern: RegExp; status: ReportEntry['status']; note: string; kep
 
 const parserOf = (file: string) => PARSERS[STYLESHEET.exec(file)?.[1] ?? 'css'];
 
+/** The text as written, whose comments postcss drops from the value; postcss-scss keeps a `//` one's form in `scss` */
+const written = (raw: { raw: string; scss?: string } | undefined, value: string) => raw?.scss ?? raw?.raw ?? value;
+
 /** The selector an at-rule gives its block, as `@at-root .a` does and `@at-root (without: media)` doesn't */
 const atRootSelector = (node: Node) =>
   node.type === 'atrule' && (node as AtRule).name === 'at-root' && /^[^(]/.test((node as AtRule).params)
@@ -110,6 +134,9 @@ const atRootSelector = (node: Node) =>
 
 /** The `.` or `#` a Less mixin call starts with, which postcss-less leaves out of its name */
 const identifierOf = ({ raws }: AtRule) => (typeof raws.identifier === 'string' ? raws.identifier : '.');
+
+/** An at-rule as written up to its block. With no space, postcss-less reads `@x:.errors[@w]` as one named `x:.errors` */
+const atRuleText = ({ name, params, raws }: AtRule) => `@${name}${raws.afterName ?? ''}${written(raws.params, params)}`;
 
 /** The last class of each selector around a node, with the `&` of one such as `.dark &` or `&-item` resolved */
 function parentClasses(node: Node): string[] {
@@ -210,8 +237,8 @@ function classesFromOthers(root: Root, isLess: boolean): string[] {
       used.push(...node.value.split(/[\s,()]+/).filter((name) => RENAMED.includes(name)));
     } else if (node.type === 'atrule' && 'mixin' in node && node.mixin) {
       used.push(...classesIn(`${identifierOf(node)}${node.name}${node.params}`));
-    } else if (node.type === 'atrule' && (node.name === 'extend' || (isLess && LESS_LOOKUP.test(node.params)))) {
-      used.push(...classesIn(node.params));
+    } else if (node.type === 'atrule' && (node.name === 'extend' || (isLess && LESS_LOOKUP.test(atRuleText(node))))) {
+      used.push(...classesIn(atRuleText(node)));
     } else if (isLess && node.type === 'decl' && (LESS_LOOKUP.test(node.value) || /^extend\(/i.test(node.value))) {
       used.push(...classesIn(node.value));
     }
@@ -221,13 +248,14 @@ function classesFromOthers(root: Root, isLess: boolean): string[] {
 
 /**
  * The core classes a stylesheet names where `run` can't rename them: in Tailwind's `@apply`, a CSS module's `composes` from
- * another file, and the mixin calls and `:extend`s in rules passed to a Less mixin or function
+ * another file, or any in a module whose file isn't named `.module`, and the mixin calls and `:extend`s in rules passed to a
+ * Less mixin or function
  */
-function classesNamedElsewhere(root: Root): string[] {
+function classesNamedElsewhere(root: Root, isModule: boolean): string[] {
   const names: string[] = [];
   root.walk((node) => {
-    if (node.type === 'decl' && node.prop === 'composes' && /\sfrom\s/.test(node.value)) {
-      names.push(...node.value.split(/[\s,]+/));
+    if (node.type === 'decl' && node.prop === 'composes' && (!isModule || /\sfrom\s/.test(node.value))) {
+      names.push(...node.value.split(/[\s,()]+/));
     } else if (node.type === 'atrule' && node.name === 'apply') {
       // Without a variant or Tailwind's `!`, as in `hover:btn-add` and `!btn-add`
       names.push(...node.params.split(/\s+/).map((name) => name.replace(/^.*:|!/g, '')));
@@ -248,7 +276,7 @@ export function appendedClasses(source: string, file: string): string[] {
   const parser = parserOf(file);
   const isLess = parser === parseLess;
   const root = parser(source, { from: file });
-  const names = classesNamedElsewhere(root);
+  const names = classesNamedElsewhere(root, MODULE.test(file));
   if (MODULE.test(file)) {
     return [...names, ...classesFromOthers(root, isLess)];
   }
@@ -259,6 +287,49 @@ export function appendedClasses(source: string, file: string): string[] {
     }
   });
   return names;
+}
+
+/**
+ * The classes named in a stylesheet that `run` can't rewrite. `run` keeps them in every other one, since an `@extend` or
+ * mixin call and the class rule it names may be on either side. It may not parse, so one in a comment counts too, as does
+ * each that ends as a nested `&-info` does, whatever its parent
+ */
+export const classesInSkipped = (source: string): string[] => [
+  ...[...source.matchAll(CLASS_IN_TEXT)].map(([, name]) => name),
+  ...[...plainParent(source).matchAll(APPENDS)].flatMap(([, suffix]) =>
+    RENAMED.filter((name) => name.endsWith(suffix)),
+  ),
+];
+
+/**
+ * The classes an `@extend` in any stylesheet may name through interpolation, so their rules keep their names or Sass finds
+ * no target: each a selector such as `.btn-#{$kind}` fits, each the stylesheets name as a bare word where one is only
+ * `.#{$name}`, and each their strings name as a selector, for `#{$error}`. A name may be in another stylesheet
+ */
+export function classesExtendedByInterpolation(sources: readonly string[]): string[] {
+  const code = sources.map((source) => source.replace(NOT_A_CLASS, (text) => (/^["']/.test(text) ? text : ' ')));
+  const extended = code
+    .flatMap((source) => source.match(/@extend\s(?:#\{[^}]*\}|[^;{}])*/g) ?? [])
+    .filter((text) => text.includes('#{'));
+  if (extended.length === 0) {
+    return [];
+  }
+  const built = extended
+    .flatMap((text) => text.match(/\.(?:[\w-]|#\{[^}]*\})+/g) ?? [])
+    .filter((name) => name.includes('#{'))
+    .map((name) => name.slice(1).replace(/#\{[^}]*\}/g, '.*'));
+  return [
+    ...RENAMED.filter((name) =>
+      built.some((pattern) =>
+        /^[.*]+$/.test(pattern)
+          ? code.some((source) => new RegExp(`(?<![\\w.-])${name}(?![\\w-])`).test(source))
+          : new RegExp(`^${pattern}$`).test(name),
+      ),
+    ),
+    ...code
+      .flatMap((source) => source.match(NOT_A_CLASS) ?? [])
+      .flatMap((string) => [...string.matchAll(CLASS_IN_STRING)].map(([, name]) => name)),
+  ];
 }
 
 /** Whether a node is nested in a `:global { }` block or a `:global .a { }` rule; `:global(.a) { }` leaves it local */
@@ -298,6 +369,7 @@ function run(
       line: node.positionInside(index).line,
       ...(note && { note }),
     });
+  const rendersUnprefixed = (name: string) => Boolean(theme && THEME_UNPREFIXED[theme]?.includes(name));
   const flags = FLAGS.filter(({ keptBy }) => !(theme && keptBy.includes(theme)));
   /**
    * The classes a nested selector such as `&-list` builds or may append to, kept wherever they are named, since renaming
@@ -316,7 +388,26 @@ function run(
       throw new Error(`the parser gave no place for \`.${name}\` on line ${node.positionInside(index).line}`);
     }
     edits.push({ start: at + 1, end: at + 1, text: 'rjsf-' });
-    report('fixed', node, index);
+    report(
+      'fixed',
+      node,
+      index,
+      `where the app’s own markup uses \`${name}\` too, keep a rule for the old name beside this one`,
+    );
+  };
+  /** Reports each flag in text, whose index in `node` `at` gives */
+  const reportFlags = (text: string, node: Node, at: (index: number) => number, from = flags) => {
+    for (const { pattern, status, note, keptBy } of from) {
+      const isUnknown = keptBy.length > 0 && theme === null;
+      for (const { index } of text.matchAll(pattern)) {
+        report(
+          isUnknown ? 'possible' : status,
+          node,
+          at(index),
+          isUnknown ? `${note}, unless ${keptBy.map((owner) => `\`@rjsf/${owner}\``).join(' or ')} renders it` : note,
+        );
+      }
+    }
   };
   /**
    * Renames core's classes in text at `start` in `node`, reporting each and each flag. One in rules passed to a mixin or
@@ -324,25 +415,38 @@ function run(
    */
   const rewrite = (text: string, node: Node, start = 0, inRules = false) => {
     const masked = text.replace(NOT_A_CLASS, (skipped) => ' '.repeat(skipped.length));
-    for (const { pattern, status, note, keptBy } of flags) {
-      const isUnknown = keptBy.length > 0 && theme === null;
-      for (const { index } of masked.matchAll(pattern)) {
+    reportFlags(masked, node, (index) => start + index);
+    for (const { index, groups } of text.matchAll(CLASS_ATTRIBUTE)) {
+      const names = groups?.value?.split(/\s+/) ?? [];
+      // `*=` and `$=` still match a class v7 only prefixes, as `[class*="errors"]` does `rjsf-errors`, but not one after a
+      // space, as in `[class*=" errors"]`
+      const unmatched = /[*$]/.test(groups?.operator ?? '') ? names.slice(1) : names;
+      const reportNames = (list: string[], from: typeof flags) =>
+        reportFlags(list.map((name) => `.${name}`).join(' '), node, () => start + index, from);
+      reportNames(
+        names,
+        flags.filter(({ status }) => status === 'flagged'),
+      );
+      reportNames(
+        unmatched,
+        flags.filter(({ status }) => status !== 'flagged'),
+      );
+      const found = unmatched.find((name) => RENAMED.includes(name) && !rendersUnprefixed(name));
+      if (found) {
         report(
-          isUnknown ? 'possible' : status,
+          'possible',
           node,
           start + index,
-          isUnknown ? `${note}, unless ${keptBy.map((owner) => `\`@rjsf/${owner}\``).join(' or ')} renders it` : note,
+          `an attribute selector isn’t rewritten; v7 core renders \`${found}\` as \`rjsf-${found}\``,
         );
       }
     }
-    const named = [...text.matchAll(RENAME)].filter(
-      ({ 1: name }) => name && !(theme && THEME_UNPREFIXED[theme]?.includes(name)),
-    );
+    const named = [...text.matchAll(RENAME)].filter(({ 1: name }) => name && !rendersUnprefixed(name));
     for (const { index, 1: name, 2: interpolation } of named) {
       const keptBy = Object.keys(THEME_UNPREFIXED).filter((owner) => THEME_UNPREFIXED[owner].includes(name));
       let note;
       if (appendedTo.has(name)) {
-        note = `a nested \`&\` builds or may append to \`.${name}\`, a mixin its rule calls may append to it, or a CSS module, an \`@apply\` or rules given to a Less mixin use it, in this or another stylesheet; give it and the classes built from it the \`rjsf-\` prefix where core renders them`;
+        note = `a nested \`&\` builds or may append to \`.${name}\`, a mixin its rule calls may append to it, or a CSS module, an \`@apply\`, an interpolated \`@extend\`, rules given to a Less mixin or a stylesheet that was skipped use it, in this or another stylesheet; give it and the classes built from it the \`rjsf-\` prefix where core renders them`;
       } else if (theme === null && keptBy.length > 0) {
         note = `${keptBy.map((owner) => `\`@rjsf/${owner}\``).join(' and ')} still ${keptBy.length > 1 ? 'render' : 'renders'} \`${name}\` unprefixed; give it the \`rjsf-\` prefix where core renders it`;
       } else if (interpolation) {
@@ -389,7 +493,7 @@ function run(
   root.walk((node) => {
     // One it builds, as `.field { &-description {} }` builds `.field-description`, is core's class under its v6 name
     for (const { name, index } of builtClasses(node, isLess)) {
-      if (!(theme && THEME_UNPREFIXED[theme]?.includes(name))) {
+      if (!rendersUnprefixed(name)) {
         report(
           'possible',
           node,
@@ -399,8 +503,20 @@ function run(
       }
     }
   });
-  /** The text as written, whose comments postcss drops from the value; postcss-scss keeps a `//` one's form in `scss` */
-  const written = (raw: { raw: string; scss?: string } | undefined, value: string) => raw?.scss ?? raw?.raw ?? value;
+  /** Reports a class in a Sass or Less string, which is never renamed, since it may be no selector */
+  const reportStrings = (text: string, node: Node, start = 0) => {
+    for (const { index, 1: name } of text.matchAll(CLASS_IN_STRING)) {
+      reportFlags(`.${name}`, node, () => start + index);
+      if (RENAMED.includes(name) && !rendersUnprefixed(name)) {
+        report(
+          'possible',
+          node,
+          start + index,
+          `a string isn’t rewritten; where this one is used as a selector, v7 core renders \`.${name}\` as \`.rjsf-${name}\``,
+        );
+      }
+    }
+  };
   root.walk((node) => {
     if (node.type === 'rule') {
       rewrite(written(node.raws.selector, node.selector), node);
@@ -411,8 +527,14 @@ function run(
       if (isExtend) {
         rewrite(node.prop, node);
       }
+      const value = written(node.raws.value, node.value);
+      // postcss moves the `*` or `_` of an old IE hack, as in `*width`, from the property to `raws.before`
+      const hack = /[*_]$/.test(node.raws.before ?? '') ? 1 : 0;
+      const start = hack + node.prop.length + (node.raws.between?.length ?? 0);
       if (isExtend || (isLess && LESS_LOOKUP.test(node.value))) {
-        rewrite(written(node.raws.value, node.value), node, node.prop.length + (node.raws.between?.length ?? 0));
+        rewrite(value, node, start);
+      } else if (node.prop.startsWith('$')) {
+        reportStrings(value, node, start);
       }
     } else if (node.type === 'atrule') {
       const identifier = 'mixin' in node && node.mixin ? identifierOf(node) : '@';
@@ -433,13 +555,25 @@ function run(
         }
       } else if ('function' in node && HAS_RULES.test(node.params)) {
         rewrite(node.params, node, start, true);
-      } else if ('variable' in node && 'value' in node && typeof node.value === 'string') {
-        if (LESS_LOOKUP.test(node.value)) {
-          rewrite(node.value, node, start);
+      } else if (isLess && LESS_LOOKUP.test(atRuleText(node))) {
+        // A variable set from a lookup or a mixin call, or a lookup in another at-rule, as in `@media (width: .errors[@w])`
+        rewrite(atRuleText(node), node);
+      } else if ('variable' in node || (isLess && node.name.includes(':'))) {
+        reportStrings(atRuleText(node), node);
+      } else if (node.name === 'utility') {
+        // Tailwind 4's `@utility btn-add {}` styles `.btn-add`
+        const name = node.params.trim();
+        if (RENAMED.includes(name) && !rendersUnprefixed(name)) {
+          report(
+            'possible',
+            node,
+            0,
+            `v7 core renders \`${name}\` as \`rjsf-${name}\`; rename this utility to match it`,
+          );
         }
-      } else if (isLess && LESS_LOOKUP.test(node.params)) {
-        // A lookup in another at-rule, as in `@media (min-width: .errors[@w])`
-        rewrite(params, node, start);
+      } else if (parser === parseScss && !SASS_MESSAGES.includes(node.name)) {
+        // A string in `@each $s in '.errors', '.required'`, a mixin's arguments or `@return` may be a selector as well
+        reportStrings(params, node, start);
       }
     }
   });
