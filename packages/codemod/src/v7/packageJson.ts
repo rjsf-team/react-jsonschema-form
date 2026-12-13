@@ -11,11 +11,14 @@ import { parse } from './parse.ts';
 
 const require = createRequire(import.meta.url);
 
+/** This codemod's own version, which is the v7 release it upgrades to */
+export const VERSION = (require('../../package.json') as { version: string }).version;
+
 /**
  * What a range that allows no v7 is raised to: this codemod's own version, from `src/` and `lib/` alike, so a run during
  * v7's prereleases writes a range they satisfy
  */
-export const RAISED_TO = `^${(require('../../package.json') as { version: string }).version}`;
+export const RAISED_TO = `^${VERSION}`;
 
 /** The files `package-json` reads, which the other transforms don't */
 export const PROJECT_FILE = /^(?:package\.json|pnpm-workspace\.yaml|\.nvmrc|\.node-version|.+\.html?)$/;

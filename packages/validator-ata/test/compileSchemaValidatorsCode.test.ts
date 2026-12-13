@@ -1110,9 +1110,7 @@ describe('compileSchemaValidatorsCode', () => {
     });
   });
 
-  test('does not fill in defaults, unlike the runtime validator', () => {
-    // Documented difference: a missing required field with a default is rejected here,
-    // where the runtime validator fills it in first and accepts.
+  test('does not fill in defaults', () => {
     const defaultsSchema: RJSFSchema = {
       $id: 'defaults',
       type: 'object',
@@ -1122,6 +1120,17 @@ describe('compileSchemaValidatorsCode', () => {
     const fns = loadModule(compileSchemaValidatorsCode(defaultsSchema));
     expect(fns.defaults({})).toBe(false);
     expect(fns.defaults({ a: 'hi' })).toBe(true);
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const code = compileSchemaValidatorsCode(defaultsSchema, { ataOptionsOverrides: { useDefaults: true } });
+      expect(warn.mock.calls[0][0]).toMatch(/ataOptionsOverrides\.useDefaults cannot be carried .* and is ignored/);
+      const data = {};
+      expect(loadModule(code).defaults(data)).toBe(false);
+      expect(data).toEqual({});
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test('reports per-field errors for schema-valued additionalProperties', () => {
