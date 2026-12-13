@@ -32,6 +32,22 @@ describe('mui ArrayFieldItemTemplate', () => {
     expect(toolbar).toHaveStyle({ marginTop: '16px' });
   });
 
+  test('keeps an open item toolbar on its item row in a form narrower than the window', () => {
+    const { container } = render(
+      <Form
+        schema={schema}
+        uiSchema={{ 'ui:options': { showCollapseButton: true, itemLabel: 'name' } }}
+        initialFormData={[{ name: 'Home', street: 'Main' }]}
+        validator={validator}
+      />,
+    );
+
+    const row = container.querySelector('summary')?.closest('.MuiGrid-container');
+    const toolbar = screen.getByRole('button', { name: 'Remove Home' }).parentElement;
+    expect(row).toHaveStyle({ flexWrap: 'nowrap' });
+    expect(toolbar).toHaveStyle({ flexShrink: '0' });
+  });
+
   test('keeps an item without a disclosure centred on its fields', () => {
     render(<Form schema={schema} initialFormData={[{ name: 'Home', street: 'Main' }]} validator={validator} />);
 

@@ -72,7 +72,10 @@ export default function ArrayFieldItemTemplate<
     <Grid
       container
       {...arrayItemGridContainer}
-      sx={computeSxProps<GridProps>({ alignItems: hasDisclosure ? 'flex-start' : 'center' }, arrayItemGridContainer)}
+      sx={computeSxProps<GridProps>(
+        hasDisclosure ? { alignItems: 'flex-start', flexWrap: 'nowrap' } : { alignItems: 'center' },
+        arrayItemGridContainer,
+      )}
     >
       <Grid
         size={{ xs: 8, sm: 9, md: 10, lg: 11, xl: 11.25 }}
@@ -91,7 +94,7 @@ export default function ArrayFieldItemTemplate<
         <Grid
           {...arrayItemToolbarGrid}
           sx={computeSxProps<GridProps>(
-            { mt: hasDisclosure ? contentPadding : labelledFieldOffset },
+            hasDisclosure ? { mt: contentPadding, flexShrink: 0 } : { mt: labelledFieldOffset },
             arrayItemToolbarGrid,
           )}
         >
