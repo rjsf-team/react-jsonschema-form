@@ -4975,10 +4975,10 @@ function mergesKeyedOption<S extends StrictRJSFSchema, F extends FormContextType
 ): boolean {
   return checked.some(
     (condition) =>
-      condition.property !== undefined &&
+      condition.entry !== undefined &&
       condition.satisfied === true &&
-      getByPath(givenConst, condition.property) !== undefined &&
-      chains.some((chain) => chain.get(PROPERTIES_KEY)?.drops === condition.property) &&
+      getByPath(givenConst, condition.entry) !== undefined &&
+      chains.some((chain) => chain.get(PROPERTIES_KEY)?.drops === condition.entry) &&
       checkCondition<S, F>(context, graph, condition, givenConst) === true,
   );
 }

@@ -625,6 +625,43 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
                 expect(value).toHaveProperty(['p', 'k'], 'c');
               }
             });
+            describe.each<[string, RJSFSchema]>([
+              ['a $ref', { $ref: '#/definitions/X' }],
+              ['an allOf holding a $ref', { allOf: [{ $ref: '#/definitions/X' }] }],
+              ['a $ref beside a type', { type: 'string', $ref: '#/definitions/X' }],
+            ])('an option declaring the key through %s', (_spelling, t) => {
+              const withDefinitions = (schema: RJSFSchema): RJSFSchema => ({
+                ...schema,
+                definitions: { X: { const: 'x' } },
+              });
+              const declaredThrough: RJSFSchema = {
+                ...keyed,
+                dependencies: {
+                  t: {
+                    oneOf: [
+                      { properties: { t, k: { const: 'b' } } },
+                      { properties: { t: { const: 'y' }, k: { const: 'c' } } },
+                    ],
+                  },
+                },
+              };
+              it("takes the const's value over the picked option's own const, on every pass", () => {
+                const pConst = { t: 'x', k: 'a' };
+                expect(passes(withDefinitions(placed(pConst, declaredThrough)))).toStrictEqual([
+                  { p: pConst },
+                  { p: pConst },
+                ]);
+              });
+              it('keeps the own const of the option data holding another value at the key picks, on every pass', () => {
+                const schema = withDefinitions(placed({ t: 'x', k: 'a' }, declaredThrough));
+                const formData = { p: { t: 'y' } };
+                for (const initialDefaultsGenerated of [false, true]) {
+                  expect(
+                    getDefaultFormState({ validator: testValidator }, { schema, formData, initialDefaultsGenerated }),
+                  ).toHaveProperty(['p', 'k'], 'c');
+                }
+              });
+            });
             it("takes the const's value over a property's own const beside the picked option, on every pass", () => {
               const pConst = { t: 'x', k: 'a' };
               const own: RJSFSchema = {
