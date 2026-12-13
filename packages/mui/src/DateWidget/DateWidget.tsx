@@ -13,7 +13,7 @@ import {
   templateMarksRequired,
   toInputValue,
   TranslatableString,
-  widgetDrawsLabel,
+  widgetDrawsLabelText,
 } from '@rjsf/utils';
 import type { FormContextType, RJSFSchema, StrictRJSFSchema, WidgetProps } from '@rjsf/utils';
 
@@ -97,7 +97,7 @@ function DatePickerWidget<
   const [validationError, setValidationError] = useState<DateValidationError>(null);
   const outOfRange = validationError === 'minDate' || validationError === 'maxDate';
   const controlAttributes = getControlAttributes<T, S, F>(props);
-  const hideLabel = !widgetDrawsLabel<T, S, F>(props);
+  const hideLabel = !widgetDrawsLabelText<T, S, F>(props);
   const { translateString } = props.registry;
   // Use the picker's range result so feedback follows its effective limits
   let rangeMessage: string | undefined;
@@ -135,7 +135,7 @@ function DatePickerWidget<
           value={pickerValue}
           onChange={handleChange}
           onError={setValidationError}
-          label={labelValue(label || undefined, hideLabel, undefined)}
+          label={labelValue(label, hideLabel, undefined)}
           disabled={disabled}
           readOnly={readonly}
           autoFocus={autofocus}
@@ -157,6 +157,8 @@ function DatePickerWidget<
             textField: getPickerTextFieldProps(options, {
               // Core focuses a descendant of the widget id; MUI keeps its hidden input's label target separate
               id: partId(id, 'picker-input'),
+              // `undefined` rather than `false`, which would override a theme's own default
+              hiddenLabel: hideLabel || undefined,
               required: templateMarksRequired<T, S, F>(props),
               error: hasWidgetErrors<T, S, F>(props) || outOfRange || undefined,
               helperText: rangeMessage,

@@ -6,6 +6,7 @@ import isConstantSelect from './isConstantSelect.ts';
 import isObject from './isObject.ts';
 import optionsList from './optionsList.ts';
 import { getByPath } from './pathUtils.ts';
+import { isHandedOut } from './schema/graph/handedOut.ts';
 import type {
   EnumOptionsType,
   FormContextType,
@@ -86,12 +87,15 @@ export default function getListedOptions<
     }
     return inner;
   };
+  // Whether an option's `const` may be an ajv `$data` reference, so a long list of plain constants isn't read per value
+  const namesData = (each: unknown) => isObject(each) && isObject(each.const) && '$data' in each.const;
   // A list that isn't all constants is valued by its selector, which is no value the field takes, so it lists nothing
   const constantOptions = (schema: S) =>
     isConstantSelect<S>(schema, true) ? optionsList<T, S, F>(schema, uiSchema) : undefined;
   // A schema with a `not` of its own keeps it in `base`, so one whose empty field resolves to none skips the walk a
-  // `$ref` costs
-  const writtenOwn = base.not === undefined ? undefined : alone(written);
+  // `$ref` costs. One `retrieveSchema()` handed out, such as an array item's, is resolved for the value it was retrieved
+  // with, and a copy without its `not` would keep to that value's branch, so its `not` is read joined with a branch's
+  const writtenOwn = base.not === undefined || isHandedOut(written) ? undefined : alone(written);
   // `retrieveSchema()` joins two valid `not`s as an `anyOf`, which `names()` reads below. Separately, a `false`
   // branch resolves to the empty `not`; the schema's own `not` is read apart, so `written` is resolved without it
   const ownNot: unknown = isObject(writtenOwn) ? writtenOwn.not : undefined;
@@ -132,7 +136,7 @@ export default function getListedOptions<
         // `optionsList()` leaves out an option whose `const` is an ajv `$data` reference, so they are read as written
         const key = Array.isArray(only.enum) ? undefined : getXxxOfKey<S>(only);
         const asWritten: unknown[] = key ? (only[key] as unknown[]) : [];
-        return values ? [{ values: new Set(values), schemas: asWritten.filter(isObject) as S[] }] : [];
+        return values ? [{ values: new Set(values), schemas: asWritten.filter(namesData) as S[] }] : [];
       });
       valuesListed.set(resolved, lists);
     }
