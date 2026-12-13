@@ -11498,7 +11498,8 @@ Core's marker classes now carry the `rjsf-` prefix, field state is a `data-inval
 
 #### Detect
 
-- Selectors in your CSS or tests for `has-error`, `field-description`, `error-detail`, `errors`, `required`, `unsupported-field`, `field-radio-group`, `checkboxes`, `file-info`, `range-view`, `btn-now`, `btn-clear`, `btn-add`, `glyphicon`, or a `legend` heading a layout grid.
+- Selectors in your CSS or tests for `has-error`, `has-danger`, `field-description`, `error-detail`, `errors`, `required`, `unsupported-field`, `field-radio-group`, `checkboxes`, `file-info`, `range-view`, `btn-now`, `btn-clear`, `btn-add`, `array-item-list`, `array-item-toolbox`, `field-range-wrapper`, `file-download`, `file-preview`, `rating-widget`, `glyphicon`, or a `legend` heading a layout grid.
+- Selectors for `checkbox`, `checkbox-inline`, `radio` or `radio-inline` aimed at core's checkboxes and radios. Rules for Bootstrap's or daisyUI's own classes of those names stay.
 - Snapshot tests of forms rendered by `@rjsf/core`, or by a theme's components that fall back to core.
 - CSS giving the `<form>` a `className` to keep `.rjsf` rules off it.
 
@@ -11506,7 +11507,7 @@ Core's marker classes now carry the `rjsf-` prefix, field state is a `data-inval
 
 Every marker class core renders carries the `rjsf-` prefix. Rename the unprefixed ones in your selectors:
 
-```diff
+```diff codemod
 -.field-description,
 -.error-detail {
 +.rjsf-field-description,
