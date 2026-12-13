@@ -635,6 +635,90 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           };
           expect(passes(schema)).toStrictEqual([{ p: { k: 'b' } }, { p: { k: 'b' } }]);
         });
+        describe("an object's const over a property's own const under constAsDefaults: 'always' (#6154)", () => {
+          const always = { constAsDefaults: 'always' as const };
+          const uiPasses = (schema: RJSFSchema, uiSchema: UiSchema, behavior?: DefaultFormStateBehavior) => {
+            const context = { validator: testValidator, defaultFormStateBehavior: behavior };
+            const first = getDefaultFormState(context, { schema, uiSchema });
+            const next = getDefaultFormState(context, {
+              schema,
+              uiSchema,
+              formData: first,
+              initialDefaultsGenerated: true,
+            });
+            return [first, next];
+          };
+          const nested: RJSFSchema = {
+            type: 'object',
+            required: ['p'],
+            properties: { p: { type: 'object', properties: { k: { const: 'b' } }, const: { k: 'a' } } },
+          };
+          const root: RJSFSchema = {
+            type: 'object',
+            const: { k: 'a' },
+            properties: { k: { type: 'string', const: 'b' } },
+          };
+          it("takes the object's const on every pass for a nested object", () => {
+            expect(passes(nested, always)).toStrictEqual([{ p: { k: 'a' } }, { p: { k: 'a' } }]);
+          });
+          it("takes the object's const on every pass for the root", () => {
+            expect(passes(root, always)).toStrictEqual([{ k: 'a' }, { k: 'a' }]);
+          });
+          it("still takes the property's own const on every pass with the flag unset (#4381)", () => {
+            expect(passes(root)).toStrictEqual([{ k: 'b' }, { k: 'b' }]);
+          });
+          it("takes the object's const over data neither const names on every pass", () => {
+            const context = { validator: testValidator, defaultFormStateBehavior: always };
+            expect(
+              [false, true].map((initialDefaultsGenerated) =>
+                getDefaultFormState(context, { schema: nested, formData: { p: { k: 'z' } }, initialDefaultsGenerated }),
+              ),
+            ).toStrictEqual([{ p: { k: 'a' } }, { p: { k: 'a' } }]);
+          });
+          it("takes the object's const over a ui:initialValue on the property on every pass", () => {
+            const uiSchema = { p: { k: { 'ui:initialValue': 'z' } } };
+            expect(uiPasses(nested, uiSchema, always)).toStrictEqual([{ p: { k: 'a' } }, { p: { k: 'a' } }]);
+          });
+          const withOptions: RJSFSchema = {
+            type: 'object',
+            properties: { k: { type: 'string' } },
+            anyOf: [
+              { properties: { k: { const: 'b' }, q: { default: 'Q' } } },
+              { properties: { r: { default: 'R' } } },
+            ],
+          };
+          describe.each<[string, RJSFSchema]>([
+            [
+              'its own const',
+              {
+                type: 'object',
+                required: ['p'],
+                properties: { s: { type: 'string' }, p: { ...withOptions, const: { k: 'a' } } },
+              },
+            ],
+            [
+              "the root's const",
+              { type: 'object', const: { p: { k: 'a' } }, properties: { s: { type: 'string' }, p: withOptions } },
+            ],
+          ])('with a ui:initialValue on a field with options under %s', (_whose, schema) => {
+            it.each<[string, Record<string, unknown>]>([
+              ['naming another value', { k: 'z' }],
+              ['empty', {}],
+            ])(
+              "takes the const's value over the shown option's own const on every pass, the ui:initialValue %s",
+              (_iv, iv) => {
+                const uiSchema = { p: { 'ui:initialValue': iv } };
+                expect(uiPasses(schema, uiSchema, always)).toStrictEqual([{ p: { k: 'a' } }, { p: { k: 'a' } }]);
+              },
+            );
+            it("still lets the shown option's own const win over the ui:initialValue with the flag unset", () => {
+              const uiSchema = { p: { 'ui:initialValue': { k: 'z' } } };
+              const [first, next] = uiPasses(schema, uiSchema);
+              expect(first).toStrictEqual(next);
+              expect(first).toHaveProperty(['p', 'k'], 'b');
+            });
+          });
+        });
         it("takes the object's const over its own property's once it has options, as its properties render in the option", () => {
           const schema: RJSFSchema = {
             type: 'object',
