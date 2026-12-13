@@ -72,15 +72,15 @@ export default function ArrayFieldItemTemplate<
     <Grid
       container
       {...arrayItemGridContainer}
-      sx={computeSxProps<GridProps>(
-        hasDisclosure ? { alignItems: 'flex-start', flexWrap: 'nowrap' } : { alignItems: 'center' },
-        arrayItemGridContainer,
-      )}
+      sx={computeSxProps<GridProps>({ alignItems: hasDisclosure ? 'flex-start' : 'center' }, arrayItemGridContainer)}
     >
       <Grid
-        size={{ xs: 8, sm: 9, md: 10, lg: 11, xl: 11.25 }}
+        size={hasDisclosure ? 'grow' : { xs: 8, sm: 9, md: 10, lg: 11, xl: 11.25 }}
         {...arrayItemGridItem}
-        sx={computeSxProps({ overflow: 'auto' }, arrayItemGridItem)}
+        sx={computeSxProps(
+          hasDisclosure ? { overflow: 'auto', minWidth: 'min(100%, 200px)' } : { overflow: 'auto' },
+          arrayItemGridItem,
+        )}
       >
         <Box {...arrayItemOuterBox} sx={computeSxProps<BoxProps>({ mb: 2 }, arrayItemOuterBox)}>
           <Paper elevation={2} {...arrayItemPaper}>

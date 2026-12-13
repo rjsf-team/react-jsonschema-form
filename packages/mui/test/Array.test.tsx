@@ -32,7 +32,7 @@ describe('mui ArrayFieldItemTemplate', () => {
     expect(toolbar).toHaveStyle({ marginTop: '16px' });
   });
 
-  test('keeps an open item toolbar on its item row in a form narrower than the window', () => {
+  test('lets an open item toolbar wrap below its item only once the item would get narrower than 200px', () => {
     const { container } = render(
       <Form
         schema={schema}
@@ -43,8 +43,11 @@ describe('mui ArrayFieldItemTemplate', () => {
     );
 
     const row = container.querySelector('summary')?.closest('.MuiGrid-container');
+    const item = row?.firstElementChild;
     const toolbar = screen.getByRole('button', { name: 'Remove Home' }).parentElement;
-    expect(row).toHaveStyle({ flexWrap: 'nowrap' });
+    // The breakpoints follow the window, not the form, so the item takes what the toolbar leaves instead
+    expect(row).toHaveStyle({ flexWrap: 'wrap' });
+    expect(item).toHaveStyle({ flexGrow: '1', minWidth: 'min(100%, 200px)' });
     expect(toolbar).toHaveStyle({ flexShrink: '0' });
   });
 
