@@ -62,13 +62,14 @@ codemod rewrites files in place. Read the whole report, field by field:
 | `errors`       | Files the codemod couldn't read, parse or write, and left as they were. `transforms` lists the ones that missed the file, and the error goes once later runs have made up for them. Fix a parse error if it is the app's own, and work through those files by hand with the guide.                                                                                                                                                                                                                                                                                                                                                                              |
 
 Keep a list of each entry the report names and whether it is done. The `flagged` and `possible` entries are the first
-work; the guide finds the rest. Where `themes` and `formHints` both call for a second run, pass `--theme` and `--form`
-in the same one. A run keeps the report's `fixed` entries, and replaces the `flagged` and `possible` ones of each file it
-reads, so pass `--theme` again for files an earlier run gave one, or their findings are replaced by those of a run that
-knew less. Those of a file moved or deleted go once a run reads the directory it was in, or the nearest one left above
-it, so after moving files, run the codemod over the place they moved to as well. After restoring a file to its v6 code,
-pick another `<report file>` for the runs from then on and keep the old report until the summary, or each of the file's
-fixes is listed twice. Update the list from the report after each run.
+work; the guide finds the rest. Leave those about the app's own fields, widgets, templates and themes to step 8, which
+settles all of a component's entries at once. Where `themes` and `formHints` both call for a second run, pass `--theme`
+and `--form` in the same one. A run keeps the report's `fixed` entries, and replaces the `flagged` and `possible` ones
+of each file it reads, so pass `--theme` again for files an earlier run gave one, or their findings are replaced by
+those of a run that knew less. Those of a file moved or deleted go once a run reads the directory it was in, or the
+nearest one left above it, so after moving files, run the codemod over the place they moved to as well. After restoring
+a file to its v6 code, pick another `<report file>` for the runs from then on and keep the old report until the summary,
+or each of the file's fixes is listed twice. Update the list from the report after each run.
 
 Don't repeat the first run's `--css` in a later one. `--theme` also decides which classes are renamed, so with it pass
 `--css` only the stylesheets for that theme's forms, or the run renames classes another theme still renders. Work
@@ -118,11 +119,17 @@ Follow `references/runtime-warnings.md`. It turns on v7's migration warnings in 
 
 ## 8. Every other entry
 
-- Entries tagged with `schema` values: follow `references/schema-audit.md`, which finds the ones the app's schemas
-  meet and reports them. Each one whose `affects` lists `code` also joins the entries below, since its _Detect_ may
-  name code no schema shows.
-- Every other entry: for each one, search for what its _Detect_ names, apply its _Change_ where you find it, and check
-  its _Verify_. An entry whose _Detect_ finds nothing is done.
+- Where the app has a field, widget, template or theme of its own, the entries whose `uses` lists `custom-fields`,
+  `custom-widgets`, `custom-templates` or `custom-theme`: follow `references/custom-components.md`, which works by
+  component and checks that each label, description and error is drawn once. Do these first, whatever their `schema`
+  values.
+- Entries tagged with `schema` values: follow `references/schema-audit.md`, which finds the ones the app's schemas meet
+  and reports them. Each one whose `affects` lists `code` and that isn't done yet also joins the entries below, since its
+  _Detect_ may name code no schema shows.
+- Every other entry, each one that no component took, and each one a component took whose `uses` lists another value too,
+  such as `markup` or `ui-schema`, for the CSS, tests and other code outside the component: search for what its _Detect_
+  names, apply its _Change_ where you find it, and check its _Verify_. An entry whose _Detect_ finds nothing is done.
+  Where a _Change_ edits the app's schemas or data, report that edit and make it only if the user asks.
 
 Run the typecheck, the tests and the build once at the end.
 
