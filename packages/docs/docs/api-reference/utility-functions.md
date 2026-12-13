@@ -2365,6 +2365,19 @@ Checks to see if the `uiSchema` names a `widget` and that the widget is not `hid
 
 - boolean: True if the `uiSchema` describes a custom widget, false otherwise
 
+### isDecidedByData\<S extends StrictRJSFSchema = RJSFSchema>()
+
+Returns whether `retrieveSchema()` read the data to resolve `retrieved`: to check an `if`, wherever it is written, or to apply `dependencies`.
+Where it read none, it resolves the schema alike for any data, but for its `properties`: the extra keys of the data are added to them, and one a `patternProperties` matches is resolved for the data it holds.
+
+#### Parameters
+
+- retrieved: S - A schema `retrieveSchema()` returned
+
+#### Returns
+
+- boolean: Whether the data decided it, or true for any other schema, of which nothing is known
+
 ### isEnumOptionsGroup\<S extends StrictRJSFSchema = RJSFSchema>()
 
 A type guard that determines whether an element of the list returned by `groupEnumOptions()` is a group of options rather than a standalone option.

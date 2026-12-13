@@ -1550,6 +1550,21 @@ describe('StringField', () => {
           );
           expect(new Set(offered())).toEqual(new Set(['A', 'S', 'X']));
         });
+        it('reads a long list once where each object has an extra key of its own', () => {
+          const longList = (k: string) => Array.from({ length: 300 }, (_, i) => ({ k, [`x${i}`]: i }));
+          // Each object's keys resolve to a schema of their own, and reading the list for each outlasts the test's timeout
+          formOf(
+            {
+              type: 'object',
+              additionalProperties: true,
+              if: isK('a'),
+              then: { enum: longList('a') },
+              else: { enum: longList('x') },
+            },
+            { k: 'a', x1: 1 },
+          );
+          expect(offered()).toHaveLength(600);
+        });
         it('offers no value the options of its own leave out', () => {
           formOf({ type: 'object', ...listing('a', 'x'), allOf: [condition] }, { k: 'x' });
           expect(offered()).toEqual(['A', 'X']);

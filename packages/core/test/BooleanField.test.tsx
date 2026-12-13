@@ -84,6 +84,30 @@ describe('BooleanField', () => {
         expect(radioTexts(node)).toEqual(['On', 'Off', 'Unset']);
       },
     );
+    it.each<[string, RJSFSchema]>([
+      ['both branches list', { then: { enum: [false, true] }, else: { enum: [false, true], title: 'Other' } }],
+      ['one branch lists', { then: { enum: [false, true] } }],
+    ])('labels each value by its place in the enum of every value %s', (_, branchesListing) => {
+      for (const value of [true, false]) {
+        const { node, unmount } = createFormComponent({
+          schema: { type: 'boolean', if: { const: true }, ...branchesListing },
+          uiSchema: { 'ui:widget': 'radio', 'ui:enumNames': ['Off', 'On'] },
+          formData: value,
+        });
+        expect(new Set(radioTexts(node))).toEqual(new Set(['Off', 'On']));
+        expect(node.querySelector('input:checked')?.closest('label')).toHaveTextContent(value ? 'On' : 'Off');
+        unmount();
+      }
+    });
+    it.each([true, false])('labels a nullable field by the enum of a branch listing no null holding %s', (value) => {
+      const { node } = createFormComponent({
+        schema: { type: ['boolean', 'null'], if: { const: true }, then: { enum: [false, true] } },
+        uiSchema: { 'ui:widget': 'radio', 'ui:enumNames': ['Off', 'On'] },
+        formData: value,
+      });
+      expect(new Set(radioTexts(node))).toEqual(new Set(['Off', 'On']));
+      expect(node.querySelector('input:checked')?.closest('label')).toHaveTextContent(value ? 'On' : 'Off');
+    });
     it.each([true, false])('labels each value by its own ui:enumNames entry while it holds %s', (value) => {
       const { node } = createFormComponent({
         schema: { type: 'boolean', if: { const: true }, else: { enum: [false] } },

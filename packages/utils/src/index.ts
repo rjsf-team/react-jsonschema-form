@@ -136,6 +136,7 @@ import isConstant from './isConstant.ts';
 import isConstantOptionList from './isConstantOptionList.ts';
 import isConstantSelect from './isConstantSelect.ts';
 import isCustomWidget from './isCustomWidget.ts';
+import isDecidedByData from './isDecidedByData.ts';
 import isEnumOptionsGroup from './isEnumOptionsGroup.ts';
 import isFixedItems from './isFixedItems.ts';
 import isFormDataAvailable from './isFormDataAvailable.ts';
@@ -507,6 +508,7 @@ export {
   isConstantOptionList,
   isConstantSelect,
   isCustomWidget,
+  isDecidedByData,
   isEnumOptionsGroup,
   isFormDataAvailable,
   isLabelledByTemplate,

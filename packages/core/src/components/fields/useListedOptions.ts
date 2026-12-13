@@ -1,5 +1,12 @@
 import { use, useMemo } from 'react';
-import { deepEquals, getConditionBranches, getListedOptions, isConstantSelect, optionsList } from '@rjsf/utils';
+import {
+  deepEquals,
+  getConditionBranches,
+  getListedOptions,
+  isConstantSelect,
+  isDecidedByData,
+  optionsList,
+} from '@rjsf/utils';
 import type { EnumOptionsType, FieldProps, FormContextType, Registry, StrictRJSFSchema, UiSchema } from '@rjsf/utils';
 
 import { booleanListsConstantOptions, orderedOptionsUiSchema, useKeptOptions } from './fieldWidgetUtils.ts';
@@ -38,7 +45,16 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
     const retrieveFor = (value?: unknown) => {
       let retrieved = retrievedFor.get(value);
       if (!retrieved) {
-        retrieved = schemaUtils.retrieveSchema(option ? (option.forValue(value) as S) : writtenSchema, value as T);
+        const own = schemaUtils.retrieveSchema(option ? (option.forValue(value) as S) : writtenSchema, value as T);
+        // An object's extra keys are added to its `properties`, which hold no option, so one schema stands for the
+        // objects that differ only in those, whose options are then read once
+        const withoutKeys = { ...own, properties: undefined };
+        retrieved =
+          (typeof value === 'object' &&
+            [...new Set(retrievedFor.values())].find((each) =>
+              deepEquals({ ...each, properties: undefined }, withoutKeys),
+            )) ||
+          own;
         retrievedFor.set(value, retrieved);
       }
       return retrieved;
@@ -51,6 +67,11 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
     const lists = (each: S) => isConstantSelect<S>(each, true);
     // With no data a field whose values are listed takes neither branch, so every option is read
     const base = retrieveFor();
+    // Each value of an object with extra keys is resolved to a schema of its own, which is slow for a long list. An
+    // option met with its parent's keywords is a merged copy, which doesn't say whether data decided either
+    if (!option && !isDecidedByData<S>(base)) {
+      return undefined;
+    }
     const baseLists = lists(base);
     const valuesOf = (each: S): unknown[] => {
       const options = booleanOptions
@@ -98,15 +119,25 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
     ) {
       return undefined;
     }
+    const everyBranch = [...new Set([...resolved, base])];
+    // A list of `ui:enumNames` labels by position the `enum` holding every value a branch lists, or where each holds only
+    // part of them, the values themselves
+    const namedBy = (each: S) => {
+      const holdsAll = ({ enum: list }: S) =>
+        Array.isArray(list) && everyBranch.flatMap(valuesOf).every((value) => (list as unknown[]).includes(value));
+      return ownLists ? base : ([each, ...everyBranch].find(holdsAll) ?? ({ enum: values } as S));
+    };
     const listed = new Map<S, NonNullable<ReturnType<typeof getListedOptions<T, S, F>>>>();
     const listedBy = (each: S) => {
       let options = listed.get(each);
       if (!options) {
         // The `uiSchema` handed down has its entries ordered against the options of the value's branch
         const eachUiSchema = orderedOptionsUiSchema<T, S, F>(ownSchema, writtenUiSchema, each, registry);
-        // A branch's `enum` holds part of the values a list of `ui:enumNames` labels by position
-        const named = ownLists ? base : ({ enum: values } as S);
-        const labelled = booleanOptions?.(booleanListsConstantOptions<S>(each) ? each : named, eachUiSchema, registry);
+        const labelled = booleanOptions?.(
+          booleanListsConstantOptions<S>(each) ? each : namedBy(each),
+          eachUiSchema,
+          registry,
+        );
         options = (
           getListedOptions<T, S, F>(
             ownSchema,
@@ -124,7 +155,6 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
     };
     const offered = ownLists ? [...listedBy(base)] : [];
     const own = offered.length;
-    const everyBranch = [...new Set([...resolved, base])];
     values.forEach((value, index) => {
       const isValue = ({ option: each }: (typeof offered)[number]) => deepEquals(each.value, value);
       // The values `base` lists come first and are offered already, or left out by `ui:enumOrder`, so a long list isn't
