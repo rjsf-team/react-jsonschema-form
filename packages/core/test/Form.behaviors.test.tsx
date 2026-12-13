@@ -2198,6 +2198,33 @@ describe('omitExtraData on submit', () => {
         { kind: 'b', x: 'abc', y: 'q' },
         '#root_y',
       ],
+      [
+        'a list shown on an array above',
+        {
+          type: 'object',
+          properties: {
+            p: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  o: {
+                    type: 'object',
+                    properties: { a: { type: 'string' } },
+                    oneOf: [{ ...closed, required: ['a'] }, {}],
+                  },
+                },
+              },
+              oneOf: [
+                { title: 'A', items: { properties: { o: { required: ['z'] } }, not: { required: ['y'] } } },
+                { title: 'B', items: { properties: { y: { type: 'string' } }, required: ['y'] } },
+              ],
+            },
+          },
+        },
+        { p: [{ o: { a: 'x', z: 'zz' }, y: 'q' }] },
+        '#root_p_0_y',
+      ],
     ])('for %s', async (_, schema, initialFormData, cleared) => {
       const { node, onSubmit, onError } = createFormComponent({
         schema,

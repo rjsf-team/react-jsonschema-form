@@ -175,11 +175,13 @@ interface ShownList<S extends StrictRJSFSchema> {
   readonly index: number;
 }
 
-/** An object the walk of `omitExtraData()` reached at the place `path`, which every field there keeps part of */
+/** An object or a list the walk of `omitExtraData()` reached at the place `path`, which every field there keeps part
+ * of
+ */
 interface PlaceCheck<S extends StrictRJSFSchema> {
   readonly path: FieldPathList;
-  readonly data: GenericObjectType;
-  /** The fields of the object at the place, which are no option or entry beside a field of it */
+  readonly data: GenericObjectType | readonly unknown[];
+  /** The fields of the object at the place, which are no option or entry beside a field of it; none for a list */
   readonly fields: S[];
   /** The option lists shown at the place */
   readonly shown: ShownList<S>[];
@@ -192,7 +194,8 @@ type Matcher = (value: unknown) => boolean;
  * object applies whatever the data
  */
 interface Restorable<S extends StrictRJSFSchema> {
-  readonly check: PlaceCheck<S>;
+  readonly data: GenericObjectType;
+  readonly shown: readonly ShownList<S>[];
   readonly lists: readonly (readonly Matcher[])[];
 }
 
@@ -478,9 +481,10 @@ export default function omitExtraData<
     }
     const shownIndex = shown ? shown.index : -1;
     const shownOption: unknown = written?.[shownIndex];
-    if (isObject(data)) {
+    // The list shown on a list is recorded too, so no key put back below makes the list match an option not shown
+    if (isObject(data) || Array.isArray(data)) {
       const check = checkAt(place, data);
-      if (!above) {
+      if (!above && isObject(data)) {
         check.fields.push(field);
       }
       if (written && shownIndex >= 0 && !above?.entry) {
@@ -964,7 +968,7 @@ export default function omitExtraData<
   const checks = new Map<string, PlaceCheck<S>>();
 
   /** Returns the record of the place `place`, which holds `data` */
-  function checkAt(place: Place, data: GenericObjectType): PlaceCheck<S> {
+  function checkAt(place: Place, data: GenericObjectType | readonly unknown[]): PlaceCheck<S> {
     const path = pathOf(place);
     const key = JSON.stringify(path);
     let check = checks.get(key);
@@ -1004,10 +1008,7 @@ export default function omitExtraData<
    * shows to a field holding no pick, so a key neither needs is still dropped; where no key does that alone, every
    * dropped key is, if that meets them
    */
-  function keptMeetingOneOf(
-    { check: { data, shown }, lists }: Restorable<S>,
-    kept: GenericObjectType,
-  ): GenericObjectType {
+  function keptMeetingOneOf({ data, shown, lists }: Restorable<S>, kept: GenericObjectType): GenericObjectType {
     const dropped = droppedKeys(data, kept);
     // How far `value` is from matching exactly one option of each list
     const missBy = (value: unknown) =>
@@ -1057,17 +1058,17 @@ export default function omitExtraData<
   // The places whose object lost a key it holds while applying a `oneOf` whatever the data
   const trie: PathTrie<Restorable<S>> = { below: new Map() };
   let anyRestorable = false;
-  for (const check of checks.values()) {
-    const kept = valueAt(omitted, check.path);
-    const lists = isObject(kept) && droppedKeys(check.data, kept).length > 0 ? oneOfListsOf(check.fields) : [];
-    if (lists.length > 0) {
+  for (const { path, data, fields, shown } of checks.values()) {
+    const kept = valueAt(omitted, path);
+    const lists = isObject(data) && isObject(kept) && droppedKeys(data, kept).length > 0 ? oneOfListsOf(fields) : [];
+    if (isObject(data) && lists.length > 0) {
       let at = trie;
-      for (const key of check.path) {
+      for (const key of path) {
         const below = at.below.get(key) ?? { below: new Map() };
         at.below.set(key, below);
         at = below;
       }
-      at.restore = { check, lists };
+      at.restore = { data, shown, lists };
       anyRestorable = true;
     }
   }
