@@ -1125,6 +1125,33 @@ describe('ObjectField', () => {
         expect(node.querySelector('#root_m')).not.toBeNull();
       });
 
+      it.each<[string, Record<string, string>, UiSchema]>([
+        ['with a ui:field', {}, { x: { 'ui:field': TextField } }],
+        ['with its own widget', {}, {}],
+        ['holding a value', { x: 'a' }, {}],
+      ])("renders nothing for a typed property a sibling's else makes false, %s", (_, formData, uiSchema) => {
+        const { node } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: { m: str, x: str },
+            if: { properties: { m: { const: 'on' } }, required: ['m'] },
+            else: { properties: { x: false } },
+          },
+          uiSchema,
+          formData,
+        });
+        expect(node.querySelector('#root_x')).toBeNull();
+        expect(node.querySelector('#root_m')).not.toBeNull();
+      });
+
+      it('keeps the input of a typed property that allows no value', () => {
+        const { node } = createFormComponent({
+          schema: ofProperty({ type: 'string', not: {} }),
+          formData: { gone: 'a' },
+        });
+        expect(node.querySelector('input#root_gone')).toHaveValue('a');
+      });
+
       it("keeps the ui:field of a property the parent's own if makes false for the property's own value", () => {
         const { node } = createFormComponent({
           schema: {

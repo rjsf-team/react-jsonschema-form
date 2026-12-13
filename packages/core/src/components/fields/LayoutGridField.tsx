@@ -580,11 +580,13 @@ export function getSchemaDetailsForField<
           ? schemaUtils.retrieveSchema(subschemaOf<S>(declared))
           : undefined;
     }
-    // A cell whose field would render nothing, as `SchemaField` renders a field that allows no value its own value
-    // doesn't cause, gives no schema, so it falls back to its `render`
+    // A cell whose field would render nothing, as `SchemaField` renders an untyped field that allows no value, with the
+    // value it holds, that its own value doesn't cause, gives no schema, so it falls back to its `render`
     if (
       schema &&
+      schema.type === undefined &&
       allowsNoValue<S>(schema) &&
+      allowsNoValue<S>(schemaUtils.retrieveSchema(schema, getByPath<T>(innerData, leafPath))) &&
       !ownValueRejected &&
       !allowsValueWithoutOwn<T, S, F>(schemaUtils, schema)
     ) {

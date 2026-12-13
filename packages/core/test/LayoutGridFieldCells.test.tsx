@@ -239,6 +239,49 @@ describe('a cell of a layout grid', () => {
     expect(screen.getByTestId('placeholder')).toBeInTheDocument();
   });
 
+  it.each<[string, RJSFSchema, unknown, string]>([
+    [
+      'an untyped property whose value its if lets through to a typed then',
+      {
+        type: 'object',
+        properties: { x: { if: { const: 'b' }, then: { type: 'string' }, else: false } },
+      },
+      { x: 'b' },
+      'input#root_x',
+    ],
+    [
+      'a typed object whose else is false',
+      {
+        type: 'object',
+        properties: {
+          x: {
+            type: 'object',
+            properties: { y: { type: 'string' } },
+            if: { required: ['y'] },
+            else: false,
+          },
+        },
+      },
+      { x: {} },
+      'input#root_x_y',
+    ],
+  ])('renders the field of a cell whose value is valid: %s (#6085)', (_, schema, formData, selector) => {
+    const { node } = createFormComponent({ schema, uiSchema: grid({ name: 'x', render: Placeholder }), formData });
+
+    expect(screen.queryByTestId('placeholder')).toBeNull();
+    expect(node.querySelector(selector)).not.toBeNull();
+  });
+
+  it('keeps the ui:field of an untyped property its value makes valid (#6085)', () => {
+    createFormComponent({
+      schema: { type: 'object', properties: { x: { if: { const: 'b' }, then: { type: 'string' }, else: false } } },
+      uiSchema: { ...grid('x'), x: { 'ui:field': CustomField } },
+      formData: { x: 'b' },
+    });
+
+    expect(screen.getByTestId('custom-field')).toBeInTheDocument();
+  });
+
   it("keeps the ui:field of a property the grid's object makes false for the property's own value (#6085)", () => {
     const { node } = createFormComponent({
       schema: {

@@ -282,6 +282,17 @@ describe('ArrayField', () => {
 
       expect(node.querySelector('input#root_0')).not.toBeNull();
     });
+
+    it('keeps the fallback UI, input included, of an item whose own value its then rejects', () => {
+      const { node } = createFormComponent({
+        schema: { type: 'array', items: { if: { const: 'b' }, then: false } },
+        formData: ['b'],
+        useFallbackUiForUnsupportedType: true,
+      });
+
+      expect(node.querySelector('#root_0__internalTypeSelector')).not.toBeNull();
+      expect(node.querySelector('input#root_0')).toHaveValue('b');
+    });
   });
 
   describe('Unsupported array schema', () => {

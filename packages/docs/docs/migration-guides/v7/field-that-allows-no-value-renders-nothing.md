@@ -1,6 +1,6 @@
 ---
 title: A field whose schema allows no value renders nothing, with a ui:field too
-description: 'An untyped field that is `not: {}`, has an `else: false`, or is a root `$ref` to `false` used to render its `ui:field` or the fallback UI; it now renders nothing. Give the field a schema that allows a value to keep its control.'
+description: 'An untyped field that is `not: {}`, has an `else: false`, or is a root `$ref` to `false` used to render its `ui:field` or the fallback UI; it now renders nothing. Give the field a typed schema that allows a value to keep its control.'
 packages: ['@rjsf/core']
 uses: [custom-fields, ui-schema, form-props]
 schema: [type-lists, defaults, refs]
@@ -26,7 +26,7 @@ affects: [appearance, experience]
 
 ## Change
 
-A schema that allows no value renders nothing, however it is spelled, as `false` already did. To keep the control, give the field a schema that allows the values it should hold, such as `{}` for any value or a typed schema, or drop the `not: {}` or the `else: false`:
+A schema that allows no value renders nothing, however it is spelled, as `false` already did. To keep the control, give the field a typed schema that allows the values it should hold. An empty schema (`{}`) renders nothing either:
 
 ```diff
  {

@@ -1061,7 +1061,9 @@ function rendersNoField<T, S extends StrictRJSFSchema, F extends FormContextType
   if (Object.keys(schema).length === 0) {
     return true;
   }
-  if (!allowsNoValue<S>(schema)) {
+  // A field with a type of its own keeps its control, so a value that leaves it, or the root, allowing none can still
+  // be changed back
+  if (schema.type !== undefined || !allowsNoValue<S>(schema)) {
     return false;
   }
   if (field === FallbackField && !registry.globalFormOptions.useFallbackUiForUnsupportedType) {
