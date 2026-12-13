@@ -1,6 +1,7 @@
 import jscodeshift from 'jscodeshift';
 
 import type { ReportEntry } from '../report.ts';
+import { cssClasses } from './cssClasses.ts';
 import { applyEdits, createEdits, offsetBefore, rangeOf } from './edits.ts';
 import type { Edit } from './edits.ts';
 import { fieldPath } from './fieldPath.ts';
@@ -14,12 +15,16 @@ import { renames } from './renames.ts';
 import { signatures } from './signatures.ts';
 import type { Transform } from './types.ts';
 import { uiSchema } from './uiSchema.ts';
+import { WARNINGS } from './warnings.ts';
 
 /** Every v7 transform, in the order they run */
 export const TRANSFORMS: readonly Transform[] = [imports, renames, formProps, signatures, fieldPath, uiSchema, flag];
 
-/** Every transform's name, `package-json`, which reads project files and not source, included */
-export const TRANSFORM_NAMES = [...TRANSFORMS.map(({ name }) => name), packageJson.name];
+/**
+ * Every transform's name, `package-json`, which reads project files and not source, and `css-classes`, which reads the
+ * stylesheets `--css` names, included
+ */
+export const TRANSFORM_NAMES = [...TRANSFORMS.map(({ name }) => name), packageJson.name, cssClasses.name];
 
 export interface TransformOptions {
   /** The file's path as the report gives it; its extension picks the parser */
@@ -104,12 +109,13 @@ export function transformSource(
       importsRjsf: rjsf,
       theme,
       report: (entry) => {
-        const { line: given = 0, node, ...rest } = entry as typeof entry & { line?: number; node?: unknown };
+        const { line: given = 0, node, warns, ...rest } = entry as typeof entry & { line?: number; node?: unknown };
         let line = node === undefined ? given : sourceLine(rangeOf(node)[0]);
         if (node === undefined && steps.length > 0 && line > 0) {
           line = sourceLine(lineStart(line));
         }
-        entries.push({ transform: name, file, line, ...rest });
+        const warning = warns && rest.status !== 'fixed' ? WARNINGS[rest.slug] : undefined;
+        entries.push({ transform: name, file, line, ...rest, ...(warning && { warning }) });
       },
     });
     if (edits.edits.length > 0) {

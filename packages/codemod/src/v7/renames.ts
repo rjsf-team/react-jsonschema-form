@@ -763,10 +763,10 @@ export const renames: Transform = {
           const renamed = FORM_PROPS[name];
           if (renamed && !isForm) {
             const note = `\`${name}\` on a component not traced to Form; pass --form if it is one, or rename it \`${renamed}\``;
-            report({ slug: EXPERIMENTAL, status: 'flagged', node: attribute, note });
+            report({ slug: EXPERIMENTAL, status: 'flagged', node: attribute, note, warns: true });
           } else if (renamed && props.some((prop) => prop.name === renamed)) {
             const note = `\`${renamed}\` is passed too; keep one`;
-            report({ slug: EXPERIMENTAL, status: 'flagged', node: attribute, note });
+            report({ slug: EXPERIMENTAL, status: 'flagged', node: attribute, note, warns: true });
           } else if (renamed) {
             edits.replace(attribute.name, renamed);
             report({ slug: EXPERIMENTAL, status: 'fixed', node: attribute });

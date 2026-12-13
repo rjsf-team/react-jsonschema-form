@@ -567,10 +567,11 @@ export const signatures: Transform = {
       if ((props && args.length > signature.max) || (version === 'v6' && !props && isProps(args[1]))) {
         version = 'unknown';
       }
+      // Only `createSchemaUtils()` warns at run time when given a validator; the other schema functions don't check
       if (version === 'unknown') {
         const extra = args.length > signature.max ? `, and v7 takes only ${signature.max} arguments` : '';
         const note = `\`${name}()\` takes a \`SchemaContext\` first${extra}; check whether this call passes a validator`;
-        report({ slug, status: 'flagged', node: call, note });
+        report({ slug, status: 'flagged', node: call, note, warns: name === 'createSchemaUtils' });
         return;
       }
       if (Object.hasOwn(ROOT_AT, name) && toMethod(path, name, version === 'v6' ? 'v6' : 'v7', signature)) {
@@ -581,7 +582,7 @@ export const signatures: Transform = {
       }
       if (args.some(isParenthesized)) {
         const note = `\`${name}()\` takes a \`SchemaContext\` first; drop the parentheses around its arguments and run again`;
-        report({ slug, status: 'flagged', node: call, note });
+        report({ slug, status: 'flagged', node: call, note, warns: name === 'createSchemaUtils' });
         return;
       }
       const { customMergeAllOf, defaultFormStateBehavior } = signature;

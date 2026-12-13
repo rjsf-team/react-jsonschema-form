@@ -10,6 +10,8 @@ export default defineConfig({
   resolve: {
     conditions: ['@rjsf/source'],
   },
+  // A test in the node environment resolves through Vite's SSR conditions, which `resolve.conditions` doesn't reach
+  ssr: { resolve: { conditions: ['@rjsf/source'] } },
   test: {
     // utils and validator tests fail when this is set to true
     clearMocks: false,

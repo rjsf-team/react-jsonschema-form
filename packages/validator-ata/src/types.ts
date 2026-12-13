@@ -44,7 +44,8 @@ export interface CustomValidatorOptionsType {
   customFormats?: Record<string, string | RegExp | AtaFormatChecker>;
 
   /** Overrides spread on top of the default `ata-validator` options. Use this
-   * to flip `coerceTypes`, `removeAdditional`, `verbose`, or `abortEarly`.
+   * to flip `coerceTypes`, `removeAdditional`, `useDefaults`, `verbose`, or
+   * `abortEarly`.
    */
   ataOptionsOverrides?: ValidatorOptions;
 

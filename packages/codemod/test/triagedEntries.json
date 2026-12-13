@@ -392,6 +392,7 @@
   "validator-ajv8-isvalid-validates-a-copy",
   "validator-ajv8-time-format-requires-timezone-offset",
   "validator-ajv8-unsupported-schema-draft-fails-every-validation",
+  "validator-ata-does-not-fill-in-defaults",
   "validator-ata-fragment-only-id-schema-fails-validation",
   "validator-ata-precompiled-documents-inline-their-refs",
   "validator-ata-ref-naming-nothing-fails-validation",
