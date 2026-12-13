@@ -38,6 +38,8 @@
     "postcss-scss": "^4.0.9"
   },
   "devDependencies": {
+    "@rjsf/utils": "workspace:^",
+    "@rjsf/validator-ajv8": "workspace:^",
     "@types/jscodeshift": "^17.3.0"
   },
   "publishConfig": {

@@ -1,12 +1,14 @@
 #!/usr/bin/env node
-import { writeFileSync } from 'node:fs';
+import { rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { run } from './run.ts';
 import { cssClasses } from './v7/cssClasses.ts';
+import { v7Diff } from './v7Diff.ts';
 
 const USAGE = `Usage: rjsf-codemod v7 <path...> [options]
+       rjsf-codemod v7-diff <cases.json>
 
   --only <names>   run only these transforms, comma-separated
   --dry            report what would change and write no source file
@@ -15,6 +17,10 @@ const USAGE = `Usage: rjsf-codemod v7 <path...> [options]
   --strict         exit 1 when a file couldn't be read, parsed or written
   --css <paths>    also rename core's marker classes in these stylesheets or directories, comma-separated; a
                    <path> may then be left out
+
+v7-diff installs v6.11.1 and this v7 of @rjsf/utils and @rjsf/validator-ajv8 in temporary directories, computes
+each case's defaults, retrieved schema and validation errors under both, and writes where they differ to
+rjsf-v7-diff.json.
 `;
 
 const print = (line: string) => process.stdout.write(`${line}\n`);
@@ -25,7 +31,34 @@ const list = (value: string | undefined) =>
     .map((name) => name.trim())
     .filter(Boolean);
 
-function main(): number {
+async function diff(casesFile: string): Promise<number> {
+  const reportFile = join(process.cwd(), 'rjsf-v7-diff.json');
+  // The files, not their paths: macOS and Windows ignore case in a name, and either may be a link. `bigint`, since a
+  // Windows `ino` can be past what a number holds exactly
+  const [report, cases] = [reportFile, casesFile].map((file) =>
+    statSync(file, { bigint: true, throwIfNoEntry: false }),
+  );
+  if (report && cases && report.dev === cases.dev && report.ino === cases.ino) {
+    throw new Error(`${reportFile} is where the report goes, so give the cases file another name`);
+  }
+  // Or a run that fails would leave an earlier run's differences to be read as its own
+  rmSync(reportFile, { force: true });
+  // A signal would end the process before it removes the installs, whose copied `.npmrc` may hold a token
+  const interrupted = new AbortController();
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+    // Not `once`: under `npx` a Ctrl-C arrives twice, from the terminal and passed on by npm
+    process.on(signal, () => interrupted.abort());
+  }
+  const differences = await v7Diff(casesFile, interrupted.signal);
+  writeFileSync(reportFile, `${JSON.stringify(differences, null, 2)}\n`);
+  for (const { name, sample, part, path, v6, v7 } of differences) {
+    print(`${name} #${sample} ${part}${path}: v6 ${JSON.stringify(v6)}, v7 ${JSON.stringify(v7)}`);
+  }
+  print(`${differences.length} differences. Report: ${reportFile}`);
+  return 0;
+}
+
+async function main(): Promise<number> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
@@ -39,6 +72,9 @@ function main(): number {
     },
   });
   const [version, ...paths] = positionals;
+  if (version === 'v7-diff' && paths.length === 1 && !values.help) {
+    return diff(paths[0]);
+  }
   const only = list(values.only);
   const css = list(values.css?.join(','));
   if (values.help || version !== 'v7' || (paths.length === 0 && !css) || only?.length === 0 || css?.length === 0) {
@@ -86,7 +122,7 @@ function main(): number {
 }
 
 try {
-  process.exitCode = main();
+  process.exitCode = await main();
 } catch (error) {
   printError(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;

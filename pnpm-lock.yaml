@@ -380,6 +380,12 @@ importers:
         specifier: ^4.0.9
         version: 4.0.9(postcss@8.5.34)
     devDependencies:
+      '@rjsf/utils':
+        specifier: workspace:^
+        version: link:../utils
+      '@rjsf/validator-ajv8':
+        specifier: workspace:^
+        version: link:../validator-ajv8
       '@types/jscodeshift':
         specifier: ^17.3.0
         version: 17.3.0
