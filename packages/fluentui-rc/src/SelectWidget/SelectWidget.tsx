@@ -119,6 +119,8 @@ function SelectWidget<
         multiselect={multiple}
         className={mergeClasses('form-control', classes.dropdown, className)}
         value={dropdownValue}
+        // `Dropdown` shows it for any empty text, which a picked option may have, such as one for the empty string
+        placeholder={selectedOptions.length === 0 ? placeholder : undefined}
         disabled={disabled || readonly}
         autoFocus={autofocus}
         onBlur={handleBlur}

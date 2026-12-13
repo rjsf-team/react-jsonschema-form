@@ -2,7 +2,8 @@ import { isUtf8 } from 'node:buffer';
 import { accessSync, constants, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import type { Report } from './report.ts';
+import { runtimeCheckFor } from './report.ts';
+import type { Covered, Report, ReportEntry } from './report.ts';
 import { createThemeFinder } from './theme.ts';
 import {
   appendedClasses,
@@ -47,22 +48,26 @@ function isDirectory(path: string) {
 
 /**
  * The files at a path whose names `reads` takes. A directory it can't read inside the given one goes to `fail`, so the run
- * goes on. A symlinked directory isn't followed, since it may lead out of the project or back into it
+ * goes on, and each one it reads to `walked`. A symlinked directory isn't followed, since it may lead out of the project
+ * or back into it
  */
 function filesAt(
   path: string,
   reads: (name: string) => boolean,
   fail: (path: string, error: unknown) => void,
+  walked?: (directory: string) => void,
   isGiven = true,
 ): string[] {
   try {
     if (!statSync(path).isDirectory()) {
       return [path];
     }
-    return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {
+    const inside = readdirSync(path, { withFileTypes: true });
+    walked?.(path);
+    return inside.flatMap((entry) => {
       if (entry.isDirectory()) {
         const skipped = entry.name === 'node_modules' || entry.name.startsWith('.');
-        return skipped ? [] : filesAt(join(path, entry.name), reads, fail, false);
+        return skipped ? [] : filesAt(join(path, entry.name), reads, fail, walked, false);
       }
       const file = join(path, entry.name);
       return reads(entry.name) && !(entry.isSymbolicLink() && isDirectory(file)) ? [file] : [];
@@ -103,7 +108,12 @@ function isWorkspaceRoot(directory: string) {
  * reads the app's own, and of the workspace root above it, whose overrides would hold the raised ranges back. The search
  * stops at `cwd` and at a git root, so it never changes a file outside the directory the run started in or the project.
  */
-function nearestProjectFiles(start: string, cwd: string, fail: (path: string, error: unknown) => void): string[] {
+function nearestProjectFiles(
+  start: string,
+  cwd: string,
+  fail: (path: string, error: unknown) => void,
+  listed: (directory: string) => void,
+): string[] {
   const top = resolve(cwd);
   const found: string[] = [];
   for (let directory = start; ; directory = dirname(directory)) {
@@ -127,7 +137,9 @@ function nearestProjectFiles(start: string, cwd: string, fail: (path: string, er
   }
   return found.flatMap((directory) => {
     try {
-      return readdirSync(directory, { withFileTypes: true })
+      const inside = readdirSync(directory, { withFileTypes: true });
+      listed(directory);
+      return inside
         .filter((entry) => entry.isFile() && PROJECT_FILE.test(entry.name))
         .map((entry) => join(directory, entry.name));
     } catch (error) {
@@ -137,13 +149,41 @@ function nearestProjectFiles(start: string, cwd: string, fail: (path: string, er
   });
 }
 
-/** Makes v7's `migration` warnings throw, for a test setup file or a development entry point */
-const RUNTIME_CHECK =
-  "import { setWarningOptions } from '@rjsf/utils';\nsetWarningOptions({ throwOn: ['migration'] });";
+/** Marks each finding that `again`, what a run over the rewritten file gives, no longer has */
+function markOnce(
+  entries: readonly ReportEntry[],
+  again: readonly ReportEntry[],
+  lineBefore = (line: number) => line,
+): ReportEntry[] {
+  const keyOf = ({ slug, transform, status, note }: ReportEntry) => JSON.stringify([slug, transform, status, note]);
+  const left = again.map((entry) => ({ key: keyOf(entry), line: lineBefore(entry.line) }));
+  const kept = new Set<ReportEntry>();
+  // Matched one for one: first those on the same line, so that one the rewrite removed doesn't take the match of another
+  // with its note, then the rest, since a line the rewrite joined to the one above maps to that one
+  for (const sameLine of [true, false]) {
+    for (const entry of entries.filter((each) => !kept.has(each))) {
+      const at = left.findIndex(({ key, line }) => key === keyOf(entry) && (!sameLine || line === entry.line));
+      if (at >= 0) {
+        left.splice(at, 1);
+        kept.add(entry);
+      }
+    }
+  }
+  return entries.map((entry) => (entry.status === 'fixed' || kept.has(entry) ? entry : { ...entry, once: true }));
+}
 
 /** Runs the v7 codemod over `paths`, rewriting files in place unless `dry`, and returns the report */
+export function run(options: RunOptions): Report {
+  return runCovering(options).report;
+}
+
+/** `run()`, with what it covered, which `mergeReports()` needs */
 // shortcut: one process, one file at a time; move to worker threads if a large app proves it slow
-export function run({ paths, only, dry = false, forms, theme, css = [], cwd = process.cwd() }: RunOptions): Report {
+export function runCovering({ paths, only, dry = false, forms, theme, css = [], cwd = process.cwd() }: RunOptions): {
+  report: Report;
+  covered: Covered;
+  walked: ReadonlySet<string>;
+} {
   const unknown = only?.filter((name) => !TRANSFORM_NAMES.includes(name)) ?? [];
   if (unknown.length > 0) {
     throw new Error(`Unknown transform ${unknown.join(', ')}; the transforms are ${TRANSFORM_NAMES.join(', ')}.`);
@@ -151,10 +191,16 @@ export function run({ paths, only, dry = false, forms, theme, css = [], cwd = pr
   if (only?.includes(cssClasses.name) && css.length === 0) {
     throw new Error(`${cssClasses.name} reads only the stylesheets --css names; pass --css with them.`);
   }
+  const runs = (name: string) => !only || only.includes(name);
+  const transformsOf = {
+    project: [packageJson.name],
+    source: TRANSFORMS.map(({ name }) => name),
+    stylesheet: [cssClasses.name],
+  };
   const reads = {
-    project: !only || only.includes(packageJson.name),
-    source: !only || only.some((name) => TRANSFORMS.some((transform) => transform.name === name)),
-    stylesheet: css.length > 0 && (!only || only.includes(cssClasses.name)),
+    project: transformsOf.project.some(runs),
+    source: transformsOf.source.some(runs),
+    stylesheet: css.length > 0 && transformsOf.stylesheet.some(runs),
   };
   const named = paths.map((path) => resolve(cwd, path));
   // A shell's `--css *.css` gives --css the first file and leaves the others here, which name no source or project to read
@@ -162,32 +208,57 @@ export function run({ paths, only, dry = false, forms, theme, css = [], cwd = pr
   const themes = createThemeFinder(cwd, theme);
   const report: Report = {
     version: 'v7',
+    cwd: resolve(cwd),
     dry,
-    transforms: TRANSFORM_NAMES.filter(
-      (name) => (!only || only.includes(name)) && (name === cssClasses.name ? css : given).length > 0,
-    ),
+    transforms: TRANSFORM_NAMES.filter((name) => runs(name) && (name === cssClasses.name ? css : given).length > 0),
+    forms: [...(forms ?? [])],
     themes: [],
     entries: [],
     formHints: [],
     errors: [],
   };
-  const fail = (path: string, error: unknown) =>
-    report.errors.push({ file: relative(cwd, path), message: error instanceof Error ? error.message : String(error) });
+  /** Those that read the files in a directory of `paths` */
+  const walkTransforms = [...transformsOf.source, ...transformsOf.project];
+  const failIn = (transforms: string[]) => (path: string, error: unknown) => {
+    const missed = transforms.filter(runs);
+    report.errors.push({
+      file: relative(cwd, path),
+      message: error instanceof Error ? error.message : String(error),
+      // Where `--only` leaves none of them, all, since a merge drops an error that lists none
+      transforms: missed.length > 0 ? missed : transforms,
+    });
+  };
+  const failStyles = failIn(transformsOf.stylesheet);
+  const covered = new Map<string, string[]>();
+  const cover = (transforms: string[]) => (path: string) => {
+    const file = relative(cwd, path);
+    covered.set(file, [...(covered.get(file) ?? []), ...transforms.filter(runs)]);
+  };
+  const walked = new Set<string>();
+  const walk = (transforms: string[]) => (path: string) => {
+    walked.add(relative(cwd, path));
+    cover(transforms)(path);
+  };
   // Looked up once per directory, since a shell glob may give many files in one
   const directories = new Set(given.map((path) => (isDirectory(path) ? path : dirname(path))));
   const inCss = [
     ...new Set(
-      (reads.stylesheet ? css : []).map((path) => resolve(cwd, path)).flatMap((path) => filesAt(path, isStyles, fail)),
+      (reads.stylesheet ? css : [])
+        .map((path) => resolve(cwd, path))
+        .flatMap((path) => filesAt(path, isStyles, failStyles, walk(transformsOf.stylesheet))),
     ),
   ];
   const stylesheets = new Set(inCss.filter((path) => STYLESHEET.test(path)));
   // A file given by name is returned whatever it is, and renaming classes in source could hit the app's own
   for (const path of inCss.filter((file) => !stylesheets.has(file))) {
+    // What missed a source or project file is the transforms that read it, since `css-classes` never will
+    const others = PROJECT_FILE.test(basename(path)) ? transformsOf.project : transformsOf.source;
+    const fail = isStyles(path) ? failStyles : failIn(others);
     fail(path, new Error('--css takes .css, .scss and .less files'));
   }
   const unnamed = named.filter((path) => !given.includes(path) && !inCss.includes(path));
   for (const path of unnamed) {
-    fail(path, new Error('a stylesheet is read only where --css names it; separate several with commas'));
+    failStyles(path, new Error('a stylesheet is read only where --css names it; separate several with commas'));
   }
   /** A file's text, or none where it can't be read, which the loop below reports */
   const textOf = (path: string) => {
@@ -231,8 +302,19 @@ export function run({ paths, only, dry = false, forms, theme, css = [], cwd = pr
     }),
   ];
   const files = new Set([
-    ...given.flatMap((path) => filesAt(path, (name) => SOURCE_FILE.test(name) || PROJECT_FILE.test(name), fail)),
-    ...(reads.project ? [...directories].flatMap((directory) => nearestProjectFiles(directory, cwd, fail)) : []),
+    ...given.flatMap((path) =>
+      filesAt(
+        path,
+        (name) => SOURCE_FILE.test(name) || PROJECT_FILE.test(name),
+        failIn(walkTransforms),
+        walk(walkTransforms),
+      ),
+    ),
+    ...(reads.project
+      ? [...directories].flatMap((directory) =>
+          nearestProjectFiles(directory, cwd, failIn(transformsOf.project), cover(transformsOf.project)),
+        )
+      : []),
     ...stylesheets,
   ]);
   const toRead = [...files]
@@ -245,34 +327,36 @@ export function run({ paths, only, dry = false, forms, theme, css = [], cwd = pr
     .filter(({ kind }) => reads[kind]);
   for (const { path, kind } of toRead) {
     const file = relative(cwd, path);
+    const fail = failIn(transformsOf[kind]);
     try {
       const source = kind === 'stylesheet' ? readStylesheet(path) : readFileSync(path, 'utf8');
-      let result;
-      if (kind === 'stylesheet') {
-        result = cssClasses.run(source, file, themes.themeFor(path).theme, kept, words);
-        // It keeps its own classes, so no write fails to report it
-        if (unwritable.has(path)) {
-          fail(path, unwritable.get(path));
+      const transform = (text: string) => {
+        if (kind === 'stylesheet') {
+          return cssClasses.run(text, file, themes.themeFor(path).theme, kept, words);
         }
-      } else if (kind === 'project') {
-        result = packageJson.run(source, file);
-      } else {
-        result = transformSource(source, { file, only, forms, theme: themes.themeFor(path).theme });
+        return kind === 'project'
+          ? packageJson.run(text, file)
+          : transformSource(text, { file, only, forms, theme: themes.themeFor(path).theme });
+      };
+      const result = transform(source);
+      let { entries } = result;
+      // It keeps its own classes, so no write fails to report it
+      if (unwritable.has(path)) {
+        fail(path, unwritable.get(path));
       }
       if (!dry && result.output !== source) {
+        if (entries.some(({ status }) => status !== 'fixed')) {
+          entries = markOnce(entries, transform(result.output).entries, result.lineBefore);
+        }
         writeFileSync(path, result.output);
       }
-      report.entries.push(...result.entries);
+      cover(transformsOf[kind])(path);
+      report.entries.push(...entries);
       report.formHints.push(...result.exportedForms.map((name) => ({ file, name })));
     } catch (error) {
       fail(path, error);
     }
   }
   report.themes = themes.choices();
-  // Not only where an entry names a warning: the check also covers code the codemod can't see or trace
-  if (report.entries.some(({ status }) => status !== 'fixed')) {
-    const ids = new Set(report.entries.flatMap(({ warning = [] }) => warning));
-    report.runtimeCheck = { ids: [...ids].sort(), snippet: RUNTIME_CHECK };
-  }
-  return report;
+  return { report: { ...report, ...runtimeCheckFor(report.entries) }, covered, walked };
 }

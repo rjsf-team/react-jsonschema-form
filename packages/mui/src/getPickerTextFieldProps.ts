@@ -64,6 +64,7 @@ export default function getPickerTextFieldProps<
     ...omitKeys(muiProps, FIELD_KEYS),
     ...props,
     helperText,
+    hiddenLabel: muiProps.hiddenLabel ?? props.hiddenLabel,
     slotProps: {
       ...slotProps,
       ...props.slotProps,

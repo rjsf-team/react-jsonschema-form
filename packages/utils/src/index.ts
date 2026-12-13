@@ -46,6 +46,7 @@ import getArrayDescription from './getArrayDescription.ts';
 import getBaseInputProps from './getBaseInputProps.ts';
 import getChangedFields from './getChangedFields.ts';
 import getCheckboxRequired from './getCheckboxRequired.ts';
+import getConditionBranches from './getConditionBranches.ts';
 import getContainerAttributes from './getContainerAttributes.ts';
 import getControlAttributes from './getControlAttributes.ts';
 import getControlDescribedBy from './getControlDescribedBy.ts';
@@ -135,6 +136,7 @@ import isConstant from './isConstant.ts';
 import isConstantOptionList from './isConstantOptionList.ts';
 import isConstantSelect from './isConstantSelect.ts';
 import isCustomWidget from './isCustomWidget.ts';
+import isDecidedByData from './isDecidedByData.ts';
 import isEnumOptionsGroup from './isEnumOptionsGroup.ts';
 import isFixedItems from './isFixedItems.ts';
 import isFormDataAvailable from './isFormDataAvailable.ts';
@@ -461,6 +463,7 @@ export {
   getItemUiSchemaForItem,
   getItemsUiSchemaKey,
   getLabelId,
+  getConditionBranches,
   getListedOptions,
   getMatchingPatternProperties,
   getOptionalDataControlsType,
@@ -505,6 +508,7 @@ export {
   isConstantOptionList,
   isConstantSelect,
   isCustomWidget,
+  isDecidedByData,
   isEnumOptionsGroup,
   isFormDataAvailable,
   isLabelledByTemplate,

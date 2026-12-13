@@ -146,7 +146,11 @@ export default function BaseInputTemplate<
   const inputValue = toInputValue(value);
   const exampleSuggestions = getExampleSuggestions<S>(schema);
   const hasExamples = exampleSuggestions.length > 0;
-  const textFieldOverrides = { ...otherMuiProps, ...textFieldProps } as TextFieldProps;
+  const textFieldOverrides = {
+    label: labelValue(label || undefined, hideLabel, undefined),
+    ...otherMuiProps,
+    ...textFieldProps,
+  } as TextFieldProps;
   const textFieldId = textFieldOverrides.id ?? id;
   const controlAttributes = describeByHelperText(
     getControlAttributes<T, S, F>({ id, presentation }, hasExamples ? [examplesId(id)] : []),
@@ -218,7 +222,8 @@ export default function BaseInputTemplate<
         id={id}
         name={htmlName || id}
         placeholder={placeholder}
-        label={labelValue(label || undefined, hideLabel, undefined)}
+        // `undefined` rather than `false`, which would override a theme's own default
+        hiddenLabel={!textFieldOverrides.label || undefined}
         autoFocus={autofocus}
         required={templateMarksRequired<T, S, F>(props)}
         slotProps={{
