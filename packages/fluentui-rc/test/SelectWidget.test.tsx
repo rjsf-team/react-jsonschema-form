@@ -212,6 +212,12 @@ describe('SelectWidget', () => {
     expect(screen.getByRole('combobox')).toHaveTextContent('Foo');
   });
 
+  test('shows no placeholder while an option with no text is selected', () => {
+    const options = { enumOptions: [{ label: '', value: '' }, ...enumOptions] };
+    render(<SelectWidget {...makeWidgetMockProps({ placeholder: 'Pick one', value: '', options })} />);
+    expect(screen.getByRole('combobox')).toHaveTextContent(/^$/);
+  });
+
   test('names a select with an empty label by its placeholder before the translated prompt', async () => {
     render(<SelectWidget {...makeWidgetMockProps({ label: '', placeholder: 'Pick one', options: { enumOptions } })} />);
 

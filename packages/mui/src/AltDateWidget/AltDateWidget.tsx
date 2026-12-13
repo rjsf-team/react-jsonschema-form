@@ -32,16 +32,8 @@ export default function AltDateWidget<
   const { elements, handleChange, handleClear, handleSetNow, buttonsDisabled } = useAltDateWidgetProps(props);
   const { mui } = options;
   const partOptions = useMemo(
-    () => ({
-      mui: {
-        // The rest, such as an `id` or a `label`, is meant for one control, and would repeat on every part
-        ...getMuiProps<T, S, F>({ mui }, ['size', 'variant']),
-        rjsfSlotProps: {
-          // Shows the part's name, its placeholder, while the select is empty
-          select: { displayEmpty: true },
-        },
-      },
-    }),
+    // The rest, such as an `id` or a `label`, is meant for one control, and would repeat on every part
+    () => ({ mui: getMuiProps<T, S, F>({ mui }, ['size', 'variant']) }),
     [mui],
   );
 
