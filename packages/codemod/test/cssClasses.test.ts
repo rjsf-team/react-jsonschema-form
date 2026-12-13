@@ -200,6 +200,16 @@ describe('css-classes', () => {
     );
   });
 
+  it('names in a rename’s note each Bootstrap 3 class v7 core dropped that the same selector holds', () => {
+    const source =
+      '.control-label, :is(.form-group, .panel) > .control-label .required {}\n.btn.btn-add {}\n.panel, .errors {}\n';
+    const dropped = (theme?: string | null) =>
+      run(source, theme).entries.map(({ note }) => /v7 core renders no (.*), which/.exec(note ?? '')?.[1]);
+    expect(dropped()).toEqual(['`.form-group` or `.panel` or `.control-label`', '`.btn`', undefined]);
+    expect(dropped('bootstrap3')).toEqual([undefined, undefined, undefined]);
+    expect(run('.control-label {}\n').entries).toEqual([]);
+  });
+
   it('keeps a class a nested `&-` selector appends to wherever it is named, and reports it as possible', () => {
     const source =
       '.errors {\n  @media print { &-list { color: red; } }\n  &.a {}\n}\n.b { @extend .errors; }\n.required { &:hover {} }\n';
@@ -501,9 +511,14 @@ describe('css-classes', () => {
     const result = run(source);
     expect(result.output).toBe(source);
     expect(statuses(result)).toEqual(['1 flagged', '2 possible', '2 possible']);
-    // antd and bootstrap3 still render `form-additional`
-    expect(statuses(run(source, null))).toEqual(['1 possible', '2 possible', '2 possible']);
+    const unknown = run(source, null);
+    expect(statuses(unknown)).toEqual(['1 possible', '2 possible', '2 possible']);
+    expect(unknown.entries[0].note).toContain(
+      'unless `@rjsf/antd` or `@rjsf/bootstrap3` or `@rjsf/mantine` renders it',
+    );
     expect(run(source, 'antd').entries).toEqual([]);
+    // It still matches the class, which is now on the button itself
+    expect(statuses(run('[class*="rjsf-array-item-add"] button {}\n'))).toEqual(['1 possible']);
   });
 
   it('reports `legend` only under core, whose title it is, or where the theme isn’t known', () => {

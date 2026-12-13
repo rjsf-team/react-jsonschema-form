@@ -123,7 +123,7 @@ find nothing.
   since an `@extend` or mixin call there or here may need the old name. It gives core's v6 marker classes the
   `rjsf-` prefix from its own table, and reports each as `fixed`. A name such as `.required` or `.errors` may be the
   app's own class as well as core's, which a stylesheet can't tell, so check each rename, and keep a rule for the old
-  name where the app's own markup uses it. `test/cssClasses.test.ts` checks the table against
+  name where the app's own markup uses it. Where the same selector also holds a Bootstrap 3 class v7 core dropped, such as `.control-label`, the note names it, since the renamed selector still matches nothing. `test/cssClasses.test.ts` checks the table against
   v7 core's source and `test/v6CoreClasses.json`, the classes v6.11.1's core wrote, which `pnpm run build-v6-classes`
   reads from that tag, since CI checks out none. It reports Bootstrap's `.checkbox`, `.radio` and their `-inline` forms,
   which v6 core rendered and v7 core prefixes, as `possible`, since a stylesheet may style Bootstrap's own, and leaves `.checkbox` and `.radio` alone under daisyui, which has its own. It flags `.has-error`, `.has-danger` and `.glyphicon`, which v7 replaced with an attribute and an inline SVG, and, under core, `.form-additional`, which v7 split in two. It reports `.rjsf-array-item-add` and `.rjsf-object-property-expand` as `possible` under core, which moved them from around the add button to the button, and a

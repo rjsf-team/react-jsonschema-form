@@ -3,7 +3,7 @@ title: A required checkbox can be submitted unchecked
 description: 'The browser refused to submit a required `boolean` checkbox left unchecked, whatever its schema allowed, and the form now submits it as `false`. Give a box that must be checked, such as a consent, `enum: [true]`.'
 packages: ['@rjsf/core', '@rjsf/antd', '@rjsf/bootstrap3', '@rjsf/chakra-ui', '@rjsf/daisyui', '@rjsf/shadcn']
 uses: [form]
-schema: []
+schema: [enums]
 affects: [data, experience]
 related: [list-of-choices-with-no-default-starts-empty]
 ---

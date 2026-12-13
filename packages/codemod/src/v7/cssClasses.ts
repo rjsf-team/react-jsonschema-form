@@ -15,6 +15,7 @@ export const STYLESHEET = new RegExp(`\\.(${Object.keys(PARSERS).join('|')})$`);
 const NAME = 'css-classes';
 const SLUG = 'core-marker-classes-carry-rjsf-prefix';
 const ALT_DATE_SLUG = 'alt-date-parts-render-in-a-row';
+const BOOTSTRAP_SLUG = 'bootstrap-3-markup-moved-to-bootstrap3';
 const GUIDE = `https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/${SLUG}`;
 /** Core's v6 marker classes that v7 renders with the `rjsf-` prefix and nothing else changed */
 export const RENAMED = [
@@ -91,6 +92,14 @@ const MODULE = /\.module\.[^./\\]+$/;
 const SELECTOR_AT_RULES = ['extend', 'at-root', 'scope', 'custom-selector', 'nest'];
 /** Bootstrap's classes, which v6 core put on its checkboxes and radios and v7 core puts the prefixed ones in place of */
 export const BOOTSTRAP_CLASSES = ['checkbox', 'checkbox-inline', 'radio', 'radio-inline'];
+/**
+ * Bootstrap 3's classes v6 core rendered and v7 core doesn't, but not its grid's, which a page may use around a form. A
+ * selector naming one is no finding by itself, since the app's own markup may use it
+ */
+const DROPPED =
+  /(?<![-\\])\.(?:btn(?:-(?:block|danger|default|group|info|sm|warning))?|control-label|form-(?:control|group)|help-block|list-group(?:-item)?|panel(?:-(?:body|danger|default|heading|title))?|text-danger)(?![\w\\\u0080-￿-])/g;
+/** Each selector of a list, whose commas inside parentheses, as in `:is(.a, .b)`, don't end one */
+const IN_LIST = /(?:\([^()]*\)|[^,])+/g;
 /** The marker classes a theme still renders without the prefix in v7, so a stylesheet for that theme keeps them */
 export const THEME_UNPREFIXED: Record<string, readonly string[]> = {
   antd: ['errors', 'btn-now', 'btn-clear', 'array-item-list'],
@@ -125,6 +134,8 @@ export const V6_THEME_CLASSES: Record<string, readonly string[]> = {
 };
 /** Bootstrap's classes v6 core gave the list of an `alt-date` widget's parts and each of its items */
 const DATE_LIST = /(?<![-\\])\.list-inline(?:-item)?(?![\w\\\u0080-\uFFFF-])/g;
+/** The classes v7 core puts on its add buttons, where v6 core put them on the `<p>` around each */
+const ADD_BUTTON = /(?<![-\\])\.rjsf-(?:array-item-add|object-property-expand)(?![\w\\\u0080-\uFFFF-])/g;
 /**
  * `keptBy` is the themes that still render the flagged markup, where the selector stays right, and `changedBy` the only
  * ones whose markup changed, where that isn't every other theme. `slug` is the guide entry, where it isn't `SLUG`
@@ -153,12 +164,12 @@ const FLAGS: {
   {
     pattern: /(?<![-\\])\.form-additional(?![\w\\\u0080-\uFFFF-])/g,
     status: 'flagged',
-    keptBy: ['antd', 'bootstrap3'],
+    keptBy: ['antd', 'bootstrap3', 'mantine'],
     changedBy: ['core'],
     note: 'v7 core renders an additional property’s key in `.rjsf-additional-property-key` and its value in `.rjsf-additional-property-value`',
   },
   {
-    pattern: /(?<![-\\])\.rjsf-(?:array-item-add|object-property-expand)(?![\w\\\u0080-\uFFFF-])/g,
+    pattern: ADD_BUTTON,
     status: 'possible',
     keptBy: [],
     changedBy: ['core'],
@@ -553,7 +564,7 @@ function run(
    * Adds the prefix to a class in the source, since postcss-less prints some mixin calls it parses back as Less that doesn't
    * compile, such as `#ns > .m((1)) !important;`
    */
-  const prefix = (name: string, node: Node, index: number) => {
+  const prefix = (name: string, node: Node, index: number, dropped: string[]) => {
     // postcss takes the byte order mark off what it parses
     const at = node.positionInside(index).offset + (source.startsWith('\uFEFF') ? 1 : 0);
     if (!source.startsWith(`.${name}`, at)) {
@@ -564,7 +575,11 @@ function run(
       'fixed',
       node,
       index,
-      `where the app’s own markup uses \`${name}\` too, keep a rule for the old name beside this one`,
+      `where the app’s own markup uses \`${name}\` too, keep a rule for the old name beside this one${
+        dropped.length > 0
+          ? `; v7 core renders no ${dropped.map((other) => `\`${other}\``).join(' or ')}, which this selector also names, see \`${BOOTSTRAP_SLUG}\` for what to aim at instead`
+          : ''
+      }`,
     );
   };
   /** Reports each flag in text, whose index in `node` `at` gives */
@@ -628,8 +643,10 @@ function run(
       const unmatched = /[*$]/.test(groups?.operator ?? '') ? names.slice(1) : names;
       const reportNames = (list: string[], from: typeof flags) =>
         reportFlags(list.map((name) => `.${name}`).join(' '), node, () => start + index, from);
-      // The date parts' list classes are gone rather than prefixed, so no operator still matches them
-      const isGone = ({ status, pattern }: (typeof flags)[number]) => status === 'flagged' || pattern === DATE_LIST;
+      // The date parts' list classes are gone and the add buttons' are on another element, rather than prefixed, so no
+      // operator still matches what it did
+      const isGone = ({ status, pattern }: (typeof flags)[number]) =>
+        status === 'flagged' || pattern === DATE_LIST || pattern === ADD_BUTTON;
       reportNames(names, flags.filter(isGone));
       reportNames(
         unmatched,
@@ -673,7 +690,9 @@ function run(
       if (note) {
         report('possible', node, start + index, note);
       } else {
-        prefix(name, node, start + index);
+        const [own = ''] = [...selector.matchAll(IN_LIST)].find((part) => index < part.index + part[0].length) ?? [];
+        const isCore = !theme || theme === 'core';
+        prefix(name, node, start + index, isCore ? [...new Set(own.match(DROPPED))] : []);
       }
     }
   };

@@ -18,8 +18,11 @@ entry explains.
    - app code that looks up an element, as by `querySelector()` or an analytics script's selector.
 2. Match the _Detect_ of each entry this loop covers that step 4 of the main skill kept against all of that code
    together, and apply its _Change_ where it matches. Aim a query at what the user sees, a role and a name, where the
-   test's own style allows it. For each check that something is absent, such as `.has-error` not being found, confirm
-   that the new query finds the element in a form that does show it.
+   test's own style allows it. Where no entry names the class or id, find which element had it in the v6 snapshots or
+   the v6 package, and aim at what v7 renders there. Then confirm that each new selector finds its element in a form that
+   shows it, in a temporary test that renders the form and submits it with an invalid value. The app's own tests don't
+   prove the selectors of a stylesheet, of app code or of an end-to-end test, nor a check that something is absent, such
+   as `.has-error` not being found.
 3. Run the tests with `CI=true`, which keeps Vitest and Jest from writing snapshots. Leave out the failures noted in
    step 1 of the main skill. For each other failure but a snapshot's:
    - a query that finds nothing, or more than one element: find the entry by the class, id, role or name it asks for,
@@ -33,11 +36,13 @@ entry explains.
      update them, copy the result there too, and put the first copies back.
    - In the copies alone, replace each generated name with one placeholder: the classes a styling library makes, such as
      `.css-1x2y3z`, and the ids React makes, such as `:r1:`, `«r1»` or `_r_1_`. Replace a field's path in an id or a
-     `name` too, but keep what follows it, since `root_color-0` becoming `root_color__0` is a change.
-   - Diff the copies, and count each distinct change once: an element, a class, or an attribute and its value, that went
-     or came.
+     `name` too, where both copies write it the same, but keep what follows it, since `root_color-0` becoming
+     `root_color__0` is a change. Leave a path that changed itself, as `root_first name` does to `root_first-_20name`.
+   - Diff the copies, and count each distinct change once: an element, or a class or an attribute and its value, that went
+     or came. Count a class or an id together with the element it is on, so that one that moved shows.
 5. Give each kind the entry that explains it: first the entries of this loop, then any other kept entry whose `affects`
-   lists `appearance` or whose `affects` lists `experience`. Styles and classes of the theme's own UI library are
+   lists `appearance` or whose `affects` lists `experience`, then the rest, since a starting value, a number of items or
+   an input's `name` may come from one that lists only `data`. Styles and classes of the theme's own UI library are
    explained by the entry that raises that library's version. A change that comes from an edit this upgrade made, such as
    to a custom widget, is explained by that edit. Read the form itself before explaining a control, label, error or
    accessible name that went away, or a `value` or number of items that changed: that is what a user would lose.

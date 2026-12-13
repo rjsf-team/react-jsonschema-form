@@ -11,7 +11,7 @@ related: [core-layout-needs-rjsf-css, core-marker-classes-carry-rjsf-prefix, lay
 ## Detect
 
 - `import Form from '@rjsf/core'` in your code, with Bootstrap 3 CSS loaded on the page.
-- In your CSS, tests or snapshots, a Bootstrap 3 class aimed at a form from `@rjsf/core`, such as `form-group`, `form-control`, `control-label`, `btn-info`, `panel`, `list-group`, `help-block` or `col-xs-5`.
+- In your CSS, tests or snapshots, a Bootstrap 3 class aimed at a form from `@rjsf/core`, such as `form-group`, `form-control`, `control-label`, `btn-info`, `panel`, `list-group`, `help-block`, `text-danger` or `col-xs-5`.
 - The rendered page: forms that used to show Bootstrap 3 inputs, buttons with glyphicons and a grid now show the browser's own controls.
 
 ## Change
@@ -35,7 +35,18 @@ If you build the form with `withTheme`, pass `@rjsf/bootstrap3`'s `Theme` export
 +const Form = withTheme(Theme);
 ```
 
-To stay on `@rjsf/core`, aim those selectors at its `rjsf-` marker classes instead, such as `.rjsf-field` for `.form-group`, and update snapshots.
+To stay on `@rjsf/core`, aim those selectors at what it renders instead, and update snapshots:
+
+| v6 selector                            | v7 selector                                                                                                                                                                                                                                                                                     |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.form-group`                          | `.rjsf-field:not(fieldset)`, since an array's `<fieldset>` carries `rjsf-field` as well as the wrapper around it. For an additional property's two parts, `.rjsf-additional-property-key` and `.rjsf-additional-property-value`. For an `anyOf`/`oneOf` selector, `.rjsf-multi-schema-selector` |
+| `.form-control`                        | `input`, `select` and `textarea`, without checkboxes and radios. They carry no class                                                                                                                                                                                                            |
+| `.control-label`                       | `.rjsf-field-label`                                                                                                                                                                                                                                                                             |
+| `.help-block`                          | `.rjsf-field-help`                                                                                                                                                                                                                                                                              |
+| `.text-danger`                         | `.rjsf-error` under a field, and `.rjsf-errors li` in the error list                                                                                                                                                                                                                            |
+| `.panel-danger` and its `.panel-title` | `.rjsf-errors` and `.rjsf-errors h3`                                                                                                                                                                                                                                                            |
+| `.panel-default`                       | `.rjsf-multi-schema`                                                                                                                                                                                                                                                                            |
+| `.btn-info`                            | `.rjsf-submit-button` for the submit button, and `.rjsf-button-info` for the others                                                                                                                                                                                                             |
 
 A layout grid written for the Bootstrap 3 grid keeps its `className: 'row'` and `className: 'col-xs-4'` properties under `@rjsf/bootstrap3`. Under `@rjsf/core` it uses `span` instead, see [layout grid column width](./layout-grid-column-width-is-span.md).
 

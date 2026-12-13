@@ -144,8 +144,8 @@ _Change_ edits the app's schemas or data, report that edit and make it only if t
 - Every other entry, each component entry that no component took, and, for the code outside the components and forms,
   each entry of either loop whose `uses` also lists a value beyond those loops' and `typescript`, such as `ui-schema` or
   `utils-api`. Search for what its _Detect_ names, apply its _Change_ where you find it, and check its _Verify_. An
-  entry whose _Detect_ finds nothing is done. Leave the stylesheets, test queries and snapshots an entry names to the
-  loop below.
+  entry whose _Detect_ finds nothing is done. Leave every snapshot, and the stylesheets and test queries an entry whose
+  `uses` lists `markup` names, to the loop below.
 - The entries whose `uses` lists `markup`, whatever their `schema` values, for the stylesheets, tests and snapshots that
   read what a form renders: follow `references/markup-tests.md`. Do these last, since every change above can change the
   markup.
