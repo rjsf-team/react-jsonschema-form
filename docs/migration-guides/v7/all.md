@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide, every entry
 
-> Every v7 breaking change of every package. 407 entries.
+> Every v7 breaking change of every package. 408 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -12752,6 +12752,44 @@ Update code and tests that match `no schema with key or ref` to match the new te
 
 - The form submits, and neither the error list nor the console shows the message.
 - With the entry point for the schema's draft, the keywords of that draft now report errors, so data that used to submit can fail on a `prefixItems` or a `dependentRequired` rule.
+
+### The ata validator no longer fills in defaults before it validates
+
+- packages: `@rjsf/validator-ata`
+- uses: `form`, `custom-validator`
+- schema: `defaults`
+- affects: `data`, `experience`, `code`
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/validator-ata-does-not-fill-in-defaults.md
+
+`@rjsf/validator-ata` used to fill in a `default` before validating, so a required field the user cleared passed, and now it fails as in `@rjsf/validator-ajv8`. Expect the error, put the value in the data, or set `useDefaults: true` in `ataOptionsOverrides`.
+
+#### Detect
+
+- In your schema: a property listed in `required` that has a `default`.
+- The error `must have required property` when the user clears such a field and submits, where the form submitted without the value before. With `liveValidate` it shows as soon as the field is cleared. The browser blocks the submit first where the input is natively `required`, so look for it under `noHtml5Validate` and for widgets with no native `required`.
+- The same error for data the form does not fill defaults into, such as data your code passes to `validateFormData()` or `isValid()`, or a form whose `defaultFormStateBehavior` sets `emptyObjectFields: 'skipDefaults'`.
+- In your schema: a `default` inside an `if`, or inside an `anyOf` or `oneOf` option. The form shows another branch or picks another option for data that lacks the value.
+- In your build: `compileSchemaValidators(` or `compileSchemaValidatorsCode(` from `@rjsf/validator-ata` with `useDefaults: true` in `ataOptionsOverrides`. It logs a warning that `ataOptionsOverrides.useDefaults` cannot be carried into a precompiled validator.
+
+#### Change
+
+`ata-validator` fills in defaults unless told not to, and 6.x left that on. The validator filled in a copy, so the data passed validation while `onSubmit` received it without the value. `@rjsf/validator-ata` now sets `useDefaults: false`, so data is validated as it is, as `@rjsf/validator-ajv8` does. The same holds where the form checks data against an `if` or an `anyOf` or `oneOf` option: a `default` there no longer counts as the value.
+
+A `Form` fills in defaults itself when it mounts, so a field shows the error only once the user clears it. If the field may be left empty, remove it from `required`. For data from elsewhere, fill in the value before validating. To have the validator accept the missing property again, turn the option back on:
+
+```diff
+-const validator = customizeValidator();
++const validator = customizeValidator({ ataOptionsOverrides: { useDefaults: true } });
+```
+
+A precompiled validator has no such option. One compiled with `useDefaults: true` wrote the defaults into the data it was given, and `compileSchemaValidators()` and `compileSchemaValidatorsCode()` now ignore the option. Remove it, and fill in the value before validating.
+
+#### Verify
+
+- Data that holds every required property validates as before.
+- Clearing a required field that has a `default` and submitting shows its `required` error.
+- A form whose schema has a `default` inside an `if` or an `anyOf` or `oneOf` option shows the branch or option you expect before the user fills in the field.
+- Compiling a precompiled validator logs no warning about `useDefaults`.
 
 ### An ata extra schema whose only $id is a fragment fails validation
 
