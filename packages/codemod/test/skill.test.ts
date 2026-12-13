@@ -76,8 +76,13 @@ describe('the rjsf-v7-upgrade skill', () => {
     );
   });
 
-  it('names only entries, warning IDs and transforms that exist', () => {
-    const known = new Set([...ENTRIES, ...Object.values(WARNINGS).flat(), ...TRANSFORM_NAMES]);
+  it('names only entries, warning IDs, transforms and `uses` values that exist', () => {
+    const known = new Set([
+      ...ENTRIES,
+      ...Object.values(WARNINGS).flat(),
+      ...TRANSFORM_NAMES,
+      ...USES.map(({ id }) => id),
+    ]);
     const named = skillText.flatMap((text) =>
       [...text.matchAll(/`([a-z][a-z0-9]*(?:-[a-z0-9]+)+)`/g)].map(([, name]) => name),
     );
