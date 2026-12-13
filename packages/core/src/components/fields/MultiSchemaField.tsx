@@ -52,6 +52,7 @@ import TemplateWarnEntryContext, {
   useStableDefinitionRecord,
   useTemplateWarnEntry,
 } from './TemplateWarnEntryContext.ts';
+import { RenderedOptionContext } from './WrittenSchemaContext.ts';
 
 /** The keywords describing an object's extra keys */
 const EXTRA_KEY_KEYWORDS = [ADDITIONAL_PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, UNEVALUATED_PROPERTIES_KEY];
@@ -159,6 +160,28 @@ function AnyOfField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
   // data changes, so this only spares a render that leaves the data as it was, and the switch away from the option
   const renderedOption = useMemo(() => (option ? getRenderedOptionSchema<S>(schema, option) : null), [schema, option]);
   const rendersOption = renderedOption !== null && renderedOption.type !== 'null';
+  // An option nested in a rendered one has that copy for a parent, so the copy is merged afresh for each value too
+  const renderedAbove = use(RenderedOptionContext);
+  const parentOption =
+    renderedAbove?.fieldPath === fieldPath &&
+    schemaUtils.retrieveSchema(renderedAbove.rendered as S, formData) === schema
+      ? renderedAbove
+      : undefined;
+  const renderedFrom = useMemo(
+    () =>
+      option &&
+      renderedOption && {
+        fieldPath,
+        option,
+        rendered: renderedOption,
+        forValue: (value?: unknown) =>
+          getRenderedOptionSchema<S>(
+            schemaUtils.retrieveSchema((parentOption?.forValue(value) as S | undefined) ?? schema, value as T),
+            schemaUtils.retrieveSchema(option, value as T),
+          ),
+      },
+    [fieldPath, option, parentOption, renderedOption, schema, schemaUtils],
+  );
   // The entry this field renders from, which the `SchemaField` rendering it provides, so an option nested in another
   // option's entry names both
   const entry = useTemplateWarnEntry(schema, fieldPath, globalFormOptions);
@@ -401,7 +424,9 @@ function AnyOfField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
     rendersOption && !hiddenBehindControlsBeside ? (
       <SelectorsAboveContext value={selectorsBelow}>
         <TemplateWarnEntryContext value={optionEntry}>
-          <SchemaFieldComponent {...props} schema={renderedOption} uiSchema={optionFieldUiSchema} />
+          <RenderedOptionContext value={renderedFrom}>
+            <SchemaFieldComponent {...props} schema={renderedOption} uiSchema={optionFieldUiSchema} />
+          </RenderedOptionContext>
         </TemplateWarnEntryContext>
       </SelectorsAboveContext>
     ) : null;

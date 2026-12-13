@@ -40,6 +40,8 @@ export interface TransformResult {
   entries: ReportEntry[];
   /** The names the file exports a `Form` under */
   exportedForms: string[];
+  /** The line in the source given of a line in `output`; left out where the rewrite moves none */
+  lineBefore?: (line: number) => number;
 }
 
 /**
@@ -91,12 +93,17 @@ export function transformSource(
     }
     return source.slice(0, offset).split(/\r\n?|[\n\u2028\u2029]/).length;
   };
-  /** A line in `output` maps from its start, which a node later on it may not share once lines were joined */
-  const lineStart = (line: number) =>
-    output
-      .split(/(?<=\r\n|\r(?!\n)|[\n\u2028\u2029])/)
-      .slice(0, line - 1)
-      .join('').length;
+  /**
+   * The line in the given source of a line in `output`, mapped from its start, which a node later on it may not share once
+   * lines were joined
+   */
+  const lineBefore = (line: number) =>
+    sourceLine(
+      output
+        .split(/(?<=\r\n|\r(?!\n)|[\n\u2028\u2029])/)
+        .slice(0, line - 1)
+        .join('').length,
+    );
   for (const { name, run } of TRANSFORMS.filter((transform) => !only || only.includes(transform.name))) {
     const edits = createEdits(output);
     run({
@@ -112,7 +119,7 @@ export function transformSource(
         const { line: given = 0, node, warns, ...rest } = entry as typeof entry & { line?: number; node?: unknown };
         let line = node === undefined ? given : sourceLine(rangeOf(node)[0]);
         if (node === undefined && steps.length > 0 && line > 0) {
-          line = sourceLine(lineStart(line));
+          line = lineBefore(line);
         }
         const warning = warns && rest.status !== 'fixed' ? WARNINGS[rest.slug] : undefined;
         entries.push({ transform: name, file, line, ...rest, ...(warning && { warning }) });
@@ -138,5 +145,6 @@ export function transformSource(
     output,
     entries: entries.sort((a, b) => a.line - b.line),
     exportedForms: exportedFormNames(j, root, formsIn),
+    lineBefore,
   };
 }

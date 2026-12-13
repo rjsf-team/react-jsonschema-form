@@ -1074,6 +1074,19 @@ Without a plan, the label is marked only where the box is natively required.
 
 - \{ trueValueRequired: boolean, marksRequired: boolean }: `trueValueRequired`, for the box's native `required`, and `marksRequired`, for its label's marker
 
+### getConditionBranches\<S extends StrictRJSFSchema = RJSFSchema>()
+
+Returns the `then` and `else` of each `if` that `retrieveSchema()` resolved `retrieved` by, wherever the `if` is written: the branch merged in and the one left out alike.
+It leaves out the `if` of a field that takes neither branch while it has no data, which is one that lists its own values or whose `type` allows no object or array.
+
+#### Parameters
+
+- retrieved: S - A schema `retrieveSchema()` returned
+
+#### Returns
+
+- S[]: The branches as written, or an empty list for any other schema
+
 ### getContainerAttributes()
 
 Gets the attributes a container's template spreads onto the group around its title, description and contents, such as an array's or an object's `<fieldset>`, which has no control for its field's errors, description and help to describe: an `aria-labelledby` naming the group by the title the template draws, and an `aria-describedby` listing the ids of those parts that render.
@@ -2351,6 +2364,19 @@ Checks to see if the `uiSchema` names a `widget` and that the widget is not `hid
 #### Returns
 
 - boolean: True if the `uiSchema` describes a custom widget, false otherwise
+
+### isDecidedByData\<S extends StrictRJSFSchema = RJSFSchema>()
+
+Returns whether `retrieveSchema()` read the data to resolve `retrieved`: to check an `if`, wherever it is written, or to apply `dependencies`.
+Where it read none, it resolves the schema alike for any data, but for its `properties`: the extra keys of the data are added to them, and one a `patternProperties` matches is resolved for the data it holds.
+
+#### Parameters
+
+- retrieved: S - A schema `retrieveSchema()` returned
+
+#### Returns
+
+- boolean: Whether the data decided it, or true for any other schema, of which nothing is known
 
 ### isEnumOptionsGroup\<S extends StrictRJSFSchema = RJSFSchema>()
 
