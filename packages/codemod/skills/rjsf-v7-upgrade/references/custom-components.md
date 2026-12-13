@@ -23,12 +23,11 @@ entry. It covers the entries whose `uses` lists `custom-fields`, `custom-widgets
    of patching the copy, and ask about all of them at once. One they replace takes only the entries for the change
    it keeps.
 
-2. For each kind the app has, read once the entries kept in step 4 of the main skill whose `uses` has that kind,
-   and match each one's _Detect_ against all the components of that kind together. Leave out those `types.md` has
-   finished, except for a component in JavaScript or one whose props are `any`, where the type checker reports nothing.
-   A component takes the entries that match it and the report's entries for its file: those under its current path and,
-   where the file moved between runs, the `once` ones under its old path. A `line` may be out of date, so search near it.
-   Match a `BaseInputTemplate` against the `custom-widgets` entries too, since it is handed a widget's props and plan.
+2. For each kind the app has, read once the entries kept in step 4 of the main skill whose `uses` has that kind, and
+   match each one's _Detect_ against all the components of that kind together. A component takes the entries that match
+   it and the report's entries for its file: those under its current path and, where the file moved between runs, the
+   `once` ones under its old path. A `line` may be out of date, so search near it. Match a `BaseInputTemplate` against
+   the `custom-widgets` entries too, since it is handed a widget's props and plan.
 3. Decide who draws each part before editing. Read `display-label-raw-errors-hide-label-deprecated` first, which says
    which helper replaces each v6 prop, then the entry for the kind:
    - template: `field-template-reads-the-presentation-plan`;
@@ -59,9 +58,9 @@ selector, for one, repeats the title in its options. In a test, with Testing Lib
 const drawn = (text: RegExp) =>
   screen.queryAllByText(text, { ignore: 'script, style, [aria-hidden="true"], [aria-hidden="true"] *' }).length;
 
-function parts(props = {}) {
+function parts(props = {}, TestedForm: ComponentType<FormProps> = Form) {
   const { unmount } = render(
-    <Form
+    <TestedForm
       schema={{
         type: 'object',
         required: ['probe'],
@@ -88,6 +87,7 @@ function parts(props = {}) {
 const builtIn = parts();
 expect(builtIn.named).toBeGreaterThan(0); // at 0, a control with no name passes too
 expect(parts({ widgets: { MyWidget }, uiSchema: { probe: { 'ui:widget': 'MyWidget' } } })).toEqual(builtIn);
+expect(parts({}, AppForm)).toEqual(builtIn); // a form the app made with `withTheme()`
 ```
 
 - Use the theme package's own `Form`, inside the providers the app gives it, so that `parts()` is the built-in. Change
@@ -96,6 +96,11 @@ expect(parts({ widgets: { MyWidget }, uiSchema: { probe: { 'ui:widget': 'MyWidge
   and with the same `presentation` prop. A built-in's key brings its declaration, so a `RadioWidget` tried as `MyWidget`
   passes here and can still have no name in the app. Give the built-in's side the same `ui:widget` there, such as
   `radio`, and both sides the same schema.
+- Check a form the app made with `withTheme()` as a whole too, as `AppForm` here, against the `Form` of the theme it
+  builds on, or core's. Its template, widget and `presentation` decide together who draws a part, so two that pass alone
+  can draw it twice there, and one that fails alone can be right. Run it with a schema that reaches each field, widget
+  and template the theme adds or replaces, and where the two disagree, go by the whole form where the app uses the
+  component nowhere else.
 - For a template, pass `templates: { FieldTemplate: MyFieldTemplate }` and no `uiSchema`.
 - For a field, pass `fields: { MyField }` and `'ui:field': 'MyField'`. One that only wraps a built-in field can count no
   label: `custom-field-draws-own-label-and-description` says what v6 drew for it, and how to declare its label and
@@ -118,5 +123,4 @@ browser's accessibility panel. List a component that neither a test nor a page r
 - Never remove a duplicate with CSS, or by emptying the schema's title or description. Make one part stop drawing it.
 - A component that hands an RJSF one its `presentation` along with `hideLabel`, `displayLabel` or `rawErrors` follows
   `custom-field-draws-own-label-and-description`, whatever its own kind.
-- Change the component and how it is registered, not the app's schemas or data. Where an entry's _Change_ edits those too,
-  report it as `schema-audit.md` does, and make that edit only if the user asks.
+- Change the component and how it is registered, not the app's schemas or data.
