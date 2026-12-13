@@ -39,7 +39,7 @@
   "devDependencies": {
     "@fluentui/react-combobox": "^9.17.10",
     "@fluentui/react-components": "^9.75.3",
-    "@fluentui/react-icons": "^2.0.347",
+    "@fluentui/react-icons": "^2.0.348",
     "@fluentui/react-migration-v0-v9": "^9.6.44",
     "@rjsf/core": "workspace:^",
     "@rjsf/snapshot-tests": "workspace:^",

@@ -6,12 +6,15 @@ import type { AtaFormatChecker, CustomValidatorOptionsType } from './types.ts';
 
 /** Default options applied to every ata `Validator` constructed for RJSF.
  * `verbose: true` keeps `parentSchema` available on errors, which the RJSF
- * error transformer uses to recover field titles. The remainder match
+ * error transformer uses to recover field titles. `useDefaults: false` stops
+ * ata filling a `default` in over the `undefined` a cleared field holds, which
+ * would hide its `required` error. The remainder match
  * `@rjsf/validator-ajv8`'s defaults (`allErrors`-equivalent behavior is
  * ata's default).
  */
 export const ATA_CONFIG = {
   verbose: true,
+  useDefaults: false,
 } as const satisfies ValidatorOptions;
 
 /** Color names + hex + `rgb()` regex source. Mirrors the pattern shipped by

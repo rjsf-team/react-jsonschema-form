@@ -607,6 +607,30 @@ describe('createAtaInstance defaults', () => {
     expect(validator).toBeDefined();
     expect(validator.validate('hello').valid).toBe(true);
   });
+
+  describe('a required field with a default', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      required: ['a'],
+      properties: { a: { type: 'string', default: 'x' } },
+    };
+
+    it.each([
+      ['cleared', { a: undefined }],
+      ['missing', {}],
+    ])('is rejected when %s, rather than filled in', (_state, formData) => {
+      const validator = customizeValidator();
+      expect(validator.isValid(schema, formData, schema)).toBe(false);
+      expect(validator.validateFormData(formData, schema).errors).toEqual([
+        expect.objectContaining({ name: 'required', property: 'a' }),
+      ]);
+    });
+
+    it('is filled in under ataOptionsOverrides.useDefaults', () => {
+      const validator = customizeValidator({ ataOptionsOverrides: { useDefaults: true } });
+      expect(validator.isValid(schema, {}, schema)).toBe(true);
+    });
+  });
 });
 
 describe('cloneForValidation', () => {

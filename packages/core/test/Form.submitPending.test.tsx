@@ -445,7 +445,8 @@ describe('a promise onSubmit returns', () => {
     const onSubmit = vi
       .fn()
       .mockImplementationOnce(() => {
-        handleOf(ref).reset();
+        // Data the inputs have yet to show: a browser ignores the `requestSubmit()` a submit handler makes otherwise
+        handleOf(ref).reset({ name: 'b' });
         handleOf(ref).submit();
       })
       .mockReturnValueOnce(save.promise);
@@ -469,7 +470,8 @@ describe('a promise onSubmit returns', () => {
     const onSubmit = vi
       .fn()
       .mockImplementationOnce(() => {
-        handleOf(ref).reset();
+        // Data the inputs have yet to show: a browser ignores the `requestSubmit()` a submit handler makes otherwise
+        handleOf(ref).reset({ name: 'b' });
         handleOf(ref).submit();
         return outer.promise;
       })
