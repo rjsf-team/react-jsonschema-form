@@ -14,7 +14,7 @@ type Callback = (error: Error | null, output?: { stdout: string; stderr: string 
 const result: CaseResult = { name: 'case', sample: 0, defaults: {}, retrieved: {}, errors: [] };
 
 let dir: string;
-let installs: { args: string[]; npmrc: string | undefined }[];
+let installs: { args: string[]; cwd: string; npmrc: string | undefined }[];
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'v7-diff-install-'));
   writeFileSync(join(dir, 'cases.json'), JSON.stringify([{ name: 'case', schema: {} }]));
@@ -23,7 +23,7 @@ beforeEach(() => {
   vi.mocked(execFile).mockImplementation(((file: string, args: string[], { cwd }: { cwd: string }, done: Callback) => {
     if (file === 'npm') {
       const npmrc = join(cwd, '.npmrc');
-      installs.push({ args, npmrc: existsSync(npmrc) ? readFileSync(npmrc, 'utf8') : undefined });
+      installs.push({ args, cwd, npmrc: existsSync(npmrc) ? readFileSync(npmrc, 'utf8') : undefined });
       done(null, { stdout: '', stderr: '' });
     } else {
       done(null, { stdout: JSON.stringify([result]), stderr: 'could not merge allOf\n' });
@@ -43,6 +43,16 @@ describe('v7Diff installs', () => {
       'v6: could not merge allOf\n',
       'v7: could not merge allOf\n',
     ]);
+  });
+
+  it('writes no warning before both installs are removed, since a closed stderr ends the process', async () => {
+    const left: string[][] = [];
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => {
+      left.push(installs.map(({ cwd }) => cwd).filter((cwd) => existsSync(cwd)));
+      return true;
+    });
+    await v7Diff(join(dir, 'cases.json'));
+    expect(left).toEqual([[], []]);
   });
 
   it("copies the app's .npmrc into each install, and asks npm to keep its error lines", async () => {

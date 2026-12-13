@@ -3,7 +3,7 @@ import { customizeValidator } from '@rjsf/validator-ajv8';
 import { customizeValidator as customizeValidator2020 } from '@rjsf/validator-ajv8/2020';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
@@ -210,6 +210,23 @@ describe('runCases', () => {
     expect(runCases(api, [{ name: 'a', schema: written }], 6)[0].retrieved).toEqual(written);
   });
 
+  it('finds no difference in a `$ref` the schema writes both with its `$id` and without', () => {
+    const $id = 'https://example.com/s';
+    const refs = (...written: string[]) => ({ $id, anyOf: written.map(($ref) => ({ $ref })) });
+    const written = refs(`${$id}#/$defs/a`, '#/$defs/a');
+    const retrievedFrom = (root: object, major: 6 | 7) => {
+      const utils = { getRootSchema: () => root, getDefaultFormState: () => ({}), retrieveSchema: () => root };
+      const api = {
+        createSchemaUtils: () => utils,
+        customizeValidator: () => ({ validateFormData: () => ({ errors: [] }) }),
+      };
+      return runCases(api, [{ name: 'a', schema: written }], major)[0].retrieved;
+    };
+    // v6 holds both as the one absolute `$ref`
+    const v6 = retrievedFrom(refs(`${$id}#/$defs/a`, `${$id}#/$defs/a`), 6);
+    expect(v6).toEqual(retrievedFrom(written, 7));
+  });
+
   it('records what a sample threw and goes on to the next one', () => {
     const utils = { getRootSchema: () => schema, getDefaultFormState: () => undefined, retrieveSchema: () => ({}) };
     const createSchemaUtils = vi
@@ -268,11 +285,13 @@ it("removes an earlier run's report where a run fails", () => {
   expect(existsSync(report)).toBe(false);
 });
 
-it("refuses a cases file of the report's own name, and keeps it", () => {
+// The link stands in for a name that differs only in case, which is the same file on macOS and Windows alone
+it.each(['./rjsf-v7-diff.json', 'link.json'])("refuses a cases file that is the report's, given as %s", (name) => {
   const file = join(dir, 'rjsf-v7-diff.json');
   writeFileSync(file, '[]');
+  symlinkSync(file, join(dir, 'link.json'));
   const cli = join(import.meta.dirname, '../src/cli.ts');
-  const { status, stderr } = spawnSync(process.execPath, [cli, 'v7-diff', './rjsf-v7-diff.json'], {
+  const { status, stderr } = spawnSync(process.execPath, [cli, 'v7-diff', name], {
     cwd: dir,
     encoding: 'utf8',
   });
@@ -286,9 +305,15 @@ it.each(['SIGINT', 'SIGHUP'] as const)(
     const [bin, temp] = ['bin', 'temp'].map((name) => join(dir, name));
     mkdirSync(bin);
     mkdirSync(temp);
-    // Stands in for an install still running, which writes its directory back if it outlives the removal
-    const npm =
-      '#!/bin/sh\ntrap "sleep 0.3; exit 1" TERM\necho > "$TMPDIR/started"\nfor i in $(seq 200); do mkdir -p "$PWD/node_modules/$i"; sleep 0.01; done\n';
+    // Stands in for installs still running, which write their directory back if they outlive its removal. v7's takes
+    // longer to stop than v6's
+    const npm = `#!/bin/sh
+case "$*" in
+  *@6.11.1*) trap "exit 1" TERM ;;
+  *) trap "sleep 1; exit 1" TERM; echo > "$TMPDIR/started" ;;
+esac
+for i in $(seq 200); do mkdir -p "$PWD/node_modules/$i"; sleep 0.01; done
+`;
     writeFileSync(join(bin, 'npm'), npm, { mode: 0o755 });
     writeFileSync(join(dir, '.npmrc'), '//npm.example.com/:_authToken=secret\n');
     const cli = spawn(
@@ -298,6 +323,10 @@ it.each(['SIGINT', 'SIGHUP'] as const)(
     );
     await vi.waitFor(() => expect(existsSync(join(temp, 'started'))).toBe(true), { timeout: 10_000 });
     const exited = once(cli, 'exit');
+    if (signal === 'SIGHUP') {
+      // The terminal is gone, so writing the error to it fails and ends the process
+      cli.stderr.destroy();
+    }
     cli.kill(signal);
     // A second one, as `npx` passes on what the terminal sent already, while npm is still stopping
     await setTimeout(50);
@@ -308,6 +337,27 @@ it.each(['SIGINT', 'SIGHUP'] as const)(
   },
   15_000,
 );
+
+it('stops and removes the other install where one fails, and says why it failed', () => {
+  const [bin, temp] = ['bin', 'temp'].map((name) => join(dir, name));
+  mkdirSync(bin);
+  mkdirSync(temp);
+  const npm = `#!/bin/sh
+case "$*" in
+  *@6.11.1*) sleep 0.3; echo "no v6 here" >&2; exit 1 ;;
+esac
+for i in $(seq 500); do sleep 0.01; done
+echo > "$TMPDIR/finished"
+`;
+  writeFileSync(join(bin, 'npm'), npm, { mode: 0o755 });
+  const { status, stderr } = spawnSync(
+    process.execPath,
+    [join(import.meta.dirname, '../src/cli.ts'), 'v7-diff', casesFile([{ name: 'a', schema: {} }])],
+    { cwd: dir, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: temp }, encoding: 'utf8' },
+  );
+  expect([status, stderr]).toEqual([1, expect.stringContaining('no v6 here')]);
+  expect(readdirSync(temp)).toEqual([]);
+}, 15_000);
 
 // Installs both versions from npm, so it runs only where asked: `RJSF_V7_DIFF_NPM=1 pnpm test`
 it(

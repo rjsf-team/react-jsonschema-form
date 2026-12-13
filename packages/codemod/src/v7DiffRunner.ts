@@ -64,16 +64,20 @@ const asJson = (value: unknown, refs?: Map<unknown, unknown>): unknown =>
 
 /**
  * Each `$ref` of a root schema as `getRootSchema()` holds it, to the one written there. v6 makes a 2020-12 schema's
- * `$ref`s absolute against its `$id`s, so one left in a retrieved schema would differ from v7's though both name the same
+ * `$ref`s absolute against its `$id`s, so one left in a retrieved schema would differ from v7's though both name the same.
+ * One written with the root's own `$id` is given without it, since v6 no longer tells the two apart
  */
-function writtenRefs(root: unknown, schema: unknown, refs = new Map<unknown, unknown>()) {
+function writtenRefs(root: unknown, schema: unknown, id = '', refs = new Map<unknown, unknown>()) {
   if (typeof schema === 'object' && schema !== null) {
     for (const [key, written] of Object.entries(schema)) {
       const held = (root as Record<string, unknown>)[key];
       if (key === '$ref') {
-        refs.set(held, written);
+        refs.set(
+          held,
+          typeof written === 'string' && written.startsWith(`${id}#`) ? written.slice(id.length) : written,
+        );
       } else {
-        writtenRefs(held, written, refs);
+        writtenRefs(held, written, id, refs);
       }
     }
   }
@@ -122,7 +126,7 @@ export function runCases(
   major: 6 | 7,
 ): CaseResult[] {
   return cases.flatMap(({ name, schema, formData = [undefined], v6Options = {}, v7Options = {} }) => {
-    const { $schema } = schema as { $schema?: unknown };
+    const { $schema, $id } = schema as { $schema?: unknown; $id?: string };
     // Ajv holds a schema by its `$id`, so a shared validator checks a case against an earlier one's of the same `$id`
     const validator = customizeValidator({ AjvClass: ajvClasses[String($schema).replace(/#$/, '')] });
     return formData.map((data, sample) => {
@@ -144,7 +148,7 @@ export function runCases(
           name,
           sample,
           defaults: asJson(defaults),
-          retrieved: asJson(retrieveFields(utils, root, defaults), writtenRefs(root, schema)),
+          retrieved: asJson(retrieveFields(utils, root, defaults), writtenRefs(root, schema, $id)),
           errors,
         };
       } catch (error) {

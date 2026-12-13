@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { rmSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { run } from './run.ts';
@@ -33,7 +33,12 @@ const list = (value: string | undefined) =>
 
 async function diff(casesFile: string): Promise<number> {
   const reportFile = join(process.cwd(), 'rjsf-v7-diff.json');
-  if (resolve(casesFile) === reportFile) {
+  // The files, not their paths: macOS and Windows ignore case in a name, and either may be a link. `bigint`, since a
+  // Windows `ino` can be past what a number holds exactly
+  const [report, cases] = [reportFile, casesFile].map((file) =>
+    statSync(file, { bigint: true, throwIfNoEntry: false }),
+  );
+  if (report && cases && report.dev === cases.dev && report.ino === cases.ino) {
     throw new Error(`${reportFile} is where the report goes, so give the cases file another name`);
   }
   // Or a run that fails would leave an earlier run's differences to be read as its own

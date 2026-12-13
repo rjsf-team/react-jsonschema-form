@@ -29,8 +29,13 @@ const execute = promisify(execFile);
 async function run(file: string, args: string[], { signal, ...options }: ExecFileOptions) {
   signal?.throwIfAborted();
   const running = execute(file, args, { ...options, encoding: 'utf8' });
-  signal?.addEventListener('abort', () => running.child.kill(), { once: true });
-  return running;
+  const stop = () => running.child.kill();
+  signal?.addEventListener('abort', stop);
+  try {
+    return await running;
+  } finally {
+    signal?.removeEventListener('abort', stop);
+  }
 }
 
 /** The last v6, as `test/buildLayout.mts` reads it */
@@ -147,7 +152,7 @@ async function resultsUnder(
   major: 6 | 7,
   casesFile: string,
   signal?: AbortSignal,
-): Promise<CaseResult[]> {
+): Promise<{ results: CaseResult[]; warnings: string }> {
   const dir = mkdtempSync(join(tmpdir(), `rjsf-v${major}-diff-`));
   try {
     writeFileSync(join(dir, 'package.json'), '{ "private": true, "type": "module" }\n');
@@ -188,9 +193,7 @@ async function resultsUnder(
       maxBuffer: 1024 ** 3,
       signal,
     });
-    // What a version logs, such as an `allOf` it couldn't merge, explains a difference
-    process.stderr.write(stderr.replace(/^(?=.)/gm, `v${major}: `));
-    return JSON.parse(stdout) as CaseResult[];
+    return { results: JSON.parse(stdout) as CaseResult[], warnings: stderr.replace(/^(?=.)/gm, `v${major}: `) };
   } finally {
     // First, since it may hold a token and the rest can fail
     rmSync(join(dir, '.npmrc'), { force: true });
@@ -206,6 +209,20 @@ async function resultsUnder(
 export async function v7Diff(casesFile: string, signal?: AbortSignal): Promise<Difference[]> {
   const file = resolve(casesFile);
   readCases(file);
-  const [v6, v7] = await Promise.all([resultsUnder(V6, 6, file, signal), resultsUnder(VERSION, 7, file, signal)]);
-  return compareResults(v6, v7);
+  const failed = new AbortController();
+  const stop = signal ? AbortSignal.any([signal, failed.signal]) : failed.signal;
+  const runs = [resultsUnder(V6, 6, file, stop), resultsUnder(VERSION, 7, file, stop)];
+  try {
+    const [v6, v7] = await Promise.all(runs);
+    // What a version logs, such as an `allOf` it couldn't merge, explains a difference. Written once both installs are
+    // removed, since writing to a closed stderr ends the process
+    process.stderr.write(v6.warnings);
+    process.stderr.write(v7.warnings);
+    return compareResults(v6.results, v7.results);
+  } catch (error) {
+    // The caller may end the process on an error, so the other install is stopped and removed first
+    failed.abort();
+    await Promise.allSettled(runs);
+    throw error;
+  }
 }
