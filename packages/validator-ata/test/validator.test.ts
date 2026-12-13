@@ -14,7 +14,7 @@ import type {
   RJSFValidationError,
   UiSchema,
 } from '@rjsf/utils';
-import type { Validator } from 'ata-validator';
+import { Validator } from 'ata-validator';
 
 import errorPropertyTests from '../../utils/test/testUtils/errorPropertyTests.ts';
 import nestedResourceTests, {
@@ -379,10 +379,11 @@ describe('ATAValidator', () => {
       warn.mockRestore();
     });
     it('names the schema in the warning once its id is known', () => {
-      const v = customizeValidator();
+      const v = customizeValidator({ ataOptionsOverrides: { useDefaults: true } });
       const schema: RJSFSchema = { [ID_KEY]: 'has-an-id', type: 'object' };
-      // `structuredClone` rejects a function, so this throws after the id has been computed. The message names the
-      // schema so two schemas failing with the same error text are reported separately rather than deduped into one
+      // `structuredClone`, which copies the data under `useDefaults`, rejects a function, so this throws after the id
+      // has been computed. The message names the schema so two schemas failing with the same error text are reported
+      // separately rather than deduped into one
       const warn = vi.spyOn(console, 'warn').mockImplementation(noop);
       expect(v.isValid(schema, { fn: () => undefined }, { type: 'object' })).toBe(false);
       expect(warn).toHaveBeenCalledWith('Error encountered validating schema "has-an-id":', expect.any(Error));
@@ -607,46 +608,82 @@ describe('createAtaInstance defaults', () => {
     expect(validator).toBeDefined();
     expect(validator.validate('hello').valid).toBe(true);
   });
+
+  describe('a required field with a default', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      required: ['a'],
+      properties: { a: { type: 'string', default: 'x' } },
+    };
+
+    it.each([
+      ['cleared', { a: undefined }],
+      ['missing', {}],
+    ])('is rejected when %s, rather than filled in', (_state, formData) => {
+      const validator = customizeValidator();
+      expect(validator.isValid(schema, formData, schema)).toBe(false);
+      expect(validator.validateFormData(formData, schema).errors).toEqual([
+        expect.objectContaining({ name: 'required', property: 'a' }),
+      ]);
+    });
+
+    it('is not filled in where ataOptionsOverrides.useDefaults is undefined', () => {
+      const validator = customizeValidator({ ataOptionsOverrides: { useDefaults: undefined } });
+      const formData = {};
+      expect(validator.isValid(schema, formData, schema)).toBe(false);
+      expect(formData).toEqual({});
+    });
+
+    it('is filled in under ataOptionsOverrides.useDefaults', () => {
+      const validator = customizeValidator({ ataOptionsOverrides: { useDefaults: true } });
+      expect(validator.isValid(schema, {}, schema)).toBe(true);
+    });
+  });
 });
 
-describe('cloneForValidation', () => {
-  it('uses globalThis.structuredClone when available', () => {
-    // jsdom strips structuredClone, so we provide it for this test to cover
-    // the modern-runtime branch alongside the JSON-roundtrip fallback.
-    const original = globalThis.structuredClone;
-    const spy = vi.fn((v: unknown): unknown => JSON.parse(JSON.stringify(v)));
-    Object.defineProperty(globalThis, 'structuredClone', {
-      value: spy,
-      configurable: true,
-      writable: true,
-    });
+describe('the data handed to ata', () => {
+  const schema: RJSFSchema = {
+    type: 'object',
+    properties: { n: { type: 'number' }, a: { type: 'string', default: 'x' } },
+    additionalProperties: false,
+  };
+
+  it.each<[string, CustomValidatorOptionsType]>([
+    ['useDefaults', { ataOptionsOverrides: { useDefaults: true } }],
+    ['coerceTypes', { ataOptionsOverrides: { coerceTypes: true } }],
+    ['removeAdditional', { ataOptionsOverrides: { removeAdditional: true } }],
+    ['keywords', { ataOptionsOverrides: { keywords: { noop: () => true } } }],
+    ['extenderFn', { extenderFn: () => new Validator(schema, { useDefaults: true }) }],
+  ])('is a copy under %s, so validating leaves the form data as it was', (_name, options) => {
+    const clone = vi.spyOn(globalThis, 'structuredClone');
     try {
-      const v = customizeValidator();
-      const schema: RJSFSchema = {
-        type: 'object',
-        properties: { x: { type: 'string' } },
-      };
-      v.isValid(schema, { x: 'a' }, schema);
-      expect(spy).toHaveBeenCalled();
+      const validator = customizeValidator(options);
+      const formData = { n: '1', extra: 1 };
+      validator.isValid(schema, formData, schema);
+      validator.rawValidation(schema, formData);
+      expect(clone).toHaveBeenCalledTimes(2);
+      expect(formData).toEqual({ n: '1', extra: 1 });
     } finally {
-      if (original === undefined) {
-        delete (globalThis as { structuredClone?: unknown }).structuredClone;
-      } else {
-        Object.defineProperty(globalThis, 'structuredClone', {
-          value: original,
-          configurable: true,
-          writable: true,
-        });
-      }
+      clone.mockRestore();
     }
   });
 
-  it('returns primitives untouched', () => {
-    const v = customizeValidator();
-    // Primitive formData skips the clone path; verify validation still works.
-    const schema: RJSFSchema = { type: 'string' };
-    expect(v.isValid(schema, 'hello', schema)).toBe(true);
-    expect(v.isValid(schema, undefined, schema)).toBe(false);
+  it('is the form data itself where no option lets ata change it', () => {
+    const clone = vi.spyOn(globalThis, 'structuredClone');
+    try {
+      const formData = { n: '1', extra: 1 };
+      customizeValidator().isValid(schema, formData, schema);
+      expect(clone).not.toHaveBeenCalled();
+      expect(formData).toEqual({ n: '1', extra: 1 });
+    } finally {
+      clone.mockRestore();
+    }
+  });
+
+  it('takes a primitive as it is', () => {
+    const validator = customizeValidator({ ataOptionsOverrides: { useDefaults: true } });
+    expect(validator.isValid({ type: 'string' }, 'hello', { type: 'string' })).toBe(true);
+    expect(validator.isValid({ type: 'string' }, undefined, { type: 'string' })).toBe(false);
   });
 });
 

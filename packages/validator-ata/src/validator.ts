@@ -118,15 +118,22 @@ export default class ATAValidator<
   /** The caller's `ataOptionsOverrides.schemas` as a list, by whether the root is draft-04. */
   private ownLists: object[][] = [];
 
-  /** Returns a structural copy of `formData` so ata's default-applier
-   * (which writes `default` values into the input object during validation)
-   * doesn't leak a mutation back to the caller. RJSF probes the same data
-   * through `isValid` repeatedly while resolving oneOf/anyOf options, and
-   * a mutated probe changes subsequent answers, so the wrapper has to
-   * preserve referential purity that AJV provides by default.
+  /** Whether the caller's options can make ata change the data it validates: it fills defaults in under `useDefaults`,
+   * converts values under `coerceTypes` and deletes properties under `removeAdditional`, a custom keyword may rewrite
+   * its value, and `extenderFn` may return a validator with any of them on.
    */
-  private static cloneForValidation<D>(data: D): D {
-    if (data === null || typeof data !== 'object') {
+  private changesData(): boolean {
+    const { ataOptionsOverrides, extenderFn } = this.options;
+    const { useDefaults, coerceTypes, removeAdditional, keywords } = ataOptionsOverrides ?? {};
+    return Boolean(useDefaults || coerceTypes || removeAdditional || keywords || extenderFn);
+  }
+
+  /** Returns the data to hand ata: a structural copy where validating can change it, see `changesData()`. RJSF probes
+   * the same data through `isValid` repeatedly while resolving oneOf/anyOf options, and a changed probe changes
+   * subsequent answers.
+   */
+  private dataForValidation<D>(data: D): D {
+    if (data === null || typeof data !== 'object' || !this.changesData()) {
       return data;
     }
     return structuredClone(data);
@@ -207,7 +214,7 @@ export default class ATAValidator<
     try {
       const id = schemaKey(schema);
       const validator = this.getOrBuild(id, withFragmentIdAnchor(schema, schema[ID_KEY]));
-      const result = validator.validate(ATAValidator.cloneForValidation(formData));
+      const result = validator.validate(this.dataForValidation(formData));
       errors = result.valid ? undefined : result.errors;
 
       if (errors && typeof this.localizer === 'function') {
@@ -323,7 +330,7 @@ export default class ATAValidator<
       const schemaWithIdRefPrefix = withRootIdRefPrefix<S>(schema, rootSchema);
       id = schemaKey(schemaWithIdRefPrefix);
       const validator = this.getOrBuild(id, schemaWithIdRefPrefix);
-      return validator.validate(ATAValidator.cloneForValidation(formData)).valid;
+      return validator.validate(this.dataForValidation(formData)).valid;
     } catch (e) {
       // The schema is named so two schemas that fail with the same error text aren't deduped into one warning. Which of
       // the schema and the form data is at fault is deliberately not claimed: ata doesn't check the whole schema when

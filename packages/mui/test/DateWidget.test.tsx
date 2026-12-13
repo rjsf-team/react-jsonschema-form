@@ -89,6 +89,9 @@ function AcceptingParent({
 }
 
 describe('opt-in DateWidget', () => {
+  // Dayjs's timezone plugin keeps the first host zone it reads for as long as the file runs, so a case that needs
+  // another host zone under Dayjs takes a file of its own, see `describeDatesInHostZone()`
+  pinTimeZone('UTC');
   beforeEach(() => {
     vi.stubGlobal(
       'matchMedia',
@@ -224,36 +227,6 @@ describe('opt-in DateWidget', () => {
     expect(onFocus).toHaveBeenCalledOnce();
     await user.click(screen.getByRole('button', { name: 'Outside field' }));
     await waitFor(() => expect(onBlur).toHaveBeenCalledExactlyOnceWith('root_departure', '2026-04-16'));
-  });
-
-  describe.each([
-    ['America/Los_Angeles', 420],
-    ['Pacific/Auckland', -720],
-  ] as const)('date values in %s', (timeZone, expectedOffset) => {
-    pinTimeZone(timeZone);
-
-    it.each([
-      ['Dayjs', AdapterDayjs],
-      ['date-fns', AdapterDateFns],
-    ] as const)('preserves the calendar date through %s', async (_name, dateAdapter) => {
-      expect(new Date(2026, 3, 15).getTimezoneOffset()).toBe(expectedOffset);
-      const user = userEvent.setup();
-      render(<AcceptingParent dateAdapter={dateAdapter} />);
-
-      await user.click(screen.getByRole('button', { name: /choose date/i }));
-      expect(within(screen.getByRole('dialog')).getByRole('gridcell', { name: '15' })).toHaveAttribute(
-        'aria-selected',
-        'true',
-      );
-      await user.click(within(screen.getByRole('dialog')).getByRole('gridcell', { name: '16' }));
-      expect(screen.getByRole('status', { name: 'Saved departure' })).toHaveTextContent('2026-04-16');
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-      await user.click(screen.getByRole('button', { name: /choose date/i }));
-      expect(within(screen.getByRole('dialog')).getByRole('gridcell', { name: '16' })).toHaveAttribute(
-        'aria-selected',
-        'true',
-      );
-    });
   });
 
   describe.each(['America/Los_Angeles', 'Pacific/Auckland'])('Dayjs default timezone %s', (timeZone) => {

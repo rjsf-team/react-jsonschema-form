@@ -31,3 +31,7 @@ update:
     - '@ant-design/cssinjs'
 
 virtualStoreType: global
+
+permissions:
+  tsdown:
+    skills: false

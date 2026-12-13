@@ -227,7 +227,9 @@ describe('run()', () => {
     try {
       const report = run({ paths: ['src'], cwd });
       expect(read('src/App.tsx')).toBe(V7);
-      expect(report.errors).toEqual([{ file: join('src', 'locked'), message: expect.stringContaining('EACCES') }]);
+      expect(report.errors).toMatchObject([
+        { file: join('src', 'locked'), message: expect.stringContaining('EACCES') },
+      ]);
     } finally {
       chmodSync(join(cwd, 'src/locked'), 0o755);
     }
@@ -647,7 +649,9 @@ describe('run()', () => {
       try {
         const report = run({ paths: ['app/src'], cwd });
         expect(read('app/src/App.tsx')).toBe(V7);
-        expect(report.errors).toEqual([{ file: 'app', message: expect.stringContaining('EACCES') }]);
+        expect(report.errors).toEqual([
+          { file: 'app', message: expect.stringContaining('EACCES'), transforms: ['package-json'] },
+        ]);
       } finally {
         chmodSync(join(cwd, 'app'), 0o755);
       }
@@ -766,10 +770,10 @@ describe('run()', () => {
       write('App.tsx', V6);
       write('styles/app.sass', '.field-description\n  color: red\n');
       expect(run({ paths: [], cwd, css: ['App.tsx', 'styles/app.sass', 'styles'] }).errors).toEqual(
-        ['App.tsx', join('styles', 'app.sass')].map((file) => ({
-          file,
-          message: '--css takes .css, .scss and .less files',
-        })),
+        [
+          { file: 'App.tsx', transforms: expect.arrayContaining(['form-props']) },
+          { file: join('styles', 'app.sass'), transforms: ['css-classes'] },
+        ].map((error) => ({ ...error, message: '--css takes .css, .scss and .less files' })),
       );
       expect(read('App.tsx')).toBe(V6);
       expect(read('styles/app.sass')).toBe('.field-description\n  color: red\n');
@@ -778,7 +782,11 @@ describe('run()', () => {
     it('reports an indented Sass file under a --css directory', () => {
       write('styles/app.sass', '.field-description\n  color: red\n');
       expect(run({ paths: [], cwd, css: ['styles'] }).errors).toEqual([
-        { file: join('styles', 'app.sass'), message: '--css takes .css, .scss and .less files' },
+        {
+          file: join('styles', 'app.sass'),
+          message: '--css takes .css, .scss and .less files',
+          transforms: ['css-classes'],
+        },
       ]);
     });
 
@@ -973,7 +981,11 @@ describe('run()', () => {
       write('a.css', CSS_V6);
       write('b.css', CSS_V6);
       expect(run({ paths: ['b.css'], cwd, css: ['a.css'] }).errors).toEqual([
-        { file: 'b.css', message: 'a stylesheet is read only where --css names it; separate several with commas' },
+        {
+          file: 'b.css',
+          message: 'a stylesheet is read only where --css names it; separate several with commas',
+          transforms: ['css-classes'],
+        },
       ]);
       expect(run({ paths: ['b.css'], cwd }).errors).toEqual([]);
     });
@@ -1007,7 +1019,7 @@ describe('run()', () => {
       const latin1 = Buffer.from(`@charset "ISO-8859-1";\n.a::after { content: "é"; }\n${CSS_V6}`, 'latin1');
       writeFileSync(join(cwd, 'app.css'), latin1);
       expect(run({ paths: [], cwd, css: ['app.css'] }).errors).toEqual([
-        { file: 'app.css', message: '--css reads only UTF-8 stylesheets' },
+        { file: 'app.css', message: '--css reads only UTF-8 stylesheets', transforms: ['css-classes'] },
       ]);
       expect(readFileSync(join(cwd, 'app.css'))).toEqual(latin1);
     });
