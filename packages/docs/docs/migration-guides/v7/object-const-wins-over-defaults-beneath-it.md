@@ -84,13 +84,13 @@ Where the form matches no option to the `const`'s value, as where the data holds
 }
 ```
 
-Under `constAsDefaults: 'always'`, an object `const` now wins over the `const` of a property it names on every pass, as it already did on the first pass for a nested object. On the root, the form started at the object's value and switched to the property's after the first change. Data neither `const` accepts took the property's value on the root and was kept as it stood in a nested object. Both now take the object's value. With this schema, the form switched from `{ "k": "a" }` to `{ "k": "b" }` and now stays at `{ "k": "a" }`:
+Under `constAsDefaults: 'always'`, an object `const` now wins over the `const` of a property it names on every pass, as it already did on the first pass for a nested object. On the root, the form started at the object's value and switched to the property's after the first change. Data neither `const` accepts took the property's value on the root and was kept as it stood in a nested object. Both now take the object's value, except an option of the property's own `anyOf` or `oneOf` that the data picks, which is kept. With this schema, the form switched from `{ "k": "a" }` to `{ "k": "b" }` and now stays at `{ "k": "a" }`:
 
 ```json
 { "type": "object", "const": { "k": "a" }, "properties": { "k": { "type": "string", "const": "b" } } }
 ```
 
-To keep the property's `const`, leave `constAsDefaults` unset, or drop the key from the object's `const`.
+To keep the property's `const`, leave `constAsDefaults` unset, give the key the property's value in the object's `const`, or remove the object's `const`.
 
 To start the form with the key's default, pass it in `formData`, or set [`constAsDefaults`](../../api-reference/form-props.md#constasdefaults) to `'never'`:
 
