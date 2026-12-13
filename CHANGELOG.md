@@ -66,8 +66,8 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 ## @rjsf/fluentui-rc
 
-- **BREAKING CHANGE:** Fix the `alt-date` and `alt-datetime` widgets stacking unstyled controls in a column, with empty selects that didn't name their date part; they now render a wrapping row with the theme's own buttons, in a `<div>` in place of the `<ul>`. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/core-marker-classes-carry-rjsf-prefix) ([#6164](https://github.com/rjsf-team/react-jsonschema-form/issues/6164))
-- Fix `SelectWidget` showing nothing while empty, rather than its `ui:placeholder` ([#6164](https://github.com/rjsf-team/react-jsonschema-form/issues/6164))
+- **BREAKING CHANGE:** Fix the `alt-date` and `alt-datetime` widgets stacking unstyled controls in a column, with empty selects that didn't name their date part; they now render a wrapping row with the theme's own buttons, in a `<div>` in place of the `<ul>`. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/core-marker-classes-carry-rjsf-prefix) ([#6175](https://github.com/rjsf-team/react-jsonschema-form/pull/6175), [#6164](https://github.com/rjsf-team/react-jsonschema-form/issues/6164))
+- Fix `SelectWidget` showing nothing while empty, rather than its `ui:placeholder` ([#6175](https://github.com/rjsf-team/react-jsonschema-form/pull/6175), [#6164](https://github.com/rjsf-team/react-jsonschema-form/issues/6164))
 
 ## @rjsf/react-bootstrap
 
@@ -77,9 +77,9 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 - Add `DateWidget` and `DateTimeWidget` built on MUI X date pickers, at the opt-in [`@rjsf/mui/date-pickers`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/themes/mui/date-pickers/) subpath, with `@mui/x-date-pickers` `^9.15.0` as an optional peer dependency ([#6136](https://github.com/rjsf-team/react-jsonschema-form/pull/6136), [#4447](https://github.com/rjsf-team/react-jsonschema-form/issues/4447))
 - **BREAKING CHANGE:** Change `@rjsf/mui` to need `@mui/x-date-pickers` `^9.15.0` as an optional peer dependency, which an installed copy must satisfy even in apps that only import `@rjsf/mui`. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mui-requires-x-date-pickers-9-15) ([#6136](https://github.com/rjsf-team/react-jsonschema-form/pull/6136))
-- **BREAKING CHANGE:** Fix the `alt-date` and `alt-datetime` widgets stacking unstyled controls in a bulleted list, with empty selects that didn't name their date part; they now render a wrapping row with the theme's own buttons, in a `<div>` in place of the `<ul>`. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/core-marker-classes-carry-rjsf-prefix) ([#6164](https://github.com/rjsf-team/react-jsonschema-form/issues/6164))
-- Add support for the `size` and `variant` of `ui:options.mui` on the selects of the `alt-date` and `alt-datetime` widgets ([#6164](https://github.com/rjsf-team/react-jsonschema-form/issues/6164))
-- Fix controls with the `filled` variant that draw no label, as under `ui:label: false`, leaving room for one above their text ([#6164](https://github.com/rjsf-team/react-jsonschema-form/issues/6164))
+- **BREAKING CHANGE:** Fix the `alt-date` and `alt-datetime` widgets stacking unstyled controls in a bulleted list, with empty selects that didn't name their date part; they now render a wrapping row with the theme's own buttons, in a `<div>` in place of the `<ul>`. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/core-marker-classes-carry-rjsf-prefix) ([#6175](https://github.com/rjsf-team/react-jsonschema-form/pull/6175), [#6164](https://github.com/rjsf-team/react-jsonschema-form/issues/6164))
+- Add support for the `size` and `variant` of `ui:options.mui` on the selects of the `alt-date` and `alt-datetime` widgets ([#6175](https://github.com/rjsf-team/react-jsonschema-form/pull/6175), [#6164](https://github.com/rjsf-team/react-jsonschema-form/issues/6164))
+- Fix controls with the `filled` variant that draw no label, as under `ui:label: false`, leaving room for one above their text ([#6175](https://github.com/rjsf-team/react-jsonschema-form/pull/6175), [#6164](https://github.com/rjsf-team/react-jsonschema-form/issues/6164))
 
 ## @rjsf/utils
 
