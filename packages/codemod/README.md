@@ -14,13 +14,37 @@ rjsf-codemod v7 src/ --form AppForm   # also treat <AppForm> as a Form
 rjsf-codemod v7 src/ --theme mui      # the theme that renders the files
 rjsf-codemod v7 src/ --strict         # exit 1 when a file couldn't be read, parsed or written
 rjsf-codemod v7 src/ --css src/styles # also rename core's marker classes in these stylesheets
+rjsf-codemod v7 src/ --report up.json # add to the report an earlier run left in this file
 ```
 
 Every fix and flag goes into `rjsf-v7-report.json` in the directory it is run from, with its line in the file as it
 was before the run. A `flagged` or `possible` entry names the ID of a v7 run-time warning where the codemod can tell the
 code sets it off; a missing ID doesn't mean no warning fires. When a run leaves any such entry, the report's
 `runtimeCheck` gives the `setWarningOptions()` line that makes v7's migration warnings throw, which the command prints
-too; add it to a test setup file or a development entry point yourself. A directory's `node_modules`,
+too; add it to a test setup file or a development entry point yourself.
+
+Each run overwrites `rjsf-v7-report.json`. To run more than once, as with `--form` after the first run names a form,
+pass the same `--report <file>` every time, from the same directory, since the report's paths are relative to it. The
+first run creates the file, and each later one adds to it: every `fixed` entry stays, and the `flagged` and `possible`
+ones give way to the new run's in each file and for each transform it covered. One marked `once` stays too: the rewrite
+brought it about or hid it, so no later run finds it. An error stays until later runs have put the file through each
+transform its `transforms` lists. The command stops before it changes a file where the report is from another
+directory, where a dry run and a real one would share it, or where the file holds something else. Make the runs one at
+a time: two at once lose the entries of one.
+
+- Each run also uses the `--form` names of the ones before it. It doesn't reuse `--theme`, so pass that again for the
+  files an earlier run gave one, or their theme-dependent findings are replaced by what a run without it can tell.
+- A `--form` name matches any component of that name in the files a run reads. Where another directory has a different
+  one, give that directory its own run and its own report, or the run rewrites that component's props too.
+- Where a file was moved or deleted, its errors and its `flagged` and `possible` entries go once a run, with any
+  `--only`, reads the directory it was in or, where that is gone too, the nearest one left above it. Run the codemod over
+  the place it moved to as well, without `--only`, or the findings of the transforms left out are lost. Its `fixed` and
+  `once` entries keep the old path. On macOS and Windows, a rename that changes only the case of a name isn't noticed,
+  so its other entries stay under the old name too; ignore those.
+- After restoring a file to its v6 code, start a report under another name, or each of its fixes is listed twice. A new
+  report has no `--form` names yet, so pass them all again.
+
+A directory's `node_modules`,
 dot-directories and symlinked directories are skipped; pass a symlink's target to include it.
 
 ## Comparing what v6 and v7 compute for a schema
@@ -50,7 +74,8 @@ find nothing.
 
 ## How it is built
 
-- `src/run.ts` walks the paths, runs the transforms over each file and builds the report. `src/cli.ts` is the command.
+- `src/run.ts` walks the paths, runs the transforms over each file and builds the report. `src/report.ts` defines the
+  report and merges one run's into another's. `src/cli.ts` is the command.
 - `src/v7Diff.ts` is `v7-diff`. It installs v6.11.1, the last v6, and this package's v7 of `@rjsf/utils` and
   `@rjsf/validator-ajv8` in temporary directories of their own, since they want different React peers, and runs
   `src/v7DiffRunner.ts` in each. `test/v7Diff.test.ts` runs the comparison on the workspace's v7, and
