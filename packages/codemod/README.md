@@ -13,12 +13,14 @@ rjsf-codemod v7 src/ --dry            # report only, change nothing
 rjsf-codemod v7 src/ --form AppForm   # also treat <AppForm> as a Form
 rjsf-codemod v7 src/ --theme mui      # the theme that renders the files
 rjsf-codemod v7 src/ --strict         # exit 1 when a file couldn't be read, parsed or written
+rjsf-codemod v7 src/ --css src/styles # also rename core's marker classes in these stylesheets
 ```
 
 Every fix and flag goes into `rjsf-v7-report.json` in the directory it is run from, with its line in the file as it
-was before the run. A `flagged` or `possible` entry whose code sets off a v7 run-time warning names that warning's ID, and the report's
-`runtimeCheck` gives the `setWarningOptions()` line that makes those warnings throw, which the command prints too; add
-it to a test setup file or a development entry point yourself. A directory's `node_modules`,
+was before the run. A `flagged` or `possible` entry names the ID of a v7 run-time warning where the codemod can tell the
+code sets it off; a missing ID doesn't mean no warning fires. When a run leaves any such entry, the report's
+`runtimeCheck` gives the `setWarningOptions()` line that makes v7's migration warnings throw, which the command prints
+too; add it to a test setup file or a development entry point yourself. A directory's `node_modules`,
 dot-directories and symlinked directories are skipped; pass a symlink's target to include it.
 
 ## The upgrade skill
@@ -32,7 +34,8 @@ published guide and copies none of them.
 
 - `src/run.ts` walks the paths, runs the transforms over each file and builds the report. `src/cli.ts` is the command.
 - `src/v7/` holds the transforms. Each source transform is a `Transform` listed in `TRANSFORMS` in `src/v7/index.ts`,
-  and `package-json`, which reads project files and not source, is listed beside them in `TRANSFORM_NAMES`. A source
+  and `package-json`, which reads project files, and `css-classes`, which reads the stylesheets `--css` names, are listed
+  beside them in `TRANSFORM_NAMES`. A source
   transform finds
   nodes with [jscodeshift](https://github.com/facebook/jscodeshift) and changes the source text at their offsets
   through `edits`, so everything it doesn't change keeps its formatting and comments. The file is parsed again after
@@ -64,6 +67,23 @@ published guide and copies none of them.
   that file's `overrides`, an `npm:` alias, a Yarn `patch:` and a pnpm or Bun `patchedDependencies` key naming a v6 version and a pnpm override under a v6 `@rjsf` parent as `possible`. It flags the React, `@types/react`, antd, MUI and
   Mantine ranges and the Node versions below what v7 needs, without raising them, since each is an upgrade of its own;
   the `@rjsf` peers v7 added or dropped; the `dist/` paths v7 doesn't publish; and a v6 UMD script.
+- `css-classes` runs only on the `.css`, `.scss` and `.less` files under the paths `--css` names, never on source,
+  since in a JavaScript string `.error-detail` may be the app's own class. It parses each with
+  [PostCSS](https://postcss.org/) and its SCSS and Less syntaxes, and reads only rule selectors, the at-rules that take a selector, such as `@extend`, and Less's
+  mixin calls, lookups and `:extend`, so a path, a string, a comment or a Sass module's member is never renamed. Pass `--css` every stylesheet the app compiles together, since an `@extend` or a Less mixin call is renamed with the class it names, and fails to compile where that class's rule is left out. Pass `--theme` too where they come from several packages of a monorepo: each takes its theme from its own `package.json`, so one may keep a class another renames. Indented `.sass`
+  has no maintained PostCSS parser, so a `.sass` file `--css` names is reported and left alone, as is one that doesn't
+  parse, isn't UTF-8 or has a class to rename and can't be written, which a dry run checks too. The others keep the classes a skipped one names, and report them as `possible`,
+  since an `@extend` or mixin call there or here may need the old name. It gives core's v6 marker classes the
+  `rjsf-` prefix from its own table, and reports each as `fixed`. A name such as `.required` or `.errors` may be the
+  app's own class as well as core's, which a stylesheet can't tell, so check each rename, and keep a rule for the old
+  name where the app's own markup uses it. `test/cssClasses.test.ts` checks the table against
+  v7 core's source and `test/v6CoreClasses.json`, the classes v6.11.1's core wrote, which `pnpm run build-v6-classes`
+  reads from that tag, since CI checks out none. It reports Bootstrap's `.checkbox`, `.radio` and their `-inline` forms,
+  which v6 core rendered and v7 core prefixes, as `possible`, since a stylesheet may style Bootstrap's own, and leaves `.checkbox` and `.radio` alone under daisyui, which has its own. It flags `.has-error`, `.has-danger` and `.glyphicon`, which v7 replaced with an attribute and an inline SVG, and reports a
+  `legend` selector as `possible` under core, the one theme that renders its title, since only one heading a layout grid changed. It keeps a class the stylesheet's theme
+  still renders unprefixed, such as antd's `errors`, and `.has-error`, `.has-danger` and `.glyphicon` under bootstrap3, and reports them
+  as `possible` where the theme isn't known. It keeps a class the theme never rendered in v6, such as `.required` under mui, and reports it as `possible`, since it is probably the app's own. It reports a class in the rules given to a Less mixin or function, as in `.tablet({ .errors {} })`, as `possible` and leaves it alone. It keeps a class a nested `&` builds or appends to, or may, as where its rule gives `&` to a variable or a function or calls any mixin, and one Sass or Less interpolation follows, since the app's own class may be built from it, and reports each as `possible`, as it does one a CSS module composes from another file, or composes at all where its file isn't named `.module`, or composes, extends or calls as a Less mixin without a rule of its own, and one Tailwind's `@apply`, or a call or `:extend` in the rules given to a Less mixin, names. It reports a class it can't rename in a Sass or Less variable, as in `$error: '.errors'` and `@error: .errors`, in a selector that interpolation may make from a word in the stylesheets, as in `@each $name in errors { .#{$name} {} }`, in a string in a Sass at-rule, a Less mixin's arguments or an interpolated selector, as in `@each $s in '.errors', '.required'`, `.m(~'.errors')` and `#{selector.unify(&, '.errors')}`, in an attribute selector the prefix stops matching, as in `[class~="errors"]` and `[class^="field-"]`, or in Tailwind's `@utility`, as `possible`. It keeps a class an `@extend` in any of the stylesheets may name through interpolation, as in `@extend #{$error}`, `@extend .#{$name}` or `@extend .btn-#{$kind}`, and one an `@extend`, a Less mixin call or an `:extend` writes out where interpolation may make its rule, as `.btn-#{$kind} {}` does `.btn-add`. It keeps one that a nested `&-add` in a mixin may build, since the mixin's caller may be `.btn`, and one a Less `:extend` names whose rule is in the rules given to a mixin. It leaves a CSS module alone, whose
+  classes are its own components', and flags one whose `:global` selectors name a class or element it looks for.
 - `flag` runs last and rewrites nothing. It reports the entries no transform can rewrite, so it sees the other
   transforms' output and still recognises v6 code under `--only flag`. Where one read matches two entries, it reports
   the narrower one.

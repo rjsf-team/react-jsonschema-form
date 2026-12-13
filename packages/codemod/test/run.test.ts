@@ -299,17 +299,19 @@ describe('run()', () => {
         'src/App.tsx',
         "import Form from '@rjsf/antd';\nexport const uiSchema = { 'ui:layoutGrid': { 'ui:row': [" +
           "{ 'ui:col': { span: 8, children: ['a'] } }, { 'ui:col': { span: 24, children: ['b'] } }, " +
-          "{ 'ui:col': { span: width, children: ['c'] } }] } };\n",
+          "{ 'ui:col': { span: width, children: ['c'] } }, { 'ui:col': { span: '8', children: ['d'] } }, " +
+          "{ 'ui:col': { span: '16', children: ['e'] } }] } };\n",
       );
       const { entries } = run({ paths: ['src'], cwd, dry: true, theme: 'antd' });
+      const slug = 'antd-grid-span-counts-twelfths';
+      const unsure = 'a `span` now counts twelfths of a row';
+      const over = `${unsure}, so halve this one written for antd’s 24 columns`;
       expect(entries.map(({ slug, note, warning }) => [slug, note?.split(';')[0], warning])).toEqual([
-        ['antd-grid-span-counts-twelfths', 'a `span` now counts twelfths of a row', undefined],
-        [
-          'antd-grid-span-counts-twelfths',
-          'a `span` now counts twelfths of a row, so halve this one written for antd’s 24 columns',
-          ['antd-span-twelfths'],
-        ],
-        ['antd-grid-span-counts-twelfths', 'a `span` now counts twelfths of a row', ['antd-span-twelfths']],
+        [slug, unsure, undefined],
+        [slug, over, ['antd-span-twelfths']],
+        [slug, unsure, ['antd-span-twelfths']],
+        [slug, unsure, undefined],
+        [slug, over, ['antd-span-twelfths']],
       ]);
     });
 
@@ -382,7 +384,18 @@ describe('run()', () => {
       ]);
     });
 
-    it('is left out where no flag has a warning', () => {
+    it('is given where a flag names no warning, since one may still fire', () => {
+      write(
+        'src/App.tsx',
+        "import Form from '@rjsf/core';\nconst uiSchema = { 'ui:rootFieldId': 'a' };\n" +
+          'export const App = () => <Form uiSchema={uiSchema} />;\n',
+      );
+      const { entries, runtimeCheck } = run({ paths: ['src'], cwd, dry: true });
+      expect(entries.map(({ status, warning }) => [status, warning])).toEqual([['flagged', undefined]]);
+      expect(runtimeCheck).toEqual({ ids: [], snippet: expect.stringContaining('setWarningOptions(') });
+    });
+
+    it('is left out where nothing is left to check', () => {
       write('src/App.tsx', V6);
       expect(run({ paths: ['src'], cwd, dry: true })).not.toHaveProperty('runtimeCheck');
     });
@@ -716,6 +729,310 @@ describe('run()', () => {
       write('App.tsx', V6);
       expect(run({ paths: ['.'], cwd }).errors).toMatchObject([{ file: 'package.json' }]);
       expect(read('App.tsx')).toBe(V7);
+    });
+  });
+
+  describe('css-classes', () => {
+    const CSS_V6 = '.field-description {}\n';
+    const CSS_V7 = '.rjsf-field-description {}\n';
+
+    it('reads no stylesheet without --css', () => {
+      write('src/app.css', CSS_V6);
+      write('src/App.tsx', V6);
+      const report = run({ paths: ['src'], cwd });
+      expect(read('src/app.css')).toBe(CSS_V6);
+      expect(report.transforms).not.toContain('css-classes');
+    });
+
+    it('renames in the stylesheets under a --css directory or named by it, and no other file there', () => {
+      write('styles/app.css', CSS_V6);
+      write('styles/theme/form.scss', CSS_V6);
+      write('styles/node_modules/lib.css', CSS_V6);
+      write('styles/App.tsx', V6);
+      write('one.less', CSS_V6);
+      const report = run({ paths: [], cwd, css: ['styles', 'one.less'] });
+      expect(read('styles/app.css')).toBe(CSS_V7);
+      expect(read('styles/theme/form.scss')).toBe(CSS_V7);
+      expect(read('one.less')).toBe(CSS_V7);
+      expect(read('styles/node_modules/lib.css')).toBe(CSS_V6);
+      expect(read('styles/App.tsx')).toBe(V6);
+      // It read no source or project file, so the report names no transform of either
+      expect(report.transforms).toEqual(['css-classes']);
+      expect(report.entries).toHaveLength(3);
+      expect(report.errors).toEqual([]);
+    });
+
+    it('reports a file --css names that it can’t read, indented Sass included, and leaves it alone', () => {
+      write('App.tsx', V6);
+      write('styles/app.sass', '.field-description\n  color: red\n');
+      expect(run({ paths: [], cwd, css: ['App.tsx', 'styles/app.sass', 'styles'] }).errors).toEqual(
+        ['App.tsx', join('styles', 'app.sass')].map((file) => ({
+          file,
+          message: '--css takes .css, .scss and .less files',
+        })),
+      );
+      expect(read('App.tsx')).toBe(V6);
+      expect(read('styles/app.sass')).toBe('.field-description\n  color: red\n');
+    });
+
+    it('reports an indented Sass file under a --css directory', () => {
+      write('styles/app.sass', '.field-description\n  color: red\n');
+      expect(run({ paths: [], cwd, css: ['styles'] }).errors).toEqual([
+        { file: join('styles', 'app.sass'), message: '--css takes .css, .scss and .less files' },
+      ]);
+    });
+
+    it('throws on an --only naming it without --css', () => {
+      expect(() => run({ paths: ['.'], cwd, only: ['css-classes'] })).toThrow('pass --css');
+    });
+
+    it('keeps a class one stylesheet appends to in the others it reads', () => {
+      write('styles/_errors.scss', '.errors { &-icon {} }\n');
+      write('styles/app.scss', '.b { @extend .errors; }\n');
+      run({ paths: [], cwd, css: ['styles'], theme: 'core' });
+      expect(read('styles/app.scss')).toBe('.b { @extend .errors; }\n');
+    });
+
+    it.each([
+      ['an indented Sass file', '_base.sass', '.errors\n  color: red\n'],
+      ['one that doesn’t parse', '_base.scss', '.errors { color: red; }\n.a {\n'],
+      ['one that isn’t UTF-8', '_base.scss', Buffer.from('.errors { content: "\u00e9"; }\n', 'latin1')],
+      ['one whose `@extend` names it', '_base.sass', '.a\n  @extend .errors\n'],
+      ['one whose `@apply` names it', '_base.sass', '.a\n  @apply mt-2 errors\n'],
+      ['one whose `@apply` names it on a later line', '_base.scss', '.a { @apply mt-2\n  errors;\n'],
+    ])('keeps a class %s names, since it is skipped, and renames the others', (_title, file, content) => {
+      const source = '.b { @extend .errors; }\n.errors {}\n.required {}\n';
+      write(`styles/${file}`, '');
+      writeFileSync(join(cwd, 'styles', file), content);
+      write('styles/app.scss', source);
+      const report = run({ paths: [], cwd, css: ['styles'], theme: 'core' });
+      expect(read('styles/app.scss')).toBe(source.replace('.required', '.rjsf-required'));
+      expect(report.entries.map(({ status }) => status)).toEqual(['possible', 'possible', 'fixed']);
+      expect(report.errors).toMatchObject([{ file: join('styles', file) }]);
+    });
+
+    it('keeps a class a stylesheet it can’t write names', ({ skip }) => {
+      // Root writes a read-only file
+      skip(process.getuid?.() === 0);
+      write('styles/_base.scss', '.errors { color: red; }\n');
+      write('styles/app.scss', '.b { @extend .errors; }\n');
+      chmodSync(join(cwd, 'styles/_base.scss'), 0o444);
+      const report = run({ paths: [], cwd, css: ['styles'], theme: 'core' });
+      expect(read('styles/app.scss')).toBe('.b { @extend .errors; }\n');
+      expect(report.entries).toMatchObject([{ status: 'possible' }, { status: 'possible' }]);
+      expect(report.errors).toMatchObject([{ file: join('styles', '_base.scss') }]);
+    });
+
+    it('keeps in a dry run what the real one would for a stylesheet it can’t write', ({ skip }) => {
+      // Root writes a read-only file
+      skip(process.getuid?.() === 0);
+      write('styles/_base.scss', '.errors {}\n');
+      write('styles/app.scss', '.errors {}\n.required {}\n');
+      chmodSync(join(cwd, 'styles/_base.scss'), 0o444);
+      const preview = run({ paths: [], cwd, css: ['styles'], theme: 'core', dry: true });
+      expect(preview.errors).toMatchObject([{ file: join('styles', '_base.scss') }]);
+      expect({ ...preview, dry: false }).toEqual(run({ paths: [], cwd, css: ['styles'], theme: 'core' }));
+    });
+
+    it('renames a class that a stylesheet it can’t write names only in a comment', ({ skip }) => {
+      // Root writes a read-only file
+      skip(process.getuid?.() === 0);
+      write('vendor.css', '/* based on .errors */\n.vendor {}\n');
+      write('app.css', '.errors {}\n');
+      chmodSync(join(cwd, 'vendor.css'), 0o444);
+      expect(run({ paths: [], cwd, css: ['.'], theme: 'core' }).errors).toEqual([]);
+      expect(read('app.css')).toBe('.rjsf-errors {}\n');
+    });
+
+    it('reports a class interpolation makes from a name in another stylesheet', () => {
+      write('_vars.scss', '$name: errors;\n');
+      write('app.scss', '.#{$name} {}\n');
+      expect(run({ paths: [], cwd, css: ['.'], theme: 'core' }).entries).toMatchObject([
+        { file: 'app.scss', status: 'possible' },
+      ]);
+    });
+
+    it.each([
+      ['.btn-#{$kind} {}'],
+      ['.btn { &-#{$kind} {} }'],
+      ['.btn { @at-root #{&}-#{$kind} {} }'],
+      ['$block: btn;\n.#{$block} { &-add {} }'],
+      ['@mixin add { &-add {} }\n.btn { @include add; }'],
+      ['@mixin add { @at-root #{&}-add {} }\n.btn { @include add; }'],
+      ["$sel: '.btn-add';\n#{$sel} {}"],
+    ])('keeps a class an `@extend` names where `%s` in another stylesheet may be its only rule', (rule) => {
+      write('_buttons.scss', `$kind: add;\n${rule}\n`);
+      write('app.scss', '.a { @extend .btn-add; }\n.b { @extend .errors; }\n.errors {}\n');
+      run({ paths: [], cwd, css: ['.'], theme: 'core' });
+      expect(read('app.scss')).toBe('.a { @extend .btn-add; }\n.b { @extend .rjsf-errors; }\n.rjsf-errors {}\n');
+    });
+
+    it.each([
+      ['.btn-@{kind} {}', '.a { .btn-add(); }\n'],
+      ['.btn-@{kind} {}', '.a { .btn-add; }\n'],
+      ['.btn-@{kind} {}', '.a:extend(.btn-add all) {}\n'],
+      ["@sel: ~'.btn-add';\n@{sel} {}", '.a { .btn-add(); }\n'],
+      ['@sel: .btn-add;\n@{sel} {}', '.a { .btn-add(); }\n'],
+      ['.add() { &-add {} }\n.btn { .add(); }', '.a:extend(.btn-add all) {}\n'],
+      ['.tablet({ .btn-add {} });', '.a:extend(.btn-add all) {}\n'],
+    ])('keeps a class where `%s` in another Less stylesheet may be the only rule of `%s`', (rule, source) => {
+      write('_buttons.less', `@kind: add;\n${rule}\n`);
+      write('app.less', `${source}.b { .errors(); }\n.errors() {}\n`);
+      run({ paths: [], cwd, css: ['.'], theme: 'core' });
+      expect(read('app.less')).toBe(`${source}.b { .rjsf-errors(); }\n.rjsf-errors() {}\n`);
+    });
+
+    it('keeps a class a string names where an `@extend` in any stylesheet interpolates, and renames it elsewhere', () => {
+      const vars = "// don't\n$error: '.errors';\n";
+      const rules = '.errors, .required { color: red; }\n';
+      write('styles/_vars.scss', vars);
+      write('styles/_rules.scss', rules);
+      write('styles/app.scss', '.a { @extend #{$error}; }\n');
+      const runStyles = () => run({ paths: [], cwd, css: ['styles'], theme: 'core' });
+      runStyles();
+      expect(read('styles/_rules.scss')).toBe('.errors, .rjsf-required { color: red; }\n');
+      expect(read('styles/_vars.scss')).toBe(vars);
+      write('styles/app.scss', '#{$error} .a {}\n');
+      runStyles();
+      expect(read('styles/_rules.scss')).toBe('.rjsf-errors, .rjsf-required { color: red; }\n');
+    });
+
+    it.each([
+      ['.#{$name}', "$name: 'errors';\n", ['errors']],
+      ['.#{$name}', '// required\n@each $name in errors, btn-add {}\n', ['errors', 'btn-add']],
+      ['.btn-#{$kind}', '', ['btn-add']],
+      ['.error#{$suffix}', '', ['errors']],
+      ['.icon-#{$kind}', "$name: 'errors';\n", []],
+    ])('keeps each class `@extend %s` may name, and renames the others: %j', (selector, vars, kept) => {
+      const rule = (prefixed: (name: string) => boolean) =>
+        ['errors', 'required', 'btn-add'].map((name) => `.${prefixed(name) ? 'rjsf-' : ''}${name} {}\n`).join('');
+      write('styles/_vars.scss', vars);
+      write(
+        'styles/_rules.scss',
+        rule(() => false),
+      );
+      write('styles/app.scss', `.a { @extend ${selector}; }\n`);
+      run({ paths: [], cwd, css: ['styles'], theme: 'core' });
+      expect(read('styles/_rules.scss')).toBe(rule((name) => !kept.includes(name)));
+    });
+
+    it('reports no stylesheet it can’t write that has nothing to rename', ({ skip }) => {
+      // Root writes a read-only file
+      skip(process.getuid?.() === 0);
+      write('app.css', '.a {}\n');
+      chmodSync(join(cwd, 'app.css'), 0o444);
+      expect(run({ paths: [], cwd, css: ['app.css'], theme: 'core' }).errors).toEqual([]);
+    });
+
+    it.each([
+      ['an indented Sass file', '_base.sass', '.file\n  &-info\n    color: red\n', 0o644],
+      ['a stylesheet it can’t write', '_base.scss', '.file { &-info { color: red; } }\n', 0o444],
+    ])('keeps a class nesting builds in %s', (_title, file, content, mode) => {
+      write(file, content);
+      write('app.scss', '.b { @extend .file-info; }\n');
+      chmodSync(join(cwd, file), mode);
+      run({ paths: [], cwd, css: ['.'], theme: 'core' });
+      expect(read('app.scss')).toBe('.b { @extend .file-info; }\n');
+    });
+
+    it('keeps a class a stylesheet among the paths names, since --css doesn’t name it', () => {
+      write('a.scss', '.b { @extend .errors; }\n');
+      write('b.scss', '.errors { color: red; }\n');
+      run({ paths: ['b.scss'], cwd, css: ['a.scss'], theme: 'core' });
+      expect(read('a.scss')).toBe('.b { @extend .errors; }\n');
+    });
+
+    it.each([
+      ['scss', '.errors { color: red; }\n', '.a { @extend .errors; }\n'],
+      ['css', '.errors { color: red; }\n', '.errors { composes: errors from global; }\n'],
+      ['css', '.errors { color: red; }\n', '.a { composes: global(errors); }\n'],
+      ['scss', '.errors { color: red; }\n', '@import "errors";\n.a { composes: errors; }\n'],
+      ['less', '.errors { color: red; }\n', '.a:extend(.errors) {}\n'],
+      ['less', '.errors() { color: red; }\n', '.a { .errors(); }\n'],
+      ['less', '.errors() { @w: 1px; }\n', '.a { width: .errors[@w]; }\n'],
+      ['less', '.errors() { @w: 1px; }\n', '.a { @x:.errors[@w]; width: @x; }\n'],
+    ])(
+      'keeps a class a CSS module takes from another %s stylesheet, since the module is left alone',
+      (extension, partial, module) => {
+        write(`styles/_errors.${extension}`, partial);
+        write(`styles/Form.module.${extension}`, module);
+        const report = run({ paths: [], cwd, css: ['styles'], theme: 'core' });
+        expect(read(`styles/_errors.${extension}`)).toBe(partial);
+        expect(report.entries).toMatchObject([{ status: 'possible', file: join('styles', `_errors.${extension}`) }]);
+      },
+    );
+
+    it('renames a class a CSS module extends in its own rules', () => {
+      write('app.css', '.errors {}\n');
+      write('Form.module.scss', '.errors {}\n.a { @extend .errors; composes: errors; }\n');
+      run({ paths: [], cwd, css: ['app.css', 'Form.module.scss'], theme: 'core' });
+      expect(read('app.css')).toBe('.rjsf-errors {}\n');
+    });
+
+    it('reports a stylesheet among the paths that --css doesn’t name', () => {
+      write('a.css', CSS_V6);
+      write('b.css', CSS_V6);
+      expect(run({ paths: ['b.css'], cwd, css: ['a.css'] }).errors).toEqual([
+        { file: 'b.css', message: 'a stylesheet is read only where --css names it; separate several with commas' },
+      ]);
+      expect(run({ paths: ['b.css'], cwd }).errors).toEqual([]);
+    });
+
+    it('reports an indented Sass file among the paths once, and keeps the classes it names', () => {
+      write('a.scss', '.b { @extend .errors; }\n');
+      write('b.sass', '.errors\n  color: red\n');
+      expect(run({ paths: ['b.sass'], cwd, css: ['a.scss'], theme: 'core' }).errors).toMatchObject([
+        { file: 'b.sass' },
+      ]);
+      expect(read('a.scss')).toBe('.b { @extend .errors; }\n');
+      expect(run({ paths: ['b.sass'], cwd, css: ['.'], theme: 'core' }).errors).toHaveLength(1);
+    });
+
+    it('reads no project file for a stylesheet among the paths', () => {
+      write('a.css', CSS_V6);
+      write('b.css', CSS_V6);
+      const manifest = '{ "dependencies": { "@rjsf/core": "^6.0.0" } }\n';
+      write('package.json', manifest);
+      expect(run({ paths: ['b.css'], cwd, css: ['a.css'] }).transforms).toEqual(['css-classes']);
+      expect(read('package.json')).toBe(manifest);
+    });
+
+    it('reports a stylesheet it can’t parse, and leaves it alone', () => {
+      write('app.css', `${CSS_V6}.a {\n`);
+      expect(run({ paths: [], cwd, css: ['app.css'] }).errors).toMatchObject([{ file: 'app.css' }]);
+      expect(read('app.css')).toBe(`${CSS_V6}.a {\n`);
+    });
+
+    it('reports a stylesheet that isn’t UTF-8, and leaves its bytes as they were', () => {
+      const latin1 = Buffer.from(`@charset "ISO-8859-1";\n.a::after { content: "é"; }\n${CSS_V6}`, 'latin1');
+      writeFileSync(join(cwd, 'app.css'), latin1);
+      expect(run({ paths: [], cwd, css: ['app.css'] }).errors).toEqual([
+        { file: 'app.css', message: '--css reads only UTF-8 stylesheets' },
+      ]);
+      expect(readFileSync(join(cwd, 'app.css'))).toEqual(latin1);
+    });
+
+    it('reads a UTF-8 stylesheet that holds a replacement character', () => {
+      write('app.css', `.a::after { content: "\uFFFD"; }\n${CSS_V6}`);
+      const report = run({ paths: [], cwd, css: ['app.css'] });
+      expect(report.errors).toEqual([]);
+      expect(read('app.css')).toBe(`.a::after { content: "\uFFFD"; }\n${CSS_V7}`);
+    });
+
+    it('writes nothing with `dry`, and is left out by an --only that doesn’t name it', () => {
+      write('app.css', CSS_V6);
+      expect(run({ paths: [], cwd, css: ['app.css'], dry: true }).entries).toHaveLength(1);
+      expect(run({ paths: [], cwd, css: ['app.css'], only: ['imports'] }).entries).toEqual([]);
+      expect(read('app.css')).toBe(CSS_V6);
+    });
+
+    it('reads no source file when --only names it alone', () => {
+      write('app.css', CSS_V6);
+      write('App.tsx', `${V6}\nconst broken = ;\n`);
+      const report = run({ paths: ['.'], cwd, css: ['.'], only: ['css-classes'] });
+      expect(report.errors).toEqual([]);
+      expect(read('app.css')).toBe(CSS_V7);
+      expect(read('App.tsx')).toBe(`${V6}\nconst broken = ;\n`);
     });
   });
 });
