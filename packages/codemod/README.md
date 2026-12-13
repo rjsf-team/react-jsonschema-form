@@ -14,13 +14,25 @@ rjsf-codemod v7 src/ --form AppForm   # also treat <AppForm> as a Form
 rjsf-codemod v7 src/ --theme mui      # the theme that renders the files
 rjsf-codemod v7 src/ --strict         # exit 1 when a file couldn't be read, parsed or written
 rjsf-codemod v7 src/ --css src/styles # also rename core's marker classes in these stylesheets
+rjsf-codemod v7 src/ --report up.json # add to the report an earlier run left in this file
 ```
 
 Every fix and flag goes into `rjsf-v7-report.json` in the directory it is run from, with its line in the file as it
 was before the run. A `flagged` or `possible` entry names the ID of a v7 run-time warning where the codemod can tell the
 code sets it off; a missing ID doesn't mean no warning fires. When a run leaves any such entry, the report's
 `runtimeCheck` gives the `setWarningOptions()` line that makes v7's migration warnings throw, which the command prints
-too; add it to a test setup file or a development entry point yourself. A directory's `node_modules`,
+too; add it to a test setup file or a development entry point yourself.
+
+Each run overwrites `rjsf-v7-report.json`. To run more than once, as with `--form` after the first run names a form,
+pass the same `--report <file>` every time, from the same directory, since the report's paths are relative to it. The
+first run creates the file, and each later one adds to it: every `fixed` entry stays, and the `flagged` and `possible`
+ones give way to the new run's in each file and for each transform it covered. One marked `once` stays too: the rewrite
+brought it about or hid it, so no later run finds it. A source file's error stays until a run puts the file through
+every transform the earlier ones used on source files, which an `--only` run may not. A dry run and a real one can't
+share a report, and the command stops before it changes a file where they would, or where the file holds something else.
+Make the runs one at a time: two at once lose the entries of one.
+
+A directory's `node_modules`,
 dot-directories and symlinked directories are skipped; pass a symlink's target to include it.
 
 ## Comparing what v6 and v7 compute for a schema
@@ -50,7 +62,8 @@ find nothing.
 
 ## How it is built
 
-- `src/run.ts` walks the paths, runs the transforms over each file and builds the report. `src/cli.ts` is the command.
+- `src/run.ts` walks the paths, runs the transforms over each file and builds the report. `src/report.ts` defines the
+  report and merges one run's into another's. `src/cli.ts` is the command.
 - `src/v7Diff.ts` is `v7-diff`. It installs v6.11.1, the last v6, and this package's v7 of `@rjsf/utils` and
   `@rjsf/validator-ajv8` in temporary directories of their own, since they want different React peers, and runs
   `src/v7DiffRunner.ts` in each. `test/v7Diff.test.ts` runs the comparison on the workspace's v7, and

@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-import { rmSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { accessSync, constants, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { run } from './run.ts';
+import { mergeReports } from './report.ts';
+import type { Report } from './report.ts';
+import { runCovering } from './run.ts';
 import { cssClasses } from './v7/cssClasses.ts';
 import { v7Diff } from './v7Diff.ts';
 
@@ -17,6 +19,8 @@ const USAGE = `Usage: rjsf-codemod v7 <path...> [options]
   --strict         exit 1 when a file couldn't be read, parsed or written
   --css <paths>    also rename core's marker classes in these stylesheets or directories, comma-separated; a
                    <path> may then be left out
+  --report <file>  write the report here, adding to the one an earlier run left there, in place of overwriting
+                   rjsf-v7-report.json
 
 v7-diff installs v6.11.1 and this v7 of @rjsf/utils and @rjsf/validator-ajv8 in temporary directories, computes
 each case's defaults, retrieved schema and validation errors under both, and writes where they differ to
@@ -58,6 +62,34 @@ async function diff(casesFile: string): Promise<number> {
   return 0;
 }
 
+/**
+ * The report an earlier run left at `file`, if any. It throws on one this run can't add to, and where the report couldn't
+ * be written, since the run rewrites the source files first
+ */
+function earlierReport(file: string, dry: boolean): Report | undefined {
+  if (!existsSync(file)) {
+    accessSync(dirname(file), constants.W_OK);
+    return undefined;
+  }
+  accessSync(file, constants.W_OK);
+  const text = readFileSync(file, 'utf8');
+  let report: Report | undefined;
+  try {
+    report = JSON.parse(text);
+  } catch {
+    // Refused below, as JSON that is no report is
+  }
+  const lists = [report?.transforms, report?.themes, report?.entries, report?.formHints, report?.errors];
+  if (report?.version !== 'v7' || !lists.every(Array.isArray)) {
+    throw new Error(`${file} isn’t a report this command wrote, so give --report another name`);
+  }
+  if (report.dry !== dry) {
+    const [was, is] = dry ? ['a real run', 'a dry one'] : ['a dry run', 'a real one'];
+    throw new Error(`${file} is the report of ${was}, which ${is} can’t add to; give --report another name`);
+  }
+  return report;
+}
+
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -68,6 +100,7 @@ async function main(): Promise<number> {
       theme: { type: 'string' },
       strict: { type: 'boolean', default: false },
       css: { type: 'string', multiple: true },
+      report: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
@@ -81,7 +114,9 @@ async function main(): Promise<number> {
     (values.help ? print : printError)(USAGE);
     return values.help ? 0 : 1;
   }
-  const report = run({
+  const reportFile = resolve(values.report ?? 'rjsf-v7-report.json');
+  const earlier = values.report === undefined ? undefined : earlierReport(reportFile, values.dry);
+  const { report, covered } = runCovering({
     paths,
     only,
     dry: values.dry,
@@ -89,8 +124,8 @@ async function main(): Promise<number> {
     theme: values.theme,
     css,
   });
-  const reportFile = join(process.cwd(), 'rjsf-v7-report.json');
-  writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
+  const written = earlier ? mergeReports(earlier, report, covered) : report;
+  writeFileSync(reportFile, `${JSON.stringify(written, null, 2)}\n`);
 
   const count = (status: string) => report.entries.filter((entry) => entry.status === status).length;
   print(
@@ -117,7 +152,7 @@ async function main(): Promise<number> {
   for (const { file, message } of report.errors) {
     printError(`Skipped ${file}: ${message}`);
   }
-  print(`Report: ${reportFile}`);
+  print(`Report${earlier ? ', with the earlier runs’ entries' : ''}: ${reportFile}`);
   return values.strict && report.errors.length > 0 ? 1 : 0;
 }
 

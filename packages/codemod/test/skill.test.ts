@@ -41,6 +41,7 @@ const REPORT_FIELDS = Object.keys({
   line: true,
   note: true,
   warning: true,
+  once: true,
 } satisfies Record<keyof Report | keyof ReportEntry, true>);
 const RUNTIME_CHECK_FIELDS = Object.keys({ ids: true, snippet: true } satisfies Record<
   keyof NonNullable<Report['runtimeCheck']>,

@@ -2,7 +2,8 @@ import { isUtf8 } from 'node:buffer';
 import { accessSync, constants, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import type { Report } from './report.ts';
+import { runtimeCheckFor } from './report.ts';
+import type { Covered, Report, ReportEntry } from './report.ts';
 import { createThemeFinder } from './theme.ts';
 import {
   appendedClasses,
@@ -47,22 +48,26 @@ function isDirectory(path: string) {
 
 /**
  * The files at a path whose names `reads` takes. A directory it can't read inside the given one goes to `fail`, so the run
- * goes on. A symlinked directory isn't followed, since it may lead out of the project or back into it
+ * goes on, and each one it reads to `walked`. A symlinked directory isn't followed, since it may lead out of the project
+ * or back into it
  */
 function filesAt(
   path: string,
   reads: (name: string) => boolean,
   fail: (path: string, error: unknown) => void,
+  walked?: (directory: string) => void,
   isGiven = true,
 ): string[] {
   try {
     if (!statSync(path).isDirectory()) {
       return [path];
     }
-    return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {
+    const inside = readdirSync(path, { withFileTypes: true });
+    walked?.(path);
+    return inside.flatMap((entry) => {
       if (entry.isDirectory()) {
         const skipped = entry.name === 'node_modules' || entry.name.startsWith('.');
-        return skipped ? [] : filesAt(join(path, entry.name), reads, fail, false);
+        return skipped ? [] : filesAt(join(path, entry.name), reads, fail, walked, false);
       }
       const file = join(path, entry.name);
       return reads(entry.name) && !(entry.isSymbolicLink() && isDirectory(file)) ? [file] : [];
@@ -137,13 +142,40 @@ function nearestProjectFiles(start: string, cwd: string, fail: (path: string, er
   });
 }
 
-/** Makes v7's `migration` warnings throw, for a test setup file or a development entry point */
-const RUNTIME_CHECK =
-  "import { setWarningOptions } from '@rjsf/utils';\nsetWarningOptions({ throwOn: ['migration'] });";
+/** Marks each finding that `again`, what a run over the rewritten file gives, no longer has */
+function markOnce(
+  entries: readonly ReportEntry[],
+  again: readonly ReportEntry[],
+  lineBefore = (line: number) => line,
+): ReportEntry[] {
+  const keyOf = ({ slug, transform, status, note }: ReportEntry) => JSON.stringify([slug, transform, status, note]);
+  const left = again.map((entry) => ({ key: keyOf(entry), line: lineBefore(entry.line) }));
+  const kept = new Set<ReportEntry>();
+  // Matched one for one: first those on the same line, so that one the rewrite removed doesn't take the match of another
+  // with its note, then the rest, since a line the rewrite joined to the one above maps to that one
+  for (const sameLine of [true, false]) {
+    for (const entry of entries.filter((each) => !kept.has(each))) {
+      const at = left.findIndex(({ key, line }) => key === keyOf(entry) && (!sameLine || line === entry.line));
+      if (at >= 0) {
+        left.splice(at, 1);
+        kept.add(entry);
+      }
+    }
+  }
+  return entries.map((entry) => (entry.status === 'fixed' || kept.has(entry) ? entry : { ...entry, once: true }));
+}
 
 /** Runs the v7 codemod over `paths`, rewriting files in place unless `dry`, and returns the report */
+export function run(options: RunOptions): Report {
+  return runCovering(options).report;
+}
+
+/** `run()`, with what it covered, which `mergeReports()` needs */
 // shortcut: one process, one file at a time; move to worker threads if a large app proves it slow
-export function run({ paths, only, dry = false, forms, theme, css = [], cwd = process.cwd() }: RunOptions): Report {
+export function runCovering({ paths, only, dry = false, forms, theme, css = [], cwd = process.cwd() }: RunOptions): {
+  report: Report;
+  covered: Covered;
+} {
   const unknown = only?.filter((name) => !TRANSFORM_NAMES.includes(name)) ?? [];
   if (unknown.length > 0) {
     throw new Error(`Unknown transform ${unknown.join(', ')}; the transforms are ${TRANSFORM_NAMES.join(', ')}.`);
@@ -151,9 +183,10 @@ export function run({ paths, only, dry = false, forms, theme, css = [], cwd = pr
   if (only?.includes(cssClasses.name) && css.length === 0) {
     throw new Error(`${cssClasses.name} reads only the stylesheets --css names; pass --css with them.`);
   }
+  const sourceTransforms = TRANSFORMS.map(({ name }) => name).filter((name) => !only || only.includes(name));
   const reads = {
     project: !only || only.includes(packageJson.name),
-    source: !only || only.some((name) => TRANSFORMS.some((transform) => transform.name === name)),
+    source: sourceTransforms.length > 0,
     stylesheet: css.length > 0 && (!only || only.includes(cssClasses.name)),
   };
   const named = paths.map((path) => resolve(cwd, path));
@@ -230,8 +263,16 @@ export function run({ paths, only, dry = false, forms, theme, css = [], cwd = pr
       }
     }),
   ];
+  const covered = new Map<string, string[]>();
+  const walked = (directory: string) => {
+    if (reads.source) {
+      covered.set(relative(cwd, directory), sourceTransforms);
+    }
+  };
   const files = new Set([
-    ...given.flatMap((path) => filesAt(path, (name) => SOURCE_FILE.test(name) || PROJECT_FILE.test(name), fail)),
+    ...given.flatMap((path) =>
+      filesAt(path, (name) => SOURCE_FILE.test(name) || PROJECT_FILE.test(name), fail, walked),
+    ),
     ...(reads.project ? [...directories].flatMap((directory) => nearestProjectFiles(directory, cwd, fail)) : []),
     ...stylesheets,
   ]);
@@ -243,36 +284,42 @@ export function run({ paths, only, dry = false, forms, theme, css = [], cwd = pr
       return { path, kind: PROJECT_FILE.test(basename(path)) ? ('project' as const) : ('source' as const) };
     })
     .filter(({ kind }) => reads[kind]);
+  const transformsOf = {
+    project: [packageJson.name],
+    source: sourceTransforms,
+    stylesheet: [cssClasses.name],
+  };
   for (const { path, kind } of toRead) {
     const file = relative(cwd, path);
     try {
       const source = kind === 'stylesheet' ? readStylesheet(path) : readFileSync(path, 'utf8');
-      let result;
-      if (kind === 'stylesheet') {
-        result = cssClasses.run(source, file, themes.themeFor(path).theme, kept, words);
-        // It keeps its own classes, so no write fails to report it
-        if (unwritable.has(path)) {
-          fail(path, unwritable.get(path));
+      const transform = (text: string) => {
+        if (kind === 'stylesheet') {
+          return cssClasses.run(text, file, themes.themeFor(path).theme, kept, words);
         }
-      } else if (kind === 'project') {
-        result = packageJson.run(source, file);
-      } else {
-        result = transformSource(source, { file, only, forms, theme: themes.themeFor(path).theme });
+        return kind === 'project'
+          ? packageJson.run(text, file)
+          : transformSource(text, { file, only, forms, theme: themes.themeFor(path).theme });
+      };
+      const result = transform(source);
+      let { entries } = result;
+      // It keeps its own classes, so no write fails to report it
+      if (unwritable.has(path)) {
+        fail(path, unwritable.get(path));
       }
       if (!dry && result.output !== source) {
+        if (entries.some(({ status }) => status !== 'fixed')) {
+          entries = markOnce(entries, transform(result.output).entries, result.lineBefore);
+        }
         writeFileSync(path, result.output);
       }
-      report.entries.push(...result.entries);
+      covered.set(file, transformsOf[kind]);
+      report.entries.push(...entries);
       report.formHints.push(...result.exportedForms.map((name) => ({ file, name })));
     } catch (error) {
       fail(path, error);
     }
   }
   report.themes = themes.choices();
-  // Not only where an entry names a warning: the check also covers code the codemod can't see or trace
-  if (report.entries.some(({ status }) => status !== 'fixed')) {
-    const ids = new Set(report.entries.flatMap(({ warning = [] }) => warning));
-    report.runtimeCheck = { ids: [...ids].sort(), snippet: RUNTIME_CHECK };
-  }
-  return report;
+  return { report: { ...report, ...runtimeCheckFor(report.entries) }, covered };
 }
