@@ -7,6 +7,7 @@ import { addNamedImport, importedAs } from './importEdits.ts';
 import type { TransformContext } from './types.ts';
 
 export const HANDLE = 'form-ref-is-a-formref-handle';
+const EXTENDED = 'form-cannot-be-extended-by-a-class';
 
 /** What v6's `Form` instance had that v7's `FormRef` handle doesn't, by the guide entry about each */
 const INSTANCE_MEMBERS: Record<string, [slug: string, note: string]> = {
@@ -330,7 +331,7 @@ function refTypes(context: TransformContext) {
   for (const node of [...root.find(j.ClassDeclaration).nodes(), ...root.find(j.ClassExpression).nodes()]) {
     if (j.Identifier.check(node.superClass) && node.superClass.name === form) {
       const note = 'v7’s `Form` is a function component, which a class can’t extend; wrap it and pass its ref on';
-      report({ slug: HANDLE, status: 'flagged', line: node.loc?.start.line, note });
+      report({ slug: EXTENDED, status: 'flagged', line: node.loc?.start.line, note });
     }
   }
   // An interface's `extends Form<D>` names the type the same way, as an expression rather than a type reference
