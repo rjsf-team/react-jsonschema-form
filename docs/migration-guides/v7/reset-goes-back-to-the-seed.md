@@ -27,7 +27,7 @@ Mind which seed you pass. If you pass `formData={data}` and store every edit in 
 +<Form initialFormData={record} onChange={(e) => setDraft(e.formData)} ref={formRef} />
 ```
 
-Or remount the form under a `key`.
+Or remount the form under a new `key`, and put the record back in `data` in the same handler. The remounted form shows the `formData` it is passed, so a new `key` alone keeps the edits.
 
 ## Verify
 

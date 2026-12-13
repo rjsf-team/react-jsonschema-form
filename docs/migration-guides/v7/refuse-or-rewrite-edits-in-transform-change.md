@@ -5,7 +5,7 @@ packages: ['@rjsf/core']
 uses: [form-props]
 schema: []
 affects: [code, data]
-related: [form-takes-initial-form-data-or-form-data, form-data-shows-each-new-value-you-pass, transform-change-keeps-cleared-keys]
+related: [form-takes-initial-form-data-or-form-data, form-data-shows-each-new-value-you-pass]
 ---
 
 ## Detect
@@ -33,15 +33,15 @@ By the time `onChange` runs, the form has already applied the edit, so not stori
 Return `next` to take the edit, `previous` to refuse it, or another value. Keep these rules in mind:
 
 - It runs for every keystroke, so a rewrite has to hold for a value the user is still typing and for a field they cleared, which is `undefined`. Upper-casing holds. Trimming would remove a space as soon as it is typed.
+- Pass the `undefined` of a field the user cleared through. After `transformChange` runs, the form fills in the schema's defaults, so a field whose key you left out takes its `default` back wherever the form fills that `default`, as it does unless you changed `emptyObjectFields`. Destructuring the key away drops it, and so does copying with `JSON.parse(JSON.stringify(next))`: copy with `structuredClone()` instead.
 - Return `next`'s unchanged subtrees as they are, so their fields don't render again.
 - Keep the function pure. The form may call it more than once for the same edit, the way React may [call a component more than once](https://react.dev/reference/rules/components-and-hooks-must-be-pure).
 - A decision that has to wait, such as a server check, can still undo an edit afterwards with `setFieldValue()`.
 
 A form passed `formData` can keep computing a field from other fields in `onChange` and passing the result back. Under `initialFormData`, [compute it in `transformChange`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#compute-a-field-from-other-fields), and into `initialFormData` too, since the seed doesn't go through `transformChange`.
 
-A `transformChange` that drops keys holding `undefined` loses the user's clears, see [A transformChange that drops a cleared key loses the clear](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/transform-change-keeps-cleared-keys.md).
-
 ## Verify
 
 - A refused edit no longer shows in the form, and a rewritten value shows as rewritten while the user types.
+- A field with a `default` that the user cleared stays empty, both right away and after the next edit elsewhere in the form.
 - When an edit switches a `oneOf`/`anyOf` option, the selector stays on the option the user picked unless you refuse the switch or rewrite that field's data. A rewrite elsewhere in the form keeps the choice. A rewrite at the field keeps it only while the rewritten data still fits the picked option, and otherwise moves the selector to the option that data fits.

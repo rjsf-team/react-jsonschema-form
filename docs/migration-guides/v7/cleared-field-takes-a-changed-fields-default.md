@@ -5,7 +5,7 @@ packages: ['@rjsf/core']
 uses: [form]
 schema: [defaults, any-of-one-of, enums]
 affects: [data]
-related: [refuse-or-rewrite-edits-in-transform-change, transform-change-keeps-cleared-keys, set-field-value-fills-in-defaults]
+related: [refuse-or-rewrite-edits-in-transform-change, set-field-value-fills-in-defaults]
 ---
 
 ## Detect
@@ -32,7 +32,7 @@ A new `schema` prop runs no `transformChange`, so a field that has to stay empty
 ## Verify
 
 - After an `if`/`then` switch, an option switch or a new `schema` prop, cleared fields show the result your form expects.
-- A `transformChange` that writes `undefined` back keeps the key, see [A transformChange that drops a cleared key loses the clear](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/transform-change-keeps-cleared-keys.md).
+- A `transformChange` that writes `undefined` back keeps the key, see [Refusing or rewriting an edit moves from onChange to transformChange](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md).
 
 ## If you can't preserve it
 

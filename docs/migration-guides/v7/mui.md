@@ -3093,6 +3093,72 @@ The standalone function's signature also changed; see [@rjsf/utils schema functi
 - Options with a `discriminator` read as before, so a value none of them holds still selects nothing.
 - Your code takes the branch you expect for empty data, which now yields the first option.
 
+### A class can no longer extend Form
+
+- packages: `@rjsf/core`
+- uses: `form`
+- schema: `any`
+- affects: `code`
+- codemod: `form-props`
+- related: [form-ref-is-a-formref-handle](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-ref-is-a-formref-handle.md), [form-omit-extra-data-method-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-omit-extra-data-method-removed.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-cannot-be-extended-by-a-class.md
+
+`Form` was a class component that your own class could extend to override its methods, and is now a function component, so `class AppForm extends Form` throws as its file loads. Write a function component that renders `Form`, and move each override to a prop.
+
+#### Detect
+
+- `extends Form` on a class in your code, where `Form` comes from `@rjsf/core`.
+- The page or a test fails as it loads with `TypeError: Class extends value #<Object> is not a constructor or null`.
+- The type checker reports `TS2507`, with a message that ends in `is not a constructor function type.`, on the class.
+
+#### Change
+
+Write a function component under the same name that renders `Form` with the props it is given. They include `ref`, so the component's own `ref` still reaches the form:
+
+```diff
+-class AppForm extends Form {
+-  focusOnError(error) {
+-    openSection(error.property);
+-  }
+-}
++const openError = (error) => openSection(error.property);
++const AppForm = (props) => (
++  <Form {...props} focusOnFirstError={props.focusOnFirstError === true ? openError : props.focusOnFirstError} />
++);
+```
+
+In TypeScript, the name is also no longer a class type, so a ref typed with it fails the type check. `useRef<AppForm>(null)` reports `'AppForm' refers to a value, but is being used as a type here. Did you mean 'typeof AppForm'?` (TS2749), and `useRef<InstanceType<typeof AppForm>>(null)` reports a message with `does not satisfy the constraint 'abstract new (...args: any) => any'.` (TS2344). Type either as `FormRef<MyData>`, with `FormRef` imported from `@rjsf/core` and your form-data type in place of `MyData`.
+
+Move each thing the class overrode to what does that job now:
+
+| Your class overrides                        | Use                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `onChange`, to change or refuse an edit     | [`transformChange`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#transformchange), see [Refusing or rewriting an edit moves from onChange to transformChange](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md)                                                                                                                                                  |
+| `onChange`, `onBlur`, `onFocus`             | The prop of that name, with a handler that does the class's work and calls the one in the props                                                                                                                                                                                                                                                       |
+| `onSubmit`                                  | The `onSubmit` prop for work on valid data, and an element around the `Form` for work on every submit                                                                                                                                                                                                                                                 |
+| `validate`                                  | [`customValidate`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#customvalidate) or [`transformErrors`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#transformerrors)                                                                                                                                                                                                        |
+| `validateFormWithFormData`                  | `customValidate` or `transformErrors` for a check that blocks a submit, and [`onError`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#onerror) for work on a failed one. `validateForm()` called this method, and up to v6.11.0 so did every submit, while `Form` never calls one you put on the ref's handle                                                     |
+| `focusOnError`                              | [`focusOnFirstError`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#focusonfirsterror) with your function, where the form sets that prop. Call `focusOnError(error)` on the form's ref for what `super.focusOnError(error)` did. Where your code calls `focusOnError()` on your component's ref, give that handle your function too, with `useImperativeHandle()` |
+| `omitExtraData`                             | Coming from v6.11.0 or earlier, your own trimming in the `onSubmit` handler. For calls on a ref, see [The Form omitExtraData() instance method is removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-omit-extra-data-method-removed.md)                                                                                                                                                  |
+| `render` or `renderErrors`                  | Markup around the `Form`, or a template such as [`ErrorListTemplate`](https://rjsf-team.github.io/react-jsonschema-form/docs/advanced-customization/custom-templates#errorlisttemplate)                                                                                                                                                                                                             |
+| `reset`, `submit` or another ref method     | A ref of your own on the `Form`, and `useImperativeHandle()` for the handle your component's callers get                                                                                                                                                                                                                                              |
+| `state`, `setState()` or a lifecycle method | [A ref to Form holds a FormRef handle](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-ref-is-a-formref-handle.md) for the state, and an Effect or an event handler for the rest                                                                                                                                                                                                               |
+
+A callback your component sets replaces the one its callers pass. Where they may pass it too, as they may `onSubmit`, `customValidate` or `transformErrors`, call theirs from yours and keep what it returns.
+
+Three of the replacements in the table run at another time than the method did:
+
+- An overridden `onChange` got `(newValue, path, newErrorSchema, id)` for the changed field, before the form applied the edit. The prop gets `(event, id)` once the edit is applied, with the whole form's data in `event.formData`, so read the field from there. It also runs on a `reset()` and, under `liveOmit` or `liveValidate` set to `onBlur`, on a blur that changes the data or the errors. The method ran on neither. Where the class passed a changed value on to the form's own `onChange`, use `transformChange`.
+- An overridden `onSubmit` got every submit before validation, while the prop runs only once the data is valid. Put work for every submit on an element around the `Form`, in `onSubmitCapture`, which runs before the form's own handler. Where the class also stopped the event from reaching an outer form, call `stopPropagation()` in that element's `onSubmit`, since in `onSubmitCapture` it would keep the event from the `Form` too. Leave the work itself out of `onSubmit`, which a `submit()` on the ref right after an edit doesn't reach.
+- Up to v6.11.0, a form with the `omitExtraData` prop trimmed its data with the overridden method. v6.11.1 already trimmed by the schema, as `Form` does now, so coming from it, keep the prop and drop the override. Coming from an earlier version, leave the prop out and trim in your `onSubmit` handler. Where validation has to see the trimmed data, trim in `transformChange`, and trim the data you pass the form too.
+
+#### Verify
+
+- The file loads, and each page that renders the component shows the form.
+- A `ref` on the component still reaches the methods your code calls.
+- What the class did on an invalid submit still happens on one.
+- The submitted data has the keys it had before.
+
 ### FormContextType is object, so formContext keys must be named
 
 - packages: `@rjsf/core`, `@rjsf/utils`
@@ -5046,7 +5112,7 @@ The expanded cycles also decide what sanitizing, `ui:required` and `omitExtraDat
 - uses: `form-props`
 - schema: `any`
 - affects: `code`, `data`
-- related: [form-takes-initial-form-data-or-form-data](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-takes-initial-form-data-or-form-data.md), [form-data-shows-each-new-value-you-pass](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-data-shows-each-new-value-you-pass.md), [transform-change-keeps-cleared-keys](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/transform-change-keeps-cleared-keys.md)
+- related: [form-takes-initial-form-data-or-form-data](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-takes-initial-form-data-or-form-data.md), [form-data-shows-each-new-value-you-pass](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-data-shows-each-new-value-you-pass.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md
 
 The form now applies an edit before `onChange` reports it, so not storing the event no longer refuses it, and a rewrite that undoes the edit leaves it shown. Move that logic into `transformChange(next, previous)`.
@@ -5076,17 +5142,17 @@ By the time `onChange` runs, the form has already applied the edit, so not stori
 Return `next` to take the edit, `previous` to refuse it, or another value. Keep these rules in mind:
 
 - It runs for every keystroke, so a rewrite has to hold for a value the user is still typing and for a field they cleared, which is `undefined`. Upper-casing holds. Trimming would remove a space as soon as it is typed.
+- Pass the `undefined` of a field the user cleared through. After `transformChange` runs, the form fills in the schema's defaults, so a field whose key you left out takes its `default` back wherever the form fills that `default`, as it does unless you changed `emptyObjectFields`. Destructuring the key away drops it, and so does copying with `JSON.parse(JSON.stringify(next))`: copy with `structuredClone()` instead.
 - Return `next`'s unchanged subtrees as they are, so their fields don't render again.
 - Keep the function pure. The form may call it more than once for the same edit, the way React may [call a component more than once](https://react.dev/reference/rules/components-and-hooks-must-be-pure).
 - A decision that has to wait, such as a server check, can still undo an edit afterwards with `setFieldValue()`.
 
 A form passed `formData` can keep computing a field from other fields in `onChange` and passing the result back. Under `initialFormData`, [compute it in `transformChange`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#compute-a-field-from-other-fields), and into `initialFormData` too, since the seed doesn't go through `transformChange`.
 
-A `transformChange` that drops keys holding `undefined` loses the user's clears, see [A transformChange that drops a cleared key loses the clear](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/transform-change-keeps-cleared-keys.md).
-
 #### Verify
 
 - A refused edit no longer shows in the form, and a rewritten value shows as rewritten while the user types.
+- A field with a `default` that the user cleared stays empty, both right away and after the next edit elsewhere in the form.
 - When an edit switches a `oneOf`/`anyOf` option, the selector stays on the option the user picked unless you refuse the switch or rewrite that field's data. A rewrite elsewhere in the form keeps the choice. A rewrite at the field keeps it only while the rewritten data still fits the picked option, and otherwise moves the selector to the option that data fits.
 
 ### Registry members are read-only
@@ -7935,7 +8001,7 @@ There is no option that keeps the earlier rendering while leaving both schemas i
 - uses: `form`
 - schema: `defaults`, `any-of-one-of`, `enums`
 - affects: `data`
-- related: [refuse-or-rewrite-edits-in-transform-change](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md), [transform-change-keeps-cleared-keys](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/transform-change-keeps-cleared-keys.md), [set-field-value-fills-in-defaults](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/set-field-value-fills-in-defaults.md)
+- related: [refuse-or-rewrite-edits-in-transform-change](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md), [set-field-value-fills-in-defaults](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/set-field-value-fills-in-defaults.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/cleared-field-takes-a-changed-fields-default.md
 
 A field the user cleared now takes the new default when its schema changes, and a constant `anyOf`/`oneOf` with a `default` now stays cleared under `useDefaultIfFormDataUndefined`. Restore the old result from `transformChange` if you relied on it.
@@ -7964,7 +8030,7 @@ A new `schema` prop runs no `transformChange`, so a field that has to stay empty
 #### Verify
 
 - After an `if`/`then` switch, an option switch or a new `schema` prop, cleared fields show the result your form expects.
-- A `transformChange` that writes `undefined` back keeps the key, see [A transformChange that drops a cleared key loses the clear](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/transform-change-keeps-cleared-keys.md).
+- A `transformChange` that writes `undefined` back keeps the key, see [Refusing or rewriting an edit moves from onChange to transformChange](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md).
 
 #### If you can't preserve it
 
@@ -10271,7 +10337,7 @@ Mind which seed you pass. If you pass `formData={data}` and store every edit in 
 +<Form initialFormData={record} onChange={(e) => setDraft(e.formData)} ref={formRef} />
 ```
 
-Or remount the form under a `key`.
+Or remount the form under a new `key`, and put the record back in `data` in the same handler. The remounted form shows the `formData` it is passed, so a new `key` alone keeps the edits.
 
 #### Verify
 
@@ -10953,45 +11019,6 @@ To keep values without an offset, change the field's schema to `format: "iso-tim
 
 - Picking a time in a `format: "time"` field yields a value ending in your browser's offset (`Z` or `+HH:MM`/`-HH:MM`), and the input still shows only the time.
 - A field switched to `format: "iso-time"` yields the time with no offset.
-
-### A transformChange that drops a cleared key loses the clear
-
-- packages: `@rjsf/core`
-- uses: `form-props`
-- schema: `defaults`
-- affects: `data`, `code`
-- related: [refuse-or-rewrite-edits-in-transform-change](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md), [cleared-field-takes-a-changed-fields-default](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/cleared-field-takes-a-changed-fields-default.md)
-- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/transform-change-keeps-cleared-keys.md
-
-Under `useDefaultIfFormDataUndefined`, a clear now holds only while the key is there holding `undefined`, and a missing key no longer counts as cleared. Pass the `undefined` through in `transformChange`, and copy with `structuredClone()`.
-
-#### Detect
-
-- `mergeDefaultsIntoFormData: 'useDefaultIfFormDataUndefined'` in your `defaultFormStateBehavior`.
-- A `transformChange` in your code that removes keys holding `undefined`, for example by destructuring them away.
-- A `transformChange` that copies with `JSON.parse(JSON.stringify(next))`.
-- On the rendered page, a field the user cleared that fills its default back in.
-
-#### Change
-
-A clear holds only while the key is there holding `undefined`. A missing key used to count as cleared too. Pass the `undefined` through to keep it:
-
-```diff
--const transformChange = ({ code, ...rest }) => (code ? { ...rest, code: code.toUpperCase() } : rest);
-+const transformChange = (next) => (next.code === undefined ? next : { ...next, code: next.code.toUpperCase() });
-```
-
-`JSON.parse(JSON.stringify(next))` drops every `undefined`. Copy with `structuredClone()` instead:
-
-```diff
--const copy = JSON.parse(JSON.stringify(next));
-+const copy = structuredClone(next);
-```
-
-#### Verify
-
-- A field the user cleared stays empty after the next edit elsewhere in the form.
-- See [Refusing or rewriting an edit moves from onChange to transformChange](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md) for the other rules `transformChange` has to follow.
 
 ### A typeless falsy const writes its value with constAsDefaults never
 
