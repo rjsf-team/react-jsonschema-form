@@ -114,4 +114,26 @@ describe('const', () => {
 
     expect(onChange.mock.lastCall?.[0].formData).toEqual({ s: 'x', p: { k: 'a' } });
   });
+
+  it("should put back a property's own const over another option of its select where the object's const gives the same value under constAsDefaults: 'always' (#6154)", async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      required: ['p'],
+      properties: {
+        p: {
+          type: 'object',
+          const: { k: 'b' },
+          properties: { k: { type: 'string', const: 'b', oneOf: [{ const: 'b' }, { const: 'c' }] } },
+        },
+      },
+    };
+    const { node, onChange } = createFormComponent({
+      schema,
+      defaultFormStateBehavior: { constAsDefaults: 'always' },
+    });
+
+    await user.selectOptions(elementOf(node, 'select#root_p_k'), 'c');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ p: { k: 'b' } });
+  });
 });

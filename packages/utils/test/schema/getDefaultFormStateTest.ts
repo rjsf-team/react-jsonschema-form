@@ -679,6 +679,93 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             const uiSchema = { p: { k: { 'ui:initialValue': 'z' } } };
             expect(uiPasses(nested, uiSchema, always)).toStrictEqual([{ p: { k: 'a' } }, { p: { k: 'a' } }]);
           });
+          const dataPasses = (schema: RJSFSchema, formData: unknown, uiSchema?: UiSchema) => {
+            const context = { validator: testValidator, defaultFormStateBehavior: always };
+            const first = getDefaultFormState(context, { schema, uiSchema, formData });
+            const next = getDefaultFormState(context, {
+              schema,
+              uiSchema,
+              formData: first,
+              initialDefaultsGenerated: true,
+            });
+            return [first, next];
+          };
+          describe("where the object's const gives the property its own const's value", () => {
+            it("takes it over an option of the property's select the data picks on every pass", () => {
+              const schema: RJSFSchema = {
+                type: 'object',
+                required: ['p'],
+                properties: {
+                  p: {
+                    type: 'object',
+                    const: { k: 'b' },
+                    properties: { k: { type: 'string', const: 'b', oneOf: [{ const: 'b' }, { const: 'c' }] } },
+                  },
+                },
+              };
+              expect(dataPasses(schema, { p: { k: 'c' } })).toStrictEqual([{ p: { k: 'b' } }, { p: { k: 'b' } }]);
+            });
+            it('leaves out a key of the data that neither const names on every pass', () => {
+              const schema: RJSFSchema = {
+                type: 'object',
+                required: ['p'],
+                properties: {
+                  p: {
+                    type: 'object',
+                    const: { k: { x: 1 } },
+                    properties: { k: { type: 'object', const: { x: 1 }, properties: { x: { type: 'number' } } } },
+                  },
+                },
+              };
+              expect(dataPasses(schema, { p: { k: { x: 1, y: 2 } } })).toStrictEqual([
+                { p: { k: { x: 1 } } },
+                { p: { k: { x: 1 } } },
+              ]);
+            });
+          });
+          it("takes the root's const over a ui:initialValue on a property the data leaves out on every pass", () => {
+            const schema: RJSFSchema = { type: 'object', const: { k: 'a' }, properties: { k: { type: 'string' } } };
+            expect(dataPasses(schema, {}, { k: { 'ui:initialValue': 'z' } })).toStrictEqual([{ k: 'a' }, { k: 'a' }]);
+          });
+          it("adds no default of the option a ui:initialValue picks over the object's const on any pass", () => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              const: { kind: 'b', y: 'q' },
+              oneOf: [
+                { properties: { kind: { const: 'a' }, x: { type: 'string', default: 'X' } } },
+                { properties: { kind: { const: 'b' } } },
+              ],
+            };
+            expect(dataPasses(schema, undefined, { 'ui:initialValue': { kind: 'a' } })).toStrictEqual([
+              { kind: 'b', y: 'q' },
+              { kind: 'b', y: 'q' },
+            ]);
+          });
+          it("leaves out a key of an object's ui:initialValue its const doesn't name on every pass", () => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              const: { k: 'a' },
+              properties: { k: { type: 'string' }, q: { type: 'string' } },
+            };
+            expect(dataPasses(schema, undefined, { 'ui:initialValue': { k: 'a', q: 'Q' } })).toStrictEqual([
+              { k: 'a' },
+              { k: 'a' },
+            ]);
+          });
+          it("takes the object's const over a nested property's own const an allOf of the property declares on every pass", () => {
+            const schema: RJSFSchema = {
+              type: 'object',
+              required: ['p'],
+              properties: {
+                p: {
+                  type: 'object',
+                  const: { k: { x: 'a' } },
+                  properties: { k: { allOf: [{ properties: { x: { type: 'string', const: 'b' } } }] } },
+                },
+              },
+            };
+            expect(dataPasses(schema, undefined)).toStrictEqual([{ p: { k: { x: 'a' } } }, { p: { k: { x: 'a' } } }]);
+          });
           const withOptions: RJSFSchema = {
             type: 'object',
             properties: { k: { type: 'string' } },
