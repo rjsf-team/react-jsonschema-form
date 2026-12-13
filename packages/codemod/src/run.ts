@@ -182,6 +182,7 @@ export function run(options: RunOptions): Report {
 export function runCovering({ paths, only, dry = false, forms, theme, css = [], cwd = process.cwd() }: RunOptions): {
   report: Report;
   covered: Covered;
+  walked: ReadonlySet<string>;
 } {
   const unknown = only?.filter((name) => !TRANSFORM_NAMES.includes(name)) ?? [];
   if (unknown.length > 0) {
@@ -190,11 +191,16 @@ export function runCovering({ paths, only, dry = false, forms, theme, css = [], 
   if (only?.includes(cssClasses.name) && css.length === 0) {
     throw new Error(`${cssClasses.name} reads only the stylesheets --css names; pass --css with them.`);
   }
-  const sourceTransforms = TRANSFORMS.map(({ name }) => name).filter((name) => !only || only.includes(name));
+  const runs = (name: string) => !only || only.includes(name);
+  const transformsOf = {
+    project: [packageJson.name],
+    source: TRANSFORMS.map(({ name }) => name),
+    stylesheet: [cssClasses.name],
+  };
   const reads = {
-    project: !only || only.includes(packageJson.name),
-    source: sourceTransforms.length > 0,
-    stylesheet: css.length > 0 && (!only || only.includes(cssClasses.name)),
+    project: transformsOf.project.some(runs),
+    source: transformsOf.source.some(runs),
+    stylesheet: css.length > 0 && transformsOf.stylesheet.some(runs),
   };
   const named = paths.map((path) => resolve(cwd, path));
   // A shell's `--css *.css` gives --css the first file and leaves the others here, which name no source or project to read
@@ -204,33 +210,34 @@ export function runCovering({ paths, only, dry = false, forms, theme, css = [], 
     version: 'v7',
     cwd: resolve(cwd),
     dry,
-    transforms: TRANSFORM_NAMES.filter(
-      (name) => (!only || only.includes(name)) && (name === cssClasses.name ? css : given).length > 0,
-    ),
+    transforms: TRANSFORM_NAMES.filter((name) => runs(name) && (name === cssClasses.name ? css : given).length > 0),
     forms: [...(forms ?? [])],
     themes: [],
     entries: [],
     formHints: [],
     errors: [],
   };
-  const transformsOf = {
-    project: reads.project ? [packageJson.name] : [],
-    source: sourceTransforms,
-    stylesheet: [cssClasses.name],
-  };
   /** Those that read the files in a directory of `paths` */
   const walkTransforms = [...transformsOf.source, ...transformsOf.project];
-  const failIn = (transforms: string[]) => (path: string, error: unknown) =>
+  const failIn = (transforms: string[]) => (path: string, error: unknown) => {
+    const missed = transforms.filter(runs);
     report.errors.push({
       file: relative(cwd, path),
       message: error instanceof Error ? error.message : String(error),
-      transforms,
+      // Where `--only` leaves none of them, all, since a merge drops an error that lists none
+      transforms: missed.length > 0 ? missed : transforms,
     });
+  };
   const failStyles = failIn(transformsOf.stylesheet);
   const covered = new Map<string, string[]>();
   const cover = (transforms: string[]) => (path: string) => {
     const file = relative(cwd, path);
-    covered.set(file, [...(covered.get(file) ?? []), ...transforms]);
+    covered.set(file, [...(covered.get(file) ?? []), ...transforms.filter(runs)]);
+  };
+  const walked = new Set<string>();
+  const walk = (transforms: string[]) => (path: string) => {
+    walked.add(relative(cwd, path));
+    cover(transforms)(path);
   };
   // Looked up once per directory, since a shell glob may give many files in one
   const directories = new Set(given.map((path) => (isDirectory(path) ? path : dirname(path))));
@@ -238,7 +245,7 @@ export function runCovering({ paths, only, dry = false, forms, theme, css = [], 
     ...new Set(
       (reads.stylesheet ? css : [])
         .map((path) => resolve(cwd, path))
-        .flatMap((path) => filesAt(path, isStyles, failStyles, cover(transformsOf.stylesheet))),
+        .flatMap((path) => filesAt(path, isStyles, failStyles, walk(transformsOf.stylesheet))),
     ),
   ];
   const stylesheets = new Set(inCss.filter((path) => STYLESHEET.test(path)));
@@ -300,7 +307,7 @@ export function runCovering({ paths, only, dry = false, forms, theme, css = [], 
         path,
         (name) => SOURCE_FILE.test(name) || PROJECT_FILE.test(name),
         failIn(walkTransforms),
-        cover(walkTransforms),
+        walk(walkTransforms),
       ),
     ),
     ...(reads.project
@@ -351,5 +358,5 @@ export function runCovering({ paths, only, dry = false, forms, theme, css = [], 
     }
   }
   report.themes = themes.choices();
-  return { report: { ...report, ...runtimeCheckFor(report.entries) }, covered };
+  return { report: { ...report, ...runtimeCheckFor(report.entries) }, covered, walked };
 }

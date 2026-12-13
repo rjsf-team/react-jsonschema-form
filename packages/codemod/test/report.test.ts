@@ -8,6 +8,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -100,7 +101,10 @@ describe('--report', () => {
 
     write('lib/Lib.tsx', '');
     expect(upgrade('lib')).toMatchObject({ entries: first.entries, errors: first.errors });
-    expect(upgrade('src', '--only', 'renames')).toMatchObject({ entries: first.entries });
+    // No transform finds anything in a file that is gone, so one that only lists the directory does for all
+    const gone = upgrade('src', '--only', 'renames');
+    expect(gone.entries).toEqual(first.entries.filter(({ status }) => status === 'fixed'));
+    expect(failed(gone)).toEqual([]);
     const last = upgrade('src');
     expect(summary(last)).toEqual([
       `${join('src', 'App.tsx')} form-props fixed 3`,
@@ -108,6 +112,75 @@ describe('--report', () => {
       `${join('src', 'Main.tsx')} form-props flagged 4`,
     ]);
     expect(failed(last)).toEqual([]);
+  });
+
+  it('drops the findings of a deleted file whose directory is now a file', () => {
+    write('src/old/App.tsx', APP);
+    upgrade('src');
+    rmSync(join(cwd, 'src/old'), { recursive: true });
+    write('src/old', '');
+    expect(summary(upgrade('src'))).toEqual([`${join('src', 'old', 'App.tsx')} form-props fixed 3`]);
+  });
+
+  it('keeps the findings and hints of a moved file where a run only looked for the package.json above it', () => {
+    write('package.json', '{}');
+    write('lib/Lib.tsx', '');
+    write('old/App.tsx', APP);
+    write('old/Form.ts', "import { withTheme } from '@rjsf/core';\nexport const MuiForm = withTheme({});\n");
+    const first = upgrade('old');
+    expect(first.formHints).toHaveLength(1);
+    renameSync(join(cwd, 'old'), join(cwd, 'new'));
+    const { entries, formHints } = upgrade('lib');
+    expect({ entries, formHints }).toEqual({ entries: first.entries, formHints: first.formHints });
+    const last = upgrade('.');
+    expect(summary(last)).toEqual([
+      `${join('old', 'App.tsx')} form-props fixed 3`,
+      `${join('new', 'App.tsx')} form-props flagged 4`,
+    ]);
+    expect(last.formHints).toEqual([{ file: join('new', 'Form.ts'), name: 'MuiForm' }]);
+  });
+
+  it('keeps the package-json findings and errors of a moved directory until a run walks the one above it', () => {
+    write('package.json', '{}');
+    write('.nvmrc', '18');
+    write('lib/Lib.tsx', '');
+    write(
+      'old/package.json',
+      '{ "dependencies": { "@rjsf/core": "^7.0.0", "react": "^18.0.0", "react-dom": "^19.2.0" } }',
+    );
+    write('old/broken/package.json', '{ "dependencies": { "@rjsf/core": "^6.0.0", } }');
+    const moved = `${join('old', 'package.json')} package-json flagged 1`;
+    const broken = join('old', 'broken', 'package.json');
+    const first = upgrade('old', 'lib');
+    expect(summary(first)).toEqual([moved, '.nvmrc package-json flagged 1']);
+    expect(failed(first)).toEqual([broken]);
+    renameSync(join(cwd, 'old'), join(cwd, 'new'));
+    rmSync(join(cwd, '.nvmrc'));
+    // It lists the root for its package.json, which shows that .nvmrc is gone
+    const second = upgrade('lib');
+    expect(summary(second)).toEqual([moved]);
+    expect(failed(second)).toEqual([broken]);
+    const last = upgrade('.');
+    expect(summary(last)).toEqual([`${join('new', 'package.json')} package-json flagged 1`]);
+    expect(failed(last)).toEqual([join('new', 'broken', 'package.json')]);
+  });
+
+  it('drops the error of a deleted stylesheet once a run without --css read its directory', () => {
+    write('styles/bad.css', '.field-error { color: red\n');
+    expect(failed(upgrade('--css', 'styles'))).toEqual([join('styles', 'bad.css')]);
+    expect(failed(upgrade('styles'))).toEqual([join('styles', 'bad.css')]);
+    rmSync(join(cwd, 'styles/bad.css'));
+    expect(failed(upgrade('styles'))).toEqual([]);
+  });
+
+  it('keeps the error of a file no transform of an --only run reads until a run reads it', () => {
+    write('package.json', '{}');
+    write('App.tsx', APP);
+    write('a.css', '');
+    const both = ['package.json', 'App.tsx'];
+    expect(failed(upgrade('--only', 'css-classes', '--css', both.join(',')))).toEqual(both);
+    expect(failed(upgrade('--css', 'a.css'))).toEqual(both);
+    expect(failed(upgrade('App.tsx'))).toEqual([]);
   });
 
   it('drops the error of a source file --css named once a run reads it as source', () => {
@@ -271,6 +344,26 @@ export const Other = ({ ref }) => <Form liveValidate={false} id={ref.current.sta
     },
   );
 
+  it(
+    'keeps the error of a moved directory where a run only looked for the package.json above it',
+    { skip: process.platform === 'win32' || process.getuid?.() === 0 },
+    () => {
+      write('package.json', '{}');
+      write('lib/Lib.tsx', '');
+      write('locked/package.json', '{}');
+      const locked = join(cwd, 'locked');
+      chmodSync(locked, 0o000);
+      try {
+        expect(failed(upgrade('.', '--only', 'package-json'))).toEqual(['locked']);
+      } finally {
+        chmodSync(locked, 0o755);
+      }
+      renameSync(locked, join(cwd, 'moved'));
+      expect(failed(upgrade('lib', '--only', 'package-json'))).toEqual(['locked']);
+      expect(failed(upgrade('.', '--only', 'package-json'))).toEqual([]);
+    },
+  );
+
   it('overwrites rjsf-v7-report.json without the option', () => {
     write('App.tsx', APP);
     codemod('App.tsx');
@@ -330,4 +423,13 @@ export const Other = ({ ref }) => <Form liveValidate={false} id={ref.current.sta
       expect(read('App.tsx')).toBe(APP);
     },
   );
+
+  // Windows lets only some accounts make a link
+  it('changes no file where the report is a link to nothing', { skip: process.platform === 'win32' }, () => {
+    write('App.tsx', APP);
+    symlinkSync('missing/x.json', join(cwd, 'up.json'));
+    const { status, stderr } = codemod('App.tsx', '--report', 'up.json');
+    expect([status, stderr]).toEqual([1, expect.stringContaining('is a link whose target doesn’t exist')]);
+    expect(read('App.tsx')).toBe(APP);
+  });
 });

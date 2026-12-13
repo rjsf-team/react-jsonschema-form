@@ -1,5 +1,8 @@
 import { lstatSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { basename, dirname, relative, resolve } from 'node:path';
+
+import { TRANSFORM_NAMES } from './v7/index.ts';
+import { PROJECT_FILE } from './v7/packageJson.ts';
 
 /** One thing a transform did or found, as `rjsf-v7-report.json` lists it */
 export interface ReportEntry {
@@ -71,23 +74,39 @@ export type Covered = ReadonlyMap<string, readonly string[]>;
 function isGone(path: string) {
   try {
     return !lstatSync(path, { throwIfNoEntry: false });
-  } catch {
-    return false;
+  } catch (error) {
+    // A directory above it is now a file
+    return (error as NodeJS.ErrnoException).code === 'ENOTDIR';
   }
 }
 
 /**
  * Adds a run to the report of the ones before it. What was fixed stays, since the rewritten code no longer shows it, and
- * a finding gives way to what this run found with the same transform in the same file
+ * a finding gives way to what this run found with the same transform in the same file. `walked` names the directories the
+ * run was given or found inside those, and not one it listed only for its `package.json`
  */
-export function mergeReports(earlier: Report, run: Report, covered: Covered): Report {
-  /** The transforms the run put a file through or, where it was moved or deleted, the nearest directory left above it */
-  const ranOn = (file: string) => {
-    let path = resolve(run.cwd, file);
+export function mergeReports(earlier: Report, run: Report, covered: Covered, walked: ReadonlySet<string>): Report {
+  /**
+   * The transforms the run put a file through. For one moved or deleted, that is all of them once the run walked the
+   * nearest directory left above it, since none can find anything there
+   */
+  const ranOn = (file: string): readonly string[] => {
+    const given = resolve(run.cwd, file);
+    let path = given;
     while (isGone(path) && path !== dirname(path)) {
       path = dirname(path);
     }
-    return covered.get(relative(run.cwd, path)) ?? [];
+    // What is left may be a file that took the place of a directory, which no run walks
+    if (path !== given && lstatSync(path, { throwIfNoEntry: false })?.isFile()) {
+      path = dirname(path);
+    }
+    const left = relative(run.cwd, path);
+    if (path !== given && walked.has(left)) {
+      return TRANSFORM_NAMES;
+    }
+    // A directory listed only for its own project files says nothing of those in one that was moved from inside it
+    const wasListed = path === dirname(given) && PROJECT_FILE.test(basename(given));
+    return path === given || wasListed ? (covered.get(left) ?? []) : [];
   };
   const isStale = ({ file, transform, status, once }: ReportEntry) =>
     // A dry run rewrites nothing, so the next one finds the same fixes again

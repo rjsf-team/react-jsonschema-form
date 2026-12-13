@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { accessSync, constants, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { accessSync, constants, existsSync, lstatSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { mergeReports } from './report.ts';
@@ -95,6 +95,9 @@ function earlierReport(file: string, dry: boolean): Report | undefined {
     if (!statSync(directory).isDirectory()) {
       throw new Error(`${directory} isn’t a directory, so give --report another path`);
     }
+    if (lstatSync(file, { throwIfNoEntry: false })) {
+      throw new Error(`${file} is a link whose target doesn’t exist, so give --report another path`);
+    }
     return undefined;
   }
   accessSync(file, constants.W_OK);
@@ -108,7 +111,8 @@ function earlierReport(file: string, dry: boolean): Report | undefined {
   if (!isReport(report)) {
     throw new Error(`${file} isn’t a report this command wrote, so give --report another name`);
   }
-  if (report.cwd !== process.cwd()) {
+  // Not `!==`: on Windows the same directory's drive letter may differ in case
+  if (relative(report.cwd, process.cwd()) !== '') {
     throw new Error(
       `${file} is the report of runs from ${report.cwd}, which its paths are relative to; run this from there, or give --report another name`,
     );
@@ -146,7 +150,7 @@ async function main(): Promise<number> {
   }
   const reportFile = resolve(values.report ?? 'rjsf-v7-report.json');
   const earlier = values.report === undefined ? undefined : earlierReport(reportFile, values.dry);
-  const { report, covered } = runCovering({
+  const { report, covered, walked } = runCovering({
     paths,
     only,
     dry: values.dry,
@@ -155,7 +159,7 @@ async function main(): Promise<number> {
     theme: values.theme,
     css,
   });
-  const written = earlier ? mergeReports(earlier, report, covered) : report;
+  const written = earlier ? mergeReports(earlier, report, covered, walked) : report;
   writeFileSync(reportFile, `${JSON.stringify(written, null, 2)}\n`);
 
   const count = (status: string) => report.entries.filter((entry) => entry.status === status).length;

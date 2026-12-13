@@ -34,10 +34,13 @@ a time: two at once lose the entries of one.
 
 - Each run also uses the `--form` names of the ones before it. It doesn't reuse `--theme`, so pass that again for the
   files an earlier run gave one, or their theme-dependent findings are replaced by what a run without it can tell.
-- Where a file was moved or deleted, its errors and its `flagged` and `possible` entries go once a run reads the
-  directory it was in. Run the codemod over the place it moved to as well. Its `fixed` and `once` entries keep the old
-  path. On macOS and Windows, a rename that changes only the case of a name isn't noticed, so its other entries stay under
-  the old name too; ignore those.
+- A `--form` name matches any component of that name in the files a run reads. Where another directory has a different
+  one, give that directory its own run and its own report, or the run rewrites that component's props too.
+- Where a file was moved or deleted, its errors and its `flagged` and `possible` entries go once a run, with any
+  `--only`, reads the directory it was in or, where that is gone too, the nearest one left above it. Run the codemod over
+  the place it moved to as well, without `--only`, or the findings of the transforms left out are lost. Its `fixed` and
+  `once` entries keep the old path. On macOS and Windows, a rename that changes only the case of a name isn't noticed,
+  so its other entries stay under the old name too; ignore those.
 - After restoring a file to its v6 code, start a report under another name, or each of its fixes is listed twice. A new
   report has no `--form` names yet, so pass them all again.
 
