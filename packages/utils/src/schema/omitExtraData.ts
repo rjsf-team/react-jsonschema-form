@@ -43,6 +43,7 @@ import type {
   StrictRJSFSchema,
 } from '../types.ts';
 import fieldShownOption, { rendersOptionsAsSelect, shownOrOutside } from './fieldShownOption.ts';
+import { copyOfData } from './getClosestMatchingOption.ts';
 import { isPlacedInRoot, matchesAsWritten, optionNodeOf } from './getFirstMatchingOption.ts';
 import type { OptionNode } from './getFirstMatchingOption.ts';
 import { getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
@@ -1046,7 +1047,7 @@ export default function omitExtraData<
   function optionMatcher(graph: SchemaGraph<S>, node: NodeId): Matcher | undefined {
     const pointer = pointerTo<S>(graph, node);
     if (pointer !== undefined) {
-      return (value) => context.validator.isValid(pointer, structuredClone(value), graph.rawRoot);
+      return (value) => context.validator.isValid(pointer, copyOfData(value).data, graph.rawRoot);
     }
     const option = graph.node(node);
     return option.kind === 'boolean' ? () => option.value : undefined;
@@ -1082,14 +1083,15 @@ export default function omitExtraData<
   if (!reportedErrors && node !== graph.root) {
     return dataOf<T>(omitted);
   }
-  // The data is validated as a copy, so a validator that writes to it, such as with Ajv's `useDefaults`, changes neither
-  // the caller's data nor the result
+  // The data is validated as a copy of its arrays and plain objects, so a validator that writes to them, such as with
+  // Ajv's `useDefaults`, changes neither the caller's data nor the result. Any other value, such as a function, which
+  // `structuredClone()` throws on, is handed over as it is
   const errorsOf = (value: unknown) =>
     new Set(
       (reportedErrors
-        ? reportedErrors(structuredClone(value))
+        ? reportedErrors(copyOfData(value).data)
         : context.validator.validateFormData(
-            structuredClone(value),
+            copyOfData(value).data,
             rootSchema,
             undefined,
             undefined,
@@ -1114,7 +1116,7 @@ export default function omitExtraData<
   // but not the one it shows: data of an option the form doesn't submit
   const showsNoOtherOption = [...checks.values()].every(({ path, shown }) => {
     const value = valueAt(restored, path);
-    const matches = (option: OptionNode<S>) => matchesAsWritten<S, F>(context, structuredClone(value), option);
+    const matches = (option: OptionNode<S>) => matchesAsWritten<S, F>(context, copyOfData(value).data, option);
     return (
       value === valueAt(omitted, path) ||
       shown.every(({ list, index }) => {

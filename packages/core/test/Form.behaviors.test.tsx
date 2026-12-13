@@ -2214,6 +2214,24 @@ describe('omitExtraData on submit', () => {
     });
   });
 
+  it('submits data holding a function once a oneOf object loses a key (#6096)', async () => {
+    const f = () => 1;
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { a: { type: 'string' }, f: {} },
+        oneOf: [{ required: ['a'] }, { required: ['b'] }],
+      },
+      initialFormData: { a: 'x', f, z: 1 },
+      omitExtraData: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { a: 'x', f } }), expect.anything());
+  });
+
   it('drops a key whose drop leaves the data valid, under a oneOf only a then of the parent brings in', async () => {
     const { node, onSubmit, onError } = createFormComponent({
       schema: {

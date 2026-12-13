@@ -316,4 +316,19 @@ describe('omitExtraData() and a oneOf the data meets as loaded (#6096)', () => {
 
     expect(omitted(schema, { a: 'x', z: 1 })).toEqual({ a: 'x' });
   });
+
+  it('checks data holding a value structuredClone() can not copy, such as a function, and hands it back as held', () => {
+    const fn = () => 1;
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { a: { type: 'string' }, f: {} },
+      oneOf: [{ required: ['a'] }, { required: ['b'] }],
+    };
+
+    const result = omitted(schema, { a: 'x', f: fn, z: 1 });
+
+    expect(result).toEqual({ a: 'x', f: fn });
+    expect(result).toHaveProperty('f', fn);
+    expect(omitted(closedFirst, { a: 'x', z: fn })).toEqual({ a: 'x', z: fn });
+  });
 });
