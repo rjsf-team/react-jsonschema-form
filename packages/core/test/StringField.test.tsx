@@ -1442,6 +1442,70 @@ describe('StringField', () => {
             unmount();
           }
         });
+        describe.each([
+          ['an empty object meets the if', {}],
+          ['an empty object fails the if', { required: ['k'] }],
+        ])('where %s', (_, required: RJSFSchema) => {
+          const branches: RJSFSchema = {
+            if: { ...isK('a'), ...required },
+            then: listing('a'),
+            else: listing('x', 'y'),
+          };
+          it.each<[string, RJSFSchema, string[]]>([
+            ['of its own', { type: 'object', ...branches }, ['A', 'X', 'Y']],
+            [
+              'inside another branch',
+              {
+                type: 'object',
+                ...branches,
+                else: { if: { ...isK('x'), ...required }, then: listing('x'), else: listing('y') },
+              },
+              ['A', 'X', 'Y'],
+            ],
+            [
+              'in an option with a parent type',
+              { type: ['object', 'number'], anyOf: [branches, { type: 'number' }] },
+              ['A', 'X', 'Y'],
+            ],
+            [
+              'beside options of its own, which keep their order',
+              { type: 'object', ...listing('y', 'a', 'x'), ...branches },
+              ['Y', 'A', 'X'],
+            ],
+            [
+              'in an option whose parent lists the options, which keep their order',
+              {
+                type: ['object', 'number'],
+                enum: [{ k: 'y' }, { k: 'a' }, { k: 'x' }],
+                anyOf: [branches, { type: 'number' }],
+              },
+              ['{"k":"y"}', '{"k":"a"}', '{"k":"x"}'],
+            ],
+          ])('offers the options in the order the branches are written for an if %s', (__, p, options) => {
+            createFormComponent({ schema: { type: 'object', properties: { p } }, formData: { p: { k: 'a' } } });
+            expect(optionsOf(ownSelect())).toEqual(options);
+          });
+          it('labels an option both branches list by the branch its own value takes', () => {
+            const titled = (k: string, title: string): RJSFSchema => ({ const: { k }, title });
+            formOf(
+              {
+                type: 'object',
+                ...branches,
+                then: { oneOf: [titled('a', 'A'), titled('s', 'S of then')] },
+                else: { oneOf: [titled('x', 'X'), titled('s', 'S of else')] },
+              },
+              { k: 'a' },
+            );
+            expect(offered()).toEqual(['A', 'S of else', 'X']);
+          });
+        });
+        it.each<[string, RJSFSchema]>([
+          ['meets', { maxItems: 1 }],
+          ['fails', { type: 'array', maxItems: 1 }],
+        ])('offers a held value its own branch rejects where an empty object %s the if', (_, condition) => {
+          formOf({ type: 'array', if: condition, then: { enum: [[1], [1, 2]] }, else: { enum: [[9, 9]] } }, [1, 2]);
+          expect(offered()).toEqual(['[1]', '[1,2]', '[9,9]']);
+        });
         it('moves to the other branch, and labels and orders the options by the uiSchema', async () => {
           const { onChange } = createFormComponent({
             schema: { type: 'object', properties: { p: { type: 'object', ...condition } } },
@@ -1469,7 +1533,7 @@ describe('StringField', () => {
             },
             { k: 'a' },
           );
-          expect(offered()).toEqual(['X', 'A', 'B']);
+          expect(offered()).toEqual(['A', 'B', 'X']);
         });
         it('reads a branch holding a $ref back to the schema once', () => {
           const C: RJSFSchema = { type: 'object', if: isK('a'), then: listing('a'), else: { $ref: '#/$defs/C' } };

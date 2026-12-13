@@ -58,7 +58,8 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
         : lists(each) && optionsList<T, S, F>(each);
       return options ? options.map(({ value }) => value) : [];
     };
-    // An object listing none of its own is checked against `{}`, so the options are those of every branch
+    // An object listing none of its own is checked against `{}`, so the options are those of every branch, in the order
+    // the branches are written rather than the one `{}` takes first
     const read = new Set<S>();
     const branchValues = (each: S): unknown[] =>
       getConditionBranches<S>(each).flatMap((branch) => {
@@ -68,15 +69,23 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
         }
         read.add(branch);
         const retrieved = schemaUtils.retrieveSchema(branch);
-        return [...valuesOf(retrieved), ...branchValues(retrieved)];
+        return [...branchValues(retrieved), ...valuesOf(retrieved)];
       });
+    // `base` is a merged copy for an option met with its parent's keywords, which has no `if`s to read
+    const branched = option ? schemaUtils.retrieveSchema(option.option as S) : base;
+    const ofBranches = branchValues(branched);
     const baseValues = valuesOf(base);
-    const values = [
-      ...baseValues,
-      // A nullable boolean listing none of its own is read as `true` and `false`, and a branch of it can list `null` too
+    // Whether the constants `base` lists are the field's own, or its parent's, rather than those of `{}`'s branch
+    const ownLists = baseLists && !(ofBranches.length && deepEquals(valuesOf(branched), baseValues));
+    // A boolean listing none of its own is read as `true` and `false`, and a branch of a nullable one can list `null` too
+    const ownValues = [
+      ...(ownLists ? baseValues : valuesOf({} as S)),
       ...(booleanOptions && base.type?.includes('null') ? [null] : []),
-      ...branchValues(option ? schemaUtils.retrieveSchema(option.option as S) : base),
     ];
+    // `{}`'s branch is read twice, so its constants are searched for once
+    const values = ownLists
+      ? [...ownValues, ...ofBranches]
+      : [...new Set([...ownValues, ...ofBranches, ...baseValues])];
     const resolved = values.map(retrieveFor);
     if (
       // An `if` can be behind a `$ref`, in an `allOf` or in what an array item or option was retrieved from, so it is
@@ -96,7 +105,7 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
         // The `uiSchema` handed down has its entries ordered against the options of the value's branch
         const eachUiSchema = orderedOptionsUiSchema<T, S, F>(ownSchema, writtenUiSchema, each, registry);
         // A branch's `enum` holds part of the values a list of `ui:enumNames` labels by position
-        const named = baseLists ? base : ({ enum: values } as S);
+        const named = ownLists ? base : ({ enum: values } as S);
         const labelled = booleanOptions?.(booleanListsConstantOptions<S>(each) ? each : named, eachUiSchema, registry);
         options = (
           getListedOptions<T, S, F>(
@@ -113,18 +122,20 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
       }
       return options;
     };
-    const offered = baseLists ? [...listedBy(base)] : [];
+    const offered = ownLists ? [...listedBy(base)] : [];
     const own = offered.length;
+    const everyBranch = [...new Set([...resolved, base])];
     values.forEach((value, index) => {
       const isValue = ({ option: each }: (typeof offered)[number]) => deepEquals(each.value, value);
-      // The values `base` lists come first and are offered already, so a long list isn't searched for each of them
+      // The values `base` lists come first and are offered already, or left out by `ui:enumOrder`, so a long list isn't
+      // searched for each of them
       const found =
-        (baseLists && index < baseValues.length) || offered.some(isValue)
+        (ownLists && index < baseValues.length) || offered.some(isValue)
           ? undefined
-          : // A value whose own branch lists none is accepted there, so it is offered as the branch listing it does
-            (booleanOptions || lists(resolved[index]) ? [resolved[index]] : [...new Set(resolved)])
-              .flatMap(listedBy)
-              .find(isValue);
+          : (listedBy(resolved[index]).find(isValue) ??
+            // Offered as the branch listing it does: a value whose own branch lists none is accepted there, and one its
+            // own branch rejects is kept while it is held
+            everyBranch.flatMap(listedBy).find(isValue));
       if (found) {
         offered.push(found);
       }
