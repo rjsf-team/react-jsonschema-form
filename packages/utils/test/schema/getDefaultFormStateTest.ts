@@ -588,18 +588,14 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             expect(passes(p, { constAsDefaults: 'always' })).toStrictEqual([{ p: pConst }, { p: pConst }]);
           });
           describe("the oneOf option a draft-07 dependencies entry picks by its key's value (#6160)", () => {
-            const keyed: RJSFSchema = {
+            const keyedWith = (second: RJSFSchema): RJSFSchema => ({
               type: 'object',
               properties: { t: { type: 'string', enum: ['x', 'y'] }, k: { type: 'string' } },
               dependencies: {
-                t: {
-                  oneOf: [
-                    { properties: { t: { const: 'x' }, k: { const: 'b' }, q: { default: 'Q' } } },
-                    { properties: { t: { const: 'y' }, r: { default: 'R' } } },
-                  ],
-                },
+                t: { oneOf: [{ properties: { t: { const: 'x' }, k: { const: 'b' }, q: { default: 'Q' } } }, second] },
               },
-            };
+            });
+            const keyed = keyedWith({ properties: { t: { const: 'y' }, r: { default: 'R' } } });
             it.each<[string, DefaultFormStateBehavior | undefined]>([
               ['with the flag unset', undefined],
               ["under constAsDefaults: 'always'", { constAsDefaults: 'always' }],
@@ -615,6 +611,27 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               expect(
                 getDefaultFormState({ validator: testValidator }, { schema, formData: { p: { t: 'x' } } }),
               ).toStrictEqual({ p: { t: 'x', k: 'b', q: 'Q' } });
+            });
+            it('keeps the own const of the option data holding another value at the key picks, on every pass', () => {
+              const schema = placed(
+                { t: 'x', k: 'a' },
+                keyedWith({ properties: { t: { const: 'y' }, k: { const: 'c' } } }),
+              );
+              const formData = { p: { t: 'y' } };
+              const filled = [false, true].map((initialDefaultsGenerated) =>
+                getDefaultFormState({ validator: testValidator }, { schema, formData, initialDefaultsGenerated }),
+              );
+              for (const value of filled) {
+                expect(value).toHaveProperty(['p', 'k'], 'c');
+              }
+            });
+            it("takes the const's value over a property's own const beside the picked option, on every pass", () => {
+              const pConst = { t: 'x', k: 'a' };
+              const own: RJSFSchema = {
+                ...keyed,
+                properties: { ...keyed.properties, k: { type: 'string', const: 'own' } },
+              };
+              expect(passes(placed(pConst, own))).toStrictEqual([{ p: pConst }, { p: pConst }]);
             });
           });
           it("takes the const's value over a property's own const beside an option list in a dependencies entry whose key the const names on every pass", () => {

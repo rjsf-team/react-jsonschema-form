@@ -706,6 +706,38 @@ describe('getFilledDefault() reads what the fill writes', () => {
     ).toBe('a');
   });
 
+  it.each<[string, Record<string, unknown>, string]>([
+    ["the const's value picks", { t: 'x' }, 'a'],
+    ['data holding another value at the key picks', { t: 'y' }, 'c'],
+  ])(
+    'reads the const of the option a draft-07 dependencies entry merged into a retrieved schema where %s (#6160)',
+    (_case, data, expected) => {
+      const root: RJSFSchema = {
+        type: 'object',
+        required: ['p'],
+        properties: {
+          p: {
+            type: 'object',
+            const: { t: 'x', k: 'a' },
+            properties: { t: { type: 'string', enum: ['x', 'y'] }, k: { type: 'string' } },
+            dependencies: {
+              t: {
+                oneOf: [
+                  { properties: { t: { const: 'x' }, k: { const: 'b', if: { minLength: 1 }, then: {} } } },
+                  { properties: { t: { const: 'y' }, k: { const: 'c', if: { minLength: 1 }, then: {} } } },
+                ],
+              },
+            },
+          },
+        },
+      };
+      const p = retrieveSchema(descendantWins, root.properties!.p as RJSFSchema, root, data);
+      const fill = childFillOf(descendantWins, p, root, childFillOf(descendantWins, root, root, {}, 'p'), 'k');
+      const k = retrieveSchema(descendantWins, p.properties!.k as RJSFSchema, root);
+      expect(getFilledDefault(descendantWins, k, root, fill)).toBe(expected);
+    },
+  );
+
   it("reads an option's own const that an ancestor's object const wins over through the option merged into its field", () => {
     const root: RJSFSchema = {
       type: 'object',
