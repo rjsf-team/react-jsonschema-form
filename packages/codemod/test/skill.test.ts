@@ -16,7 +16,10 @@ const skillText = [
 ];
 // guide.test.ts checks this list is the guide's entries
 const ENTRIES = JSON.parse(read(join(import.meta.dirname, 'triagedEntries.json'))) as string[];
-const { HEADINGS, USES } = createRequire(import.meta.url)('../../docs/plugins/upgrade-guide/vocabulary.js') as {
+const { AFFECTS, HEADINGS, USES } = createRequire(import.meta.url)(
+  '../../docs/plugins/upgrade-guide/vocabulary.js',
+) as {
+  AFFECTS: { id: string }[];
   HEADINGS: { heading: string }[];
   USES: { id: string }[];
 };
@@ -39,6 +42,12 @@ const REPORT_FIELDS = Object.keys({
   note: true,
   warning: true,
 } satisfies Record<keyof Report | keyof ReportEntry, true>);
+const RUNTIME_CHECK_FIELDS = Object.keys({ ids: true, snippet: true } satisfies Record<
+  keyof NonNullable<Report['runtimeCheck']>,
+  true
+>);
+/** The options the skill has no use for: `strict` only sets the exit code, and the skill reads the report's `errors` */
+const UNUSED_OPTIONS = ['help', 'strict'];
 
 describe('the rjsf-v7-upgrade skill', () => {
   it('explains every field of the report, and no other', () => {
@@ -46,15 +55,22 @@ describe('the rjsf-v7-upgrade skill', () => {
     expect(explained.toSorted()).toEqual(REPORT_FIELDS.toSorted());
   });
 
-  it('passes only options the CLI takes', () => {
+  it('names only fields `runtimeCheck` has', () => {
+    const named = skillText.flatMap((text) => [...text.matchAll(/`runtimeCheck\.(\w+)`/g)].map(([, field]) => field));
+    expect(named.length).toBeGreaterThan(0);
+    expect(named.filter((field) => !RUNTIME_CHECK_FIELDS.includes(field))).toEqual([]);
+  });
+
+  it('names every option the CLI takes that it has a use for, and no other', () => {
     const options = [...read(join(import.meta.dirname, '../src/cli.ts')).matchAll(/^ {6}(\w+): \{ type:/gm)].map(
       ([, option]) => option,
     );
     const passed = skillText.flatMap((text) =>
       [...text.matchAll(/--([a-z][a-z-]*)(?![\w-])/g)].map(([, flag]) => flag),
     );
-    expect(passed.length).toBeGreaterThan(0);
-    expect(passed.filter((flag) => !options.includes(flag))).toEqual([]);
+    expect([...new Set(passed)].toSorted()).toEqual(
+      options.filter((option) => !UNUSED_OPTIONS.includes(option)).toSorted(),
+    );
   });
 
   it('names only entries, warning IDs and transforms that exist', () => {
@@ -66,9 +82,16 @@ describe('the rjsf-v7-upgrade skill', () => {
     expect(named.filter((name) => !known.has(name))).toEqual([]);
   });
 
-  it('names a guide section and `uses` value the guide has', () => {
+  it('routes by a guide section and `uses` and `affects` values the guide has', () => {
     const section = /under `## ([^`]+)` in `llms\.txt`/.exec(router)?.[1];
     expect(HEADINGS.map(({ heading }) => heading)).toContain(section);
-    expect(USES.map(({ id }) => id)).toContain('typescript');
+    const tags = skillText.flatMap((text) =>
+      [...text.matchAll(/`(uses|affects)`\s+(?:lists|doesn't\s+list)\s+`([\w-]+)`/g)].map(
+        ([, key, value]) => `${key}: ${value}`,
+      ),
+    );
+    const known = [...USES.map(({ id }) => `uses: ${id}`), ...AFFECTS.map(({ id }) => `affects: ${id}`)];
+    expect(tags.filter((tag) => !known.includes(tag))).toEqual([]);
+    expect(new Set(tags.map((tag) => tag.split(':')[0]))).toEqual(new Set(['uses', 'affects']));
   });
 });

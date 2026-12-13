@@ -26,34 +26,46 @@ ask the user to commit or stash first.
 From the workspace root, where the lockfile is, run the codemod over the source folders, not over `node_modules` or build output:
 
 ```sh
-npx @rjsf/codemod@next v7 src/
+npx @rjsf/codemod@next v7 src/ --css src/
 ```
 
-Pass each package's source folder in a workspace. It rewrites files in place and writes `rjsf-v7-report.json` in the
-directory it runs from. Read the whole report, field by field:
+Pass each package's source folder in a workspace. `--css` takes the stylesheets, or the directories holding them, whose
+`.css`, `.scss` and `.less` files may select core's v6 marker classes. Name all the app compiles together in one run,
+comma-separated, and leave `--css` out where the app has none. Leave out too the stylesheets under a `package.json` that
+lists several `@rjsf` themes, or where none lists core or a theme, and those compiled together from packages with
+different themes: the theme tells core's classes from the app's own, so they wait for the `--theme` runs below. The
+codemod rewrites files in place and writes `rjsf-v7-report.json` in the directory it runs from. Read the whole report,
+field by field:
 
-| Field          | What to do with it                                                                                                                                                                                                                                                                                           |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `version`      | `v7`.                                                                                                                                                                                                                                                                                                        |
-| `dry`          | `true` when run with `--dry`, which changes no file. Run it again without `--dry`.                                                                                                                                                                                                                           |
-| `transforms`   | The transforms that ran. Every one runs unless `--only` was passed.                                                                                                                                                                                                                                          |
-| `themes`       | The theme assumed for the files under each `package.json`. Where `theme` is `null`, several themes are installed and the theme-dependent checks were reported as `possible`: run again with `--theme <name>` over the files each theme renders.                                                              |
-| `entries`      | One per fix or finding. Work through them as the next fields say.                                                                                                                                                                                                                                            |
-| `slug`         | The guide entry, `<id>` in the entry's URL above.                                                                                                                                                                                                                                                            |
-| `transform`    | The transform that wrote the entry.                                                                                                                                                                                                                                                                          |
-| `status`       | `fixed`: rewritten; check the diff against the entry's _Change_. `flagged`: recognised and left alone; read the entry and apply its _Change_ at `file` and `line`. `possible`: may be what the entry describes, where one file can't tell; read the entry's _Detect_ and decide, and leave it when it isn't. |
-| `file`         | The file, relative to where the codemod ran.                                                                                                                                                                                                                                                                 |
-| `line`         | The line before the run. A rewrite above it may have moved it, so search near it.                                                                                                                                                                                                                            |
-| `note`         | What the codemod saw. A `fixed` note that says a rewrite keeps v6's behaviour, such as an added `extraErrorsAreWarnings`, is a default to raise in step 5.                                                                                                                                                   |
-| `warning`      | The run-time warning IDs v7 may log where this finding holds. `references/runtime-warnings.md` looks for them in the app's tests. A clean run never clears the entry: work through it by its `status` either way.                                                                                            |
-| `runtimeCheck` | The warning IDs the whole run found, and the snippet that makes them throw. `references/runtime-warnings.md` uses it.                                                                                                                                                                                        |
-| `formHints`    | Exported components that render a `Form`, such as an app's own themed form. Run the codemod again with `--form <name>` for each, comma-separated, so the files that import them are covered. A second run changes nothing it already changed.                                                                |
-| `errors`       | Files the codemod couldn't read, parse or write, and left as they were. Fix a parse error if it is the app's own, and work through those files by hand with the guide.                                                                                                                                       |
+| Field          | What to do with it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `version`      | `v7`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `dry`          | `true` when run with `--dry`, which changes no file. Run it again without `--dry`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `transforms`   | The transforms that ran. Every one runs unless `--only` was passed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `themes`       | The theme assumed for the files under each `package.json`. Where `theme` is `null`, several themes are installed or, where `from` is `none`, no `package.json` names core or a theme, and the theme-dependent checks were reported as `possible`: run again with `--theme <name>` over the files each theme renders.                                                                                                                                                                                                                                                                                                                 |
+| `entries`      | One per fix or finding. Work through them as the next fields say.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `slug`         | The guide entry, `<id>` in the entry's URL above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `transform`    | The transform that wrote the entry.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `status`       | `fixed`: rewritten; check the diff against the entry's _Change_. `flagged`: recognised and left alone; read the entry and apply its _Change_ at `file` and `line`. `possible`: may be what the entry describes, where one file can't tell; read the entry's _Detect_ and decide, and leave it when it isn't.                                                                                                                                                                                                                                                                                                                         |
+| `file`         | The file, relative to where the codemod ran.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `line`         | The line before the run. A rewrite above it may have moved it, so search near it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `note`         | What the codemod saw. A `fixed` note that says a rewrite keeps v6's behaviour, such as an added `extraErrorsAreWarnings`, is a default to raise in step 5.                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `warning`      | The run-time warning IDs v7 may log where this finding holds. `references/runtime-warnings.md` looks for them in the app's tests. A clean run never clears the entry: work through it by its `status` either way.                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `runtimeCheck` | The warning IDs the whole run found, and the snippet that makes them throw. `references/runtime-warnings.md` uses it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `formHints`    | Exported components that are a `Form`, such as one `withTheme()` returns. `name` is the exported name, and `--form` needs the one each importing file writes in its JSX: look it up in the files that import `file`, directly or through a file that re-exports it. For `default` it is the default import's local name, and through a namespace it is dotted, as `Mui.Form`. A component of the app's own that renders a `Form` and passes its props on to it isn't listed, so search for those and add their names. Run the codemod again with `--form <names>`, comma-separated. A second run changes nothing it already changed. |
+| `errors`       | Files the codemod couldn't read, parse or write, and left as they were. Fix a parse error if it is the app's own, and work through those files by hand with the guide.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 Keep a list of each entry the report names and whether it is done. The `flagged` and `possible` entries are the first
 work; the guide finds the rest. Where `themes` and `formHints` both call for a second run, pass `--theme` and `--form`
 in the same one. Each run overwrites `rjsf-v7-report.json` with only what that run saw, and a second run doesn't list
 the first one's `fixed` entries, so add each report's entries to the list before running again.
+
+Don't repeat the first run's `--css` in a later one. `--theme` also decides which classes are renamed, so with it pass
+`--css` only the stylesheets for that theme's forms, or the run renames classes another theme still renders. Work
+through by hand, with the guide, one several themes share, or one that names a class from another theme's stylesheet in
+an `@extend` or a Less mixin call, which fails to compile once only one of the two is renamed. Leave `--css` out of a
+later run with no `--theme`. Make these runs before keeping a rule for an old class name the app's own markup uses,
+since a run renames that rule again.
 
 ## 3. Install
 
@@ -74,29 +86,38 @@ applies.
 
 Work through the entries under `## Installation and build` in `llms.txt` first, in order, with each entry's _Detect_,
 _Change_ and _Verify_. They cover the build: ESM only, `rjsf.css`, Tailwind `@source`, the markdown template,
-regenerating precompiled validators. Build the app once they are done.
+regenerating precompiled validators. Leave the build until the type errors are fixed, in step 6, and with it each
+_Verify_ that needs the build, the type checker, the tests or a rendered form.
 
 Then raise each default the codemod kept as v6 had it, from the `fixed` notes in step 2. Tell the user what v7 does
 by default and what the kept value does, and ask which they want. Leave the kept value unless they choose v7's.
 
-## 6. Run-time warnings
+## 6. Type errors and the build
+
+For the entries whose `uses` lists `typescript`, follow `references/types.md`. It comes before the steps below, since
+its fixes change the code they read. Some of these entries raise no type error, so put each one no error matched with
+the entries in step 8.
+
+Then build the app, which many projects type-check first. An error left in bundling is one of step 5's entries or, in a
+stylesheet, a class step 2 renamed. Once it builds, check each _Verify_ step 5 left, except one that needs the tests,
+which waits for the run in step 7.
+
+## 7. Run-time warnings
 
 Follow `references/runtime-warnings.md`. It turns on v7's migration warnings in the tests and fixes each one that fires.
 
-## 7. The tracks
+## 8. Every other entry
 
-- Entries whose `uses` lists `typescript`: follow `references/types.md` first, since its fixes change the code the
-  others read. Some of them raise no type error, so put each one no error matched with the entries below.
-- Every other entry: for each one, search for what its _Detect_ names, apply its _Change_ where you find it, and check
-  its _Verify_. An entry whose _Detect_ finds nothing is done. An entry tagged with `schema` values whose `affects`
-  doesn't list `code` is about schemas and data, not code: read the app's schemas against its _Detect_, report the
-  ones it applies to, and change nothing unless the user asks.
+For each one, search for what its _Detect_ names, apply its _Change_ where you find it, and check its _Verify_. An
+entry whose _Detect_ finds nothing is done. An entry tagged with `schema` values whose `affects` doesn't list `code` is
+about schemas and data, not code: read the app's schemas against its _Detect_, report the ones it applies to, and
+change nothing unless the user asks.
 
-Run the typecheck after each track, and the tests once at the end.
+Run the typecheck, the tests and the build once at the end.
 
-## 8. Summary
+## 9. Summary
 
-End with:
+Delete `rjsf-v7-report.json`, so it isn't committed with the upgrade. Then end with:
 
 - what changed, by entry;
 - each warning accepted with `except`, and why;
