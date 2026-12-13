@@ -6,7 +6,7 @@ import validator from '@rjsf/validator-ajv8';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { runInNewContext } from 'node:vm';
-import { useFormStatus } from 'react-dom';
+import { flushSync, useFormStatus } from 'react-dom';
 
 import Form from '../src/index.ts';
 import { createFormComponent, createFormRef, handleOf } from './testUtils.tsx';
@@ -516,6 +516,87 @@ describe('a promise onSubmit returns', () => {
     await user.click(screen.getByRole('button', { name: 'Submit' }));
 
     expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a FormRef.submit() onError makes of data that failed while the browser still dispatches an earlier submit', async () => {
+    const ref = createFormRef();
+    const onSubmit = vi.fn();
+    // Bounded, so a form that takes it fails the count below rather than overflowing the stack
+    const onError = vi.fn(() => {
+      if (onError.mock.calls.length < 5) {
+        handleOf(ref).submit();
+      }
+    });
+    const submitCleared = vi.fn(() => {
+      flushSync(() => handleOf(ref).setFieldValue('name', undefined));
+      handleOf(ref).submit();
+    });
+    document.body.addEventListener('submit', submitCleared, { once: true });
+    createFormComponent({
+      ref,
+      schema: { ...schema, required: ['name'] },
+      initialFormData: { name: 'a' },
+      noHtml5Validate: true,
+      onSubmit,
+      onError,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(submitCleared).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a FormRef.submit() onError makes of the invalid data onSubmit reset to and submitted', async () => {
+    const ref = createFormRef();
+    const onSubmit = vi.fn(() => {
+      handleOf(ref).reset();
+      handleOf(ref).submit();
+    });
+    // Bounded, so a form that takes it fails the count below rather than overflowing the stack
+    const onError = vi.fn(() => {
+      if (onError.mock.calls.length < 5) {
+        handleOf(ref).submit();
+      }
+    });
+    createFormComponent({
+      ref,
+      schema: { ...schema, required: ['name'] },
+      initialFormData: {},
+      noHtml5Validate: true,
+      onSubmit,
+      onError,
+    });
+
+    await user.type(screen.getByRole('textbox'), 'a');
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes a FormRef.submit() onError makes once it has corrected the data', async () => {
+    const ref = createFormRef();
+    const onSubmit = vi.fn();
+    const onError = vi.fn(() => {
+      handleOf(ref).setFieldValue('name', 'a');
+      handleOf(ref).submit();
+    });
+    createFormComponent({
+      ref,
+      schema: { ...schema, required: ['name'] },
+      initialFormData: {},
+      noHtml5Validate: true,
+      onSubmit,
+      onError,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { name: 'a' } }), expect.anything());
   });
 
   it('takes a submit again once onSubmit calls FormRef.reset() before it returns its promise', async () => {

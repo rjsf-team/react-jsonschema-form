@@ -26,8 +26,7 @@ export interface FormRef<T = unknown> {
    * out of this call, as it does from the other methods. While a promise `onSubmit` returned is pending, it only
    * counts the submit in the status's `submitCount`. Called from `onSubmit` after a `reset()`, or before the
    * browser has finished the submit `onSubmit` was called for, it skips the browser's constraint validation too.
-   * Called from `onError`, it does nothing if the inputs show the stored value, since the browser ignores a submit made
-   * then.
+   * Called from a submit's `onError`, it does nothing unless the stored value has changed since it failed.
    */
   submit(): void;
   /** Reads the form's status: whether its latest stored value differs from the baseline, where, and how many submits

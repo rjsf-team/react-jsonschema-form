@@ -294,9 +294,11 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
   // submit runs inside the event it fires, where the browser would report the throw instead
   let submission: { error?: unknown; isThrown: boolean } | undefined;
   // The submit event whose data reached `onSubmit`. The browser ignores a `requestSubmit()` until it has finished
-  // dispatching the event, which is after the microtasks `onSubmit` queued. A submit that failed is not kept, so an
-  // `onError` that submits the same data again is ignored rather than called without end
+  // dispatching the event, which is after the microtasks `onSubmit` queued
   let submittedEvent: Event | undefined;
+  // The data a submit is validating, until its `onError` returns. `submit()` ignores that data, which would fail again
+  // and call `onError` without end
+  let validating: { formData: T | undefined } | undefined;
   // The data `reset()` was last passed, which seeds every later `reset()` in place of the props' seed
   let resetSeed: { seed: T } | undefined;
   // Set while the form ignores another submit: while `onSubmit` runs, then while the promise it returned is pending.
@@ -847,8 +849,14 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
       return omission.omitted;
     };
     const isOmitted = props.omitExtraData === true;
-    if (!noValidate && !runValidation(props, () => (isOmitted ? omitOnce(current()).formData : current().formData))) {
-      return;
+    const outer = validating;
+    validating = { formData: current().formData };
+    try {
+      if (!noValidate && !runValidation(props, () => (isOmitted ? omitOnce(current()).formData : current().formData))) {
+        return;
+      }
+    } finally {
+      validating = outer;
     }
     // There are no errors generated through schema validation, so only the user-provided ones are shown
     let from = current();
@@ -942,6 +950,9 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
       // submit the form ignores
       if (pendingSubmit !== undefined) {
         countSubmit();
+        return;
+      }
+      if (validating && validating.formData === current().formData) {
         return;
       }
       const view = formWindow();
