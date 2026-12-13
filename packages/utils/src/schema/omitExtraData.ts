@@ -1051,6 +1051,28 @@ export default function omitExtraData<
     return option.kind === 'boolean' ? () => option.value : undefined;
   }
 
+  /** Returns, for the subschema `node` of the root, the errors a value fails it with, each as the field it is on and
+   * the keyword of the schema that fails, read where the keyword sits: so an error the data gains is told from one it
+   * already had, even of the same keyword on the same field, while how it fails, such as the options a `oneOf` error
+   * finds the data matching, doesn't make it another. The root is validated as itself, as the form does, and any other
+   * subschema, for which a precompiled validator holds only a function checking it whole, by whether the value meets
+   * it, as one error where it doesn't. Undefined for a schema the root holds nowhere, which can't be checked as a
+   * subschema of it
+   */
+  function errorKeysAgainst(graph: SchemaGraph<S>, node: NodeId): ((value: unknown) => Set<string>) | undefined {
+    if (node === graph.root) {
+      return (value) =>
+        new Set(
+          context.validator
+            // The titles name no error here, so none are looked up
+            .validateFormData(value, rootSchema, undefined, undefined, undefined, undefined, () => undefined)
+            .errors.map(({ property, name, schemaPath }) => JSON.stringify([property, name, schemaPath])),
+        );
+    }
+    const meets = optionMatcher(graph, node);
+    return meets && ((value) => new Set(meets(value) ? [] : ['']));
+  }
+
   const omitted = omit(schema, formData, undefined, true);
   // The places whose object lost a key it holds while applying a `oneOf` whatever the data
   const trie: PathTrie<Restorable<S>> = { below: new Map() };
@@ -1072,16 +1094,23 @@ export default function omitExtraData<
   if (!anyRestorable) {
     return dataOf<T>(omitted);
   }
-  // Keys are put back only where the omit made data the schema accepts as loaded fail it, and only where that makes the
-  // whole result meet the schema while each list shown at a place it changes still shows an option the data there
-  // matches: so the form submits no data of an option it doesn't show, and blocks no submit the omit alone lets through
+  // Omitting extra data adds no validation error: keys are put back only where the omitted data fails the schema in a
+  // way the data as loaded doesn't, and only where the result then fails it in no way the data as loaded doesn't while
+  // each list shown at a place it changes still shows an option the data there matches. So the form submits no data of
+  // an option it doesn't show, blocks no submit the omit alone lets through, and a form invalid elsewhere, such as one
+  // with a required field still empty, keeps the key as a valid one does
   const { graph, node } = nodeOfSchema<S>(schema, rootSchema);
-  // A precompiled validator holds a function for the root as itself, and for any other subschema as one it names
-  const meetsSchema =
-    node === graph.root
-      ? (value: unknown) => context.validator.isValid(rootSchema, value, rootSchema)
-      : optionMatcher(graph, node);
-  if (meetsSchema === undefined || meetsSchema(omitted) || !meetsSchema(formData)) {
+  const errorsOf = errorKeysAgainst(graph, node);
+  if (errorsOf === undefined) {
+    return dataOf<T>(omitted);
+  }
+  const omittedErrors = errorsOf(omitted);
+  if (omittedErrors.size === 0) {
+    return dataOf<T>(omitted);
+  }
+  const loadedErrors = errorsOf(formData);
+  const addsNoError = (errors: ReadonlySet<string>) => [...errors].every((error) => loadedErrors.has(error));
+  if (addsNoError(omittedErrors)) {
     return dataOf<T>(omitted);
   }
   const restored = restoredIn(omitted, trie, keptMeetingOneOf);
@@ -1092,5 +1121,5 @@ export default function omitExtraData<
       shown.every(({ list, index }) => matchesAsWritten<S, F>(context, value, optionNodeOf<S>(list[index], rootSchema)))
     );
   });
-  return dataOf<T>(restored !== omitted && meetsSchema(restored) && showsOptionsMatched ? restored : omitted);
+  return dataOf<T>(restored !== omitted && showsOptionsMatched && addsNoError(errorsOf(restored)) ? restored : omitted);
 }

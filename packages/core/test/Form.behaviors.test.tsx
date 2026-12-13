@@ -1885,6 +1885,34 @@ describe('omitExtraData on submit', () => {
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { a: 'x', z: 1 } }), expect.anything());
   });
 
+  it('keeps such a key under liveOmit while a required field is still empty, and submits it once filled (#6096)', async () => {
+    const { node, onChange, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { name: { type: 'string' }, a: { type: 'string' } },
+        required: ['name'],
+        oneOf: [{ properties: { name: {}, a: {} }, required: ['a'], additionalProperties: false }, {}],
+      },
+      initialFormData: { a: 'x', z: 1 },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+      noHtml5Validate: true,
+    });
+
+    await user.type(elementOf(node, '#root_a'), 'y');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ a: 'xy', z: 1 });
+
+    await user.type(elementOf(node, '#root_name'), 'n');
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ formData: { name: 'n', a: 'xy', z: 1 } }),
+      expect.anything(),
+    );
+  });
+
   it('keeps no key that would make the data match an option other than the one shown (#6096)', async () => {
     const { node, onSubmit, onError } = createFormComponent({
       schema: {

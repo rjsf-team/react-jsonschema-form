@@ -187,7 +187,7 @@ describe('omitExtraData() and a oneOf the data meets as loaded (#6096)', () => {
     expect(omitted(schema, [{ a: 'x', z: 1 }, { b: 'y' }])).toEqual([{ a: 'x', z: 1 }, {}]);
   });
 
-  it('puts no key back where the data fails the schema as loaded elsewhere', () => {
+  it('keeps such a key where the data fails the schema as loaded elsewhere, as dropping it adds an error', () => {
     const schema: RJSFSchema = {
       type: 'array',
       items: { ...closedFirst, oneOf: [closedFirst.oneOf?.[0] ?? {}, true] },
@@ -196,7 +196,21 @@ describe('omitExtraData() and a oneOf the data meets as loaded (#6096)', () => {
     const formData = [{ a: 'x', z: 1 }, { a: 'y' }];
     expect(check(schema, formData, schema, [], closes)).toBe(false);
 
-    expect(omitted(schema, formData)).toEqual([{ a: 'x' }, { a: 'y' }]);
+    expect(omitted(schema, formData)).toEqual([{ a: 'x', z: 1 }, { a: 'y' }]);
+  });
+
+  it('keeps such a key where a required field is still empty, and drops a key whose drop adds no error', () => {
+    const schema: RJSFSchema = {
+      ...closedFirst,
+      properties: { a: { type: 'string' }, name: { type: 'string' } },
+      required: ['name'],
+      oneOf: [{ properties: { a: {}, name: {} }, required: ['a'], additionalProperties: false }, {}],
+    };
+
+    expect(omitted(schema, { a: 'x', z: 1 })).toEqual({ a: 'x', z: 1 });
+    expect(omitted({ ...schema, oneOf: [{ required: ['a'] }, { required: ['b'] }] }, { a: 'x', z: 1 })).toEqual({
+      a: 'x',
+    });
   });
 
   it('drops an object a field of another type keeps nothing of, as before', () => {

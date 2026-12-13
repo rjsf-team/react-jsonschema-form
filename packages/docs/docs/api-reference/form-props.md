@@ -781,6 +781,8 @@ Choose when to omit extra data:
 - Use `liveOmit="onChange"` to omit extra data after each edit.
 - Use `liveOmit="onBlur"` to omit extra data when an edited field loses focus.
 
+Extra data is omitted while editing by the same rules as on submit, see [`omitExtraData`](#omitextradata), so it adds no validation error either, whether or not the rest of the form is valid yet.
+
 ## liveValidate
 
 Use this prop to show validation errors while editing, rather than waiting for submission.
@@ -812,6 +814,8 @@ If set to true, turns off all validation. Set to `false` by default.
 ## omitExtraData
 
 If set to true, then extra form data values that are not in any form field will be removed whenever `onSubmit` is called. Set to `false` by default.
+
+Omitting extra data adds no validation error the data didn't already have, wherever keeping keys it would drop avoids one. An extra key can be what keeps the data from matching a second `oneOf` option, so dropping it would leave the data matching two and failing the `oneOf`. Where dropping keys from an object with a `oneOf` adds an error, the form keeps them, as long as keeping them adds no error of its own and the data still matches the `anyOf`/`oneOf` option each field shows. Where keeping them doesn't avoid the error, such as one a value dropped deeper causes, they are dropped and the submit reports it.
 
 ## onBlur
 
