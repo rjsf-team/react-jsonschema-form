@@ -1,0 +1,47 @@
+---
+title: A field whose schema allows no value renders nothing, with a ui:field too
+description: 'An untyped field that is `not: {}`, has an `else: false`, or is a root `$ref` to `false` used to render its `ui:field` or the fallback UI; it now renders nothing. Give the field a schema that allows a value to keep its control.'
+packages: ['@rjsf/core']
+uses: [custom-fields, ui-schema, form-props]
+schema: [type-lists, defaults, refs]
+affects: [appearance, experience]
+---
+
+## Detect
+
+- In your schema, a field with no `type` of its own that is `{ not: {} }`, or that has an `if` with an `else` that is `false` or a `$ref` to `false`.
+- In your schema, a root that is a `$ref` to `false` beside its `$defs` or `definitions`.
+- In your `uiSchema`, a `ui:field` on such a field, or a `Form` that sets [useFallbackUiForUnsupportedType](../../api-reference/form-props.md#usefallbackuiforunsupportedtype).
+- On the rendered page, the field's custom field or fallback editor no longer shows. v6 rendered it, as long as the data held no value there.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "notes": { "not": {} },
+    "code": { "if": { "const": "b" }, "else": false }
+  }
+}
+```
+
+## Change
+
+A schema that allows no value renders nothing, however it is spelled, as `false` already did. To keep the control, give the field a schema that allows the values it should hold, such as `{}` for any value or a typed schema, or drop the `not: {}` or the `else: false`:
+
+```diff
+ {
+   "type": "object",
+   "properties": {
+-    "notes": { "not": {} },
+-    "code": { "if": { "const": "b" }, "else": false }
++    "notes": { "type": "string" },
++    "code": { "type": "string" }
+   }
+ }
+```
+
+## Verify
+
+- The field renders its `ui:field`, or the fallback UI, again.
+- A field whose own value is what its schema rejects, such as one whose `then` is `false` for the value typed in, keeps its `ui:field` or fallback UI without a change, so the user can correct the value.
+- A value the data holds where nothing renders is still rejected on submit, and its error shows in the error list. See [objects](../../json-schema/objects.md).
