@@ -19,7 +19,8 @@ again. Where a step here and an entry disagree, the entry is right.
 ## 1. Start clean
 
 Check that the git working tree is clean, so every change this upgrade makes can be reviewed as a diff. If it isn't, ask
-the user to commit or stash first. Note the current commit: later steps read the app's v6 code from it.
+the user to commit or stash first. Note the current commit: later steps read the app's v6 code from it. Then run the
+tests while v6 is still installed, and note which fail, so that no later step takes those for changes v7 made.
 
 ## 2. Run the codemod
 
@@ -121,7 +122,8 @@ which waits for the run in step 7.
 
 Follow `references/runtime-warnings.md`. It turns on v7's migration warnings in the tests and fixes each one that fires.
 Where one is about the prop that gives a form its data, such as `form-data-ownership-changed`, decide who owns the data
-as step 3 of `references/form-data.md` says before fixing it.
+as step 3 of `references/form-data.md` says before fixing it. Leave a failing query or snapshot alone, and update no
+snapshot yet: the last loop of step 8 does both.
 
 ## 8. Every other entry
 
@@ -139,10 +141,14 @@ _Change_ edits the app's schemas or data, report that edit and make it only if t
 - Entries tagged with `schema` values: follow `references/schema-audit.md`, which finds the ones the app's schemas meet
   and reports them. Each one whose `affects` lists `code` and that isn't done yet also joins the entries below, since its
   _Detect_ may name code no schema shows.
-- Every other entry, each component entry that no component took, and, for the CSS, tests and other code outside the
-  components and forms, each entry of either loop whose `uses` also lists a value beyond those loops' and `typescript`,
-  such as `markup`, `ui-schema` or `utils-api`. Search for what its _Detect_ names, apply its _Change_ where you find
-  it, and check its _Verify_. An entry whose _Detect_ finds nothing is done.
+- Every other entry, each component entry that no component took, and, for the code outside the components and forms,
+  each entry of either loop whose `uses` also lists a value beyond those loops' and `typescript`, such as `ui-schema` or
+  `utils-api`. Search for what its _Detect_ names, apply its _Change_ where you find it, and check its _Verify_. An
+  entry whose _Detect_ finds nothing is done. Leave the stylesheets, test queries and snapshots an entry names to the
+  loop below.
+- The entries whose `uses` lists `markup`, whatever their `schema` values, for the stylesheets, tests and snapshots that
+  read what a form renders: follow `references/markup-tests.md`. Do these last, since every change above can change the
+  markup.
 
 Run the typecheck, the tests and the build once at the end. Then ask whether to keep the line that makes the migration
 warnings throw, which stops the v6 code coming back, or remove it.
@@ -154,6 +160,7 @@ with the upgrade. Then end with:
 
 - what changed, by entry;
 - each warning accepted with `except`, and why;
+- each snapshot left failing, with the change no entry explains, and what `references/markup-tests.md` says to report;
 - each screen or flow no test exercised, so its run-time warnings couldn't fire, and each component or form left
   unchecked;
 - each entry that applies and is left to the user, with what it needs from them.
