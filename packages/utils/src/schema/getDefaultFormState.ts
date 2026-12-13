@@ -2211,7 +2211,8 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
     yieldsToParentConst ||
     (givenConst !== undefined &&
       (mergesBesideDependencies(props.mergedChoices ?? [], givenConst) ||
-        mergesBesideDependencies(view.choices, givenConst)));
+        mergesBesideDependencies(view.choices, givenConst) ||
+        mergesKeyedOption(view.chains, givenConst)));
   // A tuple built from its items' own defaults hands them only what it inherited, as it folded them with, so what they
   // compute for themselves isn't read as a default an ancestor gave them
   props.onHandDown?.({
@@ -4949,6 +4950,16 @@ function mergesBesideDependencies(choices: readonly OptionChoice[], givenConst: 
     ({ dependencies, entry, selected }) =>
       dependencies && selected !== undefined && (entry === undefined || getByPath(givenConst, entry) !== undefined),
   );
+}
+
+/** Whether `chains` hold the option a draft-07 `dependencies` entry's `oneOf` picks by the value of a key `givenConst`
+ * names, so the `const`'s value rather than the user's picked it
+ */
+function mergesKeyedOption<S extends StrictRJSFSchema>(chains: readonly Keywords<S>[], givenConst: unknown): boolean {
+  return chains.some((chain) => {
+    const key = chain.get(PROPERTIES_KEY)?.drops;
+    return key !== undefined && getByPath(givenConst, key) !== undefined;
+  });
 }
 
 /** The value the `const` of `schema` gives a field, none for an AJV `$data` one, which names another value of the data

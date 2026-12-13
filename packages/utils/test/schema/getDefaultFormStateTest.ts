@@ -587,6 +587,36 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             expect(passes(p)).toStrictEqual([{ p: pConst }, { p: pConst }]);
             expect(passes(p, { constAsDefaults: 'always' })).toStrictEqual([{ p: pConst }, { p: pConst }]);
           });
+          describe("the oneOf option a draft-07 dependencies entry picks by its key's value (#6160)", () => {
+            const keyed: RJSFSchema = {
+              type: 'object',
+              properties: { t: { type: 'string', enum: ['x', 'y'] }, k: { type: 'string' } },
+              dependencies: {
+                t: {
+                  oneOf: [
+                    { properties: { t: { const: 'x' }, k: { const: 'b' }, q: { default: 'Q' } } },
+                    { properties: { t: { const: 'y' }, r: { default: 'R' } } },
+                  ],
+                },
+              },
+            };
+            it.each<[string, DefaultFormStateBehavior | undefined]>([
+              ['with the flag unset', undefined],
+              ["under constAsDefaults: 'always'", { constAsDefaults: 'always' }],
+            ])(
+              "takes the const's value over the picked option's own const where the const names the key, on every pass %s",
+              (_flag, behavior) => {
+                const pConst = { t: 'x', k: 'a' };
+                expect(passes(placed(pConst, keyed), behavior)).toStrictEqual([{ p: pConst }, { p: pConst }]);
+              },
+            );
+            it("keeps the picked option's own const where the const doesn't name the key, as the data picked it", () => {
+              const schema = placed({ k: 'a' }, keyed);
+              expect(
+                getDefaultFormState({ validator: testValidator }, { schema, formData: { p: { t: 'x' } } }),
+              ).toStrictEqual({ p: { t: 'x', k: 'b', q: 'Q' } });
+            });
+          });
           it("takes the const's value over a property's own const beside an option list in a dependencies entry whose key the const names on every pass", () => {
             const pConst = { k: 'a', zz: 'z' };
             const p = placed(pConst, {

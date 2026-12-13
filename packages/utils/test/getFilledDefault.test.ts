@@ -662,6 +662,29 @@ describe('getFilledDefault() reads what the fill writes', () => {
       root: besideDependencies,
       path: ['p', 'k'],
     },
+    {
+      name: "an option's own const that its object const wins over where a draft-07 dependencies entry picks the option by a key the const names, read by itself (#6160)",
+      root: {
+        type: 'object',
+        required: ['p'],
+        properties: {
+          p: {
+            type: 'object',
+            const: { t: 'x', k: 'a' },
+            properties: { t: { type: 'string', enum: ['x', 'y'] }, k: { type: 'string' } },
+            dependencies: {
+              t: {
+                oneOf: [
+                  { properties: { t: { const: 'x' }, k: { const: 'b', if: { minLength: 1 }, then: {} } } },
+                  { properties: { t: { const: 'y' } } },
+                ],
+              },
+            },
+          },
+        },
+      },
+      path: ['p', 'k'],
+    },
   ])('reads $name as the fill writes it', ({ context = descendantWins, root, path }) => {
     const filled = filledAt(context, root, path);
     expect(filled).not.toBeUndefined();
