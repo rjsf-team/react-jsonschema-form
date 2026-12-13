@@ -14,14 +14,15 @@ import { nameOf } from '../src/v7/ast.ts';
 import { parse } from '../src/v7/parse.ts';
 import type { PackageLayout } from '../src/v7/v6Layout.ts';
 
-const ROOT = join(import.meta.dirname, '../../..');
-const V6_TAG = 'v6.11.1';
+export const ROOT = join(import.meta.dirname, '../../..');
+export const V6_TAG = 'v6.11.1';
 /** The v6 packages an app could import from; the removed themes are reported by their own entries instead */
 const SKIPPED_V6 = new Set(['docs', 'playground', 'snapshot-tests', 'primereact', 'semantic-ui']);
 /** A theme's component dictionaries, whose keys are where `imports` sends a theme component's v6 path */
 const GROUPS = ['Widgets', 'Templates'] as const;
 
-const git = (...args: string[]) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 2 ** 26 });
+export const git = (...args: string[]) =>
+  execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 2 ** 26 });
 
 /** The `lib/` path a v6 source file was published at */
 const libPath = (file: string) => file.replace(/\.tsx?$/, '').replace(/(?:^|\/)index$/, '');
