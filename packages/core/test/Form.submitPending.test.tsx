@@ -1,14 +1,15 @@
-import { Component, startTransition, useActionState, useState, useTransition } from 'react';
-import type { ReactNode } from 'react';
-import { getSubmitButtonOptions } from '@rjsf/utils';
-import type { RJSFSchema, SubmitButtonProps } from '@rjsf/utils';
-import validator from '@rjsf/validator-ajv8';
+import { Component, startTransition, useActionState, useEffect, useState, useTransition } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+import { getSubmitButtonOptions, isObject } from '@rjsf/utils';
+import type { CustomValidator, RJSFSchema, SubmitButtonProps } from '@rjsf/utils';
+import validator, { customizeValidator } from '@rjsf/validator-ajv8';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { runInNewContext } from 'node:vm';
-import { useFormStatus } from 'react-dom';
+import { flushSync, useFormStatus } from 'react-dom';
 
 import Form from '../src/index.ts';
+import type { FormProps } from '../src/index.ts';
 import { createFormComponent, createFormRef, handleOf } from './testUtils.tsx';
 
 const user = userEvent.setup();
@@ -42,6 +43,60 @@ function expectPending(button: HTMLElement) {
 function expectIdle(button: HTMLElement) {
   expect(button).not.toHaveAttribute('aria-disabled');
   expect(button).toBeEnabled();
+}
+
+/** React detaches and attaches its inline ref again on every render */
+function InlineRefForm({ ref: formRef, ...props }: ComponentProps<'form'>) {
+  return (
+    <form
+      {...props}
+      ref={(element) => {
+        if (typeof formRef === 'function') {
+          formRef(element);
+        }
+      }}
+    />
+  );
+}
+
+/** Hands `onSubmit` the native event rather than React's */
+function NativeListenerForm({ onSubmit, ref: formRef, ...props }: ComponentProps<'form'>) {
+  const [element, setElement] = useState<HTMLFormElement | null>(null);
+  useEffect(() => {
+    const listener = (event: Event) => {
+      if (onSubmit) {
+        Reflect.apply(onSubmit, undefined, [event]);
+      }
+    };
+    element?.addEventListener('submit', listener);
+    return () => element?.removeEventListener('submit', listener);
+  }, [element, onSubmit]);
+  useEffect(() => {
+    if (typeof formRef === 'function') {
+      formRef(element);
+    }
+  }, [element, formRef]);
+  return <form {...props} ref={setElement} />;
+}
+
+/** Renders a `<div>`, and hands `onSubmit` an event of its own making, which has no `eventPhase` */
+function MadeUpEventForm({ onSubmit, ref: formRef, children }: ComponentProps<'form'>) {
+  return (
+    <div
+      ref={(element) => {
+        if (typeof formRef === 'function') {
+          Reflect.apply(formRef, undefined, [element]);
+        }
+      }}
+      onSubmit={() => {
+        if (onSubmit) {
+          Reflect.apply(onSubmit, undefined, [{ preventDefault: () => {}, stopPropagation: () => {} }]);
+        }
+      }}
+    >
+      {children}
+    </div>
+  );
 }
 
 describe('a promise onSubmit returns', () => {
@@ -486,6 +541,470 @@ describe('a promise onSubmit returns', () => {
     expect(onSubmit).toHaveBeenCalledTimes(2);
     inner.resolve(undefined);
     await waitFor(() => expectIdle(button));
+  });
+
+  it('takes a FormRef.submit() made after onSubmit returned, while the browser still dispatches the submit', async () => {
+    const ref = createFormRef();
+    const onSubmit = vi.fn();
+    // Runs after the form's handler and within the same dispatch, as a microtask `onSubmit` queued does in a browser
+    const submitAgain = vi.fn(() => handleOf(ref).submit());
+    document.body.addEventListener('submit', submitAgain, { once: true });
+    createFormComponent({ ref, schema, initialFormData: { name: 'a' }, onSubmit });
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(submitAgain).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a FormRef.submit() onError makes of the data that just failed', async () => {
+    const ref = createFormRef();
+    const onError = vi.fn(() => handleOf(ref).submit());
+    createFormComponent({
+      ref,
+      schema: { ...schema, required: ['name'] },
+      initialFormData: {},
+      noHtml5Validate: true,
+      onError,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a FormRef.submit() onError makes of data that failed while the browser still dispatches an earlier submit', async () => {
+    const ref = createFormRef();
+    const onSubmit = vi.fn();
+    // Bounded, so a form that takes it fails the count below rather than overflowing the stack
+    const onError = vi.fn(() => {
+      if (onError.mock.calls.length < 5) {
+        handleOf(ref).submit();
+      }
+    });
+    const submitCleared = vi.fn(() => {
+      flushSync(() => handleOf(ref).setFieldValue('name', undefined));
+      handleOf(ref).submit();
+    });
+    document.body.addEventListener('submit', submitCleared, { once: true });
+    createFormComponent({
+      ref,
+      schema: { ...schema, required: ['name'] },
+      initialFormData: { name: 'a' },
+      noHtml5Validate: true,
+      onSubmit,
+      onError,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(submitCleared).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a FormRef.submit() onError makes of the invalid data onSubmit reset to and submitted', async () => {
+    const ref = createFormRef();
+    const onSubmit = vi.fn(() => {
+      handleOf(ref).reset();
+      handleOf(ref).submit();
+    });
+    // Bounded, so a form that takes it fails the count below rather than overflowing the stack
+    const onError = vi.fn(() => {
+      if (onError.mock.calls.length < 5) {
+        handleOf(ref).submit();
+      }
+    });
+    createFormComponent({
+      ref,
+      schema: { ...schema, required: ['name'] },
+      initialFormData: {},
+      noHtml5Validate: true,
+      onSubmit,
+      onError,
+    });
+
+    await user.type(screen.getByRole('textbox'), 'a');
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes a FormRef.submit() onError makes once it has corrected the data', async () => {
+    const ref = createFormRef();
+    const onSubmit = vi.fn();
+    const onError = vi.fn(() => {
+      handleOf(ref).setFieldValue('name', 'a');
+      handleOf(ref).submit();
+    });
+    createFormComponent({
+      ref,
+      schema: { ...schema, required: ['name'] },
+      initialFormData: {},
+      noHtml5Validate: true,
+      onSubmit,
+      onError,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { name: 'a' } }), expect.anything());
+  });
+
+  it('takes a FormRef.submit() onError makes once React shows the data it corrected', async () => {
+    const ref = createFormRef();
+    const onSubmit = vi.fn();
+    const onError = vi.fn(() => {
+      flushSync(() => handleOf(ref).setFieldValue('name', 'a'));
+      handleOf(ref).submit();
+    });
+    createFormComponent({
+      ref,
+      schema: { ...schema, required: ['name'] },
+      initialFormData: {},
+      noHtml5Validate: true,
+      onSubmit,
+      onError,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { name: 'a' } }), expect.anything());
+  });
+
+  it('takes a FormRef.submit() onError makes once a tagName component with an inline ref shows the data it corrected', async () => {
+    const ref = createFormRef();
+    const onSubmit = vi.fn();
+    const onError = vi.fn(() => {
+      flushSync(() => handleOf(ref).setFieldValue('name', 'a'));
+      handleOf(ref).submit();
+    });
+    createFormComponent({
+      ref,
+      schema: { ...schema, required: ['name'] },
+      tagName: InlineRefForm,
+      initialFormData: {},
+      noHtml5Validate: true,
+      onSubmit,
+      onError,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes a FormRef.submit() of corrected data after onError returned, while the browser still dispatches the submit', async () => {
+    const ref = createFormRef();
+    const onSubmit = vi.fn();
+    const onError = vi.fn();
+    // Runs after the form's handler and within the same dispatch, as a microtask `onError` queued does in a browser
+    const submitCorrected = vi.fn(() => {
+      flushSync(() => handleOf(ref).setFieldValue('name', 'a'));
+      handleOf(ref).submit();
+    });
+    document.body.addEventListener('submit', submitCorrected, { once: true });
+    createFormComponent({
+      ref,
+      schema: { ...schema, required: ['name'] },
+      initialFormData: {},
+      noHtml5Validate: true,
+      onSubmit,
+      onError,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(submitCorrected).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a FormRef.submit() of the data that failed after onError returned, while the browser still dispatches an earlier submit', async () => {
+    const ref = createFormRef();
+    const onSubmit = vi.fn();
+    const onError = vi.fn();
+    const submitClearedTwice = vi.fn(() => {
+      flushSync(() => handleOf(ref).setFieldValue('name', undefined));
+      handleOf(ref).submit();
+      handleOf(ref).submit();
+    });
+    document.body.addEventListener('submit', submitClearedTwice, { once: true });
+    createFormComponent({
+      ref,
+      schema: { ...schema, required: ['name'] },
+      initialFormData: { name: 'a' },
+      noHtml5Validate: true,
+      onSubmit,
+      onError,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(submitClearedTwice).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a FormRef.submit() onError makes of failed data that customValidate changed', async () => {
+    const ref = createFormRef();
+    const onError = vi.fn(() => handleOf(ref).submit());
+    const customValidate = vi.fn<CustomValidator>((_formData, errors) => {
+      if (customValidate.mock.calls.length === 1) {
+        handleOf(ref).setFieldValue('other', 'x');
+      }
+      return errors;
+    });
+    createFormComponent({
+      ref,
+      schema: {
+        type: 'object',
+        required: ['name'],
+        properties: { name: { type: 'string' }, other: { type: 'string' } },
+      },
+      initialFormData: {},
+      noHtml5Validate: true,
+      customValidate,
+      onError,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes a FormRef.submit() onSubmit makes again after customValidate threw out of the first', async () => {
+    const ref = createFormRef();
+    const customValidate = vi.fn<CustomValidator>((_formData, errors) => errors);
+    const onSubmit = vi.fn();
+    onSubmit.mockImplementationOnce(() => {
+      handleOf(ref).reset();
+      customValidate.mockImplementationOnce(() => {
+        throw new Error('not ready');
+      });
+      expect(() => handleOf(ref).submit()).toThrow('not ready');
+      handleOf(ref).submit();
+    });
+    createFormComponent({ ref, schema, initialFormData: { name: 'a' }, customValidate, onSubmit });
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a FormRef.submit() onError makes of the data that failed after validating other data threw', async () => {
+    const ref = createFormRef();
+    // Bounded, so a form that takes it fails the count below rather than overflowing the stack
+    const onError = vi.fn(() => {
+      if (onError.mock.calls.length < 5) {
+        expect(() => handleOf(ref).validateFormWithFormData({ name: 'b' })).toThrow('not ready');
+        handleOf(ref).submit();
+      }
+    });
+    const customValidate: CustomValidator = (formData, errors) => {
+      if (isObject(formData) && formData.name === 'b') {
+        throw new Error('not ready');
+      }
+      return errors;
+    };
+    createFormComponent({
+      ref,
+      schema: { ...schema, required: ['name'] },
+      initialFormData: {},
+      noHtml5Validate: true,
+      customValidate,
+      onError,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a FormRef.submit() of the data that failed after onError threw, while the browser still dispatches the submit', () => {
+    const ref = createFormRef();
+    const onError = vi.fn(() => {
+      throw new Error('onError failed');
+    });
+    // Runs after the form's handler and within the same dispatch, as a microtask `onError` queued does in a browser
+    const submitAgain = vi.fn(() => handleOf(ref).submit());
+    document.body.addEventListener('submit', submitAgain, { once: true });
+    createFormComponent({
+      ref,
+      schema: { ...schema, required: ['name'] },
+      initialFormData: {},
+      noHtml5Validate: true,
+      onError,
+    });
+
+    act(() => {
+      expect(() => handleOf(ref).submit()).toThrow('onError failed');
+    });
+
+    expect(submitAgain).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a FormRef.submit() onError makes of the data that failed under a tagName component that makes up its submit event', () => {
+    const ref = createFormRef();
+    // Bounded, so a form that takes it fails the count below rather than overflowing the stack
+    const onError = vi.fn(() => {
+      if (onError.mock.calls.length < 5) {
+        handleOf(ref).submit();
+      }
+    });
+    createFormComponent({
+      ref,
+      schema: { ...schema, required: ['name'] },
+      tagName: MadeUpEventForm,
+      initialFormData: {},
+      onError,
+    });
+
+    act(() => handleOf(ref).submit());
+
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes a submit from a tagName component that calls onSubmit with the native event', async () => {
+    const { onSubmit } = createFormComponent({ schema, tagName: NativeListenerForm, initialFormData: { name: 'a' } });
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps only a submit FormRef.submit() dispatches from an enclosing element under a tagName component that calls onSubmit with the native event', async () => {
+    const ref = createFormRef();
+    const onSubmit = vi.fn();
+    const onEnclosingSubmit = vi.fn();
+    render(
+      <div onSubmit={onEnclosingSubmit}>
+        <Form
+          ref={ref}
+          tagName={NativeListenerForm}
+          schema={schema}
+          validator={validator}
+          initialFormData={{}}
+          onSubmit={onSubmit}
+        />
+      </div>,
+    );
+
+    act(() => {
+      handleOf(ref).setFieldValue('name', 'a');
+      handleOf(ref).submit();
+    });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onEnclosingSubmit).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+    expect(onEnclosingSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a submit FormRef.submit() dispatches from an enclosing element when a capture listener renders the form', () => {
+    const ref = createFormRef();
+    const onSubmit = vi.fn();
+    const onEnclosingSubmit = vi.fn();
+    function App() {
+      const [id, setId] = useState('before');
+      return (
+        <div onSubmit={onEnclosingSubmit} onSubmitCapture={() => flushSync(() => setId('after'))}>
+          <Form
+            ref={ref}
+            id={id}
+            tagName={InlineRefForm}
+            schema={schema}
+            validator={validator}
+            initialFormData={{}}
+            onSubmit={onSubmit}
+          />
+        </div>
+      );
+    }
+    render(<App />);
+
+    act(() => {
+      handleOf(ref).setFieldValue('name', 'a');
+      handleOf(ref).submit();
+    });
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onEnclosingSubmit).not.toHaveBeenCalled();
+  });
+
+  describe('whose onError re-renders the form and submits the data that failed again', () => {
+    const strict: RJSFSchema = { ...schema, required: ['name'] };
+    const onSubmit = vi.fn();
+    const onError = vi.fn();
+    /** Submits a form that takes `propsAfter(errors)`, where `errors` counts its `onError` calls so far */
+    const submitOnce = async (propsAfter: (errors: number) => Partial<FormProps>) => {
+      const ref = createFormRef();
+      function App() {
+        const [errors, setErrors] = useState(0);
+        // Bounded, so a form that takes every retry fails the count rather than overflowing the stack
+        onError.mockImplementation(() => {
+          if (onError.mock.calls.length < 5) {
+            flushSync(() => setErrors(errors + 1));
+            handleOf(ref).submit();
+          }
+        });
+        return (
+          <Form
+            ref={ref}
+            schema={strict}
+            validator={validator}
+            initialFormData={{}}
+            noHtml5Validate
+            onSubmit={onSubmit}
+            onError={onError}
+            {...propsAfter(errors)}
+          />
+        );
+      }
+      render(<App />);
+      await user.click(screen.getByRole('button', { name: 'Submit' }));
+    };
+    beforeEach(() => {
+      onSubmit.mockReset();
+      onError.mockReset();
+    });
+
+    const rejects: CustomValidator = (_formData, errors) => {
+      errors.addError('rejected');
+      return errors;
+    };
+
+    it.each<[string, Partial<FormProps>, Partial<FormProps>]>([
+      // oxlint-disable-next-line typescript/no-deprecated
+      ['noValidate is set', {}, { noValidate: true }],
+      ['the schema is loosened', {}, { schema }],
+      ['extraErrors are cleared', { schema, extraErrors: { name: { __errors: ['taken'] } } }, { schema }],
+      ['customValidate is removed', { schema, customValidate: rejects }, { schema }],
+    ])('takes it once %s', async (_change, before, after) => {
+      await submitOnce((errors) => (errors === 0 ? before : after));
+
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+
+    it.each<[string, () => Partial<FormProps>]>([
+      ['schema', () => ({ schema: { ...strict } })],
+      ['customMergeAllOf', () => ({ customMergeAllOf: (merged: RJSFSchema) => merged })],
+      ['validator', () => ({ validator: customizeValidator() })],
+    ])('takes it only once where nothing but an inline %s changed', async (_prop, inlineProps) => {
+      await submitOnce(inlineProps);
+
+      expect(onError).toHaveBeenCalledTimes(2);
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
   });
 
   it('takes a submit again once onSubmit calls FormRef.reset() before it returns its promise', async () => {

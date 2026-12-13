@@ -761,7 +761,12 @@ export default function errorPropertyTests(buildValidator: () => ValidatorType) 
           return list;
         },
       });
-      const { errors } = buildValidator().validateFormData(formData, schema);
+      const validator = buildValidator();
+      // The engine may read `list` for every item as it validates, which is no part of the walk counted here
+      validator.rawValidation(schema, formData);
+      const engineReads = reads;
+      reads = 0;
+      const { errors } = validator.validateFormData(formData, schema);
       const itemErrors = errors.filter((error) => error.property?.startsWith('.list.'));
       expect(new Set(itemErrors.map((error) => error.property))).toEqual(
         new Set(list.map((_, index) => `.list.${index}`)),
@@ -769,7 +774,7 @@ export default function errorPropertyTests(buildValidator: () => ValidatorType) 
       for (const { property, title } of itemErrors) {
         expect(title).toEqual(`List-${Number(property?.slice('.list.'.length)) + 1}`);
       }
-      return reads;
+      return reads - engineReads;
     };
 
     it('share the walk to the fields above them, so the options above many errors are picked once', () => {

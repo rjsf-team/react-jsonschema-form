@@ -553,12 +553,12 @@ function sizeOf(extra: object): string {
  * warning giving its size, since ata ships the official draft-04 to 2020-12 ones.
  * Extra schemas without an `$id` are left out with a warning, as ata requires one.
  * A few options cannot be carried into a standalone module: `extenderFn`, the
- * `ataOptionsOverrides` keys `coerceTypes`, `removeAdditional` and `keywords`, and a
+ * `ataOptionsOverrides` keys `coerceTypes`, `removeAdditional`, `useDefaults` and `keywords`, and a
  * `patternFallback` function. Those are left out with a warning, since the module and the runtime
  * validator may then disagree in either direction. `patternFallback: 'reject'` applies when compiling: a
  * pattern outside ata's linear-time engine, such as `^(a+)+\1$`, makes this function throw. The module
- * also never fills in `default` values, so where the runtime validator would fill a missing required
- * field from its default, the module rejects it.
+ * never fills in `default` values, so it rejects a missing required field the runtime validator fills in under
+ * `useDefaults: true`.
  * `suppressDuplicateFiltering` is given to `createPrecompiledValidator()` instead, and passing it
  * here only warns. Each of these warnings goes through `logOnce()`, so compiling on every
  * request logs it once.
@@ -579,6 +579,8 @@ export function compileSchemaValidatorsCode<S extends StrictRJSFSchema = RJSFSch
   const {
     coerceTypes,
     removeAdditional,
+    // ata's module would fill the defaults into the caller's own data, where the runtime validator fills a copy
+    useDefaults,
     keywords,
     schemas: extraSchemas,
     engine: _engine,
@@ -649,6 +651,7 @@ export function compileSchemaValidatorsCode<S extends StrictRJSFSchema = RJSFSch
     ...(extenderFn ? ['extenderFn'] : []),
     ...(coerceTypes ? ['ataOptionsOverrides.coerceTypes'] : []),
     ...(removeAdditional ? ['ataOptionsOverrides.removeAdditional'] : []),
+    ...(useDefaults ? ['ataOptionsOverrides.useDefaults'] : []),
     ...(keywords && Object.keys(keywords).length ? ['ataOptionsOverrides.keywords'] : []),
     ...(typeof patternFallback === 'function' ? ['ataOptionsOverrides.patternFallback'] : []),
   ];
