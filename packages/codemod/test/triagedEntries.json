@@ -300,6 +300,7 @@
   "remove-empty-optional-objects-removed",
   "removed-option-scoring-and-root-schema-utils",
   "required-array-widget-needs-min-items",
+  "required-checkbox-can-be-submitted-unchecked",
   "reset-goes-back-to-the-seed",
   "reset-shows-the-option-a-mount-on-the-seed-shows",
   "retrieve-schema-leaves-nested-refs-unresolved",

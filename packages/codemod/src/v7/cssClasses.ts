@@ -150,6 +150,20 @@ const FLAGS: {
     keptBy: ['bootstrap3'],
     note: 'v7’s buttons draw an inline SVG icon, not a glyphicon',
   },
+  {
+    pattern: /(?<![-\\])\.form-additional(?![\w\\\u0080-\uFFFF-])/g,
+    status: 'flagged',
+    keptBy: ['antd', 'bootstrap3'],
+    changedBy: ['core'],
+    note: 'v7 core renders an additional property’s key in `.rjsf-additional-property-key` and its value in `.rjsf-additional-property-value`',
+  },
+  {
+    pattern: /(?<![-\\])\.rjsf-(?:array-item-add|object-property-expand)(?![\w\\\u0080-\uFFFF-])/g,
+    status: 'possible',
+    keptBy: [],
+    changedBy: ['core'],
+    note: 'v7 core puts this class on the add button itself, where v6 put it on the `<p>` around it; aim a rule for the button inside it at the class',
+  },
   ...BOOTSTRAP_CLASSES.map((name) => ({
     pattern: new RegExp(`(?<![-\\\\])\\.${name}(?![\\w\\\\\\u0080-\\uFFFF-])`, 'g'),
     status: 'possible' as const,

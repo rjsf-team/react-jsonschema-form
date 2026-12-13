@@ -2,7 +2,7 @@
 title: Bootstrap 3 markup moved from core to @rjsf/bootstrap3
 description: '`@rjsf/core` no longer renders any Bootstrap 3 class, and its default `classMap` is empty. To keep Bootstrap 3, import `Form` or `Theme` from the deprecated `@rjsf/bootstrap3` package.'
 packages: ['@rjsf/core', '@rjsf/bootstrap3']
-uses: [form]
+uses: [form, markup]
 schema: []
 affects: [setup, appearance]
 related: [core-layout-needs-rjsf-css, core-marker-classes-carry-rjsf-prefix, layout-grid-column-width-is-span]
@@ -11,6 +11,7 @@ related: [core-layout-needs-rjsf-css, core-marker-classes-carry-rjsf-prefix, lay
 ## Detect
 
 - `import Form from '@rjsf/core'` in your code, with Bootstrap 3 CSS loaded on the page.
+- In your CSS, tests or snapshots, a Bootstrap 3 class aimed at a form from `@rjsf/core`, such as `form-group`, `form-control`, `control-label`, `btn-info`, `panel`, `list-group`, `help-block` or `col-xs-5`.
 - The rendered page: forms that used to show Bootstrap 3 inputs, buttons with glyphicons and a grid now show the browser's own controls.
 
 ## Change
@@ -33,6 +34,8 @@ If you build the form with `withTheme`, pass `@rjsf/bootstrap3`'s `Theme` export
 -const Form = withTheme(MyTheme);
 +const Form = withTheme(Theme);
 ```
+
+To stay on `@rjsf/core`, aim those selectors at its `rjsf-` marker classes instead, such as `.rjsf-field` for `.form-group`, and update snapshots.
 
 A layout grid written for the Bootstrap 3 grid keeps its `className: 'row'` and `className: 'col-xs-4'` properties under `@rjsf/bootstrap3`. Under `@rjsf/core` it uses `span` instead, see [layout grid column width](./layout-grid-column-width-is-span.md).
 

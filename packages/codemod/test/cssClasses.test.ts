@@ -495,6 +495,17 @@ describe('css-classes', () => {
     ]);
   });
 
+  it('reports the classes of core’s additional properties and add buttons only under core, or an unknown theme', () => {
+    const source =
+      '.form-additional {}\n.rjsf-array-item-add button, .rjsf-object-property-expand {}\n.form-additional-x {}\n';
+    const result = run(source);
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(['1 flagged', '2 possible', '2 possible']);
+    // antd and bootstrap3 still render `form-additional`
+    expect(statuses(run(source, null))).toEqual(['1 possible', '2 possible', '2 possible']);
+    expect(run(source, 'antd').entries).toEqual([]);
+  });
+
   it('reports `legend` only under core, whose title it is, or where the theme isn’t known', () => {
     expect(run('legend {}\n', 'mui').entries).toEqual([]);
     expect(statuses(run('legend {}\n', null))).toEqual(['1 possible']);
