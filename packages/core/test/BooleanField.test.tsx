@@ -23,6 +23,88 @@ describe('BooleanField', () => {
       (radio) => radio.closest('label')?.textContent,
     );
 
+  describe('with an if deciding the options', () => {
+    const yep = { const: true, title: 'Yep' };
+    const nope = { const: false, title: 'Nope' };
+    const branches: RJSFSchema = { if: { const: true }, then: { oneOf: [yep] }, else: { oneOf: [nope] } };
+    const own: RJSFSchema = { oneOf: [yep, nope] };
+    const schemas: [string, RJSFSchema, string[]][] = [
+      ['its own options', { type: 'boolean', ...own, ...branches }, ['Yep', 'Nope']],
+      ['options only its branches list', { type: 'boolean', ...branches }, ['Yep', 'Nope']],
+      ['an if in an allOf', { type: 'boolean', ...own, allOf: [branches] }, ['Yep', 'Nope']],
+      ['an if behind a $ref', { $ref: '#/$defs/B' }, ['Yep', 'Nope']],
+      ['one branch listing an enum', { type: 'boolean', if: { const: true }, else: { enum: [false] } }, ['Yes', 'No']],
+      ['an enum its options title', { type: 'boolean', enum: [true, false], ...own, ...branches }, ['Yep', 'Nope']],
+      ['an option its branch rejects', { type: 'boolean', ...own, if: { const: false }, then: false }, ['Yep']],
+      ['a branch listing none', { type: 'boolean', if: { const: false }, then: { title: 'Off' } }, ['Yes', 'No']],
+    ];
+    it.each(schemas)('offers each value its own branch accepts for %s', (_, p, expected) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { p },
+        $defs: { B: { type: 'boolean', ...own, ...branches } },
+      };
+      const held = expected.length > 1 ? [true, false, undefined] : [true, undefined];
+      for (const value of held) {
+        const { node, unmount } = createFormComponent({
+          schema,
+          uiSchema: { p: { 'ui:widget': 'radio' } },
+          formData: { p: value },
+        });
+        expect(radioTexts(node)).toEqual(expected);
+        unmount();
+      }
+    });
+    it.each([true, false, null])('offers the null a branch of a nullable field lists while it holds %s', (value) => {
+      const { node } = createFormComponent({
+        schema: {
+          type: ['boolean', 'null'],
+          if: { const: true },
+          then: { enum: [true] },
+          else: { enum: [false, null] },
+        },
+        uiSchema: { 'ui:widget': 'radio' },
+        formData: value,
+      });
+      expect(radioTexts(node)).toEqual(['Yes', 'No', 'null']);
+    });
+    it.each([true, false, null])(
+      'labels the null of a nullable field by its own ui:enumNames entry holding %s',
+      (value) => {
+        const { node } = createFormComponent({
+          schema: {
+            type: ['boolean', 'null'],
+            if: { const: true },
+            then: { enum: [true] },
+            else: { enum: [false, null] },
+          },
+          uiSchema: { 'ui:widget': 'radio', 'ui:enumNames': ['On', 'Off', 'Unset'] },
+          formData: value,
+        });
+        expect(radioTexts(node)).toEqual(['On', 'Off', 'Unset']);
+      },
+    );
+    it.each([true, false])('labels each value by its own ui:enumNames entry while it holds %s', (value) => {
+      const { node } = createFormComponent({
+        schema: { type: 'boolean', if: { const: true }, else: { enum: [false] } },
+        uiSchema: { 'ui:widget': 'radio', 'ui:enumNames': ['On', 'Off'] },
+        formData: value,
+      });
+      expect(radioTexts(node)).toEqual(['On', 'Off']);
+    });
+    it('moves to the other value', async () => {
+      const { node, onChange } = createFormComponent({
+        schema: { type: 'boolean', ...branches },
+        uiSchema: { 'ui:widget': 'select', 'ui:enumOrder': [false, true] },
+        initialFormData: true,
+      });
+      expect(texts(node)).toEqual(['', 'Nope', 'Yep']);
+      await user.selectOptions(rootSelect(node), 'Nope');
+      expectToHaveBeenCalledWithFormData(onChange, false, 'root');
+      expect(texts(node)).toEqual(['', 'Nope', 'Yep']);
+    });
+  });
+
   it('should pass ui:placeholder to a select widget', () => {
     const CustomSelect = ({ placeholder }: WidgetProps) => <div id='boolean-placeholder'>{placeholder}</div>;
 

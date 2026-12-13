@@ -1,0 +1,140 @@
+import { use, useMemo } from 'react';
+import { deepEquals, getConditionBranches, getListedOptions, isConstantSelect, optionsList } from '@rjsf/utils';
+import type { EnumOptionsType, FieldProps, FormContextType, Registry, StrictRJSFSchema, UiSchema } from '@rjsf/utils';
+
+import { booleanListsConstantOptions, orderedOptionsUiSchema, useKeptOptions } from './fieldWidgetUtils.ts';
+import { RenderedOptionContext, useWrittenSchema } from './WrittenSchemaContext.ts';
+
+/** Returns the options of a select of constants whose `if`s decide which it offers: each option is offered by the branch
+ * its own value takes rather than the one the value held takes
+ *
+ * @param props - The props of the field
+ * @param listsOptions - Whether the field renders options
+ * @param [booleanOptions] - For `BooleanField`, reads the options it labels from a schema and its uiSchema
+ * @returns - The options, or `undefined` where no `if` decides them and the options of the field's `schema` stand
+ */
+export default function useListedOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  { schema, uiSchema, fieldPath, formData, registry }: FieldProps<T, S, F>,
+  listsOptions: boolean,
+  booleanOptions?: (
+    schema: S,
+    uiSchema: UiSchema<T, S, F> | undefined,
+    registry: Registry<T, S, F>,
+  ) => EnumOptionsType<S>[] | undefined,
+): EnumOptionsType<S>[] | undefined {
+  const written = useWrittenSchema(fieldPath, schema, uiSchema);
+  const writtenSchema = written?.schema as S | undefined;
+  const writtenUiSchema = written?.uiSchema as UiSchema<T, S, F> | undefined;
+  const renderedOption = use(RenderedOptionContext);
+  const option = renderedOption?.rendered === writtenSchema ? renderedOption : undefined;
+  const listedOptions = useMemo(() => {
+    if (!listsOptions || writtenSchema === undefined) {
+      return undefined;
+    }
+    const { schemaUtils } = registry;
+    const ownSchema = option ? (option.forValue() as S) : writtenSchema;
+    // Kept, since `getListedOptions()` asks for each value's schema again, and an `if` is checked for each
+    const retrievedFor = new Map<unknown, S>();
+    const retrieveFor = (value?: unknown) => {
+      let retrieved = retrievedFor.get(value);
+      if (!retrieved) {
+        retrieved = schemaUtils.retrieveSchema(option ? (option.forValue(value) as S) : writtenSchema, value as T);
+        retrievedFor.set(value, retrieved);
+      }
+      return retrieved;
+    };
+    // `getListedOptions()` asks for an option merged afresh, for the schema as written, or for its copy without a `not`
+    const retrieveSchema = (each: S, value?: T) =>
+      value !== undefined && (option || each === writtenSchema)
+        ? retrieveFor(value)
+        : schemaUtils.retrieveSchema(each, value);
+    const lists = (each: S) => isConstantSelect<S>(each, true);
+    // With no data a field whose values are listed takes neither branch, so every option is read
+    const base = retrieveFor();
+    const baseLists = lists(base);
+    const valuesOf = (each: S): unknown[] => {
+      const options = booleanOptions
+        ? booleanOptions(each, undefined, registry)
+        : lists(each) && optionsList<T, S, F>(each);
+      return options ? options.map(({ value }) => value) : [];
+    };
+    // An object listing none of its own is checked against `{}`, so the options are those of every branch
+    const read = new Set<S>();
+    const branchValues = (each: S): unknown[] =>
+      getConditionBranches<S>(each).flatMap((branch) => {
+        // A branch can hold a `$ref` to the schema holding it
+        if (read.has(branch)) {
+          return [];
+        }
+        read.add(branch);
+        const retrieved = schemaUtils.retrieveSchema(branch);
+        return [...valuesOf(retrieved), ...branchValues(retrieved)];
+      });
+    const baseValues = valuesOf(base);
+    const values = [
+      ...baseValues,
+      // A nullable boolean listing none of its own is read as `true` and `false`, and a branch of it can list `null` too
+      ...(booleanOptions && base.type?.includes('null') ? [null] : []),
+      ...branchValues(option ? schemaUtils.retrieveSchema(option.option as S) : base),
+    ];
+    const resolved = values.map(retrieveFor);
+    if (
+      // An `if` can be behind a `$ref`, in an `allOf` or in what an array item or option was retrieved from, so it is
+      // found by what the options resolve to. Where no option's value decides anything, the value's own options stand
+      (resolved.every((each) => each === resolved[0]) &&
+        deepEquals(resolved[0], base) &&
+        // A value held that is no option can still take a branch no option takes
+        deepEquals(optionsList<T, S, F>(schema), optionsList<T, S, F>(base))) ||
+      ![base, ...resolved].some(lists)
+    ) {
+      return undefined;
+    }
+    const listed = new Map<S, NonNullable<ReturnType<typeof getListedOptions<T, S, F>>>>();
+    const listedBy = (each: S) => {
+      let options = listed.get(each);
+      if (!options) {
+        // The `uiSchema` handed down has its entries ordered against the options of the value's branch
+        const eachUiSchema = orderedOptionsUiSchema<T, S, F>(ownSchema, writtenUiSchema, each, registry);
+        // A branch's `enum` holds part of the values a list of `ui:enumNames` labels by position
+        const named = baseLists ? base : ({ enum: values } as S);
+        const labelled = booleanOptions?.(booleanListsConstantOptions<S>(each) ? each : named, eachUiSchema, registry);
+        options = (
+          getListedOptions<T, S, F>(
+            ownSchema,
+            booleanOptions && !lists(each) ? { ...each, enum: [true, false] } : each,
+            eachUiSchema,
+            { getRootSchema: () => schemaUtils.getRootSchema(), retrieveSchema },
+          ) ?? []
+        ).map((found) => ({
+          ...found,
+          option: labelled?.find(({ value }) => deepEquals(value, found.option.value)) ?? found.option,
+        }));
+        listed.set(each, options);
+      }
+      return options;
+    };
+    const offered = baseLists ? [...listedBy(base)] : [];
+    const own = offered.length;
+    values.forEach((value, index) => {
+      const isValue = ({ option: each }: (typeof offered)[number]) => deepEquals(each.value, value);
+      // The values `base` lists come first and are offered already, so a long list isn't searched for each of them
+      const found =
+        (baseLists && index < baseValues.length) || offered.some(isValue)
+          ? undefined
+          : // A value whose own branch lists none is accepted there, so it is offered as the branch listing it does
+            (booleanOptions || lists(resolved[index]) ? [resolved[index]] : [...new Set(resolved)])
+              .flatMap(listedBy)
+              .find(isValue);
+      if (found) {
+        offered.push(found);
+      }
+    });
+    // Each branch orders its own options, so those of several are ordered together
+    return offered.length > own
+      ? optionsList<T, S, F>({ enum: offered.map(({ option: { value } }) => value) } as S, uiSchema)?.map(({ value }) =>
+          offered.find(({ option: each }) => each.value === value)!,
+        )
+      : offered;
+  }, [listsOptions, booleanOptions, option, schema, uiSchema, writtenSchema, writtenUiSchema, registry]);
+  return useKeptOptions<S>(listedOptions, [formData]);
+}

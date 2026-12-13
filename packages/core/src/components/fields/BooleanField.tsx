@@ -8,7 +8,15 @@ import {
   TranslatableString,
   withOptionSelectorSchema,
 } from '@rjsf/utils';
-import type { FieldProps, FormContextType, ErrorSchema, RJSFSchema, StrictRJSFSchema } from '@rjsf/utils';
+import type {
+  FieldProps,
+  FormContextType,
+  ErrorSchema,
+  Registry,
+  RJSFSchema,
+  StrictRJSFSchema,
+  UiSchema,
+} from '@rjsf/utils';
 
 import {
   booleanListsConstantOptions,
@@ -17,6 +25,60 @@ import {
   getWidgetLabelProps,
 } from './fieldWidgetUtils.ts';
 import { getSelectorField } from './layoutMultiSchemaFieldSelector.ts';
+import useListedOptions from './useListedOptions.ts';
+
+/** The options `BooleanField` offers for `schema`: its constants, or else its `enum`, or else `true` and `false`
+ *
+ * @param schema - The retrieved schema of the field
+ * @param uiSchema - The uiSchema labelling the options
+ * @param registry - The registry
+ * @returns - The labelled options
+ */
+function readBooleanOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schema: S,
+  uiSchema: UiSchema<T, S, F> | undefined,
+  { schemaUtils, translateString, globalUiOptions }: Registry<T, S, F>,
+) {
+  const yes = translateString(TranslatableString.YesLabel);
+  const no = translateString(TranslatableString.NoLabel);
+  // The label `optionsList()` falls back to for a value nothing else names; any other value is labelled with itself
+  const yesNoLabel = (value: unknown) => {
+    if (typeof value !== 'boolean') {
+      return undefined;
+    }
+    return value ? yes : no;
+  };
+  // A selector written as a `$ref` is retrieved, so an option is labelled by the `title` it names. Only the label
+  // reads it, so one `retrieveSchema()` can't resolve is read as written rather than taking down the render
+  const retrieveOrKeep = (selector: S) => {
+    try {
+      return schemaUtils.retrieveSchema(selector);
+    } catch {
+      return selector;
+    }
+  };
+  const selectorsRead = () => {
+    const selectorField = getSelectorField<T, S, F>(schema, getUiOptions<T, S, F>(uiSchema, globalUiOptions));
+    const xxxOf = selectorField && getXxxOfOptions<S>(schema);
+    return xxxOf
+      ? {
+          ...schema,
+          [xxxOf.key]: xxxOf.options.map((option) =>
+            withOptionSelectorSchema<S>(option, selectorField, retrieveOrKeep),
+          ),
+        }
+      : schema;
+  };
+  // Read from the keyword `SchemaField` picks the widget from, so the widget and the options come from one list
+  return booleanListsConstantOptions<S>(schema)
+    ? // Without the `enum`, which `optionsList()` would list instead
+      optionsList<T, S, F>({ ...selectorsRead(), enum: undefined }, uiSchema, yesNoLabel)
+    : optionsList<T, S, F>(
+        { enum: Array.isArray(schema.enum) ? schema.enum : [true, false] } as S,
+        uiSchema,
+        yesNoLabel,
+      );
+}
 
 /** The `BooleanField` component is used to render a field in the schema is boolean. It constructs `enumOptions` for the
  * two boolean values based on the various alternatives in the schema.
@@ -50,7 +112,7 @@ function BooleanField<
     presentation,
   } = props;
   const { title: schemaTitle } = schema;
-  const { widgets, translateString, globalUiOptions } = registry;
+  const { widgets, globalUiOptions } = registry;
   const uiOptions = getUiOptions<T, S, F>(uiSchema, globalUiOptions);
   const {
     widget: _widget,
@@ -63,50 +125,14 @@ function BooleanField<
     ...options
   } = uiOptions;
   const { Widget } = resolveWidget<T, S, F>(schema, getBooleanFieldWidget<T, S, F>(uiOptions, registry), widgets);
-  const yes = translateString(TranslatableString.YesLabel);
-  const no = translateString(TranslatableString.NoLabel);
   const labelProps = getWidgetLabelProps<T, S, F>(
     presentation,
     uiTitle ?? schemaTitle ?? title ?? name,
     () => displayLabel,
   );
-  // The label `optionsList()` falls back to for a value nothing else names; any other value is labelled with itself
-  const yesNoLabel = (value: unknown) => {
-    if (typeof value !== 'boolean') {
-      return undefined;
-    }
-    return value ? yes : no;
-  };
-  // A selector written as a `$ref` is retrieved, so an option is labelled by the `title` it names. Only the label
-  // reads it, so one `retrieveSchema()` can't resolve is read as written rather than taking down the render
-  const retrieveOrKeep = (selector: S) => {
-    try {
-      return registry.schemaUtils.retrieveSchema(selector);
-    } catch {
-      return selector;
-    }
-  };
-  const selectorsRead = () => {
-    const selectorField = getSelectorField<T, S, F>(schema, uiOptions);
-    const xxxOf = selectorField && getXxxOfOptions<S>(schema);
-    return xxxOf
-      ? {
-          ...schema,
-          [xxxOf.key]: xxxOf.options.map((option) =>
-            withOptionSelectorSchema<S>(option, selectorField, retrieveOrKeep),
-          ),
-        }
-      : schema;
-  };
-  // Read from the keyword `SchemaField` picks the widget from, so the widget and the options come from one list
-  const enumOptions = booleanListsConstantOptions<S>(schema)
-    ? // Without the `enum`, which `optionsList()` would list instead
-      optionsList<T, S, F>({ ...selectorsRead(), enum: undefined }, uiSchema, yesNoLabel)
-    : optionsList<T, S, F>(
-        { enum: Array.isArray(schema.enum) ? schema.enum : [true, false] } as S,
-        uiSchema,
-        yesNoLabel,
-      );
+  const enumOptions =
+    useListedOptions<T, S, F>(props, true, readBooleanOptions<T, S, F>) ??
+    readBooleanOptions<T, S, F>(schema, uiSchema, registry);
   const onWidgetChange = useCallback(
     (value: T | undefined, errorSchema?: ErrorSchema, id?: string) => onChange(value, fieldPath, errorSchema, id),
     [onChange, fieldPath],
