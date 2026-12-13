@@ -27,8 +27,10 @@ const { AFFECTS, HEADINGS, USES } = createRequire(import.meta.url)(
 /** Every field of the report, which the compiler keeps complete */
 const REPORT_FIELDS = Object.keys({
   version: true,
+  cwd: true,
   dry: true,
   transforms: true,
+  forms: true,
   themes: true,
   entries: true,
   runtimeCheck: true,

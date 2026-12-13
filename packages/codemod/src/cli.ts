@@ -62,13 +62,39 @@ async function diff(casesFile: string): Promise<number> {
   return 0;
 }
 
+const areStrings = (value: unknown) => Array.isArray(value) && value.every((item) => typeof item === 'string');
+/** Whether a value is a list of objects whose `keys` all hold strings */
+const isListWith = (value: unknown, ...keys: string[]) =>
+  Array.isArray(value) &&
+  value.every((item: Record<string, unknown> | null) => areStrings(keys.map((key) => item?.[key])));
+
+/** Whether a value has what `mergeReports()` reads, which runs once the source files are rewritten, so it mustn't throw */
+function isReport(value: Partial<Report> | null | undefined): value is Report {
+  return (
+    value?.version === 'v7' &&
+    typeof value.cwd === 'string' &&
+    typeof value.dry === 'boolean' &&
+    areStrings(value.transforms) &&
+    areStrings(value.forms) &&
+    isListWith(value.themes, 'from') &&
+    isListWith(value.entries, 'file', 'transform', 'slug', 'status') &&
+    isListWith(value.formHints, 'file', 'name') &&
+    isListWith(value.errors, 'file', 'message') &&
+    value.errors!.every(({ transforms }) => areStrings(transforms))
+  );
+}
+
 /**
  * The report an earlier run left at `file`, if any. It throws on one this run can't add to, and where the report couldn't
  * be written, since the run rewrites the source files first
  */
 function earlierReport(file: string, dry: boolean): Report | undefined {
   if (!existsSync(file)) {
-    accessSync(dirname(file), constants.W_OK);
+    const directory = dirname(file);
+    accessSync(directory, constants.W_OK);
+    if (!statSync(directory).isDirectory()) {
+      throw new Error(`${directory} isn’t a directory, so give --report another path`);
+    }
     return undefined;
   }
   accessSync(file, constants.W_OK);
@@ -79,9 +105,13 @@ function earlierReport(file: string, dry: boolean): Report | undefined {
   } catch {
     // Refused below, as JSON that is no report is
   }
-  const lists = [report?.transforms, report?.themes, report?.entries, report?.formHints, report?.errors];
-  if (report?.version !== 'v7' || !lists.every(Array.isArray)) {
+  if (!isReport(report)) {
     throw new Error(`${file} isn’t a report this command wrote, so give --report another name`);
+  }
+  if (report.cwd !== process.cwd()) {
+    throw new Error(
+      `${file} is the report of runs from ${report.cwd}, which its paths are relative to; run this from there, or give --report another name`,
+    );
   }
   if (report.dry !== dry) {
     const [was, is] = dry ? ['a real run', 'a dry one'] : ['a dry run', 'a real one'];
@@ -120,7 +150,8 @@ async function main(): Promise<number> {
     paths,
     only,
     dry: values.dry,
-    forms: list(values.form),
+    // Without an earlier run's, this one would replace what it found about those components with nothing
+    forms: [...new Set([...(earlier?.forms ?? []), ...(list(values.form) ?? [])])],
     theme: values.theme,
     css,
   });

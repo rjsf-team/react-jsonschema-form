@@ -27,10 +27,19 @@ Each run overwrites `rjsf-v7-report.json`. To run more than once, as with `--for
 pass the same `--report <file>` every time, from the same directory, since the report's paths are relative to it. The
 first run creates the file, and each later one adds to it: every `fixed` entry stays, and the `flagged` and `possible`
 ones give way to the new run's in each file and for each transform it covered. One marked `once` stays too: the rewrite
-brought it about or hid it, so no later run finds it. A source file's error stays until a run puts the file through
-every transform the earlier ones used on source files, which an `--only` run may not. A dry run and a real one can't
-share a report, and the command stops before it changes a file where they would, or where the file holds something else.
-Make the runs one at a time: two at once lose the entries of one.
+brought it about or hid it, so no later run finds it. An error stays until later runs have put the file through each
+transform its `transforms` lists. The command stops before it changes a file where the report is from another
+directory, where a dry run and a real one would share it, or where the file holds something else. Make the runs one at
+a time: two at once lose the entries of one.
+
+- Each run also uses the `--form` names of the ones before it. It doesn't reuse `--theme`, so pass that again for the
+  files an earlier run gave one, or their theme-dependent findings are replaced by what a run without it can tell.
+- Where a file was moved or deleted, its errors and its `flagged` and `possible` entries go once a run reads the
+  directory it was in. Run the codemod over the place it moved to as well. Its `fixed` and `once` entries keep the old
+  path. On macOS and Windows, a rename that changes only the case of a name isn't noticed, so its other entries stay under
+  the old name too; ignore those.
+- After restoring a file to its v6 code, start a report under another name, or each of its fixes is listed twice. A new
+  report has no `--form` names yet, so pass them all again.
 
 A directory's `node_modules`,
 dot-directories and symlinked directories are skipped; pass a symlink's target to include it.

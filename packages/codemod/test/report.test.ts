@@ -1,7 +1,17 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import type { Report } from '../src/index.ts';
 
@@ -16,7 +26,8 @@ export const Other = () => <AppForm liveValidate schema={{}} />;
 let cwd: string;
 
 beforeEach(() => {
-  cwd = mkdtempSync(join(tmpdir(), 'rjsf-codemod-'));
+  // As the process gives its own, where the temporary directory is a link, as on macOS
+  cwd = realpathSync(mkdtempSync(join(tmpdir(), 'rjsf-codemod-')));
 });
 afterEach(() => {
   rmSync(cwd, { recursive: true, force: true });
@@ -29,7 +40,9 @@ function write(file: string, content: string) {
 const read = (file: string) => readFileSync(join(cwd, file), 'utf8');
 const reportAt = (file: string) => JSON.parse(read(file)) as Report;
 
-const codemod = (...args: string[]) => spawnSync(process.execPath, [CLI, 'v7', ...args], { cwd, encoding: 'utf8' });
+const codemodIn = (directory: string, ...args: string[]) =>
+  spawnSync(process.execPath, [CLI, 'v7', ...args], { cwd: resolve(cwd, directory), encoding: 'utf8' });
+const codemod = (...args: string[]) => codemodIn('.', ...args);
 /** Runs the codemod, which must succeed, and reads the report at `up.json` */
 function upgrade(...args: string[]) {
   expect(codemod(...args, '--report', 'up.json')).toMatchObject({ status: 0 });
@@ -62,6 +75,45 @@ describe('--report', () => {
     expect(flagged(upgrade('App.tsx', 'Other.tsx'))).toEqual(both);
     expect(flagged(upgrade('App.tsx', '--only', 'renames'))).toEqual(both);
     expect(flagged(upgrade('App.tsx', '--form', 'AppForm'))).toEqual(both.slice(1));
+  });
+
+  it('uses the --form names of the earlier runs, or their findings would go', () => {
+    write(
+      'Other.tsx',
+      "import { AppForm } from './AppForm';\nexport const A = (p) => <AppForm liveValidate={p.live} />;\n",
+    );
+    const first = upgrade('Other.tsx', '--form', 'AppForm');
+    expect(summary(first)).toEqual(['Other.tsx form-props possible 2']);
+    const second = upgrade('Other.tsx', '--form', 'MyForm');
+    expect(second.entries).toEqual(first.entries);
+    expect(second.forms).toEqual(['AppForm', 'MyForm']);
+  });
+
+  it('drops the findings and the error of a file moved or deleted from a directory the new run read', () => {
+    write('src/App.tsx', APP);
+    write('src/old/Other.tsx', APP);
+    write('src/old/broken.tsx', "import Form from '@rjsf/core';\n<Form");
+    const first = upgrade('src');
+    expect(failed(first)).toEqual([join('src', 'old', 'broken.tsx')]);
+    renameSync(join(cwd, 'src/App.tsx'), join(cwd, 'src/Main.tsx'));
+    rmSync(join(cwd, 'src/old'), { recursive: true });
+
+    write('lib/Lib.tsx', '');
+    expect(upgrade('lib')).toMatchObject({ entries: first.entries, errors: first.errors });
+    expect(upgrade('src', '--only', 'renames')).toMatchObject({ entries: first.entries });
+    const last = upgrade('src');
+    expect(summary(last)).toEqual([
+      `${join('src', 'App.tsx')} form-props fixed 3`,
+      `${join('src', 'old', 'Other.tsx')} form-props fixed 3`,
+      `${join('src', 'Main.tsx')} form-props flagged 4`,
+    ]);
+    expect(failed(last)).toEqual([]);
+  });
+
+  it('drops the error of a source file --css named once a run reads it as source', () => {
+    write('App.tsx', APP);
+    expect(failed(upgrade('--css', 'App.tsx'))).toEqual(['App.tsx']);
+    expect(failed(upgrade('App.tsx'))).toEqual([]);
   });
 
   it('lists a finding that still holds once', () => {
@@ -166,9 +218,11 @@ export const Other = ({ ref }) => <Form liveValidate={false} id={ref.current.sta
     expect(failed(last)).toEqual(broken.slice(1));
   });
 
-  it('keeps a file’s error until a run puts it through every transform the earlier ones used on source files', () => {
+  it('keeps a file’s error until later runs have put it through every transform that missed it', () => {
     write('App.tsx', "import Form from '@rjsf/core';\n<Form");
     write('package.json', '{ "dependencies": { "@rjsf/core": "^6.0.0", } }');
+    expect(failed(upgrade('App.tsx'))).toEqual(['App.tsx', 'package.json']);
+    // It fails again, and isn't listed twice
     expect(failed(upgrade('App.tsx'))).toEqual(['App.tsx', 'package.json']);
     write('App.tsx', APP);
     write('package.json', '{}');
@@ -195,6 +249,28 @@ export const Other = ({ ref }) => <Form liveValidate={false} id={ref.current.sta
     },
   );
 
+  it(
+    'drops the error of a directory --css couldn’t read once --css reads it, and not its error as source',
+    { skip: process.platform === 'win32' || process.getuid?.() === 0 },
+    () => {
+      write('src/locked/App.tsx', APP);
+      write('src/locked/package.json', '{}');
+      const locked = join(cwd, 'src/locked');
+      const file = join('src', 'locked');
+      chmodSync(locked, 0o000);
+      try {
+        expect(failed(upgrade('src', '--css', 'src'))).toEqual([file, file]);
+      } finally {
+        chmodSync(locked, 0o755);
+      }
+      const { errors } = upgrade('--css', 'src');
+      expect(errors).toMatchObject([{ file, transforms: expect.arrayContaining(['form-props', 'package-json']) }]);
+      // It lists the directory for its package.json alone
+      expect(failed(upgrade('src/locked/App.tsx'))).toEqual([file]);
+      expect(failed(upgrade('src'))).toEqual([]);
+    },
+  );
+
   it('overwrites rjsf-v7-report.json without the option', () => {
     write('App.tsx', APP);
     codemod('App.tsx');
@@ -210,6 +286,14 @@ export const Other = ({ ref }) => <Form liveValidate={false} id={ref.current.sta
       () => write('up.json', '{ "version": "v7", "dry": false, "entries": [] }'),
       'isn’t a report',
     ],
+    ...['transforms', 'forms', 'themes', 'entries', 'formHints', 'errors'].map((list): [string, () => void, string] => [
+      `a report whose \`${list}\` holds a null`,
+      () => {
+        codemod('--css', '.', '--report', 'up.json');
+        write('up.json', JSON.stringify({ ...reportAt('up.json'), [list]: [null] }));
+      },
+      'isn’t a report',
+    ]),
     ['a file that isn’t JSON', () => write('up.json', 'notes'), 'isn’t a report'],
   ])('refuses %s, before it changes a file', (_, prepare, message) => {
     write('App.tsx', APP);
@@ -227,9 +311,23 @@ export const Other = ({ ref }) => <Form liveValidate={false} id={ref.current.sta
     expect([status, stderr]).toEqual([1, expect.stringContaining('is the report of a real run')]);
   });
 
-  it('changes no file where the report’s directory doesn’t exist', () => {
-    write('App.tsx', APP);
-    expect(codemod('App.tsx', '--report', 'missing/up.json').status).toBe(1);
-    expect(read('App.tsx')).toBe(APP);
+  it('refuses a run from another directory than the report’s, before it changes a file', () => {
+    write('src/App.tsx', APP);
+    write('src/Other.tsx', APP);
+    upgrade('src/Other.tsx');
+    const before = read('up.json');
+    const { status, stderr } = codemodIn('src', 'App.tsx', '--report', '../up.json');
+    expect([status, stderr]).toEqual([1, expect.stringContaining(`is the report of runs from ${cwd}, `)]);
+    expect([read('up.json'), read('src/App.tsx')]).toEqual([before, APP]);
   });
+
+  it.each(['missing', 'notes'])(
+    'changes no file where the report’s directory doesn’t exist or is a file: %s',
+    (name) => {
+      write('App.tsx', APP);
+      write('notes', '');
+      expect(codemod('App.tsx', '--report', `${name}/up.json`).status).toBe(1);
+      expect(read('App.tsx')).toBe(APP);
+    },
+  );
 });

@@ -108,7 +108,12 @@ function isWorkspaceRoot(directory: string) {
  * reads the app's own, and of the workspace root above it, whose overrides would hold the raised ranges back. The search
  * stops at `cwd` and at a git root, so it never changes a file outside the directory the run started in or the project.
  */
-function nearestProjectFiles(start: string, cwd: string, fail: (path: string, error: unknown) => void): string[] {
+function nearestProjectFiles(
+  start: string,
+  cwd: string,
+  fail: (path: string, error: unknown) => void,
+  listed: (directory: string) => void,
+): string[] {
   const top = resolve(cwd);
   const found: string[] = [];
   for (let directory = start; ; directory = dirname(directory)) {
@@ -132,7 +137,9 @@ function nearestProjectFiles(start: string, cwd: string, fail: (path: string, er
   }
   return found.flatMap((directory) => {
     try {
-      return readdirSync(directory, { withFileTypes: true })
+      const inside = readdirSync(directory, { withFileTypes: true });
+      listed(directory);
+      return inside
         .filter((entry) => entry.isFile() && PROJECT_FILE.test(entry.name))
         .map((entry) => join(directory, entry.name));
     } catch (error) {
@@ -195,32 +202,56 @@ export function runCovering({ paths, only, dry = false, forms, theme, css = [], 
   const themes = createThemeFinder(cwd, theme);
   const report: Report = {
     version: 'v7',
+    cwd: resolve(cwd),
     dry,
     transforms: TRANSFORM_NAMES.filter(
       (name) => (!only || only.includes(name)) && (name === cssClasses.name ? css : given).length > 0,
     ),
+    forms: [...(forms ?? [])],
     themes: [],
     entries: [],
     formHints: [],
     errors: [],
   };
-  const fail = (path: string, error: unknown) =>
-    report.errors.push({ file: relative(cwd, path), message: error instanceof Error ? error.message : String(error) });
+  const transformsOf = {
+    project: reads.project ? [packageJson.name] : [],
+    source: sourceTransforms,
+    stylesheet: [cssClasses.name],
+  };
+  /** Those that read the files in a directory of `paths` */
+  const walkTransforms = [...transformsOf.source, ...transformsOf.project];
+  const failIn = (transforms: string[]) => (path: string, error: unknown) =>
+    report.errors.push({
+      file: relative(cwd, path),
+      message: error instanceof Error ? error.message : String(error),
+      transforms,
+    });
+  const failStyles = failIn(transformsOf.stylesheet);
+  const covered = new Map<string, string[]>();
+  const cover = (transforms: string[]) => (path: string) => {
+    const file = relative(cwd, path);
+    covered.set(file, [...(covered.get(file) ?? []), ...transforms]);
+  };
   // Looked up once per directory, since a shell glob may give many files in one
   const directories = new Set(given.map((path) => (isDirectory(path) ? path : dirname(path))));
   const inCss = [
     ...new Set(
-      (reads.stylesheet ? css : []).map((path) => resolve(cwd, path)).flatMap((path) => filesAt(path, isStyles, fail)),
+      (reads.stylesheet ? css : [])
+        .map((path) => resolve(cwd, path))
+        .flatMap((path) => filesAt(path, isStyles, failStyles, cover(transformsOf.stylesheet))),
     ),
   ];
   const stylesheets = new Set(inCss.filter((path) => STYLESHEET.test(path)));
   // A file given by name is returned whatever it is, and renaming classes in source could hit the app's own
   for (const path of inCss.filter((file) => !stylesheets.has(file))) {
+    // What missed a source or project file is the transforms that read it, since `css-classes` never will
+    const others = PROJECT_FILE.test(basename(path)) ? transformsOf.project : transformsOf.source;
+    const fail = isStyles(path) ? failStyles : failIn(others);
     fail(path, new Error('--css takes .css, .scss and .less files'));
   }
   const unnamed = named.filter((path) => !given.includes(path) && !inCss.includes(path));
   for (const path of unnamed) {
-    fail(path, new Error('a stylesheet is read only where --css names it; separate several with commas'));
+    failStyles(path, new Error('a stylesheet is read only where --css names it; separate several with commas'));
   }
   /** A file's text, or none where it can't be read, which the loop below reports */
   const textOf = (path: string) => {
@@ -263,17 +294,20 @@ export function runCovering({ paths, only, dry = false, forms, theme, css = [], 
       }
     }),
   ];
-  const covered = new Map<string, string[]>();
-  const walked = (directory: string) => {
-    if (reads.source) {
-      covered.set(relative(cwd, directory), sourceTransforms);
-    }
-  };
   const files = new Set([
     ...given.flatMap((path) =>
-      filesAt(path, (name) => SOURCE_FILE.test(name) || PROJECT_FILE.test(name), fail, walked),
+      filesAt(
+        path,
+        (name) => SOURCE_FILE.test(name) || PROJECT_FILE.test(name),
+        failIn(walkTransforms),
+        cover(walkTransforms),
+      ),
     ),
-    ...(reads.project ? [...directories].flatMap((directory) => nearestProjectFiles(directory, cwd, fail)) : []),
+    ...(reads.project
+      ? [...directories].flatMap((directory) =>
+          nearestProjectFiles(directory, cwd, failIn(transformsOf.project), cover(transformsOf.project)),
+        )
+      : []),
     ...stylesheets,
   ]);
   const toRead = [...files]
@@ -284,13 +318,9 @@ export function runCovering({ paths, only, dry = false, forms, theme, css = [], 
       return { path, kind: PROJECT_FILE.test(basename(path)) ? ('project' as const) : ('source' as const) };
     })
     .filter(({ kind }) => reads[kind]);
-  const transformsOf = {
-    project: [packageJson.name],
-    source: sourceTransforms,
-    stylesheet: [cssClasses.name],
-  };
   for (const { path, kind } of toRead) {
     const file = relative(cwd, path);
+    const fail = failIn(transformsOf[kind]);
     try {
       const source = kind === 'stylesheet' ? readStylesheet(path) : readFileSync(path, 'utf8');
       const transform = (text: string) => {
@@ -313,7 +343,7 @@ export function runCovering({ paths, only, dry = false, forms, theme, css = [], 
         }
         writeFileSync(path, result.output);
       }
-      covered.set(file, transformsOf[kind]);
+      cover(transformsOf[kind])(path);
       report.entries.push(...entries);
       report.formHints.push(...result.exportedForms.map((name) => ({ file, name })));
     } catch (error) {
