@@ -42,6 +42,7 @@ import {
   freezeFormData,
   isBlurValidated,
   isLiveValidated,
+  omissionFieldState,
   omitExtraDataOf,
   seedOf,
   settledPaths,
@@ -56,7 +57,7 @@ import type { BlurTouch, ExtraDataOmission, FieldBlur, FieldChange } from './for
 import type { RJSFFormStatus } from './IChangeEvent.ts';
 import { keyMoveOf, moveFateOf } from './keyMove.ts';
 import type { AnnouncedMove, MoveOutcome } from './keyMove.ts';
-import { asFieldValue, fieldStateOf, fieldsRendered, withSwitchUndone } from './uiState.ts';
+import { asFieldValue, fieldsRendered, withSwitchUndone } from './uiState.ts';
 
 /** How an operation that calls the consumer's functions runs: a handle method runs it directly, so a throw reaches the
  * method's caller, while a field, which may report from an Effect inside React's commit phase, where a throw from the
@@ -405,7 +406,7 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
   const withExtraDataOmitted = (props: FormProps<T, S, F>) => {
     const { schemaUtils, schema, formData } = current();
     return props.omitExtraData === true
-      ? schemaUtils.omitExtraData(schema, formData, fieldStateOf(uiState, schemaUtils))
+      ? schemaUtils.omitExtraData(schema, formData, omissionFieldState(current(), props, uiState))
       : formData;
   };
 
@@ -838,7 +839,7 @@ export function createFormModel<T, S extends StrictRJSFSchema, F extends FormCon
         omission.from.baseline !== base.baseline ||
         omission.from.schemaUtils !== base.schemaUtils
       ) {
-        omission = { from: base, omitted: omitExtraDataOf(base) };
+        omission = { from: base, omitted: omitExtraDataOf(base, props) };
       }
       return omission.omitted;
     };

@@ -1,4 +1,4 @@
-import { createSchemaUtils } from '../../src/index.ts';
+import { createSchemaUtils, isObject } from '../../src/index.ts';
 import type { FormFieldState, RJSFSchema } from '../../src/index.ts';
 import { check, miniValidator } from './graph/miniValidator.ts';
 
@@ -265,6 +265,113 @@ describe('omitExtraData() and a oneOf the data meets as loaded (#6096)', () => {
     };
 
     expect(omitted(schema, [{ a: 'x', z: 'y', q: 1 }])).toEqual([{ a: 'x', z: 'y' }]);
+  });
+
+  it('keeps no value put back for an error only a value above it clears', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        o: { type: 'object', properties: { p: { type: 'string' } }, additionalProperties: false },
+      },
+      if: { required: ['k'] },
+      then: {},
+      else: { properties: { o: { properties: { p: { maxLength: 1 } } } } },
+    };
+
+    expect(omitted(schema, { k: 1, o: { p: 'long', j: 2 } })).toEqual({ k: 1, o: { p: 'long' } });
+  });
+
+  it('puts back the values of many rows together, validating the form a fixed number of times', () => {
+    const schema: RJSFSchema = {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { a: { type: 'string' } },
+        required: ['a', 'z'],
+        additionalProperties: false,
+      },
+    };
+    const base = miniValidator(closes);
+    const validateFormData = vi.fn(base.validateFormData);
+    const rows = Array.from({ length: 50 }, () => ({ a: 'x', z: 'y' }));
+
+    const result = createSchemaUtils({ validator: { ...base, validateFormData } }, schema).omitExtraData(schema, rows);
+
+    expect(result).toEqual(rows);
+    expect(validateFormData.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+
+  it('puts back every item of a tuple up to the one minItems needs, leaving no gap', () => {
+    const schema: RJSFSchema = { type: 'array', items: [{ type: 'string' }, { type: 'string' }], minItems: 4 };
+
+    expect(omitted(schema, ['a', 'b', 'c', 'd'])).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('puts back the first item whose key clears an error of its array, and no later one', () => {
+    const item: RJSFSchema = { type: 'object', properties: { a: { type: 'string' } } };
+    const schema: RJSFSchema = {
+      type: 'array',
+      items: item,
+      oneOf: [{ items: { properties: { a: {} }, additionalProperties: false } }, {}],
+    };
+
+    expect(
+      omitted(schema, [
+        { a: 'x', z: 1 },
+        { a: 'y', z: 2 },
+      ]),
+    ).toEqual([{ a: 'x', z: 1 }, { a: 'y' }]);
+  });
+
+  it('compares the errors the form reports, as fieldState hands them', () => {
+    const schema: RJSFSchema = { type: 'object', properties: { a: { type: 'string' } } };
+    const reportsMissingZ = (data: unknown) =>
+      isObject(data) && data.z === undefined ? [{ property: '.z', message: 'needs z', stack: '.z needs z' }] : [];
+    const utils = createSchemaUtils({ validator: miniValidator(closes) }, schema);
+    const fieldState = (reportedErrors: FormFieldState['reportedErrors']): FormFieldState => ({
+      selectedOption: () => -1,
+      isExpanded: () => false,
+      reportedErrors,
+    });
+
+    expect(utils.omitExtraData(schema, { a: 'x', z: 1 }, fieldState(reportsMissingZ))).toEqual({ a: 'x', z: 1 });
+    expect(
+      utils.omitExtraData(
+        closedFirst,
+        { a: 'x', z: 1 },
+        fieldState(() => []),
+      ),
+    ).toEqual({ a: 'x' });
+  });
+
+  it('puts back values one at a time where together they would make the data match an option not shown', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        p: closedFirst,
+        q: closedFirst,
+      },
+      oneOf: [
+        { title: 'A', properties: { p: { required: ['x'] }, q: { required: ['y'] } } },
+        { title: 'B', properties: { b: { type: 'string' } } },
+      ],
+    };
+    // B at the root; at `p` and `q`, the open option their data matches
+    const showsSecond: FormFieldState = { selectedOption: () => 1, isExpanded: () => false };
+
+    expect(
+      createSchemaUtils({ validator: miniValidator(closes) }, schema).omitExtraData(
+        schema,
+        { p: { a: 'x', x: 1 }, q: { a: 'y', y: 2 } },
+        showsSecond,
+      ),
+    ).toEqual({ p: { a: 'x', x: 1 }, q: { a: 'y' } });
+  });
+
+  it('reads a boolean option the field does not show as what it says', () => {
+    const schema: RJSFSchema = { ...closedFirst, oneOf: [closedFirst.oneOf?.[0] ?? {}, {}, false] };
+
+    expect(omitted(schema, { a: 'x', z: 1 })).toEqual({ a: 'x', z: 1 });
   });
 
   it('puts nothing back that only data of an option the field does not show would avoid', () => {

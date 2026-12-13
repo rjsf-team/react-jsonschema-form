@@ -18,6 +18,7 @@ import {
   declaredPropertyTarget,
   declaresProperties,
   holdsDeclaredKey,
+  pointerTo,
   scoringTarget,
   targetOf,
 } from './graph/validationTargets.ts';
@@ -313,6 +314,21 @@ export function matchesAsWritten<S extends StrictRJSFSchema = RJSFSchema, F exte
           (source !== false &&
             context.validator.isValid(targetOf(source.graph, source.node), formData, option.graph.rawRoot)),
       );
+}
+
+/** Returns whether `option` can be checked as written as subschemas of the root, see `matchesAsWritten()`: each option a
+ * merge of lists built it from has a place in the root, so a precompiled validator holds a function for it
+ *
+ * @param option - The option
+ * @returns - Whether each part of the option has a place in the root
+ */
+export function isPlacedInRoot<S extends StrictRJSFSchema = RJSFSchema>(option: OptionNode<S>): boolean {
+  return (
+    typeof option === 'boolean' ||
+    validatedNodes(option).every(
+      (source) => typeof source === 'boolean' || pointerTo<S>(source.graph, source.node) !== undefined,
+    )
+  );
 }
 
 /** Given the `formData` and list of `options`, attempts to find the index of the first option that matches the data.

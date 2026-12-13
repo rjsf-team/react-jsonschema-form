@@ -40,11 +40,12 @@ import type {
   FormFieldState,
   GenericObjectType,
   RJSFSchema,
+  RJSFValidationError,
   SchemaContext,
   StrictRJSFSchema,
 } from '../types.ts';
 import fieldShownOption, { rendersOptionsAsSelect, shownOrOutside } from './fieldShownOption.ts';
-import { matchesAsWritten, optionNodeOf } from './getFirstMatchingOption.ts';
+import { isPlacedInRoot, matchesAsWritten, optionNodeOf } from './getFirstMatchingOption.ts';
 import { getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
 import { isHandedOut } from './graph/handedOut.ts';
 import type { MergePlan } from './graph/mergePlan.ts';
@@ -174,10 +175,12 @@ interface ShownList<S extends StrictRJSFSchema> {
   readonly index: number;
 }
 
-/** An object the walk of `omitExtraData()` reached at the place `path`, which every field there keeps part of */
+/** A value the walk of `omitExtraData()` reached at the place `path`, an object every field there keeps part of or a
+ * value a field shows an option list for
+ */
 interface PlaceCheck<S extends StrictRJSFSchema> {
   readonly path: FieldPathList;
-  readonly data: GenericObjectType;
+  readonly data: unknown;
   /** The fields of the object at the place, which are no option or entry beside a field of it */
   readonly fields: S[];
   /** The option lists shown at the place */
@@ -187,12 +190,14 @@ interface PlaceCheck<S extends StrictRJSFSchema> {
 /** Whether a value matches a schema */
 type Matcher = (value: unknown) => boolean;
 
-/** A place whose object lost a key its data holds, see `PlaceCheck`, with a check of each option of each `oneOf` the
- * object applies whatever the data
+/** The object a place holds where it lost a key, with a check of each option of each `oneOf` the object applies
+ * whatever the data
  */
 interface Restorable<S extends StrictRJSFSchema> {
-  readonly check: PlaceCheck<S>;
+  readonly data: GenericObjectType;
   readonly lists: readonly (readonly Matcher[])[];
+  /** The option lists shown at the place */
+  readonly shown: readonly ShownList<S>[];
 }
 
 /** The keys `data` holds a value at that `kept`, what is kept of it, doesn't hold */
@@ -228,17 +233,60 @@ function dropsAny(data: unknown, kept: unknown): boolean {
   return Object.keys(data).some((key) => dropsAny(Reflect.get(data, key), valueAt(kept, [key])));
 }
 
-/** Returns `value` with what it holds at `path` replaced by `next`, copying each container on the way. Each container
- * on the way to the last key is one `value` holds
+/** The errors of a value, each by a key naming the field it is on and the keyword of the schema that fails, read where
+ * the keyword sits, or its message for an error no keyword reports, with the data path of its field: so an error the
+ * data gains is told from one it already had, even of the same keyword on the same field, while how it fails, such as
+ * the options a `oneOf` error finds the data matching, doesn't make it another
  */
-function replacedAt(value: unknown, path: FieldPathList, next: unknown): unknown {
-  /* v8 ignore next -- `putBack()` replaces only a place whose parent the value holds as a container */
-  if (path.length === 0 || !isContainer(value)) {
-    return next;
+type KeyedErrors = Map<string, FieldPathList>;
+
+/** Returns `errors` as `KeyedErrors` */
+function keyedErrors(errors: readonly RJSFValidationError[]): KeyedErrors {
+  return new Map(
+    errors.map(({ property, name, schemaPath, message }) => [
+      JSON.stringify([property, name, schemaPath ?? message]),
+      propertyToPath(property),
+    ]),
+  );
+}
+
+/** Returns the items of `items` that `test` holds of, and the rest */
+function partition<I>(items: readonly I[], test: (item: I) => boolean): [I[], I[]] {
+  const held: I[] = [];
+  const rest: I[] = [];
+  items.forEach((item) => (test(item) ? held : rest).push(item));
+  return [held, rest];
+}
+
+/** A value to put at a path */
+interface Step {
+  readonly path: FieldPathList;
+  readonly value: unknown;
+}
+
+/** Returns `kept`, what is kept of the array `loaded`, with every item `loaded` holds up to `index` that `kept` lost put
+ * back, so it holds no gap
+ */
+function withItemsUpTo(loaded: unknown, kept: unknown[], index: number): unknown[] {
+  return Array.from({ length: Math.max(kept.length, index + 1) }, (_, at) => {
+    const item = valueAt(loaded, [at]);
+    return at <= index && dropsAny(item, kept[at]) ? item : kept[at];
+  });
+}
+
+/** Returns `value` with the value of each step of `trie` put at its path, copying each container on the way once */
+function placedIn(value: unknown, trie: PathTrie<Step>): unknown {
+  if (trie.restore !== undefined) {
+    return trie.restore.value;
   }
-  const [key, ...rest] = path;
+  /* v8 ignore next -- a step is named only below a container the value holds */
+  if (!isContainer(value)) {
+    return value;
+  }
   const copy = Array.isArray(value) ? [...value] : { ...value };
-  setOwn(copy, key, replacedAt(Reflect.get(value, key), rest, next));
+  for (const [key, below] of trie.below) {
+    setOwn(copy, key, placedIn(Reflect.get(value, key), below));
+  }
   return copy;
 }
 
@@ -507,13 +555,15 @@ export default function omitExtraData<
     }
     const shownIndex = shown ? shown.index : -1;
     const shownOption: unknown = written?.[shownIndex];
-    if (isObject(data)) {
+    // A list shown on a value of any type is recorded, so a value put back can't make an array match a hidden option
+    const shownList = shownIndex >= 0 && !above?.entry ? written : undefined;
+    if (isObject(data) || shownList) {
       const check = checkAt(place, data);
-      if (!above) {
+      if (!above && isObject(data)) {
         check.fields.push(field);
       }
-      if (written && shownIndex >= 0 && !above?.entry) {
-        check.shown.push({ retrieved, list: written, index: shownIndex });
+      if (shownList) {
+        check.shown.push({ retrieved, list: shownList, index: shownIndex });
       }
     }
     if (shownOption !== undefined && shownOption !== false) {
@@ -993,7 +1043,7 @@ export default function omitExtraData<
   const checks = new Map<string, PlaceCheck<S>>();
 
   /** Returns the record of the place `place`, which holds `data` */
-  function checkAt(place: Place, data: GenericObjectType): PlaceCheck<S> {
+  function checkAt(place: Place, data: unknown): PlaceCheck<S> {
     const path = pathOf(place);
     const key = JSON.stringify(path);
     let check = checks.get(key);
@@ -1033,10 +1083,7 @@ export default function omitExtraData<
    * shows to a field holding no pick, so a key neither needs is still dropped; where no key does that alone, every
    * dropped key is, if that meets them
    */
-  function keptMeetingOneOf(
-    { check: { data, shown }, lists }: Restorable<S>,
-    kept: GenericObjectType,
-  ): GenericObjectType {
+  function keptMeetingOneOf({ data, lists, shown }: Restorable<S>, kept: GenericObjectType): GenericObjectType {
     const dropped = droppedKeys(data, kept);
     // How far `value` is from matching exactly one option of each list
     const missBy = (value: unknown) =>
@@ -1082,28 +1129,18 @@ export default function omitExtraData<
     return option.kind === 'boolean' ? () => option.value : undefined;
   }
 
-  /** Returns, for the subschema `node` of the root, the errors a value fails it with, by a key naming the field each is
-   * on and the keyword of the schema that fails, read where the keyword sits, each with the data path of its field: so
-   * an error the data gains is told from one it already had, even of the same keyword on the same field, while how it
-   * fails, such as the options a `oneOf` error finds the data matching, doesn't make it another. The root is validated
-   * as itself, as the form does, and any other subschema, for which a precompiled validator holds only a function
-   * checking it whole, by whether the value meets it, as one error on the whole value where it doesn't. Undefined for a
-   * schema the root holds nowhere, which can't be checked as a subschema of it
+  /** Returns, for the subschema `node` of the root, the errors a value fails it with, see `keyedErrors()`. The root is
+   * validated as itself, as the form does, and any other subschema, for which a precompiled validator holds only a
+   * function checking it whole, by whether the value meets it, as one error on the whole value where it doesn't.
+   * Undefined for a schema the root holds nowhere, which can't be checked as a subschema of it
    */
-  function errorsAgainst(
-    graph: SchemaGraph<S>,
-    node: NodeId,
-  ): ((value: unknown) => Map<string, FieldPathList>) | undefined {
+  function errorsAgainst(graph: SchemaGraph<S>, node: NodeId): ((value: unknown) => KeyedErrors) | undefined {
     if (node === graph.root) {
       return (value) =>
-        new Map(
+        keyedErrors(
           context.validator
             // The titles name no error here, so none are looked up
-            .validateFormData(value, rootSchema, undefined, undefined, undefined, undefined, () => undefined)
-            .errors.map(({ property, name, schemaPath }) => [
-              JSON.stringify([property, name, schemaPath]),
-              propertyToPath(property),
-            ]),
+            .validateFormData(value, rootSchema, undefined, undefined, undefined, undefined, () => undefined).errors,
         );
     }
     const meets = optionMatcher(graph, node);
@@ -1114,13 +1151,12 @@ export default function omitExtraData<
   if (!dropsAny(formData, omitted)) {
     return dataOf<T>(omitted);
   }
-  // Omitting extra data never adds a validation error the data as loaded doesn't have: where the omitted data fails the
-  // schema in a way the data as loaded doesn't, dropped values are put back until the result fails it in no such way,
-  // the data as loaded at worst. Each value put back leaves every list shown at a place it changes showing an option
-  // the data there matches, so the form submits no data of an option it doesn't show; an error only data of such an
-  // option avoids is left for the form to report
+  // Omitting extra data never adds an error the form would report: where the omitted data has an error the data as
+  // loaded doesn't, dropped values are put back until it has none, the data as loaded at worst, short of a value that
+  // makes the data at a place match an option the place doesn't show, which the form doesn't submit
+  const { reportedErrors } = fieldState ?? {};
   const { graph, node } = nodeOfSchema<S>(schema, rootSchema);
-  const errorsOf = errorsAgainst(graph, node);
+  const errorsOf = reportedErrors ? (value: unknown) => keyedErrors(reportedErrors(value)) : errorsAgainst(graph, node);
   if (errorsOf === undefined) {
     return dataOf<T>(omitted);
   }
@@ -1133,12 +1169,27 @@ export default function omitExtraData<
   if (![...omittedErrors.keys()].some(isAdded)) {
     return dataOf<T>(omitted);
   }
-  const showsOptionsMatched = (value: unknown) =>
-    [...checks.values()].every(({ path, shown }) => {
-      const at = valueAt(value, path);
+
+  /** Whether `value` makes the data at a place where it differs from `base` match an option of a list shown there that
+   * the list doesn't show and that the omitted data there doesn't match
+   */
+  const matchesHidden = (value: unknown, base: unknown) =>
+    [...checks.values()].some((check) => {
+      const at = valueAt(value, check.path);
       return (
-        at === valueAt(omitted, path) ||
-        shown.every(({ list, index }) => matchesAsWritten<S, F>(context, at, optionNodeOf<S>(list[index], rootSchema)))
+        at !== valueAt(base, check.path) &&
+        check.shown.some((shownList) =>
+          shownList.list.some((option, index) => {
+            const optionNode = optionNodeOf<S>(option, rootSchema);
+            // An option with no place in the root, as one a merge of lists built, is left unchecked
+            return (
+              index !== shownList.index &&
+              isPlacedInRoot<S>(optionNode) &&
+              matchesAsWritten<S, F>(context, at, optionNode) &&
+              !matchesAsWritten<S, F>(context, valueAt(omitted, check.path), optionNode)
+            );
+          }),
+        )
       );
     });
 
@@ -1148,81 +1199,133 @@ export default function omitExtraData<
   const trie: PathTrie<Restorable<S>> = { below: new Map() };
   for (const check of checks.values()) {
     const kept = valueAt(omitted, check.path);
-    const lists = isObject(kept) && droppedKeys(check.data, kept).length > 0 ? oneOfListsOf(check.fields) : [];
-    if (lists.length > 0) {
+    const { data } = check;
+    const lists =
+      isObject(data) && isObject(kept) && droppedKeys(data, kept).length > 0 ? oneOfListsOf(check.fields) : [];
+    if (isObject(data) && lists.length > 0) {
       let at = trie;
       for (const key of check.path) {
         const below = at.below.get(key) ?? { below: new Map() };
         at.below.set(key, below);
         at = below;
       }
-      at.restore = { check, lists };
+      at.restore = { data, lists, shown: check.shown };
     }
   }
   const restored = restoredIn(omitted, trie, keptMeetingOneOf);
-  if (restored !== omitted && showsOptionsMatched(restored)) {
+  if (restored !== omitted && !matchesHidden(restored, omitted)) {
     result = restored;
     errors = errorsOf(restored);
   }
 
-  /** Returns `result` with values dropped at or below the data path `path` of the added error `key` put back, and its
-   * errors: the place is the deepest at or above `path` that the result holds and has something dropped at or below,
-   * as what an error there fails on lies there. Of several values dropped directly under it, the first whose return
-   * clears the error alone is put back, so a value the error doesn't need stays dropped, and otherwise all of them.
-   * Undefined where nothing put back leaves each shown list showing an option the data matches. `errorsIn` returns the
-   * errors of a value
+  /** Returns the `attempt`-th way to put back what the added error at the data path `path` fails on, in `value`: at
+   * each place from the deepest on the path that `value` holds a container above and has something dropped at or
+   * below, up to the root, each value dropped directly under the place alone, and then all of them. In an array, every
+   * item up to the one tried is put back with it, so the array has no gaps. Undefined once there is none left
    */
-  function putBack(
-    path: FieldPathList,
-    key: string,
-    errorsIn: (value: unknown) => Map<string, FieldPathList>,
-  ): { value: unknown; errors: Map<string, FieldPathList> } | undefined {
-    let depth = path.length;
-    while (
-      depth > 0 &&
-      !(
-        isContainer(valueAt(result, path.slice(0, depth - 1))) &&
-        dropsAny(valueAt(formData, path.slice(0, depth)), valueAt(result, path.slice(0, depth)))
-      )
-    ) {
-      depth -= 1;
+  function stepFor(value: unknown, path: FieldPathList, attempt: number): Step | undefined {
+    let left = attempt;
+    for (let depth = path.length; depth >= 0; depth -= 1) {
+      const place = path.slice(0, depth);
+      const loaded = valueAt(formData, place);
+      const kept = valueAt(value, place);
+      if ((depth === 0 || isContainer(valueAt(value, path.slice(0, depth - 1)))) && dropsAny(loaded, kept)) {
+        const children =
+          isContainer(loaded) && isContainer(kept)
+            ? Object.keys(loaded).filter((child) => dropsAny(Reflect.get(loaded, child), valueAt(kept, [child])))
+            : [];
+        if (left < children.length && children.length > 1) {
+          const child = children[left];
+          // What is kept of an array is an array
+          return Array.isArray(kept)
+            ? { path: place, value: withItemsUpTo(loaded, kept, Number(child)) }
+            : { path: [...place, child], value: valueAt(loaded, [child]) };
+        }
+        left -= children.length > 1 ? children.length : 0;
+        if (left === 0) {
+          return { path: place, value: loaded };
+        }
+        left -= 1;
+      }
     }
-    const place = path.slice(0, depth);
-    const loaded = valueAt(formData, place);
-    const kept = valueAt(result, place);
-    const children =
-      isContainer(loaded) && isContainer(kept)
-        ? Object.entries(loaded).filter(([child, value]) => dropsAny(value, valueAt(kept, [child])))
-        : [];
-    if (children.length > 1) {
-      for (const [child, childValue] of children) {
-        const value = replacedAt(result, [...place, child], childValue);
-        if (showsOptionsMatched(value)) {
-          const after = errorsIn(value);
-          if (!after.has(key)) {
-            return { value, errors: after };
-          }
+    return undefined;
+  }
+
+  // The values for every added error as deep as the deepest are put back together and validated once, and kept for
+  // each error they clear;
+  // an error whose value doesn't clear it, or makes the data match a hidden option, takes its next way the next round.
+  // Each round keeps a value put back or moves an error to its next way, so this ends
+  const attempts = new Map<string, number>();
+  const nextAttempt = ({ key }: { key: string }) => attempts.set(key, (attempts.get(key) ?? 0) + 1);
+  // Each container on the way to the steps is copied once, however many steps it holds
+  const applied = (base: unknown, steps: readonly Step[]) => {
+    if (steps.length === 0) {
+      return base;
+    }
+    const stepTrie: PathTrie<Step> = { below: new Map() };
+    for (const step of steps) {
+      let at = stepTrie;
+      for (const key of step.path) {
+        const below = at.below.get(key) ?? { below: new Map() };
+        at.below.set(key, below);
+        at = below;
+      }
+      at.restore = step;
+    }
+    return placedIn(base, stepTrie);
+  };
+  for (;;) {
+    const pending = [...errors].filter(([key]) => isAdded(key) && (attempts.get(key) ?? 0) >= 0);
+    if (pending.length === 0) {
+      return dataOf<T>(result);
+    }
+    // The deepest errors first, alone, so a value put back for one isn't kept for an error a value above it clears
+    const deepest = Math.max(...pending.map(([, path]) => path.length));
+    const added = pending.filter(([, path]) => path.length === deepest);
+    const base = result;
+    // One value per place a round, none at a place above or below another's
+    let steps: (Step & { key: string })[] = [];
+    const taken = new Set<string>();
+    const above = new Set<string>();
+    for (const [key, path] of added) {
+      const step = stepFor(base, path, attempts.get(key) ?? 0);
+      if (step === undefined) {
+        attempts.set(key, -1);
+      } else {
+        const prefixes = step.path.map((_, at) => JSON.stringify(step.path.slice(0, at)));
+        const own = JSON.stringify(step.path);
+        if (!above.has(own) && !taken.has(own) && !prefixes.some((prefix) => taken.has(prefix))) {
+          steps.push({ ...step, key });
+          taken.add(own);
+          prefixes.forEach((prefix) => above.add(prefix));
         }
       }
     }
-    const value = replacedAt(result, place, loaded);
-    return showsOptionsMatched(value) ? { value, errors: errorsIn(value) } : undefined;
-  }
-
-  // Each value put back leaves less dropped, so this ends, at worst with the data as loaded
-  const givenUp = new Set<string>();
-  for (;;) {
-    const added = [...errors].find(([key]) => isAdded(key) && !givenUp.has(key));
-    if (added === undefined) {
-      return dataOf<T>(result);
+    let candidate = applied(base, steps);
+    if (matchesHidden(candidate, base)) {
+      const [allowed, refused] = partition(steps, (step) => !matchesHidden(applied(base, [step]), base));
+      refused.forEach(nextAttempt);
+      steps = allowed;
+      candidate = applied(base, steps);
     }
-    const [key, path] = added;
-    const next = putBack(path, key, errorsOf);
-    if (next === undefined) {
-      givenUp.add(key);
-    } else {
-      result = next.value;
-      errors = next.errors;
+    const candidateErrors = errorsOf(candidate);
+    const [clearing, failing] = partition(steps, ({ key }) => !candidateErrors.has(key));
+    failing.forEach(nextAttempt);
+    let kept = failing.length === 0 ? candidate : applied(base, clearing);
+    if (kept !== base && matchesHidden(kept, base)) {
+      kept = base;
+      for (const step of clearing) {
+        const next = applied(kept, [step]);
+        if (matchesHidden(next, kept)) {
+          nextAttempt(step);
+        } else {
+          kept = next;
+        }
+      }
+    }
+    if (kept !== base) {
+      errors = kept === candidate ? candidateErrors : errorsOf(kept);
+      result = kept;
     }
   }
 }

@@ -781,7 +781,7 @@ Choose when to omit extra data:
 - Use `liveOmit="onChange"` to omit extra data after each edit.
 - Use `liveOmit="onBlur"` to omit extra data when an edited field loses focus.
 
-Extra data is omitted while editing by the same rules as on submit, see [`omitExtraData`](#omitextradata), so it never adds a validation error either, whether or not the rest of the form is valid yet.
+Extra data is omitted while editing by the same rules as on submit, see [`omitExtraData`](#omitextradata): it never adds an error the form would report, whether or not the rest of the form is valid yet, within the limits listed there.
 
 ## liveValidate
 
@@ -815,7 +815,11 @@ If set to true, turns off all validation. Set to `false` by default.
 
 If set to true, then extra form data values that are not in any form field will be removed whenever `onSubmit` is called. Set to `false` by default.
 
-Omitting extra data never adds a validation error the data didn't already have. Where dropping a value would, such as an extra key that keeps the data from matching a second `oneOf` option, or a required value a `then` rejects, the form keeps the dropped values the error lies on, for validation to judge, up to all of the data as it was. It keeps a value only where the data still matches the `anyOf`/`oneOf` option each field shows, since the form doesn't submit data of an option it doesn't show: an error only such data would avoid is reported.
+Omitting extra data never adds an error the form would report. Where dropping a value would, such as an extra key that keeps the data from matching a second `oneOf` option, or a required value a `then` rejects, the form keeps the dropped values the error lies on, for validation to judge, up to all of the data as it was. It keeps no value that would make the data match an `anyOf`/`oneOf` option a field doesn't show and the omitted data didn't match, since the form doesn't submit data of an option it doesn't show: an error only such data would avoid is reported.
+
+The errors compared are the ones the form reports: none under `noValidate`, so the omit drops what it otherwise would, and those `transformErrors` leaves. `customValidate` isn't run on the data the omit tries, so an error only it reports can still be added. A validator that reports duplicate errors under one `anyOf`/`oneOf` option once, by their message, as `@rjsf/validator-ajv8` and `@rjsf/validator-ata` do unless `suppressDuplicateFiltering` is `'all'`, hides an error the omit adds on one field behind the same error on another, so the omit can't tell it was added.
+
+Checking costs a validation of the whole form for the omitted data and for the data as it was, and one more for each round of values put back, all paid only when the omit drops something and the omitted data has an error. With `liveOmit: 'onChange'` that is each edit while the form has an error, linear in the size of the data.
 
 ## onBlur
 
