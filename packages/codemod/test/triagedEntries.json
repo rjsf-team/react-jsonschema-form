@@ -8,6 +8,7 @@
   "all-of-one-value-options-keep-the-data",
   "all-of-unevaluated-properties-closes-other-keys",
   "alt-date-parts-named-by-field-label",
+  "alt-date-parts-render-in-a-row",
   "alt-date-range-is-a-readonly-tuple",
   "alt-date-unset-part-is-undefined",
   "alt-date-widgets-read-only-string-dates",

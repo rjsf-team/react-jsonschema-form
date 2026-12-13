@@ -562,6 +562,42 @@ describe('css-classes', () => {
     ]);
   });
 
+  describe('the list classes v6 gave the date parts', () => {
+    const CORE = 'core-marker-classes-carry-rjsf-prefix';
+    const ALT_DATE = 'alt-date-parts-render-in-a-row';
+    const source = '.list-inline .a {}\n.list-inline-item, .list-inline-group {}\n[class*="list-inline"] {}\n';
+
+    it.each([
+      ['core', [CORE]],
+      ['shadcn', [CORE]],
+      ['mui', [ALT_DATE]],
+      ['fluentui-rc', [ALT_DATE]],
+      // Either entry may apply where the theme isn't known
+      [null, [CORE, ALT_DATE]],
+    ])('are reported as possible under %s', (theme, slugs) => {
+      const { output, entries } = run(source, theme);
+      expect(output).toBe(source);
+      expect(entries.map(({ line, slug, status }) => `${line} ${status} ${slug}`)).toEqual(
+        [1, 2, 3].flatMap((line) => slugs.map((slug) => `${line} possible ${slug}`)),
+      );
+    });
+
+    it.each(['react-bootstrap', 'bootstrap3', 'antd'])('are left alone under %s', (theme) => {
+      expect(run(source, theme).entries).toEqual([]);
+    });
+  });
+
+  it('reports a list class under :global in a CSS module beside the module’s own flag, and not as a class to prefix', () => {
+    const list = ':global(.list-inline) {}\n';
+    const slugs = (source: string) =>
+      run(source, 'mui', 'Form.module.css').entries.map(({ line, slug, status }) => `${line} ${status} ${slug}`);
+    expect(slugs(list)).toEqual(['1 possible alt-date-parts-render-in-a-row']);
+    expect(slugs(`:global(.btn-now) {}\n:global(.btn-clear) {}\n${list}.list-inline {}\n`)).toEqual([
+      '1 flagged core-marker-classes-carry-rjsf-prefix',
+      '3 possible alt-date-parts-render-in-a-row',
+    ]);
+  });
+
   it('flags a CSS module once, and only where a class or element it looks for is under :global', () => {
     const flaggedIn = (source: string, theme?: string) => statuses(run(source, theme, 'Form.module.scss'));
     expect(flaggedIn(':global(body) { margin: 0; }\n.errors :global(.ant-btn) {}\n')).toEqual([]);

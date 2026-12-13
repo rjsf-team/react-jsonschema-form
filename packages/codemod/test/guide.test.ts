@@ -130,7 +130,7 @@ describe('the upgrade guide’s diff blocks', () => {
   it.each([
     ['flag', FLAG_SLUGS],
     [packageJson.name, packageJson.slugs],
-    [cssClasses.name, cssClasses.guideFixtures],
+    [cssClasses.name, cssClasses.slugs],
   ])('has %s report exactly the entries keyed to it', (transform, slugs) => {
     expect(new Set(slugs)).toEqual(
       new Set([...CODEMOD].filter(([, name]) => name === transform).map(([slug]) => slug)),

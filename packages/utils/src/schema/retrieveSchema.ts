@@ -47,7 +47,7 @@ import type {
   ValidatorType,
 } from '../types.ts';
 import { builtSources, firstMatchingOption } from './getFirstMatchingOption.ts';
-import { markHandedOut, isHandedOut } from './graph/handedOut.ts';
+import { markHandedOut, isHandedOut, viewPlans } from './graph/handedOut.ts';
 import KeyedMemo from './graph/keyedMemo.ts';
 import buildPlan, {
   cachedPolicy,
@@ -275,9 +275,6 @@ const KEPT_VIEWS = 8;
  * property is built for data it can't be kept for is not kept either.
  */
 const views = new KeyedMemo<readonly MemoizedView[]>();
-
-/** The plan each view `buildView()` built was merged from, which says what it merged, see `planOfView()` */
-const viewPlans = new WeakMap<object, MergePlan>();
 
 /** Returns the plan `view`, a schema `retrieveSchema()` handed out, was merged from: the nodes it merged, the options it
  * chose and the conditions it checked for the data it was retrieved for, which a walk of the data reads rather than

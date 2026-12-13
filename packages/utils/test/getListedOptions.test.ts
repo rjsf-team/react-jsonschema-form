@@ -16,6 +16,35 @@ describe('getListedOptions()', () => {
   it('returns undefined for a schema offering no constants', () => {
     expect(listing({ type: 'string', if: { const: 'a' }, then: { minLength: 1 } })).toBeUndefined();
   });
+  it('lists the options of each branch for a schema with a not of its own, retrieved for one value', () => {
+    const written: RJSFSchema = { ...whenB({ enum: ['b'] }), else: { enum: ['a', 'c'] }, not: { const: 'c' } };
+    const schemaUtils = createSchemaUtils({ validator: miniValidator() }, written);
+    const retrieved = schemaUtils.retrieveSchema(written, 'a');
+    const base = schemaUtils.retrieveSchema(retrieved);
+    expect(getListedOptions(retrieved, base, {}, schemaUtils)?.map(({ listed }) => listed)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+  it('lists no option the schema’s own not names where a customMergeAllOf keeps only a branch’s not', () => {
+    const written: RJSFSchema = {
+      not: { const: 'c' },
+      ...whenB({ not: { const: 'a' } }),
+      else: { not: { const: 'b' } },
+    };
+    const { if: condition, then, else: otherwise, ...own } = written;
+    const schema: RJSFSchema = { ...own, allOf: [{ if: condition, then, else: otherwise }] };
+    const customMergeAllOf = ({ allOf = [], ...rest }: RJSFSchema) =>
+      allOf.reduce<RJSFSchema>((merged, each) => ({ ...merged, ...(each as RJSFSchema) }), rest);
+    const schemaUtils = createSchemaUtils({ validator: miniValidator(), customMergeAllOf }, schema);
+    const listed = getListedOptions(schema, schemaUtils.retrieveSchema(schema), {}, schemaUtils);
+    expect(listed?.map(({ option, listed: isListed }) => [option.value, isListed])).toEqual([
+      ['a', true],
+      ['b', true],
+      ['c', false],
+    ]);
+  });
   it('lists every option a branch rules out by no keyword it reads', () => {
     expect(listing(whenB({ minLength: 5 }))).toEqual([
       ['a', true],

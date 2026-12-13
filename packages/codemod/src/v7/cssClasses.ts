@@ -14,6 +14,7 @@ export const STYLESHEET = new RegExp(`\\.(${Object.keys(PARSERS).join('|')})$`);
 
 const NAME = 'css-classes';
 const SLUG = 'core-marker-classes-carry-rjsf-prefix';
+const ALT_DATE_SLUG = 'alt-date-parts-render-in-a-row';
 const GUIDE = `https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/${SLUG}`;
 /** Core's v6 marker classes that v7 renders with the `rjsf-` prefix and nothing else changed */
 export const RENAMED = [
@@ -122,16 +123,19 @@ export const V6_THEME_CLASSES: Record<string, readonly string[]> = {
   'semantic-ui': [...V6_INHERITED, 'array-item-list'],
   shadcn: V6_INHERITED,
 };
+/** Bootstrap's classes v6 core gave the list of an `alt-date` widget's parts and each of its items */
+const DATE_LIST = /(?<![-\\])\.list-inline(?:-item)?(?![\w\\\u0080-\uFFFF-])/g;
 /**
- * `keptBy` is the themes that still render the flagged markup, where the selector stays right, and `onlyCore` marks what
- * every theme renders in its own way
+ * `keptBy` is the themes that still render the flagged markup, where the selector stays right, and `changedBy` the only
+ * ones whose markup changed, where that isn't every other theme. `slug` is the guide entry, where it isn't `SLUG`
  */
 const FLAGS: {
   pattern: RegExp;
   status: ReportEntry['status'];
   note: string;
   keptBy: readonly string[];
-  onlyCore?: boolean;
+  changedBy?: readonly string[];
+  slug?: string;
 }[] = [
   {
     // v6 core rendered Bootstrap 4's `has-danger` beside `has-error`
@@ -157,8 +161,23 @@ const FLAGS: {
     pattern: /(?<=^|[\s,>+~(])legend(?![\w-])/g,
     status: 'possible',
     keptBy: [],
-    onlyCore: true,
+    changedBy: ['core'],
     note: 'where this `legend` heads a layout grid, v7 core renders a `<div class="rjsf-title">`; aim the selector at `.rjsf-title`',
+  },
+  {
+    pattern: DATE_LIST,
+    status: 'possible',
+    keptBy: [],
+    changedBy: ['core', 'shadcn'],
+    note: 'v6 listed the date parts of the `alt-date` widgets under Bootstrap’s class, where v7’s `@rjsf/core` and `@rjsf/shadcn` render `.rjsf-alt-date-list`; aim a rule for them at that or its `li`, and keep one for the app’s own lists',
+  },
+  {
+    pattern: DATE_LIST,
+    status: 'possible',
+    keptBy: [],
+    changedBy: ['mui', 'fluentui-rc'],
+    slug: ALT_DATE_SLUG,
+    note: 'v6 listed the date parts of the `alt-date` widgets under Bootstrap’s class, where v7’s `@rjsf/mui` and `@rjsf/fluentui-rc` render no list; aim a rule for them at the field’s id, and keep one for the app’s own lists',
   },
 ];
 
@@ -494,9 +513,9 @@ function run(
   const isModule = MODULE.test(file);
   const root = parser(source, { from: file });
   /** Reports at `index` in the node's text, which for a rule's selector is where the rule starts */
-  const report = (status: ReportEntry['status'], node: Node, index: number, note?: string) =>
+  const report = (status: ReportEntry['status'], node: Node, index: number, note?: string, slug = SLUG) =>
     entries.push({
-      slug: SLUG,
+      slug,
       transform: NAME,
       status,
       file,
@@ -508,7 +527,7 @@ function run(
   const isAppsOwn = (name: string) =>
     Boolean(theme && theme in V6_THEME_CLASSES && !V6_THEME_CLASSES[theme].includes(name));
   const flags = FLAGS.filter(
-    ({ keptBy, onlyCore }) => !theme || !(keptBy.includes(theme) || (onlyCore && theme !== 'core')),
+    ({ keptBy, changedBy }) => !theme || !(keptBy.includes(theme) || (changedBy && !changedBy.includes(theme))),
   );
   /**
    * The classes a nested selector such as `&-list` builds or may append to, kept wherever they are named, since renaming
@@ -536,7 +555,7 @@ function run(
   };
   /** Reports each flag in text, whose index in `node` `at` gives */
   const reportFlags = (text: string, node: Node, at: (index: number) => number, from = flags) => {
-    for (const { pattern, status, note, keptBy } of from) {
+    for (const { pattern, status, note, keptBy, slug } of from) {
       const isUnknown = keptBy.length > 0 && theme === null;
       for (const { index } of text.matchAll(pattern)) {
         report(
@@ -544,6 +563,7 @@ function run(
           node,
           at(index),
           isUnknown ? `${note}, unless ${keptBy.map((owner) => `\`@rjsf/${owner}\``).join(' or ')} renders it` : note,
+          slug,
         );
       }
     }
@@ -594,13 +614,12 @@ function run(
       const unmatched = /[*$]/.test(groups?.operator ?? '') ? names.slice(1) : names;
       const reportNames = (list: string[], from: typeof flags) =>
         reportFlags(list.map((name) => `.${name}`).join(' '), node, () => start + index, from);
-      reportNames(
-        names,
-        flags.filter(({ status }) => status === 'flagged'),
-      );
+      // The date parts' list classes are gone rather than prefixed, so no operator still matches them
+      const isGone = ({ status, pattern }: (typeof flags)[number]) => status === 'flagged' || pattern === DATE_LIST;
+      reportNames(names, flags.filter(isGone));
       reportNames(
         unmatched,
-        flags.filter(({ status }) => status !== 'flagged'),
+        flags.filter((flag) => !isGone(flag)),
       );
       // `^=` and `*=` may stop at the start of a class, as `[class^="field-"]` does
       const isStart = /[\^*]/.test(groups?.operator ?? '');
@@ -646,6 +665,8 @@ function run(
   };
   // A CSS module's classes are its own components', so only those under `:global` can be core's
   if (isModule) {
+    const others: ReportEntry[] = [];
+    let core: ReportEntry[] = [];
     root.walk((node) => {
       let selector = '';
       if (node.type === 'rule') {
@@ -654,19 +675,20 @@ function run(
         selector = node.params;
       }
       rewrite(isUnderGlobal(node) ? selector : globalIn(selector), node, 0, true);
-      if (entries.length === 0) {
-        return undefined;
+      const found = entries.splice(0);
+      others.push(...found.filter(({ slug }) => slug !== SLUG));
+      if (core.length > 0 || !found.some(({ slug }) => slug === SLUG)) {
+        return;
       }
-      entries.length = 0;
       report(
         'flagged',
         node,
         0,
         `a CSS module isn’t rewritten; give core’s marker classes in its \`:global\` selectors the \`rjsf-\` prefix yourself, see ${GUIDE}`,
       );
-      return false;
+      core = entries.splice(0);
     });
-    return { output: source, entries, exportedForms: [] };
+    return { output: source, entries: [...core, ...others].sort((a, b) => a.line - b.line), exportedForms: [] };
   }
   root.walk((node) => {
     // One it builds, as `.field { &-description {} }` builds `.field-description`, is core's class under its v6 name
@@ -756,4 +778,5 @@ function run(
   };
 }
 
-export const cssClasses = { name: NAME, guideFixtures: [SLUG], run };
+/** `slugs` is every entry it reports, where only `SLUG` has a block to be tested against */
+export const cssClasses = { name: NAME, guideFixtures: [SLUG], slugs: [SLUG, ALT_DATE_SLUG], run };

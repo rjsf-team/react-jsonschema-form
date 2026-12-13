@@ -1,3 +1,4 @@
+import { createTheme, ThemeProvider } from '@mui/material/styles';
 import type { RJSFSchema, UiSchema, WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { render, screen } from '@testing-library/react';
@@ -237,5 +238,110 @@ describe('SelectWidget with an htmlInput given through rjsfSlotProps', () => {
     render(<Form schema={schema} uiSchema={uiSchema} validator={validator} />);
 
     expect(screen.getByRole('combobox', { name: 'Pick a color' })).toBeInTheDocument();
+  });
+});
+
+describe('SelectWidget with no label and a placeholder', () => {
+  const single: RJSFSchema = { type: 'string', title: 'A', enum: ['a', 'b'] };
+  const multiple: RJSFSchema = { type: 'array', title: 'A', uniqueItems: true, items: single };
+  const uiSchema: UiSchema = { 'ui:label': false, 'ui:placeholder': 'Pick one' };
+  const combobox = () => screen.getByRole('combobox');
+
+  it.each([
+    ['single', single, undefined, 'a'],
+    ['multiple', multiple, [], ['a']],
+  ])('shows the placeholder of a %s select while it is empty', (_, schema, empty, formData) => {
+    const { rerender } = render(<Form schema={schema} uiSchema={uiSchema} formData={empty} validator={validator} />);
+    expect(combobox()).toHaveTextContent('Pick one');
+
+    rerender(<Form schema={schema} uiSchema={uiSchema} formData={formData} validator={validator} />);
+    expect(combobox()).toHaveTextContent(/^a$/);
+  });
+
+  it('shows the placeholder of a select whose menu has no blank option, as its schema has a default', () => {
+    render(
+      <Form
+        schema={{ type: 'object', properties: { a: { ...single, default: 'a' } } }}
+        uiSchema={{ a: uiSchema }}
+        defaultFormStateBehavior={{ emptyObjectFields: 'skipDefaults' }}
+        validator={validator}
+      />,
+    );
+    expect(combobox()).toHaveTextContent('Pick one');
+  });
+
+  it('shows the placeholder in another color than a picked value', () => {
+    const { rerender } = render(<Form schema={single} uiSchema={uiSchema} validator={validator} />);
+    const placeholderColor = getComputedStyle(screen.getByText('Pick one')).color;
+
+    rerender(<Form schema={single} uiSchema={uiSchema} formData='a' validator={validator} />);
+    expect(getComputedStyle(screen.getByText('a')).color).not.toBe(placeholderColor);
+  });
+
+  it('leaves the placeholder to the menu where a label is drawn, which would sit on top of it', () => {
+    render(<Form schema={single} uiSchema={{ 'ui:placeholder': 'Pick one' }} validator={validator} />);
+    expect(combobox()).not.toHaveTextContent('Pick one');
+  });
+
+  it('shows an option for the empty string rather than the placeholder', () => {
+    const schema: RJSFSchema = { type: 'string', enum: ['', 'b'] };
+    render(
+      <Form
+        schema={schema}
+        uiSchema={{ ...uiSchema, 'ui:enumNames': ['None', 'B'] }}
+        formData=''
+        validator={validator}
+      />,
+    );
+    expect(combobox()).toHaveTextContent('None');
+  });
+
+  it.each([
+    ['calls', 'under displayEmpty', true, 'Theme'],
+    ['shows the placeholder in place of', 'without displayEmpty', undefined, 'Pick one'],
+  ])("%s a theme's renderValue for an empty select %s", (_, __, displayEmpty, text) => {
+    const defaultProps = { displayEmpty, renderValue: () => 'Theme' };
+    render(
+      <ThemeProvider theme={createTheme({ components: { MuiSelect: { defaultProps } } })}>
+        <Form schema={single} uiSchema={uiSchema} validator={validator} />
+      </ThemeProvider>,
+    );
+    expect(combobox()).toHaveTextContent(text);
+  });
+
+  describe.each([
+    ['select', (props: object) => ({ select: props })],
+    ["select's inputProps", (props: object) => ({ select: { inputProps: props } })],
+    ["select's slotProps.input", (props: object) => ({ select: { slotProps: { input: props } } })],
+    ["input's inputProps", (props: object) => ({ input: { inputProps: props } })],
+    ["input's slotProps.input", (props: object) => ({ input: { slotProps: { input: props } } })],
+    ['htmlInput', (props: object) => ({ htmlInput: props })],
+    ['an htmlInput callback', (props: object) => ({ htmlInput: () => props })],
+  ])("with a form author's renderValue in %s", (_, slotPropsOf) => {
+    const renderSelect = (props: object, select?: object, displayEmpty?: boolean) => {
+      const slotProps: { select?: object; input?: object; htmlInput?: object } = slotPropsOf(props);
+      const mui = { rjsfSlotProps: { ...slotProps, ...(select && { select: { ...slotProps.select, ...select } }) } };
+      render(
+        <ThemeProvider theme={createTheme({ components: { MuiSelect: { defaultProps: { displayEmpty } } } })}>
+          <Form schema={single} uiSchema={{ ...uiSchema, 'ui:options': { mui } }} validator={validator} />
+        </ThemeProvider>,
+      );
+    };
+
+    it('calls it only for a value, as before', () => {
+      const renderValue = vi.fn(() => 'Mine');
+      renderSelect({ renderValue });
+      expect(renderValue).not.toHaveBeenCalled();
+    });
+
+    it("calls it for an empty select under the author's own displayEmpty", () => {
+      renderSelect({ renderValue: () => 'Mine' }, { displayEmpty: true });
+      expect(combobox()).toHaveTextContent('Mine');
+    });
+
+    it("calls it for an empty select under a theme's displayEmpty", () => {
+      renderSelect({ renderValue: () => 'Mine' }, undefined, true);
+      expect(combobox()).toHaveTextContent('Mine');
+    });
   });
 });
