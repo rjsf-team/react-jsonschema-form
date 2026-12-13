@@ -139,7 +139,6 @@ import {
   optionMatchKey,
   OPTION_KEYWORDS,
   optionNode as offeredOption,
-  planOfView,
   resolveMergedOwnRef,
   retrieveField,
   retrieveFieldFor,
@@ -841,10 +840,10 @@ interface FoldProps<T, S extends StrictRJSFSchema, F extends FormContextType> ex
    * whichever option the form shows. Outside one, the field's own `const` wins
    */
   constOverOption?: boolean;
-  /** The option lists the plan of the field, a schema `retrieveSchema()` handed out or a copy of one, met, whose options
-   * merged beside `dependencies` its schema no longer offers, see `constOverOption`
+  /** Provenance of the schema `fieldFillOf()` is filling, carrying any options retrieval merged beside `dependencies`
+   * that its schema or a copy of it no longer offers, see `constOverOption`
    */
-  mergedChoices?: readonly OptionChoice[];
+  mergedOptionsOf?: Provenance<S>;
   /** Called where the field may take an object `const` `leavesOutObjectConst` would leave out, so a fold that never
    * calls it computes what one leaving it out would. A child's own fold doesn't call it
    */
@@ -2210,7 +2209,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const childrenYield =
     yieldsToParentConst ||
     (givenConst !== undefined &&
-      (mergesBesideDependencies(props.mergedChoices ?? [], givenConst) ||
+      (hasMergedDependencyOption(props.mergedOptionsOf, givenConst) ||
         mergesBesideDependencies(view.choices, givenConst)));
   // A tuple built from its items' own defaults hands them only what it inherited, as it folded them with, so what they
   // compute for themselves isn't read as a default an ancestor gave them
@@ -4438,12 +4437,9 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
     read = { ...schema };
   }
   const parentDefaults = fill.inheritedDefault;
-  // The fold sees no option its copy merged beside `dependencies`, so it reads that off the plan the schema came from
+  // The fold sees no option a retrieved schema or its copy merged beside `dependencies`, so it reads what retrieval
+  // recorded on the provenance it keeps
   const stamped = readProvenance<S>(schema, parseSchemaGraph<S>(rootSchema));
-  const plan =
-    planOfView(schema) ??
-    (stamped &&
-      retrieveFieldFor<S, F>(context, parseSchemaGraph<S>(stamped.graph.rawRoot), stamped, undefined, undefined).plan);
   const { value } = foldIfAdded(
     // Shared as `getDefaultFormState()` shares them, since only they tell an optional object nothing adds, see
     // `NullFills.isAbsent`
@@ -4459,7 +4455,7 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
         // An option handed a `const` is shown under it, so it folds as `foldOption()` folds one there
         constOverOption:
           fill.inheritedConstWins === true || (fill.inheritedConst !== undefined && standsForOption<S>(stamped)),
-        mergedChoices: plan?.choices,
+        mergedOptionsOf: stamped,
         required: fill.isRequired,
         nullFills,
         onNullFill: () => {
@@ -4935,6 +4931,22 @@ function fieldOfView<S extends StrictRJSFSchema>(view: DefaultsView<S>): Provena
 function standsForOption<S extends StrictRJSFSchema>(field: Provenance<S> | undefined): boolean {
   for (let copied = field; copied; copied = copiedFieldOf<S>(copied)) {
     if (copied.optionOf !== undefined) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Whether retrieval recorded an option merged beside `dependencies` on `field` or a field it was copied from, either
+ * beside `dependencies` itself or in an entry whose key `givenConst` names
+ */
+function hasMergedDependencyOption<S extends StrictRJSFSchema>(
+  field: Provenance<S> | undefined,
+  givenConst: unknown,
+): boolean {
+  for (let copied = field; copied; copied = copiedFieldOf<S>(copied)) {
+    const merged = copied.mergedDependencyOptions;
+    if (merged === true || merged?.some((entry) => getByPath(givenConst, entry) !== undefined)) {
       return true;
     }
   }

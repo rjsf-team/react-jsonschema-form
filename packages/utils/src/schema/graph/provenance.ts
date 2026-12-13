@@ -38,6 +38,11 @@ interface ProvenanceFields {
   readonly stubsOwnExtraKeys?: boolean;
   /** For an extra key its parent stubs, which each view of it is flagged as and typed as the stub is */
   readonly extraKey?: boolean;
+  /** Option lists merged beside `dependencies` into the view this provenance stamps: `true` where a list beside
+   * `dependencies` itself merged an option, or the sorted `dependencies` entry keys whose option lists merged one, so a
+   * copy of the view keeps what retrieval merged for its data without re-planning with no data
+   */
+  readonly mergedDependencyOptions?: true | readonly string[];
 }
 
 /** A copy's provenance: the field it is the schema of, by the graph it was planned in and the seeds and chain the
@@ -140,6 +145,7 @@ function intern<S extends StrictRJSFSchema>(
     JSON.stringify(fields.declared),
     fields.stubsOwnExtraKeys,
     fields.extraKey,
+    JSON.stringify(fields.mergedDependencyOptions),
   ].join('|');
   const interned = table.provenances.get(key);
   if (isProvenanceOf(interned, graph)) {
@@ -157,6 +163,9 @@ function intern<S extends StrictRJSFSchema>(
     declared: fields.declared,
     stubsOwnExtraKeys: fields.stubsOwnExtraKeys,
     extraKey: fields.extraKey,
+    mergedDependencyOptions: Array.isArray(fields.mergedDependencyOptions)
+      ? Object.freeze([...fields.mergedDependencyOptions])
+      : fields.mergedDependencyOptions,
   };
   // A printed schema shows its stamp through this rather than the whole graph the stamp points into, as the diff of a
   // failed comparison prints it
@@ -260,6 +269,28 @@ export function copiedFieldOf<S extends StrictRJSFSchema = RJSFSchema>(
  */
 export function extraKeyProvenance<S extends StrictRJSFSchema = RJSFSchema>(provenance: Provenance<S>): Provenance<S> {
   return intern(provenance.graph, { ...provenance, extraKey: true }, provenance.parent);
+}
+
+/** Returns `provenance` carrying `mergedDependencyOptions` for a handed-out view, or stripped back to its base field
+ * provenance when `mergedDependencyOptions` is `undefined`, preserving any `copiedFieldOf()` link
+ *
+ * @param provenance - The field's provenance
+ * @param mergedDependencyOptions - What the view's plan merged beside `dependencies`, or `undefined` to strip it
+ * @returns - The interned provenance
+ */
+export function viewProvenance<S extends StrictRJSFSchema = RJSFSchema>(
+  provenance: Provenance<S>,
+  mergedDependencyOptions: true | readonly string[] | undefined,
+): Provenance<S> {
+  if (mergedDependencyOptions === undefined && provenance.mergedDependencyOptions === undefined) {
+    return provenance;
+  }
+  const stamped = intern(provenance.graph, { ...provenance, mergedDependencyOptions }, provenance.parent);
+  const copied = copiedFieldOf<S>(provenance);
+  if (copied !== undefined) {
+    copiedFields.set(stamped, copied);
+  }
+  return stamped;
 }
 
 /** Returns the provenance `schema` was stamped with, whatever graph it was planned in

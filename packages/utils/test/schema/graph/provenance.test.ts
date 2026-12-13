@@ -4,10 +4,13 @@ import replaceEqualDeep from '../../../src/replaceEqualDeep.ts';
 import parseSchemaGraph from '../../../src/schema/graph/parseSchemaGraph.ts';
 import {
   childProvenance,
+  copiedFieldOf,
+  copyProvenance,
   extendChain,
   readProvenance,
   rootProvenance,
   stamp,
+  viewProvenance,
 } from '../../../src/schema/graph/provenance.ts';
 import { retrieveSchema } from '../../../src/schema/index.ts';
 import { retrievedRootOf } from '../../../src/schema/retrieveSchema.ts';
@@ -121,6 +124,23 @@ describe('provenance', () => {
     const previous = { child: stamp({ type: 'string' }, rootProvenance(graph, seeds)) };
     const next = { child: stamp({ type: 'string' }, rootProvenance(graph, [{ node: graph.root, refPath: [] }])) };
     expect(replaceEqualDeep(previous, next)).toBe(previous);
+  });
+  it('interns viewProvenance() by mergedDependencyOptions, strips back to its field, and keeps copiedFieldOf()', () => {
+    const base = rootProvenance(graph, seeds);
+    expect(viewProvenance(base, undefined)).toBe(base);
+    const beside = viewProvenance(base, true);
+    const entries = viewProvenance(base, ['d']);
+    expect(beside).not.toBe(base);
+    expect(entries).not.toBe(base);
+    expect(entries).not.toBe(beside);
+    expect(viewProvenance(base, ['d'])).toBe(entries);
+    expect(Object.isFrozen(entries.mergedDependencyOptions)).toBe(true);
+    expect(viewProvenance(entries, undefined)).toBe(base);
+
+    const copy = copyProvenance(base, { seeds }, graph);
+    const stampedCopy = viewProvenance(copy, ['d']);
+    expect(copiedFieldOf(stampedCopy)).toBe(base);
+    expect(viewProvenance(stampedCopy, undefined)).toBe(copy);
   });
 });
 

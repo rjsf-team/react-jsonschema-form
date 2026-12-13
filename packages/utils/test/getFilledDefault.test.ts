@@ -683,6 +683,51 @@ describe('getFilledDefault() reads what the fill writes', () => {
     ).toBe('a');
   });
 
+  it("reads an option's own const through a copy of a field whose option a draft-07 dependencies entry merges for its data (#6155)", () => {
+    const schemaWithConst = (pConst: Record<string, string>): RJSFSchema => ({
+      type: 'object',
+      properties: {
+        p: {
+          type: 'object',
+          const: pConst,
+          properties: { d: { type: 'string' } },
+          dependencies: {
+            d: {
+              anyOf: [
+                { properties: { k: { type: 'string', const: 'b', if: { minLength: 1 }, then: {} } } },
+                { properties: { r: { default: 'R' } } },
+              ],
+            },
+          },
+        },
+      },
+    });
+    const data = { p: { d: 'x' } };
+    const readThrough = (root: RJSFSchema, schema: RJSFSchema) => {
+      const pFill = childFillOf(descendantWins, root, root, {}, 'p');
+      const k = retrieveSchema(descendantWins, schema.properties!.k as RJSFSchema, root);
+      return getFilledDefault(descendantWins, k, root, childFillOf(descendantWins, schema, root, pFill, 'k'));
+    };
+
+    const namedRoot = schemaWithConst({ k: 'a', d: 'x' });
+    const namedP = retrieveSchema(descendantWins, namedRoot.properties!.p as RJSFSchema, namedRoot, data.p);
+    const namedCopy = { ...namedP, title: 'P' };
+    const retrievedNamedCopy = retrieveSchema(descendantWins, namedCopy, namedRoot);
+    expect(getDefaultFormState(descendantWins, { schema: namedRoot, rootSchema: namedRoot, formData: data })).toEqual({
+      p: { d: 'x', k: 'a' },
+    });
+    expect(readThrough(namedRoot, namedP)).toBe('a');
+    expect(retrieveSchema(descendantWins, namedP, namedRoot, data.p)).toBe(namedP);
+    expect(readThrough(namedRoot, namedCopy)).toBe('a');
+    expect(readThrough(namedRoot, retrievedNamedCopy)).toBe('a');
+    expect(readThrough(namedRoot, { ...retrievedNamedCopy, description: 'P' })).toBe('a');
+
+    const unnamedRoot = schemaWithConst({ k: 'a' });
+    const unnamedP = retrieveSchema(descendantWins, unnamedRoot.properties!.p as RJSFSchema, unnamedRoot, data.p);
+    expect(readThrough(unnamedRoot, unnamedP)).toBe('b');
+    expect(readThrough(unnamedRoot, { ...unnamedP, title: 'P' })).toBe('b');
+  });
+
   it("reads an option's own const that an ancestor's object const wins over through the option merged into its field", () => {
     const root: RJSFSchema = {
       type: 'object',

@@ -62,7 +62,15 @@ import buildPlan, {
   tupleSeeds,
   withoutKeys,
 } from './graph/mergePlan.ts';
-import type { MergePlan, OptionRequest, PlanInput, PlanPolicy, Seed, Seeding } from './graph/mergePlan.ts';
+import type {
+  MergePlan,
+  OptionChoice,
+  OptionRequest,
+  PlanInput,
+  PlanPolicy,
+  Seed,
+  Seeding,
+} from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { AdoptedSchema, NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
@@ -75,6 +83,7 @@ import {
   readProvenance,
   rootProvenance,
   stamp,
+  viewProvenance,
 } from './graph/provenance.ts';
 import type { GuardChain, Provenance } from './graph/provenance.ts';
 import { childField, collapses, restartSeeds } from './graph/recursionRule.ts';
@@ -217,6 +226,23 @@ export function isLeafSchema(schema: object): boolean {
 
 /** The keywords offering a field `anyOf`/`oneOf` options */
 export const OPTION_KEYWORDS: readonly ('anyOf' | 'oneOf')[] = [ANY_OF_KEY, ONE_OF_KEY];
+
+/** Summarizes the option lists `choices` merged beside `dependencies` for `Provenance.mergedDependencyOptions`: `true`
+ * when a list beside `dependencies` itself merged an option, else the sorted entry keys whose lists merged one
+ */
+function mergedDependencyOptionsOf(choices: readonly OptionChoice[]): true | readonly string[] | undefined {
+  let entries: Set<string> | undefined;
+  for (const { dependencies, entry, selected } of choices) {
+    if (dependencies && selected !== undefined) {
+      if (entry === undefined) {
+        return true;
+      }
+      entries ??= new Set();
+      entries.add(entry);
+    }
+  }
+  return entries === undefined ? undefined : [...entries].sort();
+}
 
 function handOut<S extends StrictRJSFSchema>(schema: S, provenance: Provenance<S>): S {
   const stamped = stamp(schema, provenance);
@@ -381,7 +407,7 @@ export function fieldOf<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, schem
     return rootProvenance(adopted.graph, [{ node: adopted.node, refPath: [] }]);
   }
   if (isHandedOut(schema)) {
-    return stamped;
+    return viewProvenance(stamped, undefined);
   }
   const adopted = stamped.graph.adoptCopy(schema, stamped, stamped.seeds[0].node);
   const { chain, declared } = stamped;
@@ -963,7 +989,10 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   if (field.optionOf !== undefined && seedNode.kind === 'schema' && addsNothing(plan, field, field.optionOf.set)) {
     // An option such as a `$ref` back to the schema offering it: merged in, it would render that schema again inside
     // itself, without end. It holds for any data its plan reads alike, as a view built in full does
-    const asWritten = handOut(withoutKeys(seedNode.raw, REF_KEY), field);
+    const asWritten = handOut(
+      withoutKeys(seedNode.raw, REF_KEY),
+      viewProvenance(field, mergedDependencyOptionsOf(plan.choices)),
+    );
     viewPlans.set(asWritten, plan);
     views.set(viewKey, [{ view: asWritten, plan, holds }, ...kept.slice(0, KEPT_VIEWS - 1)]);
     onBuilt?.(holds, true);
@@ -1207,7 +1236,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   if (field.extraKey) {
     Reflect.set(keyView, ADDITIONAL_PROPERTY_FLAG, true);
   }
-  const view = handOut(keyView, field);
+  const view = handOut(keyView, viewProvenance(field, mergedDependencyOptionsOf(plan.choices)));
   viewPlans.set(view, plan);
   const resolvedOptions = resolveOptions && OPTION_KEYWORDS.some((keyword) => Array.isArray(merged[keyword]));
   // A view whose options or extra keys were resolved for the data, or typed by it, holds for that data alone
