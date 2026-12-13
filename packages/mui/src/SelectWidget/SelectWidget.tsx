@@ -208,6 +208,8 @@ export default function SelectWidget<
         id={id}
         name={htmlName || id}
         label={ownLabel}
+        // `undefined` rather than `false`, which would override a theme's own default
+        hiddenLabel={!textFieldLabel || undefined}
         required={templateMarksRequired<T, S, F>(props)}
         autoFocus={autofocus}
         autoComplete={autocomplete}

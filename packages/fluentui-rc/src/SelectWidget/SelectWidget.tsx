@@ -119,6 +119,7 @@ function SelectWidget<
         multiselect={multiple}
         className={mergeClasses('form-control', classes.dropdown, className)}
         value={dropdownValue}
+        placeholder={placeholder}
         disabled={disabled || readonly}
         autoFocus={autofocus}
         onBlur={handleBlur}

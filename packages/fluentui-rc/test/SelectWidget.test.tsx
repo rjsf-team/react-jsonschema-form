@@ -203,6 +203,15 @@ describe('SelectWidget', () => {
     expect(dropdown).toHaveAttribute('aria-required', 'true');
   });
 
+  test('shows its placeholder while nothing is selected', () => {
+    const props = makeWidgetMockProps({ placeholder: 'Pick one', options: { enumOptions } });
+    const { rerender } = render(<SelectWidget {...props} />);
+    expect(screen.getByRole('combobox')).toHaveTextContent('Pick one');
+
+    rerender(<SelectWidget {...props} value='foo' />);
+    expect(screen.getByRole('combobox')).toHaveTextContent('Foo');
+  });
+
   test('names a select with an empty label by its placeholder before the translated prompt', async () => {
     render(<SelectWidget {...makeWidgetMockProps({ label: '', placeholder: 'Pick one', options: { enumOptions } })} />);
 

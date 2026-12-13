@@ -14,6 +14,7 @@ codemod: css-classes
 - Selectors in your CSS or tests for `has-error`, `has-danger`, `field-description`, `error-detail`, `errors`, `required`, `unsupported-field`, `field-radio-group`, `checkboxes`, `file-info`, `range-view`, `btn-now`, `btn-clear`, `btn-add`, `array-item-list`, `array-item-toolbox`, `field-range-wrapper`, `file-download`, `file-preview`, `rating-widget`, `glyphicon`, or a `legend` heading a layout grid.
 - Selectors for `checkbox`, `checkbox-inline`, `radio` or `radio-inline` aimed at core's checkboxes and radios. Rules for Bootstrap's or daisyUI's own classes of those names stay.
 - Snapshot tests of forms rendered by `@rjsf/core`, or by a theme's components that fall back to core.
+- Selectors or snapshots that reach the date parts of `@rjsf/mui` or `@rjsf/fluentui-rc` through the `<ul>` and `<li>` around them, or through v6's `list-inline` and `list-inline-item`.
 - CSS giving the `<form>` a `className` to keep `.rjsf` rules off it.
 
 ## Change
@@ -42,7 +43,14 @@ The `<form>` keeps its `rjsf` class beside the `className` prop. A form given a 
 
 `TitleField` renders a `<div class="rjsf-title">` where it heads no `<fieldset>`, as in a layout grid's header. Aim a `legend` selector for that title at `.rjsf-title`.
 
-The other themes fall back to core for a few components, which render the prefixed markers too: `UnsupportedField` in every theme, `FileWidget` and `ColorWidget` in most, and `AltDateWidget` in `@rjsf/daisyui`, `@rjsf/fluentui-rc`, `@rjsf/mui`, `@rjsf/react-bootstrap` and `@rjsf/shadcn`. `@rjsf/react-bootstrap` gives `AltDateWidget` Bootstrap 5 classes through its `classMap`, and `@rjsf/daisyui` and `@rjsf/shadcn` give it their own. Those two themes render most of core's templates through a class map of their own, see [daisyUI](./daisyui-renders-core-components.md) and [shadcn](./shadcn-renders-core-templates.md).
+The other themes fall back to core for a few components, which render the prefixed markers too: `UnsupportedField` in every theme, `FileWidget` and `ColorWidget` in most, and `AltDateWidget` in `@rjsf/daisyui`, `@rjsf/react-bootstrap` and `@rjsf/shadcn`. `@rjsf/react-bootstrap` gives `AltDateWidget` Bootstrap 5 classes through its `classMap`, and `@rjsf/daisyui` and `@rjsf/shadcn` give it their own. Those two themes render most of core's templates through a class map of their own, see [daisyUI](./daisyui-renders-core-components.md) and [shadcn](./shadcn-renders-core-templates.md).
+
+`@rjsf/mui` and `@rjsf/fluentui-rc` render an `AltDateWidget` of their own. Its date parts sit in the `<div role="group">` carrying the field's id, with no `<ul>` or `<li>`, and its buttons are the theme's own, with the `rjsf-btn-now` and `rjsf-btn-clear` classes. Aim a selector for the list at the group:
+
+```diff
+-.list-inline .MuiSelect-select {
++#root_when .MuiSelect-select {
+```
 
 Update snapshots after renaming selectors.
 
