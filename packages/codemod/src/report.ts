@@ -27,7 +27,7 @@ export interface Report {
   transforms: string[];
   themes: ThemeChoice[];
   entries: ReportEntry[];
-  /** The run-time warnings the entries name, and the line that makes them throw; absent where none names one */
+  /** The run-time warnings the entries name, if any, and the line that makes every `migration` one throw; absent where nothing is `flagged` or `possible` */
   runtimeCheck?: { ids: string[]; snippet: string };
   /** Exported components that are a `Form`, which the files importing them need `--form <name>` to have covered */
   formHints: { file: string; name: string }[];

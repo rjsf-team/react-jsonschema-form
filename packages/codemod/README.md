@@ -16,9 +16,10 @@ rjsf-codemod v7 src/ --strict         # exit 1 when a file couldn't be read, par
 ```
 
 Every fix and flag goes into `rjsf-v7-report.json` in the directory it is run from, with its line in the file as it
-was before the run. A `flagged` or `possible` entry whose code sets off a v7 run-time warning names that warning's ID, and the report's
-`runtimeCheck` gives the `setWarningOptions()` line that makes those warnings throw, which the command prints too; add
-it to a test setup file or a development entry point yourself. A directory's `node_modules`,
+was before the run. A `flagged` or `possible` entry names the ID of a v7 run-time warning where the codemod can tell the
+code sets it off; a missing ID doesn't mean no warning fires. When a run leaves any such entry, the report's
+`runtimeCheck` gives the `setWarningOptions()` line that makes v7's migration warnings throw, which the command prints
+too; add it to a test setup file or a development entry point yourself. A directory's `node_modules`,
 dot-directories and symlinked directories are skipped; pass a symlink's target to include it.
 
 ## How it is built

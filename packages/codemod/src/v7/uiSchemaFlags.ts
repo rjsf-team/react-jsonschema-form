@@ -327,9 +327,10 @@ export function flagUiSchema({ j, root, file, forms, theme, report }: TransformC
       propertiesOf(element).some(({ key }) => key === 'flex') ||
       (j.ObjectExpression.check(styleValue) &&
         propertiesOf(styleValue).some(({ key }) => key === 'flex' || key === 'flexBasis' || key === 'width'));
-    const read = j.ObjectProperty.check(span) ? literal(span.value)?.value : undefined;
-    // The run-time warning names only a `span` over 12, the one surely written for antd's 24 columns
-    const over = typeof read === 'number' ? read > 12 : undefined;
+    const read = j.ObjectProperty.check(span) ? literal(span.value) : undefined;
+    // The run-time warning names only a `span` over 12, the one surely written for antd's 24 columns, and its `>` reads
+    // a string as a number too
+    const over = read && Number(read.value) > 12;
     if (ownWidth) {
       under('antd', 'flagged', ANTD_OWN_WIDTH, span, 'a column with a width of its own ignores its `span`', true);
     } else if (over) {

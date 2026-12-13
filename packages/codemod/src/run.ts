@@ -163,8 +163,9 @@ export function run({ paths, only, dry = false, forms, theme, cwd = process.cwd(
     }
   }
   report.themes = themes.choices();
-  const ids = new Set(report.entries.flatMap(({ warning = [] }) => warning));
-  if (ids.size > 0) {
+  // Not only where an entry names a warning: the check also covers code the codemod can't see or trace
+  if (report.entries.some(({ status }) => status !== 'fixed')) {
+    const ids = new Set(report.entries.flatMap(({ warning = [] }) => warning));
     report.runtimeCheck = { ids: [...ids].sort(), snippet: RUNTIME_CHECK };
   }
   return report;

@@ -299,17 +299,19 @@ describe('run()', () => {
         'src/App.tsx',
         "import Form from '@rjsf/antd';\nexport const uiSchema = { 'ui:layoutGrid': { 'ui:row': [" +
           "{ 'ui:col': { span: 8, children: ['a'] } }, { 'ui:col': { span: 24, children: ['b'] } }, " +
-          "{ 'ui:col': { span: width, children: ['c'] } }] } };\n",
+          "{ 'ui:col': { span: width, children: ['c'] } }, { 'ui:col': { span: '8', children: ['d'] } }, " +
+          "{ 'ui:col': { span: '16', children: ['e'] } }] } };\n",
       );
       const { entries } = run({ paths: ['src'], cwd, dry: true, theme: 'antd' });
+      const slug = 'antd-grid-span-counts-twelfths';
+      const unsure = 'a `span` now counts twelfths of a row';
+      const over = `${unsure}, so halve this one written for antd’s 24 columns`;
       expect(entries.map(({ slug, note, warning }) => [slug, note?.split(';')[0], warning])).toEqual([
-        ['antd-grid-span-counts-twelfths', 'a `span` now counts twelfths of a row', undefined],
-        [
-          'antd-grid-span-counts-twelfths',
-          'a `span` now counts twelfths of a row, so halve this one written for antd’s 24 columns',
-          ['antd-span-twelfths'],
-        ],
-        ['antd-grid-span-counts-twelfths', 'a `span` now counts twelfths of a row', ['antd-span-twelfths']],
+        [slug, unsure, undefined],
+        [slug, over, ['antd-span-twelfths']],
+        [slug, unsure, ['antd-span-twelfths']],
+        [slug, unsure, undefined],
+        [slug, over, ['antd-span-twelfths']],
       ]);
     });
 
@@ -382,7 +384,18 @@ describe('run()', () => {
       ]);
     });
 
-    it('is left out where no flag has a warning', () => {
+    it('is given where a flag names no warning, since one may still fire', () => {
+      write(
+        'src/App.tsx',
+        "import Form from '@rjsf/core';\nconst uiSchema = { 'ui:rootFieldId': 'a' };\n" +
+          'export const App = () => <Form uiSchema={uiSchema} />;\n',
+      );
+      const { entries, runtimeCheck } = run({ paths: ['src'], cwd, dry: true });
+      expect(entries.map(({ status, warning }) => [status, warning])).toEqual([['flagged', undefined]]);
+      expect(runtimeCheck).toEqual({ ids: [], snippet: expect.stringContaining('setWarningOptions(') });
+    });
+
+    it('is left out where nothing is left to check', () => {
       write('src/App.tsx', V6);
       expect(run({ paths: ['src'], cwd, dry: true })).not.toHaveProperty('runtimeCheck');
     });
