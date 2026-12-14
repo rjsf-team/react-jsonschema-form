@@ -794,6 +794,18 @@ function getFieldComponent<
   if (componentName === 'NumberField' && picksListedValue && isUnion) {
     componentName = 'StringField';
   }
+  // A boolean's values are the two it can hold, which a select or radios offer wherever the type list names it: its
+  // place in the list picks the control a field with no `ui:widget` renders, and none of the options. A field listing its
+  // own values offers those alone, through the field that renders every other select
+  if (
+    componentName === 'StringField' &&
+    !isSelectField &&
+    !branchesList &&
+    namesSelectOrRadio(widget) &&
+    getUnionTypes<S>(schema)?.includes('boolean')
+  ) {
+    componentName = 'BooleanField';
+  }
   // A schema that allows more than one type, or whose type was guessed from the form data of an `additionalProperties`
   // entry the schema puts no constraint on, has no one field that can render every type it accepts. `FallbackField`
   // renders a selector for choosing which of them to enter, so it takes over whenever that opt-in UI is enabled.

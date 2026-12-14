@@ -1693,6 +1693,47 @@ describe('StringField', () => {
           expect(screen.getAllByRole('radio')).toHaveLength(3);
           expect(screen.getByRole('radio', { name: 'x' })).toBeChecked();
         });
+        describe('for a boolean or a string (#6201)', () => {
+          const orders: ('boolean' | 'string')[][] = [
+            ['boolean', 'string'],
+            ['string', 'boolean'],
+          ];
+          const radioNames = () => screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent);
+          describe.each(orders)('whose types are %s and %s', (...type) => {
+            const listing: RJSFSchema = { type, if: { const: 'a' }, then: lists('a') };
+            it.each([undefined, true, 'a'])('offers Yes, No and the listed value in a select holding %s', (value) => {
+              formOf(listing, value, { 'ui:widget': 'select' });
+              expect(offered()).toEqual(['Yes', 'No', 'a']);
+            });
+            it('keeps Yes and No in its radios once the listed value is picked, and stores each as it is', async () => {
+              const { onChange } = formOf(listing, undefined, { 'ui:widget': 'radio' });
+              expect(radioNames()).toEqual(['Yes', 'No', 'a']);
+              await user.click(screen.getByRole('radio', { name: 'a' }));
+              expectToHaveBeenCalledWithFormData(onChange, { p: 'a' }, 'root_p');
+              expect(radioNames()).toEqual(['Yes', 'No', 'a']);
+              await user.click(screen.getByRole('radio', { name: 'No' }));
+              expectToHaveBeenCalledWithFormData(onChange, { p: false }, 'root_p');
+              expect(screen.getByRole('radio', { name: 'No' })).toBeChecked();
+            });
+            it('offers Yes and No in radios where no branch lists a value', () => {
+              formOf({ type }, undefined, { 'ui:widget': 'radio' });
+              expect(radioNames()).toEqual(['Yes', 'No']);
+            });
+            it('offers the values both branches list, as it does with no ui:widget', () => {
+              const { unmount } = formOf({ type, if: { const: 'a' }, then: lists('a'), else: lists('b', true) });
+              const listed = offered();
+              unmount();
+              formOf({ type, if: { const: 'a' }, then: lists('a'), else: lists('b', true) }, undefined, {
+                'ui:widget': 'select',
+              });
+              expect(offered()).toEqual(listed);
+            });
+          });
+          it('keeps its checkbox while it holds a string one branch lists', () => {
+            formOf({ type: ['boolean', 'string'], if: { const: 'a' }, then: lists('a') }, 'a');
+            expect(screen.getByRole('checkbox')).toBeInTheDocument();
+          });
+        });
         it.each(['select', 'SelectWidget'])(
           'stores the value picked as it is for several types where its uiSchema asks for a %s and one branch lists it',
           async (widget) => {

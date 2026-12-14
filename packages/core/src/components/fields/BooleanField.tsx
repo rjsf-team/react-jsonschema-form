@@ -21,6 +21,7 @@ import type {
 import {
   booleanListsConstantOptions,
   getBooleanFieldWidget,
+  getFieldSchemaInfo,
   getWidgetErrorProps,
   getWidgetLabelProps,
 } from './fieldWidgetUtils.ts';
@@ -115,7 +116,7 @@ function BooleanField<
   const { widgets, globalUiOptions } = registry;
   const uiOptions = getUiOptions<T, S, F>(uiSchema, globalUiOptions);
   const {
-    widget: _widget,
+    widget: uiWidget,
     title: uiTitle,
     // Unlike the other fields, don't use `getDisplayLabel()` since it always returns false for the boolean type
     label: displayLabel = true,
@@ -124,7 +125,7 @@ function BooleanField<
     placeholder,
     ...options
   } = uiOptions;
-  const { Widget } = resolveWidget<T, S, F>(schema, getBooleanFieldWidget<T, S, F>(uiOptions, registry), widgets);
+  const widget = getBooleanFieldWidget<T, S, F>(uiOptions, registry);
   const labelProps = getWidgetLabelProps<T, S, F>(
     presentation,
     uiTitle ?? schemaTitle ?? title ?? name,
@@ -133,6 +134,10 @@ function BooleanField<
   const enumOptions =
     useListedOptions<T, S, F>(props, true, readBooleanOptions<T, S, F>) ??
     readBooleanOptions<T, S, F>(schema, uiSchema, registry);
+  // Read for the schema `SchemaField` picked this field by: a string only the branch the data takes lists makes the
+  // schema a select of strings, which has no checkbox
+  const { fieldSchema } = getFieldSchemaInfo<T, S, F>(schema, uiWidget, registry);
+  const { Widget } = resolveWidget<T, S, F>(fieldSchema, widget, widgets);
   const onWidgetChange = useCallback(
     (value: T | undefined, errorSchema?: ErrorSchema, id?: string) => onChange(value, fieldPath, errorSchema, id),
     [onChange, fieldPath],
