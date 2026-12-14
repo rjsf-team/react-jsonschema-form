@@ -17,7 +17,14 @@ import parseSchemaGraph, { stringKeyword } from './schema/graph/parseSchemaGraph
 import { declaresNoKey } from './schema/graph/validationTargets.ts';
 import { resolveOwnRef } from './schema/retrieveSchema.ts';
 import { DEPENDENT_SCHEMA_KEYWORDS } from './schema/schemaKeywords.ts';
-import { builtFrom, orderedEntries, writtenListOf, writtenOptionIndices, writtenTrace } from './schema/writtenTrace.ts';
+import {
+  builtFrom,
+  entriesByOption,
+  orderedEntries,
+  writtenListOf,
+  writtenOptionIndices,
+  writtenTrace,
+} from './schema/writtenTrace.ts';
 import { MERGED_REFS_KEY } from './schemaMarkers.ts';
 import type { FormContextType, GenericObjectType, Registry, RJSFSchema, StrictRJSFSchema, UiSchema } from './types.ts';
 
@@ -212,30 +219,43 @@ export default function resolveUiSchema<
   const named = (names: readonly string[], local: UiSchema<T, S, F> | undefined) =>
     names.reduce((entry, ref) => resolveNamed<T, S, F>(namedSchema<S>(ref), entry, read), local);
   const lists = entriesOrdered ? {} : orderedLists<T, S, F>(schema, rawLocalUiSchema, refs, read);
-  const isOrdered = Object.keys(lists).length > 0;
-  const local = isOrdered ? ({ ...rawLocalUiSchema, ...lists } as UiSchema<T, S, F>) : rawLocalUiSchema;
+  const ordered = Object.entries(lists);
+  const isOrdered = ordered.length > 0;
+  const local = isOrdered
+    ? ({
+        ...rawLocalUiSchema,
+        ...Object.fromEntries(ordered.map(([keyword, { entries }]) => [keyword, entries])),
+      } as UiSchema<T, S, F>)
+    : rawLocalUiSchema;
   const resolved = named(
     refs.slice(at + 1),
     resolveNamed<T, S, F>(schema, named(refs.slice(0, at), local), read, entriesOrdered || isOrdered),
   ) as UiSchema<T, S, F>;
-  for (const keyword of Object.keys(lists)) {
-    orderedEntries.add(Reflect.get(resolved, keyword) as object);
+  for (const [keyword, { byOption }] of ordered) {
+    const entries = Reflect.get(resolved, keyword) as object;
+    orderedEntries.add(entries);
+    entriesByOption.set(entries, byOption);
   }
   return resolved;
 }
 
+interface OrderedList {
+  readonly entries: readonly unknown[];
+  readonly byOption: ReadonlyMap<unknown, unknown>;
+}
+
 /** Returns the `oneOf` and `anyOf` entries of an option merged from two that each hold a list, where a definition it is
  * named by has entries for its own: in the order of the options `schema` offers, each of which takes the entry of every
- * list it was built from an option of, those of the field's option in `local` and of the first of `refs` winning. Holds
- * none for a list that can't be traced, whose entries are read by position
+ * list it was built from an option of, those of the field's option in `local` and of the first of `refs` winning, with
+ * the entry of each written option alone. Holds none for a list that can't be traced, whose entries are read by position
  */
 function orderedLists<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schema: S,
   local: UiSchema<T, S, F> | undefined,
   refs: readonly string[],
   { rootSchema, uiSchemaDefinitions }: Pick<Registry<T, S, F>, 'rootSchema' | 'uiSchemaDefinitions'>,
-): GenericObjectType {
-  const lists: GenericObjectType = {};
+): Partial<Record<OptionsKeyword, OrderedList>> {
+  const lists: Partial<Record<OptionsKeyword, OrderedList>> = {};
   for (const keyword of [ONE_OF_KEY, ANY_OF_KEY] as const) {
     const options = listedOptions(schema, keyword);
     const given: unknown = isObject(local) ? Reflect.get(local, keyword) : undefined;
@@ -265,10 +285,17 @@ function orderedLists<T, S extends StrictRJSFSchema, F extends FormContextType>(
           written && writtenOptionIndices<S>(options, written, rootSchema)?.map((index) => entries[index]),
       );
       if (ordered.every((entries) => entries !== undefined)) {
-        lists[keyword] = options.map((_, i) => {
-          const held = ordered.map((entries) => entries[i]).filter(isObject);
-          return held.length > 0 ? held.reduceRight((merged, entry) => mergeObjects(merged, entry)) : undefined;
-        });
+        lists[keyword] = {
+          entries: options.map((_, i) => {
+            const held = ordered.map((entries) => entries[i]).filter(isObject);
+            return held.length > 0 ? held.reduceRight((merged, entry) => mergeObjects(merged, entry)) : undefined;
+          }),
+          byOption: new Map(
+            [...sources].flatMap(([written = [], entries]) =>
+              written.map((option, i) => [option, entries[i]] as const),
+            ),
+          ),
+        };
       }
     }
   }

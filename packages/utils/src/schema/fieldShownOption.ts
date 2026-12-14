@@ -24,6 +24,7 @@ import {
   builtFrom,
   declaredOption,
   definitionOf,
+  entriesByOption,
   optionName,
   orderedEntries,
   writtenIndices,
@@ -167,6 +168,7 @@ export function renderedOptionTitles<
   const given: unknown = uiSchema?.[listed.key];
   const entries = Array.isArray(given) ? given : [];
   const ordered = orderedEntries.has(entries);
+  const byOption = entriesByOption.get(entries);
   const stepsOf = listed.options.map((option) =>
     stepsToSources(declaredOption<S>(option, rootSchema)).map(([, path]) => path),
   );
@@ -183,11 +185,13 @@ export function renderedOptionTitles<
     const entry =
       writtenAt === undefined
         ? undefined
-        : // Entries `renderedOptionsUiSchema()` ordered already sit at the option's own position
-          mergeOptionDefinitions<T, S, F>([definitionRef(writtenOption)], [entries[ordered ? position : writtenAt]], {
-            rootSchema,
-            uiSchemaDefinitions,
-          })[0];
+        : // Entries `renderedOptionsUiSchema()` ordered already sit at the option's own position, and those merged from
+          // several lists' hold the titles of the other lists' options too
+          mergeOptionDefinitions<T, S, F>(
+            [definitionRef(writtenOption)],
+            [byOption ? byOption.get(writtenOption) : entries[ordered ? position : writtenAt]] as UiSchema<T, S, F>[],
+            { rootSchema, uiSchemaDefinitions },
+          )[0];
     const isWritten = (source: unknown) => writtenAt !== undefined && source === writtenOption;
     const own = sources.map((source) => optionName(source, rootSchema, isWritten(source) ? entry : undefined));
     const fromUi = sources.map((source) => isWritten(source) && optionName(undefined, rootSchema, entry) !== undefined);

@@ -1,9 +1,11 @@
 import {
   createSchemaUtils,
   definitionRefs,
+  englishStringTranslator,
   mergeOptionDefinitions,
   mergeThemePresentation,
   noop,
+  renderedOptionTitles,
   renderedOptionsUiSchema,
   resolveUiSchema,
   RJSF_REF_KEY,
@@ -704,6 +706,20 @@ describe('resolveUiSchema() - an option merged from options naming a $ref each (
         { 'ui:help': 'r' },
         mine.oneOf[0],
         undefined,
+      ]);
+    });
+
+    it("titles each pair by the entry of the field's own option, not the other's", () => {
+      const rootSchema: RJSFSchema = { $defs: lists, oneOf: [{ $ref: '#/$defs/A' }], if: true, then: list };
+      const context = { validator: getTestValidator({}) };
+      const [option] = retrieveSchema(context, rootSchema, rootSchema).oneOf as RJSFSchema[];
+      const view = retrieveSchema(context, option, rootSchema);
+      const uiSchema = resolveUiSchema(view, undefined, makeRegistry(rootSchema, { '#/$defs/A': A, '#/$defs/X': X }));
+      expect(renderedOptionTitles(uiSchema, view, rootSchema, englishStringTranslator)).toEqual([
+        'Option 1, P',
+        'Option 1, Q',
+        'Option 2, P',
+        'Option 2, Q',
       ]);
     });
 

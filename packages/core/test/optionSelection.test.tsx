@@ -4810,6 +4810,42 @@ describe('option selection as form state', () => {
         ]);
       },
     );
+
+    it('fills the ui:initialValue of the pair the data selects, not of the one before it', () => {
+      const starting = (...keys: string[]): UiSchema => ({
+        oneOf: keys.map((key) => ({ [key]: { 'ui:initialValue': `i${key}` } })),
+      });
+      const p: RJSFSchema = { type: 'object', oneOf: [A], if: true, then: { oneOf: [X] } };
+      const { node } = createFormComponent({
+        schema: { definitions, type: 'object', properties: { p } },
+        uiSchema: { 'ui:definitions': { [A.$ref!]: starting('p', 'q'), [X.$ref!]: starting('r', 't') } },
+        initialFormData: { p: { t: 'x' } },
+      });
+      expect(node.querySelector('#root_p_p')).toHaveValue('ip');
+      expect(node.querySelector('#root_p_t')).toHaveValue('x');
+    });
+
+    it.each(branches)(
+      "labels each pair under %s by the entry of the field's own option, not the other's",
+      (_, branch) => {
+        const entriesOf = (...titles: string[]): UiSchema => ({
+          oneOf: titles.map((title) => ({ 'ui:title': title })),
+        });
+        const p: RJSFSchema = { type: 'object', oneOf: [A], ...branch(X) };
+        const labelsFor = (entries: Record<string, UiSchema>) => {
+          const { node, unmount } = createFormComponent({
+            schema: { definitions, type: 'object', properties: { p } },
+            uiSchema: { 'ui:definitions': entries },
+          });
+          const labels = [...selectOf(node, 'root_p__oneof_select2').options].map(({ text }) => text);
+          unmount();
+          return labels;
+        };
+        const entriesOfX = { [X.$ref!]: entriesOf('R', 'T') };
+        expect(labelsFor(entriesOfX)).toEqual(['r, p', 'r, q', 't, p', 't, q']);
+        expect(labelsFor({ ...entriesOfX, [A.$ref!]: entriesOf('P', 'Q') })).toEqual(['r, P', 'r, Q', 't, P', 't, Q']);
+      },
+    );
   });
 
   it('leaves out of a select each constant the lists of two allOf entries do not share (#6033)', () => {

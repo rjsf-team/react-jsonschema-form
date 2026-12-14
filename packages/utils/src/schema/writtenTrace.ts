@@ -163,6 +163,11 @@ export function seedsWrittenList<S extends StrictRJSFSchema>(
  */
 export const orderedEntries = new WeakSet<object>();
 
+/** For an entry list `resolveUiSchema()` ordered by merging the entries of several lists, the entry of each written
+ * option alone, since the merged one can take its title from an option of another list
+ */
+export const entriesByOption = new WeakMap<object, ReadonlyMap<unknown, unknown>>();
+
 /** The options a field `retrieveSchema()` handed out offers, what each was built from, see `builtFrom()`, and the
  * field's list as written with the index in it of the option each stands for, where they trace to it
  */

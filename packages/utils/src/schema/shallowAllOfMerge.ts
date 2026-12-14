@@ -1323,7 +1323,8 @@ export function forEachMet(
  * upgrade if a `then` relabels those
  */
 function withAnnotationsOf(merged: JSONSchema7Definition, branch: unknown): JSONSchema7Definition {
-  if (typeof merged === 'boolean' || !isObject(branch)) {
+  // A subschema taken whole stays the one the graph parsed, whose place a relative `$ref` in it resolves against
+  if (typeof merged === 'boolean' || !isObject(branch) || merged === branch) {
     return merged;
   }
   const result: Record<string, unknown> = { ...merged };
@@ -1704,7 +1705,9 @@ function withoutHeldBy(schema: object, other: object, named = false): JSONSchema
         return held === undefined || ['examples', 'readOnly', 'writeOnly'].includes(key) ? [[key, value]] : [];
       }
       const inner = !named && ['properties', 'patternProperties'].includes(key);
-      return [[key, isSchemaObject(value) && isSchemaObject(held) ? withoutHeldBy(value, held, inner) : value]];
+      const kept = isSchemaObject(value) && isSchemaObject(held) ? withoutHeldBy(value, held, inner) : value;
+      // One holding nothing to leave out stays the one the graph parsed, as in `withAnnotationsOf()`
+      return [[key, deepEquals(kept, value) ? value : kept]];
     }),
   );
 }

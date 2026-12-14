@@ -2213,6 +2213,30 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         { $ref: '#/definitions/B', properties: { b2: string } },
       ]);
     });
+    it.each([
+      ['then', 'its $id', 'https://example.com/x'],
+      ['then', 'a pointer', '#/definitions/X'],
+      ['allOf', 'its $id', 'https://example.com/x'],
+      ['allOf', 'a pointer', '#/definitions/X'],
+    ] as const)(
+      "resolves the $refs of a %s's definition with an $id of its own, named by %s, inside that definition",
+      (key, _, ref) => {
+        const X: RJSFSchema = {
+          $id: 'https://example.com/x',
+          title: 'X',
+          properties: { a: { $ref: '#/definitions/L' }, x: { $ref: '#/definitions/L' } },
+          definitions: { L: { type: 'string', maxLength: 3 } },
+        };
+        const field: RJSFSchema = { type: 'object', ...under[key](named('A'), [{ $ref: ref }]) };
+        const root: RJSFSchema = { definitions: { ...definitions, X }, properties: { p: field } };
+        const context = { validator: testValidator };
+        const [option] = retrieveSchema(context, field, root).oneOf as RJSFSchema[];
+        const { properties = {} } = retrieveSchema(context, option, root);
+        expect(Object.keys(properties).sort()).toEqual(['a', 'kind', 'x']);
+        expect(retrieveSchema(context, properties.a as RJSFSchema, root)).toMatchObject({ maxLength: 3 });
+        expect(retrieveSchema(context, properties.x as RJSFSchema, root)).toMatchObject({ maxLength: 3 });
+      },
+    );
     it("leaves out a then's pair naming a definition that is false, and keeps the branch's list where each does", () => {
       expect(optionsOf(under.then(named('Never', 'A'), named('X')))).toHaveLength(1);
       expect(optionsOf(under.then(named('A'), named('Never')))).toEqual(named('Never'));
