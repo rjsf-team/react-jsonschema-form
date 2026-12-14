@@ -17,7 +17,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 ## @rjsf/codemod
 
-- Add `@rjsf/codemod`, a command that rewrites v6 code for v7 and reports what it can't rewrite, as `npx @rjsf/codemod@next v7 src/`. It includes an agent skill for the rest of the upgrade, which Claude Code installs as a plugin with `/plugin install rjsf-upgrade --marketplace rjsf-team/react-jsonschema-form` ([#6199](https://github.com/rjsf-team/react-jsonschema-form/pull/6199))
+- Add `@rjsf/codemod`, a command that rewrites v6 code for v7 and reports what it can't rewrite, as `npx @rjsf/codemod@next v7 src/`. It includes an agent skill for the rest of the upgrade, which Claude Code installs as a plugin with `/plugin install rjsf-upgrade --marketplace rjsf-team/react-jsonschema-form` ([#6199](https://github.com/rjsf-team/react-jsonschema-form/pull/6199), [#6202](https://github.com/rjsf-team/react-jsonschema-form/pull/6202))
 
 ## @rjsf/core
 
