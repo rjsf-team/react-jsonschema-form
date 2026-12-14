@@ -12,7 +12,6 @@ import {
   getUiOptions,
   isFormDataAvailable,
   isObject,
-  isSchemaObject,
   isTupleSchema,
   resolveWidget,
   shouldRenderOptionalField,
@@ -58,6 +57,7 @@ import {
   getFieldErrorProps,
   getWidgetErrorProps,
   getWidgetLabelProps,
+  subschemaOf,
   orderedOptionsUiSchema,
   storedValue,
   useKeptOptions,
@@ -248,10 +248,9 @@ function getNewFormDataRow<
   F extends FormContextType = FormContextType,
 >(registry: Registry<T[], S, F>, schema: S, index: number, uiSchema?: UiSchema<T[], S, F>): T {
   const { schemaUtils, globalUiOptions, uiSchemaDefinitions } = registry;
-  // An item no one schema object describes renders with an empty schema, so the new item's default comes from the same
-  // one; `{}` is a valid `S`, whose every keyword is optional, but a generic `S` can't be built from it
+  // The new item's default comes from the schema the row renders with
   const describedItem: unknown = isTupleSchema<S>(schema) ? getItemSchema<S>(schema, index) : schema.items;
-  const itemSchema = isSchemaObject<S>(describedItem) ? describedItem : ({} as S);
+  const itemSchema = subschemaOf<S>(describedItem);
   // Cast this as T[] to work around schema utils being for T/T[] caused by the FieldProps<T[], S, F> call on the class.
   // It is the uiSchema the row renders with, so that its default is computed against the same one
   const itemUiSchema = getStaticItemsUiSchema<T[], S, F>(uiSchema, index, schema);
@@ -1080,7 +1079,7 @@ function NormalArray<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F ext
   const { OptionalDataControlsField } = fields;
   const uiOptions = useMemo(() => getUiOptions<T[], S, F>(uiSchema, globalUiOptions), [uiSchema, globalUiOptions]);
   // Memoize schemaItems to avoid a new `{}` object identity on every render (which would bust retrieveSchema cache)
-  const schemaItems: S = useMemo(() => (isObject(schema.items) ? (schema.items as S) : ({} as S)), [schema.items]);
+  const schemaItems: S = useMemo(() => subschemaOf<S>(schema.items), [schema.items]);
   const itemsSchema: S = useMemo(() => schemaUtils.retrieveSchema(schemaItems), [schemaUtils, schemaItems]);
   const formData = useMemo(() => keyedToPlainFormData<T>(keyedFormData), [keyedFormData]);
   const itemNames = useItemNames<T, S, F>(keyedFormData, registry, schema, uiOptions);
@@ -1239,7 +1238,7 @@ function FixedArray<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
       const itemCast = item as unknown as T[];
       const additional = index >= tupleLength;
       const describedItem = getItemSchema<S>(schema, index);
-      const rawItemSchema = isSchemaObject<S>(describedItem) ? describedItem : ({} as S);
+      const rawItemSchema = subschemaOf<S>(describedItem);
       // A position reads its `prefixItems` or `items` entry, and an item past the tuple its `items` or `additionalItems`
       // uiSchema, mirroring the keyword that describes it
       const itemUiSchema = getItemUiSchemaForItem<T[], S, F>(uiSchema, item, index, formContext, fieldPath, schema);

@@ -9,6 +9,7 @@ import { SIMPLE_ONEOF, SIMPLE_ONEOF_SCHEMAS, withTypelessSelector } from './test
 import {
   createFormComponent,
   createFormRef,
+  elementOf,
   getSelectedOptionValue,
   handleOf,
   setupConsoleWarnSuppression,
@@ -151,6 +152,219 @@ describe('a cell of a layout grid', () => {
     });
 
     expect(fieldProps).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'pick', fieldPath: 'person.pick' }));
+  });
+
+  it.each<[string, RJSFSchema]>([
+    ['false', { allOf: [false] }],
+    ['a $ref to false', { allOf: [{ $ref: '#/$defs/Never' }] }],
+  ])('renders nothing for an untyped property with an allOf entry that is %s (#6085)', (_, gone) => {
+    const { node } = renderGrid(
+      { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['gone', 'note'] }] } },
+      { $defs: { Never: false }, type: 'object', properties: { gone, note: { type: 'string' } } },
+    );
+
+    expect(node).not.toHaveTextContent('Unsupported field schema');
+    expect(node.querySelector('#root_gone')).toBeNull();
+    expect(node.querySelector('#root_note')).not.toBeNull();
+  });
+
+  const grid = (...cells: (string | { name: string; render: typeof Placeholder })[]) => ({
+    'ui:field': 'LayoutGridField',
+    'ui:layoutGrid': { 'ui:row': [{ 'ui:col': cells }] },
+  });
+  function Placeholder() {
+    return <span data-testid='placeholder' />;
+  }
+
+  it.each<[string, RJSFSchema | boolean]>([
+    ['false', false],
+    ['a $ref to false', { $ref: '#/$defs/Never' }],
+    ['an allOf entry that is false', { allOf: [false] }],
+    ['an allOf entry that is a $ref to false', { allOf: [{ $ref: '#/$defs/Never' }] }],
+  ])(
+    'renders nothing for a property with a ui:field or under the fallback UI that allows no value: %s (#6085)',
+    (_, gone) => {
+      const gridSchema: RJSFSchema = {
+        $defs: { Never: false },
+        type: 'object',
+        properties: { gone, note: { type: 'string' } },
+      };
+      createFormComponent({
+        schema: gridSchema,
+        uiSchema: { ...grid('gone', 'note'), gone: { 'ui:field': CustomField } },
+      });
+      expect(screen.queryByTestId('custom-field')).toBeNull();
+      cleanup();
+
+      const { node } = createFormComponent({
+        schema: gridSchema,
+        uiSchema: grid('gone', 'note'),
+        useFallbackUiForUnsupportedType: true,
+      });
+      expect(node.querySelector('#root_gone__internalTypeSelector')).toBeNull();
+      expect(node.querySelector('#root_note')).not.toBeNull();
+    },
+  );
+
+  it.each<[string, RJSFSchema, string, unknown]>([
+    ['a property that is false', { type: 'object', properties: { x: false } }, 'x', {}],
+    [
+      'a property an else makes false',
+      {
+        type: 'object',
+        properties: { m: { type: 'string' } },
+        if: { properties: { m: { const: 'on' } }, required: ['m'] },
+        else: { properties: { x: false } },
+      },
+      'x',
+      {},
+    ],
+    [
+      'an item whose items is false',
+      { type: 'object', properties: { l: { type: 'array', items: false } } },
+      'l.0',
+      { l: ['a'] },
+    ],
+    [
+      'an item past a tuple whose additionalItems has an allOf entry that is false',
+      {
+        type: 'object',
+        properties: { l: { type: 'array', items: [{ type: 'string' }], additionalItems: { allOf: [false] } } },
+      },
+      'l.1',
+      { l: ['a', 'b'] },
+    ],
+  ])('falls back to its render where its field would render nothing: %s (#6085)', (_, schema, name, formData) => {
+    createFormComponent({ schema, uiSchema: grid({ name, render: Placeholder }), formData });
+
+    expect(screen.getByTestId('placeholder')).toBeInTheDocument();
+  });
+
+  it.each<[string, RJSFSchema, unknown, string]>([
+    [
+      'an untyped property whose value its if lets through to a typed then',
+      {
+        type: 'object',
+        properties: { x: { if: { const: 'b' }, then: { type: 'string' }, else: false } },
+      },
+      { x: 'b' },
+      'input#root_x',
+    ],
+    [
+      'a typed object whose else is false',
+      {
+        type: 'object',
+        properties: {
+          x: {
+            type: 'object',
+            properties: { y: { type: 'string' } },
+            if: { required: ['y'] },
+            else: false,
+          },
+        },
+      },
+      { x: {} },
+      'input#root_x_y',
+    ],
+    [
+      'an untyped object whose else is false',
+      {
+        type: 'object',
+        properties: { x: { properties: { y: { type: 'string' } }, if: { required: ['y'] }, else: false } },
+      },
+      { x: {} },
+      'input#root_x_y',
+    ],
+    [
+      'an untyped property whose then gives it a type and an else that is false',
+      {
+        type: 'object',
+        properties: {
+          x: {
+            if: { required: ['kind'] },
+            then: {
+              type: 'object',
+              properties: { kind: { type: 'string' }, y: { type: 'string' } },
+              if: { required: ['y'] },
+              else: false,
+            },
+            else: false,
+          },
+        },
+      },
+      { x: { kind: 'a' } },
+      'input#root_x_y',
+    ],
+    [
+      'an untyped property with oneOf options whose else is false',
+      {
+        type: 'object',
+        properties: {
+          x: {
+            oneOf: [
+              { title: 'A', type: 'object', properties: { y: { type: 'string' } } },
+              { title: 'B', type: 'object', properties: { z: { type: 'string' } } },
+            ],
+            if: { required: ['y'] },
+            else: false,
+          },
+        },
+      },
+      { x: {} },
+      'select#root_x__oneof_select',
+    ],
+    [
+      'an untyped select of constants that is not: {}',
+      { type: 'object', properties: { x: { oneOf: [{ const: 'a' }, { const: 'b' }], not: {} } } },
+      {},
+      'select#root_x',
+    ],
+  ])('renders the field of a cell whose value is valid: %s (#6085)', (_, schema, formData, selector) => {
+    const { node } = createFormComponent({ schema, uiSchema: grid({ name: 'x', render: Placeholder }), formData });
+
+    expect(screen.queryByTestId('placeholder')).toBeNull();
+    expect(node.querySelector(selector)).not.toBeNull();
+  });
+
+  it('keeps the ui:field of an untyped property its value makes valid (#6085)', () => {
+    createFormComponent({
+      schema: { type: 'object', properties: { x: { if: { const: 'b' }, then: { type: 'string' }, else: false } } },
+      uiSchema: { ...grid('x'), x: { 'ui:field': CustomField } },
+      formData: { x: 'b' },
+    });
+
+    expect(screen.getByTestId('custom-field')).toBeInTheDocument();
+  });
+
+  it("keeps the ui:field of a property the grid's object makes false for the property's own value (#6085)", () => {
+    const { node } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { x: { type: 'string' } },
+        if: { properties: { x: { const: 'b' } }, required: ['x'] },
+        then: { properties: { x: false } },
+      },
+      uiSchema: { ...grid('x'), x: { 'ui:field': CustomField } },
+      formData: { x: 'b' },
+    });
+
+    expect(screen.getByTestId('custom-field')).toBeInTheDocument();
+    expect(node).not.toHaveTextContent('Unsupported field schema');
+  });
+  it("falls back to its render where the user's own value makes the property false (#6085)", async () => {
+    const { node } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { x: { type: 'string' } },
+        if: { properties: { x: { const: 'b' } }, required: ['x'] },
+        then: { properties: { x: false } },
+      },
+      uiSchema: grid({ name: 'x', render: Placeholder }),
+    });
+
+    await user.type(elementOf(node, 'input#root_x'), 'b');
+
+    expect(screen.getByTestId('placeholder')).toBeInTheDocument();
   });
 });
 

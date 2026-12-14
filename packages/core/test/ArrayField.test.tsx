@@ -247,6 +247,74 @@ describe('ArrayField', () => {
     });
   });
 
+  describe('an item that allows no value (#6085)', () => {
+    function ItemField({ id }: FieldProps) {
+      return <input id={id} />;
+    }
+    const lists: [string, RJSFSchema, UiSchema][] = [
+      ['whose items is false', { type: 'array', items: false }, { items: { 'ui:field': ItemField } }],
+      [
+        'at a tuple position that is false',
+        { type: 'array', prefixItems: [false], items: false },
+        { prefixItems: [{ 'ui:field': ItemField }] },
+      ],
+    ];
+
+    it.each(lists)('renders nothing for an item with a ui:field %s', (_, schema, uiSchema) => {
+      const { node } = createFormComponent({ schema, uiSchema, formData: ['a'] });
+
+      expect(node.querySelector('#root_0')).toBeNull();
+    });
+
+    it.each(lists)('renders nothing for an item under the fallback UI %s', (_, schema) => {
+      const { node } = createFormComponent({ schema, formData: ['a'], useFallbackUiForUnsupportedType: true });
+
+      expect(node.querySelector('#root_0__internalTypeSelector')).toBeNull();
+      expect(node.querySelector('#root_0')).toBeNull();
+    });
+
+    it('keeps the ui:field of an item whose own value its then rejects', () => {
+      const { node } = createFormComponent({
+        schema: { type: 'array', items: { if: { const: 'b' }, then: false } },
+        uiSchema: { items: { 'ui:field': ItemField } },
+        formData: ['b'],
+      });
+
+      expect(node.querySelector('input#root_0')).not.toBeNull();
+    });
+
+    it('keeps the fallback UI, input included, of an item whose own value its then rejects', () => {
+      const { node } = createFormComponent({
+        schema: { type: 'array', items: { if: { const: 'b' }, then: false } },
+        formData: ['b'],
+        useFallbackUiForUnsupportedType: true,
+      });
+
+      expect(node.querySelector('#root_0__internalTypeSelector')).not.toBeNull();
+      expect(node.querySelector('input#root_0')).toHaveValue('b');
+    });
+
+    it('keeps the option selector of an untyped item with oneOf options whose else is false', () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'array',
+          items: {
+            oneOf: [
+              { title: 'A', type: 'object', properties: { a: { type: 'string' } } },
+              { title: 'B', type: 'object', properties: { b: { type: 'string' } } },
+            ],
+            if: { required: ['a'] },
+            else: false,
+          },
+        },
+        formData: [{}],
+      });
+
+      expect(node.querySelector('select#root_0__oneof_select')).not.toBeNull();
+      expect(node.querySelector('input#root_0_a')).not.toBeNull();
+    });
+  });
+
   describe('Unsupported array schema', () => {
     it('should warn on missing items descriptor', () => {
       const { node } = createFormComponent({ schema: { type: 'array' } });
@@ -2961,6 +3029,7 @@ describe('ArrayField', () => {
       });
       it.each<[string, RJSFSchema]>([
         ['false', { type: 'string', enum: ['a', 'b'], if: { const: 'b' }, then: false }],
+        ['a $ref to false', { type: 'string', enum: ['a', 'b'], if: { const: 'b' }, then: { $ref: '#/$defs/Never' } }],
         ['another constant', { type: 'string', enum: ['a', 'b'], if: { const: 'b' }, then: { const: 'a' } }],
         [
           'a not of its constant',

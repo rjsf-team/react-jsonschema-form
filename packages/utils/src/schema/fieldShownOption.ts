@@ -16,7 +16,7 @@ import type {
   UiSchema,
 } from '../types.ts';
 import { closestOption, retrievesWithoutThrowing } from './getClosestMatchingOption.ts';
-import { emptySchema } from './graph/mergePlan.ts';
+import { optionSchemaOf } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
 import retrieveSchema, { getValidationTarget, OPTION_KEYWORDS } from './retrieveSchema.ts';
 import { equalButForAnnotations, isBranchBuilt, sourcesOf, sourcesOfOption } from './shallowAllOfMerge.ts';
@@ -346,7 +346,7 @@ function renderedOptions<S extends StrictRJSFSchema, F extends FormContextType>(
     // An option reaching a `$ref` that names nothing can't be retrieved, so it is scored as written, which reads it as
     // holding nothing
     views: offered.map((option) => {
-      const schema = isSchemaObject<S>(option) ? option : emptySchema<S>();
+      const schema = optionSchemaOf<S>(option);
       const { graph, node } = nodeOfSchema<S>(schema, rootSchema);
       return retrievesWithoutThrowing<S>(graph, node)
         ? retrieveSchema<unknown, S, F>(context, schema, rootSchema, data)
