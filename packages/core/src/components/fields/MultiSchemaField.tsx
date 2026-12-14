@@ -10,6 +10,7 @@ import {
   getUiOptions,
   hasSchemaMarker,
   hasWidget,
+  isDecidedByData,
   isFormDataAvailable,
   logOnce,
   mergeOptionDefinitions,
@@ -179,6 +180,9 @@ function AnyOfField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
             schemaUtils.retrieveSchema((parentOption?.forValue(value) as S | undefined) ?? schema, value as T),
             schemaUtils.retrieveSchema(option, value as T),
           ),
+        isDecidedByData: () =>
+          parentOption?.isDecidedByData() ||
+          [schema, option].some((each) => isDecidedByData<S>(schemaUtils.retrieveSchema(each))),
       },
     [fieldPath, option, parentOption, renderedOption, schema, schemaUtils],
   );
