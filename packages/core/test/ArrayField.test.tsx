@@ -2811,6 +2811,26 @@ describe('ArrayField', () => {
 
           expect(optionLabels()).toEqual(['A']);
         });
+        it('throws for a $ref the schema itself should define in a branch no option takes', () => {
+          expect(() =>
+            createFormComponent({ schema: langsOf({ ...perBranch, then: { $ref: '#/$defs/Typo' } }) }),
+          ).toThrow('Could not find a definition for #/$defs/Typo.');
+        });
+        it('offers a held option beside a nested branch that is a $ref only the validator can resolve', () => {
+          const $id = 'https://example.com/then.json';
+          const inner: RJSFSchema = {
+            if: { properties: { k: { const: 'x' } } },
+            then: { $ref: $id },
+            else: { oneOf: [optionOf('y')] },
+          };
+          createFormComponent(
+            { schema: langsOf({ ...perBranch, else: inner }), formData: { langs: [{ k: 'y' }] } },
+            customizeValidator({ ajvOptionsOverrides: { schemas: [{ $id, title: 'X' }] } }),
+          );
+
+          expect(optionLabels()).toEqual(['A', 'Y']);
+          expect(screen.getByRole('option', { name: 'Y', selected: true })).toBeInTheDocument();
+        });
         it('leaves out only an option that takes a $ref only the validator can resolve, and keeps the names in place', () => {
           const $id = 'https://example.com/then.json';
           createFormComponent(

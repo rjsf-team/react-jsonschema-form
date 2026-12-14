@@ -80,16 +80,17 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
   // A value can take a `$ref` to a schema only the validator was given. Its option is left out, as one its own branch
   // rejects is, since the field throws for it once picked. Any other error, such as for a `$ref` the form's own schema
   // doesn't define or from a validator compiled for another schema, would leave out options for no reason shown
-  const resolvedOrRejecting = (resolve: () => S): S => {
+  const unlessUnknown = (resolve: () => S): S | undefined => {
     try {
       return resolve();
     } catch (error) {
-      if (error instanceof Error && /^Could not find a definition for (?!#)/.test(error.message)) {
-        return { not: {} } as S;
+      if (error instanceof Error && error.cause === 'unknown-resource') {
+        return undefined;
       }
       throw error;
     }
   };
+  const resolvedOrRejecting = (resolve: () => S): S => unlessUnknown(resolve) ?? ({ not: {} } as S);
   const retrieveFor = (value?: unknown) => {
     let retrieved = retrievedFor.get(value);
     if (!retrieved) {
@@ -135,20 +136,23 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
   // An object listing none of its own is checked against `{}`, so the options are those of every branch, in the order
   // the branches are written rather than the one `{}` takes first
   const branchesRead = new Set<S>();
-  const branchesOf = (each: S): S[] =>
-    getConditionBranches<S>(each).flatMap((branch) => {
+  const branchesOf = (each: S, withNoValue = false): S[] =>
+    getConditionBranches<S>(each, withNoValue).flatMap((branch) => {
       // A branch can hold a `$ref` to the schema holding it
       if (branchesRead.has(branch)) {
         return [];
       }
       branchesRead.add(branch);
-      try {
-        const retrieved = schemaUtils.retrieveSchema(branch);
+      const retrieved = unlessUnknown(() => schemaUtils.retrieveSchema(branch));
+      if (retrieved) {
         return [...branchesOf(retrieved), retrieved];
-      } catch {
-        // A `$ref` to a schema only the validator was given, in a branch the values offered needn't take
-        return [];
       }
+      // A `$ref` to a schema only the validator was given, in a branch the values offered needn't take. One `{}` takes
+      // within this branch leaves the others within it to read, and a branch listing values takes none of them
+      const takingNone = unlessUnknown(() =>
+        schemaUtils.retrieveSchema({ allOf: [branch], enum: [] } as StrictRJSFSchema as S),
+      );
+      return takingNone ? branchesOf(takingNone, true) : [];
     });
   // `base` is a merged copy for an option met with its parent's keywords, which has no `if`s to read
   const branched = option ? schemaUtils.retrieveSchema(option.option as S) : base;

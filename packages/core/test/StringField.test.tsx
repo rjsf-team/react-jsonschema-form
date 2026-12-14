@@ -1551,10 +1551,52 @@ describe('StringField', () => {
           );
           expect(optionsOf(ownSelect())).toEqual(['{"k":"a"}']);
         });
-        it('throws for an option that takes a $ref the schema itself should define', () => {
+        it.each<[string, string]>([
+          ['a fragment', '#/$defs/Typo'],
+          ['the $id of the root', 'https://example.com/root.json#/$defs/Typo'],
+          ['a path relative to that $id', 'root.json#/$defs/Typo'],
+          ['the $id of a schema within it', 'https://example.com/inner.json#/$defs/Typo'],
+        ])('throws for an option that takes a $ref the schema itself should define, written as %s', (_, $ref) => {
           expect(() =>
-            formOf({ type: 'string', enum: ['a', 'b'], if: { const: 'a' }, then: {}, else: { $ref: '#/$defs/Typo' } }),
+            createFormComponent({
+              schema: {
+                $id: 'https://example.com/root.json',
+                type: 'object',
+                $defs: { Inner: { $id: 'https://example.com/inner.json' } },
+                properties: { p: { type: 'string', enum: ['a', 'b'], if: { const: 'a' }, then: {}, else: { $ref } } },
+              },
+            }),
+          ).toThrow(`Could not find a definition for ${$ref}.`);
+        });
+        // AJV can't compile a schema holding one, so every `if` fails and every option takes the `else`
+        it('throws for a $ref the schema itself should define in a branch no option takes', () => {
+          expect(() =>
+            formOf({ type: 'object', if: isK('a'), then: { $ref: '#/$defs/Typo' }, else: { enum: [{ k: 'x' }] } }),
           ).toThrow('Could not find a definition for #/$defs/Typo.');
+        });
+        describe('where a branch nested in another is a $ref only the validator can resolve', () => {
+          const $id = 'https://example.com/then.json';
+          const validator = customizeValidator({ ajvOptionsOverrides: { schemas: [{ $id, title: 'Then' }] } });
+          const inner: RJSFSchema = { if: isK('x'), then: { $ref: $id }, else: { enum: [{ k: 'y' }] } };
+          it.each<[string, RJSFSchema, string, string[]]>([
+            ['as written', inner, 'y', ['1', '2']],
+            ['behind a $ref', { $ref: '#/$defs/Inner' }, 'y', ['1', '2']],
+            ['in an allOf', { allOf: [inner] }, 'y', ['1', '2']],
+            // `y` fails the `if` of the level above, whose `else` leaves it out
+            ['two levels down', { if: isK('x'), then: inner, else: { enum: [{ k: 'z' }] } }, 'z', ['1', '3']],
+          ])('offers and shows the value of the branch beside it, %s', (_, otherwise, k, options) => {
+            const p: RJSFSchema = { type: 'object', if: isK('a'), then: { enum: [{ k: 'a' }] }, else: otherwise };
+            createFormComponent(
+              {
+                schema: { type: 'object', $defs: { Inner: inner }, properties: { p } },
+                uiSchema: { p: { 'ui:enumNames': ['1', '2', '3'] } },
+                formData: { p: { k } },
+              },
+              validator,
+            );
+            expect(optionsOf(ownSelect())).toEqual(options);
+            expect(ownSelect()).toHaveDisplayValue(options[1]);
+          });
         });
         it('labels an option that is a $ref by its ui:definitions entry under the entry at its position', () => {
           createFormComponent({

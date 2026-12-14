@@ -1077,11 +1077,12 @@ Without a plan, the label is marked only where the box is natively required.
 ### getConditionBranches\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the `then` and `else` of each `if` that `retrieveSchema()` resolved `retrieved` by, wherever the `if` is written: the branch merged in and the one left out alike.
-It leaves out the `if` of a field that takes neither branch while it has no data, which is one that lists its own values or whose `type` allows no object or array.
+It leaves out the `if` of a field that takes neither branch while it has no data, which is one that lists its own values or whose `type` allows no object or array, unless `withNoValue` is set.
 
 #### Parameters
 
 - retrieved: S - A schema `retrieveSchema()` returned
+- [withNoValue=false]: boolean - Whether to return the branches of such a field too
 
 #### Returns
 

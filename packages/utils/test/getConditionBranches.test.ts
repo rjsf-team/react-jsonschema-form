@@ -35,6 +35,11 @@ describe('getConditionBranches()', () => {
     expect(branchesOf({ type: 'string', ...condition }, 'a')).toEqual([]);
     expect(branchesOf({ type: 'object', ...then, ...condition }, { k: 'a' })).toEqual([]);
   });
+  it('returns those of such a field too where they are asked for', () => {
+    const root: RJSFSchema = { type: 'object', ...then, ...condition };
+    const retrieved = createSchemaUtils({ validator: miniValidator() }, root).retrieveSchema(root);
+    expect(getConditionBranches(retrieved, true)).toEqual([root.then, root.else]);
+  });
   it('returns none for a schema retrieveSchema() did not return', () => {
     expect(getConditionBranches({ type: 'object', ...condition })).toEqual([]);
   });
