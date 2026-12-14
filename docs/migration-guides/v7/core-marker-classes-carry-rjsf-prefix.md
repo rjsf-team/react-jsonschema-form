@@ -14,6 +14,7 @@ codemod: css-classes
 - Selectors in your CSS or tests for `has-error`, `has-danger`, `field-description`, `error-detail`, `errors`, `required`, `unsupported-field`, `field-radio-group`, `checkboxes`, `file-info`, `range-view`, `btn-now`, `btn-clear`, `btn-add`, `array-item-list`, `array-item-toolbox`, `field-range-wrapper`, `file-download`, `file-preview`, `rating-widget`, `glyphicon`, or a `legend` heading a layout grid.
 - Selectors for `checkbox`, `checkbox-inline`, `radio` or `radio-inline` aimed at core's checkboxes and radios. Rules for Bootstrap's or daisyUI's own classes of those names stay.
 - Selectors for `list-inline` or `list-inline-item` aimed at the date parts of an `alt-date` or `alt-datetime` widget in `@rjsf/core` or `@rjsf/shadcn`. Rules for your own lists stay.
+- Selectors for `form-additional` in a form rendered by `@rjsf/core`, or for the button inside `.rjsf-array-item-add` or `.rjsf-object-property-expand` in one rendered by `@rjsf/core` or `@rjsf/daisyui`.
 - Snapshot tests of forms rendered by `@rjsf/core`, or by a theme's components that fall back to core.
 - CSS giving the `<form>` a `className` to keep `.rjsf` rules off it.
 
@@ -37,7 +38,22 @@ A field's state is now an attribute. `data-invalid` sits on the field's wrapper,
 +[data-invalid].rjsf-field-label {
 ```
 
-Buttons render as `<button class="rjsf-button rjsf-button-{kind}">` with an inline SVG icon in place of a glyphicon. A hidden field uses the `hidden` attribute.
+The controls carry no `data-invalid`, so aim `.has-error` by itself or around a control at the wrapper's class, such as `.rjsf-field-error input`.
+
+`@rjsf/bootstrap3` keeps the Bootstrap classes, `has-error`, `glyphicon`, `checkbox`, `radio` and `form-additional` among them, and the `<p>` around its add buttons. In an app that moves to it, rename the marker classes alone and leave selectors for those as they are. Only `hidden` is gone there too: aim `.hidden` at `[hidden]`.
+
+Under `@rjsf/core`, buttons render as `<button class="rjsf-button rjsf-button-{kind}">` with an inline SVG icon in place of a glyphicon. A hidden field uses the `hidden` attribute under both packages.
+
+The add buttons of `@rjsf/core` and `@rjsf/daisyui` carry `rjsf-array-item-add` or `rjsf-object-property-expand` themselves, where the `<p>` around each button did:
+
+```diff
+-.rjsf-array-item-add button {
++button.rjsf-array-item-add {
+```
+
+The button no longer sits in a narrow grid column, so drop a `width: 100%` from it, which now fills the whole row, and check rules that align it.
+
+The key and the value of an additional property sit in `.rjsf-additional-property-key` and `.rjsf-additional-property-value`, where both were in a `.form-additional`. Core's inputs no longer carry a `label` attribute.
 
 The `<form>` keeps its `rjsf` class beside the `className` prop. A form given a `className` to keep `.rjsf` rules off it now takes them, `rjsf.css` and `rjsf-theme.css` included.
 

@@ -10,7 +10,7 @@ related: [object-field-template-spreads-add-button-props]
 
 ## Detect
 
-- In your tests, a query that finds an Add button by its title, its name or its text, such as `getByText('Add Item')` or `getByTitle('Add')`.
+- In your tests, a query that finds an Add button by its title, its name or its text, such as `getByText('Add Item')` or `getByTitle('Add')`, or a snapshot that holds one.
 - In a custom `translateString`, a case for `TranslatableString.AddButton` or `TranslatableString.AddItemButton`.
 - In `@rjsf/chakra-ui` and `@rjsf/shadcn`, an Add button that shows an icon where it showed `Add Item` as text.
 

@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/mui
 
-> Every v7 breaking change that applies to a user of `@rjsf/mui`: the entries for `@rjsf/mui` and for `*`, `@rjsf/core` and `@rjsf/utils`. 325 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/mui`: the entries for `@rjsf/mui` and for `*`, `@rjsf/core` and `@rjsf/utils`. 327 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -11,7 +11,7 @@ Update dependencies, peer versions, Node and React, and any CSS or subpath impor
 ### Bootstrap 3 markup moved from core to @rjsf/bootstrap3
 
 - packages: `@rjsf/core`, `@rjsf/bootstrap3`
-- uses: `form`
+- uses: `form`, `markup`
 - schema: `any`
 - affects: `setup`, `appearance`
 - related: [core-layout-needs-rjsf-css](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/core-layout-needs-rjsf-css.md), [core-marker-classes-carry-rjsf-prefix](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/core-marker-classes-carry-rjsf-prefix.md), [layout-grid-column-width-is-span](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/layout-grid-column-width-is-span.md)
@@ -22,6 +22,7 @@ Update dependencies, peer versions, Node and React, and any CSS or subpath impor
 #### Detect
 
 - `import Form from '@rjsf/core'` in your code, with Bootstrap 3 CSS loaded on the page.
+- In your CSS, tests or snapshots, a Bootstrap 3 class aimed at a form from `@rjsf/core`, such as `form-group`, `form-control`, `control-label`, `btn-info`, `panel`, `list-group`, `help-block`, `text-danger`, `disabled`, `hidden` or `col-xs-5`.
 - The rendered page: forms that used to show Bootstrap 3 inputs, buttons with glyphicons and a grid now show the browser's own controls.
 
 #### Change
@@ -44,6 +45,28 @@ If you build the form with `withTheme`, pass `@rjsf/bootstrap3`'s `Theme` export
 -const Form = withTheme(MyTheme);
 +const Form = withTheme(Theme);
 ```
+
+To stay on `@rjsf/core`, import its [layout stylesheet](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/core-layout-needs-rjsf-css.md), aim those selectors at what it renders instead, and update snapshots:
+
+| v6 selector                                                                                                               | v7 selector                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.form-group`                                                                                                             | `.rjsf-field:not(fieldset)`, since an array's `<fieldset>` carries `rjsf-field` as well as the wrapper around it. For an additional property's two parts, `.rjsf-additional-property-key` and `.rjsf-additional-property-value`. For an `anyOf`/`oneOf` selector, `.rjsf-multi-schema-selector`                   |
+| `.form-control`                                                                                                           | `input`, `select` and `textarea`, without checkboxes and radios. They carry no class                                                                                                                                                                                                                              |
+| `.control-label`                                                                                                          | `.rjsf-field-label`                                                                                                                                                                                                                                                                                               |
+| `.help-block`                                                                                                             | `.rjsf-field-help`                                                                                                                                                                                                                                                                                                |
+| `.text-danger`                                                                                                            | `.rjsf-error` under a field, `.rjsf-errors li` in the error list, and `.rjsf-cyclic-schema-message` for a cyclic schema's message                                                                                                                                                                                 |
+| `.panel`, `.panel-danger`, `.panel-default`                                                                               | `.rjsf-errors` for the error list, which was the `.panel-danger`, and `.rjsf-multi-schema` for an `anyOf`/`oneOf` field, which was the `.panel-default`                                                                                                                                                           |
+| `.panel-title`                                                                                                            | `.rjsf-errors h3`                                                                                                                                                                                                                                                                                                 |
+| `.list-group`, `.list-group-item`                                                                                         | `.rjsf-errors ul`, `.rjsf-errors li`                                                                                                                                                                                                                                                                              |
+| `.btn`                                                                                                                    | `.rjsf-submit-button` for the submit button, `.rjsf-button` for those with an icon, `.rjsf-btn-now` and `.rjsf-btn-clear` for a date widget's, and `.rjsf-cyclic-schema-expand` for a cyclic schema's                                                                                                             |
+| `.btn-info`                                                                                                               | `.rjsf-submit-button` for the submit button, `.rjsf-button-info` for the add buttons, and `.rjsf-btn-now` for a date widget's                                                                                                                                                                                     |
+| `.btn-default`, `.btn-danger`                                                                                             | `.rjsf-button-default`, `.rjsf-button-danger`                                                                                                                                                                                                                                                                     |
+| `.btn-warning`                                                                                                            | `.rjsf-btn-clear` for a date widget's button, and `.rjsf-cyclic-schema-expand` for a cyclic schema's                                                                                                                                                                                                              |
+| `.btn-group`                                                                                                              | `.rjsf-array-item-toolbox`                                                                                                                                                                                                                                                                                        |
+| `.disabled`                                                                                                               | `[data-disabled]`, on a checkbox or radio option                                                                                                                                                                                                                                                                  |
+| `.hidden`                                                                                                                 | `[hidden]`                                                                                                                                                                                                                                                                                                        |
+| `.row`, `.col-xs-5` and the other grid classes of core's own templates                                                    | `.rjsf-array-item-list` for an array's items, `.rjsf-array-item-toolbox` for an item's buttons, and `.rjsf-additional-property` for an additional property's row, whose two `.col-xs-5` are `.rjsf-additional-property-key` and `.rjsf-additional-property-value`. Elsewhere, leave the class out of the selector |
+| `.bs-callout`, `.bs-callout-info`, `.btn-block`, `.btn-sm`, `.panel-body`, `.panel-heading`, `.pull-right`, `.text-right` | Nothing in their place. Leave the class out of the selector, or aim at the element's `rjsf-` class                                                                                                                                                                                                                |
 
 A layout grid written for the Bootstrap 3 grid keeps its `className: 'row'` and `className: 'col-xs-4'` properties under `@rjsf/bootstrap3`. Under `@rjsf/core` it uses `span` instead, see [layout grid column width](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/layout-grid-column-width-is-span.md).
 
@@ -69,7 +92,7 @@ Core no longer lays out array items, additional properties, the add button or `G
 
 #### Detect
 
-- `import Form from '@rjsf/core'` in your code, without Bootstrap 3 CSS.
+- `import Form from '@rjsf/core'` in your code, unless you move to `@rjsf/bootstrap3`. Bootstrap 3 CSS on the page no longer lays out core's form.
 - The rendered page: array item buttons, additional-property rows, the add button or layout grid columns are no longer placed beside or level with their fields.
 
 #### Change
@@ -6250,7 +6273,7 @@ Type a value you held as `FieldPathId` as `FieldPath` for the data address or `s
 - schema: `any`
 - affects: `code`
 - codemod: `renames`
-- related: [file-info-is-plain-text](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/file-info-is-plain-text.md), [translate-string-table-needs-new-keys](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/translate-string-table-needs-new-keys.md)
+- related: [incomplete-ui-order-renders-the-object](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/incomplete-ui-order-renders-the-object.md), [file-info-is-plain-text](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/file-info-is-plain-text.md), [translate-string-table-needs-new-keys](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/translate-string-table-needs-new-keys.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/translatable-string-invalid-object-field-removed.md
 
 `TranslatableString.InvalidObjectField` named the error an incomplete `ui:order` used to render, and is removed since the object now renders. Drop that case from a custom `translateString`, which no longer compiles with it.
@@ -9095,7 +9118,7 @@ Code that posts the form natively takes the value from `onSubmit`'s data instead
 
 ### Changed ids change the names a native form submits
 
-- packages: `@rjsf/core`, `@rjsf/antd`, `@rjsf/chakra-ui`, `@rjsf/mantine`, `@rjsf/mui`
+- packages: `@rjsf/core`, `@rjsf/antd`, `@rjsf/chakra-ui`, `@rjsf/fluentui-rc`, `@rjsf/mantine`, `@rjsf/mui`, `@rjsf/react-bootstrap`, `@rjsf/shadcn`
 - uses: `form-props`
 - schema: `any`
 - affects: `data`
@@ -9107,7 +9130,7 @@ A control's `name` is its id, so every control whose id changed in v7 posts unde
 #### Detect
 
 - In your code or tests: `FormData.get(…)`, `form.elements.namedItem(…)` or a `[name=…]` selector using a v6 id for a field whose property name the escaping changes, such as `root_first name`.
-- The same for an `AltDateWidget` date part, a nested `anyOf`/`oneOf` option selector, or the key input of an additional property in `@rjsf/antd`, `@rjsf/chakra-ui`, `@rjsf/mantine` or `@rjsf/mui` (`root_foo-key` in v6).
+- The same for an `AltDateWidget` date part, a nested `anyOf`/`oneOf` option selector, or the key input of an additional property in `@rjsf/antd`, `@rjsf/chakra-ui`, `@rjsf/fluentui-rc`, `@rjsf/mantine`, `@rjsf/mui`, `@rjsf/react-bootstrap` or `@rjsf/shadcn` (`root_foo-key` in v6).
 - On your server: code reading those names from a native form post.
 - Your `Form` sets no `nameGenerator`.
 
@@ -10317,6 +10340,52 @@ A required array rendered as one widget is required, by its `*` and the `require
 - With `minItems: 1`, the field shows its `*`, a group's name ends in "required", and submitting it empty calls `onError` with a `minItems` error.
 - Without it, the field shows no `*` and submitting it empty calls `onSubmit` with `[]`.
 
+### A required checkbox can be submitted unchecked
+
+- packages: `@rjsf/core`, `@rjsf/antd`, `@rjsf/bootstrap3`, `@rjsf/chakra-ui`, `@rjsf/daisyui`, `@rjsf/shadcn`
+- uses: `form`
+- schema: `enums`
+- affects: `data`, `experience`
+- related: [list-of-choices-with-no-default-starts-empty](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/list-of-choices-with-no-default-starts-empty.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/required-checkbox-can-be-submitted-unchecked.md
+
+The browser refused to submit a required `boolean` checkbox left unchecked, whatever its schema allowed, and the form now submits it as `false`. Give a box that must be checked, such as a consent, `enum: [true]`.
+
+#### Detect
+
+- In your schema, a `boolean` property listed in `required` that renders a checkbox and has no `const` or `enum` of `true`, such as a consent or an acceptance of terms, in a form that v6's `@rjsf/core`, `@rjsf/antd`, `@rjsf/chakra-ui`, `@rjsf/daisyui`, `@rjsf/primereact` or `@rjsf/shadcn` rendered.
+- On the rendered page, the form submits with that box unchecked, where the browser asked the user to check it.
+- In your tests or snapshots, the `required` attribute is gone from the checkbox.
+
+A form with `noHtml5Validate` already submitted `false`, and still does. Only the attribute goes from its checkbox.
+
+#### Change
+
+`CheckboxWidget` put the browser's `required` attribute on every required checkbox, and the browser blocks a submit while such a box is unchecked. JSON Schema's `required` only asks for a value, and `false` is one. The attribute is now set only where the schema accepts nothing but `true`.
+
+Where the user may leave the box unchecked, change nothing. Where they have to check it, say so in the schema:
+
+```diff
+ const schema = {
+   type: 'object',
+   required: ['agree'],
+   properties: {
+-    agree: { type: 'boolean', title: 'I agree to the terms' },
++    agree: { type: 'boolean', title: 'I agree to the terms', enum: [true] },
+   },
+ };
+```
+
+The box's label then ends with a `*`, which is part of its accessible name in some themes, so a test that finds it by its exact label, such as `getByLabelText('I agree to the terms')`, needs the new name or a pattern.
+
+Don't use `const: true` for this. The form fills a `const` in as the field's default, so the box starts checked and the user agrees without doing anything.
+
+#### Verify
+
+- A box that must be checked starts unchecked, and the form doesn't submit until the user checks it.
+- A box the user may leave unchecked submits `false`.
+- Stored data that holds `false` for a field given `enum: [true]` now fails validation.
+
 ### reset() goes back to the seed it was last given
 
 - packages: `@rjsf/core`
@@ -11356,6 +11425,7 @@ Core's marker classes now carry the `rjsf-` prefix, field state is a `data-inval
 - Selectors in your CSS or tests for `has-error`, `has-danger`, `field-description`, `error-detail`, `errors`, `required`, `unsupported-field`, `field-radio-group`, `checkboxes`, `file-info`, `range-view`, `btn-now`, `btn-clear`, `btn-add`, `array-item-list`, `array-item-toolbox`, `field-range-wrapper`, `file-download`, `file-preview`, `rating-widget`, `glyphicon`, or a `legend` heading a layout grid.
 - Selectors for `checkbox`, `checkbox-inline`, `radio` or `radio-inline` aimed at core's checkboxes and radios. Rules for Bootstrap's or daisyUI's own classes of those names stay.
 - Selectors for `list-inline` or `list-inline-item` aimed at the date parts of an `alt-date` or `alt-datetime` widget in `@rjsf/core` or `@rjsf/shadcn`. Rules for your own lists stay.
+- Selectors for `form-additional` in a form rendered by `@rjsf/core`, or for the button inside `.rjsf-array-item-add` or `.rjsf-object-property-expand` in one rendered by `@rjsf/core` or `@rjsf/daisyui`.
 - Snapshot tests of forms rendered by `@rjsf/core`, or by a theme's components that fall back to core.
 - CSS giving the `<form>` a `className` to keep `.rjsf` rules off it.
 
@@ -11379,7 +11449,22 @@ A field's state is now an attribute. `data-invalid` sits on the field's wrapper,
 +[data-invalid].rjsf-field-label {
 ```
 
-Buttons render as `<button class="rjsf-button rjsf-button-{kind}">` with an inline SVG icon in place of a glyphicon. A hidden field uses the `hidden` attribute.
+The controls carry no `data-invalid`, so aim `.has-error` by itself or around a control at the wrapper's class, such as `.rjsf-field-error input`.
+
+`@rjsf/bootstrap3` keeps the Bootstrap classes, `has-error`, `glyphicon`, `checkbox`, `radio` and `form-additional` among them, and the `<p>` around its add buttons. In an app that moves to it, rename the marker classes alone and leave selectors for those as they are. Only `hidden` is gone there too: aim `.hidden` at `[hidden]`.
+
+Under `@rjsf/core`, buttons render as `<button class="rjsf-button rjsf-button-{kind}">` with an inline SVG icon in place of a glyphicon. A hidden field uses the `hidden` attribute under both packages.
+
+The add buttons of `@rjsf/core` and `@rjsf/daisyui` carry `rjsf-array-item-add` or `rjsf-object-property-expand` themselves, where the `<p>` around each button did:
+
+```diff
+-.rjsf-array-item-add button {
++button.rjsf-array-item-add {
+```
+
+The button no longer sits in a narrow grid column, so drop a `width: 100%` from it, which now fills the whole row, and check rules that align it.
+
+The key and the value of an additional property sit in `.rjsf-additional-property-key` and `.rjsf-additional-property-value`, where both were in a `.form-additional`. Core's inputs no longer carry a `label` attribute.
 
 The `<form>` keeps its `rjsf` class beside the `className` prop. A form given a `className` to keep `.rjsf` rules off it now takes them, `rjsf.css` and `rjsf-theme.css` included.
 
@@ -11594,11 +11679,14 @@ These ids change:
 | Field whose property name is `''`                                                                                                                                                           | `root_`                                                                                           | `root_-_FF`                                                                                                                                                          |
 | Date part of an `AltDateWidget` ([#5504](https://github.com/rjsf-team/react-jsonschema-form/issues/5504))                                                                                   | `root_when_year`                                                                                  | `root_when__year`                                                                                                                                                    |
 | Radio or checkboxes option, from `optionId()`                                                                                                                                               | `root_color-0`                                                                                    | `root_color__0`                                                                                                                                                      |
+| The same option in `@rjsf/daisyui`, whose v6 ids held its value                                                                                                                             | `root_color-red`                                                                                  | `root_color__0`                                                                                                                                                      |
 | Key input of an additional property, from the new `additionalKeyId()`                                                                                                                       | `root_foo-key`                                                                                    | `root_foo__key`                                                                                                                                                      |
 | Expand button of a cyclic schema, from `expandButtonId()`                                                                                                                                   | `root_child-button`                                                                               | `root_child__expand`                                                                                                                                                 |
 | Component rendered beside `anyOf`/`oneOf` options, from the new `besideOptionsId()`                                                                                                         | `root_pet_XxxOf`                                                                                  | `root_pet__XxxOf`, and `root_pet__XxxOf2` beside the options of an option that is itself an `anyOf`/`oneOf`                                                          |
 | Option selector of an `anyOf`/`oneOf` option that is itself an `anyOf`/`oneOf`, from the new `optionSelectorId()` ([#5574](https://github.com/rjsf-team/react-jsonschema-form/issues/5574)) | `root_pet__anyof_select`, the same id as the selector above it                                    | `root_pet__anyof_select2`                                                                                                                                            |
 | Type selector of the fallback UI for an unsupported type, from the new `fallbackTypeSelectorId()`                                                                                           | `root_x___internal_type_selector`, and `root.x.__internal_type_selector` under `idSeparator: '.'` | `root_x__internalTypeSelector`, `root_x__internalTypeSelector2` for an option offering types of its own, and `root.x__internalTypeSelector` under `idSeparator: '.'` |
+
+An option's id ends with its index, so code that read a daisyUI option's value out of its id reads the option's label, or the form's `formData`, instead.
 
 Theme ids change too: see [Mantine's ids](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-part-ids-renamed.md), [MUI's ids](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mui-part-ids-renamed.md) and [daisyUI's time input id](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-time-input-id-renamed.md).
 
@@ -11947,6 +12035,8 @@ The core id changes are in [Some rendered ids change so they cannot collide or s
 - `label[for="root_color"]` for a radio or checkboxes field in your CSS or tests.
 - `div#root__title` (any `__title` id) in your CSS or tests.
 - `#root_x__error-0` (any `__error-N` id) in your CSS or tests.
+- Assertions or selectors in your tests or CSS that read `aria-describedby` from the element around an input, such as a `.MuiTextField-root`.
+- In your snapshots, the `MuiInputBase-hiddenLabel` class on a text field or select with no label. On the rendered page, less padding in one of the `filled` variant.
 
 #### Change
 
@@ -11971,12 +12061,23 @@ The core id changes are in [Some rendered ids change so they cannot collide or s
   + #root__title
   ```
 
+  A `*` now follows the title of a required object or array, and of each object in an array unless it may be `null`.
+
 - `FieldErrorTemplate`'s messages no longer carry ids of their own, so aim at the items of `#root_x__error`:
 
   ```diff
   - #root_x__error-0
   + #root_x__error li:nth-child(1)
   ```
+
+- A text input, select, checkbox or radio carries its `aria-describedby` itself, where MUI's wrapper did, and it names only the error, description and help that render. Read it from the element the user focuses:
+
+  ```diff
+  - container.querySelector('.MuiTextField-root[aria-describedby]')
+  + container.querySelector('#root_x[aria-describedby]')
+  ```
+
+- A text field or select that draws no label of its own sets MUI's `hiddenLabel`, which adds the `MuiInputBase-hiddenLabel` class. Under the `filled` variant it also takes out the padding MUI keeps for the label.
 
 A widget of your own registered as `RatingWidget`, `AltDateWidget` or `AltDateTimeWidget` takes this theme's declaration for that key; see [A widget registered under a built-in key takes that key's presentation declaration](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/widget-under-built-in-key-takes-its-declaration.md).
 
@@ -12013,7 +12114,7 @@ A `type` list counts as a numeric field when exactly one entry isn't `"null"`, s
 
 The text input gets no `step`, `min` or `max`, so the browser no longer range- or step-checks before submit. RJSF's validation still enforces `minimum`, `maximum` and `multipleOf` and reports them as form errors. The input is a `textbox`, and `inputMode` is a keyboard hint that assistive technology doesn't see, so the range is no longer announced. RJSF adds no `role="spinbutton"` or `aria-valuemin`/`aria-valuemax`, since the role promises arrow-key stepping a text input lacks and those attributes aren't valid on a `textbox`. On iOS the numeric keyboards have no minus key, and RJSF doesn't switch `inputMode` by `minimum` because most fields have none and would lose the numeric keyboard.
 
-To keep a native number input for a field, for its spinner, its minus key on iOS or its announced range, set `ui:options.inputType: 'number'` or use the `updown` widget. It still gets `step`, `min` and `max`, plus `step="any"` for a `number` with no `multipleOf` so it accepts decimals (the `updown` widget didn't get that `step` before):
+To keep a native number input for a field, for its spinner, its minus key on iOS or its announced range, set `ui:options.inputType: 'number'` or use the `updown` widget. It still gets `min` and `max`, a `step` where the schema has a `multipleOf`, and `step="any"` for a `number` with no `multipleOf` so it accepts decimals (the `updown` widget didn't get that `step` before):
 
 ```diff
  const uiSchema = {
@@ -12707,7 +12808,7 @@ Add buttons were titled `Add` in core, bootstrap3 and daisyui; every theme now t
 
 #### Detect
 
-- In your tests, a query that finds an Add button by its title, its name or its text, such as `getByText('Add Item')` or `getByTitle('Add')`.
+- In your tests, a query that finds an Add button by its title, its name or its text, such as `getByText('Add Item')` or `getByTitle('Add')`, or a snapshot that holds one.
 - In a custom `translateString`, a case for `TranslatableString.AddButton` or `TranslatableString.AddItemButton`.
 - In `@rjsf/chakra-ui` and `@rjsf/shadcn`, an Add button that shows an icon where it showed `Add Item` as text.
 
@@ -13073,7 +13174,7 @@ Clear a raise when it no longer applies, by raising again or by calling `onChang
 - related: [label-and-title-ids-move-to-spans](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/label-and-title-ids-move-to-spans.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/fields-draw-their-labels-differently.md
 
-`null`, untitled and fallback UI fields, titled array items, deprecated fields, `additionalProperties` keys and layout grid unions now label themselves differently. Update tests and snapshots, and hide a grid cell's new label with `ui:label: false`.
+`null`, untitled, hidden-label and fallback UI fields, titled array items, deprecated fields, `additionalProperties` keys and layout grid unions now label themselves differently. Update tests and snapshots, and hide a cell's new label with `ui:label: false`.
 
 #### Detect
 
@@ -13083,6 +13184,7 @@ Clear a raise when it no longer applies, by raising again or by calling `onChang
 - A field with `deprecated: true` whose widget draws its label.
 - A required field with no `title`, such as an untitled array item, and a snapshot holding a `<label>` with only the `*`.
 - `additionalProperties` in your schema with boolean entries or `ui:label: false` on the entries, and tests that find a key input with no name.
+- `ui:label: false` on a field, and tests that find controls by name or a snapshot of that field.
 - A cell of your `ui:layoutGrid` naming a property whose schema has `type: 'object'` beside `oneOf` or `anyOf`.
 
 #### Change
@@ -13094,6 +13196,7 @@ Update the tests and snapshots that match these labels:
 - Labels a widget draws take the field's label as the template's does. An array item whose `items` schema has a `title` is labelled by it instead of by the numbered title (`Tags-1`), and a deprecated field's label carries the `DeprecatedLabel` marker.
 - An untitled field has no label, so a required array item with no title no longer renders a label holding only the required marker. The input is still `required`.
 - An `additionalProperties` entry's key input is labelled wherever the entry's value is, whoever draws that label, so a checkbox entry's key is now labelled too. Where `ui:label: false` hides that label, the key input is named by it through `aria-label`. An object or array entry's heading shows its `ui:title`, or its schema `title`, where it has one, as before.
+- A control whose label `ui:label: false` hides had no accessible name, and now takes the label's text as its `aria-label`. A query such as `getByRole('textbox', { name: 'City' })` finds it too, so search within one field where two share a label. A select with no label at all is named by its placeholder.
 - A discriminated union a `LayoutGridField` lays out draws its label whatever its schema's `type`, as one with no `type` already did. One declaring `type: 'object'` beside its `oneOf` drew none and left its selector unnamed. Set `ui:label: false` on the cell to hide the label; the selector is still named by its text.
 
 [Title and label ids move to a span](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/label-and-title-ids-move-to-spans.md) covers the ids these labels carry.
@@ -13132,6 +13235,43 @@ Update snapshots. The message is the new `TranslatableString.AdditionalPropertyK
 
 - A forbidden key's row shows the message and its key input is `aria-invalid`.
 - Your `translateString` returns a translation for `AdditionalPropertyKeyNotAllowed`.
+
+### An incomplete ui:order renders the object instead of an error
+
+- packages: `@rjsf/core`
+- uses: `ui-schema`, `markup`
+- schema: `any`
+- affects: `experience`, `appearance`
+- codemod: `css-classes`
+- related: [translatable-string-invalid-object-field-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/translatable-string-invalid-object-field-removed.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/incomplete-ui-order-renders-the-object.md
+
+An object whose `ui:order` left out a property or repeated `*` drew an error in place of its fields, and now draws the fields. List every property or add one `*`, and update tests and CSS for the error.
+
+#### Detect
+
+- In your uiSchema, a `ui:order` that has no `*` and leaves out a property of its object, or that has more than one `*`.
+- In your CSS, tests or snapshots, the `rjsf-config-error` class, or text such as `uiSchema order list does not contain property`.
+
+#### Change
+
+An object with such a `ui:order` rendered a red message with the `rjsf-config-error` class, and its schema, in place of its fields. It now renders its fields. The properties a `ui:order` leaves out come after the ones it lists, and a warning in the console names them. Every `*` after the first is ignored.
+
+List every property in the order you want, or put one `*` where the rest go:
+
+```diff
+ const uiSchema = {
+-  'ui:order': ['firstName', 'lastName'],
++  'ui:order': ['firstName', 'lastName', '*'],
+ };
+```
+
+Nothing renders `rjsf-config-error` any more. Remove CSS for it, and change a test or snapshot that expects the message to expect the object's fields.
+
+#### Verify
+
+- An object that showed the error shows all its fields, in the order you want, and the console has no warning about its `ui:order`.
+- The form submits the values of those fields, and a required one among them that is empty now shows its own error.
 
 ### Title and label ids move to a span, and radio, checkbox, rating and date groups lose their label's for
 
@@ -13188,9 +13328,9 @@ Update snapshots. The message is the new `TranslatableString.AdditionalPropertyK
   <Form presentation={{ fields: { OneOfField: { labelledBy: 'aria-labelledby' } } }} />
   ```
 
-- Under `@rjsf/antd`, `#root_color__label` is likewise on a `<span>` around the label's text, which also carries the label's `title`, so `label:has(#root_color__label)` matches the label.
+- Under `@rjsf/antd`, `#root_color__label` is likewise on a `<span>` around the label's text, which also carries the label's `title`, so `label:has(#root_color__label)` matches the label. A heading is a `<label>` there too, whose `for` named the title id and is gone, so `label[for="root__title"]` becomes `label:has(#root__title)`. The options of antd's `CheckboxesWidget` are `disabled` in a disabled field, where they looked enabled.
 
-A control's `aria-describedby` names only elements that render, an `AltDateWidget`'s parts included. A control is `aria-invalid` while it has errors, except a radio, whose `radiogroup` is instead. The template's label carries `fieldLabelId()` on its text, and a group of radios or checkboxes is labelled by that label through `aria-labelledby`. Update snapshots and assertions to match.
+An object's or array's `<fieldset>` is named by its title's id through `aria-labelledby`, and lists the ids of its errors, description and help in `aria-describedby`. A control's `aria-describedby` names only elements that render, an `AltDateWidget`'s parts included. A control is `aria-invalid` while it has errors, except a radio, whose `radiogroup` is instead. The template's label carries `fieldLabelId()` on its text, and a group of radios or checkboxes is labelled by that label through `aria-labelledby`. Update snapshots and assertions to match.
 
 A widget of your own registered under one of these keys takes the same declaration; see [A widget registered under a built-in key takes that key's presentation declaration](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/widget-under-built-in-key-takes-its-declaration.md).
 

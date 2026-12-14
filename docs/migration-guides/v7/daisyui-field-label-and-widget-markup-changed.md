@@ -13,6 +13,7 @@ related: [daisyui-date-picker-trigger-and-popup-markup-changed, daisyui-custom-g
 - Snapshot tests of `@rjsf/daisyui` forms.
 - CSS or tests that find a daisyUI field by its `<label>`, by a group's role, or by an input's `required` attribute.
 - A hidden `additionalProperties` entry, or fields hidden by `deprecatedHandling: 'hide'`, in a daisyUI form.
+- CSS that lays out an additional property's row through `.wrap-if-additional-template .flex`.
 
 ## Change
 
@@ -38,6 +39,10 @@ Checkboxes:
 - `CheckboxesWidget` no longer puts `required` on every option box, which HTML5 constraint validation read as "check all of them" and which blocked the submit of a required array. `RadioWidget` keeps the attribute, since the browser reads same-named inputs as one group.
 - `CheckboxWidget` and `ToggleWidget` set `aria-describedby`, so the description, errors and help around them are announced with the control.
 - `CheckboxWidget` and `ToggleWidget` render the `*` for a required field whose schema is not a `boolean`, which `ui:widget: 'toggle'` can be pointed at. The template's label used to carry that marker, and the widget draws one of its own only for a `boolean` that has to be `true`.
+
+Additional properties:
+
+- The row of the key, the value and the remove button is a grid, where it was a `.flex`. Aim a selector for it at `.wrap-if-additional-template > .grid`, and change a `gap` in its rule to `column-gap`, since the grid has eight rows that a `gap` would space out too. `.wrap-if-additional-template .flex` still matches, but finds only the element around the remove button.
 
 Update snapshots and selectors. Find a group widget by its role and the field's label, such as `getByRole('radiogroup', { name: 'Color' })`.
 

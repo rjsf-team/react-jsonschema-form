@@ -35,7 +35,7 @@ The popup:
 
 - Both widgets' popup is one element with the `date-picker-popup` class, and that element is the `dialog` the trigger controls. `DateWidget`'s was a `role='presentation'` wrapper, and `DateTimeWidget`'s had no class.
 - Where the browser has native popovers it is a manual popover in the top layer, fixed below or above its trigger. Elsewhere it is `position: absolute` just below the trigger at `z-index: 100`, as `DateTimeWidget`'s was.
-- Its position, size, margin, padding, overflow, overscroll behavior and text color, and that `z-index`, are inline styles, so a stylesheet changing any of them on `.date-picker-popup` needs `!important` ([#5633](https://github.com/rjsf-team/react-jsonschema-form/pull/5633)).
+- Its position, size, margin, padding, overflow, overscroll behavior and text color, and that `z-index`, are inline styles, so a stylesheet changing any of them on `.date-picker-popup` needs `!important` ([#5633](https://github.com/rjsf-team/react-jsonschema-form/pull/5633)). `DateWidget`'s popup had an inline `position`, `top`, `left`, `z-index`, `max-height` and `overflow` in v6 already, so a rule for one of those without `!important` had no effect on it. Leave that rule as it is.
 
 Update queries:
 

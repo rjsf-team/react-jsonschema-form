@@ -12,6 +12,7 @@ related: [label-and-title-ids-move-to-spans, widget-under-built-in-key-takes-its
 
 - `label[for="root_color"]` for a `RadioWidget` or `CheckboxesWidget` field in your CSS or tests.
 - `div#root__title` (any `__title` id) in your CSS or tests.
+- `small#root_x__error` (any `__error` id) in your CSS or tests.
 - A custom widget or `BaseInputTemplate` in your code that renders a Fluent control without passing it `required`; on the rendered page that control of a required field no longer has the `required` attribute.
 - A snapshot of an untitled `SelectWidget` that gains an `aria-label`, or of a required select that loses a label holding only `*`.
 
@@ -37,6 +38,17 @@ related: [label-and-title-ids-move-to-spans, widget-under-built-in-key-takes-its
   - div#root__title
   + #root__title
   ```
+
+  Aim at `h5:has(#root__title)` for the heading itself. A `*` now follows the title of a required object or array, and of each object in an array unless it may be `null`.
+
+- `FieldErrorTemplate` puts the error id on its `<ul>`, where each message's `<small>` carried the same one:
+
+  ```diff
+  - small#root_x__error
+  + #root_x__error small
+  ```
+
+- A control's `aria-describedby` names only the error, description and help that render, where it named all three.
 
 - `SelectWidget` draws no label holding only a required field's `*`, and a dropdown no label names carries an `aria-label`: the field's label, its placeholder or the translated prompt. A snapshot of an untitled select gains it.
 

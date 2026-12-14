@@ -18,7 +18,15 @@ related: [themes-from-generators-need-generate-class-map, theme-copies-of-core-t
 
 `@rjsf/shadcn` declares a `classMap` and renders `@rjsf/core`'s `FieldTemplate`, `DescriptionField` (core's `DescriptionFieldTemplate`), `FieldErrorTemplate`, `FieldHelpTemplate`, `MultiSchemaFieldTemplate`, `ArrayFieldTemplate`, `ArrayFieldItemTemplate` and `ObjectFieldTemplate` with Tailwind classes, in place of its own copies. It styles core's `AltDateWidget`, which it falls back to, through the same class map: its parts sit in one wrapping row, with Now and Clear as outline buttons. Its widgets and the templates built on its `components/ui` primitives (`BaseInputTemplate`, the buttons, `ErrorList`, `CyclicSchemaExpandTemplate`, `OptionalDataControlsTemplate`, `TitleField`) stay, and so do `WrapIfAdditionalTemplate` and `GridTemplate`.
 
-Point CSS and tests that used the old `div` structure at core's markers, such as `rjsf-array-item-list`, `rjsf-array-item-toolbox` and `rjsf-error-detail`. To restyle one of the elements, pass a `classMap` to the `Form`, as the [custom themes](https://rjsf-team.github.io/react-jsonschema-form/docs/advanced-customization/custom-themes#class-map) page describes. Then update your snapshots.
+Point CSS and tests that used the old `div` structure at core's markers, such as `rjsf-array-item-list`, `rjsf-array-item-toolbox` and `rjsf-error-detail`:
+
+| v6 selector               | v7 selector                                                                                                                                                                                        |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.rjsf-field > .flex-col` | `.rjsf-field:not(fieldset)` for the field itself, since the `<div>` inside it is gone. The old selector still matches an object's `<fieldset>` and the `<div>` around a checkboxes group's options |
+| `label.text-destructive`  | `.rjsf-field-label[data-invalid]`                                                                                                                                                                  |
+| `[id$='__error'] > span`  | `[id$='__error'] > li`                                                                                                                                                                             |
+
+To restyle one of the elements, pass a `classMap` to the `Form`, as the [custom themes](https://rjsf-team.github.io/react-jsonschema-form/docs/advanced-customization/custom-themes#class-map) page describes. Then update your snapshots.
 
 ## Verify
 

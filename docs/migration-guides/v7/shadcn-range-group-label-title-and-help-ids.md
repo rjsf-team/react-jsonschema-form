@@ -40,12 +40,16 @@ related: [label-and-title-ids-move-to-spans]
   + span#root__title
   ```
 
+  Aim at `h5:has(#root__title)` in place of `#root__title h5`. A `*` now follows the title of a required object or array, and of each object in an array unless it may be `null`.
+
 - `FieldHelpTemplate` and `FieldTemplate`'s description render in a `<div>` instead of a `<span>`:
 
   ```diff
   - span#root__help
   + div#root__help
   ```
+
+- A control's `aria-describedby` names only the error, description and help that render, where it named all three.
 
 ## Verify
 

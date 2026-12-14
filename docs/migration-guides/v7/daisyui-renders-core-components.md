@@ -12,8 +12,10 @@ related: [daisyui-custom-buttons-add-btn-class, daisyui-file-widget-ignores-mult
 
 - CSS, tests or snapshots that select `form-control` around an input rendered by `@rjsf/daisyui`.
 - Selectors for the theme's old marker classes: `rjsf-field-error-template`, `rjsf-field-help-template`, `description-field`, `error-list` or `btn-add`.
+- Selectors for `label-text` on a radio or checkboxes option, or for the `<fieldset>` around an array item.
 - Tests that find a field's errors by an `id` on a wrapper, or that look for Font Awesome icons in the add, remove, copy, move or clear buttons.
 - Snapshot tests of a daisyUI form, which fail on the new markup.
+- A field with `ui:widget: 'textarea'` and no `ui:options.rows`, which is shorter on the page.
 
 ## Change
 
@@ -36,7 +38,25 @@ Rename the old marker classes in your CSS and tests:
 +.rjsf-btn-add
 ```
 
+The text of a radio or checkboxes option is a plain `<span>`, and an array item is a `<div class="rjsf-array-item">` in place of a `<fieldset>`:
+
+```diff
+-.radio + .label-text
++.radio + span
+-.rjsf-array-item-list fieldset
++.rjsf-array-item-list .rjsf-array-item
+```
+
 A field's errors carry its error `id` on the `<ul>` itself, as in `ul#root_x__error`.
+
+A textarea has the browser's default number of rows, where it had 5. Set `ui:options.rows` to keep them:
+
+```diff
+ const uiSchema = {
+-  notes: { 'ui:widget': 'textarea' },
++  notes: { 'ui:widget': 'textarea', 'ui:options': { rows: 5 } },
+ };
+```
 
 To restyle one of these elements, pass a `classMap` to the `Form`. A class replaces the theme's class for that element, and a function of the theme's class extends it, as the [custom themes](https://rjsf-team.github.io/react-jsonschema-form/docs/advanced-customization/custom-themes#class-map) page describes. The theme's classes carry spacing too, such as the `mr-2` that `checkboxInput` and `radioInput` put before the option's text, so extend them with a function to keep it.
 
@@ -46,7 +66,7 @@ Then update your snapshots.
 
 - The add, remove, copy, move and clear buttons are core's `IconButton`, with inline SVG icons in place of Font Awesome's. A `className` a custom template passes them lands beside the theme's `btn btn-sm`. A custom button that renders its own `<button>` needs the change in [Custom daisyUI buttons that render their own button add the btn class](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-custom-buttons-add-btn-class.md).
 - The error list has an `Errors` heading, as core's does.
-- A textarea has the browser's default number of rows unless `ui:options.rows` sets one. It used to be 5.
+- A textarea has the number of rows you want.
 - The alt-date widget renders its selects in one row with the Now and Clear buttons, with no label above each select. Each select is still named `<field label>, <part>` for assistive technology.
 - `ui:enumDisabled` dims a whole checkbox or radio option, not only its text, through `data-disabled:` variants on the `data-disabled` attribute core sets on it.
-- An array item is core's `<div class="rjsf-array-item">` instead of a `<fieldset>`. The first item is rounded at the top and the last at the bottom by `first:` and `last:` variants, so a lone item is rounded at both ends. The items no longer stack by a per-index `z-*` class.
+- The first array item is rounded at the top and the last at the bottom by `first:` and `last:` variants, so a lone item is rounded at both ends. The items no longer stack by a per-index `z-*` class.

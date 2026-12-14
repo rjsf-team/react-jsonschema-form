@@ -14,6 +14,8 @@ related: [label-and-title-ids-move-to-spans, widget-under-built-in-key-takes-its
 - `label[for="root_color"]` for a radio or checkboxes field in your CSS or tests.
 - `div#root__title` (any `__title` id) in your CSS or tests.
 - `#root_x__error-0` (any `__error-N` id) in your CSS or tests.
+- Assertions or selectors in your tests or CSS that read `aria-describedby` from the element around an input, such as a `.MuiTextField-root`.
+- In your snapshots, the `MuiInputBase-hiddenLabel` class on a text field or select with no label. On the rendered page, less padding in one of the `filled` variant.
 
 ## Change
 
@@ -38,12 +40,23 @@ related: [label-and-title-ids-move-to-spans, widget-under-built-in-key-takes-its
   + #root__title
   ```
 
+  A `*` now follows the title of a required object or array, and of each object in an array unless it may be `null`.
+
 - `FieldErrorTemplate`'s messages no longer carry ids of their own, so aim at the items of `#root_x__error`:
 
   ```diff
   - #root_x__error-0
   + #root_x__error li:nth-child(1)
   ```
+
+- A text input, select, checkbox or radio carries its `aria-describedby` itself, where MUI's wrapper did, and it names only the error, description and help that render. Read it from the element the user focuses:
+
+  ```diff
+  - container.querySelector('.MuiTextField-root[aria-describedby]')
+  + container.querySelector('#root_x[aria-describedby]')
+  ```
+
+- A text field or select that draws no label of its own sets MUI's `hiddenLabel`, which adds the `MuiInputBase-hiddenLabel` class. Under the `filled` variant it also takes out the padding MUI keeps for the label.
 
 A widget of your own registered as `RatingWidget`, `AltDateWidget` or `AltDateTimeWidget` takes this theme's declaration for that key; see [A widget registered under a built-in key takes that key's presentation declaration](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/widget-under-built-in-key-takes-its-declaration.md).
 

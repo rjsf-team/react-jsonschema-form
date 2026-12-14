@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="generator" content="Docusaurus v3.10.2">
 <title data-rh="true">MUI moves the slider id to its input and changes group, title and error ids | react-jsonschema-form</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:url" content="https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mui-slider-group-title-and-error-ids"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-default-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-default-current"><meta data-rh="true" property="og:title" content="MUI moves the slider id to its input and changes group, title and error ids | react-jsonschema-form"><meta data-rh="true" name="description" content="`@rjsf/mui`&#x27;s `RangeWidget` now puts the field&#x27;s id on the slider&#x27;s `&lt;input&gt;`, group labels lose their `for`, and title and error ids move. Point selectors at `input#root_x`, `#root_color__label`, `#root__title` and the items of `#root_x__error`."><meta data-rh="true" property="og:description" content="`@rjsf/mui`&#x27;s `RangeWidget` now puts the field&#x27;s id on the slider&#x27;s `&lt;input&gt;`, group labels lose their `for`, and title and error ids move. Point selectors at `input#root_x`, `#root_color__label`, `#root__title` and the items of `#root_x__error`."><link data-rh="true" rel="icon" href="/react-jsonschema-form/docs/img/favicon.ico"><link data-rh="true" rel="canonical" href="https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mui-slider-group-title-and-error-ids"><link data-rh="true" rel="alternate" href="https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mui-slider-group-title-and-error-ids" hreflang="en"><link data-rh="true" rel="alternate" href="https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mui-slider-group-title-and-error-ids" hreflang="x-default"><link data-rh="true" rel="preconnect" href="https://LRQC6J0BO6-dsn.algolia.net" crossorigin="anonymous"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[]}</script><link rel="search" type="application/opensearchdescription+xml" title="react-jsonschema-form" href="/react-jsonschema-form/docs/opensearch.xml"><link rel="stylesheet" href="/react-jsonschema-form/docs/assets/css/styles.5848b3e9.css">
-<script src="/react-jsonschema-form/docs/assets/js/runtime~main.c31b9e5b.js" defer="defer"></script>
-<script src="/react-jsonschema-form/docs/assets/js/main.b1c99067.js" defer="defer"></script>
+<script src="/react-jsonschema-form/docs/assets/js/runtime~main.5e00b168.js" defer="defer"></script>
+<script src="/react-jsonschema-form/docs/assets/js/main.e4082ebd.js" defer="defer"></script>
 </head>
 <body>
 <svg style="display: none;"><defs>
@@ -17,6 +17,8 @@
 <li class=""><code>label[for=&quot;root_color&quot;]</code> for a radio or checkboxes field in your CSS or tests.</li>
 <li class=""><code>div#root__title</code> (any <code>__title</code> id) in your CSS or tests.</li>
 <li class=""><code>#root_x__error-0</code> (any <code>__error-N</code> id) in your CSS or tests.</li>
+<li class="">Assertions or selectors in your tests or CSS that read <code>aria-describedby</code> from the element around an input, such as a <code>.MuiTextField-root</code>.</li>
+<li class="">In your snapshots, the <code>MuiInputBase-hiddenLabel</code> class on a text field or select with no label. On the rendered page, less padding in one of the <code>filled</code> variant.</li>
 </ul>
 <h2 class="anchor anchorTargetStickyNavbar_e2RM" id="change">Change<a href="#change" class="hash-link" aria-label="Direct link to Change" title="Direct link to Change" translate="no">​</a></h2>
 <ul>
@@ -31,10 +33,18 @@
 <li class="">
 <p><code>TitleField</code> puts the title id on a <code>&lt;span&gt;</code> around the title&#x27;s text inside its heading:</p>
 <div class="language-diff codeBlockContainer_AR3b theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_l9oX"><pre tabindex="0" class="prism-code language-diff codeBlock_GfVH thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_pIjg"><div class="token-line" style="color:#393A34"><span class="token plain">- div#root__title</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">+ #root__title</span><br></div></code></pre></div></div>
+<p>A <code>*</code> now follows the title of a required object or array, and of each object in an array unless it may be <code>null</code>.</p>
 </li>
 <li class="">
 <p><code>FieldErrorTemplate</code>&#x27;s messages no longer carry ids of their own, so aim at the items of <code>#root_x__error</code>:</p>
 <div class="language-diff codeBlockContainer_AR3b theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_l9oX"><pre tabindex="0" class="prism-code language-diff codeBlock_GfVH thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_pIjg"><div class="token-line" style="color:#393A34"><span class="token plain">- #root_x__error-0</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">+ #root_x__error li:nth-child(1)</span><br></div></code></pre></div></div>
+</li>
+<li class="">
+<p>A text input, select, checkbox or radio carries its <code>aria-describedby</code> itself, where MUI&#x27;s wrapper did, and it names only the error, description and help that render. Read it from the element the user focuses:</p>
+<div class="language-diff codeBlockContainer_AR3b theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_l9oX"><pre tabindex="0" class="prism-code language-diff codeBlock_GfVH thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_pIjg"><div class="token-line" style="color:#393A34"><span class="token plain">- container.querySelector(&#x27;.MuiTextField-root[aria-describedby]&#x27;)</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">+ container.querySelector(&#x27;#root_x[aria-describedby]&#x27;)</span><br></div></code></pre></div></div>
+</li>
+<li class="">
+<p>A text field or select that draws no label of its own sets MUI&#x27;s <code>hiddenLabel</code>, which adds the <code>MuiInputBase-hiddenLabel</code> class. Under the <code>filled</code> variant it also takes out the padding MUI keeps for the label.</p>
 </li>
 </ul>
 <p>A widget of your own registered as <code>RatingWidget</code>, <code>AltDateWidget</code> or <code>AltDateTimeWidget</code> takes this theme&#x27;s declaration for that key; see <a class="" href="/react-jsonschema-form/docs/migration-guides/v7/widget-under-built-in-key-takes-its-declaration">A widget registered under a built-in key takes that key&#x27;s presentation declaration</a>.</p>

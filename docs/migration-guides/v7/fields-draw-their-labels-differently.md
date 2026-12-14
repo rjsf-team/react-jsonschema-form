@@ -1,6 +1,6 @@
 ---
 title: Null, untitled, fallback, extra-key and layout grid fields draw their labels differently
-description: '`null`, untitled and fallback UI fields, titled array items, deprecated fields, `additionalProperties` keys and layout grid unions now label themselves differently. Update tests and snapshots, and hide a grid cell''s new label with `ui:label: false`.'
+description: '`null`, untitled, hidden-label and fallback UI fields, titled array items, deprecated fields, `additionalProperties` keys and layout grid unions now label themselves differently. Update tests and snapshots, and hide a cell''s new label with `ui:label: false`.'
 packages: ['@rjsf/core']
 uses: [markup]
 schema: []
@@ -16,6 +16,7 @@ related: [label-and-title-ids-move-to-spans]
 - A field with `deprecated: true` whose widget draws its label.
 - A required field with no `title`, such as an untitled array item, and a snapshot holding a `<label>` with only the `*`.
 - `additionalProperties` in your schema with boolean entries or `ui:label: false` on the entries, and tests that find a key input with no name.
+- `ui:label: false` on a field, and tests that find controls by name or a snapshot of that field.
 - A cell of your `ui:layoutGrid` naming a property whose schema has `type: 'object'` beside `oneOf` or `anyOf`.
 
 ## Change
@@ -27,6 +28,7 @@ Update the tests and snapshots that match these labels:
 - Labels a widget draws take the field's label as the template's does. An array item whose `items` schema has a `title` is labelled by it instead of by the numbered title (`Tags-1`), and a deprecated field's label carries the `DeprecatedLabel` marker.
 - An untitled field has no label, so a required array item with no title no longer renders a label holding only the required marker. The input is still `required`.
 - An `additionalProperties` entry's key input is labelled wherever the entry's value is, whoever draws that label, so a checkbox entry's key is now labelled too. Where `ui:label: false` hides that label, the key input is named by it through `aria-label`. An object or array entry's heading shows its `ui:title`, or its schema `title`, where it has one, as before.
+- A control whose label `ui:label: false` hides had no accessible name, and now takes the label's text as its `aria-label`. A query such as `getByRole('textbox', { name: 'City' })` finds it too, so search within one field where two share a label. A select with no label at all is named by its placeholder.
 - A discriminated union a `LayoutGridField` lays out draws its label whatever its schema's `type`, as one with no `type` already did. One declaring `type: 'object'` beside its `oneOf` drew none and left its selector unnamed. Set `ui:label: false` on the cell to hide the label; the selector is still named by its text.
 
 [Title and label ids move to a span](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/label-and-title-ids-move-to-spans.md) covers the ids these labels carry.

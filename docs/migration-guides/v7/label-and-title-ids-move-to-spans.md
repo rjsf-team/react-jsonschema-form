@@ -57,9 +57,9 @@ related:
   <Form presentation={{ fields: { OneOfField: { labelledBy: 'aria-labelledby' } } }} />
   ```
 
-- Under `@rjsf/antd`, `#root_color__label` is likewise on a `<span>` around the label's text, which also carries the label's `title`, so `label:has(#root_color__label)` matches the label.
+- Under `@rjsf/antd`, `#root_color__label` is likewise on a `<span>` around the label's text, which also carries the label's `title`, so `label:has(#root_color__label)` matches the label. A heading is a `<label>` there too, whose `for` named the title id and is gone, so `label[for="root__title"]` becomes `label:has(#root__title)`. The options of antd's `CheckboxesWidget` are `disabled` in a disabled field, where they looked enabled.
 
-A control's `aria-describedby` names only elements that render, an `AltDateWidget`'s parts included. A control is `aria-invalid` while it has errors, except a radio, whose `radiogroup` is instead. The template's label carries `fieldLabelId()` on its text, and a group of radios or checkboxes is labelled by that label through `aria-labelledby`. Update snapshots and assertions to match.
+An object's or array's `<fieldset>` is named by its title's id through `aria-labelledby`, and lists the ids of its errors, description and help in `aria-describedby`. A control's `aria-describedby` names only elements that render, an `AltDateWidget`'s parts included. A control is `aria-invalid` while it has errors, except a radio, whose `radiogroup` is instead. The template's label carries `fieldLabelId()` on its text, and a group of radios or checkboxes is labelled by that label through `aria-labelledby`. Update snapshots and assertions to match.
 
 A widget of your own registered under one of these keys takes the same declaration; see [A widget registered under a built-in key takes that key's presentation declaration](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/widget-under-built-in-key-takes-its-declaration.md).
 

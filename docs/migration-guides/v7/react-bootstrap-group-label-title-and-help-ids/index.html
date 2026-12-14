@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="generator" content="Docusaurus v3.10.2">
 <title data-rh="true">React Bootstrap names groups through the template label and moves label, title and help ids | react-jsonschema-form</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:url" content="https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/react-bootstrap-group-label-title-and-help-ids"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-default-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-default-current"><meta data-rh="true" property="og:title" content="React Bootstrap names groups through the template label and moves label, title and help ids | react-jsonschema-form"><meta data-rh="true" name="description" content="`@rjsf/react-bootstrap` now names radio and checkbox groups through the template&#x27;s label, puts label and title ids on a `&lt;span&gt;`, and renders help in a `&lt;div&gt;`. Update selectors, and check the title a custom field hands `TitleField`."><meta data-rh="true" property="og:description" content="`@rjsf/react-bootstrap` now names radio and checkbox groups through the template&#x27;s label, puts label and title ids on a `&lt;span&gt;`, and renders help in a `&lt;div&gt;`. Update selectors, and check the title a custom field hands `TitleField`."><link data-rh="true" rel="icon" href="/react-jsonschema-form/docs/img/favicon.ico"><link data-rh="true" rel="canonical" href="https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/react-bootstrap-group-label-title-and-help-ids"><link data-rh="true" rel="alternate" href="https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/react-bootstrap-group-label-title-and-help-ids" hreflang="en"><link data-rh="true" rel="alternate" href="https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/react-bootstrap-group-label-title-and-help-ids" hreflang="x-default"><link data-rh="true" rel="preconnect" href="https://LRQC6J0BO6-dsn.algolia.net" crossorigin="anonymous"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[]}</script><link rel="search" type="application/opensearchdescription+xml" title="react-jsonschema-form" href="/react-jsonschema-form/docs/opensearch.xml"><link rel="stylesheet" href="/react-jsonschema-form/docs/assets/css/styles.5848b3e9.css">
-<script src="/react-jsonschema-form/docs/assets/js/runtime~main.c31b9e5b.js" defer="defer"></script>
-<script src="/react-jsonschema-form/docs/assets/js/main.b1c99067.js" defer="defer"></script>
+<script src="/react-jsonschema-form/docs/assets/js/runtime~main.5e00b168.js" defer="defer"></script>
+<script src="/react-jsonschema-form/docs/assets/js/main.e4082ebd.js" defer="defer"></script>
 </head>
 <body>
 <svg style="display: none;"><defs>
@@ -17,6 +17,7 @@
 <li class=""><code>label#root_color__label</code> (any <code>__label</code> id) in your CSS or tests.</li>
 <li class=""><code>div#root__title</code> (any <code>__title</code> id) in your CSS or tests.</li>
 <li class=""><code>small#root__help</code> (any <code>__help</code> id), or styles relying on the description&#x27;s <code>&lt;small&gt;</code>, in your CSS or tests.</li>
+<li class=""><code>.is-invalid</code> in your CSS or tests, or assertions that read <code>aria-describedby</code> from the element around a checkbox.</li>
 <li class="">A custom field in your code that renders <code>TitleFieldTemplate</code> or <code>ArrayFieldTemplate</code> with a <code>title</code> of its own, for a field whose <code>uiSchema</code> sets <code>ui:title</code>.</li>
 </ul>
 <h2 class="anchor anchorTargetStickyNavbar_e2RM" id="change">Change<a href="#change" class="hash-link" aria-label="Direct link to Change" title="Direct link to Change" translate="no">​</a></h2>
@@ -30,12 +31,18 @@
 <div class="language-diff codeBlockContainer_AR3b theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_l9oX"><pre tabindex="0" class="prism-code language-diff codeBlock_GfVH thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_pIjg"><div class="token-line" style="color:#393A34"><span class="token plain">- label#root_color__label</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">+ label:has(#root_color__label)</span><br></div></code></pre></div></div>
 </li>
 <li class="">
-<p><code>TitleField</code> puts the title id on a <code>&lt;span&gt;</code> around the title&#x27;s text, followed by a <code>*</code> for a required object or array:</p>
+<p><code>TitleField</code> puts the title id on a <code>&lt;span&gt;</code> around the title&#x27;s text, followed by a <code>*</code> for a required object or array, and for each object in an array unless it may be <code>null</code>:</p>
 <div class="language-diff codeBlockContainer_AR3b theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_l9oX"><pre tabindex="0" class="prism-code language-diff codeBlock_GfVH thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_pIjg"><div class="token-line" style="color:#393A34"><span class="token plain">- div#root__title</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">+ span#root__title</span><br></div></code></pre></div></div>
 </li>
 <li class="">
 <p><code>FieldHelpTemplate</code> and <code>FieldTemplate</code>&#x27;s description render their <code>Form.Text</code> as a <code>&lt;div&gt;</code>:</p>
 <div class="language-diff codeBlockContainer_AR3b theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_l9oX"><pre tabindex="0" class="prism-code language-diff codeBlock_GfVH thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_pIjg"><div class="token-line" style="color:#393A34"><span class="token plain">- small#root__help</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">+ div#root__help</span><br></div></code></pre></div></div>
+</li>
+<li class="">
+<p>An invalid radio, checkbox, textarea or range carries <code>is-invalid</code>, as an invalid input or select did. Narrow a selector meant for those two, as <code>.is-invalid:not([type=&#x27;checkbox&#x27;], [type=&#x27;radio&#x27;], [type=&#x27;range&#x27;], textarea)</code>.</p>
+</li>
+<li class="">
+<p>A single checkbox carries its <code>aria-describedby</code> itself, where the <code>&lt;div&gt;</code> around it did. A control&#x27;s <code>aria-describedby</code> names only the error, description and help that render, where it named all three.</p>
 </li>
 <li class="">
 <p><code>TitleField</code> draws the <code>title</code> it is handed, where <code>ui:title</code> used to replace it, and <code>ArrayFieldTemplate</code> draws only the heading <code>ArrayField</code> hands it as <code>title</code>, as core&#x27;s do. A custom field rendering either with a <code>title</code> of its own now sees that title drawn, where the field&#x27;s <code>ui:title</code> replaced it.</p>

@@ -13,6 +13,8 @@ related: [mantine-group-labels-take-the-title-id, mantine-custom-widgets-draw-er
 - In your tests or CSS, a selector for an id Mantine generated, such as `#root-error`, or one that reads `aria-describedby` on a Mantine input.
 - Tests or CSS that rely on where errors, descriptions or the success message render, or on the hidden copy of a field's errors.
 - A query for the slider's root element by the field's id, or an `id` given in `thumbProps`.
+- `#root_x__error .mantine-List-item`, `p#root_x__help` or `h3#root__title` (any field's id) in your tests or CSS.
+- Tests or CSS that tell a disabled form's radios and checkboxes by `:disabled`.
 - Snapshot tests of `@rjsf/mantine` forms, and `toHaveAccessibleDescription()` assertions on their inputs.
 
 ## Change
@@ -42,6 +44,14 @@ Select an error by `#root__error`, or better, the input by its accessible descri
 ```
 
 Select the slider's root by `.mantine-Slider-root`.
+
+A widget's error element holds the messages as its text, with no list inside, so aim at `#root_x__error` in place of `#root_x__error .mantine-List-item`.
+
+Help renders in a `<div>` where it was a `<p>`, so aim at `#root_x__help` in place of `p#root_x__help`. Mantine's description element around a widget's description (`.mantine-InputWrapper-description`) is a `<div>` too, and the id `root_x__description` is on the `<p>` inside it. The description of an object or array is still a `<p>` with that id.
+
+`TitleField` and `ArrayFieldTitleTemplate` put the title id on a `<span>` around the title's text, so aim at `h3:has(#root__title)` for an object's heading and `h4:has(#root_tags__title)` for an array's. A `*` now follows the title of a required object or array, and of each object in an array unless it may be `null`.
+
+The options of a `RadioWidget` or `CheckboxesWidget` are `disabled` in a disabled or read-only field, where they looked enabled and ignored a click.
 
 Group labels and `AltDateWidget` date part names changed too; see [Mantine radio and checkbox groups are labelled by the field's title id](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-group-labels-take-the-title-id.md) and [AltDateWidget date parts are named by the field's label and the part](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/alt-date-parts-named-by-field-label.md).
 

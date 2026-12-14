@@ -10,7 +10,7 @@ related: [bootstrap-3-markup-moved-to-bootstrap3, field-template-keeps-core-layo
 
 ## Detect
 
-- `import Form from '@rjsf/core'` in your code, without Bootstrap 3 CSS.
+- `import Form from '@rjsf/core'` in your code, unless you move to `@rjsf/bootstrap3`. Bootstrap 3 CSS on the page no longer lays out core's form.
 - The rendered page: array item buttons, additional-property rows, the add button or layout grid columns are no longer placed beside or level with their fields.
 
 ## Change
