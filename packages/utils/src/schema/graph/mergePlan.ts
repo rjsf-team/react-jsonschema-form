@@ -1253,45 +1253,93 @@ export function isMergeBuilt(option: object): boolean {
   return (sourcesOfOption(option)?.length ?? 0) > 1 || customBuilt.has(option);
 }
 
+/** The options of the lists several schemas hold under `keyword`, or where `isEmpty`, no option of one pairs with one of
+ * another, since no data meets both, the first list's
+ */
+interface RebuiltList {
+  readonly keyword: string;
+  readonly options: readonly JSONSchema7Definition[];
+  readonly isEmpty: boolean;
+}
+
 /** Returns the lists `schemas` hold under a keyword two or more of them hold one under, by keyword, each rebuilt as the
  * shallow merge rebuilds them, so that each option it builds keeps the options it was built from, see
- * `sourcesOfOption()`. A keyword under which no pair of options merges is left to the merge, which rejects it
+ * `sourcesOfOption()`. A keyword under which the merge rejects every pair of options is left to it
  *
  * @param schemas - The schemas a plan conjoins, in the order they are merged
  * @param graph - The graph of the root, which resolves a `$ref` beside the lists
  * @param [enclosing] - The schemas an enclosing `allOf` conjoins beside them, which can close a property of a pair too
  * @param [closing] - Those of `enclosing` whose `unevaluatedProperties` can close a pair's own keys, see
  *        `mergeOptionLists()`; `schemas` after the first can too
- * @returns - The keyword and its rebuilt options, for each such keyword
+ * @returns - The rebuilt list, for each such keyword
  */
 function rebuiltLists<S extends StrictRJSFSchema>(
   schemas: readonly object[],
   graph: SchemaGraph<S>,
   enclosing: readonly object[] = [],
   closing: readonly object[] = [],
-): [string, ReturnType<typeof mergeOptionLists> & object][] {
-  return [ANY_OF_KEY, ONE_OF_KEY].flatMap((keyword): [string, ReturnType<typeof mergeOptionLists> & object][] => {
+): RebuiltList[] {
+  return [ANY_OF_KEY, ONE_OF_KEY].flatMap((keyword): RebuiltList[] => {
     const lists = schemas.flatMap((schema): JSONSchema7Definition[][] => {
       const list: unknown = Reflect.get(schema, keyword);
       return Array.isArray(list) ? [list] : [];
     });
     const [first, ...rest] = lists;
+    if (first === undefined || rest.length === 0) {
+      return [];
+    }
     const [beside, resolve] = besideLists(graph, keyword, schemas, enclosing);
-    const options =
-      first !== undefined && rest.length > 0
-        ? mergeOptionLists(
-            first,
-            rest,
-            beside,
-            mergedPair,
-            true,
-            resolve,
-            [...schemas.slice(1), ...closing] as JSONSchema7[],
-            keyword === ONE_OF_KEY,
-          )
-        : undefined;
-    return options === undefined ? [] : [[keyword, options]];
+    const conflicts = (left: JSONSchema7Definition, right: JSONSchema7Definition) =>
+      meetsNothing(left, right, resolve, beside);
+    const options = mergeOptionLists(
+      first,
+      rest,
+      beside,
+      (left, right, ...args) => (conflicts(left, right) ? undefined : conjoinedPair(left, right, ...args)),
+      true,
+      resolve,
+      [...schemas.slice(1), ...closing] as JSONSchema7[],
+      keyword === ONE_OF_KEY,
+    );
+    if (options !== undefined) {
+      return [{ keyword, options: options.map(({ option }) => option), isEmpty: false }];
+    }
+    // The merge also rejects a pair over a property data can leave out, so the written options say if no data meets one
+    // of each list
+    const meets = (picks: readonly JSONSchema7Definition[]): boolean =>
+      picks.length === lists.length ||
+      lists[picks.length].some((option) => !picks.some((pick) => conflicts(pick, option)) && meets([...picks, option]));
+    return meets([]) ? [] : [{ keyword, options: first, isEmpty: true }];
   });
+}
+
+/** Returns whether no data meets both `left` and `right` whose constraints conflict, see `pairConflicts()`. A pair of
+ * an option that is `false` isn't one: an `allOf` keeps it as the `false` it merges to
+ */
+function meetsNothing(
+  left: JSONSchema7Definition,
+  right: JSONSchema7Definition,
+  resolve: ResolveRef | undefined,
+  beside: readonly JSONSchema7[],
+): boolean {
+  return (
+    [left, right].every((option) => alongRefs(option, resolve) !== false) && pairConflicts(left, right, resolve, beside)
+  );
+}
+
+/** Returns the option two `allOf` members' `left` and `right` merge to, or undefined for a pair the merge rejects or, as
+ * in the lists both hold, whose constraints no data meets
+ */
+function conjoinedPair(
+  left: JSONSchema7Definition,
+  right: JSONSchema7Definition,
+  outside: readonly JSONSchema7[],
+  unchecked: readonly JSONSchema7[],
+  resolve?: ResolveRef,
+): JSONSchema7Definition | undefined {
+  return meetsNothing(left, right, resolve, [])
+    ? undefined
+    : mergedPair(left, right, outside, unchecked, resolve, conjoinedPair);
 }
 
 /** Returns the schemas beside the `keyword` lists of `schemas` that can close a property of a pair of their options:
@@ -1380,13 +1428,15 @@ function branchPair(
 
 /** Returns whether `left` and `right`, or two properties they both declare, name different `const`s, which the merge
  * would keep the first of, a `const` the other's `enum` leaves out, which it keeps beside it, or `type`s no value meets
- * both of, each read along its `$ref`s. `seen` holds the pairs compared so far, which recursive
+ * both of, each read along its `$ref`s. Given the schemas `beside` the two, only a conflict no data escapes counts: two
+ * properties conflict where an object has to hold them. `seen` holds the pairs compared so far, which recursive
  * definitions meet again: one that conflicts ends the whole comparison, so a pair met again adds nothing
  */
 function pairConflicts(
   left: JSONSchema7Definition,
   right: JSONSchema7Definition,
   resolve?: ResolveRef,
+  beside?: readonly JSONSchema7[],
   seen: (readonly [unknown, unknown])[] = [],
 ): boolean {
   if (seen.some(([one, other]) => one === left && other === right)) {
@@ -1394,6 +1444,11 @@ function pairConflicts(
   }
   seen.push([left, right]);
   const [parts, others] = [left, right].map((option) => alongRefs(option, resolve) || []);
+  // Data leaving a property out, or that is no object, meets both declarations of it
+  const demands = (key: string) =>
+    beside === undefined ||
+    ([...beside, ...parts, ...others].some(({ type }) => type === 'object') &&
+      [...beside, ...parts, ...others].some(({ required }) => Array.isArray(required) && required.includes(key)));
   return parts.some(({ properties = {}, ...part }) =>
     others.some(
       (other) =>
@@ -1405,7 +1460,9 @@ function pairConflicts(
           narrowedTypes([part.type].flat(), [other.type].flat()).length === 0) ||
         Object.entries(other.properties ?? {}).some(
           ([key, property]) =>
-            Object.hasOwn(properties, key) && pairConflicts(properties[key], property, resolve, seen),
+            Object.hasOwn(properties, key) &&
+            demands(key) &&
+            pairConflicts(properties[key], property, resolve, beside && [], seen),
         ),
     ),
   );
@@ -1917,7 +1974,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     const rebuilt = this.context.customMergeAllOf
       ? []
       : rebuiltLists(schemas, this.graph, this.enclosing, this.closing);
-    const taken = rebuilt.map(([keyword]) => keyword);
+    const taken = rebuilt.map(({ keyword }) => keyword);
     // A merge that fails keeps the part's own lists rather than options built with the members it drops
     const unmerged = withoutKeys(part.schema, ALL_OF_KEY);
     const merged = this.mergeAll(
@@ -1930,12 +1987,12 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     if (merged !== unmerged && !this.context.customMergeAllOf) {
       readByOwnExtra(part.schema, schemas.slice(1), merged);
     }
-    for (const [keyword, options] of merged === unmerged ? [] : rebuilt) {
-      Reflect.set(
-        merged,
-        keyword,
-        options.map(({ option }) => option),
-      );
+    for (const { keyword, options, isEmpty } of merged === unmerged ? [] : rebuilt) {
+      Reflect.set(merged, keyword, options);
+      // An empty list is no valid schema, so the field keeps the first list to offer and takes no value
+      if (isEmpty) {
+        Reflect.set(merged, NOT_KEY, {});
+      }
     }
     if (nested.length > 0) {
       Reflect.set(merged, ALL_OF_KEY, nested);

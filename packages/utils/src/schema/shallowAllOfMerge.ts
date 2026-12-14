@@ -1251,9 +1251,12 @@ function setPairedLists(
       const options = mergeOptionLists(first, [second], [], nested, !isBranch, resolve, [], keyword === 'oneOf')?.map(
         ({ option }) => option,
       );
-      // Where no pair merges, the branch's list replaces the option's, as it does one level up; the shallow merge
-      // rejects no pair the merge above met
-      Reflect.set(merged, keyword, options ?? second);
+      // Where no pair merges, the branch's list replaces the option's, as it does one level up. shortcut: an `allOf`
+      // entry's leaves the pairs the merge above met, though no data meets them; upgrade if an option has to reject
+      // every value for that, as the field does one level up
+      if (options !== undefined || isBranch) {
+        Reflect.set(merged, keyword, options ?? second);
+      }
     }
   }
   forEachMet(left, right, merged, (one, other, met) => setPairedLists(one, other, met, nested, isBranch, resolve));

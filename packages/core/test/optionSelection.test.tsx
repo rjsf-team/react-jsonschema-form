@@ -4812,6 +4812,26 @@ describe('option selection as form state', () => {
     );
   });
 
+  it('leaves out of a select each constant the lists of two allOf entries do not share (#6033)', () => {
+    const p: RJSFSchema = {
+      type: 'object',
+      allOf: [
+        {
+          if: { properties: { n: { const: 1 } } },
+          then: {},
+          else: { oneOf: [{ const: { k: 'x' } }, { const: { k: 'z', n: 2 } }] },
+        },
+        {
+          if: { properties: { k: { const: 'a' } }, required: ['k'] },
+          then: {},
+          else: { oneOf: [{ const: { k: 'y' } }] },
+        },
+      ],
+    };
+    const { node } = createFormComponent({ schema: { type: 'object', properties: { p } } });
+    expect([...selectOf(node, 'root_p').options].map(({ text }) => text)).toEqual(['', '{"k":"y"}']);
+  });
+
   it('offers each pair of the lists both options of a merged pair hold, labelled after both (#5979)', () => {
     const atLeastOne = (pinned: RJSFSchema, ...keys: string[]): RJSFSchema => ({
       ...pinned,

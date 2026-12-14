@@ -2189,12 +2189,15 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         { $ref: '#/definitions/A', properties: { y: string }, required: ['y'] },
       ]);
     });
-    it.each(['then'] as const)('leaves out a pair whose definitions no data meets both of, under %s', (key) => {
-      const pairs = (own: RJSFSchema[], other: RJSFSchema[]) =>
-        optionsOf({ type: 'object', ...under[key](own, other) })?.map((option) => (option as RJSFSchema).$ref);
-      expect(pairs(named('A', 'B'), named('A2', 'B2'))).toEqual(['#/definitions/A', '#/definitions/B']);
-      expect(pairs(named('Text', 'Size'), named('Code'))).toEqual(['#/definitions/Text']);
-    });
+    it.each(['then', 'allOf'] as const)(
+      'leaves out a pair whose definitions no data meets both of, under %s',
+      (key) => {
+        const pairs = (own: RJSFSchema[], other: RJSFSchema[]) =>
+          optionsOf({ type: 'object', ...under[key](own, other) })?.map((option) => (option as RJSFSchema).$ref);
+        expect(pairs(named('A', 'B'), named('A2', 'B2'))).toEqual(['#/definitions/A', '#/definitions/B']);
+        expect(pairs(named('Text', 'Size'), named('Code'))).toEqual(['#/definitions/Text']);
+      },
+    );
     it.each(['then', 'allOf'] as const)('leaves out a pair whose definitions the merge rejects, under %s', (key) => {
       const kind = (value: string, name: string): RJSFSchema => ({
         properties: { kind: { enum: [value] }, [name]: string },
@@ -2271,6 +2274,53 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       const field: RJSFSchema = under.then(named('L'), named('R'));
       const root: RJSFSchema = { definitions: { L: naming('L'), R: naming('R') }, properties: { p: field } };
       expect(retrieveSchema({ validator: testValidator }, field, root).oneOf).toHaveLength(1);
+    });
+  });
+  describe('the constants two lists an allOf conjoins hold (#6033)', () => {
+    const retrieved = (schema: RJSFSchema, formData?: unknown) =>
+      retrieveSchema({ validator: testValidator }, schema, schema, formData);
+    it('leaves out a pair of different constants, and one whose enum leaves the constant out', () => {
+      const conjoined = (other: RJSFSchema[]) =>
+        retrieved({ oneOf: [{ const: 1 }, { const: 2 }], allOf: [{ oneOf: other }] });
+      expect(conjoined([{ const: 2 }, { const: 3 }])).toEqual({ oneOf: [{ const: 2 }] });
+      expect(conjoined([{ enum: [2, 3] }]).oneOf).toHaveLength(1);
+    });
+    it('keeps the first list, and no value, where the lists share no constant', () => {
+      const oneOf: RJSFSchema[] = [{ const: { k: 'x' } }, { const: { k: 'z' } }];
+      expect(retrieved({ type: 'object', allOf: [{ oneOf }, { oneOf: [{ const: { k: 'y' } }] }] })).toEqual({
+        type: 'object',
+        oneOf,
+        not: {},
+      });
+    });
+    it('leaves a constant out of a list two options hold, and one of three lists that only two share', () => {
+      const nested = (...values: number[]): RJSFSchema => ({ oneOf: values.map((value) => ({ const: value })) });
+      expect(retrieved({ oneOf: [nested(1, 2)], allOf: [{ oneOf: [nested(2, 3)] }] })).toEqual({ oneOf: [nested(2)] });
+      expect(retrieved({ oneOf: [nested(1)], allOf: [{ oneOf: [nested(3)] }] })).toEqual({ oneOf: [nested(1)] });
+      expect(retrieved({ allOf: [nested(1, 2), nested(2, 3), nested(1, 3)] })).toEqual({ ...nested(1, 2), not: {} });
+    });
+    it('leaves lists the merge rejects without pairing every option of each', () => {
+      const listed = (from: number): RJSFSchema => ({
+        oneOf: Array.from({ length: 15 }, (_, at) => ({ enum: [from + at] })),
+      });
+      const allOf = Array.from({ length: 7 }, (_, at) => listed(at * 15));
+      expect(retrieved({ allOf })).not.toHaveProperty('not');
+    });
+    it('takes values where the merge alone rejects each pair, over a property data can leave out', () => {
+      const typed = (type: 'string' | 'number'): RJSFSchema => ({ oneOf: [{ properties: { p: { type } } }] });
+      expect(retrieved({ type: 'object', allOf: [typed('string'), typed('number')] })).not.toHaveProperty('not');
+    });
+    it('keeps a pair whose property takes different constants unless an object has to hold the property', () => {
+      const kind = (value: string, required?: string[]): RJSFSchema => ({
+        properties: { kind: { const: value } },
+        ...(required && { required }),
+      });
+      const conjoined = (type: RJSFSchema, own: RJSFSchema) =>
+        retrieved({ ...type, oneOf: [own], allOf: [{ oneOf: [kind('b')] }] });
+      expect(conjoined({ type: 'object' }, kind('a'))).not.toHaveProperty('not');
+      expect(conjoined({}, kind('a', ['kind']))).not.toHaveProperty('not');
+      expect(conjoined({ type: 'object' }, kind('a', ['kind']))).toHaveProperty('not', {});
+      expect(conjoined({ type: 'object', required: ['kind'] }, kind('a'))).toHaveProperty('not', {});
     });
   });
   describe("the options a then, else or dependencies schema holding a list beside the field's own offers (#5930)", () => {
