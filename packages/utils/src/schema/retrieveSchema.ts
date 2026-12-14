@@ -100,6 +100,9 @@ import { ANNOTATION_KEYS } from './shallowAllOfMerge.ts';
  * one level. Retrieving a schema this function returned gives the same schema back, and a schema
  * that carries nothing of the kind is resolved as a field of its own, from the top.
  *
+ * A schema that is `false`, or a `$ref` to `false`, is read with a `not: {}`, which rejects every value, as a `then`,
+ * an `else` or an `allOf` entry that is either is read.
+ *
  * A `schema` the root does not hold is parsed once per content and kept for as long as the root, so one built from form
  * data keeps an entry for each distinct value until the root changes. Like the root, it must not be changed once handed
  * in: calls handed the same content share its result.
@@ -129,7 +132,9 @@ export default function retrieveSchema<
   selectedOption?: number,
 ): S {
   if (!isObject(schema)) {
-    return schemaFrom(schema, {});
+    // A field that is a boolean reaches here as one, though `S` can't say so
+    const declared: unknown = schema;
+    return schemaOfBoolean(declared !== false, schemaFrom(schema, {}));
   }
   const graph = parseSchemaGraph<S>(rootSchema ?? schemaFrom(schema, {}));
   return buildView<S, F>(

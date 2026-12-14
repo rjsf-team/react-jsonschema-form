@@ -18,6 +18,7 @@ import {
   getXxxOfKey,
   hashObject,
   isComponentType,
+  isDecidedByData,
   describeUnresolvedComponent,
   isObject,
   isPlainObject,
@@ -54,13 +55,18 @@ import { optionsMayDisagreeAbout, shownSelection } from '../uiState.ts';
 import type { UiState } from '../uiState.ts';
 import AdditionalEntryContext from './AdditionalEntryContext.ts';
 import {
+  allowsNoValue,
   declaresItems,
   declaresProperty,
+  ownValueRejectedAt,
   storedValue,
+  subschemaOf,
   withoutAdditionalFlag,
   withoutOptionalControls,
 } from './fieldWidgetUtils.ts';
 import { lookUpUiField } from './namedField.ts';
+import OwnValueKeptContext from './OwnValueKeptContext.ts';
+import { schemaFieldRendersNoField } from './SchemaField.tsx';
 import ShownOptionContext from './ShownOptionContext.ts';
 import type { ShownOption } from './ShownOptionContext.ts';
 import TemplateWarnEntryContext, { templateWarnEntry } from './TemplateWarnEntryContext.ts';
@@ -489,6 +495,7 @@ export function getSchemaDetailsForField<
   fieldPath: FieldPath;
   selections?: CellSelection[];
   switches?: CellSelection[];
+  ownValueRejected?: boolean;
 } {
   const selections: CellSelection[] = [];
   const switches: CellSelection[] = [];
@@ -541,18 +548,20 @@ export function getSchemaDetailsForField<
 
   let optionsInfo: OneOfOptionsInfoType | undefined;
   let isRequired = false;
+  let ownValueRejected = false;
   // retrieveSchema will return an empty schema in the worst case scenario, convert it to undefined
   if (!schema || Object.keys(schema).length === 0) {
     schema = undefined;
   }
   if (schema && leafPath) {
     // When we have both a schema and a leafPath...
-    schema = holding(schema, leafPath, innerData, fieldPath);
+    const holder = holding(schema, leafPath, innerData, fieldPath);
+    schema = holder;
     isReadonly = getNonNullishValue(schema?.readOnly, isReadonly);
     isRequired = Array.isArray(schema?.required) && schema.required.includes(leafPath);
     const result = computeArraySchemasIfPresent<S>(schema, leafPath);
     fieldPath = toFieldPath(result.index ?? leafPath, fieldPath);
-    if (result.rawSchema) {
+    if (result.rawSchema !== undefined) {
       // An array hands its items out as written, so items written as a `$ref` are retrieved for the item's data
       schema = schemaUtils.retrieveSchema(result.rawSchema, getByPath<T>(innerData, leafPath));
       // An `additionalItems` that resolves to the empty schema gives no schema, as a missing one does, so the cell
@@ -563,9 +572,14 @@ export function getSchemaDetailsForField<
     } else {
       // Now grab the schema from the leafPath of the current schema properties, by own key, so a leaf named like an
       // `Object.prototype` member that the schema doesn't declare finds no schema rather than the inherited function
-      schema = getByPath<S>(schema?.[PROPERTIES_KEY], leafPath);
-      // Resolve any `$ref`s for the current schema
-      schema = schema ? schemaUtils.retrieveSchema(schema) : schema;
+      const declared: unknown = getByPath(schema?.[PROPERTIES_KEY], leafPath);
+      // Resolve any `$ref`s for the current schema; a `false` is read as the `{ not: {} }` it is retrieved as, so the
+      // cell renders as a property that allows no value does
+      ownValueRejected = holder !== undefined && ownValueRejectedAt<T, S, F>(schemaUtils, holder, innerData, leafPath);
+      schema =
+        typeof declared === 'boolean' || isSchemaObject<S>(declared)
+          ? schemaUtils.retrieveSchema(subschemaOf<S>(declared))
+          : undefined;
     }
     isReadonly = getNonNullishValue(schema?.readOnly, isReadonly);
     const optionsKey = schema && getXxxOfKey<S>(schema);
@@ -584,6 +598,8 @@ export function getSchemaDetailsForField<
     fieldPath,
     selections: shown && selections,
     switches: shown && switches,
+    // Left out where it is false, as the cell has nothing to tell its field then
+    ownValueRejected: ownValueRejected || undefined,
   };
 }
 
@@ -963,6 +979,7 @@ function LayoutGridFieldComponent<
     fieldPath,
     selections,
     switches,
+    ownValueRejected,
   } = useMemo(
     () => getSchemaDetailsForField<T, S, F>(registry, name, initialSchema, formData, parentFieldPath, shown),
     [registry, name, initialSchema, formData, parentFieldPath, shown],
@@ -990,6 +1007,21 @@ function LayoutGridFieldComponent<
       : fieldUiSchema;
     return isAdditionalProperty ? withoutOptionalControls<T, S, F>(namedUiSchema) : namedUiSchema;
   }, [hasDiscriminator, fieldUiSchema, isAdditionalProperty]);
+  // A cell whose field would render nothing, as `SchemaField` renders a field that allows no value, renders its `render`
+  // in its place. Only a schema that allows none, or that its data may turn to one, is planned
+  const fieldRendersNothing = useMemo(
+    () =>
+      schema !== undefined &&
+      (allowsNoValue<S>(schema) || isDecidedByData<S>(schema)) &&
+      schemaFieldRendersNoField<T, S, F>(
+        registry,
+        schema,
+        cellUiSchema,
+        getByPath<T>(formData, toPath(name)),
+        ownValueRejected === true,
+      ),
+    [schema, registry, cellUiSchema, formData, name, ownValueRejected],
+  );
   // A field the cell names never renders, since the grid names `LayoutMultiSchemaField` over it, so it is warned about,
   // as `MultiSchemaField` warns about an option's. Naming `SchemaField` is not: `SchemaField` reads a `ui:field` naming
   // itself as naming no field, so a cell naming it asks for its default rendering, which for a discriminated cell is the
@@ -1038,7 +1070,7 @@ function LayoutGridFieldComponent<
     return uiComponentProps.rendered;
   }
 
-  if (schema) {
+  if (schema && !fieldRendersNothing) {
     if (namesIgnoredField) {
       logOnce(
         `ui:field for cell '${name}' in ${fieldLabelForLog(id, parentFieldPath)} is ignored, since a cell with ` +
@@ -1071,25 +1103,27 @@ function LayoutGridFieldComponent<
 
     return (
       <AdditionalEntryContext value={isAdditionalProperty ? fieldPath : undefined}>
-        <SchemaField
-          data-testid={
-            hasDiscriminator ? LAYOUT_GRID_FIELD_TEST_IDS.layoutMultiSchemaField : LAYOUT_GRID_FIELD_TEST_IDS.field
-          }
-          {...cellProps}
-          name={cellName}
-          required={isRequired}
-          readonly={uiReadonly}
-          schema={schema}
-          uiSchema={cellUiSchema}
-          errorSchema={getByPath(errorSchema, namePath)}
-          fieldPath={fieldPath}
-          id={fieldPathToId(fieldPath, registry.globalFormOptions)}
-          formData={getByPath(formData, namePath)}
-          onChange={onCellChange}
-          onBlur={onBlur}
-          onFocus={onFocus}
-          registry={registry}
-        />
+        <OwnValueKeptContext value={ownValueRejected ? fieldPath : undefined}>
+          <SchemaField
+            data-testid={
+              hasDiscriminator ? LAYOUT_GRID_FIELD_TEST_IDS.layoutMultiSchemaField : LAYOUT_GRID_FIELD_TEST_IDS.field
+            }
+            {...cellProps}
+            name={cellName}
+            required={isRequired}
+            readonly={uiReadonly}
+            schema={schema}
+            uiSchema={cellUiSchema}
+            errorSchema={getByPath(errorSchema, namePath)}
+            fieldPath={fieldPath}
+            id={fieldPathToId(fieldPath, registry.globalFormOptions)}
+            formData={getByPath(formData, namePath)}
+            onChange={onCellChange}
+            onBlur={onBlur}
+            onFocus={onFocus}
+            registry={registry}
+          />
+        </OwnValueKeptContext>
       </AdditionalEntryContext>
     );
   }
