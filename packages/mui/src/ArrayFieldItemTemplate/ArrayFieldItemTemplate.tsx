@@ -55,6 +55,7 @@ export default function ArrayFieldItemTemplate<
     minWidth: 0,
   };
   const contentPadding = 2;
+  const itemGap = 2;
   const labelledFieldOffset = hasDescription ? -5 : -1.5;
 
   const {
@@ -72,17 +73,25 @@ export default function ArrayFieldItemTemplate<
     <Grid
       container
       {...arrayItemGridContainer}
-      sx={computeSxProps<GridProps>({ alignItems: hasDisclosure ? 'flex-start' : 'center' }, arrayItemGridContainer)}
+      sx={computeSxProps<GridProps>(
+        hasDisclosure ? { alignItems: 'flex-start', mb: itemGap } : { alignItems: 'center' },
+        arrayItemGridContainer,
+      )}
     >
       <Grid
         size={hasDisclosure ? 'grow' : { xs: 8, sm: 9, md: 10, lg: 11, xl: 11.25 }}
         {...arrayItemGridItem}
         sx={computeSxProps(
-          hasDisclosure ? { overflow: 'auto', minWidth: 'min(100%, 200px)' } : { overflow: 'auto' },
+          hasDisclosure
+            ? { overflow: 'auto', minWidth: 'min(100%, 200px)', minHeight: 'min-content', width: '100%' }
+            : { overflow: 'auto' },
           arrayItemGridItem,
         )}
       >
-        <Box {...arrayItemOuterBox} sx={computeSxProps<BoxProps>({ mb: 2 }, arrayItemOuterBox)}>
+        <Box
+          {...arrayItemOuterBox}
+          sx={computeSxProps<BoxProps>(hasDisclosure ? {} : { mb: itemGap }, arrayItemOuterBox)}
+        >
           <Paper elevation={2} {...arrayItemPaper}>
             <Box {...arrayItemInnerBox} sx={computeSxProps<BoxProps>({ p: contentPadding }, arrayItemInnerBox)}>
               {children}
@@ -94,7 +103,7 @@ export default function ArrayFieldItemTemplate<
         <Grid
           {...arrayItemToolbarGrid}
           sx={computeSxProps<GridProps>(
-            hasDisclosure ? { mt: contentPadding, flexShrink: 0 } : { mt: labelledFieldOffset },
+            hasDisclosure ? { mt: contentPadding } : { mt: labelledFieldOffset },
             arrayItemToolbarGrid,
           )}
         >

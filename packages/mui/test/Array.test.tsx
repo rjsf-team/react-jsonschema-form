@@ -48,7 +48,47 @@ describe('mui ArrayFieldItemTemplate', () => {
     // The breakpoints follow the window, not the form, so the item takes what the toolbar leaves instead
     expect(row).toHaveStyle({ flexWrap: 'wrap' });
     expect(item).toHaveStyle({ flexGrow: '1', minWidth: 'min(100%, 200px)' });
-    expect(toolbar).toHaveStyle({ flexShrink: '0' });
+    // A toolbar that runs out of room wraps its own buttons rather than sticking out past the row
+    expect(toolbar).not.toHaveStyle({ flexShrink: '0' });
+  });
+
+  test('keeps a wrapped toolbar as far from the next item as from its own', () => {
+    const { container } = render(
+      <Form
+        schema={schema}
+        uiSchema={{ 'ui:options': { showCollapseButton: true, itemLabel: 'name' } }}
+        initialFormData={[{ name: 'Home', street: 'Main' }]}
+        validator={validator}
+      />,
+    );
+
+    const row = container.querySelector('summary')?.closest('.MuiGrid-container');
+    const outerBox = container.querySelector('.MuiPaper-root')?.parentElement;
+    const toolbar = screen.getByRole('button', { name: 'Remove Home' }).parentElement;
+    // The gap after the item belongs to the row, so a toolbar below the item has 16px on both sides
+    expect(row).toHaveStyle({ marginBottom: '16px' });
+    expect(outerBox).not.toHaveStyle({ marginBottom: '16px' });
+    expect(toolbar).toHaveStyle({ marginTop: '16px' });
+  });
+
+  test('keeps an open item its full height and width when its row is stacked as a column', () => {
+    const { container } = render(
+      <Form
+        schema={schema}
+        uiSchema={{
+          'ui:options': { showCollapseButton: true, itemLabel: 'name' },
+          items: { 'ui:options': { mui: { rjsfSlotProps: { arrayItemGridContainer: { direction: 'column' } } } } },
+        }}
+        initialFormData={[{ name: 'Home', street: 'Main' }]}
+        validator={validator}
+      />,
+    );
+
+    const row = container.querySelector('summary')?.closest('.MuiGrid-container');
+    const item = row?.firstElementChild;
+    expect(row).toHaveStyle({ flexDirection: 'column' });
+    // A grow item has a zero flex-basis, and overflow: auto drops its automatic minimum height, so without these it collapses to 0px in a column
+    expect(item).toHaveStyle({ minHeight: 'min-content', width: '100%' });
   });
 
   test('keeps an item without a disclosure centred on its fields', () => {
