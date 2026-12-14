@@ -87,8 +87,46 @@ describe('mui ArrayFieldItemTemplate', () => {
     const row = container.querySelector('summary')?.closest('.MuiGrid-container');
     const item = row?.firstElementChild;
     expect(row).toHaveStyle({ flexDirection: 'column' });
-    // A grow item has a zero flex-basis, and overflow: auto drops its automatic minimum height, so without these it collapses to 0px in a column
-    expect(item).toHaveStyle({ minHeight: 'min-content', width: '100%' });
+    // A grow item has a zero flex-basis, and overflow: auto drops its automatic minimum height, so it collapses to 0px in a column;
+    // a percentage basis resolves to the content's height there instead
+    expect(item).toHaveStyle({ flexBasis: 'min(100%, 200px)', width: '100%' });
+  });
+
+  test('leaves room inside an open item for its card shadow', () => {
+    const { container } = render(
+      <Form
+        schema={schema}
+        uiSchema={{ 'ui:options': { showCollapseButton: true, itemLabel: 'name' } }}
+        initialFormData={[{ name: 'Home', street: 'Main' }]}
+        validator={validator}
+      />,
+    );
+
+    const item = container.querySelector('summary')?.closest('.MuiGrid-container')?.firstElementChild;
+    // The item scrolls its overflow, so without the padding it would clip the shadow below the card
+    expect(item).toHaveStyle({ overflow: 'auto', paddingBottom: '8px', marginBottom: '-8px' });
+  });
+
+  test('lets a custom size and height on an open item apply', () => {
+    const { container } = render(
+      <Form
+        schema={schema}
+        uiSchema={{
+          'ui:options': { showCollapseButton: true, itemLabel: 'name' },
+          items: {
+            'ui:options': { mui: { rjsfSlotProps: { arrayItemGridItem: { size: 10, sx: { maxHeight: 100 } } } } },
+          },
+        }}
+        initialFormData={[{ name: 'Home', street: 'Main' }]}
+        validator={validator}
+      />,
+    );
+
+    const item = container.querySelector('summary')?.closest('.MuiGrid-container')?.firstElementChild;
+    expect(item).toHaveStyle({ maxHeight: '100px' });
+    expect(item).not.toHaveStyle({ width: '100%' });
+    expect(item).not.toHaveStyle({ minHeight: 'min-content' });
+    expect(item).not.toHaveStyle({ flexBasis: 'min(100%, 200px)' });
   });
 
   test('keeps an item without a disclosure centred on its fields', () => {

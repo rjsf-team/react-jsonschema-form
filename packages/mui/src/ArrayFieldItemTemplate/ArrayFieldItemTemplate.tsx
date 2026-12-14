@@ -83,7 +83,15 @@ export default function ArrayFieldItemTemplate<
         {...arrayItemGridItem}
         sx={computeSxProps(
           hasDisclosure
-            ? { overflow: 'auto', minWidth: 'min(100%, 200px)', minHeight: 'min-content', width: '100%' }
+            ? {
+                overflow: 'auto',
+                minWidth: 'min(100%, 200px)',
+                // Room inside the scroll box for the card's shadow, taken back by the margin
+                pb: 1,
+                mb: -1,
+                // A percentage basis is the content's height in a column, where the basis of 0 from 'grow' collapses the item
+                ...(arrayItemGridItem?.size === undefined && { flexBasis: 'min(100%, 200px)', width: '100%' }),
+              }
             : { overflow: 'auto' },
           arrayItemGridItem,
         )}
